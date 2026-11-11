@@ -1,0 +1,11 @@
+# The doorman at NM's public address (plan AN.48, D176, piece 48f13). Deployed by the owner, signed in to Cloudflare:
+#     npx wrangler deploy                     (from this folder)
+#     npx wrangler secret put WAKE_SECRET     (the secret the wake function was given; typed by the owner, never stored here)
+name = "nyaymalaw-doorman"
+main = "worker.mjs"
+compatibility_date = "2026-11-01"
+routes = [{ pattern = "nyaymalaw.in/*", zone_name = "nyaymalaw.in" }]
+
+[vars]
+# The wake function's address, from the setup template's outputs (WakeFunctionUrl).
+WAKE_URL = "https://REPLACE-WITH-WakeFunctionUrl.lambda-url.ap-south-1.on.aws/"

@@ -66,6 +66,46 @@ ROOT = Path(__file__).resolve().parents[2]
 app = FastAPI(title='Nyaymalaw', version='0.2.0')
 _application = None
 _TRUSTED_ORIGINS = 'NM_TRUSTED_ORIGINS'
+#: Plan AN.48, D176 (48f13; the owner's decisions of 11 Nov 2026): the hosted main server switches itself off after 30 quiet minutes
+#: (operations/aws/idle_stop.py). The file this setting names is marked at each advocate's action - a request that changes something
+#: and is taken, which the page sends only on the advocate's own events - so that a page left open does not keep the server awake.
+#: Unset (the laptop): nothing is marked.
+_LAST_ACTION_FILE = 'NM_LAST_ACTION_FILE'
+_READS = frozenset({'GET', 'HEAD', 'OPTIONS'})
+
+
+def _mark_action(path):
+    try:
+        with open(path, 'a', encoding='utf-8'):
+            pass
+        os.utime(path, None)
+    except OSError:
+        logging.getLogger('nm.app').warning('The last action could not be marked; the server may switch itself off early.')
+
+
+class _ActionsAndOrigin:
+    """Plan AN.48, D176 (48f13): marks an advocate's action (above), and says on every answer that NM gave it (X-NM), so that the
+    doorman at the public address tells NM's own answers - an error among them - from a tunnel's while the server sleeps or starts.
+    Pure ASGI, so that a progress stream is passed on as it is written."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope.get('type') != 'http':
+            return await self.inner(scope, receive, send)
+        marked = (os.environ.get(_LAST_ACTION_FILE) or '').strip() if scope.get('method') not in _READS else ''
+
+        async def sending(message):
+            if message.get('type') == 'http.response.start':
+                if marked and message.get('status', 500) < 400:
+                    _mark_action(marked)
+                message = {**message, 'headers': [*message.get('headers', ()), (b'x-nm', b'1')]}
+            await send(message)
+        await self.inner(scope, receive, sending)
+
+
+app.add_middleware(_ActionsAndOrigin)
 _CSRF_REFUSED = 'This request could not be verified as coming from the Nyaymalaw page in this browser. Reload the page and try again.'
 _NEW_PASSWORD_MAX = 1024
 _REFUSED_DEFAULT = (
