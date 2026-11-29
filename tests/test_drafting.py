@@ -552,19 +552,22 @@ def test_the_writer_and_the_reviewer_are_told_the_purpose_and_work_in_a_loop():
     assert all(kind in drafting.REVIEWER for kind in drafting.FINDS)
 
 
-def test_the_writer_is_told_its_reader_and_the_documents_tone_without_caps():
-    """Plan AN.67, D357 (the owner's word of 29 Nov 2026, on the research of 24 Oct 2026): the writer is told who will act on the
-    document and the tone each kind keeps - plain, precise English, the point first, attribution, no certainty or threat beyond
-    the papers and the law - as the reader and the purpose, with no caps or micro-rules (the owner's rules of 13 Oct 2026)."""
+def test_the_writer_writes_the_legal_language_of_telangana_practice_without_caps():
+    """Plan AN.67, D361 (the owner's word of 29 Nov 2026: 'all drafts should use the legal language ... our primary is Telangana
+    high court', superseding D357's plain language for drafts): the writer keeps each document's established form and formulae -
+    the petition's prayer, the affidavit's oath words the Writ Proceedings Rules, 1977 prescribe (Rule 5(c) and (d)), the
+    notice's demand and consequence - with precision, attribution and no threat beyond the law; no caps or micro-rules."""
     said = drafting.WRITER
-    order = [said.index(heading) for heading in ("Purpose:", "The reader and the tone:", "Outcome:", "Work in a loop")]
+    order = [said.index(heading) for heading in ("Purpose:", "The language and the tone:", "Outcome:", "Work in a loop")]
     assert order == sorted(order)
     tone = said[order[1]:order[2]]
-    assert all(reader in tone for reader in ("a judge", "the other side", "an officer", "a deponent"))
-    assert all(kind in tone for kind in ("in a notice or a reply", "in a petition or pleading", "in an affidavit"))
-    assert "the point of each paragraph first" in tone and "attribute what is another's account" in tone
-    assert "figures and in words" in tone and "hedge only where" in tone and "threaten nothing" in tone
-    assert not any(character.isdigit() for character in tone), "the reader and the purpose, not caps"
+    assert "formal legal English of Indian practice" in tone and "High Court for the State of Telangana" in tone
+    assert "may be pleased to" in tone, "the prayer in its customary form"
+    assert "I make oath and say" in tone and "verily believe it to be true" in tone, "the oath words of Rule 5(c) and (d)"
+    assert "Take notice that" in tone and "at your risk as to costs and consequences" in tone
+    assert "figures and in words" in tone and "attribute what is another's account" in tone and "threaten nothing" in tone
+    assert "plain" not in said and "ordinary word" not in said, "D357's plain language is withdrawn for drafts"
+    assert not any(character.isdigit() for character in tone), "the purpose and the register, not caps"
     assert "tone" not in drafting.REVIEWER, "the reviewer is unchanged: it judges support, not style"
 
 
