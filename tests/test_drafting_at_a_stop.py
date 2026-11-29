@@ -95,6 +95,24 @@ def test_research_that_chose_another_section_offers_no_draft(served):
     assert go(served, "draft", ["D1"]).json()["detail"]["code"] == "not_offered"
 
 
+def test_a_courts_own_petition_is_never_offered_at_a_stop_even_where_its_article_was_researched(served):
+    """Plan AN.69 (D317): automatic use is a counterexample. A court's own petition is drafted only where the advocate's request
+    names that court, so the stop, which offers from the research alone, never offers it."""
+    writ = drafting.DELHI_CIVIL_WRIT_V1
+    sent(served)
+    intake(served.client, CHAT)
+    for row in served.app.legal_search.inner.collections["provision"].rows.values():
+        row["act_name"], row["section_number"] = "The Constitution of India, 1950", "Article_226"
+    drafting_answers(served)
+    assert go(served, "research", ["D1"]).json()["detail"]["code"] == "waiting"
+    assert go(served, "write", ["D1"]).json()["detail"]["code"] == "waiting"
+    part = steps.part_of(held(served)["steps"], "D1")
+    assert drafting.rests_on(part, requested=writ["id"]) == [writ], "the research did choose Article 226"
+    card = stop(served)
+    assert card["after"] == "written" and not [option for option in card["gos"] if option["choice"] == "draft"]
+    assert go(served, "draft", ["D1"]).json()["detail"]["code"] == "not_offered"
+
+
 def test_a_saved_draft_that_does_not_pass_its_check_again_is_not_kept_and_is_offered_again(served):
     written(served)
     assert go(served, "draft", ["D1"]).json()["detail"]["code"] == "waiting"

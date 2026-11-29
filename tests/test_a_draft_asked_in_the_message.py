@@ -4,8 +4,13 @@ call reads which held document it asks for and for which disputes; in a run that
 the document is drafted for each of those disputes whose research rests on it (code's check), as a stop's draft is, and saved with
 the answer. What is not drafted is said in code's words beneath the answer; the answer stands. Done alone drafts nothing new.
 Offline: the scripted served application, an invented matter; no paid call, not browser QA."""
+import io
 import json
+import zipfile
 from copy import deepcopy
+from xml.etree import ElementTree
+
+import pytest
 
 from nm.core_engine import drafting, turn
 from nm.core_engine.conversation import chat_matter_id
@@ -160,6 +165,86 @@ def test_the_private_payment_notice_requires_the_matching_instrument(served):
     activity = answered(served)
     assert drafting.OPERATION not in calls and "drafts" not in activity
     assert "Indian Contract Act, 1872" in activity["drafts_said"][0]
+
+
+WRIT = drafting.DELHI_CIVIL_WRIT_V1
+WRIT_LAW = "Article 226 of the Constitution of India, 1950"
+WRIT_ASKED = f"{ACTS_FOR} The licensing authority cancelled the licence without a hearing. Draft a civil writ petition under Article 226"
+#: Plan AN.69 (D317): code's words where the request does not name the court the petition's template is for.
+NO_COURT = f"{WRIT['title']}: not drafted - your request does not name the High Court of Delhi, the court this template is for."
+
+
+def writ_asked(served, article="Article_226"):
+    """asking, for a message asking for the writ petition: the reading of the request chooses it for the first dispute, the held law
+    the scripted search returns is the Constitution's Article given, and the writing marks every particular of each part it is sent
+    where it goes - the invented matter gives none."""
+    calls, sent = asking(served, readings=({"document": WRIT["id"], "disputes": ["D1"]},),
+                         facts="The licence was cancelled without a hearing.")
+    for row in served.app.legal_search.inner.collections["provision"].rows.values():
+        row["act_name"], row["section_number"] = "The Constitution of India, 1950", article
+    configured = served.model.structured
+
+    def structured(prompt, schema, tier, **kwargs):
+        if prompt.operation != drafting.OPERATION:
+            return configured(prompt, schema, tier, **kwargs)
+        calls.append(prompt.operation)
+        document = json.loads(prompt.user)["document"]
+        return _result({"parts": [{"part_id": part["part_id"], "paragraphs": [{
+            "text": " ".join("[[" + item["id"] + "]]" for item in part["particulars"]) + ".", "source_ids": [],
+            "particulars": [], "missing": [item["id"] for item in part["particulars"]]}]}
+            for part in document["parts"] if "set_wording" not in part and "used_only_when" not in part]}, tier)
+    served.model.structured = structured
+    return calls, sent
+
+
+def test_a_writ_petition_asked_for_the_court_it_names_is_drafted_on_its_researched_article_in_that_courts_layout(served):
+    calls, _ = writ_asked(served)
+    reply = served.client.post("/api/turn", json={**BODY, "message": WRIT_ASKED + " for the Delhi High Court."})
+    assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
+    activity = saved(served)
+    assert list(activity.get("drafts", {})) == ["D1"] and "drafts_said" not in activity, activity.get("drafts_said")
+    record, = activity["drafts"]["D1"]
+    assert record["template"] == WRIT and record["stopped"]["why"] == "complete"
+    assert turn.known_activity(activity)
+    # No call of its own: the reading of the request once, then one writing and one review, as any held document.
+    assert calls.count(drafting.ASKED_OPERATION) == 1
+    assert calls.count(drafting.OPERATION) == calls.count(drafting.REVIEW_OPERATION) == 1
+    view, = shown(served)["drafts"]
+    assert view["title"] == WRIT["title"] and "drafts_said" not in shown(served)
+    # Its Word file is set as the court's practice direction sets a pleading: A4, Times New Roman 14, 1.5 lines, its margins.
+    download = served.client.get(f"{DRAFTS}/D1/1.docx")
+    assert download.status_code == 200 and download.content.startswith(b"PK")
+    with zipfile.ZipFile(io.BytesIO(download.content)) as archive:
+        root = ElementTree.fromstring(archive.read("word/document.xml"))
+    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    attr = "{" + ns["w"] + "}"
+    margins, size = root.find(".//w:pgMar", ns), root.find(".//w:pgSz", ns)
+    assert [size.get(attr + key) for key in ("w", "h")] == ["11906", "16838"]
+    assert [margins.get(attr + key) for key in ("left", "right", "top", "bottom")] == ["2268", "2268", "1134", "1134"]
+    assert {font.get(attr + "ascii") for font in root.iter(attr + "rFonts")} == {"Times New Roman"}
+    assert {size.get(attr + "val") for size in root.iter(attr + "sz")} == {"28"}
+    assert {spacing.get(attr + "line") for spacing in root.iter(attr + "spacing")} == {"360"}
+
+
+@pytest.mark.parametrize("court", ["", " for the Allahabad High Court"], ids=["no court named", "another court named"])
+def test_a_writ_petition_whose_request_does_not_name_its_court_is_not_drafted_and_says_so(served, court):
+    calls, _ = writ_asked(served)
+    reply = served.client.post("/api/turn", json={**BODY, "message": WRIT_ASKED + court + "."})
+    assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
+    activity = saved(served)
+    assert drafting.OPERATION not in calls and "drafts" not in activity
+    assert activity["drafts_said"] == [NO_COURT] and turn.known_activity(activity)
+    assert shown(served)["drafts_said"] == [NO_COURT]
+
+
+def test_a_writ_petition_rests_on_article_226_being_among_the_law_its_dispute_researched(served):
+    calls, _ = writ_asked(served, article="Article_227")
+    reply = served.client.post("/api/turn", json={**BODY, "message": WRIT_ASKED + " for the Delhi High Court."})
+    assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
+    activity = saved(served)
+    assert drafting.OPERATION not in calls and "drafts" not in activity
+    assert activity["drafts_said"] == [f"{WRIT['title']} (Dispute 1): not drafted - it rests on {WRIT_LAW}, which is not among "
+                                       "the law NM's research relied on for that dispute."]
 
 
 def test_research_that_did_not_rely_on_the_section_drafts_nothing_and_says_so(served):

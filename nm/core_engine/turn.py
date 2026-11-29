@@ -458,7 +458,11 @@ def _redraft(calls, context, kept, name, change, keep, report):
 
 def _not_drafted(why, template, name=None):
     """Plan AN.67 (23d5): code's words, beneath the answer, on a document the advocate's message asked for that was not drafted -
-    for one dispute (name), or for the matter."""
+    for one dispute (name), or for the matter. "forum" (plan AN.69, D317): a court's own petition whose request does not name the
+    court its template is for - said once, for the matter, since the request and not a dispute lacks it."""
+    if why == "forum":
+        return (f"{template['title']}: not drafted - your request does not name the {template['forum'][0]}, the court this "
+                "template is for.")
     named, there = (f" ({name})", " for that dispute") if name else ("", "")
     return {"not_written": f"{template['title']}{named}: not drafted - no analysis{there} was written in this answer.",
             "not_read": (f"{template['title']}{named}: not drafted - it rests on {drafting.law_said(template)}, which is not "
@@ -478,8 +482,11 @@ def _asked_drafts(calls, context, interpreted, record, sections, drafts, limits,
     the understanding of the message marked as drafting) - which held one, and for which disputes, read by drafting.asked_for -
     drafted as a stop's draft is (_draft), for each of those disputes whose analysis this answer wrote, which has no draft yet and
     whose research rests on it (drafting.rests_on). A request naming no dispute is drafted for every dispute it fits, and said once
-    where it fits none. Returns (the drafts, with those written; code's words on what was not drafted). A usage limit, a stop or a
-    refusal goes on to its owner; the answer stands whatever else befalls a draft."""
+    where it fits none. A court's own petition (plan AN.69, D317) is drafted only where the advocate's own words in the request
+    name its court - where they do not (drafting.asked_for's forum_needed) nothing is drafted and that is said once - and is
+    matched to a dispute's research only as the document the request chose (rests_on's requested), never offered by itself.
+    Returns (the drafts, with those written; code's words on what was not drafted). A usage limit, a stop or a refusal goes on to
+    its owner; the answer stands whatever else befalls a draft."""
     requests = drafting.asked_drafting(interpreted)
     if not requests:
         return drafts, []
@@ -507,13 +514,16 @@ def _asked_drafts(calls, context, interpreted, record, sections, drafts, limits,
     template = asked["template"]
     if template is None:
         return drafts, [NO_DRAFT_HELD.format(held="; ".join(held["title"] for held in drafting.held()))]
+    if asked.get("forum_needed"):
+        return drafts, [_not_drafted("forum", template)]
     drafts, said, named = dict(drafts), [], asked["disputes"]
     for name in named or state["order"]:
         if name in drafts:
             continue  # drafted at a stop: shown with the answer as it is
         part = research.part_of(record, dispute_of[name]) if name in state["written"] else None
         why = ("not_written" if part is None else
-               "not_read" if template["id"] not in {held["id"] for held in drafting.rests_on(part)} else None)
+               "not_read" if template["id"] not in {held["id"] for held in drafting.rests_on(part, requested=template["id"])}
+               else None)
         if why is not None:
             if named:
                 said.append(_not_drafted(why, template, None if state["whole"] else state["names"][name]))
