@@ -1073,6 +1073,31 @@ PRIVATE_PAYMENT_V1 = {
     ],
 }
 
+
+def _reworded(template, version, wording):
+    """A new version of a held template whose named parts of set wording say what is given, everything else as it was: the
+    earlier version stays held, so that a draft saved under it reads as saved (P46)."""
+    copy = deepcopy(template)
+    copy["version"] = version
+    for part in copy["parts"]:
+        if part["id"] in wording:
+            part["wording"] = list(wording[part["id"]])
+    return copy
+
+
+#: AN.71, D364 (the owner's word of 29 Nov 2026, D361: every draft in legal language). The payment demand's version 2: its demand
+#: and close in the formal register; version 1 stays held, since a draft may have been saved under it in the browser check of 26
+#: Nov 2026.
+PRIVATE_PAYMENT_V2 = _reworded(PRIVATE_PAYMENT_V1, 2, {
+    "demand_amount": ["Under instructions from my client, I hereby call upon you to pay the said outstanding principal sum of "
+                      "[[amount_due]] to my client."],
+    "close": ["Take notice that my client reserves all the remedies available under the said agreement and the law, including "
+              "the right to institute appropriate proceedings against you for the recovery of the said sum, entirely at your "
+              "risk as to costs and consequences.",
+              "A copy of this notice is retained in my office for further action.", "Yours faithfully,", "[[advocate]]",
+              "Advocate"],
+})
+
 def _written_part(identity, title, purpose, particulars, *, when=None):
     part = {"id": identity, "title": title, "for": purpose,
             "particulars": [{"id": field, "said": said} for field, said in particulars.items()]}
@@ -1192,10 +1217,10 @@ DELHI_CIVIL_WRIT_V2 = {
         }),
         _fixed_part("affidavit_declarations", "Affidavit: declarations",
                     "The deponent's declarations that they know the facts and instructed the petition.",
-                    "I am the deponent named above. I am conversant with the facts of the case and competent to swear this "
-                    "affidavit.",
-                    "The accompanying writ petition has been drafted by counsel on my instructions. I have read it, or it has "
-                    "been read over and explained to me in a language I understand, and I have understood its contents."),
+                    "That I am the deponent above-named, well conversant with the facts and circumstances of the present case, "
+                    "and competent to swear this affidavit.",
+                    "That the accompanying writ petition has been drafted by my counsel under my instructions, and its contents "
+                    "have been read over and explained to me in a language known to me, and I have understood the same."),
         _written_part("affidavit_basis", "Affidavit: basis of the petition's contents",
                       "State the basis of what the petition says: which of its contents are true to the deponent's own "
                       "knowledge, which rest on records or on information received and believed to be true - naming that "
@@ -1207,7 +1232,7 @@ DELHI_CIVIL_WRIT_V2 = {
                                "submissions of law",
         }),
         _fixed_part("affidavit_annexures", "Affidavit: annexures", "The deponent's statement that the annexures are true copies.",
-                    "The annexures filed with the petition are true copies of their respective originals."),
+                    "That the annexures filed with the writ petition are true copies of their respective originals."),
         _fixed_part("affidavit_signature", "Affidavit: signature", "Where the deponent signs the affidavit.", "DEPONENT"),
         _written_part("affidavit_verification", "Verification",
                       "Verify the affidavit in this form: verified at the place and on the date it is sworn that its contents "
@@ -1266,9 +1291,9 @@ DELHI_CIVIL_WRIT_COUNTER_V1 = {
                                  "under which they do",
         }),
         _fixed_part("declarations", "Declarations", "The deponent's declarations that they know the facts and have read the petition.",
-                    "I am the deponent named above, conversant with the facts of the case and competent to swear this "
-                    "counter-affidavit on behalf of [[answering_respondent]].",
-                    "I have read the writ petition and understood its contents."),
+                    "That I am the deponent above-named, well conversant with the facts and circumstances of the present case, "
+                    "and competent and duly authorised to swear this counter-affidavit on behalf of [[answering_respondent]].",
+                    "That I have read the writ petition and understood the contents thereof."),
         _written_part("preliminary", "Preliminary submissions",
                       "Set out, in numbered paragraphs, the preliminary objections the answering respondent takes that the papers "
                       "and the held law bear out - such as an alternative remedy, delay, disputed questions of fact unsuited to "
@@ -1292,7 +1317,9 @@ DELHI_CIVIL_WRIT_COUNTER_V1 = {
                                        "denies or does not know",
         }),
         _fixed_part("prayer", "Prayer", "The order the answering respondent asks for.",
-                    "The answering respondent therefore respectfully prays that the writ petition be dismissed."),
+                    "It is, therefore, most respectfully prayed that this Hon'ble Court may be pleased to dismiss the writ "
+                    "petition with costs, and pass such other order or orders as this Hon'ble Court may deem fit and proper in "
+                    "the facts and circumstances of the case."),
         _fixed_part("signature", "Signature", "Where the deponent signs the counter-affidavit.", "DEPONENT"),
         _written_part("verification", "Verification",
                       "Verify the counter-affidavit in this form: verified at the place and on the date it is sworn that what it "
@@ -1359,9 +1386,11 @@ CPC_80_NOTICE_V1 = {
             "relief": "the relief the client claims",
         }),
         _fixed_part("consequence", "What follows", "Say what the client may do once the period section 80 gives has passed.",
-                    "If the relief claimed is not granted within two months of the delivery of this notice, my client intends to "
-                    "sue for it, as section 80 of the Code of Civil Procedure, 1908 permits once that period has passed."),
-        _fixed_part("close", "Close", "Close the notice.", "Yours faithfully,", "[[advocate]]"),
+                    "Take notice that if the relief claimed above is not granted within two months of the delivery of this "
+                    "notice, my client shall be constrained to institute a suit against you for the said relief, as section 80 "
+                    "of the Code of Civil Procedure, 1908 permits, entirely at your risk as to costs and consequences."),
+        _fixed_part("close", "Close", "Close the notice.", "A copy of this notice is retained in my office for further action.",
+                    "Yours faithfully,", "[[advocate]]", "Advocate"),
     ],
     "notes": [
         "Deliver the notice to, or leave it at the office of, the officer section 80 names, and keep proof of delivery: the suit "
@@ -1412,12 +1441,16 @@ TPA_106_NOTICE_V1 = {
             "end_date": "the day the tenancy will end, as the advocate or the papers give it",
         }),
         _fixed_part("possession", "Possession", "Call for the property's return when the tenancy ends.",
-                    "My client calls upon you to hand over vacant possession of the property when the tenancy ends."),
+                    "My client therefore hereby calls upon you to quit and deliver vacant and peaceful possession of the said "
+                    "premises to my client on the expiry of the said period, failing which my client shall be constrained to "
+                    "institute appropriate proceedings against you for eviction and other reliefs, entirely at your risk as to "
+                    "costs and consequences."),
         _written_part("arrears", "Rent or other sums claimed", "State any rent or other sum claimed, its period and its basis, "
                       "apart from the termination.", {
             "arrears": "the rent or other sums claimed, their period and their basis",
         }, when="the advocate asks to claim rent or other sums and the papers support them"),
-        _fixed_part("close", "Close", "Close the notice.", "Yours faithfully,", "[[advocate]]"),
+        _fixed_part("close", "Close", "Close the notice.", "A copy of this notice is retained in my office for further action.",
+                    "Yours faithfully,", "[[advocate]]", "Advocate"),
     ],
     "notes": [
         "Check first whether a State rent control law governs the premises: where one does, eviction is on the grounds, and "
@@ -1469,8 +1502,10 @@ NI_138_REPLY_V1 = {
             "payment": "the payment made or offered, its amount and its date",
         }, when="the drawer's instructions say they have paid, or will pay, all or part of the amount"),
         _fixed_part("reservation", "Reservation", "Reserve the drawer's defences.",
-                    "My client reserves every defence available in law, in any complaint or proceeding that may follow."),
-        _fixed_part("close", "Close", "Close the reply.", "Yours faithfully,", "[[advocate]]"),
+                    "This reply is issued without prejudice to all the rights and contentions of my client, who reserves every "
+                    "defence available in law, including in any complaint or other proceeding that may be instituted."),
+        _fixed_part("close", "Close", "Close the reply.", "A copy of this reply is retained in my office for further action.",
+                    "Yours faithfully,", "[[advocate]]", "Advocate"),
     ],
     "notes": [
         "Section 138 does not require a reply, but what a reply says can be relied on in a complaint: send one only if it helps "
@@ -1488,8 +1523,8 @@ NI_138_REPLY_V1 = {
 #: saved, stays held as it is so that the draft reads as saved (P46); a change is a new version.
 TEMPLATES: dict[tuple[str, int], dict] = {
     (template["id"], template["version"]): check_template(template)
-    for template in (NI_138_V1, PRIVATE_PAYMENT_V1, DELHI_CIVIL_WRIT_V1, DELHI_CIVIL_WRIT_V2, DELHI_CIVIL_WRIT_COUNTER_V1,
-                     CPC_80_NOTICE_V1, TPA_106_NOTICE_V1, NI_138_REPLY_V1)
+    for template in (NI_138_V1, PRIVATE_PAYMENT_V1, PRIVATE_PAYMENT_V2, DELHI_CIVIL_WRIT_V1, DELHI_CIVIL_WRIT_V2,
+                     DELHI_CIVIL_WRIT_COUNTER_V1, CPC_80_NOTICE_V1, TPA_106_NOTICE_V1, NI_138_REPLY_V1)
 }
 
 

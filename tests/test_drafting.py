@@ -481,6 +481,34 @@ def test_the_drawers_reply_rests_on_section_138_without_taking_the_demand_notice
     assert "denies" not in " ".join(reservation["wording"]), "no blanket denial that could contradict an admission"
 
 
+def _set_wording(template):
+    return " ".join(text for part in template["parts"] for text in part.get("wording", ()))
+
+
+def test_the_set_wording_is_in_the_legal_register_and_an_earlier_version_stays_held():
+    """Plan AN.71, D364 (the owner's word of 29 Nov 2026, D361): the set wording of the types added that day is in the formal
+    register of Indian practice; the payment demand takes a version 2 whose demand and close alone change, and its version 1
+    stays held as it was, so that a draft saved under it reads as saved (P46); the owner's section 138 notice is unchanged."""
+    first, second = drafting.PRIVATE_PAYMENT_V1, drafting.PRIVATE_PAYMENT_V2
+    assert drafting.TEMPLATES[(first["id"], 1)] is first and drafting.TEMPLATES[(first["id"], 2)] is second
+    assert [template for template in drafting.held() if template["id"] == first["id"]] == [second]
+    changed = [mine["id"] for mine, theirs in zip(first["parts"], second["parts"], strict=True) if mine != theirs]
+    assert changed == ["demand_amount", "close"]
+    assert {key: value for key, value in first.items() if key not in ("version", "parts")} == {
+        key: value for key, value in second.items() if key not in ("version", "parts")}
+    assert "On my client's instructions" in _set_wording(first), "version 1 as it was"
+    assert "I hereby call upon you" in _set_wording(second) and "[[amount_due]]" in _set_wording(second)
+    for notice in (drafting.CPC_80_NOTICE_V1, drafting.TPA_106_NOTICE_V1, second):
+        said = _set_wording(notice)
+        assert "at your risk as to costs and consequences" in said and "retained in my office" in said, notice["id"]
+    assert "Take notice that" in _set_wording(drafting.CPC_80_NOTICE_V1)
+    assert "quit and deliver vacant and peaceful possession" in _set_wording(drafting.TPA_106_NOTICE_V1)
+    assert "without prejudice" in _set_wording(drafting.NI_138_REPLY_V1)
+    assert "may be pleased to dismiss the writ petition" in _set_wording(drafting.DELHI_CIVIL_WRIT_COUNTER_V1)
+    assert _set_wording(drafting.DELHI_CIVIL_WRIT_V2).count("That ") == 3, "the affidavit's paragraphs in the formal form"
+    assert "Take notice that if you fail to pay the said amount" in _set_wording(drafting.NI_138_V1), "the owner's (D330)"
+
+
 def test_a_part_that_begins_a_page_is_marked_so_and_only_so():
     template = deepcopy(TEMPLATE)
     template["parts"][-1]["new_page"] = True

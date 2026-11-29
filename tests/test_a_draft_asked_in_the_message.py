@@ -148,7 +148,7 @@ def test_a_private_payment_notice_uses_the_selected_template_and_keeps_unknown_p
     activity = saved(served)
     assert list(activity.get("drafts", {})) == ["D1"]
     record, = activity["drafts"]["D1"]
-    assert record["template"]["id"] == RECOVERY and record["template"]["version"] == 1
+    assert record["template"] == drafting.PRIVATE_PAYMENT_V2, "the version held: its set wording in legal language (D364)"
     assert calls.count(drafting.OPERATION) == calls.count(drafting.REVIEW_OPERATION) == 1
     view, = shown(served)["drafts"]
     assert view["title"] == record["template"]["title"]
