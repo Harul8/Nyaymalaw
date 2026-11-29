@@ -1665,12 +1665,114 @@ TELANGANA_WRIT_V1 = {
 }
 
 
+#: AN.70, D363 (the owner's word of 29 Nov 2026, D361). A respondent's counter-affidavit to a writ petition in the High Court for
+#: the State of Telangana: court-specific like the Telangana writ. In the court's form - the customary general denial, preliminary
+#: objections the papers bear out, the respondent's facts with its documents as the R series (Rule 13(b)), the reply paragraph by
+#: paragraph to the petition's affidavit admitting nothing beyond the respondent's instructions or records and replying to no
+#: paragraph the papers do not hold (D318), the customary prayer; within Rule 12's one hundred and twenty days.
+TELANGANA_WRIT_COUNTER_V1 = {
+    "id": "telangana_high_court_writ_counter_affidavit", "version": 1,
+    "title": "Counter-affidavit of a respondent to a writ petition in the High Court for the State of Telangana",
+    "forum": list(_TELANGANA_HIGH_COURT), "law": deepcopy(_ARTICLE_226),
+    "parts": [
+        _fixed_part("court", "Cause title", "The cause title, the petition answered and the respondent who answers it.",
+                    *_TELANGANA_CAUSE_TITLE, "WRIT PETITION No. [[petition_number]]", "Between:",
+                    "[[petitioner_names]] ... Petitioner(s)", "And", "[[respondent_names]] ... Respondent(s)",
+                    "COUNTER-AFFIDAVIT FILED ON BEHALF OF [[answering_respondent]]"),
+        _written_part("petition", "Petition and answering respondent",
+                      "Identify the writ petition answered, by its number and year and the parties as its cause title names "
+                      "them, and the respondent on whose behalf this counter-affidavit is filed, by its number in the cause "
+                      "title.", {
+            "petition_number": "the writ petition's number and year, as the copy served gives them",
+            "petitioner_names": "the petitioners as the writ petition's cause title names them",
+            "respondent_names": "the respondents as the writ petition's cause title names them",
+            "answering_respondent": "the respondent on whose behalf this counter-affidavit is filed, by its number in the "
+                                    "cause title",
+        }),
+        _written_part("deponent", "Deponent",
+                      "Open the counter-affidavit in this Court's form - 'I, ..., S/o (D/o, W/o) ..., aged about ... years, "
+                      "working as ..., do hereby solemnly and sincerely affirm and state on oath as follows:' - and say, as its "
+                      "first paragraph, that the deponent is the answering respondent, or the officer authorised to swear on its "
+                      "behalf (with that authority), well acquainted with the facts of the case (for an officer, as borne out by "
+                      "the answering respondent's records), that they have read the writ petition and the affidavit filed in "
+                      "support of it, and that they file this counter-affidavit on its behalf.", {
+            "deponent": "the deponent's name, parentage or designation, age and address",
+            "deponent_capacity": "the capacity in which the deponent swears for the answering respondent, and the authority "
+                                 "under which they do",
+        }),
+        _fixed_part("denial", "General denial", "The customary denial of what is not specifically admitted.",
+                    "I deny all the material averments made in the affidavit filed in support of the writ petition, save and "
+                    "except those that are specifically admitted hereunder, and the petitioner is put to strict proof of the "
+                    "same."),
+        _written_part("preliminary", "Preliminary objections",
+                      "Set out, in numbered paragraphs in the customary form ('It is respectfully submitted that the writ petition "
+                      "is not maintainable ...'), the preliminary objections the answering respondent takes that the papers and "
+                      "the held law bear out - such as an effective alternative remedy, delay and laches, disputed questions of "
+                      "fact unsuited to the writ jurisdiction, non-joinder of necessary parties, or no cause of action against "
+                      "the answering respondent - each tied to its facts and law. Raise none they do not bear out.", {
+            "preliminary_objections": "the preliminary objections the answering respondent takes and the facts they rest on",
+        }),
+        _written_part("facts", "Facts",
+                      "State, in numbered paragraphs in their order of time, the answering respondent's account of the material "
+                      "facts as borne out by its records and the papers, attributing each fact to its source, and refer to each "
+                      "document relied on by its exhibit in the R series - R-1, R-2 and so on (Rule 13(b)).", {
+            "respondent_facts": "the answering respondent's account of the material facts and the records it rests on",
+        }),
+        _written_part("merits", "Reply to the affidavit, paragraph by paragraph",
+                      "Reply to the affidavit filed in support of the writ petition paragraph by paragraph, in its own order and "
+                      "numbering, in the customary form ('In reply to paragraph ... of the affidavit, it is submitted that ...'), "
+                      "from the copy in the papers: say of each paragraph whether it is admitted, denied, not within the "
+                      "answering respondent's knowledge, a matter of record, or a submission of law that needs no reply, and give "
+                      "the respondent's own case where it differs. Admit nothing the respondent's instructions or records do not "
+                      "admit. Where the copy in the papers does not hold a paragraph, say that it is not before you rather than "
+                      "reply to it.", {
+            "respondent_instructions": "the answering respondent's instructions on the affidavit's paragraphs: what it "
+                                       "admits, denies or does not know",
+        }),
+        _fixed_part("prayer", "Prayer", "The prayer in the customary form.",
+                    "In the circumstances stated above, it is therefore prayed that this Hon'ble Court may be pleased to dismiss "
+                    "the writ petition with costs, and pass such other order or orders as this Hon'ble Court may deem fit and "
+                    "proper in the circumstances of the case."),
+        _fixed_part("signature", "Signature", "Where the deponent signs the counter-affidavit.", "DEPONENT"),
+        _fixed_part("attestation", "Attestation", "The attestation of the oath (Form No. 12).",
+                    "Solemnly and sincerely affirmed and signed before me on this the ______ day of ______, ______, at "
+                    "Hyderabad.", "BEFORE ME", "ADVOCATE / NOTARY"),
+        _written_part("verification", "Verification",
+                      "Verify the counter-affidavit in the customary form - 'I, the deponent above-named, do hereby verify and "
+                      "state that the contents of paragraphs ... are true to my knowledge, those of paragraphs ... are true as "
+                      "borne out by the records of the answering respondent, and the rest are submissions of law on legal "
+                      "advice, and that nothing material has been concealed. Hence verified on this the ... day of ... at ...' "
+                      "- giving the paragraphs as the counter-affidavit numbers them, and the place and the date only as the "
+                      "advocate or the papers give them.", {
+            "verification_place": "the place where the deponent will verify the counter-affidavit",
+            "verification_date": "the date on which the deponent will verify it",
+        }),
+        _fixed_part("verification_signature", "Verification: signature", "Where the deponent signs the verification.",
+                    "DEPONENT"),
+    ],
+    "notes": [
+        "File the counter-affidavit as soon as may be and in any event within one hundred and twenty days of the service of "
+        "notice in the writ petition: one filed later is not received or used at the hearing unless the Court grants leave "
+        "(Rule 12(i)(a) and (ii) of the Writ Proceedings Rules, 1977); the petitioner's reply affidavit follows within one "
+        "month of receiving it (Rule 12(i)(b)).",
+        "Serve it on the petitioner, then file it with authenticated copies of the documents relied on, stitched book-wise and "
+        "indexed with continuous pagination (Rule 12(iii)), the documents marked as the R series by the respondent's rank "
+        "(Rule 13(b)).",
+        "Have the counter-affidavit sworn and attested before an advocate, a notary or another person authorised to administer "
+        "the oath, and check that every paragraph of the petition's affidavit has its reply.",
+        "These are the rules of the High Court at Hyderabad, which the High Court for the State of Telangana continued: check "
+        "any amendment it has made since 2019.",
+    ],
+}
+
+
 #: The templates NM drafts from, by id and version (AN.67: template selection is the owner's). A version, once a draft of it is
 #: saved, stays held as it is so that the draft reads as saved (P46); a change is a new version.
 TEMPLATES: dict[tuple[str, int], dict] = {
     (template["id"], template["version"]): check_template(template)
     for template in (NI_138_V1, PRIVATE_PAYMENT_V1, PRIVATE_PAYMENT_V2, DELHI_CIVIL_WRIT_V1, DELHI_CIVIL_WRIT_V2,
-                     DELHI_CIVIL_WRIT_COUNTER_V1, CPC_80_NOTICE_V1, TPA_106_NOTICE_V1, NI_138_REPLY_V1, TELANGANA_WRIT_V1)
+                     DELHI_CIVIL_WRIT_COUNTER_V1, CPC_80_NOTICE_V1, TPA_106_NOTICE_V1, NI_138_REPLY_V1, TELANGANA_WRIT_V1,
+                     TELANGANA_WRIT_COUNTER_V1)
 }
 
 

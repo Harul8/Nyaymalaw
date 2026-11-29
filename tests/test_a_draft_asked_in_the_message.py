@@ -383,6 +383,25 @@ def test_a_writ_petition_asked_for_the_telangana_high_court_is_drafted_in_its_fo
     assert root.find(f".//{w}pgMar").get(w + "left") != "2268", "the Delhi layout is not put on a Telangana petition"
 
 
+def test_a_counter_affidavit_asked_for_the_telangana_high_court_is_drafted_from_its_own_template(served):
+    """Plan AN.70, D363: asked for the respondent's counter-affidavit in the Telangana High Court on Article 226, it is drafted from
+    the Telangana counter-affidavit - not the Delhi one - with the respondent's instructions marked as needed where not given."""
+    counter = drafting.TELANGANA_WRIT_COUNTER_V1
+    calls, _ = writ_asked(served, document=counter["id"])
+    words = (f"{ACTS_FOR} We act for the second respondent, the licensing authority. Draft our counter-affidavit to the writ "
+             "petition in the High Court for the State of Telangana.")
+    reply = served.client.post("/api/turn", json={**BODY, "message": words})
+    assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
+    activity = saved(served)
+    assert list(activity.get("drafts", {})) == ["D1"] and "drafts_said" not in activity, activity.get("drafts_said")
+    record, = activity["drafts"]["D1"]
+    assert record["template"] == counter and turn.known_activity(activity)
+    parts = {part["part_id"]: part for part in record["parts"]}
+    assert "[[respondent_instructions]]" in parts["merits"]["paragraphs"][0]["text"]
+    view, = shown(served)["drafts"]
+    assert view["title"] == counter["title"]
+
+
 def test_a_writ_petition_rests_on_article_226_being_among_the_law_its_dispute_researched(served):
     calls, _ = writ_asked(served, article="Article_227")
     reply = served.client.post("/api/turn", json={**BODY, "message": WRIT_ASKED + " for the Delhi High Court."})

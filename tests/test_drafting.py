@@ -540,6 +540,29 @@ def test_the_telangana_writ_follows_the_writ_proceedings_rules_forms_and_is_draf
     assert all(rule in notes for rule in ("Rule 4(b)", "Rule 6(a)(1)", "7(a)", "Rule 26"))
 
 
+def test_the_telangana_counter_affidavit_answers_in_the_courts_form_within_rule_12(monkeypatch):
+    """Plan AN.70, D363: the respondent's counter-affidavit in the High Court for the State of Telangana is its own template - the
+    customary general denial, objections only as the papers bear out, the respondent's documents as the R series (Rule 13(b)),
+    the reply paragraph by paragraph admitting nothing beyond instructions, the customary prayer - and its notes carry Rule 12's
+    one hundred and twenty days; court-specific, and its requirements are not the petition's."""
+    counter, writ = drafting.TELANGANA_WRIT_COUNTER_V1, drafting.TELANGANA_WRIT_V1
+    assert drafting.TEMPLATES[(counter["id"], 1)] is counter and counter in drafting.held()
+    assert counter["forum"] == writ["forum"] and counter["law"] == writ["law"]
+    source = {"act_name": "Constitution of India", "act_id": "constitution_1950", "section_number": "Article_226"}
+    monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
+    assert counter not in drafting.rests_on({}) and drafting.rests_on({}, requested=counter["id"]) == [counter]
+    parts = {part["id"]: part for part in counter["parts"]}
+    assert parts["court"]["wording"][-1] == "COUNTER-AFFIDAVIT FILED ON BEHALF OF [[answering_respondent]]"
+    assert "save and except those that are specifically admitted" in parts["denial"]["wording"][0]
+    assert "R-1, R-2" in parts["facts"]["for"] and "Rule 13(b)" in parts["facts"]["for"]
+    assert "In reply to paragraph" in parts["merits"]["for"] and "Admit nothing" in parts["merits"]["for"]
+    assert "not before you" in parts["merits"]["for"]
+    assert "may be pleased to dismiss the writ petition with costs" in parts["prayer"]["wording"][0]
+    assert "one hundred and twenty days" in counter["notes"][0] and "Rule 12" in counter["notes"][0]
+    said = {item["id"] for part in counter["parts"] for item in part["particulars"]}
+    assert said.isdisjoint({"relief", "right_or_purpose", "alternative_remedy"}), "the petition's requirements are not its"
+
+
 def test_a_part_that_begins_a_page_is_marked_so_and_only_so():
     template = deepcopy(TEMPLATE)
     template["parts"][-1]["new_page"] = True
