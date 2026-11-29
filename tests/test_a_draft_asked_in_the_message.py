@@ -174,11 +174,11 @@ WRIT_ASKED = f"{ACTS_FOR} The licensing authority cancelled the licence without 
 NO_COURT = f"{WRIT['title']}: not drafted - your request does not name the High Court of Delhi, the court this template is for."
 
 
-def writ_asked(served, article="Article_226"):
-    """asking, for a message asking for the writ petition: the reading of the request chooses it for the first dispute, the held law
-    the scripted search returns is the Constitution's Article given, and the writing marks every particular of each part it is sent
-    where it goes - the invented matter gives none."""
-    calls, sent = asking(served, readings=({"document": WRIT["id"], "disputes": ["D1"]},),
+def writ_asked(served, article="Article_226", document=WRIT["id"]):
+    """asking, for a message asking for a writ's document (the petition, or the counter-affidavit): the reading of the request
+    chooses it for the first dispute, the held law the scripted search returns is the Constitution's Article given, and the writing
+    marks every particular of each part it is sent where it goes - the invented matter gives none."""
+    calls, sent = asking(served, readings=({"document": document, "disputes": ["D1"]},),
                          facts="The licence was cancelled without a hearing.")
     for row in served.app.legal_search.inner.collections["provision"].rows.values():
         row["act_name"], row["section_number"] = "The Constitution of India, 1950", article
@@ -247,6 +247,47 @@ def test_a_writ_petition_whose_request_does_not_name_its_court_is_not_drafted_an
     assert drafting.OPERATION not in calls and "drafts" not in activity
     assert activity["drafts_said"] == [NO_COURT] and turn.known_activity(activity)
     assert shown(served)["drafts_said"] == [NO_COURT]
+
+
+COUNTER = drafting.DELHI_CIVIL_WRIT_COUNTER_V1
+
+
+def test_a_counter_affidavit_asked_for_the_court_it_names_is_drafted_with_its_own_requirements_in_that_courts_layout(served):
+    """Plan AN.70, D358: asked for the High Court of Delhi on a dispute whose research chose Article 226, the respondent's
+    counter-affidavit is drafted from its own template - the respondent's instructions marked as needed where the papers do not
+    give them, never supplied - and its Word file is set as the court's practice direction sets a pleading."""
+    calls, _ = writ_asked(served, document=COUNTER["id"])
+    words = (f"{ACTS_FOR} We act for the licensing authority, the second respondent. Draft our counter-affidavit to the writ "
+             "petition in the Delhi High Court.")
+    reply = served.client.post("/api/turn", json={**BODY, "message": words})
+    assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
+    activity = saved(served)
+    assert list(activity.get("drafts", {})) == ["D1"] and "drafts_said" not in activity, activity.get("drafts_said")
+    record, = activity["drafts"]["D1"]
+    assert record["template"] == COUNTER and turn.known_activity(activity)
+    assert calls.count(drafting.OPERATION) == calls.count(drafting.REVIEW_OPERATION) == 1
+    parts = {part["part_id"]: part for part in record["parts"]}
+    assert "[[respondent_instructions]]" in parts["merits"]["paragraphs"][0]["text"]
+    view, = shown(served)["drafts"]
+    assert view["title"] == COUNTER["title"]
+    download = served.client.get(f"{DRAFTS}/D1/1.docx")
+    assert download.status_code == 200 and download.content.startswith(b"PK")
+    with zipfile.ZipFile(io.BytesIO(download.content)) as archive:
+        root = ElementTree.fromstring(archive.read("word/document.xml"))
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    margins = root.find(f".//{w}pgMar")
+    assert [margins.get(w + key) for key in ("left", "right", "top", "bottom")] == ["2268", "2268", "1134", "1134"]
+    assert {font.get(w + "ascii") for font in root.iter(w + "rFonts")} == {"Times New Roman"}
+
+
+def test_a_counter_affidavit_whose_request_names_no_court_is_not_drafted_and_says_so(served):
+    calls, _ = writ_asked(served, document=COUNTER["id"])
+    reply = served.client.post("/api/turn", json={**BODY, "message": f"{ACTS_FOR} Draft our counter-affidavit to the petition."})
+    assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
+    activity = saved(served)
+    assert drafting.OPERATION not in calls and "drafts" not in activity
+    assert activity["drafts_said"] == [f"{COUNTER['title']}: not drafted - your request does not name the High Court of Delhi, "
+                                       "the court this template is for."]
 
 
 def test_a_writ_petition_rests_on_article_226_being_among_the_law_its_dispute_researched(served):

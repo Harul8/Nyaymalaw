@@ -1231,11 +1231,95 @@ DELHI_CIVIL_WRIT_V2 = {
 }
 
 
+#: AN.70, D358. A respondent's counter-affidavit to a civil writ petition in the High Court of Delhi: court-specific like the writ
+#: (drafted only where the request names the court and the research chose Article 226, never offered at a stop). It answers the
+#: petition the papers hold, paragraph by paragraph, admitting nothing beyond the respondent's instructions or records and
+#: replying to no paragraph the papers do not hold (D318). Rule 1-A's advance service applies mutatis mutandis to any filing.
+DELHI_CIVIL_WRIT_COUNTER_V1 = {
+    "id": "delhi_high_court_civil_writ_counter_affidavit", "version": 1,
+    "title": "Counter-affidavit of a respondent to a civil writ petition in the High Court of Delhi",
+    "forum": list(_DELHI_HIGH_COURT), "law": deepcopy(_ARTICLE_226),
+    "word_layout": "delhi_a4_v1",
+    "parts": [
+        _fixed_part("court", "Cause title", "Identify the court, the petition answered and the respondent who answers it.",
+                    "IN THE HIGH COURT OF DELHI AT NEW DELHI", "CIVIL WRIT JURISDICTION", "W.P.(C) No. [[petition_number]]",
+                    "IN THE MATTER OF:", "[[cause_title]]", "COUNTER-AFFIDAVIT ON BEHALF OF [[answering_respondent]]"),
+        _written_part("petition", "Petition and answering respondent",
+                      "Identify the writ petition answered, by its number, year and cause title as the copy served gives them, "
+                      "and the respondent on whose behalf this counter-affidavit is filed, by its number in the cause title.", {
+            "petition_number": "the writ petition's number and year, as the copy served gives them",
+            "cause_title": "the cause title: the first petitioner and the first respondent by name, with 'and others' where "
+                           "there are more",
+            "answering_respondent": "the respondent on whose behalf this counter-affidavit is filed, by its number in the "
+                                    "cause title",
+        }),
+        _written_part("deponent", "Deponent",
+                      "Open the counter-affidavit in the deponent's own words ('I, ..., do hereby solemnly affirm and state as "
+                      "under:'), giving their name, parentage or designation, age and address, and the capacity in which they "
+                      "swear for the answering respondent - for a public respondent, the officer authorised to swear on its "
+                      "behalf, with that authority. The registry returns an affidavit that does not give the deponent's age.", {
+            "deponent": "the deponent's name, parentage or designation, age and address",
+            "deponent_capacity": "the capacity in which the deponent swears for the answering respondent, and the authority "
+                                 "under which they do",
+        }),
+        _fixed_part("declarations", "Declarations", "The deponent's declarations that they know the facts and have read the petition.",
+                    "I am the deponent named above, conversant with the facts of the case and competent to swear this "
+                    "counter-affidavit on behalf of [[answering_respondent]].",
+                    "I have read the writ petition and understood its contents."),
+        _written_part("preliminary", "Preliminary submissions",
+                      "Set out, in numbered paragraphs, the preliminary objections the answering respondent takes that the papers "
+                      "and the held law bear out - such as an alternative remedy, delay, disputed questions of fact unsuited to "
+                      "the writ jurisdiction, non-joinder, or no cause of action against the answering respondent - each tied to "
+                      "its facts and law. Raise none they do not bear out.", {
+            "preliminary_objections": "the preliminary objections the answering respondent takes and the facts they rest on",
+        }),
+        _written_part("facts", "The respondent's account of the facts",
+                      "State, in numbered paragraphs, the answering respondent's account of the material facts, from its records "
+                      "and the papers, attributing each fact to its source.", {
+            "respondent_facts": "the answering respondent's account of the material facts and the records it rests on",
+        }),
+        _written_part("merits", "Reply on merits, paragraph by paragraph",
+                      "Reply to the petition paragraph by paragraph, in its own order and numbering, from the copy of the petition "
+                      "in the papers. For each paragraph say whether it is admitted, denied, not within the answering "
+                      "respondent's knowledge, a matter of record, or a submission of law that needs no reply, and give the "
+                      "respondent's own case where it differs. Admit nothing the respondent's instructions or records do not "
+                      "admit. Where the copy in the papers does not hold a paragraph, say that it is not before you rather than "
+                      "reply to it.", {
+            "respondent_instructions": "the answering respondent's instructions on the petition's paragraphs: what it admits, "
+                                       "denies or does not know",
+        }),
+        _fixed_part("prayer", "Prayer", "The order the answering respondent asks for.",
+                    "The answering respondent therefore respectfully prays that the writ petition be dismissed."),
+        _fixed_part("signature", "Signature", "Where the deponent signs the counter-affidavit.", "DEPONENT"),
+        _written_part("verification", "Verification",
+                      "Verify the counter-affidavit in this form: verified at the place and on the date it is sworn that what it "
+                      "states within the deponent's own knowledge is true to their knowledge, what rests on the answering "
+                      "respondent's records is true to those records, and what is submission of law is believed true on legal "
+                      "advice; that no part of it is false and that nothing material has been concealed from it. Give the place "
+                      "and the date only as the advocate or the papers give them.", {
+            "verification_place": "the place where the deponent will swear and verify the counter-affidavit",
+            "verification_date": "the date on which the deponent will swear and verify it",
+        }),
+        _fixed_part("verification_signature", "Verification: signature", "Where the deponent signs the verification.",
+                    "DEPONENT"),
+    ],
+    "notes": [
+        "Serve a copy on the petitioner's counsel before filing and keep the proof: Rule 1-A's advance service applies mutatis "
+        "mutandis to any filing in the proceedings (Chapter 4-F(b), Part II (Civil), Volume V, Delhi High Court Rules and "
+        "Orders, as substituted by Notification 89/Rules/DHC of 29 October 2025).",
+        "Have the counter-affidavit sworn before an Oath Commissioner or Notary and attested, give the deponent's age, have the "
+        "identification signed, and file it in the language of the deponent (the registry's civil writ objection 9).",
+        "File the documents relied on as indexed annexures that are true copies of their originals (objection 7), and check "
+        "that every paragraph of the petition has its reply.",
+    ],
+}
+
+
 #: The templates NM drafts from, by id and version (AN.67: template selection is the owner's). A version, once a draft of it is
 #: saved, stays held as it is so that the draft reads as saved (P46); a change is a new version.
 TEMPLATES: dict[tuple[str, int], dict] = {
     (template["id"], template["version"]): check_template(template)
-    for template in (NI_138_V1, PRIVATE_PAYMENT_V1, DELHI_CIVIL_WRIT_V1, DELHI_CIVIL_WRIT_V2)
+    for template in (NI_138_V1, PRIVATE_PAYMENT_V1, DELHI_CIVIL_WRIT_V1, DELHI_CIVIL_WRIT_V2, DELHI_CIVIL_WRIT_COUNTER_V1)
 }
 
 

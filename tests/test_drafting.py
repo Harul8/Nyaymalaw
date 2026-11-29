@@ -406,6 +406,27 @@ def test_the_writ_is_held_with_its_supporting_affidavit_and_its_first_version_st
     assert second["word_layout"] == first["word_layout"]
 
 
+def test_the_counter_affidavit_answers_the_writ_in_its_court_and_is_drafted_only_when_asked(monkeypatch):
+    """Plan AN.70, D358: the respondent's counter-affidavit is a template of its own, for the same court and on the same Article
+    as the writ - so never offered by itself, found only as the document a request chose - and its checked requirements are its
+    own (D318: the two Word drafts reopen with distinct requirements)."""
+    counter, writ = drafting.DELHI_CIVIL_WRIT_COUNTER_V1, drafting.DELHI_CIVIL_WRIT_V2
+    assert drafting.TEMPLATES[(counter["id"], 1)] is counter and counter in drafting.held()
+    assert counter["forum"] == writ["forum"] and counter["law"] == writ["law"]
+    assert counter["word_layout"] == writ["word_layout"]
+    source = {"act_name": "Constitution of India", "act_id": "constitution_1950", "section_number": "Article_226"}
+    monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
+    assert counter not in drafting.rests_on({}) and drafting.rests_on({}, requested=counter["id"]) == [counter]
+    source["section_number"] = "Article_227"
+    assert drafting.rests_on({}, requested=counter["id"]) == []
+    said = {item["id"] for part in counter["parts"] for item in part["particulars"]}
+    assert {"petition_number", "answering_respondent", "respondent_instructions", "preliminary_objections"} <= said
+    assert said.isdisjoint({"petitioners", "relief", "knowledge_basis"}), "the writ's requirements are not the counter's"
+    merits = next(part for part in counter["parts"] if part["id"] == "merits")
+    assert "paragraph by paragraph" in merits["title"] and "not before you" in merits["for"]
+    assert "Admit nothing" in merits["for"]
+
+
 def test_a_part_that_begins_a_page_is_marked_so_and_only_so():
     template = deepcopy(TEMPLATE)
     template["parts"][-1]["new_page"] = True
