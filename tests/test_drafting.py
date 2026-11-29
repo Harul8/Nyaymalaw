@@ -378,6 +378,81 @@ def test_a_writ_template_requires_the_named_forum_and_its_selected_article(monke
     assert template not in drafting.rests_on({}, requested=identity)
 
 
+def test_the_writ_is_held_with_its_supporting_affidavit_and_its_first_version_stays_held_as_it_was():
+    """Plan AN.70, D356: version 2 of the Delhi writ is the petition as version 1 writes it - its cause title naming the parties
+    and the provision - and then the petitioner's supporting affidavit, beginning a page of its own; version 1 stays held, so that
+    a draft saved under it reads as saved (P46)."""
+    identity = "delhi_high_court_civil_writ"
+    first, second = drafting.DELHI_CIVIL_WRIT_V1, drafting.DELHI_CIVIL_WRIT_V2
+    assert drafting.TEMPLATES[(identity, 1)] is first and drafting.TEMPLATES[(identity, 2)] is second
+    assert [template for template in drafting.held() if template["id"] == identity] == [second]
+    # Version 1 is as it was built (AN.69): ten parts, ending with the annexures, and no affidavit.
+    assert [part["id"] for part in first["parts"]] == ["court", "parties", "synopsis", "facts", "maintainability", "grounds",
+                                                       "previous", "prayer", "interim", "filing"]
+    assert not any(part.get("new_page") for part in first["parts"])
+    # Version 2: the petition's parts as version 1 has them, but for the cause title, then the affidavit.
+    petition = {part["id"]: part for part in second["parts"][:10]}
+    assert list(petition) == [part["id"] for part in first["parts"]]
+    for part in first["parts"]:
+        if part["id"] not in ("court", "parties"):
+            assert petition[part["id"]] == part
+    assert "[[cause_title]]" in petition["court"]["wording"]
+    assert [item["id"] for item in petition["parties"]["particulars"]] == ["cause_title", "petitioners", "respondents"]
+    affidavit = second["parts"][10:]
+    assert [part["id"] for part in affidavit if part.get("new_page")] == ["affidavit_court"] == [affidavit[0]["id"]]
+    said = {item["id"] for part in affidavit for item in part["particulars"]}
+    assert said == {"deponent", "deponent_capacity", "knowledge_basis", "verification_place", "verification_date"}
+    assert second["law"] == first["law"] and second["forum"] == first["forum"]
+    assert second["word_layout"] == first["word_layout"]
+
+
+def test_a_part_that_begins_a_page_is_marked_so_and_only_so():
+    template = deepcopy(TEMPLATE)
+    template["parts"][-1]["new_page"] = True
+    assert drafting.check_template(template) is template
+    for wrong in (False, "yes", 1, None):
+        bad = deepcopy(TEMPLATE)
+        bad["parts"][-1]["new_page"] = wrong
+        with pytest.raises(ValueError):
+            drafting.check_template(bad)
+    both = deepcopy(TEMPLATE)
+    both["parts"][-1].update(new_page=True, wording=["Set."], when="Something holds.")
+    with pytest.raises(ValueError):
+        drafting.check_template(both)
+
+
+def test_the_word_file_begins_a_new_page_before_a_part_that_asks_for_one():
+    template = deepcopy(TEMPLATE)
+    template["parts"][-1]["new_page"] = True
+    paragraphs = [{"text": "Words.", "source_ids": [], "particulars": [], "missing": []}]
+    record = {"template": template, "state": drafting.FOR_REVIEW, "beside": [], "reviewed": True,
+              "parts": [{"part_id": part["id"], "paragraphs": deepcopy(paragraphs), "faults": [], "findings": []}
+                        for part in template["parts"]]}
+    _, data = drafting.word(record, "2026-11-29T10:00:00+05:30")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        root = ElementTree.fromstring(archive.read("word/document.xml"))
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    # The part's heading itself begins the page: no paragraph is added for a break, which at the foot of a full page would
+    # leave a blank page (seen when a draft was rendered, 29 Nov 2026).
+    starts = [paragraph for paragraph in root.iter(w + "p") if paragraph.find(f"{w}pPr/{w}pageBreakBefore") is not None]
+    assert ["".join(text.text for text in paragraph.iter(w + "t")) for paragraph in starts] == [template["parts"][-1]["title"]]
+    assert len(list(root.iter(w + "p"))) == len(list(ElementTree.fromstring(_plain_document(record)).iter(w + "p")))
+    # Without the mark, no page is begun.
+    plain = deepcopy(record)
+    del plain["template"]["parts"][-1]["new_page"]
+    assert b"pageBreakBefore" not in _plain_document(plain)
+
+
+def _plain_document(record):
+    """The Word document of a record whose template asks for no page of its own, as bytes."""
+    plain = deepcopy(record)
+    for part in plain["template"]["parts"]:
+        part.pop("new_page", None)
+    _, data = drafting.word(plain, "2026-11-29T10:00:00+05:30")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return archive.read("word/document.xml")
+
+
 def test_the_delhi_word_draft_sets_the_court_page_and_text_dimensions():
     from xml.etree import ElementTree
 

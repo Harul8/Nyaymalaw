@@ -98,7 +98,7 @@ def test_research_that_chose_another_section_offers_no_draft(served):
 def test_a_courts_own_petition_is_never_offered_at_a_stop_even_where_its_article_was_researched(served):
     """Plan AN.69 (D317): automatic use is a counterexample. A court's own petition is drafted only where the advocate's request
     names that court, so the stop, which offers from the research alone, never offers it."""
-    writ = drafting.DELHI_CIVIL_WRIT_V1
+    writ = next(template for template in drafting.held() if template["id"] == "delhi_high_court_civil_writ")
     sent(served)
     intake(served.client, CHAT)
     for row in served.app.legal_search.inner.collections["provision"].rows.values():

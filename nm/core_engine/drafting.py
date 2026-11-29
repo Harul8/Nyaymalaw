@@ -47,6 +47,7 @@ import json
 import re
 from copy import deepcopy
 from datetime import datetime
+from typing import cast
 from xml.etree import ElementTree
 
 from nm.core_engine import answer_sources, reasoning, research, research_note, response_writer
@@ -132,7 +133,8 @@ def check_template(template):
     {"from", "as", "said"}} (a value code works out, by a way of _COMPUTE, from a particular a written part states) and "notes" (fixed
     words for the advocate). A part may be set wording ("wording": its paragraphs, each [[id]] in them a particular of a written part
     or a computed value, the part itself stating none) or used only when something holds ("when": what must hold); at least one
-    part is written."""
+    part is written. Any part may begin a page of its own in the Word file ("new_page": True; plan AN.70, D356) - a document drafted
+    with the one it accompanies, as an affidavit with its petition."""
     if (not isinstance(template, dict) or not {"id", "version", "title", "law", "parts"} <= set(template)
             or not set(template) <= {"id", "version", "title", "law", "parts", "computed", "notes", "forum", "word_layout"}
             or not isinstance(template["id"], str) or not template["id"] or type(template["version"]) is not int
@@ -149,7 +151,8 @@ def check_template(template):
     parts, particulars, written, marks = set(), set(), set(), set()
     for part in template["parts"]:
         if (not isinstance(part, dict) or not {"id", "title", "for", "particulars"} <= set(part)
-                or set(part) - {"id", "title", "for", "particulars"} not in ({"wording"}, {"when"}, set()) or part["id"] in parts
+                or set(part) - {"id", "title", "for", "particulars", "new_page"} not in ({"wording"}, {"when"}, set())
+                or part.get("new_page", True) is not True or part["id"] in parts
                 or not _MARK.fullmatch(f"[[{part['id']}]]") or not all(_said_text(part[k]) for k in ("title", "for"))
                 or not isinstance(part["particulars"], list) or ("when" in part and not _said_text(part["when"]))):
             raise ValueError("Each part of a template is named once and says what it is for")
@@ -807,6 +810,9 @@ def shown(record, earlier=None):
 
 #: A particular not given, highlighted where it goes in the Word file, for the advocate to fill.
 _HIGHLIGHT = '<w:rPr><w:highlight w:val="yellow"/></w:rPr>'
+#: The heading of a part that begins a page of its own (D356): the heading itself is set to begin the page, so that no paragraph
+#: is added for the break - a paragraph that held only a break, falling at the foot of a full page, would leave a blank page.
+_NEW_PAGE_HEADING = '<w:p><w:pPr><w:pStyle w:val="Heading2"/><w:pageBreakBefore/></w:pPr>'
 #: Said at the foot of a draft's Word file.
 DRAFTED = ("Drafted by Nyaymalaw for your review from the conversation, its papers and the law NM holds. NM has not sent it: read it "
            "against the papers before it goes out.")
@@ -857,9 +863,11 @@ def word(record, saved_at):
     body = [research_note.paragraph("Title", template["title"]),
             research_note.paragraph("Meta", f"Draft for your review · saved {moment.day} {moment:%B %Y}")]
     notes, noted = list(template.get("notes", [])), set()
+    pages = {part["id"] for part in template["parts"] if part.get("new_page")}
     for part in filter(_used, record["parts"]):
         title = titles[part["part_id"]]
-        body.append(research_note.paragraph("Heading2", title))
+        body.append(_NEW_PAGE_HEADING + research_note.runs(title) + "</w:p>" if part["part_id"] in pages
+                    else research_note.paragraph("Heading2", title))
         needed = []
         for paragraph in part["paragraphs"]:
             pieces, at = [], 0
@@ -1132,11 +1140,100 @@ DELHI_CIVIL_WRIT_V1 = {
 }
 
 
+def _new_page(part):
+    return {**part, "new_page": True}
+
+
+_WRIT_V1_PARTS = {part["id"]: part for part in cast(list, DELHI_CIVIL_WRIT_V1["parts"])}
+
+#: AN.70, D356. Version 2 of the Delhi civil writ: the petition as version 1 writes it - its cause title now naming the parties
+#: and the provision - and then the petitioner's supporting affidavit, on a page of its own. Delhi High Court Rules and Orders,
+#: Vol. V, Ch. 4-F(b), Part II (Civil), Rule 1, as substituted by Notification 89/Rules/DHC of 29 October 2025: a petition under
+#: Article 226 'shall be accompanied by an affidavit verifying the facts relied on'. The registry's civil writ objection 9: the
+#: affidavit 'properly attested', the deponent's age given, the identification signed, in the language of the deponent. Version 1
+#: stays held, so that drafts saved under it read as saved (P46).
+DELHI_CIVIL_WRIT_V2 = {
+    "id": "delhi_high_court_civil_writ", "version": 2,
+    "title": "Civil writ petition under Article 226 in the High Court of Delhi, with its supporting affidavit",
+    "forum": list(_DELHI_HIGH_COURT), "law": deepcopy(_ARTICLE_226),
+    "word_layout": "delhi_a4_v1",
+    "parts": [
+        _fixed_part("court", "Cause title", "Identify the named forum, the jurisdiction, the parties and the provision invoked.",
+                    "IN THE HIGH COURT OF DELHI AT NEW DELHI", "CIVIL WRIT JURISDICTION",
+                    "W.P.(C) No. ______ of ______", "IN THE MATTER OF:", "[[cause_title]]",
+                    "WRIT PETITION UNDER ARTICLE 226 OF THE CONSTITUTION OF INDIA"),
+        _written_part("parties", "Memo of parties",
+                      "Identify and describe each party in its supported role, and give the cause title that names them.", {
+            "cause_title": "the cause title: the first petitioner and the first respondent by name, with 'and others' where "
+                           "there are more",
+            "petitioners": "each petitioner's name, description and service particulars",
+            "respondents": "each respondent's name, designation and service particulars",
+        }),
+        *(deepcopy(_WRIT_V1_PARTS[name])
+          for name in ("synopsis", "facts", "maintainability", "grounds", "previous", "prayer", "interim", "filing")),
+        _new_page(_fixed_part("affidavit_court", "Affidavit: cause title",
+                              "Open the supporting affidavit, on a page of its own, under the petition's cause title.",
+                              "IN THE HIGH COURT OF DELHI AT NEW DELHI", "CIVIL WRIT JURISDICTION",
+                              "W.P.(C) No. ______ of ______", "IN THE MATTER OF:", "[[cause_title]]", "AFFIDAVIT")),
+        _written_part("affidavit_deponent", "Affidavit: deponent",
+                      "Open the affidavit in the deponent's own words ('I, ..., do hereby solemnly affirm and state as under:'), "
+                      "giving their name, parentage, age and address and the capacity in which they swear: as the petitioner, "
+                      "or as the person authorised to swear for a petitioner that is a company, firm, society or other body, "
+                      "with the authority that empowers them. The registry returns an affidavit that does not give the "
+                      "deponent's age.", {
+            "deponent": "the deponent's name, parentage, age and residential address",
+            "deponent_capacity": "the capacity in which the deponent swears and, for a petitioner that is not an "
+                                 "individual, the authority under which they do",
+        }),
+        _fixed_part("affidavit_declarations", "Affidavit: declarations",
+                    "The deponent's declarations that they know the facts and instructed the petition.",
+                    "I am the deponent named above. I am conversant with the facts of the case and competent to swear this "
+                    "affidavit.",
+                    "The accompanying writ petition has been drafted by counsel on my instructions. I have read it, or it has "
+                    "been read over and explained to me in a language I understand, and I have understood its contents."),
+        _written_part("affidavit_basis", "Affidavit: basis of the petition's contents",
+                      "State the basis of what the petition says: which of its contents are true to the deponent's own "
+                      "knowledge, which rest on records or on information received and believed to be true - naming that "
+                      "record or its source - and which are submissions of law made on legal advice. Present as within the "
+                      "deponent's own knowledge only what the papers show the deponent knows first-hand; what a record or "
+                      "another person gives is stated as such.", {
+            "knowledge_basis": "which contents of the petition are within the deponent's own knowledge, which rest on records "
+                               "or information received and believed to be true, with their source, and which are "
+                               "submissions of law",
+        }),
+        _fixed_part("affidavit_annexures", "Affidavit: annexures", "The deponent's statement that the annexures are true copies.",
+                    "The annexures filed with the petition are true copies of their respective originals."),
+        _fixed_part("affidavit_signature", "Affidavit: signature", "Where the deponent signs the affidavit.", "DEPONENT"),
+        _written_part("affidavit_verification", "Verification",
+                      "Verify the affidavit in this form: verified at the place and on the date it is sworn that its contents "
+                      "are true and correct - those stated to be within the deponent's own knowledge true to their knowledge, "
+                      "and the rest true to their information and belief - that no part of it is false and that nothing "
+                      "material has been concealed from it. Give the place and the date only as the advocate or the papers "
+                      "give them.", {
+            "verification_place": "the place where the deponent will swear and verify the affidavit",
+            "verification_date": "the date on which the deponent will swear and verify it",
+        }),
+        _fixed_part("verification_signature", "Verification: signature", "Where the deponent signs the verification.",
+                    "DEPONENT"),
+    ],
+    "notes": [
+        "Prepare the signed memo of parties, the synopsis and list of dates, and the indexed annexures, with relevant earlier "
+        "petitions and orders where disclosed (Rule 1 of Chapter 4-F(b), Part II (Civil), Volume V, Delhi High Court Rules "
+        "and Orders, as substituted by Notification 89/Rules/DHC of 29 October 2025).",
+        "Have the affidavit sworn before an Oath Commissioner or Notary and attested, give the deponent's age, have the "
+        "identification signed, and file it in the language of the deponent (the registry's civil writ objection 9).",
+        "Serve the petition and paper book in advance on the nominated counsel of a government or other public respondent "
+        "and obtain the acknowledgement; service of the paper book by e-mail needs an affidavit of service (Rule 1-A). "
+        "Verify the current registry checklist before filing.",
+    ],
+}
+
+
 #: The templates NM drafts from, by id and version (AN.67: template selection is the owner's). A version, once a draft of it is
 #: saved, stays held as it is so that the draft reads as saved (P46); a change is a new version.
 TEMPLATES: dict[tuple[str, int], dict] = {
     (template["id"], template["version"]): check_template(template)
-    for template in (NI_138_V1, PRIVATE_PAYMENT_V1, DELHI_CIVIL_WRIT_V1)
+    for template in (NI_138_V1, PRIVATE_PAYMENT_V1, DELHI_CIVIL_WRIT_V1, DELHI_CIVIL_WRIT_V2)
 }
 
 

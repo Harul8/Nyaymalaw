@@ -167,7 +167,7 @@ def test_the_private_payment_notice_requires_the_matching_instrument(served):
     assert "Indian Contract Act, 1872" in activity["drafts_said"][0]
 
 
-WRIT = drafting.DELHI_CIVIL_WRIT_V1
+WRIT = drafting.DELHI_CIVIL_WRIT_V2  # the version held (D356): the petition, then its supporting affidavit
 WRIT_LAW = "Article 226 of the Constitution of India, 1950"
 WRIT_ASKED = f"{ACTS_FOR} The licensing authority cancelled the licence without a hearing. Draft a civil writ petition under Article 226"
 #: Plan AN.69 (D317): code's words where the request does not name the court the petition's template is for.
@@ -205,7 +205,13 @@ def test_a_writ_petition_asked_for_the_court_it_names_is_drafted_on_its_research
     assert list(activity.get("drafts", {})) == ["D1"] and "drafts_said" not in activity, activity.get("drafts_said")
     record, = activity["drafts"]["D1"]
     assert record["template"] == WRIT and record["stopped"]["why"] == "complete"
-    assert turn.known_activity(activity)
+    assert next(held for held in drafting.held() if held["id"] == WRIT["id"]) is WRIT and turn.known_activity(activity)
+    # The supporting affidavit follows the petition in the same draft (D356); what the papers do not give - here, the basis of
+    # the deponent's knowledge - is a particular needed, never supplied.
+    parts = {part["part_id"]: part for part in record["parts"]}
+    assert list(parts)[-8:] == ["affidavit_court", "affidavit_deponent", "affidavit_declarations", "affidavit_basis",
+                                "affidavit_annexures", "affidavit_signature", "affidavit_verification", "verification_signature"]
+    assert "[[knowledge_basis]]" in parts["affidavit_basis"]["paragraphs"][0]["text"]
     # No call of its own: the reading of the request once, then one writing and one review, as any held document.
     assert calls.count(drafting.ASKED_OPERATION) == 1
     assert calls.count(drafting.OPERATION) == calls.count(drafting.REVIEW_OPERATION) == 1
@@ -224,6 +230,12 @@ def test_a_writ_petition_asked_for_the_court_it_names_is_drafted_on_its_research
     assert {font.get(attr + "ascii") for font in root.iter(attr + "rFonts")} == {"Times New Roman"}
     assert {size.get(attr + "val") for size in root.iter(attr + "sz")} == {"28"}
     assert {spacing.get(attr + "line") for spacing in root.iter(attr + "spacing")} == {"360"}
+    # The affidavit begins a page of its own: its first heading, and that alone, is set to begin a page - no paragraph is added
+    # for the break, which at the foot of a full page would leave a blank one (seen rendered, 29 Nov 2026).
+    starts = [paragraph for paragraph in root.iter(attr + "p")
+              if paragraph.find(f"{attr}pPr/{attr}pageBreakBefore") is not None]
+    assert ["".join(text.text for text in paragraph.iter(attr + "t")) for paragraph in starts] == ["Affidavit: cause title"]
+    assert not [br for br in root.iter(attr + "br") if br.get(attr + "type") == "page"]
 
 
 @pytest.mark.parametrize("court", ["", " for the Allahabad High Court"], ids=["no court named", "another court named"])
