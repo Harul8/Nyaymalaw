@@ -477,6 +477,22 @@ def test_the_writer_and_the_reviewer_are_told_the_purpose_and_work_in_a_loop():
     assert all(kind in drafting.REVIEWER for kind in drafting.FINDS)
 
 
+def test_the_writer_is_told_its_reader_and_the_documents_tone_without_caps():
+    """Plan AN.67, D357 (the owner's word of 29 Nov 2026, on the research of 24 Oct 2026): the writer is told who will act on the
+    document and the tone each kind keeps - plain, precise English, the point first, attribution, no certainty or threat beyond
+    the papers and the law - as the reader and the purpose, with no caps or micro-rules (the owner's rules of 13 Oct 2026)."""
+    said = drafting.WRITER
+    order = [said.index(heading) for heading in ("Purpose:", "The reader and the tone:", "Outcome:", "Work in a loop")]
+    assert order == sorted(order)
+    tone = said[order[1]:order[2]]
+    assert all(reader in tone for reader in ("a judge", "the other side", "an officer", "a deponent"))
+    assert all(kind in tone for kind in ("in a notice or a reply", "in a petition or pleading", "in an affidavit"))
+    assert "the point of each paragraph first" in tone and "attribute what is another's account" in tone
+    assert "figures and in words" in tone and "hedge only where" in tone and "threaten nothing" in tone
+    assert not any(character.isdigit() for character in tone), "the reader and the purpose, not caps"
+    assert "tone" not in drafting.REVIEWER, "the reviewer is unchanged: it judges support, not style"
+
+
 SAVED_AT = "2026-11-22T10:00:00+00:00"
 
 
