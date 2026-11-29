@@ -463,6 +463,24 @@ def test_the_section_106_notice_is_drafted_only_when_asked_and_takes_the_period_
     assert "when" in parts["arrears"] and "rent control" in notice["notes"][0]
 
 
+def test_the_drawers_reply_rests_on_section_138_without_taking_the_demand_notices_offer(monkeypatch):
+    """Plan AN.71, D360 (3) with D359: the payee's demand notice and the drawer's reply both rest on section 138. The stop's offer
+    still finds the demand notice alone (D331), and a request for the reply finds the reply; the reply admits nothing beyond the
+    drawer's instructions and denies specifically."""
+    reply, notice = drafting.NI_138_REPLY_V1, drafting.NI_138_V1
+    assert drafting.TEMPLATES[(reply["id"], 1)] is reply and reply["asked_only"] is True
+    assert reply["law"]["sections"] == notice["law"]["sections"] == ["138"]
+    source = {"act_name": "The Negotiable Instruments Act, 1881", "act_id": "", "section_number": "138"}
+    monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
+    assert drafting.rests_on({}) == [notice], "the offer is the demand notice's, as before"
+    assert drafting.rests_on({}, requested=reply["id"]) == [notice, reply]
+    assert [template["id"] for template in drafting.rests_on({}, requested=reply["id"])].count(reply["id"]) == 1
+    position = next(part for part in reply["parts"] if part["id"] == "position")
+    assert "admit nothing the instructions do not admit" in position["for"] and "specifically" in position["for"]
+    reservation = next(part for part in reply["parts"] if part["id"] == "reservation")
+    assert "denies" not in " ".join(reservation["wording"]), "no blanket denial that could contradict an admission"
+
+
 def test_a_part_that_begins_a_page_is_marked_so_and_only_so():
     template = deepcopy(TEMPLATE)
     template["parts"][-1]["new_page"] = True

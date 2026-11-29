@@ -1430,12 +1430,66 @@ TPA_106_NOTICE_V1 = {
 }
 
 
+#: AN.71, D360 (3). The drawer's reply to a demand notice under section 138 of the Negotiable Instruments Act, 1881: the notice
+#: answered, the drawer's position on the debt and the cheque as their instructions give it - nothing admitted beyond them, each
+#: disputed allegation denied specifically - and their defences reserved. It rests on section 138 as the payee's demand notice
+#: does, so it is drafted only when asked (D359): the stop keeps offering the demand notice (D331).
+NI_138_REPLY_V1 = {
+    "id": "ni_138_reply_by_drawer", "version": 1,
+    "title": "Reply on behalf of the drawer to a demand notice under section 138 of the Negotiable Instruments Act, 1881",
+    "law": {"act": "Negotiable Instruments Act, 1881", "sections": ["138"]},
+    "asked_only": True,
+    "parts": [
+        _written_part("heading", "Date and delivery",
+                      "State the reply's date and how it is to be sent, with no claim that it has been received.", {
+            "reply_date": "the date of the reply",
+            "delivery_method": "how the reply is to be sent to the sender of the notice",
+        }),
+        _written_part("parties", "From and to",
+                      "Identify the advocate, the drawer for whom they reply, and the advocate who sent the notice and the payee "
+                      "for whom it was sent.", {
+            "advocate": "the advocate's name and office address",
+            "drawer": "the drawer's name and address",
+            "notice_sender": "the advocate who sent the notice and the payee for whom it was sent",
+        }),
+        _written_part("notice", "The notice answered",
+                      "Identify the notice answered - its date, who sent it and when the drawer received it - and the cheque and "
+                      "the amount it demands, as the notice gives them.", {
+            "notice_reference": "the demand notice answered: its date, its sender and when the drawer received it",
+            "cheque_demanded": "the cheque and the amount the notice demands, as the notice gives them",
+        }),
+        _written_part("position", "The drawer's position",
+                      "State, in numbered paragraphs, the drawer's position as their instructions give it: whether a legally "
+                      "enforceable debt or other liability is owed, and how much; why and on what terms the cheque was given; and "
+                      "what in the notice the drawer disputes. Deny each disputed allegation specifically, and admit nothing the "
+                      "instructions do not admit.", {
+            "drawer_instructions": "the drawer's instructions on the debt, the cheque and the notice",
+        }),
+        _written_part("payment", "Payment made or offered", "State the payment the drawer has made or offers, its amount and date.", {
+            "payment": "the payment made or offered, its amount and its date",
+        }, when="the drawer's instructions say they have paid, or will pay, all or part of the amount"),
+        _fixed_part("reservation", "Reservation", "Reserve the drawer's defences.",
+                    "My client reserves every defence available in law, in any complaint or proceeding that may follow."),
+        _fixed_part("close", "Close", "Close the reply.", "Yours faithfully,", "[[advocate]]"),
+    ],
+    "notes": [
+        "Section 138 does not require a reply, but what a reply says can be relied on in a complaint: send one only if it helps "
+        "the drawer, and admit nothing they do not mean to admit.",
+        "Payment of the cheque's amount within fifteen days of receiving the notice means the offence is not made out (section "
+        "138, proviso (c)); keep proof of any payment.",
+        "Before relying on a defect in the notice, check it against section 138: presentation within six months of the cheque's "
+        "date or within its validity (proviso (a)), and the notice within thirty days of the bank's information of the return "
+        "(proviso (b)).",
+    ],
+}
+
+
 #: The templates NM drafts from, by id and version (AN.67: template selection is the owner's). A version, once a draft of it is
 #: saved, stays held as it is so that the draft reads as saved (P46); a change is a new version.
 TEMPLATES: dict[tuple[str, int], dict] = {
     (template["id"], template["version"]): check_template(template)
     for template in (NI_138_V1, PRIVATE_PAYMENT_V1, DELHI_CIVIL_WRIT_V1, DELHI_CIVIL_WRIT_V2, DELHI_CIVIL_WRIT_COUNTER_V1,
-                     CPC_80_NOTICE_V1, TPA_106_NOTICE_V1)
+                     CPC_80_NOTICE_V1, TPA_106_NOTICE_V1, NI_138_REPLY_V1)
 }
 
 

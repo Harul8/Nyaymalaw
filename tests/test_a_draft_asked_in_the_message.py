@@ -336,6 +336,25 @@ def test_a_section_106_notice_asked_for_is_drafted_without_claiming_rent_it_was_
     assert "arrears" not in shown_parts and "termination" in shown_parts and "possession" in shown_parts
 
 
+def test_the_drawers_reply_asked_for_is_drafted_from_its_own_template_not_the_demand_notice(served):
+    """Plan AN.71, D360 (3): asked for a reply to the cheque-dishonour notice on a dispute whose research chose section 138 - the
+    law the payee's demand notice also rests on - NM drafts the drawer's reply from its own template, not the notice."""
+    reply = drafting.NI_138_REPLY_V1
+    calls, _ = document_asked(served, reply["id"], "The Negotiable Instruments Act, 1881", "138",
+                              facts="Our client, the drawer, received a demand notice for a cheque given as security.")
+    words = f"{ACTS_FOR} We act for the drawer. Draft a reply to the section 138 notice our client received."
+    answer = served.client.post("/api/turn", json={**BODY, "message": words})
+    assert answer.status_code == 200 and answer.json()["committed"] == "committed", answer.text
+    activity = saved(served)
+    assert list(activity.get("drafts", {})) == ["D1"] and "drafts_said" not in activity, activity.get("drafts_said")
+    record, = activity["drafts"]["D1"]
+    assert record["template"] == reply and turn.known_activity(activity)
+    parts = {part["part_id"]: part for part in record["parts"]}
+    assert "[[drawer_instructions]]" in parts["position"]["paragraphs"][0]["text"]
+    view, = shown(served)["drafts"]
+    assert "payment" not in [part["part_id"] for part in view["parts"]], "no payment part where none was instructed"
+
+
 def test_a_writ_petition_rests_on_article_226_being_among_the_law_its_dispute_researched(served):
     calls, _ = writ_asked(served, article="Article_227")
     reply = served.client.post("/api/turn", json={**BODY, "message": WRIT_ASKED + " for the Delhi High Court."})
