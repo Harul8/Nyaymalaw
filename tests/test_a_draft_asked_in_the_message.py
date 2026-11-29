@@ -175,13 +175,19 @@ NO_COURT = f"{WRIT['title']}: not drafted - your request does not name the High 
 
 
 def writ_asked(served, article="Article_226", document=WRIT["id"]):
-    """asking, for a message asking for a writ's document (the petition, or the counter-affidavit): the reading of the request
-    chooses it for the first dispute, the held law the scripted search returns is the Constitution's Article given, and the writing
-    marks every particular of each part it is sent where it goes - the invented matter gives none."""
-    calls, sent = asking(served, readings=({"document": document, "disputes": ["D1"]},),
-                         facts="The licence was cancelled without a hearing.")
+    """asking, for a message asking for a writ's document (the petition, or the counter-affidavit), on the Constitution's Article
+    given (document_asked)."""
+    return document_asked(served, document, "The Constitution of India, 1950", article,
+                          facts="The licence was cancelled without a hearing.")
+
+
+def document_asked(served, document, act, section, facts):
+    """asking, for a message asking for a held document: the reading of the request chooses it for the first dispute, the held law
+    the scripted search returns is the Act and section given, and the writing marks every particular of each part it is sent where
+    it goes - the invented matter gives none."""
+    calls, sent = asking(served, readings=({"document": document, "disputes": ["D1"]},), facts=facts)
     for row in served.app.legal_search.inner.collections["provision"].rows.values():
-        row["act_name"], row["section_number"] = "The Constitution of India, 1950", article
+        row["act_name"], row["section_number"] = act, section
     configured = served.model.structured
 
     def structured(prompt, schema, tier, **kwargs):
@@ -288,6 +294,29 @@ def test_a_counter_affidavit_whose_request_names_no_court_is_not_drafted_and_say
     assert drafting.OPERATION not in calls and "drafts" not in activity
     assert activity["drafts_said"] == [f"{COUNTER['title']}: not drafted - your request does not name the High Court of Delhi, "
                                        "the court this template is for."]
+
+
+NOTICE_80 = drafting.CPC_80_NOTICE_V1
+
+
+def test_a_section_80_notice_asked_for_is_drafted_from_its_template_where_the_research_chose_section_80(served):
+    """Plan AN.71, D359-D360: a type drafted only when asked - asked for, on a dispute whose research chose section 80 of the Code
+    of Civil Procedure, it is drafted from its own template, what the papers do not give marked as needed."""
+    calls, _ = document_asked(served, NOTICE_80["id"], "The Code of Civil Procedure, 1908", "80",
+                              facts="The municipal corporation withheld the contractor's final bill.")
+    words = f"{ACTS_FOR} Draft the section 80 notice to the State Government before we sue for the withheld bill."
+    reply = served.client.post("/api/turn", json={**BODY, "message": words})
+    assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
+    activity = saved(served)
+    assert list(activity.get("drafts", {})) == ["D1"] and "drafts_said" not in activity, activity.get("drafts_said")
+    record, = activity["drafts"]["D1"]
+    assert record["template"] == NOTICE_80 and turn.known_activity(activity)
+    assert calls.count(drafting.OPERATION) == calls.count(drafting.REVIEW_OPERATION) == 1
+    parts = {part["part_id"]: part for part in record["parts"]}
+    assert "[[plaintiff]]" in parts["sender"]["paragraphs"][0]["text"]
+    view, = shown(served)["drafts"]
+    assert view["title"] == NOTICE_80["title"]
+    assert served.client.get(f"{DRAFTS}/D1/1.docx").content.startswith(b"PK")
 
 
 def test_a_writ_petition_rests_on_article_226_being_among_the_law_its_dispute_researched(served):

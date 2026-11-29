@@ -136,9 +136,12 @@ def check_template(template):
     words for the advocate). A part may be set wording ("wording": its paragraphs, each [[id]] in them a particular of a written part
     or a computed value, the part itself stating none) or used only when something holds ("when": what must hold); at least one
     part is written. Any part may begin a page of its own in the Word file ("new_page": True; plan AN.70, D356) - a document drafted
-    with the one it accompanies, as an affidavit with its petition."""
+    with the one it accompanies, as an affidavit with its petition. A template drafted only when asked ("asked_only": True; plan
+    AN.71, D359) is never offered at a stop: the offer cannot tell which side the advocate acts for."""
     if (not isinstance(template, dict) or not {"id", "version", "title", "law", "parts"} <= set(template)
-            or not set(template) <= {"id", "version", "title", "law", "parts", "computed", "notes", "forum", "word_layout"}
+            or not set(template) <= {"id", "version", "title", "law", "parts", "computed", "notes", "forum", "word_layout",
+                                     "asked_only"}
+            or template.get("asked_only", True) is not True
             or not isinstance(template["id"], str) or not template["id"] or type(template["version"]) is not int
             or not _said_text(template["title"])
             or not isinstance(template["law"], dict) or set(template["law"]) != {"act", "sections"}
@@ -1315,11 +1318,67 @@ DELHI_CIVIL_WRIT_COUNTER_V1 = {
 }
 
 
+#: AN.71, D360 (1). The notice section 80 of the Code of Civil Procedure requires before a suit against the Government or a public
+#: officer: delivered to, or left at the office of, the officer the section names, stating the cause of action, the name,
+#: description and place of residence of the plaintiff and the relief claimed; the suit only after two months. Drafted only when
+#: asked (D359).
+CPC_80_NOTICE_V1 = {
+    "id": "cpc_section_80_notice", "version": 1,
+    "title": "Notice to the Government or a public officer before a suit, under section 80 of the Code of Civil Procedure, 1908",
+    "law": {"act": "Code of Civil Procedure, 1908", "sections": ["80"]},
+    "asked_only": True,
+    "parts": [
+        _written_part("heading", "Date and delivery",
+                      "State the notice's date and how it is to be delivered to, or left at the office of, the officer it is "
+                      "addressed to, with no claim that it has been delivered.", {
+            "notice_date": "the date of the notice",
+            "delivery_method": "how the notice is to be delivered to, or left at the office of, the officer addressed",
+        }),
+        _written_part("addressee", "To",
+                      "Address the officer section 80 names for this defendant: for the Central Government a Secretary to that "
+                      "Government, or for a railway its General Manager; for a State Government a Secretary to that Government "
+                      "or the Collector of the district; for a public officer sued for an act in their official capacity, that "
+                      "officer at their office.", {
+            "addressee": "the officer to whom the notice is addressed, as section 80 names them, with the office address",
+        }),
+        _written_part("sender", "From",
+                      "Identify the advocate sending the notice and the client who will sue, with the client's name, description "
+                      "and place of residence, which section 80 requires the notice to state.", {
+            "advocate": "the advocate's name and office address",
+            "plaintiff": "the client's name, description and place of residence",
+        }),
+        _written_part("cause_of_action", "Cause of action",
+                      "State the cause of action in numbered paragraphs: what the Government or the public officer did or failed "
+                      "to do, in an official capacity, and when, as the papers give it, each fact attributed to its source.", {
+            "cause_of_action": "the facts that give rise to the claim against the Government or the public officer, and when "
+                               "they arose",
+        }),
+        _written_part("relief", "Relief claimed",
+                      "State the relief the client claims, plainly enough that the Government or the officer can grant it "
+                      "without a suit.", {
+            "relief": "the relief the client claims",
+        }),
+        _fixed_part("consequence", "What follows", "Say what the client may do once the period section 80 gives has passed.",
+                    "If the relief claimed is not granted within two months of the delivery of this notice, my client intends to "
+                    "sue for it, as section 80 of the Code of Civil Procedure, 1908 permits once that period has passed."),
+        _fixed_part("close", "Close", "Close the notice.", "Yours faithfully,", "[[advocate]]"),
+    ],
+    "notes": [
+        "Deliver the notice to, or leave it at the office of, the officer section 80 names, and keep proof of delivery: the suit "
+        "cannot be instituted until two months after delivery, unless the court gives leave for urgent or immediate relief "
+        "under section 80(2).",
+        "The plaint must state that the notice was so delivered or left (section 80(1)).",
+        "Check whether the statute under which the claim arises requires a notice of its own, and the time limit for the suit.",
+    ],
+}
+
+
 #: The templates NM drafts from, by id and version (AN.67: template selection is the owner's). A version, once a draft of it is
 #: saved, stays held as it is so that the draft reads as saved (P46); a change is a new version.
 TEMPLATES: dict[tuple[str, int], dict] = {
     (template["id"], template["version"]): check_template(template)
-    for template in (NI_138_V1, PRIVATE_PAYMENT_V1, DELHI_CIVIL_WRIT_V1, DELHI_CIVIL_WRIT_V2, DELHI_CIVIL_WRIT_COUNTER_V1)
+    for template in (NI_138_V1, PRIVATE_PAYMENT_V1, DELHI_CIVIL_WRIT_V1, DELHI_CIVIL_WRIT_V2, DELHI_CIVIL_WRIT_COUNTER_V1,
+                     CPC_80_NOTICE_V1)
 }
 
 
@@ -1328,7 +1387,8 @@ def rests_on(record, *, requested=None):
     holds them: those whose Act, and a section of it the template names, the research's picks chose (research.chosen_candidates).
     The Act is matched by its instrument key - the one grouping of held copies (citation_contracts) - and the section by its one
     rendering; never by topic words or a near title. Court-specific templates additionally need an explicit selection
-    with the named forum checked by the request reader. [] where none does."""
+    with the named forum checked by the request reader, and so does a template drafted only when asked (D359): the request's
+    choice (requested) is the only way to either. [] where none does."""
     read = set()
     for candidate in research.chosen_candidates(record):
         if candidate["kind"] != "provision":
@@ -1337,7 +1397,7 @@ def rests_on(record, *, requested=None):
         title = statute_title(row.get("act_name") or row.get("title") or "", row.get("act_id") or "")
         read.add((instrument_key(title), provision_label("", str(row.get("section_number") or ""))))
     return [template for template in held()
-            if (not template.get("forum") or template["id"] == requested)
+            if (not (template.get("forum") or template.get("asked_only")) or template["id"] == requested)
             and any((instrument_key(template["law"]["act"]), provision_label("", section)) in read
                    for section in template["law"]["sections"])]
 

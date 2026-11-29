@@ -113,6 +113,24 @@ def test_a_courts_own_petition_is_never_offered_at_a_stop_even_where_its_article
     assert go(served, "draft", ["D1"]).json()["detail"]["code"] == "not_offered"
 
 
+def test_a_type_drafted_only_when_asked_is_never_offered_at_a_stop_even_where_its_section_was_researched(served):
+    """Plan AN.71, D359: the offer cannot tell which side the advocate acts for, so a type drafted only when asked - here the
+    section 80 notice - is never offered at a stop, whatever the research chose."""
+    notice = drafting.CPC_80_NOTICE_V1
+    sent(served)
+    intake(served.client, CHAT)
+    for row in served.app.legal_search.inner.collections["provision"].rows.values():
+        row["act_name"], row["section_number"] = "The Code of Civil Procedure, 1908", "80"
+    drafting_answers(served)
+    assert go(served, "research", ["D1"]).json()["detail"]["code"] == "waiting"
+    assert go(served, "write", ["D1"]).json()["detail"]["code"] == "waiting"
+    part = steps.part_of(held(served)["steps"], "D1")
+    assert drafting.rests_on(part, requested=notice["id"]) == [notice], "the research did choose section 80"
+    card = stop(served)
+    assert card["after"] == "written" and not [option for option in card["gos"] if option["choice"] == "draft"]
+    assert go(served, "draft", ["D1"]).json()["detail"]["code"] == "not_offered"
+
+
 def test_a_saved_draft_that_does_not_pass_its_check_again_is_not_kept_and_is_offered_again(served):
     written(served)
     assert go(served, "draft", ["D1"]).json()["detail"]["code"] == "waiting"

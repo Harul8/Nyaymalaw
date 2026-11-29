@@ -427,6 +427,26 @@ def test_the_counter_affidavit_answers_the_writ_in_its_court_and_is_drafted_only
     assert "Admit nothing" in merits["for"]
 
 
+def test_a_type_drafted_only_when_asked_is_found_only_as_the_document_a_request_chose(monkeypatch):
+    """Plan AN.71, D359-D360: a template marked to be drafted only when asked is never found by the stop's offer, only as the
+    document a request chose - and then only where the research chose its law. The mark is admitted only as true."""
+    notice = drafting.CPC_80_NOTICE_V1
+    assert drafting.TEMPLATES[(notice["id"], 1)] is notice and notice["asked_only"] is True
+    assert drafting.law_said(notice) == "section 80 of the Code of Civil Procedure, 1908"
+    source = {"act_name": "The Code of Civil Procedure, 1908", "act_id": "", "section_number": "80"}
+    monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
+    assert drafting.rests_on({}) == [] and drafting.rests_on({}, requested=notice["id"]) == [notice]
+    source["section_number"] = "79"
+    assert drafting.rests_on({}, requested=notice["id"]) == []
+    assert drafting.forum_named(notice, "Draft a notice."), "no court to name"
+    for wrong in (False, "yes", 1, None):
+        bad = {**deepcopy(TEMPLATE), "asked_only": wrong}
+        with pytest.raises(ValueError):
+            drafting.check_template(bad)
+    said = {item["id"] for part in notice["parts"] for item in part["particulars"]}
+    assert {"addressee", "plaintiff", "cause_of_action", "relief"} <= said, "what section 80 requires the notice to state"
+
+
 def test_a_part_that_begins_a_page_is_marked_so_and_only_so():
     template = deepcopy(TEMPLATE)
     template["parts"][-1]["new_page"] = True
