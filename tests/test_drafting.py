@@ -509,6 +509,37 @@ def test_the_set_wording_is_in_the_legal_register_and_an_earlier_version_stays_h
     assert "Take notice that if you fail to pay the said amount" in _set_wording(drafting.NI_138_V1), "the owner's (D330)"
 
 
+def test_the_telangana_writ_follows_the_writ_proceedings_rules_forms_and_is_drafted_only_for_its_court(monkeypatch):
+    """Plan AN.69, D362 (the owner's word of 29 Nov 2026: the Telangana High Court is the primary forum): the writ petition in the
+    High Court for the State of Telangana is the petition of Form No. 1 of the Writ Proceedings Rules, 1977 and then, on a page of
+    its own, the affidavit Rule 5 requires - its oath words, and Rule 5(b)'s statements each in a part of its own; court-specific,
+    found only as the document a request chose for that court on Article 226; no court-specific Word layout is invented."""
+    writ = drafting.TELANGANA_WRIT_V1
+    assert drafting.TEMPLATES[(writ["id"], 1)] is writ and writ in drafting.held()
+    assert writ["law"] == drafting.DELHI_CIVIL_WRIT_V2["law"] and "word_layout" not in writ
+    assert drafting.forum_named(writ, "Draft a writ petition under Article 226 in the Telangana High Court.")
+    assert drafting.forum_named(writ, "File it in the High Court for the State of Telangana.")
+    assert not drafting.forum_named(writ, "Draft a writ petition for the Delhi High Court.")
+    assert not drafting.forum_named(drafting.DELHI_CIVIL_WRIT_V2, "Draft a writ petition in the Telangana High Court.")
+    source = {"act_name": "Constitution of India", "act_id": "constitution_1950", "section_number": "Article_226"}
+    monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
+    assert writ not in drafting.rests_on({}) and drafting.rests_on({}, requested=writ["id"]) == [writ]
+    parts = {part["id"]: part for part in writ["parts"]}
+    assert parts["court"]["wording"][:2] == ["IN THE HIGH COURT FOR THE STATE OF TELANGANA AT HYDERABAD",
+                                             "(Special Original Jurisdiction)"]
+    assert "The Petitioner above-named states as follows:" in parts["court"]["wording"]
+    assert "For the reasons set out in the affidavit filed herewith" in parts["prayer"]["for"]
+    assert [part["id"] for part in writ["parts"] if part.get("new_page")] == ["affidavit_court"]
+    assert "I make oath and say" in parts["affidavit_facts"]["for"]
+    assert "verily believe it to be true" in parts["affidavit_facts"]["for"] and "Ex.P-1" in parts["affidavit_facts"]["for"]
+    for name, rule in (("affidavit_right", "5(b)(i)"), ("affidavit_law_impugned", "5(b)(iii)"),
+                       ("affidavit_remedy", "5(b)(iv)"), ("affidavit_previous", "5(b)(v)")):
+        assert rule in parts[name]["for"], name
+    assert "when" in parts["affidavit_law_impugned"] and "when" in parts["affidavit_interim"]
+    notes = " ".join(writ["notes"])
+    assert all(rule in notes for rule in ("Rule 4(b)", "Rule 6(a)(1)", "7(a)", "Rule 26"))
+
+
 def test_a_part_that_begins_a_page_is_marked_so_and_only_so():
     template = deepcopy(TEMPLATE)
     template["parts"][-1]["new_page"] = True

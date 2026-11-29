@@ -355,6 +355,34 @@ def test_the_drawers_reply_asked_for_is_drafted_from_its_own_template_not_the_de
     assert "payment" not in [part["part_id"] for part in view["parts"]], "no payment part where none was instructed"
 
 
+def test_a_writ_petition_asked_for_the_telangana_high_court_is_drafted_in_its_forms_with_its_affidavit(served):
+    """Plan AN.69, D362: asked for the Telangana High Court on a dispute whose research chose Article 226, the writ petition is
+    drafted from the Telangana template - the petition, then its affidavit on a page of its own - and no other court's layout
+    is put on its Word file."""
+    writ = drafting.TELANGANA_WRIT_V1
+    calls, _ = writ_asked(served, document=writ["id"])
+    words = (f"{ACTS_FOR} The licensing authority cancelled the licence without a hearing. Draft a writ petition under "
+             "Article 226 in the Telangana High Court.")
+    reply = served.client.post("/api/turn", json={**BODY, "message": words})
+    assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
+    activity = saved(served)
+    assert list(activity.get("drafts", {})) == ["D1"] and "drafts_said" not in activity, activity.get("drafts_said")
+    record, = activity["drafts"]["D1"]
+    assert record["template"] == writ and turn.known_activity(activity)
+    assert calls.count(drafting.OPERATION) == calls.count(drafting.REVIEW_OPERATION) == 1
+    view, = shown(served)["drafts"]
+    shown_parts = [part["part_id"] for part in view["parts"]]
+    assert "affidavit_law_impugned" not in shown_parts and "affidavit_interim" not in shown_parts, "used only when asked"
+    assert shown_parts.index("prayer") < shown_parts.index("affidavit_court") < shown_parts.index("affidavit_verification")
+    download = served.client.get(f"{DRAFTS}/D1/1.docx")
+    with zipfile.ZipFile(io.BytesIO(download.content)) as archive:
+        root = ElementTree.fromstring(archive.read("word/document.xml"))
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    starts = [paragraph for paragraph in root.iter(w + "p") if paragraph.find(f"{w}pPr/{w}pageBreakBefore") is not None]
+    assert ["".join(text.text for text in paragraph.iter(w + "t")) for paragraph in starts] == ["Affidavit: cause title"]
+    assert root.find(f".//{w}pgMar").get(w + "left") != "2268", "the Delhi layout is not put on a Telangana petition"
+
+
 def test_a_writ_petition_rests_on_article_226_being_among_the_law_its_dispute_researched(served):
     calls, _ = writ_asked(served, article="Article_227")
     reply = served.client.post("/api/turn", json={**BODY, "message": WRIT_ASKED + " for the Delhi High Court."})

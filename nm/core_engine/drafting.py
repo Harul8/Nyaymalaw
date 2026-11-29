@@ -1519,12 +1519,158 @@ NI_138_REPLY_V1 = {
 }
 
 
+_TELANGANA_HIGH_COURT = ["High Court for the State of Telangana", "High Court of Telangana", "Telangana High Court",
+                         "Telangana HC", "TS High Court"]
+_TELANGANA_CAUSE_TITLE = ("IN THE HIGH COURT FOR THE STATE OF TELANGANA AT HYDERABAD", "(Special Original Jurisdiction)")
+
+#: AN.69, D362 (the owner's word of 29 Nov 2026: the Telangana High Court is the primary forum). A writ petition under Article 226
+#: in the High Court for the State of Telangana with its affidavit, in the forms of the Writ Proceedings Rules, 1977 of the High
+#: Court at Hyderabad, which the High Court for the State of Telangana continued: the petition as Form No. 1 sets it (Rule 4), then
+#: the affidavit Rule 5 requires - first person, chronological, numbered, the oath words of Rule 5(c) and (d), Rule 5(b)'s
+#: statements each in a paragraph of its own. Court-specific (D317). No court-specific Word layout: Telangana's paper and format
+#: requirements could not be read (its site refused connection) and are not invented.
+TELANGANA_WRIT_V1 = {
+    "id": "telangana_high_court_writ_petition", "version": 1,
+    "title": "Writ petition under Article 226 in the High Court for the State of Telangana, with its affidavit",
+    "forum": list(_TELANGANA_HIGH_COURT), "law": deepcopy(_ARTICLE_226),
+    "parts": [
+        _fixed_part("court", "Cause title", "The cause title in the form of Form No. 1 of the Writ Proceedings Rules, 1977.",
+                    *_TELANGANA_CAUSE_TITLE, "WRIT PETITION No. ______ of ______", "Between:",
+                    "[[petitioner_names]] ... Petitioner(s)", "And", "[[respondent_names]] ... Respondent(s)",
+                    "PETITION UNDER ARTICLE 226 OF THE CONSTITUTION OF INDIA", "The Petitioner above-named states as follows:"),
+        _written_part("parties", "Petition: the parties",
+                      "State, in numbered paragraphs as Form No. 1 sets them, the description and address of each petitioner, the "
+                      "petitioner's address for service of all notices, and the description and address of each respondent so far "
+                      "as they can be ascertained (Rule 4(a)) - a respondent that is the State or an authority described as it is "
+                      "represented ('The State of Telangana, represented by its Principal Secretary, ... Department, Secretariat, "
+                      "Hyderabad'); and give the parties' names as the cause title is to name them.", {
+            "petitioner_names": "the petitioners' names as the cause title is to give them",
+            "respondent_names": "the respondents as the cause title is to give them",
+            "petitioners": "each petitioner's description and address",
+            "service_address": "the petitioner's address for service of all notices",
+            "respondents": "each respondent's description and address, so far as can be ascertained",
+        }),
+        _written_part("prayer", "Petition: the prayer",
+                      "State the relief in the customary form of Form No. 1: 'For the reasons set out in the affidavit filed "
+                      "herewith, the petitioner prays that this Hon'ble Court may be pleased to issue a Writ, Order or Direction, "
+                      "more particularly one in the nature of Writ of ...', setting out the writ, the declaration and the "
+                      "consequential direction sought and against which respondent, and closing 'and pass such other order or "
+                      "orders as this Hon'ble Court may deem fit and proper in the circumstances of the case.'", {
+            "relief": "the writ, the declaration and the directions the petitioner seeks, and against which respondent",
+        }),
+        _written_part("petition_signature", "Petition: place, date and signature",
+                      "Close the petition with its place and date, to be signed by the petitioner and by their counsel (Rule "
+                      "4(b)).", {
+            "petition_date": "the date of the petition",
+            "counsel": "the counsel for the petitioner who signs it",
+        }),
+        _new_page(_fixed_part("affidavit_court", "Affidavit: cause title",
+                              "The affidavit filed with the petition (Rule 4(b)), under the petition's cause title.",
+                              *_TELANGANA_CAUSE_TITLE, "WRIT PETITION No. ______ of ______", "Between:",
+                              "[[petitioner_names]] ... Petitioner(s)", "And", "[[respondent_names]] ... Respondent(s)",
+                              "AFFIDAVIT FILED ON BEHALF OF THE PETITIONER")),
+        _written_part("affidavit_deponent", "Affidavit: deponent",
+                      "Open the affidavit in this Court's form - 'I, ..., S/o (D/o, W/o) ..., aged about ... years, Occupation: "
+                      "..., R/o ..., do hereby solemnly and sincerely affirm and state on oath as follows:' - and say, as its first "
+                      "paragraph, that the deponent is the petitioner herein (or the person authorised to swear for a petitioner "
+                      "that is not an individual, with that authority) and as such well acquainted with the facts of the case.", {
+            "deponent": "the deponent's name, parentage, age, occupation and residence",
+            "deponent_capacity": "the capacity in which the deponent swears and, for a petitioner that is not an individual, "
+                                 "the authority under which they do",
+        }),
+        _written_part("affidavit_facts", "Affidavit: facts",
+                      "Set out succinctly, in the first person and in chronological order, all the relevant facts, in "
+                      "consecutively numbered paragraphs each confined as nearly as may be to a distinct portion of the subject "
+                      "(Rule 5(a)). Where the deponent speaks to facts within their own knowledge, do so directly and positively, "
+                      "'I make oath and say' (Rule 5(c)); where a fact is not within their knowledge but stated on information, "
+                      "say 'I am informed by (the source) and verily believe it to be true' and set out the grounds of that belief "
+                      "(Rule 5(d)). Refer to each document relied on by its exhibit, Ex.P-1, P-2 and so on (Rule 6(a)(1)).", {
+            "material_facts": "the relevant facts in their order of time, with the documents that show them",
+            "impugned_action": "the order, action or omission challenged, its date and the respondent responsible",
+        }),
+        _written_part("affidavit_right", "Affidavit: right enforced or purpose",
+                      "State, in a paragraph of its own, the particular right conferred by Part III of the Constitution sought to "
+                      "be enforced, or the other purpose for which relief is sought (Rule 5(b)(i), (ii)).", {
+            "right_or_purpose": "the Part III right sought to be enforced, or the other purpose for which relief is sought",
+        }),
+        _written_part("affidavit_law_impugned", "Affidavit: law impugned",
+                      "State the particular law impugned, how it is not constitutionally valid, and whether it is a State law, a "
+                      "Central law or both (Rule 5(b)(iii)).", {
+            "impugned_law": "the law impugned, the ground of its invalidity, and whether it is a State or a Central law",
+        }, when="the petition challenges the validity of a law"),
+        _written_part("affidavit_remedy", "Affidavit: alternative remedy",
+                      "State, in a separate paragraph, whether any alternative remedy for the relief sought is provided by or "
+                      "under any other law for the time being in force, and whether it has been availed of and, if so, with what "
+                      "result (Rule 5(b)(iv)).", {
+            "alternative_remedy": "whether an alternative remedy exists for the relief sought, and whether it has been availed "
+                                  "of and with what result",
+        }),
+        _written_part("affidavit_previous", "Affidavit: earlier proceedings",
+                      "State, in a separate paragraph, whether the petitioner has already filed a writ petition in this Court, or "
+                      "instituted any suit or other legal proceeding in any court of law or tribunal, for the same or "
+                      "substantially the same relief, and if so its particulars and result (Rule 5(b)(v)). Do not assume that "
+                      "there were none.", {
+            "previous_proceedings": "whether a writ petition, suit or other proceeding for the same or substantially the same "
+                                    "relief was filed before, with its particulars and result",
+        }),
+        _written_part("affidavit_grounds", "Affidavit: grounds",
+                      "Set out the grounds on which the relief is sought (Rule 5(a)), each in a numbered paragraph of its own, in "
+                      "the customary form ('It is respectfully submitted that ...'), tied to the facts and the held law.", {
+            "legal_grounds": "the grounds relied on and the facts and law they rest on",
+        }),
+        _written_part("affidavit_interim", "Affidavit: interim relief",
+                      "State the interim relief sought pending the writ petition and the facts that make it necessary; it is "
+                      "sought by a separate Writ Miscellaneous Petition (Rule 3(b)), which states whether copies have been served "
+                      "on the opposite party (Rule 7(b)).", {
+            "interim_relief": "the interim relief sought and the facts that make it necessary",
+        }, when="the advocate has asked for interim relief"),
+        _written_part("affidavit_prayer", "Affidavit: prayer",
+                      "Close the affidavit with the prayer in the customary form - 'It is therefore prayed that this Hon'ble Court "
+                      "may be pleased to ...' - for the same relief as the petition's prayer, and 'pass such other order or orders "
+                      "as this Hon'ble Court may deem fit and proper in the circumstances of the case.'", {}),
+        _fixed_part("affidavit_signature", "Affidavit: signature", "Where the deponent signs the affidavit.", "DEPONENT"),
+        _fixed_part("affidavit_attestation", "Affidavit: attestation", "The attestation of the oath (Form No. 12).",
+                    "Solemnly and sincerely affirmed and signed before me on this the ______ day of ______, ______, at "
+                    "Hyderabad.", "BEFORE ME", "ADVOCATE / NOTARY"),
+        _written_part("affidavit_verification", "Verification",
+                      "Verify the affidavit in the customary form - 'I, the deponent above-named, do hereby verify and state that "
+                      "the contents of paragraphs ... of the above affidavit are true to my knowledge, those of paragraphs ... are "
+                      "based on information received and believed to be true, and the rest are submissions of law on legal "
+                      "advice, and that nothing material has been concealed. Hence verified on this the ... day of ... at ...' - "
+                      "giving the paragraphs as the affidavit numbers them, and the place and the date only as the advocate or "
+                      "the papers give them.", {
+            "verification_place": "the place where the deponent will verify the affidavit",
+            "verification_date": "the date on which the deponent will verify it",
+        }),
+        _fixed_part("verification_signature", "Verification: signature", "Where the deponent signs the verification.",
+                    "DEPONENT"),
+    ],
+    "notes": [
+        "The Writ Proceedings Rules, 1977 of the High Court at Hyderabad, as amended, which the High Court for the State of "
+        "Telangana continued: the petition is signed by the petitioner or their advocate and its facts are verified by the "
+        "affidavit filed with it (Rule 4(b)); the forms of the Appendix are used with suitable modifications (Rule 26). Check "
+        "any amendment the High Court for the State of Telangana has made since 2019, and its e-filing requirements for paper "
+        "and format.",
+        "File the documents relied on - the order challenged or its certified copy, and the rules, bye-laws or notifications "
+        "relied on - serially numbered as Ex.P-1, P-2 and so on, with copies certified by the party filing them to be true "
+        "copies (Rule 6(a)(1)); authenticated copies of the petition, affidavit and documents for each party to be served and "
+        "three more sets for the Court, stitched book-wise and indexed (Rule 6(a)(3), (4)); and the court fee and process fee "
+        "(Rule 6(a)(4)).",
+        "Where the petition is against the Government or an authority, serve copies of the petition, affidavit and documents "
+        "on the Government Pleader or the Standing Counsel concerned and obtain the endorsement of service before filing (Rule "
+        "7(a)); an application for an interim order states whether copies have been served on the opposite party (Rule 7(b)).",
+        "Have the affidavit sworn and attested before an advocate, a notary or another person authorised to administer the "
+        "oath.",
+    ],
+}
+
+
 #: The templates NM drafts from, by id and version (AN.67: template selection is the owner's). A version, once a draft of it is
 #: saved, stays held as it is so that the draft reads as saved (P46); a change is a new version.
 TEMPLATES: dict[tuple[str, int], dict] = {
     (template["id"], template["version"]): check_template(template)
     for template in (NI_138_V1, PRIVATE_PAYMENT_V1, PRIVATE_PAYMENT_V2, DELHI_CIVIL_WRIT_V1, DELHI_CIVIL_WRIT_V2,
-                     DELHI_CIVIL_WRIT_COUNTER_V1, CPC_80_NOTICE_V1, TPA_106_NOTICE_V1, NI_138_REPLY_V1)
+                     DELHI_CIVIL_WRIT_COUNTER_V1, CPC_80_NOTICE_V1, TPA_106_NOTICE_V1, NI_138_REPLY_V1, TELANGANA_WRIT_V1)
 }
 
 
