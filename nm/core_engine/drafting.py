@@ -1373,12 +1373,69 @@ CPC_80_NOTICE_V1 = {
 }
 
 
+#: AN.71, D360 (2). A notice terminating a lease of immovable property under section 106 of the Transfer of Property Act, 1882:
+#: the period the contract gives, or else section 106(1)'s (six months for a lease for agricultural or manufacturing purposes,
+#: fifteen days for any other), running from the notice's receipt (106(2)); in writing, signed, and sent or delivered as 106(4)
+#: provides. Whether a State rent control law governs the premises is checked first (its notes). Drafted only when asked (D359).
+TPA_106_NOTICE_V1 = {
+    "id": "tpa_section_106_notice", "version": 1,
+    "title": "Notice terminating a lease of immovable property, under section 106 of the Transfer of Property Act, 1882",
+    "law": {"act": "Transfer of Property Act, 1882", "sections": ["106"]},
+    "asked_only": True,
+    "parts": [
+        _written_part("heading", "Date and delivery",
+                      "State the notice's date and how it is to be sent or delivered as section 106(4) allows - by post to the "
+                      "lessee, or tendered or delivered to them or to a member of their family or a servant at their residence, "
+                      "or, where that is not practicable, affixed to a conspicuous part of the property - with no claim that it "
+                      "has been received.", {
+            "notice_date": "the date of the notice",
+            "delivery_method": "how the notice is to be sent or delivered to the lessee",
+        }),
+        _written_part("parties", "From and to",
+                      "Identify the advocate, the client giving the notice and the lessee it is to bind.", {
+            "advocate": "the advocate's name and office address",
+            "lessor": "the client giving the notice, with their address",
+            "lessee": "the lessee the notice is to bind, with their address",
+        }),
+        _written_part("lease", "The lease",
+                      "Identify the lease: the property, when the tenancy began, the rent and how it is paid, and the lease's "
+                      "purpose, which decides the period of notice where no contract, local law or usage provides otherwise.", {
+            "property": "the leased property, as the papers describe it",
+            "lease_terms": "when the tenancy began, the rent and how it is paid, and the purpose of the lease",
+        }),
+        _written_part("termination", "Termination",
+                      "Terminate the tenancy: give the period of notice the contract provides or, where none does, the one section "
+                      "106(1) provides - six months for a lease for agricultural or manufacturing purposes, fifteen days for any "
+                      "other - running from the day the notice is received (section 106(2)); and the day the tenancy will end, "
+                      "only as the advocate or the papers give it.", {
+            "notice_period": "the period of notice the contract gives, or the one section 106(1) applies to this lease",
+            "end_date": "the day the tenancy will end, as the advocate or the papers give it",
+        }),
+        _fixed_part("possession", "Possession", "Call for the property's return when the tenancy ends.",
+                    "My client calls upon you to hand over vacant possession of the property when the tenancy ends."),
+        _written_part("arrears", "Rent or other sums claimed", "State any rent or other sum claimed, its period and its basis, "
+                      "apart from the termination.", {
+            "arrears": "the rent or other sums claimed, their period and their basis",
+        }, when="the advocate asks to claim rent or other sums and the papers support them"),
+        _fixed_part("close", "Close", "Close the notice.", "Yours faithfully,", "[[advocate]]"),
+    ],
+    "notes": [
+        "Check first whether a State rent control law governs the premises: where one does, eviction is on the grounds, and "
+        "through the forum, that law provides.",
+        "Check the lease for its own term, notice clause or lock-in, which govern before section 106(1) does.",
+        "Send the notice as section 106(4) allows - in writing, signed by or on behalf of the person giving it - and keep the "
+        "proof. The period runs from the day it is received (section 106(2)); a notice that gives a shorter period is not "
+        "invalid for that alone where the suit is filed after the period the section gives has expired (section 106(3)).",
+    ],
+}
+
+
 #: The templates NM drafts from, by id and version (AN.67: template selection is the owner's). A version, once a draft of it is
 #: saved, stays held as it is so that the draft reads as saved (P46); a change is a new version.
 TEMPLATES: dict[tuple[str, int], dict] = {
     (template["id"], template["version"]): check_template(template)
     for template in (NI_138_V1, PRIVATE_PAYMENT_V1, DELHI_CIVIL_WRIT_V1, DELHI_CIVIL_WRIT_V2, DELHI_CIVIL_WRIT_COUNTER_V1,
-                     CPC_80_NOTICE_V1)
+                     CPC_80_NOTICE_V1, TPA_106_NOTICE_V1)
 }
 
 

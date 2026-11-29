@@ -447,6 +447,22 @@ def test_a_type_drafted_only_when_asked_is_found_only_as_the_document_a_request_
     assert {"addressee", "plaintiff", "cause_of_action", "relief"} <= said, "what section 80 requires the notice to state"
 
 
+def test_the_section_106_notice_is_drafted_only_when_asked_and_takes_the_period_and_end_as_given(monkeypatch):
+    """Plan AN.71, D360 (2): the notice terminating a lease under section 106 of the Transfer of Property Act is drafted only when
+    asked; it gives the period of notice and the day the tenancy ends as the advocate or the papers give them (none worked out),
+    and claims arrears only where asked and supported; its notes send the advocate to a State rent control law first."""
+    notice = drafting.TPA_106_NOTICE_V1
+    assert drafting.TEMPLATES[(notice["id"], 1)] is notice and notice["asked_only"] is True
+    assert drafting.law_said(notice) == "section 106 of the Transfer of Property Act, 1882"
+    source = {"act_name": "The Transfer of Property Act, 1882", "act_id": "", "section_number": "106"}
+    monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
+    assert drafting.rests_on({}) == [] and drafting.rests_on({}, requested=notice["id"]) == [notice]
+    parts = {part["id"]: part for part in notice["parts"]}
+    assert {item["id"] for item in parts["termination"]["particulars"]} == {"notice_period", "end_date"}
+    assert "only as the advocate or the papers give it" in parts["termination"]["for"]
+    assert "when" in parts["arrears"] and "rent control" in notice["notes"][0]
+
+
 def test_a_part_that_begins_a_page_is_marked_so_and_only_so():
     template = deepcopy(TEMPLATE)
     template["parts"][-1]["new_page"] = True

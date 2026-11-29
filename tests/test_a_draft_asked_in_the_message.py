@@ -319,6 +319,23 @@ def test_a_section_80_notice_asked_for_is_drafted_from_its_template_where_the_re
     assert served.client.get(f"{DRAFTS}/D1/1.docx").content.startswith(b"PK")
 
 
+def test_a_section_106_notice_asked_for_is_drafted_without_claiming_rent_it_was_not_asked_to(served):
+    """Plan AN.71, D360 (2): asked for on a dispute whose research chose section 106 of the Transfer of Property Act, the notice to
+    quit is drafted from its template; the part claiming rent or other sums, used only when asked and supported, is left out."""
+    notice = drafting.TPA_106_NOTICE_V1
+    calls, _ = document_asked(served, notice["id"], "The Transfer of Property Act, 1882", "106",
+                              facts="A monthly tenancy of a shop the client wants back.")
+    reply = served.client.post("/api/turn", json={**BODY, "message": f"{ACTS_FOR} Draft the notice to quit for the shop."})
+    assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
+    activity = saved(served)
+    assert list(activity.get("drafts", {})) == ["D1"] and "drafts_said" not in activity, activity.get("drafts_said")
+    record, = activity["drafts"]["D1"]
+    assert record["template"] == notice and turn.known_activity(activity)
+    view, = shown(served)["drafts"]
+    shown_parts = [part["part_id"] for part in view["parts"]]
+    assert "arrears" not in shown_parts and "termination" in shown_parts and "possession" in shown_parts
+
+
 def test_a_writ_petition_rests_on_article_226_being_among_the_law_its_dispute_researched(served):
     calls, _ = writ_asked(served, article="Article_227")
     reply = served.client.post("/api/turn", json={**BODY, "message": WRIT_ASKED + " for the Delhi High Court."})
