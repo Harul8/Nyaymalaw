@@ -26,6 +26,14 @@ For the Acts given, each by its id in the store:
 To undo: stop the server, and put each '.before-<time>' member back under its own name - the passage store, the vector index,
 the word index and the lineage record.
 
+Plan AN.67 (D367, the owner's word 'Renumber the library', 30 Nov 2026): the Constitution of
+India was held with its articles keyed and cited as sections ("226", "s.226"); the build now keys
+an instrument numbered by articles by them (build_acts_v4.cited). Its correction is recorded
+under that plan row:
+
+    .venv-arrive\\Scripts\\python.exe pipeline\\correct_held_acts.py --act "<the Act's id>"
+        --plan "AN.67 D367" --dry-run
+
 Saved conversations are not changed: an answer keeps the words of the passages it read, and opening the whole Act from one says
 that the held law has changed since. Start the server again after.
 """
@@ -73,7 +81,7 @@ def read_again(held: dict, selection: list[dict], words) -> tuple[list[dict], di
     act, articles, record = build.read_entry(entries[0], words)
     if act.act_id != held["act_id"]:
         raise RuntimeError(f"{held['act_id']} reads now as {act.act_id!r}; nothing corrected")
-    rows = build.cited(build.passages_for(act)) + build.article_rows(act, articles)
+    rows = build.cited(build.passages_for(act), act.title) + build.article_rows(act, articles)
     problems = build.check(rows)
     if problems:
         raise RuntimeError(f"{held['act_id']}: its passages do not hold together; nothing corrected: " + "; ".join(problems[:5]))
@@ -82,7 +90,8 @@ def read_again(held: dict, selection: list[dict], words) -> tuple[list[dict], di
 
 
 def correct(replacements: dict[str, list[dict]], store: Store, *, encode: Callable[[list[str]], "object"],
-            build_bm25: Callable[[list[list[str]], Path], int], dry_run: bool = False) -> dict:
+            build_bm25: Callable[[list[list[str]], Path], int], dry_run: bool = False,
+            plan: str = "AN.32") -> dict:
     """Put each Act's passages (replacements: act_id -> its rows, as the build cuts them) in place of those the store holds, in
     the order that leaves the search refusing - never mis-mapping - if it stops part-way."""
     import faiss
@@ -189,7 +198,7 @@ def correct(replacements: dict[str, list[dict]], store: Store, *, encode: Callab
                     entry = json.loads(kept[0])
                     entry["passages"], entry["sections"] = len(rows), len(summary[act_id]["sections_now"])
                     entry["corrected"] = [*entry.get("corrected", ()), {
-                        "at": at, "plan": "AN.32", "passages_held": summary[act_id]["held"],
+                        "at": at, "plan": plan, "passages_held": summary[act_id]["held"],
                         "sections_held": summary[act_id]["sections_held"]}]
                     con.execute("update acts set record=? where act_id=?", (json.dumps(entry, ensure_ascii=False), act_id))
             count, first, last = con.execute("select count(*), min(pos), max(pos) from chunks where doc_type=?",
@@ -228,7 +237,7 @@ def correct(replacements: dict[str, list[dict]], store: Store, *, encode: Callab
                                "sha256": _sha256(index_path)},
               "bm25": {**record["bm25"], "num_docs": total, "params_sha256": _sha256(bm25_dir / "params.index.json")},
               "passage_store": {**record["passage_store"], "count": total, "max_pos": total - 1},
-              "corrected": [*record.get("corrected", ()), {"acts": summary, "at": at, "plan": "AN.32",
+              "corrected": [*record.get("corrected", ()), {"acts": summary, "at": at, "plan": plan,
                                                             "before": f".before-{stamp}"}]}
     problems = check_lineage(record, store.vector_store)
     if problems:
@@ -243,6 +252,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--act", action="append", required=True, help="the Act's id as the store holds it")
     ap.add_argument("--dry-run", action="store_true", help="read and compare; change nothing")
+    ap.add_argument("--plan", default="AN.32", help="the plan row the correction is recorded under")
     args = ap.parse_args(argv)
     store = Store(VECTOR_STORE, LINEAGE)
     record = json.loads(store.lineage.read_text(encoding="utf8"))
@@ -259,7 +269,7 @@ def main(argv=None) -> int:
         for change in read["renumbered"]:
             print(f"  India Code's section {change['india_code']} is the Act's section {change['printed']}")
     summary = correct(replacements, store, encode=(lambda texts: []) if args.dry_run else _real_encoder(),
-                      build_bm25=_real_bm25, dry_run=args.dry_run)
+                      build_bm25=_real_bm25, dry_run=args.dry_run, plan=args.plan)
     print(json.dumps(summary, indent=2))
     if not args.dry_run:
         print("Start the server again to search the corrected Acts.")

@@ -160,6 +160,34 @@ def test_two_acts_corrected_at_once_one_shorter_one_longer(tmp_path):
                                      for pos, _, _, blob in rows)
 
 
+def test_a_correction_is_recorded_under_the_plan_row_it_is_run_for(tmp_path):
+    """D367 (30 Nov 2026): the Act's record and the lineage name the plan row given (AN.32 when
+    none is), so that each correction says why it was made."""
+    store = _library(tmp_path)
+    job.correct({"ACT_B": _corrected_b()}, store, encode=_encode, build_bm25=_BM25(),
+                plan="AN.67 D367")
+    _, acts = _held(store)
+    assert acts["ACT_B"]["corrected"][-1]["plan"] == "AN.67 D367"
+    assert json.loads(store.lineage.read_text())["corrected"][-1]["plan"] == "AN.67 D367"
+
+
+def test_an_act_read_again_is_cut_and_cited_under_its_own_title(monkeypatch):
+    """D367: the job reads an Act again as the build does, its title deciding how its units are
+    keyed - the Constitution's by its articles."""
+    from pipeline import build_acts_v4 as build
+    from pipeline.append_bare_acts import Act, Section
+
+    held = {"act_id": "UNION OF INDIA_1950_6_X", "jurisdiction": "Union of India",
+            "india_act_id": None, "file": "x.txt"}
+    act = Act(held["act_id"], "Union Of India 1950 6 X", "Constitution of India, 1950", "1950",
+              [Section("226", "Power of High Courts to issue certain writs",
+                       ["Every High Court shall."])])
+    monkeypatch.setattr(build, "read_entry", lambda entry, words: (act, [], {}))
+    rows, _ = job.read_again(held, [{**held, "title": "Constitution of India, 1950"}], None)
+    assert [row["section_number"] for row in rows] == ["Article_226"]
+    assert "Article 226" in rows[0]["blob"]["full_text"].partition("\n")[0]
+
+
 def test_a_dry_run_changes_nothing_and_says_what_would_change(tmp_path):
     store = _library(tmp_path)
     before = _state(store)
