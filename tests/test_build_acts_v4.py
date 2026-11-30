@@ -7,8 +7,8 @@ from collections import Counter
 
 from pipeline.append_bare_acts import Act, Section, passages_for
 from pipeline.build_acts_v4 import (
-    LISTED_UNDER_ANOTHER_TITLE, MARK, NOT_IN_FORCE, check, cpc_orders, era, india_code_section,
-    limitation_articles, reconcile, selection,
+    LISTED_UNDER_ANOTHER_TITLE, MARK, NOT_IN_FORCE, check, cited, cpc_orders, era,
+    india_code_section, limitation_articles, reconcile, selection,
 )
 
 BREAK = '<br/><hr style="border: none; margin-bottom: 8px; margin-top: 0;"/>'
@@ -119,6 +119,44 @@ def test_the_cpcs_first_schedule_reads_as_its_orders_rules():
     assert sorted(rules) == ["Order_VIII_Rule_1", "Order_VII_Rule_1", "Order_VII_Rule_11"]
     assert rules["Order_VII_Rule_11"].title == "Rejection of plaint"
     assert not any("Subs. by Act" in line for rule in rules.values() for line in rule.lines)
+
+
+def _rows_of(title):
+    act = Act("UNION OF INDIA_1950_6_X", "Union Of India 1950 6 X", title, "1950", [
+        Section("226", "Power of High Courts to issue certain writs",
+                ["(1) Every High Court shall have power to issue writs.",
+                 "(2) The power may be exercised."]),
+        Section("21A", "Right to education", ["The State shall provide free education."])])
+    return passages_for(act)
+
+
+def test_an_instrument_numbered_by_articles_is_keyed_and_cited_by_them_its_identifiers_kept():
+    """D367 (30 Nov 2026): the Constitution's units numbered alone are its articles - keyed
+    "Article_<n>" as the Limitation Act's are, and cited "Article <n>" where the header said
+    "s.<n>"; each passage keeps its identifier, its parent and its words."""
+    before = _rows_of("Constitution of India, 1950")
+    rows = cited(_rows_of("Constitution of India, 1950"), "Constitution of India, 1950")
+    assert {row["section_number"] for row in rows} == {"Article_226", "Article_21A"}
+    assert all(row["blob"]["section_number"] == row["section_number"] for row in rows)
+    assert [(r["chunk_id"], r["parent_chunk_id"]) for r in rows] == [
+        (r["chunk_id"], r["parent_chunk_id"]) for r in before]
+    heads = [row["blob"]["full_text"].partition("\n")[0] for row in rows]
+    assert any("Article 226:" in head for head in heads)
+    assert any("Article 226(1)" in head for head in heads)
+    assert not any(" s.226" in head or " s.21A" in head for head in heads)
+    for row, was in zip(rows, before, strict=True):
+        words = row["blob"]["full_text"].partition("\n")[2]
+        assert words == was["blob"]["full_text"].partition("\n")[2]
+    assert check(rows) == []
+
+
+def test_an_ordinary_act_and_an_instrument_not_named_keep_their_sections():
+    for title, given in (("Code of Civil Procedure, 1908", "Code of Civil Procedure, 1908"),
+                         ("Constitution of India, 1950", "")):
+        rows = cited(_rows_of(title), given)
+        assert {row["section_number"] for row in rows} == {"226", "21A"}
+        assert all(" s.226" in row["blob"]["full_text"] or " s.21A" in row["blob"]["full_text"]
+                   for row in rows)
 
 
 def test_a_label_printed_twice_in_a_section_takes_its_place_in_order():

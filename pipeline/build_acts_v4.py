@@ -50,6 +50,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from nm.shared.citation_contracts import numbered_by_article  # noqa: E402 - its one owner (D365)
 from pipeline.append_bare_acts import (  # noqa: E402 - the store's own reading and cutting
     Act, Section, _real_bm25, _real_encoder, bm25_tokens, parse_act, passages_for, read_act,
 )
@@ -744,11 +745,27 @@ def article_rows(act: Act, articles: list[Article]) -> list[dict]:
     return rows
 
 
-def cited(rows: list[dict]) -> list[dict]:
+#: A unit numbered alone - "226", "21A", "243ZA" - as the store keys a section.
+_ALONE = re.compile(r"\d+[A-Z]*")
+
+
+def cited(rows: list[dict], instrument: str = "") -> list[dict]:
     """A schedule's passages cite it as the schedule does - "Order VII Rule 11", "Schedule 2" -
-    not as a section ("s.Order_VII_Rule_11"); the statute's own words are untouched."""
+    not as a section ("s.Order_VII_Rule_11"); the statute's own words are untouched.
+
+    Plan AN.67 (D367, 30 Nov 2026): in an instrument numbered by articles (instrument: its
+    title; citation_contracts.numbered_by_article - the Constitution of India), a unit numbered
+    alone is an article: keyed "Article_<n>", as the Limitation Act's articles are, and cited
+    "Article <n>" where its header said "s.<n>". Its identifier and its words are kept."""
+    articles = numbered_by_article(instrument)
     for row in rows:
         key = row["section_number"]
+        if articles and _ALONE.fullmatch(key):
+            head, _, rest = row["blob"]["full_text"].partition("\n")
+            head = re.sub(rf"\bs\.{re.escape(key)}(?![0-9A-Z])", f"Article {key}", head, count=1)
+            row["section_number"] = row["blob"]["section_number"] = f"Article_{key}"
+            row["blob"]["full_text"] = head + ("\n" + rest if rest else "")
+            continue
         if not re.match(r"^(?:Order|Schedule|Text)_", key):
             continue
         head, _, rest = row["blob"]["full_text"].partition("\n")
@@ -803,7 +820,7 @@ def read_stage(only: set[str] | None) -> None:
                              "error": f"identifier {act.act_id} already taken by another instrument"})
             continue
         seen_ids.add(act.act_id)
-        made = cited(passages_for(act)) + article_rows(act, articles)
+        made = cited(passages_for(act), act.title) + article_rows(act, articles)
         rows.extend(made)
         acts.append({"act_id": act.act_id, "act_name": act.act_name, "title": act.title, "year": act.year,
                      "jurisdiction": entry["jurisdiction"], "india_act_id": entry.get("india_act_id"),
