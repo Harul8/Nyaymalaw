@@ -53,6 +53,21 @@ def test_an_act_reads_its_own_links_both_ways_and_never_another_acts(tmp_path):
     assert links["roots"]["138"] == S138
 
 
+def test_the_constitutions_own_words_link_its_articles(tmp_path):
+    """D365 (30 Nov 2026): the Constitution's words name its units as articles
+    ("anything in article 32") and the library keys them by number; the link is made.
+    An ordinary Act's "article 32" is no section 32 of its own."""
+    from tests.test_core_statute_readback import CONSTITUTION_ID, _article
+    power = "226. (1) Notwithstanding anything in article 32, every High Court shall have power."
+    rows = [_article("32", "32. Remedies for enforcement of rights."),
+            _article("226", power),
+            _row("ord", "32", "32. A section of an ordinary Act."),
+            _row("ord", "40", "40. Nothing in article 32 shall apply.")]
+    collection = _local(tmp_path, rows)
+    assert collection.act_links(CONSTITUTION_ID)["names"]["226"].keys() == {"32"}
+    assert "40" not in collection.act_links("ord")["names"]
+
+
 def test_a_range_names_every_provision_in_it(tmp_path):
     links = _local(tmp_path, ROWS).act_links("lim")
     assert list(links["names"]["3"]) == ["4", "5", "6"]

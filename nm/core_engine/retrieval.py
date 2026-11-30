@@ -894,7 +894,15 @@ class LocalCollection:
                     keys = tuple(row[0] for row in db.execute(
                         "select distinct section_number from chunks where doc_type=? and act_id=?",
                         (self.doc_type, act_id)))
-                    binding = bind_provision_key(reference, keys)
+                    # D365: the number is bound inside its own instrument - in the
+                    # Constitution "Article 226" is its "226".
+                    first = db.execute(
+                        "select blob from chunks where doc_type=? and act_id=? limit 1",
+                        (self.doc_type, act_id)).fetchone()
+                    item = json.loads(first[0]) if first else {}
+                    name = item.get("act_name") if isinstance(item, dict) else ""
+                    instrument = statute_own_title(name or "", act_id)
+                    binding = bind_provision_key(reference, keys, instrument)
                     result.update(candidates=list(binding.candidate_keys), reason=binding.reason)
                     if binding.state != ProvisionKeyState.BOUND:
                         self._check_snapshot()
@@ -969,7 +977,11 @@ class LocalCollection:
                 texts.append((section, item["full_text"], item.get("act_name") or ""))
         except (sqlite3.Error, ValueError, TypeError) as exc:
             raise SearchUnavailable("The Act's provisions cannot be read for its links") from exc
-        place, bind = {section: index for index, section in enumerate(order)}, provision_key_binder(tuple(order))
+        # D365: an Act's own words name its units as it numbers them ("article 32" in
+        # the Constitution is its "32").
+        instrument = statute_own_title(texts[0][2], act_id) if texts else ""
+        place = {section: index for index, section in enumerate(order)}
+        bind = provision_key_binder(tuple(order), instrument)
         names, unbound = {}, {}
         for section, text, title in texts:
             for named in provisions_named(text, within=section, instrument=statute_own_title(title, act_id)):

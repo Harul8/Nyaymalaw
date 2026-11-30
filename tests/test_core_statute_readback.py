@@ -89,6 +89,32 @@ def test_found_source_preserves_exact_words_owned_key_and_unassessed_legal_versi
     assert source["legal_status"] == "candidate_unassessed"
 
 
+CONSTITUTION_ID = "UNION OF INDIA_1950_6_CONSTITUTION OF INDIA, 1950"
+
+
+def _article(key, text="Power of High Courts to issue certain writs."):
+    """A provision of the Constitution as acts_v5 holds it (D365): its listing name,
+    its id and its bare number."""
+    listed = "Union Of India 1950 6 Constitution Of India, 1950"
+    return {**_row(CONSTITUTION_ID, key, text), "act_name": listed}
+
+
+@pytest.mark.parametrize("reference", ["Article 226", "Art. 226", "226", "Section 226"])
+def test_an_article_of_the_constitution_is_read_by_the_number_it_is_held_under(
+    tmp_path, reference,
+):
+    """D365 (30 Nov 2026): a plan names "Article 226" of the Constitution; the library
+    holds it as "226" - it is read, by that key. The same words in an ordinary Act that
+    holds a section 226 read nothing: an article is not its section."""
+    collection = _local(tmp_path, [_article("14"), _article("226"), _row("act-a", "226")])
+    result = collection.read_provision(CONSTITUTION_ID, reference)
+    assert result["state"] == "found" and result["provision_key"] == "226"
+    assert result["candidates"] == ["226"]
+    assert [source["source"]["act_id"] for source in result["sources"]] == [CONSTITUTION_ID]
+    other = collection.read_provision("act-a", "Article 226")
+    assert other["state"] == "not_held" and other["candidates"] == []
+
+
 def test_a_section_in_another_act_is_not_a_match_or_a_neighbour_fallback(tmp_path):
     collection = _local(tmp_path, [_row("act-a", "3"), _row("act-b", "4")])
 
