@@ -52,7 +52,12 @@ from xml.etree import ElementTree
 
 from nm.core_engine import answer_sources, reasoning, research, research_note, response_writer
 from nm.core_engine import rounds as runner
-from nm.shared.citation_contracts import instrument_key, provision_label, statute_title
+from nm.shared.citation_contracts import (
+    ProvisionKeyState,
+    bind_provision_key,
+    instrument_key,
+    statute_title,
+)
 from nm.shared.clock_contracts import IST
 from nm.shared.model_port import (
     ModelError,
@@ -1779,21 +1784,35 @@ TEMPLATES: dict[tuple[str, int], dict] = {
 def rests_on(record, *, requested=None):
     """The held templates a dispute's research rests on (plan AN.67, 23d2; D331), the latest version of each, in the order NM
     holds them: those whose Act, and a section of it the template names, the research's picks chose (research.chosen_candidates).
-    The Act is matched by its instrument key - the one grouping of held copies (citation_contracts) - and the section by its one
-    rendering; never by topic words or a near title. Court-specific templates additionally need an explicit selection
-    with the named forum checked by the request reader, and so does a template drafted only when asked (D359): the request's
-    choice (requested) is the only way to either. [] where none does."""
-    read = set()
+    The Act is matched by its instrument key - the one grouping of held copies
+    (citation_contracts) - and the section is bound among the provisions chosen in that
+    Act as the library binds a number, inside its own instrument (D365: the template's
+    "Article 226" is the Constitution's held "226"); never by topic words or a near
+    title. Court-specific templates additionally need an explicit selection with the
+    named forum checked by the request reader, and so does a template drafted only when
+    asked (D359): the request's choice (requested) is the only way to either. [] where
+    none does."""
+    chosen = {}
     for candidate in research.chosen_candidates(record):
         if candidate["kind"] != "provision":
             continue
         row = candidate.get("source") or {}
         title = statute_title(row.get("act_name") or row.get("title") or "", row.get("act_id") or "")
-        read.add((instrument_key(title), provision_label("", str(row.get("section_number") or ""))))
-    return [template for template in held()
-            if (not (template.get("forum") or template.get("asked_only")) or template["id"] == requested)
-            and any((instrument_key(template["law"]["act"]), provision_label("", section)) in read
-                   for section in template["law"]["sections"])]
+        section = str(row.get("section_number") or "").strip()
+        if section:
+            chosen.setdefault(instrument_key(title), set()).add(section)
+
+    def rests(template):
+        act = template["law"]["act"]
+        keys = tuple(sorted(chosen.get(instrument_key(act), ())))
+        bound = (bind_provision_key(section, keys, act).state == ProvisionKeyState.BOUND
+                 for section in template["law"]["sections"])
+        return bool(keys) and any(bound)
+
+    def offered(template):
+        asked = template.get("forum") or template.get("asked_only")
+        return not asked or template["id"] == requested
+    return [template for template in held() if offered(template) and rests(template)]
 
 
 def held():

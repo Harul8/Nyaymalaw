@@ -102,7 +102,8 @@ def test_a_courts_own_petition_is_never_offered_at_a_stop_even_where_its_article
     sent(served)
     intake(served.client, CHAT)
     for row in served.app.legal_search.inner.collections["provision"].rows.values():
-        row["act_name"], row["section_number"] = "The Constitution of India, 1950", "Article_226"
+        # Keyed as the held library keys it: by its bare number (D365).
+        row["act_name"], row["section_number"] = "The Constitution of India, 1950", "226"
     drafting_answers(served)
     assert go(served, "research", ["D1"]).json()["detail"]["code"] == "waiting"
     assert go(served, "write", ["D1"]).json()["detail"]["code"] == "waiting"

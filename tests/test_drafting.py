@@ -363,10 +363,17 @@ def test_a_template_names_its_parts_and_particulars_once():
         assert drafting.check_template(template) is template
 
 
+def constitution_article(number):
+    """A provision of the Constitution as the held library holds it (acts_v5; D365):
+    under its listing name and id, keyed by its bare number - Article 226 is "226"."""
+    return {"act_name": "Union Of India 1950 6 Constitution Of India, 1950",
+            "act_id": "UNION OF INDIA_1950_6_CONSTITUTION OF INDIA, 1950", "section_number": number}
+
+
 def test_a_writ_template_requires_the_named_forum_and_its_selected_article(monkeypatch):
     identity = "delhi_high_court_civil_writ"
     template = next(item for item in drafting.held() if item["id"] == identity)
-    source = {"act_name": "Constitution of India", "act_id": "constitution_1950", "section_number": "Article_226"}
+    source = constitution_article("226")
     monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
     assert template not in drafting.rests_on({})
     assert template in drafting.rests_on({}, requested=identity)
@@ -374,8 +381,30 @@ def test_a_writ_template_requires_the_named_forum_and_its_selected_article(monke
     assert drafting.forum_named(template, "Please draft an Article 226 petition in the High Court of Delhi.")
     assert drafting.forum_named(template, "Prepare a civil writ petition for the Delhi High Court.")
     assert not drafting.forum_named(template, "Prepare a civil writ petition for the Allahabad High Court.")
-    source["section_number"] = "Article_227"
+    source["section_number"] = "227"
     assert template not in drafting.rests_on({}, requested=identity)
+
+
+def test_a_templates_article_is_bound_inside_its_own_instrument_only(monkeypatch):
+    """D365 (30 Nov 2026; the paid run of 29 Nov drafted nothing): the template's
+    "Article 226" is the held Constitution's "226", as the library keys it, and its
+    explicit form too; a section 226 of another Act is not it, nor is the Constitution's
+    227."""
+    identity = "telangana_high_court_writ_petition"
+    template = next(item for item in drafting.held() if item["id"] == identity)
+    chosen = []
+
+    def picked(record):
+        return [{"kind": "provision", "source": source} for source in chosen]
+    monkeypatch.setattr(drafting.research, "chosen_candidates", picked)
+    named = {"act_name": "The Constitution of India, 1950", "act_id": "", "section_number": "226"}
+    for held in (constitution_article("226"), constitution_article("Article_226"), named):
+        chosen[:] = [constitution_article("14"), held]
+        assert drafting.rests_on({}, requested=identity) == [template], held
+    other = "The Telangana Municipalities Act, 2019"
+    chosen[:] = [{"act_name": other, "act_id": "", "section_number": "226"},
+                 constitution_article("227")]
+    assert drafting.rests_on({}, requested=identity) == []
 
 
 def test_the_writ_is_held_with_its_supporting_affidavit_and_its_first_version_stays_held_as_it_was():
@@ -414,10 +443,10 @@ def test_the_counter_affidavit_answers_the_writ_in_its_court_and_is_drafted_only
     assert drafting.TEMPLATES[(counter["id"], 1)] is counter and counter in drafting.held()
     assert counter["forum"] == writ["forum"] and counter["law"] == writ["law"]
     assert counter["word_layout"] == writ["word_layout"]
-    source = {"act_name": "Constitution of India", "act_id": "constitution_1950", "section_number": "Article_226"}
+    source = constitution_article("226")
     monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
     assert counter not in drafting.rests_on({}) and drafting.rests_on({}, requested=counter["id"]) == [counter]
-    source["section_number"] = "Article_227"
+    source["section_number"] = "227"
     assert drafting.rests_on({}, requested=counter["id"]) == []
     said = {item["id"] for part in counter["parts"] for item in part["particulars"]}
     assert {"petition_number", "answering_respondent", "respondent_instructions", "preliminary_objections"} <= said
@@ -521,7 +550,7 @@ def test_the_telangana_writ_follows_the_writ_proceedings_rules_forms_and_is_draf
     assert drafting.forum_named(writ, "File it in the High Court for the State of Telangana.")
     assert not drafting.forum_named(writ, "Draft a writ petition for the Delhi High Court.")
     assert not drafting.forum_named(drafting.DELHI_CIVIL_WRIT_V2, "Draft a writ petition in the Telangana High Court.")
-    source = {"act_name": "Constitution of India", "act_id": "constitution_1950", "section_number": "Article_226"}
+    source = constitution_article("226")
     monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
     assert writ not in drafting.rests_on({}) and drafting.rests_on({}, requested=writ["id"]) == [writ]
     parts = {part["id"]: part for part in writ["parts"]}
@@ -548,7 +577,7 @@ def test_the_telangana_counter_affidavit_answers_in_the_courts_form_within_rule_
     counter, writ = drafting.TELANGANA_WRIT_COUNTER_V1, drafting.TELANGANA_WRIT_V1
     assert drafting.TEMPLATES[(counter["id"], 1)] is counter and counter in drafting.held()
     assert counter["forum"] == writ["forum"] and counter["law"] == writ["law"]
-    source = {"act_name": "Constitution of India", "act_id": "constitution_1950", "section_number": "Article_226"}
+    source = constitution_article("226")
     monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
     assert counter not in drafting.rests_on({}) and drafting.rests_on({}, requested=counter["id"]) == [counter]
     parts = {part["id"]: part for part in counter["parts"]}

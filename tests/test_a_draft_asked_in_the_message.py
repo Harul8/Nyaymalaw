@@ -174,9 +174,9 @@ WRIT_ASKED = f"{ACTS_FOR} The licensing authority cancelled the licence without 
 NO_COURT = f"{WRIT['title']}: not drafted - your request does not name the High Court of Delhi, the court this template is for."
 
 
-def writ_asked(served, article="Article_226", document=WRIT["id"]):
+def writ_asked(served, article="226", document=WRIT["id"]):
     """asking, for a message asking for a writ's document (the petition, or the counter-affidavit), on the Constitution's Article
-    given (document_asked)."""
+    given (document_asked), keyed as the held library keys it: by its bare number (D365)."""
     return document_asked(served, document, "The Constitution of India, 1950", article,
                           facts="The licence was cancelled without a hearing.")
 
@@ -403,7 +403,7 @@ def test_a_counter_affidavit_asked_for_the_telangana_high_court_is_drafted_from_
 
 
 def test_a_writ_petition_rests_on_article_226_being_among_the_law_its_dispute_researched(served):
-    calls, _ = writ_asked(served, article="Article_227")
+    calls, _ = writ_asked(served, article="227")
     reply = served.client.post("/api/turn", json={**BODY, "message": WRIT_ASKED + " for the Delhi High Court."})
     assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
     activity = saved(served)
