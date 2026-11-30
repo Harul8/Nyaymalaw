@@ -456,10 +456,12 @@ def _redraft(calls, context, kept, name, change, keep, report):
     raise stepwise.Waiting("written")
 
 
-def _not_drafted(why, template, name=None):
+def _not_drafted(why, template, name=None, held=None):
     """Plan AN.67 (23d5): code's words, beneath the answer, on a document the advocate's message asked for that was not drafted -
     for one dispute (name), or for the matter. "forum" (plan AN.69, D317): a court's own petition whose request does not name the
     court its template is for - said once, for the matter, since the request and not a dispute lacks it."""
+    # "held" (D366): the dispute already holds a draft of another document (held, its template) in
+    # this answer.
     if why == "forum":
         return (f"{template['title']}: not drafted - your request does not name the {template['forum'][0]}, the court this "
                 "template is for.")
@@ -467,6 +469,9 @@ def _not_drafted(why, template, name=None):
     return {"not_written": f"{template['title']}{named}: not drafted - no analysis{there} was written in this answer.",
             "not_read": (f"{template['title']}{named}: not drafted - it rests on {drafting.law_said(template)}, which is not "
                          f"among the law NM's research relied on{there}."),
+            "held": (f"{template['title']}{named}: not drafted - this answer already holds a draft "
+                     f"of {(held or {}).get('title')}{there}; ask for this document in a new "
+                     "message."),
             "failed": f"{template['title']}{named}: the draft could not be written just now; the answer stands."}[why]
 
 
@@ -518,15 +523,19 @@ def _asked_drafts(calls, context, interpreted, record, sections, drafts, limits,
         return drafts, [_not_drafted("forum", template)]
     drafts, said, named = dict(drafts), [], asked["disputes"]
     for name in named or state["order"]:
-        if name in drafts:
+        held = drafts[name][-1]["template"] if name in drafts else None
+        if held is not None and held["id"] == template["id"]:
             continue  # drafted at a stop: shown with the answer as it is
         part = research.part_of(record, dispute_of[name]) if name in state["written"] else None
         why = ("not_written" if part is None else
                "not_read" if template["id"] not in {held["id"] for held in drafting.rests_on(part, requested=template["id"])}
                else None)
+        # D366: a dispute holding a draft of another document is said, never passed over.
+        why = "held" if why is None and held is not None else why
         if why is not None:
-            if named:
-                said.append(_not_drafted(why, template, None if state["whole"] else state["names"][name]))
+            if named or why == "held":
+                label = None if state["whole"] else state["names"][name]
+                said.append(_not_drafted(why, template, label, held=held))
             continue
         report("drafting")
         try:

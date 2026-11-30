@@ -491,6 +491,34 @@ def test_step_by_step_done_drafts_nothing_new_and_end_to_end_at_a_stop_drafts_wh
     assert activity["drafts"]["D1"] == [first] and len(activity["drafts"]["D2"]) == 1 and turn.known_activity(activity)
 
 
+@pytest.mark.parametrize("disputes", [["D1"], []], ids=["the dispute named", "none named"])
+def test_another_document_asked_for_a_drafted_dispute_is_said_not_passed_over(served, disputes):
+    """D366 (30 Nov 2026): the stop drafted the demand notice for the first dispute; the message
+    then asks for the drawer's reply, which rests on the same research. That dispute keeps its
+    draft and the request is said, never passed over; a request naming no dispute drafts the
+    others it fits."""
+    reply = drafting.NI_138_REPLY_V1
+    calls, _ = asking(served, readings=({"document": reply["id"], "disputes": disputes},),
+                      way="steps")
+    assert served.client.post("/api/turn", json=BODY).json()["detail"]["code"] == "waiting"
+    intake(served.client, CHAT)
+    assert go(served, "research", ["D1"]).json()["detail"]["code"] == "waiting"
+    assert go(served, "write", ["D1"]).json()["detail"]["code"] == "waiting"
+    assert go(served, "draft", ["D1"]).json()["detail"]["code"] == "waiting"
+    (first,) = held(served)["steps"]["drafts"]["D1"]
+    assert go(served, "end_to_end").status_code == 200
+    activity = saved(served)
+    assert activity["drafts"]["D1"] == [first] and first["template"]["id"] == NOTICE["id"]
+    (said,) = activity["drafts_said"]
+    assert said.startswith(f"{reply['title']} (") and "not drafted" in said, said
+    assert f"already holds a draft of {NOTICE['title']} for that dispute" in said, said
+    assert "ask for this document in a new message" in said
+    assert said in shown(served)["drafts_said"]
+    others = {name: versions[-1]["template"]["id"] for name, versions in activity["drafts"].items()}
+    assert others == ({"D1": NOTICE["id"]} if disputes else {"D1": NOTICE["id"], "D2": reply["id"]})
+    assert turn.known_activity(activity)
+
+
 def test_done_at_a_stop_drafts_nothing_the_message_asked(served):
     calls, _ = asking(served, way="steps")
     assert served.client.post("/api/turn", json=BODY).json()["detail"]["code"] == "waiting"
