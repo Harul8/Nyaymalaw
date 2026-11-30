@@ -2,9 +2,13 @@
 dispute's analysis - authorises its deliverable and the work it needs. For the disputes it concerns NM researches each not yet
 researched and writes its analysis, while the other disputes wait; a point no question of their research asks is researched as what
 is new for that dispute (48i); the message joins the matter as the advocate's own (48h); code says what NM does. Code admits it only
-for the matter's disputes still to be researched or written, and never at a guided stop. Offline: scripted models and search; the
-words are invented - no claim about how the real model reads real messages; not browser QA."""
+for the matter's disputes still to be researched or written. At a guided stop, before the
+disputes are confirmed, it is worked on NM's own understanding, and code says so (D353). Offline:
+scripted models and search; the words are invented - no claim about how the real model reads
+real messages; not browser QA."""
 import json
+
+import pytest
 
 from nm.core_engine import message_reader, steps
 from tests.guided import intake
@@ -100,12 +104,54 @@ def test_work_is_admitted_only_for_disputes_still_to_be_researched_or_written(se
     assert judgement["said"].startswith("Taken as a request for Dispute 2: NM writes its analysis.")
 
 
-def test_work_is_not_taken_at_a_guided_stop(served):
+def guided_to(served, stop):
+    """The matter taken from its read-back to the guided stop named, by each stop's own go-ahead."""
+    while (now := card(served))["after"] != stop:
+        move, = [go for go in now["gos"] if go["choice"] in steps.MOVES]
+        reply = served.client.post("/api/turn/guide", json={
+            "chat_id": CHAT, "turn_id": "turn-1", "choice": move["choice"], "at": now["at"],
+            **({"disputes": move["disputes"]} if move["disputes"] else {})})
+        assert reply.json()["detail"]["code"] == "waiting", reply.text
+
+
+@pytest.mark.parametrize("stop", [steps.READ, steps.PROPOSED])
+def test_a_specific_request_at_a_guided_stop_is_worked_on_nms_own_understanding(served, stop):
+    """D353 (30 Nov 2026): before the disputes are confirmed, a request for one dispute is
+    worked for that dispute alone, on NM's own understanding, and code says so; the matter then
+    stops as after any analysis, the other dispute waiting."""
+    scripted = waiting(served, guided=True)
+    guided_to(served, stop)
+    reading(served, Reader(judged(kind="go", choice="work", disputes=["D1"], said="")))
+    reply = say(served, ASKED)
+    assert reply.status_code == 409 and reply.json()["detail"]["code"] == "waiting", reply.text
+    record = held(served)
+    assert set(record["steps"]["parts"]) == {"D1"} and steps.waiting_of(record) == "written"
+    assert [entry["text"] for entry in record["added"]] == [ASKED]
+    assert ASKED in wrote(scripted, "D1")
+    assert not scripted.payloads("core_response_writer", "D2")
+    assert record["go"]["heard"][-1]["said"] == (
+        "Taken as a request for Dispute 1: NM researches Dispute 1 and writes its analysis; the "
+        f"other disputes wait for you. {message_reader.GUIDED_WORK_SAID}")
+    # Guided intake's record goes on with the matter; the board is shown at the stop after.
+    assert record["go"]["guided"] is not None and not steps.board_withheld(record)
+    shown = [(item["id"], item["researched"], item["written"]) for item in card(served)["disputes"]]
+    assert shown == [("D1", True, True), ("D2", False, False)]
+
+
+def test_at_a_guided_stop_work_is_admitted_only_for_the_matters_disputes(served):
     waiting(served, guided=True)
     matter = held(served)
-    assert steps.waiting_of(matter) in steps.GUIDED
-    judgement, why = message_reader.admitted(judged(kind="go", choice="work", disputes=["D1"]), matter)
-    assert judgement is None and "not one this stop offers" in why
+    assert steps.waiting_of(matter) == steps.READ
+    for wrong in ([], ["D9"]):
+        asked = judged(kind="go", choice="work", disputes=wrong)
+        judgement, why = message_reader.admitted(asked, matter)
+        assert judgement is None and why, wrong
+    asked = judged(kind="go", choice="work", disputes=["D2"])
+    judgement, why = message_reader.admitted(asked, matter)
+    assert why is None and judgement["go"]["allowed"] == ["research", "write"]
+    assert judgement["go"]["disputes"] == ["D2"] and judgement["go"]["waiting"] is None
+    assert judgement["go"]["guided"] == matter["go"]["guided"]
+    assert judgement["said"].endswith(message_reader.GUIDED_WORK_SAID)
 
 
 def test_a_specific_request_on_an_answer_written_as_a_whole_is_worked_to_the_end(served):
@@ -115,3 +161,17 @@ def test_a_specific_request_on_an_answer_written_as_a_whole_is_worked_to_the_end
     reply = say(served, ASKED)
     assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
     assert ASKED in json.dumps(scripted.payloads("core_response_writer"), ensure_ascii=False)
+
+
+def test_a_request_at_a_guided_stop_on_an_answer_written_as_a_whole_is_worked_to_the_end(served):
+    scripted = waiting(served, disputes=1, guided=True)
+    assert steps.waiting_of(held(served)) == steps.READ
+    judgement, why = message_reader.admitted(judged(kind="go", choice="work"), held(served))
+    assert why is None and judgement["said"] == (
+        "Taken as a request for the answer: NM works it through to the end and saves it. "
+        f"{message_reader.GUIDED_WORK_SAID}")
+    reading(served, Reader(judged(kind="go", choice="work", disputes=[], said="")))
+    reply = say(served, ASKED)
+    assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
+    writer = json.dumps(scripted.payloads("core_response_writer"), ensure_ascii=False)
+    assert ASKED in writer

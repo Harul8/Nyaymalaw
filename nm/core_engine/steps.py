@@ -61,7 +61,7 @@ MOVES = {"right": READ, "identify": OFFER, "confirm": PROPOSED}
 GOS = ("next", "research", "write", "end_to_end", "done", "search_again", "draft", *MOVES)
 #: Plan AN.61 (61b, D309): a specific request at a stop, read from the advocate's message and never a button (so neither a step's
 #: record nor the go-ahead route takes it): for the disputes it concerns, the research where not yet researched and the analysis;
-#: the other disputes wait.
+#: the other disputes wait. At a guided stop (D353), on NM's own understanding.
 WORK = "work"
 _FIELDS = {"mode", "allowed", "n", "waiting"}
 #: What a go-ahead record may add (48b: the disputes named; 48c: the messages heard while the matter waited; 48e: each step's
@@ -559,22 +559,7 @@ def given(go, choice, *, held, disputes=None, at=None):
         return {"mode": MODE, "allowed": ["write"], "n": go["n"] + 1, "waiting": None,
                 "disputes": None if state["whole"] else names, "draft": names, **_carried(go)}
     if choice == WORK:
-        # Plan AN.61 (61b, D309): a specific request authorises its deliverable and the work it needs - for each dispute it
-        # concerns, its research where not yet researched (or extended for what is new, 48i) and its analysis; the other disputes
-        # wait, and the matter stops as after any analysis. For an answer written as a whole: its remaining steps, as End to end.
-        if state["whole"]:
-            if disputes is not None:
-                raise ValueError("This request is for the whole answer")
-            if not unresearched and not unwritten:
-                raise ValueError("NM has nothing left to research or write for this answer")
-            start = "research" if unresearched else "write"
-            return {"mode": MODE, "allowed": list(STEPS[STEPS.index(start):]), "n": go["n"] + 1, "waiting": None,
-                    "disputes": None, **_carried(go)}
-        if disputes is None or not set(disputes) <= set(unresearched) | set(unwritten):
-            raise ValueError("Name the disputes the request concerns, each still to be researched or written")
-        named = [name for name in state["order"] if name in disputes]
-        return {"mode": MODE, "allowed": ["research", "write"] if set(named) & set(unresearched) else ["write"],
-                "n": go["n"] + 1, "waiting": None, "disputes": named, **_carried(go)}
+        return _work(go, state, disputes)
     if choice == "next":
         if unwritten:
             choice, eligible = "write", unwritten
@@ -610,6 +595,10 @@ def _guided_given(go, choice, after, held, disputes, at):
     steps = held.get("steps")
     if disputes is not None and (not isinstance(disputes, list) or not disputes or len(set(disputes)) != len(disputes)):
         raise ValueError("Name each dispute once")
+    if choice == WORK:
+        # D353: a specific request, worked on NM's own understanding for the disputes it
+        # concerns, as at any stop.
+        return _work(go, state_of(steps), disputes)
     if choice in ("end_to_end", "done"):
         if disputes is not None:
             raise ValueError("End to end and Done are for the whole matter")
@@ -631,6 +620,30 @@ def _guided_given(go, choice, after, held, disputes, at):
         record["settled"] = [*record["settled"], after]
     went = {**go, "guided": record}
     return waited(went, guided_stop(went, steps) or "understood")
+
+
+def _work(go, state, disputes):
+    """Plan AN.61 (61b, D309): a specific request authorises its deliverable and the work it
+    needs - for each dispute it concerns, its research where not yet researched (or extended for
+    what is new, 48i) and its analysis; the other disputes wait, and the matter stops as after any
+    analysis. For an answer written as a whole: its remaining steps, as End to end. At a guided
+    stop (D353) the same, on NM's own understanding: the disputes are not confirmed yet."""
+    unresearched, unwritten = _open(state, go)
+    if state["whole"]:
+        if disputes is not None:
+            raise ValueError("This request is for the whole answer")
+        if not unresearched and not unwritten:
+            raise ValueError("NM has nothing left to research or write for this answer")
+        start = "research" if unresearched else "write"
+        return {"mode": MODE, "allowed": list(STEPS[STEPS.index(start):]), "n": go["n"] + 1,
+                "waiting": None, "disputes": None, **_carried(go)}
+    if disputes is None or not set(disputes) <= set(unresearched) | set(unwritten):
+        raise ValueError(
+            "Name the disputes the request concerns, each still to be researched or written")
+    named = [name for name in state["order"] if name in disputes]
+    allowed = ["research", "write"] if set(named) & set(unresearched) else ["write"]
+    return {"mode": MODE, "allowed": allowed, "n": go["n"] + 1, "waiting": None,
+            "disputes": named, **_carried(go)}
 
 
 class Gate:
