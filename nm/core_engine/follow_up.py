@@ -14,6 +14,11 @@ and kept only where research's own check of saved research passes. Everything el
 message, any other judgement, a reader that cannot be reached, an earlier understanding that does not admit again exactly as it
 was, or questions that cannot be added without a check failing. The advocate is told which, in code's words. Nothing here changes
 the research, the understanding, the citations or the checks (D143): it chooses what the turn starts from.
+
+Plan AN.67 (D368, 30 Nov 2026): a dispute's research is kept only where the turn says it was
+made on the held library now served (keeps); research made on another version of it is done
+again, since the writing reads each provision it cites back from the library as served and
+withholds the answer where it differs.
 """
 from __future__ import annotations
 
@@ -197,13 +202,15 @@ def _again(why, interpretation=None):
     return {"route": AFRESH, "said": AGAIN_SAID[why], "interpretation": interpretation}
 
 
-def continued(calls, context, before, report):
+def continued(calls, context, before, report, keeps=None):
     """How a follow-up's turn starts (D175). The kept route: {"route": KEPT, "interpretation", "plan", "parts", "said"} - the message's
     own reading, the earlier understanding admitted again against this conversation (with the follow-up's questions added), the
     research of each dispute kept, and code's words on what was kept and added. Otherwise the whole matter is read again: {"route":
     AFRESH, "said", "interpretation"} - the message's reading where it was made, so that it is not made twice - or, for a message
     that carries no matter (a courtesy), {"route": None, "interpretation"}: answered as today. calls: the turn's calls; the message's
-    reading and the follow-up reader run side by side."""
+    reading and the follow-up reader run side by side. keeps (D368): whether a dispute's saved
+    research was made on the held library now served - research it refuses is done again; None
+    keeps as before."""
     if _papers_now(context):
         return _again("papers")
 
@@ -253,6 +260,10 @@ def continued(calls, context, before, report):
     parts = {}
     for dispute_id, part in before["parts"].items():
         if dispute_id in touched:
+            continue
+        if keeps is not None and not keeps(part):
+            log.warning("A dispute's earlier research was not kept for a follow-up: made on "
+                        "another version of the held library")
             continue
         try:
             moved = carried(part, plan_before, plan)
