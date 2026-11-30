@@ -27,6 +27,9 @@ its analysis, the other disputes waiting (steps.given admits it only for dispute
 question of their research asks is researched as what is new for that dispute (48i), and the message joins the matter as the
 advocate's own (48h). Code says what NM does.
 
+Plan AN.61 (D353): at a guided stop, before the disputes are confirmed, a specific request is
+worked the same way, on NM's own understanding for the disputes it concerns, and code says so.
+
 Plan AN.61 (61c, D309): a message that does more than one thing keeps each - facts or corrections beside a go-ahead join the
 matter with it (adds), and a new question outside the matter asked beside the rest waits as the next message in the advocate's
 exact words (also_asks), which code finds in the message (_also).
@@ -238,8 +241,9 @@ def _listed(names):
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def _work_said(go, state, proposed):
-    """Plan AN.61 (61b): code's words on what NM does for a specific request at a stop."""
+def _work_said(go, state, proposed, guided=False):
+    """Plan AN.61 (61b): code's words on what NM does for a specific request at a stop - at a
+    guided stop (D353), that it works on its own understanding."""
     if state["whole"]:
         said = "Taken as a request for the answer: NM works it through to the end and saves it."
     else:
@@ -256,7 +260,12 @@ def _work_said(go, state, proposed):
         name = "this matter" if state["whole"] else state["names"].get(entry["dispute_id"], entry["dispute_id"])
         question = entry["question"] if entry["question"][-1:] in ".?!" else entry["question"] + "."
         said += f" It researches what is new for {name}: {question}"
-    return said
+    return f"{said} {GUIDED_WORK_SAID}" if guided else said
+
+
+#: Plan AN.61 (D353): code's words beside a specific request worked at a guided stop.
+GUIDED_WORK_SAID = ("You have not confirmed the disputes yet, so NM works on its own "
+                    "understanding of the matter.")
 
 
 def _also(judgement, data, held, state, named, message):
@@ -325,7 +334,8 @@ def admitted(data, held, message=None):
             return None, f"that go-ahead is not one this stop offers ({exc})"
         judgement.update(choice=choice, disputes=disputes or [], go=go)
         if choice == stepwise.WORK:
-            judgement.update(joins=True, said=_work_said(go, state, proposed),
+            guided = stepwise.waiting_of(held) in stepwise.GUIDED
+            judgement.update(joins=True, said=_work_said(go, state, proposed, guided),
                              new_questions=[{"dispute": entry["dispute_id"], "question": entry["question"],
                                              "why_needed": entry["why_needed"], "law_to_check": entry["law_to_check"]}
                                             for entry in proposed])
