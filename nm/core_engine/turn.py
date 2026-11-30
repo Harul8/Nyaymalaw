@@ -294,13 +294,34 @@ _NOTHING_KEPT = {"understood": None, "limits": None, "parts": {}, "cases": {}, "
 _UNREADABLE = (ValueError, KeyError, TypeError, IndexError, SchemaViolation)
 
 
-def _kept(steps, context, report, *, plan=None, steered=False):
+def _served(searcher):
+    """The held library's versions as the searcher now serves them, by kind (plan AN.67, D368) -
+    {} where it serves none."""
+    collections = getattr(searcher, "collections", None) or {}
+    return {kind: collection.revision() for kind, collection in collections.items()}
+
+
+def _made_on(part, served):
+    """Whether each search of a dispute's saved research was made on the held library now served
+    (D368): served is its versions by kind; a kind whose version cannot be told now, or none at
+    all, is not compared. The writing reads each provision a section cites back from the library
+    as served and withholds the whole answer where it differs from the source researched
+    (G-CORE), and a search made on another version may have found other law: so research made on
+    another version is done again, not reused."""
+    further = (found for _, found in research.further_searches(part))
+    searches = [*part["searches"].values(), *further]
+    return all(search["corpus_revisions"].get(kind) == version
+               for search in searches for kind, version in (served or {}).items() if version)
+
+
+def _kept(steps, context, report, *, plan=None, steered=False, served=None):
     """What an answer continuing where it stopped keeps of the steps it saved (plan AN.41, D70): each checked as a saved answer is
     checked - the plan against the conversation, each dispute's research against the plan, the time limits, each case against its
     dispute's research, and what the answer had shown as it would be saved - and kept where it passes. What does not pass, or rests
     on what did not, is done again. plan (plan AN.42, D79): the plan made again after a steer, which the research must still
     answer; the time limits and the cases are then made again, and what the answer had shown is only the words each section is
-    reviewed again from."""
+    reviewed again from. served (D368): the held library's versions now served - research made on
+    another is done again."""
     kept = deepcopy(_NOTHING_KEPT)
     understood = (steps or {}).get("understood")
     if understood is None:
@@ -320,6 +341,10 @@ def _kept(steps, context, report, *, plan=None, steered=False):
             research.validate(part, plan, context)
         except _UNREADABLE as exc:
             log.warning("A dispute's saved research was not kept and is made again: %s", type(exc).__name__)
+            continue
+        if not _made_on(part, served):
+            log.warning("A dispute's saved research was not kept and is made again: made on "
+                        "another version of the held library")
             continue
         kept["parts"][dispute_id] = part
     if steered:
@@ -809,12 +834,13 @@ def _all_researched(parts, kept, keep):
         raise failed
 
 
-def _grown(calls, context, resume, adding, report, keep):
+def _grown(calls, context, resume, adding, report, keep, served=None):
     """Plan AN.48 (48i; D156): the questions a later message raised, researched now. Each joins the plan after its own questions
     (research v19), so that every other question keeps its identity; every other dispute's research is moved onto the grown plan, to
     be checked as saved research is checked; the grown disputes' research, cases and analyses are dropped, to be made again - their
     earlier searches given back to the search, so that only the new questions are searched. Returns the steps to resume from and
-    those searches, or what it was given where nothing could be added."""
+    those searches, or what it was given where nothing could be added. served (D368): searches
+    made on another version of the held library are not given back."""
     understood = resume["understood"]
     plan = understood["plan"]
     proposal = research.with_questions(calls, plan, adding, report)
@@ -826,8 +852,9 @@ def _grown(calls, context, resume, adding, report, keep):
     disputes = {entry["dispute_id"] for entry in adding}
     started = {}
     for dispute_id in disputes:
-        if dispute_id in resume["parts"]:
-            started.update(research.searched_before(grown, resume["parts"][dispute_id]))
+        before = resume["parts"].get(dispute_id)
+        if before is not None and _made_on(before, served):
+            started.update(research.searched_before(grown, before))
     parts = {dispute_id: research.rebased(part, grown) for dispute_id, part in resume["parts"].items() if dispute_id not in disputes}
     cases = {key: case for key, case in (resume.get("cases") or {}).items()
              if not whole and int(key) < len(layout) and layout[int(key)]["dispute_id"] not in disputes}
@@ -842,11 +869,13 @@ def _grown(calls, context, resume, adding, report, keep):
     return steps, started
 
 
-def _searched_again(resume, again, keep):
+def _searched_again(resume, again, keep, served=None):
     """Plan AN.52 (D282): Search again, on the advocate's word. The dispute named (WHOLE: the answer written as a whole), where its
     saved research holds a search that failed, has that research dropped, to be made again with the searches that succeeded given
     back to the search - so that only the questions that failed are searched - and its case and analysis dropped, to be made
-    again once. Returns the steps to resume from and those searches; what it was given where no search failed."""
+    again once. Returns the steps to resume from and those searches; what it was given where no
+    search failed. served (D368): searches made on another version of the held library are not
+    given back."""
     plan = resume["understood"]["plan"]
     layout = response_writer.parts({"contract": research.CONTRACT, "plan": plan})
     whole = len(layout) <= 1
@@ -859,7 +888,8 @@ def _searched_again(resume, again, keep):
         return resume, {}
     started = {}
     for dispute_id in disputes:
-        started.update(research.searched_before(plan, resume["parts"][dispute_id]))
+        if _made_on(resume["parts"][dispute_id], served):
+            started.update(research.searched_before(plan, resume["parts"][dispute_id]))
     parts = {dispute_id: part for dispute_id, part in resume["parts"].items() if dispute_id not in disputes}
     cases = {key: case for key, case in (resume.get("cases") or {}).items()
              if not whole and int(key) < len(layout) and layout[int(key)]["dispute_id"] not in disputes}
@@ -879,17 +909,19 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
     report = _reporter(progress)
     calls = model if isinstance(model, TurnCalls) else TurnCalls(model)
     gate = gate if gate is not None else stepwise.Gate(None)
+    # Plan AN.67 (D368): saved research is reused only where it was made on the library now served.
+    served = _served(searcher)
     # Plan AN.48 (48i; D156): the questions proposed for what is new, added to the plan in a run that researches their disputes.
     started = {}
     adding = gate.adding() if resume and not steered and resume.get("understood") else []
     if adding:
-        resume, started = _grown(calls, context, resume, adding, report, keep)
+        resume, started = _grown(calls, context, resume, adding, report, keep, served)
     # Plan AN.52 (D282): a dispute's failed searches made again, on the advocate's Search again.
     if gate.again and resume and not steered and resume.get("understood") and not adding:
-        resume, again = _searched_again(resume, gate.again, keep)
+        resume, again = _searched_again(resume, gate.again, keep, served)
         started.update(again)
     if resume and not steered:
-        kept = _kept(resume, context, report)
+        kept = _kept(resume, context, report, served=served)
         # D225(b): report only work the reuse checks left out, after any deliberate changes to the requested work.
         lost_stage = any(resume.get(name) is not None and kept[name] is None for name in ("understood", "limits"))
         lost_units = any(set(resume.get(name) or ()) - kept[name].keys() for name in ("parts", "cases", "drafts"))
@@ -897,6 +929,11 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
             report("saved_work_not_reused")
     else:
         kept = deepcopy(_NOTHING_KEPT)
+    lost = set(resume.get("parts") or ()) - set(kept["parts"]) if resume and not steered else set()
+    if keep is not None and lost:
+        # Plan AN.67 (D368): research not kept - made on another version of the held library, or
+        # failing its check - is no longer saved as researched, so the stop offers to research it.
+        keep.parts_kept(kept["parts"])
     if keep is not None and resume and (resume.get("drafts") or {}) != kept["drafts"]:
         # Plan AN.67 (23d2): a draft that no longer passes its check again, or any draft after a steer, is not kept.
         keep.drafts_kept(kept["drafts"])
@@ -926,7 +963,9 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
         interpreted, plan = kept["understood"]
     else:
         # Plan AN.48 (D175): a follow-up starts from NM's last understanding of the matter unless the message changes the matter.
-        taken = follow_up.continued(calls, context, follow, report) if follow is not None and not steered else None
+        taken = (follow_up.continued(calls, context, follow, report,
+                                     keeps=lambda part: _made_on(part, served))
+                 if follow is not None and not steered else None)
         if taken is not None and taken["route"] == follow_up.KEPT:
             interpreted, plan = taken["interpretation"], taken["plan"]
             # Each dispute the follow-up adds nothing to keeps its research, checked as saved research is checked.
@@ -946,7 +985,7 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
             keep.taken(taken["route"], taken["said"])
         if steered and resume:
             # D79: what was finished before the steer is kept only where it still answers what the new plan asks.
-            kept = _kept(resume, context, report, plan=plan, steered=True)
+            kept = _kept(resume, context, report, plan=plan, steered=True, served=served)
             if keep is not None:
                 keep.parts_kept(kept["parts"])
     if on_understood is not None:
