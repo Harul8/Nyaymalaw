@@ -695,7 +695,27 @@ def _designation(raw: str) -> str | None:
     return match[1] + match[2].upper()
 
 
-def _explicit_key_identity(raw: str) -> tuple[str, ...]:
+#: The instruments whose numbered units are Articles while the held library keys, heads
+#: and words them as sections (D365, 30 Nov 2026: acts_v5 holds the Constitution's
+#: Article 226 as '226', headed 's.226'), by the instrument key without its year.
+#: Inside one, "Article 226", "Art. 226", "Article_226", "226" and (as before)
+#: "Section 226" are one provision. Nowhere else is an article the section of its
+#: number: the Limitation Act keys its sections and its Schedule's Articles apart
+#: ("3", "Article_3"), and an ordinary Act's "226" is a section - a number alone
+#: never decides which a reference is.
+NUMBERED_BY_ARTICLE = frozenset({"constitution of india"})
+
+
+def numbered_by_article(instrument: str) -> bool:
+    """Whether this held instrument's numbered units are Articles (NUMBERED_BY_ARTICLE)."""
+    key = _KEY_YEAR.sub("", instrument_key(instrument))
+    return bool(instrument) and key in NUMBERED_BY_ARTICLE
+
+
+def _explicit_key_identity(raw: str, articles: bool = False) -> tuple[str, ...]:
+    """A reference's or key's provision identity. articles: inside an instrument
+    numbered by Articles, where a section, an article and a bare number of the same
+    designation are one unit."""
     text = raw.strip()
     order_rule = _EXPLICIT_ORDER_RULE.fullmatch(text)
     if order_rule:
@@ -716,13 +736,20 @@ def _explicit_key_identity(raw: str) -> tuple[str, ...]:
                 "article": "article", "art": "article", "rule": "rule", "r": "rule"}
         number = _designation(unit[2])
         if number is not None:
-            return (kind[unit[1].lower()], number)
+            named = kind[unit[1].lower()]
+            if articles and named == "section":
+                named = "article"
+            return (named, number)
         return ("exact", text)
     number = _designation(text)
-    return ("section", number) if number is not None else ("exact", text)
+    if number is None:
+        return ("exact", text)
+    return ("article" if articles else "section", number)
 
 
-def bind_provision_key(reference: str, held_keys: tuple[str, ...]) -> ProvisionKeyBinding:
+def bind_provision_key(
+    reference: str, held_keys: tuple[str, ...], instrument: str = "",
+) -> ProvisionKeyBinding:
     """Bind explicit syntax to one exact key in the actual routed source owner.
 
     This is identity normalization, not law, date, applicability or corpus
@@ -730,25 +757,33 @@ def bind_provision_key(reference: str, held_keys: tuple[str, ...]) -> ProvisionK
     already-routed source. Unknown syntax can match only its exact spelling;
     missing keys and multiple equivalent keys never choose a neighbour or a
     fuller store. Historical narrative extraction above is deliberately unchanged.
+    instrument (D365): the held title of the source's instrument, where the caller
+    knows it; inside an instrument numbered by Articles (NUMBERED_BY_ARTICLE)
+    "Article 226" binds its "226". Without it a binding is exactly as it always was.
     """
     _check_reference(reference)
     _check_held_keys(held_keys)
-    identity = _explicit_key_identity(reference)
-    return _binding(reference, tuple(sorted(key for key in held_keys if _explicit_key_identity(key) == identity)))
+    articles = numbered_by_article(instrument)
+    identity = _explicit_key_identity(reference, articles)
+    return _binding(reference, tuple(sorted(
+        key for key in held_keys if _explicit_key_identity(key, articles) == identity)))
 
 
-def provision_key_binder(held_keys: tuple[str, ...]):
+def provision_key_binder(held_keys: tuple[str, ...], instrument: str = ""):
     """bind_provision_key for one key population, many references: the held keys'
     identities are worked out once (20 Oct 2026: binding the Income Tax Act's own
-    references one by one took 79 s). Each binding is the one bind_provision_key gives."""
+    references one by one took 79 s). Each binding is the one bind_provision_key gives,
+    for the same instrument."""
     _check_held_keys(held_keys)
+    articles = numbered_by_article(instrument)
     by_identity = {}
     for key in held_keys:
-        by_identity.setdefault(_explicit_key_identity(key), []).append(key)
+        by_identity.setdefault(_explicit_key_identity(key, articles), []).append(key)
 
     def bind(reference: str) -> ProvisionKeyBinding:
         _check_reference(reference)
-        return _binding(reference, tuple(sorted(by_identity.get(_explicit_key_identity(reference), ()))))
+        identity = _explicit_key_identity(reference, articles)
+        return _binding(reference, tuple(sorted(by_identity.get(identity, ()))))
     return bind
 
 

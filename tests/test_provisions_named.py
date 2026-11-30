@@ -104,3 +104,43 @@ def test_a_lettered_order_keeps_its_letter():
         assert bind_provision_key(reference, keys).key == key, reference
     assert _read("under rule 3 of Order XXXII-A and rule 2", within="Order_XXXIIA_Rule_4") == [
         ("Order XXXIIA Rule 3", None, False), ("Order XXXIIA Rule 2", None, False)]
+
+
+
+CONSTITUTION = "Constitution of India, 1950"
+LIMITATION = "The Limitation Act, 1963"
+
+
+def test_an_article_is_its_number_inside_an_instrument_numbered_by_articles_only():
+    """D365 (30 Nov 2026): the held library keys the Constitution's Article 226 as "226"
+    (acts_v5), so a template's or a plan's "Article 226" never met it. Inside the
+    Constitution an article, its abbreviation, its stored form and its bare number are
+    one provision; everywhere else an article is never the section of its number, and
+    a binding given no instrument is as it always was (saved evidence binds as saved)."""
+    keys = ("14", "19", "21", "226", "227", "Schedule_7")
+    for reference in ("Article 226", "Art. 226", "article 226", "Article_226", "226",
+                      "Section 226"):
+        assert bind_provision_key(reference, keys, CONSTITUTION).key == "226", reference
+        held = bind_provision_key(reference, keys, "The Constitution of India")
+        assert held.key == "226", reference
+    for reference in ("Article 228", "Rule 226", "Order 226"):
+        assert bind_provision_key(reference, keys, CONSTITUTION).state.value == "not_found"
+    assert bind_provision_key("Article 226", keys).state.value == "not_found"
+    ordinary = "The Telangana Municipalities Act, 2019"
+    assert bind_provision_key("Article 226", keys, ordinary).state.value == "not_found"
+    amending = "The Constitution (Scheduled Castes) Order (Amendment) Act, 2002"
+    assert bind_provision_key("Article 2", ("2", "3"), amending).state.value == "not_found"
+    # The Limitation Act keys its sections and its Schedule's Articles apart: Article 3
+    # is never section 3.
+    limitation = ("3", "5", "Article_3", "Article_64")
+    for reference, key in (("Article 3", "Article_3"), ("Section 3", "3"), ("3", "3"),
+                           ("Article 64", "Article_64")):
+        assert bind_provision_key(reference, limitation, LIMITATION).key == key, reference
+    missing = bind_provision_key("Section 64", limitation, LIMITATION)
+    assert missing.state.value == "not_found"
+    keys += ("32",)
+    bind = provision_key_binder(keys, CONSTITUTION)
+    for reference in ("Article 226", "Art. 21", "article 32", "226", "Section 19"):
+        assert bind(reference) == bind_provision_key(reference, keys, CONSTITUTION), reference
+    (named,) = provisions_named("Notwithstanding anything in article 32, the High Court")
+    assert bind(named.reference).key == "32" and not named.elsewhere
