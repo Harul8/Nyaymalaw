@@ -267,7 +267,8 @@ def test_factual_intake_draft_has_no_legal_work_fields_and_preserves_original_in
             assert set(schema["properties"]) == {"summary", "asked", "ruled_out", "facts", "parties", "subjects"}
             return _result({"summary": "The carrier reported a late arrival.", "asked": [], "ruled_out": [],
                             "parties": [{"who": "recipient", "role": "shipment recipient", "parts": [],
-                                         "client": True, "acts_for": "I act for the recipient."}],
+                                         "acts_for": "I act for the recipient."},
+                                        {"who": "carrier", "role": "carrier", "parts": [], "acts_for": ""}],
                             "facts": [{"fact": "The carrier reported late delivery.", "certainty": "reported",
                                        "advocate_words": original.splitlines()[0]}],
                             "subjects": []}, tier)
@@ -277,6 +278,7 @@ def test_factual_intake_draft_has_no_legal_work_fields_and_preserves_original_in
     assert operations(model) == ["core_intake_draft"]
     assert draft["facts"][0]["id"] == "F1"
     assert draft["facts"][0]["certainty"] == "reported"
+    assert draft["parties"][0]["client"] is True and "client" not in draft["parties"][1]
     assert not draft["disputes"] and not draft["needs_research"]
 
 
@@ -310,6 +312,17 @@ def test_factual_intake_cannot_release_an_unanchored_fact_on_a_positive_review(c
             research_module.intake(calls, context(original))
     assert operations(model) == ["core_intake_draft", "core_intake_review"] * 2
     assert calls.corrections_used == 1
+
+
+def test_repeated_exact_words_in_one_document_are_still_anchored_to_that_document():
+    words = "The signed copy was retained."
+    ctx = context("The advocate supplied the file.")
+    ctx["documents"] = [{"source_id": f"t2:d1p{page}", "record_role": "supplied_document", "text": words,
+                         "document": {"page": page, "name": "Record"}} for page in (1, 2)]
+    draft = {"facts": [{"id": "F1", "advocate_words": words}], "subjects": [], "parties": []}
+    assert research_module._intake_sources(draft, ctx) == []
+    ctx["documents"][1]["source_id"] = "t2:d2p2"
+    assert "selects 2 original passages" in research_module._intake_sources(draft, ctx)[0]["problem"]
 
 
 def test_a_message_needing_no_research_makes_no_phrase_calls_and_no_work():

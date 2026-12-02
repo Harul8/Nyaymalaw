@@ -202,15 +202,20 @@ Purpose: Prepare the factual read-back the advocate will verify before any legal
 
 Look for: Set out what happened in the supplied account, who said it, the people and their roles, and the subjects identified
 in the papers. Preserve divergent accounts, chronology and uncertainty. Identify what the advocate expressly asked or ruled
-out. A party's role in a document does not establish whom the advocate represents. Mark representation only where the
-advocate's own applicable words establish it. Put those words in acts_for, verbatim. Leave acts_for empty if representation
-is absent, conditional, contradictory or ambiguous. Set client to true only for a party the advocate explicitly represents.
-Use the original words of the advocate or the relevant document for the supporting quote for each fact, subject and proceeding
-part. A prior NM interpretation cannot support a factual assertion. Leave unreadable pages to the supplied page record.
-On correction, recheck the identified issues against the originals and preserve supported particulars.
+out. Representation requires an express statement in which the advocate identifies their client or says they act for that party
+on this matter. A party's role, instructions, desired outcome and supply of documents may inform the facts. Leave representation
+open where these only imply a relationship. Put the advocate's express words in acts_for, verbatim. Leave acts_for empty if
+representation is absent, conditional, contradictory or ambiguous.
+Keep each fact to one attributable assertion from one source. Where two sources differ, write a separate attributed fact for
+each and describe their relationship in the summary. Distinguish supplemental detail from an actual contradiction. Record a
+party's part in a proceeding only where the source names an actual proceeding and gives that part. A prior NM interpretation
+cannot support a factual assertion. Leave unreadable pages to the supplied page record.
+On correction, change the identified items and preserve the wording and quotes of supported items.
 
-Outcome: Return summary, asked, ruled_out, parties, facts and subjects, with attribution and uncertainty intact. Quotes select
-one continuous original passage. Include only what the supplied account supports. This output is factual intake; leave
+Outcome: Return summary, asked, ruled_out, parties, facts and subjects, with attribution and uncertainty intact. Each continuous
+original quotation supports every material part of the corresponding fact, proceeding part or subject. Copy from one original
+message or document page. Do not join passages, insert labels or connective wording, or add quotation marks around the source's
+words. If a quote occurs in more than one source, select enough adjacent original words to locate it. Leave
 disputes, implications, legal questions, proposed searches and requests for missing matter facts to later work.
 """
 
@@ -426,7 +431,10 @@ UNDERSTANDING_V13 = {**UNDERSTANDING, "required": [*UNDERSTANDING["required"], "
                      "properties": {**UNDERSTANDING["properties"], "parties": {"type": "array", "items": PARTY_V13},
                                     "subjects": {"type": "array", "items": SUBJECT}}}
 INTAKE_SCHEMA = _object({
-    **{name: UNDERSTANDING_V13["properties"][name] for name in ("summary", "asked", "ruled_out", "parties", "subjects")},
+    **{name: UNDERSTANDING_V13["properties"][name] for name in ("summary", "asked", "ruled_out", "subjects")},
+    "parties": {"type": "array", "items": _object({
+        name: field for name, field in PARTY_V13["properties"].items() if name != "client"
+    })},
     "facts": {"type": "array", "items": _object({
         name: field for name, field in UNDERSTANDING["properties"]["facts"]["items"]["properties"].items()
         if name != "id"
@@ -1185,12 +1193,13 @@ def intake_draft(model, context, *, correction=None):
         text += "\n\nProposed factual read-back and issues found:\n" + json.dumps(correction, ensure_ascii=False)
     proposed = _call(model, "core_intake_draft", INTAKE, text, INTAKE_SCHEMA, "understand", again=correction is not None)
     facts = [{"id": f"F{number}", **item} for number, item in enumerate(proposed["facts"], 1)]
-    return {**proposed, "facts": facts, "needs_research": False, "no_research_reason": "",
+    parties = [{**party, **({"client": True} if party["acts_for"] else {})} for party in proposed["parties"]]
+    return {**proposed, "facts": facts, "parties": parties, "needs_research": False, "no_research_reason": "",
             "disputes": [], "related_points": []}
 
 
 def _intake_sources(draft, context):
-    """Keep selections mechanically anchored in one attributable original, never in an NM note."""
+    """Anchor each selection to one original account or document, including repeated words on that document's pages."""
     advocates = advocate_messages(context)
     originals = [*advocates, *context.get("documents", ())]
     places = [(item["id"], item["advocate_words"], originals) for item in draft["facts"]]
@@ -1209,11 +1218,15 @@ def _intake_sources(draft, context):
                     matches.append(select({"source_id": row["source_id"], "quote": words}, {row["source_id"]: row}))
                 except SchemaViolation:
                     continue
-        if len(matches) != 1:
+        papers = {row["source_id"].rsplit("p", 1)[0] for row in matches
+                  if row.get("record_role") == "supplied_document"}
+        repeated_in_one_paper = (len(papers) == 1 and all(row.get("record_role") == "supplied_document" for row in matches)
+                                 and len({row["text"] for row in matches}) == 1)
+        if len(matches) != 1 and not repeated_in_one_paper:
             problems.append({"problem": f"{item}: {words!r} selects {len(matches)} original passages.",
                              "fix": "Select one unambiguous continuous passage from the relevant original speaker or page."})
     for party in draft["parties"]:
-        if party["client"] != bool(party["acts_for"]):
+        if party.get("client", False) != bool(party["acts_for"]):
             problems.append({"problem": f"Representation of {party['who']}: client and acts_for disagree.",
                              "fix": "Give the advocate's exact applicable words for representation, or leave it open."})
     return problems
