@@ -239,6 +239,33 @@ def test_after_intake_one_chosen_dispute_is_researched_then_analysed_and_the_nex
     assert case["dispute_id"] == "D1" and case["contract"].startswith("core_case")
 
 
+def test_clarification_planning_and_delivery_follow_each_selected_dispute(served):
+    first = "Which delivery receipt belongs to this dispute?"
+    other = "Which survey applies to the other dispute?"
+    scopes = []
+
+    def propose(calls, context, interpreted, plan, asked_before):
+        disputes = plan["proposal"]["understanding"]["disputes"]
+        scopes.append([item["id"] for item in disputes])
+        if len(scopes) == 1:
+            return []
+        question = {"header": "Delivery date", "question": first,
+                    "why": "The date determines which account applies.",
+                    "choices": [{"label": "Receipt date"}, {"label": "Dispatch date"}],
+                    "multiple": False, "default": ["Receipt date"], "depends": []}
+        return [question, {**question, "question": other, "depends": ["D1"]}]
+
+    served.app.propose_questions = propose
+    sent(served)
+    intake(served.client, CHAT)
+    assert go(served, "research", ["D1"]).json()["detail"]["code"] == "waiting"
+    assert not stop(served)["questions"]
+    assert go(served, "research", ["D2"]).json()["detail"]["code"] == "waiting"
+    assert scopes == [["D1"], ["D2"]]
+    assert [question["question"] for question in stop(served)["questions"]] == [first]
+    assert set(held(served)["steps"]["parts"]) == {"D1", "D2"}
+
+
 def test_a_confirmation_stands_for_each_dispute_left_exactly_as_it_was_confirmed():
     """D312: a correction that changes one dispute leaves the others confirmed; the changed one waits to be confirmed again."""
     proposed = {"understood": {"plan": {"proposal": {"understanding": understanding(disputes=2)}}}}

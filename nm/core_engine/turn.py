@@ -791,7 +791,8 @@ def prepare(model, context, searcher, *, case_index=None, provision_reader=None,
     No persistence or external action occurs here. shown (P26): told, each time the answer
     shows more, its elements so far and the answering's state they come from (its sections done,
     the check across them and the overview). ask (plan AN.37): given the interpretation, the plan
-    and the context, asks the advocate what only they can settle and returns its questions.Asking once
+    the context and the IDs of guided disputes newly researched in this run, asks the advocate what only they can settle
+    and returns its questions.Asking once
     the answers or the defaults stand, or None where nothing is asked. settle (plan AN.37, D87): asks the advocate the
     questions code puts while the research runs - which Act or judgment a name means - and gives their answers.
 
@@ -1025,7 +1026,8 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
         # Plan AN.37 (D39, D50): what only the advocate can settle is asked once the plan is known. The research and the time
         # limits go on meanwhile, and the writing of each dispute no question names; the writing of those it names waits for the
         # answers or, after WAIT, the defaults (answer_sections.answer).
-        asking = ask(interpreted, plan, context) if ask is not None else None
+        scope = parts.keys() - kept["parts"].keys() if gate.guided and not gate.end_to_end else None
+        asking = ask(interpreted, plan, context, scope) if ask is not None else None
         limits = (kept["limits"] if kept["limits"] is not None else
                   working.result() if working is not None else calculation.skipped())
     if keep is not None and kept["limits"] is None:
@@ -1637,11 +1639,35 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
                     desk.open(turn_id, asking)
             return ids, holder["asking"]
 
-    def ask(interpreted, plan, payload):
+    def ask(interpreted, plan, payload, scope):
         """Plan AN.37: the questions - the model's as code admits them, or those this same message asked before - shown to the
         advocate; returns the window, or None where nothing is asked. The model is asked once in a run (a steer keeps them)."""
         if holder["model"] is None:
-            if again is not None:
+            if scope is not None:
+                understanding = (plan.get("proposal") or {}).get("understanding") or {}
+                disputes = [dispute for dispute in understanding.get("disputes") or [] if dispute["id"] in scope]
+                earlier = (again or {}).get("state", {}).get("questions", [])
+                previous = [item for item in earlier if item.get("asked_by", "model") != "code"]
+                # Time limits belong to the matter. Earlier question work does not discharge a new dispute.
+                asked_places = {place for item in previous for place in item.get("depends") or ()}
+                unasked = [dispute for dispute in disputes if dispute["id"] not in asked_places]
+                admitted = []
+                if propose is not None and unasked:
+                    ids = [dispute["id"] for dispute in unasked]
+                    seen = [*asked_before, *(item["question"] for item in earlier)]
+                    proposal = plan["proposal"]
+                    scoped_plan = {**plan, "proposal": {
+                        **proposal, "understanding": {**understanding, "disputes": unasked},
+                    }}
+                    offered = propose(calls, payload, interpreted, scoped_plan, seen)
+                    if isinstance(offered, list):
+                        offered = [{**item, "depends": ids} if isinstance(item, dict) and item.get("depends") == []
+                                   else item for item in offered]
+                    admitted, refused = questions.admit(offered, asked_before=seen, disputes=ids)
+                    if refused:
+                        log.info("Questions code did not show: %s", "; ".join(item["why"] for item in refused))
+                holder["model"] = [*previous, *admitted]
+            elif again is not None:
                 holder["model"] = [question for question in again["state"]["questions"]
                                    if question.get("asked_by", "model") != "code"]
             elif propose is None:
