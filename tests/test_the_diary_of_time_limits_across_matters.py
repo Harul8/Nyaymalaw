@@ -86,6 +86,18 @@ def test_the_latest_answer_that_worked_any_out_is_read_and_one_that_could_not_is
     assert [(row["chat_id"], row["why"]) for row in said["not_worked"]] == [(never, "the time limits could not be worked out")]
 
 
+def test_a_conditional_date_stays_out_of_the_diarys_definite_deadlines(served, diary):
+    conditional = entry("Alternative period", "2027-01-10", stood="conditional")
+    conditional["standing"] = {"state": "conditional", "days": None, "condition": "The other period remains unassessed."}
+    record = {**worked(conditional, entry("Separate deadline", "2026-12-01")), "contract": "core_calculation_v10"}
+    chat = conversation(served, OWNER, record)
+    said = diary()
+    assert [(row["what"], row["chat_id"]) for row in said["coming"]] == [("Separate deadline", chat)]
+    assert not said["passed"]
+    pending, = said["not_worked"]
+    assert pending["chat_id"] == chat and "The deadline is conditional." in pending["why"]
+
+
 def test_those_not_worked_out_are_said_and_model_words_pass_the_door(served, diary):
     conversation(served, OWNER, worked(
         entry("See https://example.test for the date", "2026-12-05"), {"what": "A damaged record"},

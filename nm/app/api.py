@@ -2821,6 +2821,11 @@ def _worked_limits(rows):
             try:
                 last_day = date.fromisoformat(entry['working']['last_day']).isoformat()
                 stood = entry['standing']['state']
+                if stood == 'conditional':
+                    condition = _shown_name(entry['standing'].get('condition'), 'The other period remains unassessed.')
+                    not_assessed.append({'what': _shown_name(entry.get('what'), 'A time limit'),
+                                         'why': f'Calculated last day {last_day}. The deadline is conditional. {condition}'})
+                    continue
                 if stood not in _STOOD:
                     raise ValueError(stood)
             except (KeyError, TypeError, ValueError):
