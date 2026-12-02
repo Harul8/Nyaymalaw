@@ -195,6 +195,25 @@ MAX_OUTPUT = dict.fromkeys(("understand", "check", "revise", "phrases", "judgmen
 # The prompts below were developed and measured in outputs/decomposition-scratch
 # (13-14 Oct 2026). They state the purpose and the needed outcome in plain language
 # and leave understanding to the model; code makes the mechanical checks afterwards.
+INTAKE = """Message: You receive the complete ordered conversation with the advocate, the papers they supplied, and the list
+of unreadable pages. On a correction pass you also receive the proposed read-back and the issues found in it.
+
+Purpose: Prepare the factual read-back the advocate will verify before any legal work is planned.
+
+Look for: Set out what happened in the supplied account, who said it, the people and their roles, and the subjects identified
+in the papers. Preserve divergent accounts, chronology and uncertainty. Identify what the advocate expressly asked or ruled
+out. A party's role in a document does not establish whom the advocate represents. Mark representation only where the
+advocate's own applicable words establish it. Put those words in acts_for, verbatim. Leave acts_for empty if representation
+is absent, conditional, contradictory or ambiguous. Set client to true only for a party the advocate explicitly represents.
+Use the original words of the advocate or the relevant document for the supporting quote for each fact, subject and proceeding
+part. A prior NM interpretation cannot support a factual assertion. Leave unreadable pages to the supplied page record.
+On correction, recheck the identified issues against the originals and preserve supported particulars.
+
+Outcome: Return summary, asked, ruled_out, parties, facts and subjects, with attribution and uncertainty intact. Quotes select
+one continuous original passage. Include only what the supplied account supports. This output is factual intake; leave
+disputes, implications, legal questions, proposed searches and requests for missing matter facts to later work.
+"""
+
 UNDERSTAND = """You are a senior Indian litigation lawyer working with a colleague, the advocate, who practises in Telangana. You receive the conversation so far: the advocate's messages, any documents they sent and any earlier notes from our research assistant. The last message is the one we are acting on now.
 
 Advocates bring matters to us so that we can find the law that governs them. Your job in this step is to understand the matter well enough that the right law can be researched. You are not answering the legal questions yet. Read the whole conversation, think about what has happened, who is involved, what the advocate wants now and why, and then set out your understanding.
@@ -384,6 +403,13 @@ SUBJECT = _object({"identifier": STRING, "what": STRING, "words": STRING})
 UNDERSTANDING_V13 = {**UNDERSTANDING, "required": [*UNDERSTANDING["required"], "subjects"],
                      "properties": {**UNDERSTANDING["properties"], "parties": {"type": "array", "items": PARTY_V13},
                                     "subjects": {"type": "array", "items": SUBJECT}}}
+INTAKE_SCHEMA = _object({
+    **{name: UNDERSTANDING_V13["properties"][name] for name in ("summary", "asked", "ruled_out", "parties", "subjects")},
+    "facts": {"type": "array", "items": _object({
+        name: field for name, field in UNDERSTANDING["properties"]["facts"]["items"]["properties"].items()
+        if name != "id"
+    })},
+})
 REVISED_V13 = _object({"notes": STRING, "understanding": UNDERSTANDING_V13})
 #: A v13 plan keeps an understanding without them as one that gives none (P29: a slip never refuses what was understood).
 UNDERSTANDING_V13_RECORD = {**UNDERSTANDING_V13, "required": UNDERSTANDING["required"],
@@ -1127,6 +1153,18 @@ def _call(model, operation, system, user, schema, step, again=False, marks=()):
         raise ModelError(f"Research step {step} did not complete", usage=receipt.usage,
                          latency_ms=receipt.latency_ms, retries=receipt.retries)
     return canonical_schema_data(receipt.data, schema)
+
+
+def intake_draft(model, context, *, correction=None):
+    """Write a factual projection for independent review, with legal plan fields owned by code."""
+    source_catalogue(context)
+    text = json.dumps(context, ensure_ascii=False)
+    if correction is not None:
+        text += "\n\nProposed factual read-back and issues found:\n" + json.dumps(correction, ensure_ascii=False)
+    proposed = _call(model, "core_intake_draft", INTAKE, text, INTAKE_SCHEMA, "understand", again=correction is not None)
+    facts = [{"id": f"F{number}", **item} for number, item in enumerate(proposed["facts"], 1)]
+    return {**proposed, "facts": facts, "needs_research": False, "no_research_reason": "",
+            "disputes": [], "related_points": []}
 
 
 def _restrictions_note(found):

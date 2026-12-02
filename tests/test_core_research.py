@@ -256,6 +256,30 @@ def test_code_checks_reject_words_the_advocate_did_not_say_even_when_the_review_
     assert "do not appear" in admitted["proposal"]["review_rounds"][0]["code_problems"][0]["problem"]
 
 
+def test_factual_intake_draft_has_no_legal_work_fields_and_preserves_original_input():
+    original = "The carrier reported that the shipment arrived after the agreed date.\nI act for the recipient."
+
+    class IntakeModel(Model):
+        def structured(self, prompt, schema, tier, **kwargs):
+            self.calls.append(prompt)
+            assert prompt.operation == "core_intake_draft"
+            assert json.loads(prompt.user)["latest"]["text"] == original
+            assert set(schema["properties"]) == {"summary", "asked", "ruled_out", "facts", "parties", "subjects"}
+            return _result({"summary": "The carrier reported a late arrival.", "asked": [], "ruled_out": [],
+                            "parties": [{"who": "recipient", "role": "shipment recipient", "parts": [],
+                                         "client": True, "acts_for": "I act for the recipient."}],
+                            "facts": [{"fact": "The carrier reported late delivery.", "certainty": "reported",
+                                       "advocate_words": original.splitlines()[0]}],
+                            "subjects": []}, tier)
+
+    model = IntakeModel()
+    draft = research_module.intake_draft(model, context(original))
+    assert operations(model) == ["core_intake_draft"]
+    assert draft["facts"][0]["id"] == "F1"
+    assert draft["facts"][0]["certainty"] == "reported"
+    assert not draft["disputes"] and not draft["needs_research"]
+
+
 def test_a_message_needing_no_research_makes_no_phrase_calls_and_no_work():
     model = Model(understanding(needs_research=False, words="Thank you"))
     admitted = plan(model, context("Thank you."))
