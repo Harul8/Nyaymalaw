@@ -70,7 +70,9 @@ V8_CONTRACT = "core_calculation_v8"
 #: had been taken by then, its date is that paper's and the step counts as taken on or before it - in time where that day
 #: is within the limit and no earliest day could make it early, early where that day is before the earliest, and
 #: otherwise taken with whether in time not known; the days counted are then the least there can be.
-CONTRACT = "core_calculation_v9"
+V9_CONTRACT = "core_calculation_v9"
+#: v10 retains the computed branch without certifying a deadline that depends on another period.
+CONTRACT = "core_calculation_v10"
 OPERATION = "core_calculation"
 CORRECTION_OPERATION = "core_calculation_correct"
 #: D27 (plan AN.33; owner, 2 Nov 2026: no hard limits): the working out of a time limit may write its room (reasoning.room).
@@ -373,7 +375,7 @@ def _agreed(start, catalogue, searched):
                        "assumed": assumed}}
 
 
-def _compute(entry, start, today):
+def _compute(entry, start, today, *, contract=CONTRACT):
     """The arithmetic and standing for one checked entry; replay runs exactly this."""
     worked = limitation.working(date.fromisoformat(start), entry["provision"]["period_words"],
                                 copies=[(date.fromisoformat(c["applied"]), date.fromisoformat(c["ready"]))
@@ -382,16 +384,23 @@ def _compute(entry, start, today):
     done = entry["done"] if entry["done"] and entry["done"].get("counted", True) else None
     if done and done["date"] is None:
         # P36 (v7): taken, its date not given, so whether it was in time is not known.
-        return worked, {"state": "taken", "days": None}
-    earliest = date.fromisoformat(entry["earliest"]) if entry["earliest"] else None
-    standing = limitation.standing(date.fromisoformat(worked["last_day"]), today=today,
-                                   done_on=date.fromisoformat(done["date"]) if done else None, earliest=earliest)
-    if done and done.get("on_or_before"):
-        # D342 (v9): taken on or before its date - in time only where that day is within the limit and no earliest day
-        # could make it early, early where that day is before the earliest; otherwise whether in time is not known.
-        if not (standing["state"] == "early" or (standing["state"] == "in_time" and earliest is None)):
-            standing = {"state": "taken", "days": None}
-        standing = {**standing, "on_or_before": done["date"]}
+        standing = {"state": "taken", "days": None}
+    else:
+        earliest = date.fromisoformat(entry["earliest"]) if entry["earliest"] else None
+        standing = limitation.standing(date.fromisoformat(worked["last_day"]), today=today,
+                                       done_on=date.fromisoformat(done["date"]) if done else None, earliest=earliest)
+        if done and done.get("on_or_before"):
+            # D342 (v9): a receipt's upper bound may leave the date of the step open.
+            if not (standing["state"] == "early" or (standing["state"] == "in_time" and earliest is None)):
+                standing = {"state": "taken", "days": None}
+            standing = {**standing, "on_or_before": done["date"]}
+    other = entry["provision"].get("other_period")
+    if contract == CONTRACT and other:
+        relation = other["which"]
+        if relation not in OTHER_PERIOD:
+            raise ValueError("Unknown relationship between the statutory periods")
+        standing = {"state": "conditional", "days": None, "calculated": standing,
+                    "condition": f"The {relation} of the two periods governs. Only one period has been calculated."}
     return worked, standing
 
 
@@ -629,10 +638,10 @@ def validate(record, context):
     """Replay: the saved record recomputed from its own inputs, without the corpus."""
     if not isinstance(record, dict) or record.get("contract") not in (V1_CONTRACT, V2_CONTRACT, V3_CONTRACT,
                                                                       V4_CONTRACT, V5_CONTRACT, V6_CONTRACT, V7_CONTRACT,
-                                                                      V8_CONTRACT, CONTRACT):
+                                                                      V8_CONTRACT, V9_CONTRACT, CONTRACT):
         raise ValueError("Unknown saved calculation contract")
     correction = (record.get("correction") if record["contract"] in (V3_CONTRACT, V4_CONTRACT, V5_CONTRACT, V6_CONTRACT,
-                                                                      V7_CONTRACT, V8_CONTRACT, CONTRACT)
+                                                                      V7_CONTRACT, V8_CONTRACT, V9_CONTRACT, CONTRACT)
                   else None)
     if correction is not None and (
             not isinstance(correction, dict) or correction.get("state") not in ("corrected", "unavailable")
@@ -649,22 +658,24 @@ def validate(record, context):
         if agreed is not None:
             # P34 (v6): the period's end recounted from its two quoted facts.
             period = limitation.period_from_words(agreed["period_words"])
-            if (record["contract"] not in (V6_CONTRACT, V7_CONTRACT, V8_CONTRACT, CONTRACT) or period is None
+            if (record["contract"] not in (V6_CONTRACT, V7_CONTRACT, V8_CONTRACT, V9_CONTRACT, CONTRACT) or period is None
                     or entry["start"]["date"] != limitation.end_of_period(
                     date.fromisoformat(agreed["runs_from"]["date"]), period[0], period[1])[0].isoformat()):
                 raise ValueError("A saved calculation's agreed period does not recount to its start")
         starts = [agreed["runs_from"], agreed["period"]] if agreed else [
             entry["start"] if not entry["start"]["after"] else None]
-        if entry["done"] and entry["done"]["date"] is None and record["contract"] not in (V7_CONTRACT, V8_CONTRACT, CONTRACT):
+        if entry["done"] and entry["done"]["date"] is None and record["contract"] not in (
+                V7_CONTRACT, V8_CONTRACT, V9_CONTRACT, CONTRACT):
             raise ValueError("Only a v7 calculation keeps a step taken without its date")
-        if entry["done"] and entry["done"].get("counted") is False and record["contract"] not in (V8_CONTRACT, CONTRACT):
+        if entry["done"] and entry["done"].get("counted") is False and record["contract"] not in (
+                V8_CONTRACT, V9_CONTRACT, CONTRACT):
             raise ValueError("Only a v8 calculation keeps a step done that may not count")
-        if entry["done"] and entry["done"].get("on_or_before") and record["contract"] != CONTRACT:
-            raise ValueError("Only a v9 calculation counts a step as taken on or before a later paper's date")
+        if entry["done"] and entry["done"].get("on_or_before") and record["contract"] not in (V9_CONTRACT, CONTRACT):
+            raise ValueError("A v9 or later calculation counts a step as taken on or before a later paper's date")
         for fact in [*starts, entry["done"], *entry["copies"]]:
             if fact and catalogue.get(fact["source_id"], {}).get("text", "")[fact["start"]:fact["end"]] != fact["quote"]:
                 raise ValueError("A saved calculation's words are not in the saved conversation")
-        if _compute(entry, entry["start"]["date"], today) != (entry["working"], entry["standing"]):
+        if _compute(entry, entry["start"]["date"], today, contract=record["contract"]) != (entry["working"], entry["standing"]):
             raise ValueError("A saved calculation does not recompute to the same result")
     return deepcopy(record)
 

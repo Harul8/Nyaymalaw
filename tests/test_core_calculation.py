@@ -264,7 +264,7 @@ def test_a_refused_limit_gets_one_correction_that_faces_the_same_checks(store):
     assert boxes["Last day for the drawer to pay"]["last_day"] == "2026-09-13"  # checked first; stands
     row = saved_rows(store.load(chat_matter_id("owner", reply["chat_id"])), "owner")[0]
     record = row["activities"]["calculation"]
-    assert record["contract"] == calculation.CONTRACT == "core_calculation_v9"
+    assert record["contract"] == calculation.CONTRACT == "core_calculation_v10"
     assert record["correction"]["state"] == "corrected" and [r["id"] for r in record["correction"]["refused"]] == ["bad"]
     assert record["proposal"] == chain() and record["not_assessed"] == []
     assert saved_rows(store.load(chat_matter_id("owner", reply["chat_id"])), "owner")[0]["response"][
@@ -760,13 +760,10 @@ def test_whichever_is_earlier_in_the_acts_clause_is_said_beside_the_working():
     assert ["Another period the Act names (not counted)", [calculation.OTHER_PERIOD["earlier"]]] in box["working"]["lists"]
     assert calculation.presentation(record)["worked_out"][0]["other_period_not_counted"]["which"] == "earlier"
     assert calculation.validate(record, ctx) == record
-    condition = "The earlier period has not been assessed."
-    example = deepcopy(record)
-    example["calculations"][0]["standing"] = {"state": "conditional", "days": None, "condition": condition}
-    (conditional,) = response_rendering._working(example)
-    working = dict(conditional["working"]["rows"])
+    condition = "The earlier of the two periods governs. Only one period has been calculated."
+    working = dict(box["working"]["rows"])
     board = dict(response_rendering.limit_rows(
-        {"last_day": entry["working"]["last_day"], "standing": example["calculations"][0]["standing"]}))
+        {"last_day": entry["working"]["last_day"], "standing": entry["standing"]}))
     for rows in (working, board):
         assert rows["Result"] == "Conditional" and rows["Condition"] == condition
         assert rows["Calculated last day"] and "Last day" not in rows
@@ -804,13 +801,16 @@ def test_a_step_a_later_paper_shows_taken_counts_as_taken_on_or_before_that_day(
     (entry,) = record["calculations"]
     assert entry["working"]["last_day"] == "2027-05-05"
     assert entry["done"]["on_or_before"] is True and "counted" not in entry["done"]
-    assert entry["standing"] == {"state": "in_time", "days": 174, "on_or_before": "2026-11-12"}
+    branch = {"state": "in_time", "days": 174, "on_or_before": "2026-11-12"}
+    assert entry["standing"]["state"] == "conditional" and entry["standing"]["calculated"] == branch
     (box,) = response_rendering._working(record)
     rows = dict(box["working"]["rows"])
     assert rows["Taken on or before"] == "12 November 2026 (Thursday)" and "Taken on" not in rows
-    assert rows["Result"] == "In time" and rows["Days to spare, at least"] == "174"
-    assert ["Days to spare, at least", "174"] in response_rendering.limit_rows(
-        {"last_day": "2027-05-05", "standing": entry["standing"]})
+    assert rows["Result"] == "Conditional" and "Days to spare, at least" not in rows
+    legacy = deepcopy(record) | {"contract": calculation.V9_CONTRACT}
+    legacy["calculations"][0]["standing"] = branch
+    assert calculation.validate(legacy, ctx) == legacy
+    assert ["Days to spare, at least", "174"] in response_rendering._working(legacy)[0]["working"]["rows"]
     assert calculation.presentation(record)["worked_out"][0]["step_taken"]["on_or_before"] is True
     assert calculation.validate(record, ctx) == record
     # v9's mark is v9's alone; a record saved before v9 replays exactly as saved.
@@ -818,9 +818,10 @@ def test_a_step_a_later_paper_shows_taken_counts_as_taken_on_or_before_that_day(
         calculation.validate(deepcopy(record) | {"contract": calculation.V8_CONTRACT}, ctx)
     dated = calculation.work_out(Calculating({"needed": True, "why": "", "not_assessed": [],
                                               "calculations": [presented()]}), ctx, ValidityHeld(), now=now)
-    assert dated["calculations"][0]["standing"] == {"state": "in_time", "days": 174}  # dated by its own words, as before
+    assert dated["calculations"][0]["standing"]["calculated"] == {"state": "in_time", "days": 174}
     assert "on_or_before" not in dated["calculations"][0]["done"]
     earlier = deepcopy(dated) | {"contract": calculation.V8_CONTRACT}
+    earlier["calculations"][0]["standing"] = dated["calculations"][0]["standing"]["calculated"]
     assert calculation.validate(earlier, ctx) == earlier
 
     # Where being in time is not certain, it is taken with whether in time not known: a day after the last day (it may
