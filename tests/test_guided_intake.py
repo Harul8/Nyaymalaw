@@ -323,6 +323,8 @@ def test_factual_stop_needs_representation_then_a_current_proposal_go_ahead():
     stored = steps.planned(request)
     assert steps.guided_stop(stored, proposed) == steps.PROPOSED
     assert not steps.board_withheld({"go": stored})
+    assert steps.rethink(steps.waited(stored, steps.PROPOSED))["guided"]["phase"] == "facts"
+    assert steps.rethink(steps.waited(stored, "researched"))["guided"]["phase"] == "planned"
 
 
 def test_the_board_is_withheld_only_before_the_disputes_are_proposed():

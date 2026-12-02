@@ -438,7 +438,7 @@ def rethink(go):
     with everything said - and so is how a follow-up's turn started (D175): the whole matter is read again."""
     carried = {key: value for key, value in _carried(go).items() if key not in ("proposed", "taken")}
     record = carried.get("guided") or {}
-    if "phase" in record:
+    if "phase" in record and (go.get("waiting") or {}).get("after") in GUIDED:
         carried["guided"] = {**record, "phase": "facts",
                              "settled": [stop for stop in record["settled"] if stop != OFFER]}
     return {"mode": MODE, "allowed": ["understand"], "n": go["n"] + 1, "waiting": None, "disputes": None, **carried}
