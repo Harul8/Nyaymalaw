@@ -4,6 +4,8 @@ whom the advocate acts for where no message of theirs says so, and takes it only
 proposes them on the board; and researches nothing until the advocate confirms them as they were shown. Moving between these stops
 runs no step and calls no model. A message at a guided stop is read with the whole matter; End to end and Done stay open; a
 follow-up is not taken through intake again. Offline: the scripted served application; the words are invented; not browser QA."""
+import pytest
+
 from nm.core_engine import message_reader, steps
 from nm.core_engine.conversation import chat_matter_id, shown_of, stored_chat
 from tests.guided import ACTS_FOR, intake
@@ -283,6 +285,27 @@ def test_a_confirmation_stands_for_each_dispute_left_exactly_as_it_was_confirmed
     assert card["disputes"] == [{"id": "D1", "name": "Dispute 1", "confirmed": True},
                                 {"id": "D2", "name": "Dispute 2 as corrected", "confirmed": False}]
     assert "Those marked as confirmed stand as you confirmed them" in card["next_said"]
+
+
+def test_factual_stop_needs_representation_then_a_current_proposal_go_ahead():
+    initial = steps.guided(steps.first(), factual=True)
+    read_back = steps.waited(initial, steps.READ)
+    client = steps.given(read_back, "right", held={"steps": {}}, at=read_back["waiting"]["at"])
+    assert client["waiting"]["after"] == steps.CLIENT
+
+    represented = steps.representing(client, [{"who": "client", "words": ACTS_FOR}])
+    offer = steps.waited(represented, steps.OFFER)
+    with pytest.raises(ValueError, match="different stop"):
+        steps.given(offer, "identify", held={"steps": {}}, at="2000-01-01T00:00:00+00:00")
+    request = steps.given(offer, "next", held={"steps": {}}, at=offer["waiting"]["at"])
+    assert steps.valid(request) and not steps.moved(request)
+    assert request["allowed"] == ["understand"]
+    assert steps.board_withheld({"go": request})
+
+    proposed = {"understood": {"plan": {"proposal": {"understanding": understanding(disputes=2)}}}}
+    stored = steps.planned(request)
+    assert steps.guided_stop(stored, proposed) == steps.PROPOSED
+    assert not steps.board_withheld({"go": stored})
 
 
 def test_the_board_is_withheld_only_before_the_disputes_are_proposed():

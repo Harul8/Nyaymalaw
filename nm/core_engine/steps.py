@@ -165,7 +165,8 @@ def _taken_valid(taken):
 def _guided_valid(record):
     """AN.62-AN.64: none, or guided intake's record (_GUIDED)."""
     return record is None or (
-        isinstance(record, dict) and set(record) == _GUIDED
+        isinstance(record, dict) and _GUIDED <= set(record) <= _GUIDED | {"phase"}
+        and ("phase" not in record or record["phase"] in ("facts", "planned"))
         and isinstance(record["settled"], list) and all(stop in (READ, OFFER) for stop in record["settled"])
         and len(set(record["settled"])) == len(record["settled"])
         and isinstance(record["client"], list) and len(record["client"]) <= _MOST_DISPUTES
@@ -218,10 +219,11 @@ def straight(go, how, said):
     return {**unguided(go), "allowed": list(STEPS), "way": {"how": how, "said": said}}
 
 
-def guided(go):
+def guided(go, *, factual=False):
     """Plan AN.62-AN.64: the go-ahead record of a matter taken through guided intake - nothing settled yet, no party known to be the
     one the advocate acts for, no dispute confirmed."""
-    return {**go, "guided": {"settled": [], "client": [], "confirmed": {}}}
+    return {**go, "guided": {"settled": [], "client": [], "confirmed": {},
+                             **({"phase": "facts"} if factual else {})}}
 
 
 def unguided(go):
@@ -261,7 +263,7 @@ def guided_stop(go, steps):
         return None
     if READ not in record["settled"]:
         return READ
-    if not record["client"] and _understanding(steps).get("parties"):
+    if not record["client"] and ("phase" in record or _understanding(steps).get("parties")):
         return CLIENT
     if OFFER not in record["settled"]:
         return OFFER
@@ -272,9 +274,19 @@ def representing(go, parties):
     """D311, D328: the go-ahead record with the parties the advocate acts for, each {"who", "words"} - the words of the advocate's
     own message that say so, as code found them there (research.acting_for). An understanding that marks none keeps what was found
     before: those words still stand in the advocate's messages (D311: a statement that still applies is reused)."""
-    if not parties or (go or {}).get("guided") is None:
+    record = (go or {}).get("guided")
+    if record is None or (not parties and record.get("phase") != "facts"):
         return go
-    return {**go, "guided": {**go["guided"], "client": [{"who": entry["who"], "words": entry["words"]} for entry in parties]}}
+    clients = [{"who": entry["who"], "words": entry["words"]} for entry in parties]
+    old_names = {entry["who"] for entry in record["client"]}
+    new_names = {entry["who"] for entry in clients}
+    confirmed = {} if record.get("phase") == "facts" and old_names != new_names else record["confirmed"]
+    return {**go, "guided": {**record, "client": clients, "confirmed": confirmed}}
+
+
+def planned(go):
+    """The persisted guided plan has replaced the factual projection."""
+    return {**go, "guided": {**go["guided"], "phase": "planned"}}
 
 
 def board_withheld(held):
@@ -282,6 +294,8 @@ def board_withheld(held):
     record = (((held or {}).get("go") or {}).get("guided"))
     if record is None:
         return False
+    if record.get("phase") == "facts":
+        return True
     after = waiting_of(held)
     if after is not None:
         return after in BEFORE_PROPOSED
@@ -422,8 +436,12 @@ def rethink(go):
     """The go-ahead of a matter to be understood again with what the advocate added (48c; D149's rethink, today's Steer): the
     understanding only, then a stop. Questions proposed for what is new before it are dropped (48i): the matter is understood again
     with everything said - and so is how a follow-up's turn started (D175): the whole matter is read again."""
-    return {"mode": MODE, "allowed": ["understand"], "n": go["n"] + 1, "waiting": None, "disputes": None,
-            **{key: value for key, value in _carried(go).items() if key not in ("proposed", "taken")}}
+    carried = {key: value for key, value in _carried(go).items() if key not in ("proposed", "taken")}
+    record = carried.get("guided") or {}
+    if "phase" in record:
+        carried["guided"] = {**record, "phase": "facts",
+                             "settled": [stop for stop in record["settled"] if stop != OFFER]}
+    return {"mode": MODE, "allowed": ["understand"], "n": go["n"] + 1, "waiting": None, "disputes": None, **carried}
 
 
 #: The one unit of an answer written as a whole - a message with at most one dispute to research (response_writer.parts).
@@ -522,6 +540,8 @@ def given(go, choice, *, held, disputes=None, at=None):
     if not valid(go) or after not in WAITS or choice not in (*GOS, WORK):
         raise ValueError("This conversation is not waiting for that")
     if after in GUIDED:
+        if after == OFFER and choice == "next":
+            choice = "identify"
         return _guided_given(go, choice, after, held, disputes, at)
     if choice in MOVES:
         raise ValueError("This conversation is not waiting for that")
@@ -608,10 +628,17 @@ def _guided_given(go, choice, after, held, disputes, at):
     if MOVES.get(choice) != after:
         raise ValueError("This stop does not offer that")
     record = {**go["guided"]}
+    if at is not None and at != go["waiting"]["at"]:
+        raise ValueError("This go-ahead belongs to a different stop")
+    if choice == "identify" and record.get("phase") == "facts":
+        if disputes is not None or not record["client"] or READ not in record["settled"]:
+            raise ValueError("Establish representation before planning the disputes")
+        return {"mode": MODE, "allowed": ["understand"], "n": go["n"] + 1,
+                "waiting": None, "disputes": None, **_carried(go),
+                "guided": {**record, "settled": [*record["settled"], OFFER]}}
     if choice == "confirm":
         shown = proposed_disputes(steps)
-        if (at is not None and at != go["waiting"]["at"]
-                or disputes is not None and sorted(disputes) != sorted(dispute["id"] for dispute in shown)):
+        if disputes is not None and sorted(disputes) != sorted(dispute["id"] for dispute in shown):
             raise ValueError("Confirm the disputes as they are proposed now")
         record["confirmed"] = {dispute["id"]: fingerprint(dispute) for dispute in shown}
     else:
