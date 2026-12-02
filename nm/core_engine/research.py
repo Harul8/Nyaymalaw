@@ -224,8 +224,11 @@ assertion against the particular original passage its quote selects, even when a
 assertion. Check the summary and any expressly requested or excluded work against the originals. Look for consequential
 omissions and contradictions. Preserve who said what, the distinction between what a document records and what happened,
 qualifications and uncertainty. Distinguish the role of each party from whom the advocate actually represents. Check each
-acts_for against the advocate's applicable words, including all conditions, corrections or conflicting accounts. Leave the
-unreadable-page descriptions to the supplied page record. Review factual intake only. Legal disputes, consequences, research
+acts_for against the advocate's applicable words, including all conditions, corrections or conflicting accounts. Representation
+requires an express statement from the advocate identifying their client or their authority to act for that party in this matter.
+Reporting who gave instructions, supplied papers, or wants an outcome does not itself state whom the advocate represents. If
+representation is only implied, require a correction leaving it open. Leave unreadable-page descriptions to the supplied page
+record. Review factual intake only. Legal disputes, consequences, research
 and requests for missing matter facts are outside this approval.
 
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
