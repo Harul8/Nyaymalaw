@@ -2095,11 +2095,23 @@ class TurnGuide(BaseModel):
 
 
 @app.post('/api/turn/guide', dependencies=[CsrfProtected])
-def guide_turn(req: TurnGuide, advocate_id: Advocate, request: Request) -> _Released:
-    """A guided stop settled (plan AN.62-AN.64): the matter moves to its next stop at once - no step runs and no model is called -
-    and is answered as a stop is (409 'waiting', kept), so that the page reads the new stop from the conversation."""
+def guide_turn(req: TurnGuide, advocate_id: Advocate, request: Request, background: BackgroundTasks) -> _Released:
+    """A guided stop settled (AN.62-AN.64). Propose runs on the existing dated Next job and its recovery boundary."""
     if not _session_current(request, advocate_id):
         raise HTTPException(401, 'not signed in')
+    if req.choice == 'identify':
+        try:
+            binding = _next_binding('next', req.at)
+            state = _saved_state(advocate_id, req.chat_id, req.turn_id)
+            card = (state.get('stopped') or {}).get('waiting') or {}
+            if card.get('after') != stepwise.OFFER or card.get('at') != req.at:
+                code = 'not_offered' if state.get('state') == 'stopped' else 'not_waiting'
+                raise ConversationRefused('The matter is not waiting here for its disputes to be proposed.', code=code)
+        except ConversationRefused as exc:
+            raise HTTPException(exc.status, _conversation_error(exc, req)) from exc
+        return _answered({'route': 'go', 'given': {'chat_id': req.chat_id, 'turn_id': req.turn_id, 'choice': 'next',
+                                                  'disputes': req.disputes, **binding}},
+                         req, request, advocate_id, background, held=True)
     served = application()
     signed_in = lambda: _session_current(request, advocate_id)  # noqa: E731
     return _converted(lambda: served.guide_turn(advocate_id=advocate_id, chat_id=req.chat_id, turn_id=req.turn_id,

@@ -159,6 +159,11 @@ def test_the_disputes_are_proposed_on_the_board_and_confirmed_only_as_shown(serv
     card = stop(served)
     assert card["after"] == "understood" and [option["choice"] for option in card["gos"]][:2] == ["research", "research"]
     assert set(held(served)["go"]["guided"]["confirmed"]) == {"D1", "D2"}
+    research_stop = stop(served)
+    wrong = served.client.post("/api/turn/guide", json={"chat_id": CHAT, "turn_id": "turn-1",
+                                                       "choice": "identify", "at": research_stop["at"]})
+    assert wrong.json()["detail"]["code"] == "not_offered"
+    assert held(served)["steps"]["parts"] == {}
 
 
 def test_a_guided_go_ahead_its_stop_does_not_offer_is_refused(served):
