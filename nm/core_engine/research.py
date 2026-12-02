@@ -214,6 +214,25 @@ one continuous original passage. Include only what the supplied account supports
 disputes, implications, legal questions, proposed searches and requests for missing matter facts to later work.
 """
 
+INTAKE_REVIEW = """Message: You receive the original conversation and supplied papers, their unreadable-page record, and a
+separate proposed factual read-back. The draft and earlier NM interpretations cannot establish facts.
+
+Purpose: Independently decide whether the read-back is ready for the advocate to verify.
+
+Look for: Compare the whole draft to the complete originals. For each fact, proceeding part and subject, check every material
+assertion against the particular original passage its quote selects, even when another passage would support the same
+assertion. Check the summary and any expressly requested or excluded work against the originals. Look for consequential
+omissions and contradictions. Preserve who said what, the distinction between what a document records and what happened,
+qualifications and uncertainty. Distinguish the role of each party from whom the advocate actually represents. Check each
+acts_for against the advocate's applicable words, including all conditions, corrections or conflicting accounts. Leave the
+unreadable-page descriptions to the supplied page record. Review factual intake only. Legal disputes, consequences, research
+and requests for missing matter facts are outside this approval.
+
+Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
+the consequential problems. For each problem identify the draft item, the relevant original passage, the precise mismatch,
+and the correction that preserves supported work.
+"""
+
 UNDERSTAND = """You are a senior Indian litigation lawyer working with a colleague, the advocate, who practises in Telangana. You receive the conversation so far: the advocate's messages, any documents they sent and any earlier notes from our research assistant. The last message is the one we are acting on now.
 
 Advocates bring matters to us so that we can find the law that governs them. Your job in this step is to understand the matter well enough that the right law can be researched. You are not answering the legal questions yet. Read the whole conversation, think about what has happened, who is involved, what the advocate wants now and why, and then set out your understanding.
@@ -1165,6 +1184,66 @@ def intake_draft(model, context, *, correction=None):
     facts = [{"id": f"F{number}", **item} for number, item in enumerate(proposed["facts"], 1)]
     return {**proposed, "facts": facts, "needs_research": False, "no_research_reason": "",
             "disputes": [], "related_points": []}
+
+
+def _intake_sources(draft, context):
+    """Keep selections mechanically anchored in one attributable original, never in an NM note."""
+    advocates = advocate_messages(context)
+    originals = [*advocates, *context.get("documents", ())]
+    places = [(item["id"], item["advocate_words"], originals) for item in draft["facts"]]
+    places.extend((item["identifier"], item["words"], originals) for item in draft["subjects"])
+    for party in draft["parties"]:
+        places.extend((f"{party['who']}: {item['proceeding']}", item["words"], originals)
+                      for item in party["parts"])
+        if party["acts_for"]:
+            places.append((f"Representation of {party['who']}", party["acts_for"], advocates))
+    problems = []
+    for item, words, allowed in places:
+        matches = []
+        if words.strip():
+            for row in allowed:
+                try:
+                    matches.append(select({"source_id": row["source_id"], "quote": words}, {row["source_id"]: row}))
+                except SchemaViolation:
+                    continue
+        if len(matches) != 1:
+            problems.append({"problem": f"{item}: {words!r} selects {len(matches)} original passages.",
+                             "fix": "Select one unambiguous continuous passage from the relevant original speaker or page."})
+    for party in draft["parties"]:
+        if party["client"] != bool(party["acts_for"]):
+            problems.append({"problem": f"Representation of {party['who']}: client and acts_for disagree.",
+                             "fix": "Give the advocate's exact applicable words for representation, or leave it open."})
+    return problems
+
+
+def _intake_review(model, context, draft, *, again):
+    text = json.dumps({"original": context, "proposed_read_back": draft}, ensure_ascii=False)
+    review = _call(model, "core_intake_review", INTAKE_REVIEW, text, CHECKED, "check", again=again)
+    if (review["verdict"] == "sound") == bool(review["problems"]):
+        raise SchemaViolation("The factual review's verdict contradicts its reported problems")
+    return review
+
+
+def intake(calls, context):
+    """Admit a factual read-back with a single shared correction and no legal planning."""
+    rounds = []
+    with calls.scope("guided_intake", allowance=1):
+        draft = calls.checked("core_intake_draft", lambda: intake_draft(calls, context))
+        for number in range(2):
+            mechanical = _intake_sources(draft, context) + code_checks(draft, context)
+            review = calls.checked("core_intake_review", lambda: _intake_review(calls, context, draft, again=number > 0))
+            rounds.append({"code_problems": mechanical, **review})
+            problems = mechanical + review["problems"]
+            if not problems:
+                return accept({"understanding": draft, "review_rounds": rounds, "failures": [],
+                               "statute_phrases": [], "judgment_phrases": [],
+                               "chronology": [], "chronology_failures": []}, context)
+            if number == 0 and calls.used("guided_intake") == 0:
+                calls.spend("core_intake_draft", mismatch=problems)
+                draft = intake_draft(calls, context, correction={"draft": draft, "problems": problems})
+            else:
+                break
+    calls.withhold("Factual read-back still has unresolved support or attribution")
 
 
 def _restrictions_note(found):

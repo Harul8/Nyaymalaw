@@ -8,7 +8,7 @@ import threading
 import pytest
 
 from nm.core_engine import answer_sources
-from nm.core_engine.calls import TurnCalls
+from nm.core_engine.calls import ReleaseWithheld, TurnCalls
 import nm.core_engine.research as research_module
 from nm.core_engine.research import (
     CONTRACT, FOR_PICK, INSTRUMENTED_CONTRACT, JUDGMENT_PICKED_CONTRACT, JUDGMENTS_FOR_PICK, MAX_REVISIONS, PICKED_CONTRACT,
@@ -278,6 +278,38 @@ def test_factual_intake_draft_has_no_legal_work_fields_and_preserves_original_in
     assert draft["facts"][0]["id"] == "F1"
     assert draft["facts"][0]["certainty"] == "reported"
     assert not draft["disputes"] and not draft["needs_research"]
+
+
+@pytest.mark.parametrize("corrected", [True, False])
+def test_factual_intake_cannot_release_an_unanchored_fact_on_a_positive_review(corrected):
+    original = "The carrier reported a late delivery."
+    model_outputs = []
+
+    class IntakeModel(Model):
+        def structured(self, prompt, schema, tier, **kwargs):
+            self.calls.append(prompt)
+            if prompt.operation == "core_intake_review":
+                material = json.loads(prompt.user)
+                assert material["original"]["latest"]["text"] == original
+                assert material["proposed_read_back"]["facts"][0]["id"] == "F1"
+                return _result({"verdict": "sound", "problems": []}, tier)
+            words = original if corrected and model_outputs else "The recipient signed an acceptance."
+            model_outputs.append(words)
+            return _result({"summary": "The carrier reported a late delivery.", "asked": [], "ruled_out": [],
+                            "parties": [], "subjects": [], "facts": [{"fact": original, "certainty": "reported",
+                                                                      "advocate_words": words}]}, tier)
+
+    model = IntakeModel()
+    calls = TurnCalls(model)
+    if corrected:
+        result = research_module.intake(calls, context(original))
+        assert result["proposal"]["understanding"]["facts"][0]["advocate_words"] == original
+        assert result["work"] == []
+    else:
+        with pytest.raises(ReleaseWithheld):
+            research_module.intake(calls, context(original))
+    assert operations(model) == ["core_intake_draft", "core_intake_review"] * 2
+    assert calls.corrections_used == 1
 
 
 def test_a_message_needing_no_research_makes_no_phrase_calls_and_no_work():
