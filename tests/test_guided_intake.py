@@ -173,6 +173,18 @@ def test_a_guided_go_ahead_its_stop_does_not_offer_is_refused(served):
     assert stop(served)["after"] == steps.READ
 
 
+def test_dated_next_can_take_up_a_saved_proposal_offer(served):
+    guide(served, sent(served))
+    offer = stop(served)
+    assert offer["after"] == steps.OFFER
+    calls = counted(served)
+    reply = served.client.post("/api/turn/go", json={"chat_id": CHAT, "turn_id": "turn-1",
+                                                    "choice": "next", "at": offer["at"]})
+    assert reply.json()["detail"]["code"] == "waiting"
+    assert stop(served)["after"] == steps.PROPOSED
+    assert not held(served)["steps"]["parts"] and not calls
+
+
 def test_a_go_ahead_in_words_at_a_guided_stop_moves_it_without_a_step(served):
     sent(served)
     reading(served, Reader(judged(kind="go", choice="right", said="Taken as: that is right.")))

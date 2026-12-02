@@ -554,6 +554,10 @@ class Application:
         except ValueError as exc:
             raise ConversationRefused('NM cannot take that go-ahead for this matter now.', status=409,
                                       code='not_offered') from exc
+        if stepwise.moved(go):
+            if not session_current():
+                raise ConversationRefused('Sign in again before continuing.', status=401)
+            self._moved(matter, held, go)
         if go is None:
             saved = turn.done(self.store, matter, advocate_id, turn_id,
                               running=lambda held_turn: self.turn_running(advocate_id, held_turn),
