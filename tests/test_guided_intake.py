@@ -1,8 +1,8 @@
 """Plan AN.62-AN.64 (owner decisions D310-D312, D327, D328) through the HTTP API: a new matter worked step by step is taken through
 guided intake before any research. NM reads back what it understood, with where each point is found, and shows no board yet; asks
 whom the advocate acts for where no message of theirs says so, and takes it only in their own words; offers to set out the disputes;
-proposes them on the board; and researches nothing until the advocate confirms them as they were shown. Moving between these stops
-runs no step and calls no model. A message at a guided stop is read with the whole matter; End to end and Done stay open; a
+proposes them on the board; and researches nothing until the advocate confirms them as they were shown. Only Propose runs legal
+planning. A message at a guided stop is read with the whole matter; End to end and Done stay open; a
 follow-up is not taken through intake again. Offline: the scripted served application; the words are invented; not browser QA."""
 import pytest
 
@@ -75,6 +75,7 @@ def counted(served):
 
 
 def test_a_new_matter_first_reads_back_what_nm_understood_and_shows_no_board_yet(served):
+    calls = counted(served)
     card = sent(served)
     assert card["after"] == steps.READ and card["done_said"] == steps.GUIDED_SAID[steps.READ][0]
     assert [option["choice"] for option in card["gos"]] == ["right", "end_to_end", "done"]
@@ -85,23 +86,35 @@ def test_a_new_matter_first_reads_back_what_nm_understood_and_shows_no_board_yet
     fact, = read["facts"]
     assert fact["id"] == "F1" and fact["from"] == "advocate", "each fact with where its words are found"
     assert board(served)["state"] == "empty", "no board until NM proposes the disputes (D327)"
+    assert [entry for entry in calls if entry.startswith("core_intake_")] == ["core_intake_draft", "core_intake_review"]
+    assert not any(entry.startswith("core_research_") for entry in calls)
+    assert steps.proposed_disputes(held(served)["steps"]) == []
     assert held(served)["steps"]["parts"] == {}, "nothing researched"
     listed = served.client.get("/api/work").json()["chats"]
     assert [chat.get("waiting") for chat in listed] == [steps.WAITING_SAID[steps.READ]]
 
 
-def test_moving_through_the_guided_stops_runs_no_step_and_calls_no_model(served):
+def test_only_the_propose_go_ahead_runs_dispute_planning(served):
     card = sent(served)
     calls = counted(served)
     seen = []
     while card["after"] in steps.GUIDED:
-        seen.append(card["after"])
+        stage = card["after"]
+        seen.append(stage)
+        before = len(calls)
         reply = guide(served, card)
         assert reply.status_code == 409 and reply.json()["detail"]["code"] == "waiting", reply.text
         assert reply.json()["detail"]["kept"] is True
         card = stop(served)
+        if stage == steps.OFFER:
+            assert calls[before:].count("core_research_understand") == 1
+            assert "core_intake_draft" not in calls[before:]
+            assert "core_understanding" not in calls[before:]
+            assert stop(served) == card and len(calls) > before
+        else:
+            assert calls[before:] == []
     assert seen == [steps.READ, steps.OFFER, steps.PROPOSED], "the advocate's message said whom they act for: no client stop"
-    assert card["after"] == "understood" and calls == []
+    assert card["after"] == "understood"
     assert held(served)["steps"]["parts"] == {}, "confirming the disputes researches nothing by itself"
 
 
@@ -132,7 +145,7 @@ def test_what_the_advocate_adds_at_the_read_back_is_read_with_the_whole_matter(s
     calls = counted(served)
     reply = say(served, "The account was opened in the other branch.")
     assert reply.status_code == 409 and reply.json()["detail"]["code"] == "waiting", reply.text
-    assert "core_research_understand" in calls, "understood again with the advocate's words"
+    assert "core_intake_draft" in calls and "core_research_understand" not in calls
     card = stop(served)
     assert card["after"] == steps.READ, "the read-back again, of what NM now understands"
     assert board(served)["state"] == "empty"
@@ -187,7 +200,7 @@ def test_dated_next_can_take_up_a_saved_proposal_offer(served):
                                                     "choice": "next", "at": offer["at"]})
     assert reply.json()["detail"]["code"] == "waiting"
     assert stop(served)["after"] == steps.PROPOSED
-    assert not held(served)["steps"]["parts"] and not calls
+    assert not held(served)["steps"]["parts"] and calls.count("core_research_understand") == 1
 
 
 def test_a_go_ahead_in_words_at_a_guided_stop_moves_it_without_a_step(served):

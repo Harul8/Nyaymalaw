@@ -729,9 +729,10 @@ class _Keeper:
         return self.now(stopped)
 
     # The steps, as each finishes (D67).
-    def understood(self, interpretation, plan):
+    def understood(self, interpretation, plan, *, go=None):
         self.later(lambda held: held.update(steps={**held["steps"], "understood": {"interpretation": interpretation,
-                                                                                    "plan": plan}}))
+                                                                                    "plan": plan}},
+                                            **({"go": go} if go is not None else {})))
 
     def limits(self, record):
         self.later(lambda held: held.update(steps={**held["steps"], "limits": record}))
@@ -960,7 +961,20 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
         calls.expect("start", estimates.turn_start_usd(priced, _papers(context), calls.effort))
     # Plan AN.33 (D28; piece 33q): the held law is searched as soon as the understanding and its search phrases are final, beside
     # the papers' side-by-side reading and the weighing; each search begun so is used once, as it would have been made.
-    if kept["understood"] is not None:
+    guided = (gate.go or {}).get("guided") or {}
+    factual = guided.get("phase") == "facts"
+    read_back = factual and gate.allowed == {"understand"} and stepwise.OFFER not in guided["settled"]
+    if read_back:
+        if kept["understood"] is not None:
+            interpreted, plan = kept["understood"]
+        else:
+            interpreted = calls.checked("core_understanding", lambda: understanding.understand(calls, context))
+            plan = (research.intake(calls, context) if research.carries_matter(interpreted)
+                    else research.plan(calls, context, interpreted))
+        gate.guide(research.acting_for(plan["proposal"]["understanding"], context))
+        if keep is not None:
+            keep.understood(interpreted, plan, go=gate.go)
+    elif kept["understood"] is not None and not factual:
         interpreted, plan = kept["understood"]
     else:
         # Plan AN.48 (D175): a follow-up starts from NM's last understanding of the matter unless the message changes the matter.
@@ -976,12 +990,23 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
                 keep.parts_kept(kept["parts"])
         else:
             # Plan AN.48 (D141): a step that may not research begins no search either.
-            interpreted, plan = _interpreted(calls, context, report,
+            existing = kept["understood"][0] if factual and kept["understood"] is not None else None
+            planning_context = context
+            if factual and guided["client"]:
+                planning_context = {**context, "current_records": {
+                    **(context.get("current_records") or {}), "guided_representation": guided["client"],
+                }}
+            interpreted, plan = _interpreted(calls, planning_context, report,
                                              early=(lambda work: started.update(research.start_search(searcher, work)))
                                              if gate.allows("research") else None,
-                                             interpreted=(taken or {}).get("interpretation"))
+                                             interpreted=existing if existing is not None else (taken or {}).get("interpretation"))
+            if factual:
+                gate.go = stepwise.planned(gate.go)
             if keep is not None:
-                keep.understood(interpreted, plan)
+                if factual:
+                    keep.understood(interpreted, plan, go=gate.go)
+                else:
+                    keep.understood(interpreted, plan)
         if taken is not None and taken.get("said") and keep is not None:
             keep.taken(taken["route"], taken["said"])
         if steered and resume:
@@ -1000,7 +1025,7 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
                                                            calls.effort))
     # Plan AN.62-AN.64 (D311, D328): a matter in guided intake records whom the advocate acts for - the parties the understanding
     # marks with the words of the advocate's own message, which code finds there - before it stops.
-    if gate.guided:
+    if gate.guided and not guided.get("phase"):
         gate.guide(research.acting_for(((plan.get("proposal") or {}).get("understanding")) or {}, context))
         if keep is not None:
             keep.guided(gate.go["guided"])
@@ -1498,6 +1523,9 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
     except ValueError:
         before = None
     same = before if before and before["turn_id"] == turn_id else None
+    if same is None and gate.guided and stepwise.opening(go):
+        go = stepwise.guided(go, factual=True)
+        gate.through(go)
     base = same["base_version"] if same else context.matter.version
     # Plan AN.41 (D66): the message and its files are saved with the conversation before any AI work begins. The same message
     # sent again - Continue - starts from what it saved (D70), with what steered it (D79).

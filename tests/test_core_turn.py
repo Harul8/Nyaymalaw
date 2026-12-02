@@ -49,6 +49,24 @@ class ScriptedModel:
             return ModelResult(None, {"needed": False, "why": "No time limit is asked about.",
                                       "calculations": [], "not_assessed": []}, tier, "synthetic", "fixture",
                                Usage(1, 1, 0), 0, completion=Completion.COMPLETE)
+        if prompt.operation in ("core_intake_draft", "core_intake_review"):
+            context, _ = json.JSONDecoder().raw_decode(prompt.user)
+            self.calls.append((prompt.operation, context))
+            if prompt.operation == self.failure:
+                raise ProviderUnavailable("Synthetic provider outage")
+            if prompt.operation == "core_intake_review":
+                data = {"verdict": "sound", "problems": []}
+            else:
+                latest = context["latest"]["text"]
+                said = re.search(r"I act for [^.\n]+", latest)
+                words = said.group(0) if said else ""
+                subject = understanding(words=latest, acts_for=words)
+                data = {key: subject[key] for key in ("summary", "asked", "ruled_out")}
+                data.update(parties=[{"who": "client", "role": "claimant", "parts": [], "acts_for": words}], subjects=[],
+                            facts=[{key: value for key, value in fact.items() if key != "id"}
+                                   for fact in subject["facts"] if latest.strip()])
+            return ModelResult(None, data, tier, "synthetic", "fixture", Usage(1, 1, 0), 0,
+                               completion=Completion.COMPLETE)
         if prompt.operation.startswith("core_research_"):
             # Research v7 reads the conversation as attributed text, not JSON.
             self.calls.append((prompt.operation, prompt.user))
