@@ -4003,16 +4003,18 @@ function deadlineChips(limits) {
   let unworked = 0;
   for (const limit of limits || []) {
     const rows = new Map(limit.rows || []);
-    if (!rows.has('Last day')) { unworked += 1; continue; }
+    const calculated = rows.get('Calculated last day');
+    if (!calculated && !rows.has('Last day')) { unworked += 1; continue; }
     const result = rows.get('Result');
     const open = !result || result === 'Open';
     const saved = rows.get('Days left');
     const days = open && /^\d+$/.test(String(saved ?? '')) ? Number(saved) : null;
-    const near = !open ? DONE_RESULTS[result] || 'taken' : days === null ? 'open'
+    const near = calculated ? 'taken' : !open ? DONE_RESULTS[result] || 'taken' : days === null ? 'open'
       : days <= NEAR_DAYS.urgent ? 'urgent' : days <= NEAR_DAYS.soon ? 'soon' : 'open';
     const said = !open ? ` · ${result}` : days === null ? '' : ` · ${days} ${days === 1 ? 'day' : 'days'} left`;
-    const chip = make('span', `chip deadline ${near}`,
-      `By ${dayDate(limit.last_day) || rows.get('Last day')}${said}`);
+    const text = calculated ? `Calculated ${dayDate(limit.last_day) || calculated}${said}`
+      : `By ${dayDate(limit.last_day) || rows.get('Last day')}${said}`;
+    const chip = make('span', `chip deadline ${near}`, text);
     chip.title = `${limit.what}: ${timeLimitStanding(rows)}`;
     chips.push(chip);
   }
@@ -4507,8 +4509,10 @@ function renderDisputeDetail(dispute, board) {
       const rows = new Map(limit.rows || []);
       const li = make('li');
       li.appendChild(make('p', 'detail-question', limit.what));
-      li.appendChild(make('p', 'board-meta', rows.has('Last day')
-        ? `Last day ${rows.get('Last day')} · ${timeLimitStanding(rows)}` : timeLimitStanding(rows)));
+      const calculated = rows.get('Calculated last day');
+      const date = calculated ? `Calculated last day ${calculated}`
+        : rows.has('Last day') ? `Last day ${rows.get('Last day')}` : '';
+      li.appendChild(make('p', 'board-meta', [date, timeLimitStanding(rows)].filter(Boolean).join(' · ')));
       ul.appendChild(li);
     }
     out.push(fold(`Time limits (${limits.length})`, ul));
@@ -4644,7 +4648,7 @@ function timeLimitStanding(rows) {
   if (rows.has('Not assessed')) return `Not assessed: ${rows.get('Not assessed')}`;
   const days = [...rows.keys()].find((label) => /^Days /.test(label));
   const count = days ? `${rows.get(days)} ${rows.get(days) === '1' ? 'day' : 'days'} ${days.slice(5)}` : '';
-  return [rows.get('Result'), count, rows.get('As of') ? `as of ${rows.get('As of')}` : '']
+  return [rows.get('Result'), rows.get('Condition'), count, rows.get('As of') ? `as of ${rows.get('As of')}` : '']
     .filter(Boolean).join(' · ');
 }
 
@@ -4725,7 +4729,9 @@ function renderTimeLimits(items) {
       renderWorkingView(el), working, false, 'Time limit · worked out by code'));
     what.appendChild(working);
     if (rows.has('Not assessed')) what.appendChild(make('span', 'limit-why', `Not worked out: ${rows.get('Not assessed')}`));
-    row.append(what, make('td', 'num', dayDate(el.working.last_day) || rows.get('Last day') || '—'),
+    const calculated = rows.get('Calculated last day');
+    const date = dayDate(el.working.last_day) || calculated || rows.get('Last day') || '—';
+    row.append(what, make('td', 'num', calculated ? `${date} (calculated)` : date),
       make('td', 'num', timeLimitLeft(rows)));
     body.appendChild(row);
   }

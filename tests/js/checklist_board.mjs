@@ -224,6 +224,15 @@ assert.match(read, /Any other route — It may be quicker\./);
   }
   assert.equal(chip('Open', ['Days left', '20']).className, 'chip deadline soon');
 }
+{
+  const [chip] = context.deadlineChips([{ what: 'Presentation period', last_day: '2027-05-20', rows: [
+    ['Calculated last day', '20 May 2027 (Thursday)'],
+    ['Result', 'Conditional'], ['Condition', 'The earlier period has not been assessed.'],
+  ] }]);
+  assert.equal(chip.className, 'chip deadline taken');
+  assert.equal(chip.textContent, 'Calculated 20 May 2027 · Conditional');
+  assert.match(chip.title, /The earlier period has not been assessed/);
+}
 // AN ASK OPENS WHAT IT ASKS FOR (rendering v16; the readability design): the item as the board
 // of the same conversation now holds it, else as the answer admitted it.
 {
