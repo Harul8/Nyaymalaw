@@ -49,6 +49,10 @@ class ScriptedModel:
             return ModelResult(None, {"needed": False, "why": "No time limit is asked about.",
                                       "calculations": [], "not_assessed": []}, tier, "synthetic", "fixture",
                                Usage(1, 1, 0), 0, completion=Completion.COMPLETE)
+        if prompt.operation == "core_draft_asked" and "quote" in schema["properties"]:
+            self.calls.append((prompt.operation, json.loads(prompt.user)))
+            return ModelResult(None, {"document": "not_requested", "disputes": [], "quote": None}, tier,
+                               "synthetic", "fixture", Usage(1, 1, 0), 0, completion=Completion.COMPLETE)
         if prompt.operation in ("core_intake_draft", "core_intake_review"):
             context, _ = json.JSONDecoder().raw_decode(prompt.user)
             self.calls.append((prompt.operation, context))

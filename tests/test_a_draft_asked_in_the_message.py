@@ -487,10 +487,43 @@ def test_a_draft_whose_writer_cannot_be_asked_is_said_and_the_others_stand(serve
                                        "stands." for n in (1, 2)]
 
 
-def test_a_message_that_asks_for_no_draft_reads_no_request(served):
-    calls, _ = asking(served, request=False)
-    activity = answered(served)
-    assert drafting.ASKED_OPERATION not in calls and "drafts" not in activity and "drafts_said" not in activity
+def test_a_specific_explanation_request_does_not_create_a_document(served):
+    calls, _ = asking(served, request=False, readings=({"document": "not_requested", "disputes": [], "quote": None},))
+    result = served.client.post("/api/turn", json={**BODY, "message":
+        "The client mentioned a possible demand notice. Explain what would need to be shown."})
+    assert result.status_code == 200, result.text
+    activity = saved(served)
+    assert calls.count(drafting.ASKED_OPERATION) == 1 and drafting.OPERATION not in calls
+    assert "drafts" not in activity and "drafts_said" not in activity
+
+
+def test_a_missed_drafting_label_does_not_drop_the_requested_editable_document(served):
+    writ = drafting.TELANGANA_WRIT_V1
+    instruction = "Prepare a writ petition in the High Court for the State of Telangana with its supporting affidavit."
+    calls, _ = asking(served, request=False, section="226",
+                      readings=({"document": writ["id"], "disputes": ["D1"], "quote": instruction},))
+    for row in served.app.legal_search.inner.collections["provision"].rows.values():
+        row["act_name"] = writ["law"]["act"]
+    reply = served.client.post("/api/turn", json={**BODY, "message":
+        f"{ACTS_FOR} The authority cancelled the licence. {instruction} Explain the strongest objection separately."})
+    assert reply.status_code == 200, reply.text
+    activity = saved(served)
+    assert activity["sections"] and set(activity["drafts"]) == {"D1"}
+    assert activity["drafts"]["D1"][0]["template"] == writ
+    assert calls.count(drafting.ASKED_OPERATION) == 1
+    assert served.client.get(f"{DRAFTS}/D1/1.docx").status_code == 200
+
+
+def test_a_recovered_draft_without_a_held_template_has_a_saved_reason(served):
+    instruction = "Prepare the requested probate petition."
+    calls, _ = asking(served, request=False, readings=({"document": "none", "disputes": [], "quote": instruction},))
+    reply = served.client.post("/api/turn", json={**BODY, "message": f"{ACTS_FOR} {instruction}"})
+    assert reply.status_code == 200, reply.text
+    activity = saved(served)
+    assert activity["sections"] and not activity.get("drafts")
+    assert "holds no template" in activity["drafts_said"][0]
+    assert shown(served)["drafts_said"] == activity["drafts_said"]
+    assert calls.count(drafting.ASKED_OPERATION) == 1
 
 
 def test_step_by_step_done_drafts_nothing_new_and_end_to_end_at_a_stop_drafts_what_was_asked(served):

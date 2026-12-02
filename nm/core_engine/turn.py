@@ -505,9 +505,10 @@ NO_DRAFT_RESEARCH = ("NM drafted nothing you asked for: a draft rests on the law
                      "researched none.")
 NO_DRAFT_TOLD = "NM could not tell just now which document you asked to be drafted, so it drafted none; the answer stands."
 NO_DRAFT_HELD = "NM drafted nothing you asked for: it holds no template for the document you asked. It can draft: {held}."
+NO_DRAFT_CHECK = "NM could not check whether this instruction called for a separate editable document. The answer is available."
 
 
-def _asked_drafts(calls, context, interpreted, record, sections, drafts, limits, report, keep):
+def _asked_drafts(calls, context, interpreted, record, sections, drafts, limits, report, keep, *, explicit=False):
     """Plan AN.67 (23d5, D331, D309): a document the advocate's message asked NM to draft (drafting.asked_drafting: the requests
     the understanding of the message marked as drafting) - which held one, and for which disputes, read by drafting.asked_for -
     drafted as a stop's draft is (_draft), for each of those disputes whose analysis this answer wrote, which has no draft yet and
@@ -518,10 +519,11 @@ def _asked_drafts(calls, context, interpreted, record, sections, drafts, limits,
     Returns (the drafts, with those written; code's words on what was not drafted). A usage limit, a stop or a refusal goes on to
     its owner; the answer stands whatever else befalls a draft."""
     requests = drafting.asked_drafting(interpreted)
-    if not requests:
+    discovery = explicit and not requests
+    if not requests and not discovery:
         return drafts, []
     groups = list(research.dispute_work(record["plan"]))
-    if not groups:
+    if not groups and not discovery:
         return drafts, [NO_DRAFT_RESEARCH]
     plan = record["plan"]
     state = stepwise.state_of({"understood": {"plan": plan}, "parts": dict.fromkeys(groups),
@@ -529,23 +531,27 @@ def _asked_drafts(calls, context, interpreted, record, sections, drafts, limits,
     understood = ((plan.get("proposal") or {}).get("understanding") or {}).get("disputes") or []
     questions = {dispute["id"]: [question.get("question", "") for question in dispute.get("legal_questions") or ()]
                  for dispute in understood if isinstance(dispute, dict) and dispute.get("id")}
-    dispute_of = {name: groups[0] if name == stepwise.WHOLE else name for name in state["order"]}
+    dispute_of = ({name: groups[0] if name == stepwise.WHOLE else name for name in state["order"]} if groups else {})
     try:
         asked = drafting.asked_for(calls, requests, [
             {"id": name, "name": state["names"][name], "legal_questions": questions.get(dispute_of[name], [])}
-            for name in state["order"]])
+            for name in dispute_of], original=context if discovery else None)
     except UsageLimitReached:
         raise
     except ModelError as exc:
         log.warning("Which document the message asked to be drafted could not be told: %s", type(exc).__name__)
         asked = None
     if asked is None:
-        return drafts, [NO_DRAFT_TOLD]
+        return drafts, [NO_DRAFT_CHECK if discovery else NO_DRAFT_TOLD]
+    if asked.get("requested") is False:
+        return drafts, []
     template = asked["template"]
     if template is None:
         return drafts, [NO_DRAFT_HELD.format(held="; ".join(held["title"] for held in drafting.held()))]
     if asked.get("forum_needed"):
         return drafts, [_not_drafted("forum", template)]
+    if not groups:
+        return drafts, [NO_DRAFT_RESEARCH]
     drafts, said, named = dict(drafts), [], asked["disputes"]
     for name in named or state["order"]:
         held = drafts[name][-1]["template"] if name in drafts else None
@@ -1117,7 +1123,9 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
     if gate.allows("write"):
         # Plan AN.67 (23d5, D331): a document the message asked to be drafted, in a run that writes and finishes - worked straight
         # through, End to end at a stop, or unasked by any gate; Done alone drafts nothing new (a stop offered the draft, 23d2).
-        drafts, drafts_said = _asked_drafts(calls, context, interpreted, record, sections, drafts, limits, report, keep)
+        explicit = ((gate.go or {}).get("way") or {}).get("how") in stepwise.WAYS
+        drafts, drafts_said = _asked_drafts(calls, context, interpreted, record, sections, drafts, limits, report, keep,
+                                           explicit=explicit)
     activity = {**base(record, sources, execution), "sections": sections, "cross_check": crossed, "overview": overview,
                 # Plan AN.67 (23d2, 23d5): the drafts kept and those the message asked for are saved with the answer, with code's
                 # words on any it asked for that was not drafted.
