@@ -760,6 +760,17 @@ def test_whichever_is_earlier_in_the_acts_clause_is_said_beside_the_working():
     assert ["Another period the Act names (not counted)", [calculation.OTHER_PERIOD["earlier"]]] in box["working"]["lists"]
     assert calculation.presentation(record)["worked_out"][0]["other_period_not_counted"]["which"] == "earlier"
     assert calculation.validate(record, ctx) == record
+    condition = "The earlier period has not been assessed."
+    example = deepcopy(record)
+    example["calculations"][0]["standing"] = {"state": "conditional", "days": None, "condition": condition}
+    (conditional,) = response_rendering._working(example)
+    working = dict(conditional["working"]["rows"])
+    board = dict(response_rendering.limit_rows(
+        {"last_day": entry["working"]["last_day"], "standing": example["calculations"][0]["standing"]}))
+    for rows in (working, board):
+        assert rows["Result"] == "Conditional" and rows["Condition"] == condition
+        assert rows["Calculated last day"] and "Last day" not in rows
+        assert not any(name.startswith("Days ") for name in rows)
     # The demand notice's thirty days carry no such mark.
     plain = calculation.work_out(Calculating({"needed": True, "why": "", "not_assessed": [],
                                               "calculations": [notice_step()]}), context(MESSAGE), ValidityHeld())

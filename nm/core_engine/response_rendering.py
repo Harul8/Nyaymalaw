@@ -589,7 +589,7 @@ _WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 #: "taken" (time-limit step v7, P36): the facts say the step was taken but not when, so whether
 #: it was in time is not known and no days are counted.
 _RESULTS = {"early": "Early", "in_time": "In time", "late": "Late", "open": "Open", "expired": "Passed",
-            "taken": "Taken; its date not given, so whether in time is not known"}
+            "taken": "Taken; its date not given, so whether in time is not known", "conditional": "Conditional"}
 _DAYS = {"early": "Days before the earliest day", "in_time": "Days to spare", "late": "Days late",
          "open": "Days left", "expired": "Days since the last day"}
 _COURT_CLOSED = "Limitation Act s.4 not applied: the court calendar is not held"
@@ -615,18 +615,24 @@ def _days_label(standing):
     return f"{label}, at least" if label and standing.get("on_or_before") else label
 
 
+def _last_day_label(standing):
+    return "Calculated last day" if standing["state"] == "conditional" else "Last day"
+
+
 def limit_rows(entry):
     """A dispute's time limit on the board (18 Oct 2026), in the Working box's own labelled
     rows: its last day and where it stands as of the day it was worked out, or why it was
     not assessed."""
     if "not_assessed" in entry:
         return [["Not assessed", entry["not_assessed"]]]
-    rows = [["Last day", _date(entry["last_day"])]]
+    standing = entry["standing"]
+    rows = [[_last_day_label(standing), _date(entry["last_day"])]]
     if entry.get("as_of"):
         rows.append(["As of", _date(entry["as_of"])])
-    rows.append(["Result", _result(entry["standing"])])
-    return rows + ([[_days_label(entry["standing"]), str(entry["standing"]["days"])]]
-                   if entry["standing"]["days"] is not None else [])
+    rows.append(["Result", _result(standing)])
+    if standing["state"] == "conditional":
+        rows.append(["Condition", standing["condition"]])
+    return rows + ([[_days_label(standing), str(standing["days"])]] if standing["days"] is not None else [])
 
 
 def _shown(working, earlier, as_of=None):
@@ -667,7 +673,8 @@ def _shown(working, earlier, as_of=None):
         row("Copy applied for / ready", f"{_date(copy['applied'])} / {_date(copy['ready'])}")
     if working["copy_days"]:
         row("Copy time left out (days)", working["copy_days"])
-    row("Last day", _date(working["last_day"]))
+    standing = working["standing"]
+    row(_last_day_label(standing), _date(working["last_day"]))
     if working["earliest_day"]:
         row("Earliest day", _date(working["earliest_day"]))
     taken = working["step_taken"]
@@ -684,10 +691,11 @@ def _shown(working, earlier, as_of=None):
             _date(taken["date"]) if taken["date"] else "Not given")
         row("Whose words", f"“{taken['quote']}”")
         row("Why it may not count", taken.get("falls_short"))
-    standing = working["standing"]
     if as_of:
         row("As of", _date(as_of))
     row("Result", _result(standing))
+    if standing["state"] == "conditional":
+        row("Condition", standing["condition"])
     if standing["days"] is not None:
         row(_days_label(standing), standing["days"])
     row("Court closed on the last day", _COURT_CLOSED)
