@@ -96,6 +96,15 @@ def test_a_time_limit_s_working_rows_are_kept_as_the_answer_showed_them(store):
     assert "Last day: 14 October 2026 (Wednesday)" in texts and "• The dates are as reported." in texts
 
 
+def test_the_note_summary_keeps_a_conditional_date_qualified():
+    element = {"text": "Delivery dispute", "row": {"status": "shown", "by_when": {
+        "day": "20 May 2027 (Thursday)", "result": "Conditional",
+    }}}
+    words = research_note._row(element)
+    assert "calculated last day is 20 May 2027" in words
+    assert "deadline remains conditional" in words
+
+
 def test_an_answer_with_nothing_to_keep_has_no_note(store):
     row = saved(store, ScriptedModel())
     row["response"]["elements"] = []

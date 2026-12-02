@@ -188,6 +188,9 @@ def _row(element):
         return element["text"]
     if by.get("not_assessed"):
         return f"{element['text']}: by when not worked out ({by['not_assessed']})."
+    if by.get("result") == "Conditional":
+        return (f"{element['text']}. The calculated last day is {by['day']}. "
+                "The applicable deadline remains conditional.")
     left = (f", {by['days']} {'day' if by['days'] == 1 else 'days'} {by['days_label'][5:]}"
             if isinstance(by.get("days"), int) and by.get("days_label") else "")
     since = f", as of {by['as_of']}" if by.get("as_of") else ""
