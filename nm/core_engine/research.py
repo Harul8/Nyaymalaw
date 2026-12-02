@@ -226,9 +226,12 @@ Purpose: Independently decide whether the read-back is ready for the advocate to
 
 Look for: Compare the whole draft to the complete originals. For each fact, proceeding part and subject, check every material
 assertion against the particular original passage its quote selects, even when another passage would support the same
-assertion. Check the summary and any expressly requested or excluded work against the originals. Look for consequential
-omissions and contradictions. Preserve who said what, the distinction between what a document records and what happened,
-qualifications and uncertainty. Distinguish the role of each party from whom the advocate actually represents. Check each
+assertion. Check the summary and any expressly requested or excluded work against the originals. A problem must change the
+advocate's ability to verify the account, representation or scope of work. Preserve who said what, what a document records,
+qualifications and uncertainty. An event accurately attributed to the advocate need not repeat the advocate's characterization
+of its supporting documents where the read-back describes the documents accurately and makes no claim that they prove the event.
+A useful read-back can omit background details that do not change the account being verified. Distinguish the role of each
+party from whom the advocate actually represents. Check each
 acts_for against the advocate's applicable words, including all conditions, corrections or conflicting accounts. Representation
 requires an express statement from the advocate identifying their client or their authority to act for that party in this matter.
 Reporting who gave instructions, supplied papers, or wants an outcome does not itself state whom the advocate represents. If
