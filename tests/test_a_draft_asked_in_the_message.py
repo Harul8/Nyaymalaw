@@ -34,6 +34,26 @@ def _result(data, tier):
     return ModelResult(None, deepcopy(data), tier, "synthetic", "fixture", Usage(1, 1, 0), 0, completion=Completion.COMPLETE)
 
 
+def test_independent_template_selection_binds_the_original_instruction():
+    original = {"conversation": [], "latest": {"source_id": "t1:advocate", "text": WORDS}}
+
+    class Model:
+        def __init__(self):
+            self.replies = [WORDS.replace("demand notice", "petition"), "Draft the demand notice."]
+
+        def context_budget(self, tier):
+            return 100_000
+
+        def structured(self, prompt, schema, tier, **kwargs):
+            supplied = json.loads(prompt.user)
+            assert supplied["original"] == original
+            return _result({"document": NOTICE["id"], "disputes": [], "quote": self.replies.pop(0)}, tier)
+
+    model = Model()
+    assert drafting.asked_for(model, [], [], original=original) == {"template": NOTICE, "disputes": []}
+    assert not model.replies
+
+
 def asking(served, *, readings=({"document": NOTICE["id"], "disputes": []},), section="138", way="specific", request=True,
            fail=(), facts="A cheque returned unpaid."):
     """The served application for a message asking for the notice: its understanding marks the request as drafting (request), the

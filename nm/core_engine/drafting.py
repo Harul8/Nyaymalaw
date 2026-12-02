@@ -52,6 +52,8 @@ from xml.etree import ElementTree
 
 from nm.core_engine import answer_sources, reasoning, research, research_note, response_writer
 from nm.core_engine import rounds as runner
+from nm.core_engine.calls import CorrectionUnavailable, TurnCalls
+from nm.core_engine.understanding import REFERENCE, select, source_catalogue
 from nm.shared.citation_contracts import (
     ProvisionKeyState,
     bind_provision_key,
@@ -1854,19 +1856,26 @@ def asked_drafting(interpretation):
 
 ASKED_OPERATION = "core_draft_asked"
 
-ASKED = """You are an Indian advocate's junior. In their message the advocate asked for something to be drafted. You receive what they asked - their own words and what we understood they want - the disputes of the matter, each with the legal questions its research asks, and the documents we hold a template for, each with the law it rests on.
+ASKED = """Message: You receive the advocate's attributed request selections, the matter's disputes and legal questions, and the
+held document templates. In an independent request check you also receive the original conversation and latest instruction.
 
-Purpose: we draft from a template only the document the advocate asked for, and only for the disputes they asked it for, so that they are given what they asked and nothing they did not.
+Purpose: Identify the editable legal document expressly requested and the disputes it is for.
 
-Outcome: document - the id of the template that is the document the advocate asked for, or none where none of them is; disputes - the ids of the disputes they asked it for, or an empty list where they named none or asked for it for the whole matter.
+Look for: Read the advocate's own instructions. A request to explain, review or outline a document does not authorise drafting
+it. Quoted or reported instructions belong to their original speaker unless the advocate adopts them. A template with a
+supporting document can serve the requested bundle if it covers both. Respect the named forum and scope.
 
-Work in a loop: read the request with the disputes and the documents, decide, check your answer against the advocate's exact words, correct it, then answer."""
+Outcome: Return document as the matching held template ID, or none when a requested document has no matching template.
+Return disputes as the IDs expressly selected, or an empty list for the whole matter. In an independent request check also
+return quote as the exact continuous latest-message instruction, including the named forum where supplied. If the latest
+message contains no express draft request, use not_requested with a null quote and no disputes."""
 
 
-def _asked_refused(data, templates, ids):
+def _asked_refused(data, templates, ids, *, discovery=False):
     """Why a reading of the request cannot be admitted; None where it can."""
-    if not isinstance(data, dict) or data.get("document") not in (*templates, "none"):
-        return "document must be one of: " + ", ".join([*templates, "none"])
+    choices = [*templates, "none", *(["not_requested"] if discovery else [])]
+    if not isinstance(data, dict) or data.get("document") not in choices:
+        return "document must be one of: " + ", ".join(choices)
     named = data.get("disputes")
     if (not isinstance(named, list) or not all(isinstance(name, str) for name in named) or len(set(named)) != len(named)
             or not set(named) <= set(ids)):
@@ -1874,7 +1883,7 @@ def _asked_refused(data, templates, ids):
     return None
 
 
-def asked_for(model, requests, disputes):
+def asked_for(model, requests, disputes, *, original=None):
     """Which held document the advocate's request to draft asks for, and for which of the matter's disputes (23d5). requests:
     asked_drafting's; disputes: [{"id", "name", "legal_questions"}], in the matter's order. {"template": the held template asked for,
     or None where none of them is; "disputes": the ids asked, in the matter's order - [] where the request names none}. Asked once
@@ -1882,23 +1891,51 @@ def asked_for(model, requests, disputes):
     to say so."""
     templates = {template["id"]: template for template in held()}
     ids = [dispute["id"] for dispute in disputes]
-    schema = _object({"document": {"type": "string", "enum": [*templates, "none"]}, "disputes": STRINGS})
+    discovery = original is not None
+    choices = [*templates, "none", *(["not_requested"] if discovery else [])]
+    fields = {"document": {"type": "string", "enum": choices}, "disputes": STRINGS}
+    if discovery:
+        fields["quote"] = REFERENCE["properties"]["quote"]
+    schema = _object(fields)
     given = {"asked": requests, "disputes": disputes,
              "documents_we_hold": [{"id": template["id"], "title": template["title"], "rests_on": law_said(template)}
-                                   for template in templates.values()]}
+                                   for template in templates.values()],
+             **({"original": original} if discovery else {})}
     asked = dict(given)
-    for _ in range(2):
+    for attempt in range(2):
         user = json.dumps(asked, ensure_ascii=False)
         receipt = model.structured(Prompt(system=ASKED, user=user, operation=ASKED_OPERATION,
                                           effort=reasoning.effort("draft_asked")),
                                    schema, Tier.ROUTINE, max_tokens=reasoning.room(model, Tier.ROUTINE, ASKED, user, json.dumps(schema)))
         data = canonical_schema_data(receipt.data, schema) if receipt.usable and receipt.data is not None else None
-        why = _asked_refused(data, templates, ids)
+        words = [request["words"] for request in requests]
+        why = _asked_refused(data, templates, ids, discovery=discovery)
+        if why is None and discovery:
+            quote = data.get("quote")
+            if data["document"] == "not_requested":
+                if quote is None and not data["disputes"]:
+                    return {"requested": False}
+                why = "No drafting request must have a null quote and no disputes."
+            elif not isinstance(quote, str) or not quote.strip():
+                why = "Select the advocate's exact latest-message instruction for this document."
+            else:
+                try:
+                    selected = select({"source_id": original["latest"]["source_id"], "quote": quote},
+                                      source_catalogue(original))
+                except SchemaViolation:
+                    why = "The selected instruction does not identify one exact passage in the latest message."
+                else:
+                    words = [selected["text"]]
         if why is None:
             chosen = templates.get(data["document"])
             selection = {"template": chosen, "disputes": [name for name in ids if name in data["disputes"]]}
-            if chosen is not None and not all(forum_named(chosen, request["words"]) for request in requests):
+            if chosen is not None and not all(forum_named(chosen, word) for word in words):
                 selection["forum_needed"] = chosen["forum"][0]
             return selection
+        if attempt == 0 and isinstance(model, TurnCalls):
+            try:
+                model.spend(ASKED_OPERATION, mismatch=why)
+            except CorrectionUnavailable:
+                return None
         asked = {**given, "your_last_answer": data, "why_it_cannot_be_taken": why}
     return None
