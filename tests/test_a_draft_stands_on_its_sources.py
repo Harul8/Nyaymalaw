@@ -208,10 +208,12 @@ def test_a_defect_that_persists_is_withheld_with_its_words_and_why_and_nothing_r
         "The bill says no such thing."]}]
     # Nothing rests on it: not the sworn statement's figure, nor the verification; a paragraph that names it says so.
     assert words(record, "sworn") == ["I, Asha Verma, am the petitioner and the price was [particular needed: the price agreed]."]
-    assert "paragraph 2 " not in words(record, "verification")[0].replace("[particular needed: the verification of paragraph 2, withheld for "
+    assert "paragraph 2 " not in words(record, "verification")[0].replace("[To be completed: the verification of paragraph 2, withheld for "
                                                                           "your review]", "")
-    assert "[particular needed: the verification of paragraph 2, withheld for your review]" in words(record, "verification")[0]
+    assert "[To be completed: the verification of paragraph 2, withheld for your review]" in words(record, "verification")[0]
     assert any("refers to paragraph 2, withheld" in said for said in page(record, "grounds")["found"])
+    assert page(record, "facts")["rests_on"] == [["your message"], []], "what is withheld is not shown resting on anything"
+    assert not any("do not give the verification" in note for note in document(record)[1]), "that is no particular of the papers"
     # What stands on its own is kept, and the numbers run on.
     lines, notes = document(record)
     assert f"2. {drafting.WITHHELD}" in lines and any(line.startswith("3. Section 9") for line in lines)

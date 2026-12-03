@@ -364,7 +364,7 @@ def _paragraphs(numbers):
 def verified_paragraphs(template, series, draft, withheld):
     """What a verification says of a series of numbered paragraphs (D383), from what each says it rests on for the person swearing:
     each kind with the paragraphs it is of, a paragraph of two kinds in both; what nothing given shows how they know, and a paragraph
-    withheld, marked as needed and never verified. None where the series has no paragraph."""
+    withheld, marked and never verified. None where the series has no paragraph."""
     numbers = _numbers(template, draft)
     of, unknown, held = {basis: [] for basis in BASES}, [], []
     for part in template["parts"]:
@@ -389,7 +389,7 @@ def verified_paragraphs(template, series, draft, withheld):
     if unknown:
         said.append(f"[particular needed: how the deponent knows what {_paragraphs(unknown)} state{'' if len(set(unknown)) > 1 else 's'}]")
     if held:
-        said.append(f"[particular needed: the verification of {_paragraphs(held)}, withheld for your review]")
+        said.append(f"[To be completed: the verification of {_paragraphs(held)}, withheld for your review]")
     return "; ".join(said) if said else None
 
 
@@ -1163,7 +1163,8 @@ def _standing(template, state, sources):
             kept.append({
                 "at": at, "number": number, "withheld": list(dict.fromkeys(why)), "words": words if why else "",
                 "text": WITHHELD if why else words + (f" {TO_COMPLETE}" if (part_id, at) in lacking else ""),
-                "rests_on": list(dict.fromkeys(_label(sources[offered[alias]], messages) for alias in cited if alias in offered)),
+                "rests_on": [] if why else list(dict.fromkeys(_label(sources[offered[alias]], messages)
+                                                              for alias in cited if alias in offered)),
                 "rests_on_withheld": [] if why else rests, "basis": list(paragraph.get("basis") or part.get("basis") or [])})
         if (part_id, None) in lacking:
             kept.append({"at": None, "number": None, "withheld": [], "words": "", "text": TO_COMPLETE, "rests_on": [],
