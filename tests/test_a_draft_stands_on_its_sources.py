@@ -350,7 +350,7 @@ def test_a_paragraph_that_does_not_say_what_it_is_sworn_on_is_written_again():
 # --- What a paragraph quotes, names and cites ------------------------------------------------------------------------------------
 
 def found_of(paragraph, *, sources=SOURCES, limits=None):
-    given = draft_checks.Given(sources, answer_sources.aliases(sources), limits, drafting._template_words(TEMPLATE))
+    given = draft_checks.Given(sources, answer_sources.aliases(sources), limits, drafting._template_words(TEMPLATE), in_words=drafting._indian)
     return [(one["said"], one["withholds"]) for one in draft_checks.found(1, paragraph, given)]
 
 
@@ -390,6 +390,7 @@ def test_a_date_or_a_particular_given_nowhere_is_withheld_if_no_rewrite_mends_it
     record, _ = drafted({"parts": [PARTIES, dated, GROUNDS, RELIEF]}, NOTHING, {"parts": [dated]}, *([NOTHING] * 2))
     assert words(record, "facts") == [drafting.WITHHELD, PRICE["text"]]
     assert "9 March 2025" not in text_of(record)
+    assert any("Neither stated nor marked as missing: delivered_on" in one["said"] for one in record["rounds"][0]["faults"]["facts"])
     late = part("facts", DELIVERY, {**PRICE, "text": PRICE["text"][:-1] + " and sent on 9 March 2025."})
     record, _ = drafted({"parts": [PARTIES, late, GROUNDS, RELIEF]}, NOTHING, {"parts": [late]}, *([NOTHING] * 2))
     assert words(record, "facts") == [DELIVERY["text"], drafting.WITHHELD] and "9 March" not in text_of(record)
@@ -590,28 +591,87 @@ def test_a_draft_of_the_rules_before_keeps_the_rule_that_a_paragraph_says_a_part
     assert drafting.validate(record, CONTEXT, SOURCES, templates={("invented_note", 1): plain}) is record
 
 
-@pytest.mark.parametrize("given, text, left", [
-    ("delivered on 4 March 2025", "It was delivered on 4th March, 2025.", []),
-    ("delivered on 4 March 2025", "It was delivered on 4 March.", []),
-    ("delivered on 4 March 2025", "It was delivered on 5 March 2025.", ["4 March 2025"]),
-    ("dated 04-03-2025", "The bill is dated the 4th day of March 2025.", []),
-    ("Rs. 2,50,000", "a sum of Rs. 2.5 lakhs", []),
-    ("Rs. 1.2 crore", "Rs. 1,20,00,000/-", []),
-    ("Rs. 2,50,000", "a sum of money", ["2,50,000"]),
-    ("Licence No. 17/2019", "licence number 17 of 2019", []),
-    ("Licence No. 17/2019", "his licence of 2019", ["17"]),
-    ("Asha Verma", "the petitioner", []),
+@pytest.mark.parametrize("text, left", [
+    ("The bill gives the price as Rs. 80,000.", None),
+    ("The bill gives the price as Rs. 80000/-, or 0.8 lakhs, or 80 and 1 (one) more.", "80"),
+    ("The price is Rs. 91,500 and a further 2.5 lakhs.", "91,500, 2.5 lakhs"),
+    ("He has thirty (30) days, that is Seven (7).", None),
+    ("It was delivered on 4th March, 2025.", None),
+    ("The bill, Ex. P-2 and Annexure B 14, gives the price.", None),
+    ("Section 9 speaks at para 14, reported in (1999) 3 SCC 77.", None),
+    ("It is 45 days since.", "45"),
 ])
-def test_a_paragraph_carries_the_dates_and_figures_of_the_particulars_it_states_in_any_form(given, text, left):
-    assert draft_checks.not_carried(given, text) == left
+def test_a_figure_nothing_given_gives_in_digits_or_in_words_is_told_and_noted_and_never_withheld(text, left):
+    found = [one for one in found_of(para(text, D, S9, J)) if "nothing given gives" in one[0]]
+    if left is None:
+        assert found == []
+    else:
+        assert found == [(f"Paragraph 1 states {left}, which nothing given gives: state the figure as what is given gives it, or say what "
+                          "it is worked out from.", False)]
 
 
-def test_a_particular_said_without_its_figure_is_told_to_the_writer_and_noted_and_never_withheld():
-    bare = part("facts", DELIVERY, {**PRICE, "text": "The bill gives the price, due on delivery."})
-    record, model = drafted({"parts": [PARTIES, bare, GROUNDS, RELIEF]}, NOTHING, {"parts": [bare]}, NOTHING)
-    assert "without what its words there carry: 80,000" in json.dumps(sent(model.calls[2])["earlier_draft"])
-    assert words(record, "facts")[1] == "The bill gives the price, due on delivery."
-    assert any("without what it rests on says of it: 80,000" in said for said in page(record, "facts")["found"])
+def test_a_figure_the_template_or_a_time_limit_gives_is_given_and_one_of_a_paragraph_that_cites_nothing_is_found_once():
+    assert found_of(para("Form 31 is used.", D)) and found_of(para("The time is 45 days.", D))
+    assert found_of(para("The time is 45 days.", D), limits=[{"limit": "45 days from the bill"}]) == []
+    given = draft_checks.Given(SOURCES, answer_sources.aliases(SOURCES), None, "Form 31", in_words=drafting._indian)
+    assert draft_checks.found(1, para("Form 31 is used.", D), given) == []
+    assert len(found_of(para("The petitioner is owed Rs. 91,500."))) == 1
+
+
+def test_a_wrong_sum_is_told_to_the_writer_and_left_standing_with_a_note_where_no_rewrite_mends_it():
+    wrong = part("facts", DELIVERY, {**PRICE, "text": "The bill gives the price as Rs. 91,500, due on delivery."})
+    record, model = drafted({"parts": [PARTIES, wrong, GROUNDS, RELIEF]}, NOTHING, {"parts": [wrong]}, NOTHING)
+    assert "states 91,500, which nothing given gives" in json.dumps(sent(model.calls[2])["earlier_draft"])
+    assert words(record, "facts")[1].startswith("The bill gives the price as Rs. 91,500")
+    assert any("a figure nothing given gives: 91,500" in said for said in page(record, "facts")["found"])
+    worded = part("grounds", {**LAW, "text": LAW["text"].replace("thirty days", "thirty (30) days")}, CASE_LAW)
+    assert drafted({"parts": [PARTIES, FACTS, worded, RELIEF]}, NOTHING)[0]["stopped"]["why"] == runner.COMPLETE
+    mended, _ = drafted({"parts": [PARTIES, wrong, GROUNDS, RELIEF]}, NOTHING, {"parts": [FACTS]}, NOTHING)
+    assert mended["stopped"]["why"] == runner.COMPLETE and page(mended, "facts")["found"] == []
+
+
+def test_a_passage_given_as_a_particular_need_not_be_repeated_in_its_paragraph():
+    """The measured defect (D388): nine faults of two rewrites, all false, on grounds whose particular was the passage they rest on."""
+    ground = para("The bill records the delivery.", J, D, basis=["record"], price=("Bill of 4 March 2025 to Bela Rao for timber: Rs. 80,000", D))
+    record, model = drafted({"parts": [PARTIES, part("facts", DELIVERY, {**ground, "source_ids": [D]}), GROUNDS, RELIEF]}, NOTHING)
+    assert len(model.calls) == 2 and record["stopped"]["why"] == runner.COMPLETE
+
+
+def test_the_bookkeeping_of_a_writing_is_settled_by_code():
+    marked = part("relief", {**RELIEF["paragraphs"][0], "missing": []})
+    listed = part("facts", {**DELIVERY, "missing": ["price"]}, PRICE)
+    other = part("parties", {**PARTIES["paragraphs"][0], "source_ids": [], "particulars": [
+        *PARTIES["paragraphs"][0]["particulars"], {"particular_id": "price", "words": "Rs. 80,000", "source_id": D}]})
+    record, model = drafted({"parts": [other, listed, GROUNDS, marked]}, NOTHING)
+    assert len(model.calls) == 2 and record["stopped"]["why"] == runner.COMPLETE
+    taken = {item["part_id"]: item["paragraphs"][0] for item in record["rounds"][0]["proposal"]["parts"]}
+    assert taken["relief"]["missing"] == ["relief_sought"] and taken["facts"]["missing"] == []
+    assert taken["parties"]["source_ids"] == [D] and [one["particular_id"] for one in taken["parties"]["particulars"]] == ["petitioner"]
+    assert page(record, "parties")["rests_on"] == [["Bill.txt, page 1", "your message"]]
+    unlisted = part("relief", {**RELIEF["paragraphs"][0], "missing": [],
+                               "particulars": [{"particular_id": "relief_sought", "words": "[[relief_sought]]", "source_id": ""}]})
+    record, model = drafted({"parts": [PARTIES, FACTS, GROUNDS, unlisted]}, NOTHING)
+    assert len(model.calls) == 2, "a mark restated as a particular is the missing one it is"
+    neither = part("facts", DELIVERY, {**PRICE, "particulars": [], "missing": ["price"]})
+    record, model = drafted({"parts": [PARTIES, neither, GROUNDS, RELIEF]}, NOTHING, {"parts": [FACTS]}, NOTHING)
+    assert "Neither stated nor marked as missing: price" in json.dumps(sent(model.calls[2])["earlier_draft"])
+    stray = part("facts", {**DELIVERY, "text": DELIVERY["text"] + " [[relief_sought]]"}, PRICE)
+    record, model = drafted({"parts": [PARTIES, stray, GROUNDS, RELIEF]}, NOTHING, {"parts": [FACTS]}, NOTHING)
+    assert "not a particular of this part" in json.dumps(sent(model.calls[2])["earlier_draft"])
+
+
+def test_a_part_written_again_is_shown_what_was_corrected_in_it_before():
+    """The measured defect (D388): a part rewritten for a later fault put back what the first review had had taken out of it."""
+    first = {"findings": [finding("facts", "facts.1", "adds", DELIVERY["text"], "Nothing says who delivered it.", sources=[M])]}
+    once = part("facts", {**DELIVERY, "text": "She says she delivered the timber on 4 March 2025."}, PRICE)
+    later = {"findings": [finding("facts", "facts.2", "frames", PRICE["text"], "The bill is the seller's own.", sources=[D])]}
+    record, model = drafted(DRAFT, first, {"parts": [once]}, later, {"parts": [part("facts", once["paragraphs"][0], {
+        **PRICE, "text": "Her own bill gives the price as Rs. 80,000, due on delivery."})]}, NOTHING)
+    (second,), (third,) = sent(model.calls[2])["earlier_draft"], sent(model.calls[4])["earlier_draft"]
+    assert "corrected_before" not in second and "Nothing says who delivered it." in second["faults"][0]
+    assert len(third["corrected_before"]) == 1 and "Nothing says who delivered it." in third["corrected_before"][0]
+    assert "The bill is the seller's own." in third["faults"][0] and not any("who delivered it" in said for said in third["faults"])
+    assert "corrected_before" in drafting.WRITER_V3 and "corrected_before" not in drafting.WRITER
 
 
 def test_a_bracket_of_nothing_but_the_passages_cited_is_taken_out_of_a_paragraph():
@@ -633,7 +693,7 @@ def test_a_passages_id_left_in_the_words_is_told_to_the_writer_and_noted():
     assert f"says {J} in its words" in json.dumps(sent(model.calls[2])["earlier_draft"])
     assert any("an ID of NM's" in note for note in page(record, "grounds")["found"]) and drafting.WITHHELD not in text_of(record)
     assert found_of(para(f"The bill is marked Ex.{S9}, Ex. {S9} and Annexure {S9}.", D)) == []
-    assert found_of(para(f"The bill is at {S9}/2 and No.{S9}.", D)) == []
+    assert found_of(para(f"The bill is at {S9}/9 and No.{S9}.", D)) == []
     theirs = {**SOURCES, "doc:1": {**SOURCES["doc:1"], "text": SOURCES["doc:1"]["text"] + f" Plot {S9}."}}
     assert found_of(para(f"Plot {S9} is the yard.", D), sources=theirs) == [], "a word of the papers is theirs"
     assert found_of(para(f"Plot {S9} is the yard.", D))

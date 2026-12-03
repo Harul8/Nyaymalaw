@@ -3,8 +3,8 @@
 A draft's paragraph is tied to what it rests on in ways that code can read, whatever the document: the words it puts in quotation
 marks stand in a passage it cites; each provision it names by number is one a passage it cites is or names, or one its template is
 about; a report citation it gives is one a given source gives; a case it names by its parties is one the given sources or papers
-name; a judgment it cites is named; a paragraph that cites nothing states no figure; and, D387, a particular's dates and figures are
-in the paragraph that states it, and no ID of NM's is in its words. Each is mechanical - it reads reference patterns
+name; a judgment it cites is named; a paragraph that cites nothing states no figure; and, D387 and D388, no ID of NM's is in its words and
+each figure it states is given somewhere, in digits or in words. Each is mechanical - it reads reference patterns
 nm/shared/citation_contracts.py owns and compares words. Whether the passage supports what is said of it stays the independent
 review's judgment.
 
@@ -32,10 +32,10 @@ _SIGNALS = frozenset("in see also and but as per vide following the under case c
 _COMMON = frozenset("state union government govt india others another anr ors limited private company".split())
 _HELD_LAW = frozenset({"provision", "judgment"})
 #: A figure, however its digits are grouped, with the Indian word that multiplies it.
-_FIGURE = re.compile(r"(\d[\d,]*(?:\.\d+)?)(?:\s*(lakhs?|lacs?|crores?)\b)?", re.I)
+_FIGURE = re.compile(r"(\d+(?:,\d+)*(?:\.\d+)?)(?:\s*(lakhs?|lacs?|crores?)\b)?", re.I)
 _TIMES = {"lakh": 10 ** 5, "lac": 10 ** 5, "crore": 10 ** 7}
-#: The words before a number that is a paper's own mark, and no ID of NM's: Ex. P1, Annexure P2.
-_EXHIBIT = re.compile(r"\b(?:exs?|exhibits?|annexures?|marked(?:\s+as)?)\b[\s.-]*$", re.I)
+#: The words before a mark that a paper is given in the document, and no ID or figure of what it says: Ex. P1, Annexure P-2.
+_EXHIBIT = re.compile(r"\b(?:exs?|exhibits?|annexures?|marked(?:\s+as)?)\b[\s.-]*(?:[A-Z]{1,2}[\s.-]*)?$", re.I)
 
 
 def finding(at, said, plain, withholds):
@@ -81,8 +81,9 @@ class Given:
     """What a draft was given to rest on: the conversation with its papers, the held law offered, the time limits, and the words of
     its template. own: the template's own words, whose provisions its paragraphs may name."""
 
-    def __init__(self, sources, offered, time_limits, own):
-        self.sources, self.offered = sources, offered
+    def __init__(self, sources, offered, time_limits, own, in_words=None):
+        self.sources, self.offered, self.own_text = sources, offered, own
+        self.limit_text = " ".join(str(limit) for limit in time_limits or ())
         self.law = [row for row in sources.values() if row.get("kind") in _HELD_LAW]
         self.own = law_named.designations(own)
         self.own_numbers = set(_NUMBER.findall(own))
@@ -93,7 +94,8 @@ class Given:
         # What the given law and papers are, or name as a provision: a paragraph, page or line number of one is none of them.
         self.named = (law_named.designations(*(row["locator"] for row in self.law if row["kind"] == "provision"))
                       | {designation for text in self.texts for designation, _ in law_named.named(text)})
-        self._reported = None
+        self.in_words = in_words
+        self._reported = self._figures = None
 
     def cited(self, paragraph):
         """The passages a paragraph rests on, among those offered: those it lists and those its particulars stand in."""
@@ -106,27 +108,28 @@ class Given:
             self._reported = {key for text in self.texts for one in find_reporter_citations(text) for key in one.keys}
         return self._reported
 
+    def gives(self, value):
+        """Whether what is given gives a figure: as a figure, or a whole one in words."""
+        if self._figures is None:
+            texts = [*self.texts, *(str(row["locator"]) for row in self.sources.values() if row.get("locator")), self.own_text, self.limit_text]
+            self._figures = {value for text in texts for value in _values(text)}
+            self._said = " " + re.sub(r"[^a-z]+", " ", " ".join(texts).casefold()) + " "
+        if value in self._figures:
+            return True
+        words = self.in_words(int(value)).casefold() if self.in_words and value == int(value) and value > 0 else ""
+        return bool(words) and f" {re.sub(r'[^a-z]+', ' ', words)} " in self._said
+
     def holds(self, alias):
         return self.sources[self.offered[alias]]
 
 
+def _value(number, word):
+    return Decimal(number.replace(",", "")) * _TIMES.get((word or "").casefold().rstrip("s"), 1)
+
+
 def _values(text):
-    """The value of each figure in a text, in order, with the figure as it is written."""
-    return [(Decimal(number.replace(",", "")) * _TIMES.get(word.casefold().rstrip("s"), 1), " ".join(filter(None, (number, word))))
-            for number, word in _FIGURE.findall(text)]
-
-
-def not_carried(words, text):
-    """The dates and figures of a particular's words that the paragraph stating it does not carry, in any form (D387), as the words
-    give them."""
-    dated, there = response_writer._dates(words), [day for day, _ in response_writer._dates(text)]
-    left = [said for (day, month, year), said in dated
-            if not any((day, month) == (d, m) and (year is None or y is None or year == y) for d, m, y in there)]
-    bare = words
-    for _, said in dated:
-        bare = bare.replace(said, " ")
-    held = {value for value, _ in _values(text)}
-    return list(dict.fromkeys([*left, *(said for value, said in _values(bare) if value not in held)]))
+    """The value of each figure in a text."""
+    return {_value(number, word) for number, word in _FIGURE.findall(text)}
 
 
 def without_ids(paragraph):
@@ -215,9 +218,25 @@ def _figures(at, paragraph, given):
                           "stand in, or take them out.", "it states figures and rests on nothing given", True)
 
 
+def _figures_given(at, paragraph, given):
+    """D388: a figure that nothing given gives. Dates have a check of their own (response_writer.dates_not_given), and a paragraph that
+    cites nothing has _figures. A total may be worked out, so it is told and noted and never withheld."""
+    if not (paragraph["source_ids"] or paragraph["particulars"]):
+        return
+    text = re.sub(r"\[\[[^\[\]]*\]\]", " ", paragraph["text"])
+    for _, words in response_writer._dates(text):
+        text = text.replace(words, " ")
+    left = [" ".join(filter(None, match.groups())) for match in _FIGURE.finditer(text)
+            if not _EXHIBIT.search(text[:match.start()]) and not given.gives(_value(*match.groups()))]
+    if left:
+        stated = ", ".join(dict.fromkeys(left))
+        yield finding(at, f"Paragraph {at} states {stated}, which nothing given gives: state the figure as what is given gives it, or say "
+                          "what it is worked out from.", f"it states a figure nothing given gives: {stated}", False)
+
+
 def found(at, paragraph, given):
     """Everything code finds of what a paragraph quotes, names and cites, in order."""
     cited = given.cited(paragraph)
     return [*_quotes(at, paragraph, cited, given), *_provisions(at, paragraph, cited, given), *_reports(at, paragraph, given),
             *_cases(at, paragraph, given), *_judgments(at, paragraph, cited), *_figures(at, paragraph, given),
-            *_ids(at, paragraph, given)]
+            *_figures_given(at, paragraph, given), *_ids(at, paragraph, given)]
