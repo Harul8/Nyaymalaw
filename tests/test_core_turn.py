@@ -60,6 +60,19 @@ class ScriptedModel:
                 raise ProviderUnavailable("Synthetic provider outage")
             if prompt.operation == "core_intake_review":
                 data = {"verdict": "sound", "problems": []}
+            elif "The read-back that stands" in prompt.user:
+                # Plan AN.64 (D380): what was sent since the read-back that stands - whom the advocate acts for put with the party,
+                # anything else set out as their own statement beside the rest.
+                given = json.loads(prompt.user.split("what the advocate has sent since:\n", 1)[1])
+                data = {name: [] for name in schema["properties"]}
+                for sent in given["sent_since"]["messages"]:
+                    said = re.search(r"I act for [^.\n]+", sent["words"])
+                    if said:
+                        data["parties"] = [{"id": "P1", "who": given["read_back"]["parties"][0]["who"], "role_facts": [], "parts": [],
+                                            "acts_for": said.group(0)}]
+                    else:
+                        data["facts"].append({"id": f"N{len(data['facts']) + 1}", "speaker": "the advocate", "reported_by": "",
+                                              "statement": sent["words"], "advocate_words": sent["words"], "certainty": "reported"})
             else:
                 latest = context["latest"]["text"]
                 said = re.search(r"I act for [^.\n]+", latest)

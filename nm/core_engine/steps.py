@@ -74,7 +74,12 @@ _ADDED = ({"disputes"}, {"heard"}, {"times"}, {"recheck"}, {"proposed"}, {"taken
 _CHANGE = {"parts", "asked_in"}
 #: Guided intake's record: the stops settled by a go-ahead (the read-back, the offer), the parties the advocate acts for with the
 #: words of their own message that say so (D328), and each confirmed dispute with the fingerprint of the dispute as confirmed (D312).
+#: Plan AN.64 (D380), optional: the items of the read-back That is right verified, each by a mark of all it says (verified), and how
+#: many of the messages sent after the opening one the account held was made with (holds).
 _GUIDED = {"settled", "client", "confirmed"}
+_GUIDED_ADDED = {"phase", "verified", "holds"}
+_VERIFIED = {"kind", "said", "mark"}
+_HOLDS = {"steers", "added"}
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 #: D175: how a follow-up's turn started - from NM's earlier understanding of the matter, or with the whole matter read again.
 TAKEN_ROUTES = ("kept", "afresh")
@@ -165,8 +170,14 @@ def _taken_valid(taken):
 def _guided_valid(record):
     """AN.62-AN.64: none, or guided intake's record (_GUIDED)."""
     return record is None or (
-        isinstance(record, dict) and _GUIDED <= set(record) <= _GUIDED | {"phase"}
+        isinstance(record, dict) and _GUIDED <= set(record) <= _GUIDED | _GUIDED_ADDED
         and ("phase" not in record or record["phase"] in ("facts", "planned"))
+        and ("holds" not in record or isinstance(record["holds"], dict) and set(record["holds"]) == _HOLDS
+             and all(type(number) is int and number >= 0 for number in record["holds"].values()))
+        and ("verified" not in record or isinstance(record["verified"], list) and bool(record["verified"])
+             and all(isinstance(item, dict) and set(item) == _VERIFIED
+                     and all(isinstance(value, str) and value.strip() for value in item.values())
+                     and _FINGERPRINT.fullmatch(item["mark"]) is not None for item in record["verified"]))
         and isinstance(record["settled"], list) and all(stop in (READ, OFFER) for stop in record["settled"])
         and len(set(record["settled"])) == len(record["settled"])
         and isinstance(record["client"], list) and len(record["client"]) <= _MOST_DISPUTES
@@ -247,6 +258,55 @@ def fingerprint(dispute):
     return hashlib.sha256(json.dumps(dispute, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
+def account_items(understanding):
+    """Plan AN.64 (D380): what the advocate verifies of a read-back, each item {"kind", "said", "mark"} - each statement, subject, party
+    with their part in a proceeding, request, instruction and comparison, as the advocate is shown it, with a mark of all it says and
+    rests on. A view that only chooses statements says nothing of its own, and whom the advocate acts for has its own stop and its own
+    words (D328). [] for an understanding that tells no account once (D372)."""
+    if "summary_lines" not in (understanding or {}):
+        return []
+    facts = {fact["id"]: fingerprint({name: value for name, value in fact.items() if name != "id"}) for fact in understanding["facts"]}
+    items = [("fact", fact["fact"], facts[fact["id"]]) for fact in understanding["facts"]]
+    items += [("subject", f"{subject['identifier']}: {subject['what']}", fingerprint(subject)) for subject in understanding["subjects"]]
+    items += [("party", "; ".join([party["who"], *(f"{part['part']} in {part['proceeding']}" for part in party["parts"])]),
+               fingerprint({"who": party["who"], "parts": party["parts"]})) for party in understanding["parties"]]
+    for kind in ("asked", "ruled_out"):
+        items += [(kind, said, fingerprint({kind: said})) for said in understanding[kind]]
+    items += [("comparison", line["comparison"], fingerprint({"comparison": line["comparison"],
+                                                              "facts": sorted(facts[name] for name in line["facts"])}))
+              for line in understanding["summary_lines"] if line["comparison"]]
+    return list({mark: {"kind": kind, "said": said, "mark": mark} for kind, said, mark in items if said.strip()}.values())
+
+
+def reread(go, steps):
+    """Plan AN.64 (D380): how the account held differs from the one the advocate verified - {"new", "gone"}, each item as it is or was
+    shown - or None where it is the one they verified, or where nothing says what they verified."""
+    verified = (((go or {}).get("guided") or {}).get("verified"))
+    if verified is None:
+        return None
+    held, before = account_items(_understanding(steps)), {item["mark"] for item in verified}
+    now = {item["mark"] for item in held}
+    if now == before:
+        return None
+    new = [item["said"] for item in held if item["mark"] not in before]
+    return {"new": new, "gone": [item["said"] for item in verified if item["mark"] not in now and item["said"] not in new]}
+
+
+def holding(go, holds, *, afresh=False):
+    """The go-ahead record with which of the advocate's messages the account held was made with (D380): how many of those that steered
+    it and of those added after it. afresh: the account was written from the conversation again; where That is right was given on one
+    whose items were not kept, nothing says this is what was verified, and the read-back's stop comes again."""
+    record = go["guided"]
+    settled = [stop for stop in record["settled"] if not (afresh and stop == READ and "verified" not in record)]
+    return {**go, "guided": {**record, "holds": dict(holds), "settled": settled}}
+
+
+def unoffered(go):
+    """The go-ahead record with the disputes to be offered again: the account changed before they were planned on it (D380)."""
+    record = go["guided"]
+    return {**go, "guided": {**record, "settled": [stop for stop in record["settled"] if stop != OFFER]}}
+
+
 def unconfirmed(go, steps):
     """D312: the proposed disputes not confirmed as they now stand, in order. A correction that leaves a dispute exactly as it was
     keeps its confirmation."""
@@ -257,11 +317,12 @@ def unconfirmed(go, steps):
 def guided_stop(go, steps):
     """The first guided stop not yet settled for this understanding - READ, CLIENT (where the understanding names parties and no
     message of the advocate's says whom they act for), OFFER, PROPOSED - or None: the matter then stops as any matter worked step
-    by step does once it is understood, for research one dispute at a time (D313)."""
+    by step does once it is understood, for research one dispute at a time (D313). READ is settled only while the account held is
+    the one the advocate verified (D380)."""
     record = (go or {}).get("guided")
     if record is None:
         return None
-    if READ not in record["settled"]:
+    if READ not in record["settled"] or reread(go, steps):
         return READ
     if not record["client"] and ("phase" in record or _understanding(steps).get("parties")):
         return CLIENT
@@ -280,7 +341,7 @@ def representing(go, parties):
     clients = [{"who": entry["who"], "words": entry["words"]} for entry in parties]
     old_names = {entry["who"] for entry in record["client"]}
     new_names = {entry["who"] for entry in clients}
-    confirmed = {} if record.get("phase") == "facts" and old_names != new_names else record["confirmed"]
+    confirmed = {} if "phase" in record and old_names != new_names else record["confirmed"]
     return {**go, "guided": {**record, "client": clients, "confirmed": confirmed}}
 
 
@@ -631,7 +692,7 @@ def _guided_given(go, choice, after, held, disputes, at):
     if at is not None and at != go["waiting"]["at"]:
         raise ValueError("This go-ahead belongs to a different stop")
     if choice == "identify" and record.get("phase") == "facts":
-        if disputes is not None or not record["client"] or READ not in record["settled"]:
+        if disputes is not None or not record["client"] or READ not in record["settled"] or reread(go, steps):
             raise ValueError("Establish representation before planning the disputes")
         return {"mode": MODE, "allowed": ["understand"], "n": go["n"] + 1,
                 "waiting": None, "disputes": None, **_carried(go),
@@ -644,7 +705,12 @@ def _guided_given(go, choice, after, held, disputes, at):
     else:
         if disputes is not None:
             raise ValueError("This go-ahead is for the whole matter")
-        record["settled"] = [*record["settled"], after]
+        record["settled"] = list(dict.fromkeys([*record["settled"], after]))
+        if choice == "right":
+            # Plan AN.64 (D380): what is verified is the read-back this stop shows, item by item.
+            verified = account_items(_understanding(steps))
+            record = {**{name: value for name, value in record.items() if name != "verified"},
+                      **({"verified": verified} if verified else {})}
     went = {**go, "guided": record}
     return waited(went, guided_stop(went, steps) or "understood")
 
@@ -878,6 +944,20 @@ GUIDED_SAID = {
                "Confirm them, or say in a message what to change. NM then researches one confirmed dispute at a time, as you "
                "choose."),
 }
+#: Plan AN.64 (D380): the read-back's stop where it comes again, because the account changed after the advocate verified it.
+REREAD_SAID = ("NM's read-back has changed since you said it was right. What is new or changed, and what is no longer set out, comes "
+               "first; everything else stands as you verified it.",
+               "Check what changed. If anything is wrong or missing, say so in a message; if it is right, press That is right. NM has "
+               "done nothing further on the changed read-back.")
+#: Said where the plan was already made again from it, in the run the advocate asked for (D380).
+REREAD_PLANNED_SAID = ("Check what changed. If anything is wrong or missing, say so in a message; if it is right, press That is right. "
+                       "NM has set out the disputes again from it, for you to see next, and has researched nothing on it.")
+#: Plan AN.64 (D380): the proposal's stop where NM's own check of it was not satisfied, or could not be made.
+OPEN_SAID = "NM's own check of these disputes still finds this, after its corrections:"
+UNCHECKED_SAID = "NM's own check of these disputes could not be made. Read them with that in mind."
+CONFIRM_OPEN_SAID = "Confirm the disputes, with these points open"
+POINTS_SAID = ("While planning, NM found this in your messages or papers, which the read-back does not set out, or sets out "
+               "differently. Nothing rests on it. If it matters, say so in a message and NM adds it to the read-back:")
 #: Said beside the go-aheads where a matter in guided intake may be worked through at once on NM's own understanding (D309).
 GUIDED_END_SAID = "End to end, on NM's own understanding"
 
@@ -890,10 +970,16 @@ def _guided_card(held, after, questions):
     go = held["go"]
     record = go["guided"]
     done_said, next_said = GUIDED_SAID[after]
+    changes = reread(go, steps) if after == READ else None
+    if changes is not None:
+        done_said, next_said = REREAD_SAID
+        if record.get("phase") == "planned":
+            next_said = REREAD_PLANNED_SAID
+    left_open = _left_open(steps) if after == PROPOSED else None
     gos = {READ: [{"choice": "right", "disputes": None, "said": "That is right"}], CLIENT: [],
            OFFER: [{"choice": "identify", "disputes": None, "said": "Propose the disputes"}],
            PROPOSED: [{"choice": "confirm", "disputes": [dispute["id"] for dispute in proposed_disputes(steps)],
-                       "said": "Confirm the disputes"}]}[after]
+                       "said": CONFIRM_OPEN_SAID if left_open and left_open["points"] else "Confirm the disputes"}]}[after]
     gos = _timed_gos(held, [*gos, {"choice": "end_to_end", "disputes": None, "said": GUIDED_END_SAID},
                             {"choice": "done", "disputes": None, "said": "Done: save as it stands"}])
     open_now = set(unconfirmed(go, steps))
@@ -909,7 +995,26 @@ def _guided_card(held, after, questions):
     return {"after": after, "done_said": done_said, "next_said": next_said, "gos": gos, "disputes": disputes,
             "client": [dict(entry) for entry in record["client"]], "parties": list(dict.fromkeys(parties)),
             "noticed": noticed(steps), "at": go["waiting"]["at"], "questions": questions, "heard": _heard(held),
-            "taken": _taken(held), "unsearched": []}
+            "taken": _taken(held), "unsearched": [],
+            # Plan AN.64 (D380): what changed of the read-back since it was verified; and what NM's own check of the plan left open.
+            **({"changes": changes} if changes is not None else {}), **({"left_open": left_open} if left_open else {})}
+
+
+def _left_open(steps):
+    """Plan AN.64 (D380): what the proposal's stop says of NM's own check of the plan before it is confirmed - the points it still
+    finds, or that it could not be made - and what planning found beside the account, each by its exact words with its place. None
+    where the check was satisfied and nothing was found."""
+    proposal = (((steps or {}).get("understood") or {}).get("plan") or {}).get("proposal") or {}
+    last = (proposal.get("review_rounds") or [None])[-1]
+    points = [] if last is None else [problem["problem"] for problem in [
+        *last["code_problems"], *(last["problems"] if last["verdict"] == "revise" else [])]]
+    unchecked = last is not None and last["verdict"] == "unavailable"
+    beside = [{"words": point["words"], "why": point["why"], "document": point["document"], "page": point["page"]}
+              for point in proposal.get("account_points") or ()]
+    if not (points or unchecked or beside):
+        return None
+    return {"said": " ".join([*([UNCHECKED_SAID] if unchecked else []), *([OPEN_SAID] if points else [])]), "points": points,
+            "beside_said": POINTS_SAID if beside else "", "beside": beside}
 
 
 #: What the stop after a follow-up's first step says was done where it started from NM's earlier understanding (D175).

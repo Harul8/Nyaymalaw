@@ -194,7 +194,8 @@ def test_the_advocate_s_correction_is_read_with_the_whole_matter_and_nothing_sta
     two_claims(served, [["F2"]])
     send(served)
     reading(served, Reader(judged(kind="correction", said="Taken as a correction.")))
-    mended(served)
+    two_claims(served, [[]], change=[{"id": "N1", "speaker": "Bela", "reported_by": "", "statement": CLAIMS[1][2],
+                                      "advocate_words": SECOND, "certainty": "reported"}])
     reply = served.client.post("/api/turn/message", json={"chat_id": CHAT, "turn_id": "turn-1",
                                                           "message": "It was Bela who said it, in her letter."})
     assert reply.json()["detail"]["code"] == "waiting", reply.text

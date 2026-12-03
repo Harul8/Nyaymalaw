@@ -197,7 +197,8 @@ MAX_OUTPUT = dict.fromkeys(("understand", "check", "revise", "phrases", "judgmen
 # and leave understanding to the model; code makes the mechanical checks afterwards.
 INTAKE = """Message: You receive the complete ordered conversation with the advocate, the papers they supplied, and the list
 of unreadable pages. On a correction pass you also receive the read-back as it was reviewed, with the id of each item, the issues
-found in it, and the passages of the originals it was found to leave out.
+found in it, and the passages of the originals it was found to leave out. Where a read-back stands already and the advocate has sent
+more, you receive it with the id of each item, and what they sent since.
 
 Purpose: Prepare the factual read-back the advocate will verify before any legal work is planned.
 
@@ -239,6 +240,12 @@ On a correction pass, work on what the issues name; every other item was reviewe
 each changed item whole under its own id (a party under its party id), what was found missing as new items under ids not yet used,
 and in remove the ids of items that have no supported form. A changed fact is shown as changed wherever it is already chosen, and a
 comparison that rests on it may be changed with it.
+Where the advocate has sent more, the read-back stands, and you return in the same way only what their later words or papers add to
+it or change in it. What they correct takes the place of what it corrects, under its id, resting on the words that say so. What they
+only add, or report differently from someone else, stands beside it as a new fact. Remove what they say is not so and put nothing in
+its place. A message that only says whom they act for changes that party's acts_for alone. Where nothing sent since touches an
+item, it stands as it is. The advocate was also shown what was left out of the read-back, and what was found beside it: set one of
+these out where what they sent since settles it.
 
 Outcome: Return facts, parties, summary, asked, ruled_out and subjects, with attribution and uncertainty intact. Each continuous
 original quotation supports every material part of the corresponding fact, proceeding part or subject. Copy from one original
@@ -254,6 +261,10 @@ Purpose: Independently decide whether the read-back is ready for the advocate to
 corrected once. One still at fault then is left out of what the advocate is shown, and the rest is shown to them.
 Where items_to_check is given, the rest of the read-back has been reviewed and stands. Read those items, and any passages listed
 beside them, against the complete originals and beside the rest of the read-back, and decide on them alone.
+Where sent_since is given, the read-back stood already when the advocate sent it, and items_to_check are what their later words or
+papers changed or added; changed_from gives what is no longer set out as it was. Check also that what was sent calls for each change
+and for whatever is no longer set out, that nothing material in it is left out, and that no item left as it was still says what the
+advocate has since corrected: name that by the id of the passage that corrects it, or omitted where none is listed.
 
 How it is shown: Each fact is shown to the advocate in the words of its shown field, which code writes from its speaker, its
 reported_by, the document it stands in and its statement, with its certainty and its place. A party's description shows the facts
@@ -321,6 +332,19 @@ What we need from you:
 
 Some messages need no legal research: thanks or social messages, an instruction to keep research paused, a request to transcribe or tidy text. In that case say so and why, and leave the research questions empty; you may still record the disputes already known from the conversation.
 """
+#: Plan AN.64 (D380): the same planning where the matter's account stands already, read back to the advocate. The planner writes none of
+#: it: what UNDERSTAND asks about the account is replaced by the account itself, and what it asks about the disputes is the same.
+_ON_THE_ACCOUNT = """- The account of the matter is given to you, after the conversation: its facts, each with its id and with who said it, the people involved, the subjects it concerns, and what the advocate asked and ruled out, in their own words. It was checked against the conversation and the papers and read back to the advocate. The plan rests on it: leave its wording to it, give in fact_ids the facts each dispute rests on, and keep whatever you write about the matter to what those facts say and as sure as they are.
+- What the advocate wants from us now. Often they say so. When they only tell us what has happened, they want to know where the law stands on those events: the legal questions a lawyer would need answered to advise on them.
+- Which of the people in the account, by their ids, are the advocate's client or one of the client's people (client_side).
+- Anything in the conversation or the papers that bears on a dispute and that the account does not set out, or sets out differently: its exact words, copied from one message or one page, and why it bears (account_points). The advocate is shown it and decides whether the account should have it, so rest nothing on it until then. Leave account_points empty where there is nothing.
+"""
+PLAN = (UNDERSTAND[:UNDERSTAND.index("- What the advocate wants from us now.")] + _ON_THE_ACCOUNT
+        + UNDERSTAND[UNDERSTAND.index("- The separate disputes."):])
+#: What the check and the correction of such a plan are told beside it.
+_ACCOUNT_FIXED = """
+
+The account above was read back to the advocate and is fixed here: its facts, people, subjects and requests are not for this step to word again, add to or take out. What is to be considered is the plan below, beside that account and the whole conversation. The plan is at fault where a dispute, a question or a reason says something the account does not, or says it more surely, and where the conversation or the papers hold something that bears on a dispute, the account lacks it or gives it differently, and account_points does not say so."""
 CHECK = """You are a senior Indian litigation lawyer reviewing a colleague's understanding of a matter before any research starts. You receive the conversation with the advocate and your colleague's written understanding of it.
 
 Check the understanding carefully against the conversation itself, the way you would before letting a junior start research:
@@ -521,6 +545,12 @@ INTAKE_CHANGES = _object({
     "remove": STRINGS,
 })
 REVISED_V13 = _object({"notes": STRING, "understanding": UNDERSTANDING_V13})
+#: Plan AN.64 (D380): what planning adds to an account that stands - the disputes, whose side the people are on, and what the originals
+#: hold that the account does not, by its exact words.
+PLANNED = _object({**{name: UNDERSTANDING["properties"][name] for name in (
+    "needs_research", "no_research_reason", "disputes", "related_points")}, "client_side": STRINGS,
+    "account_points": {"type": "array", "items": _object({"words": STRING, "why": STRING})}})
+REVISED_PLANNED = _object({"notes": STRING, "understanding": PLANNED})
 #: A v13 plan keeps an understanding without them as one that gives none (P29: a slip never refuses what was understood).
 UNDERSTANDING_V13_RECORD = {**UNDERSTANDING_V13, "required": UNDERSTANDING["required"],
                             "properties": {**UNDERSTANDING_V13["properties"], "parties": {"type": "array", "items": {
@@ -718,6 +748,11 @@ SCHEMA_V15["properties"]["unquoted"] = {"type": "array", "minItems": 1, "items":
     "source": STRING, "words": STRING, "document": STRING, "page": {"type": "integer"}})}
 #: Plan AN.62, step 2 (D372): optional, beside the fields every reader reads - who said each assertion and where, and which of them a
 #: party's description and each line of the summary show (_one_assertion). An understanding without them validates as it did.
+#: Plan AN.64 (D380): optional - the mark of the account a plan was made on (account_mark), and what its planning found in the originals
+#: that the account does not set out, or sets out differently, where code finds those words.
+SCHEMA_V15["properties"]["account"] = STRING
+SCHEMA_V15["properties"]["account_points"] = {"type": "array", "minItems": 1, "items": _object({
+    "words": STRING, "why": STRING, "source": STRING, "document": STRING, "page": {"type": "integer"}})}
 _SHOWN = SCHEMA_V15["properties"]["understanding"]["properties"]
 _SHOWN["facts"]["items"]["properties"].update(speaker=STRING, reported_by=STRING, statement=STRING, source=STRING)
 _SHOWN["parties"]["items"]["properties"]["role_facts"] = STRINGS
@@ -1169,6 +1204,11 @@ SLIP_FIX = ("Decide whether the words were copied with a slip - a letter or digi
 
 def code_checks(understanding, context):
     """Mechanical checks only; meaning is the model's work."""
+    return _account_checks(understanding, context) + _plan_checks(understanding) + _figure_problems(understanding, context)
+
+
+def _account_checks(understanding, context):
+    """What an understanding sets out of the account, against the originals."""
     problems = []
     advocate = _bare(" ".join(row["text"] for row in advocate_messages(context)))
     # A fact may rest on a document the advocate sent; where its words appear is the
@@ -1206,6 +1246,12 @@ def code_checks(understanding, context):
                                         f"appear in the advocate's own messages ({words!r}).",
                              "fix": "Copy exactly the advocate's words that say whom they act for, or leave acts_for empty "
                                     "where no message of the advocate's says so."})
+    return problems
+
+
+def _plan_checks(understanding):
+    """What an understanding plans, against its own account."""
+    problems, facts = [], {f["id"] for f in understanding["facts"]}
     disputes = {d["id"] for d in understanding["disputes"]}
     if len(disputes) != len(understanding["disputes"]):
         problems.append({"problem": "Two disputes share an id.", "fix": "Give each dispute its own id."})
@@ -1224,7 +1270,7 @@ def code_checks(understanding, context):
     if not understanding["needs_research"] and questions:
         problems.append({"problem": "Research is marked as not needed, yet legal questions are listed for research.",
                          "fix": "Either research is needed (say so) or the questions belong with the known disputes for later."})
-    return problems + _figure_problems(understanding, context)
+    return problems
 
 
 def _said_by_advocate(words, advocate):
@@ -1277,33 +1323,148 @@ def _call(model, operation, system, user, schema, step, again=False, marks=()):
     return canonical_schema_data(receipt.data, schema)
 
 
-def intake_draft(model, context, *, reviewed=None, problems=()):
+def intake_draft(model, context, *, reviewed=None, problems=(), since=None):
     """Write a factual projection for independent review, with legal plan fields owned by code; or correct one that was reviewed, in
-    what its problems name alone (D376)."""
+    what its problems name alone (D376). since (plan AN.64, D380): the read-back that stands and what the advocate has sent since
+    (_Since) - the draft is then that read-back, changed only by what is returned for it."""
     source_catalogue(context)
     text = json.dumps(context, ensure_ascii=False)
-    if reviewed is None:
-        proposed = _call(model, "core_intake_draft", INTAKE, text, INTAKE_SCHEMA, "understand")
-    else:
+    if since is not None:
+        text += "\n\nThe read-back that stands and what the advocate has sent since:\n" + json.dumps(since.shown(), ensure_ascii=False)
+    if reviewed is not None:
         named = {identity for problem in problems for identity in problem["items"]}
         text += "\n\nProposed factual read-back and issues found:\n" + json.dumps({
             "draft": _identified(reviewed), "problems": problems,
             **_passages([item for item in _unquoted(reviewed, context) if item["id"] in named])}, ensure_ascii=False)
-        proposed = _corrected(reviewed, named, _call(model, "core_intake_draft", INTAKE, text, INTAKE_CHANGES, "understand", again=True))
-    return {**_told_once(proposed, context), "needs_research": False, "no_research_reason": "", "disputes": [], "related_points": []}
+        if since is not None and not named <= set(_intake_items(reviewed)):
+            named |= set(_intake_items(reviewed))  # what was sent and is not set out may correct any item
+        changes = _call(model, "core_intake_draft", INTAKE, text, INTAKE_CHANGES, "understand", again=True)
+        proposed = _corrected(reviewed, named, changes if since is None else _filled(reviewed, changes))
+    elif since is not None:
+        changes = _call(model, "core_intake_draft", INTAKE, text, INTAKE_CHANGES, "understand")
+        proposed = _corrected(since.account, set(_intake_items(since.account)), _filled(since.account, changes))
+    else:
+        proposed = _call(model, "core_intake_draft", INTAKE, text, INTAKE_SCHEMA, "understand")
+    return {**_told_once(proposed, context, stood=since.account["facts"] if since is not None else ()),
+            "needs_research": False, "no_research_reason": "", "disputes": [], "related_points": []}
 
 
-def _told_once(proposed, context):
+def _filled(held, changes):
+    """D380: a party that stands is given back for what changes of it; what comes back empty for it is as it was - its description,
+    its parts in other proceedings, the words saying the advocate acts for it - unless it is named for removal."""
+    numbered = {f"P{number}": party for number, party in enumerate(held["parties"], 1)}
+    parties = []
+    for given in changes["parties"]:
+        identity = given["id"].split(".")[0]
+        if identity not in numbered:
+            identity = next((name for name, party in numbered.items()
+                             if party["who"].casefold().split() == given["who"].casefold().split()), None)
+        if identity is None:
+            parties.append(given)
+            continue
+        party, gone = numbered[identity], set(changes["remove"])
+        proceedings = {part["proceeding"].casefold() for part in given["parts"]}
+        parties.append({
+            **given,
+            "role_facts": given["role_facts"] or ([] if f"{identity}.role" in gone else list(party["role_facts"])),
+            "acts_for": given["acts_for"] or ("" if f"{identity}.acts_for" in gone else party["acts_for"]),
+            "parts": [deepcopy(part) for place, part in enumerate(party["parts"], 1) if f"{identity}.part{place}" not in gone
+                      and part["proceeding"].casefold() not in proceedings] + given["parts"]})
+    return {**changes, "parties": parties}
+
+
+class _Since:
+    """Plan AN.64 (D380): a read-back that stands, and what the advocate has sent since it was set out. standing: the plan's proposal
+    that holds it; before: the context it was made from."""
+
+    def __init__(self, standing, before, context):
+        self.account = account_of(standing["understanding"])
+        self.points = standing.get("account_points", [])
+        self.withheld = standing.get("withheld", [])
+        held = {row["source_id"]: row["text"] for row in advocate_messages(before)}
+        self.messages = []
+        for row in advocate_messages(context):
+            earlier = held.get(row["source_id"], "")
+            words = (row["text"][len(earlier):] if row["text"].startswith(earlier) else row["text"]).strip()
+            if words:
+                self.messages.append({"source_id": row["source_id"], "words": words})
+        had = {page["source_id"] for page in before.get("documents", ())}
+        self.papers = list(dict.fromkeys(page["document"]["name"] for page in context.get("documents", ())
+                                         if page["source_id"] not in had))
+        self.unquoted = _unquoted(self.account, before)
+
+    def shown(self):
+        """As the writer reads it, with what the advocate was shown beside it: what was left out, and what planning found."""
+        return {"read_back": _identified(self.account), "sent_since": self.sent(),
+                **({"left_out": [{"kind": item["kind"], "words": item["words"], "why": item["problem"]} for item in self.withheld]}
+                   if self.withheld else {}),
+                **({"found_beside": [{"words": point["words"], "source_id": point["source"], "why": point["why"]}
+                                     for point in self.points]} if self.points else {})}
+
+    def sent(self):
+        return {"messages": self.messages, "papers": self.papers}
+
+    def to_check(self, draft, context):
+        """What the review decides on: the items that are not as they stood, with the comparisons that rest on them, and what nothing
+        quotes of what was not there, or was quoted, before."""
+        stood, says = set(_says(self.account).values()), _says(draft)
+        changed = {identity for identity, said in says.items() if said not in stood}
+        changed |= set(_comparisons_on(draft, changed))
+        unquoted = []
+        for item in _unquoted(draft, context):
+            held = [was["words"] for was in self.unquoted if was["source"] == item["source"]]
+            if any(item["words"] in words for words in held):
+                continue
+            # A message joins the one before it as one text: what stood unquoted at the end of that is not what was sent since.
+            tail = next((words for words in held if item["words"].startswith(words)), "")
+            words = re.search(r"\w.*", item["words"][len(tail):], re.S)
+            if words:
+                unquoted.append({**item, "words": words.group()})
+        return [identity for identity in says if identity in changed], unquoted
+
+    def still_left_out(self, draft, context):
+        """What was left out before and is not set out now: by the words it rests on, or, where it has none, as the part it is of a
+        party that has one now. A line of the summary is a view of what stands, and is not said again once that changed. Words that
+        no longer stand in one place are not shown as resting there."""
+        items, allowed = _intake_items(draft).values(), [*advocate_messages(context), *context.get("documents", ())]
+        left = []
+        for item in self.withheld:
+            if item["words"] and any(item["words"] in held["words"] for held in items):
+                continue
+            if item["kind"] == "summary" and set(_says(draft).values()) != set(_says(self.account).values()):
+                continue
+            if not item["words"] and item["who"] and any(
+                    (held["kind"], held["who"]) == (item["kind"], item["who"]) for held in items):
+                continue
+            stands = any(place["source_id"] == item["source"] for place in _selected(item["words"], allowed))
+            left.append(deepcopy(item) if stands or not item["words"] else {**item, "words": ""})
+        return left
+
+    def changed_from(self, draft):
+        """What the read-back that stood said and this one does not."""
+        now = set(_says(draft).values())
+        items = _intake_items(self.account)
+        gone = [identity for identity, said in _says(self.account).items() if said not in now]
+        texts = {fact["id"]: fact["fact"] for fact in self.account["facts"]}
+        return [{"kind": items[identity]["kind"], "who": items[identity]["who"], "words": items[identity]["words"],
+                 **({"shown": texts[identity]} if identity in texts else {})} for identity in gone]
+
+
+def _told_once(proposed, context, stood=()):
     """Plan AN.62, step 2 (D372): a written read-back as code admits it - each assertion once, by an identity code gives it, with the
     original that holds its words and the one text every view shows. A choice of something that is no assertion of this read-back
-    keeps the writer's id for it, marked, which code's check finds (_intake_selections)."""
+    keeps the writer's id for it, marked, which code's check finds (_intake_selections). stood (plan AN.64, D380): the assertions of
+    the read-back that stands - one given back as it was keeps the original it was found in, whatever was sent since repeats."""
     originals = [*advocate_messages(context), *context.get("documents", ())]
+    placed = {tuple(fact[name] for name in _TOLD): fact["source"] for fact in stood}
+    held_in = {row["source_id"]: row for row in originals}
     facts, owned, shared = [], {}, set()
     for given in proposed["facts"]:
         told = {**{name: " ".join(given[name].split()) for name in ("speaker", "reported_by", "statement")},
                 "certainty": given["certainty"], "advocate_words": given["advocate_words"]}
         selected = _selected(told["advocate_words"], originals)
         place = selected[0] if _placed_in_one(selected) else {}
+        place = held_in.get(placed.get(tuple(told[name] for name in _TOLD)), place)
         told["speaker"] = THE_ADVOCATE if _is_advocate(told["speaker"]) else told["speaker"]
         for name in ("speaker", "reported_by"):  # D375: a paper is where the words stand, which is said once, and not who said them
             if told[name] and told[name].casefold() == _document_of(place).casefold():
@@ -1329,6 +1490,8 @@ def _told_once(proposed, context):
                           for line in proposed["summary"]]})
 
 
+#: The parts of an assertion its writer gives.
+_TOLD = ("speaker", "reported_by", "statement", "certainty", "advocate_words")
 THE_ADVOCATE = "the advocate"
 
 
@@ -1372,7 +1535,9 @@ def _one_assertion(understanding, catalogue):
     is their text and each text its own parts, resting on the words of the original it names. One that does not say reads as before."""
     facts = [fact for fact in understanding["facts"] if "statement" in fact]
     for fact in facts:
-        place = select({"source_id": fact["source"], "quote": fact["advocate_words"]}, catalogue)
+        place = catalogue.get(fact["source"])
+        if len(_occurrences(fact["advocate_words"], place)) < 2:  # D380: what was sent later may repeat them
+            place = select({"source_id": fact["source"], "quote": fact["advocate_words"]}, catalogue)
         if fact["fact"] != _as_told(fact, _document_of(place)):
             raise SchemaViolation("An assertion's text is not what its speaker and its source give")
     views = [line["facts"] for line in understanding.get("summary_lines", ())]
@@ -1388,6 +1553,59 @@ def _one_assertion(understanding, catalogue):
         raise SchemaViolation("A view does not show the assertions it names")
 
 
+def account_of(understanding):
+    """Plan AN.64 (D380): the factual read-back an understanding holds, as its review left it and without what planning adds to it;
+    None where it holds none told once (D372) - one saved before, or written with its plan from the conversation."""
+    if "summary_lines" not in (understanding or {}):
+        return None
+    return {**{name: deepcopy(understanding[name]) for name in ("summary", "summary_lines", "asked", "ruled_out", "facts", "subjects")},
+            "parties": [{**{name: deepcopy(value) for name, value in party.items() if name != "client"},
+                         **({"client": True} if party["acts_for"] else {})} for party in understanding["parties"]],
+            "needs_research": False, "no_research_reason": "", "disputes": [], "related_points": []}
+
+
+def account_mark(understanding):
+    """What binds a plan to the account it was made on (D380): one changed word of the account and it is not that account."""
+    return _digest(account_of(understanding))
+
+
+def _planned_on(account, planned):
+    """An understanding whose account is the one that stands, word for word, with what planning adds to it (D380)."""
+    return {**deepcopy(account), **{name: planned[name] for name in ("needs_research", "no_research_reason", "disputes", "related_points")},
+            "parties": [{**deepcopy(party), "client": bool(party["acts_for"]) or f"P{number}" in planned["client_side"]}
+                        for number, party in enumerate(account["parties"], 1)]}
+
+
+def _account_points(points, context):
+    """What planning found in the originals that the account does not set out (D380), each where code finds its exact words in one
+    original, and the problem with each it does not find there."""
+    placed, problems = [], []
+    for point in points:
+        found = _selected(point["words"], [*advocate_messages(context), *context.get("documents", ())])
+        if not _placed_in_one(found):
+            problems.append({"problem": f"What was found beside the account, {point['words']!r}, stands in {len(found)} places of the "
+                                        "messages and papers, where it must stand in one.",
+                             "fix": "Copy one continuous passage, with enough words to find it in one message or page, or leave it out."})
+            continue
+        place, about = found[0], found[0].get("document") or {}
+        item = {"words": place["text"], "why": point["why"], "source": place["source_id"], "document": about.get("name", ""),
+                "page": about.get("page", 0)}
+        if not any(item["words"] == held["words"] and item["source"] == held["source"] for held in placed):
+            placed.append(item)
+    return placed, problems
+
+
+def _on_account_checks(understanding, planned, context):
+    """Code's checks of a plan made on an account that stands (D380): of what the plan says alone, the account having its own."""
+    own = {name: understanding[name] for name in ("no_research_reason", "disputes", "related_points")}
+    problems = _plan_checks(understanding) + _figure_problems(own, context)
+    unknown = [name for name in planned["client_side"] if name not in {f"P{n}" for n in range(1, len(understanding["parties"]) + 1)}]
+    if unknown:
+        problems.append({"problem": f"client_side names people the account does not hold: {unknown}.",
+                         "fix": "Name people of the account by their ids (P1, P2)."})
+    return problems + _account_points(planned["account_points"], context)[1]
+
+
 def _selected(words, allowed):
     """The original passages that hold these exact words, one for each original that does."""
     matches, letters = [], "".join(words.split())
@@ -1400,6 +1618,12 @@ def _selected(words, allowed):
             except SchemaViolation:
                 continue
     return matches
+
+
+def _occurrences(words, row):
+    """Where in one original these words stand, each place, however its spaces run."""
+    pieces = words.split()
+    return [] if not pieces or row is None else [match.span() for match in re.finditer(r"\s+".join(map(re.escape, pieces)), row["text"])]
 
 
 def _placed_in_one(matches):
@@ -1478,6 +1702,9 @@ def _unquoted(draft, context):
     for words, allowed in quoted:
         for place in _selected(words, allowed):
             covered.setdefault(place["source_id"], []).append((place["start"], place["end"]))
+        for row in allowed:  # D380: words one original holds more than once are quoted at each place
+            again = _occurrences(words, row)
+            covered.setdefault(row["source_id"], []).extend(again if len(again) > 1 else ())
     said, seen, listed = [_bare(words) for words, _ in quoted if words.strip()], set(), []
     for row in originals:
         text, at = row["text"], 0
@@ -1529,8 +1756,16 @@ def _intake_checked(items, *, named=True):
             "type": "string", **({"enum": [*items, OMITTED]} if named else {})}}})}})
 
 
-def _intake_faults(draft, context):
-    """Code's own checks of a factual read-back, each problem with the items it is in: made of the whole, then of each item alone."""
+def _intake_faults(draft, context, since=None):
+    """Code's own checks of a factual read-back, each problem with the items it is in: made of the whole, then of each item alone.
+    since (plan AN.64, D380): the read-back that stood - an item that says what it said there was checked when it was made, on what
+    the advocate had sent, and what they sent since cannot make it one at fault."""
+    if since is not None:
+        stood, says = set(_says(since.account).values()), _says(draft)
+        standing = {identity for identity, said in says.items() if said in stood}
+        found = [{**problem, "items": [name for name in problem["items"] if name not in standing]}
+                 for problem in _intake_faults(draft, context)]
+        return [problem for problem in found if problem["items"]]
     chosen = _intake_selections(draft)
     whole = _intake_sources(draft, context) + code_checks(_in_its_own_words(draft), context)
     if not whole:
@@ -1712,7 +1947,7 @@ def _still(problems, draft, after, context):
     return [problem for problem in carried if problem["items"]]
 
 
-def _corrected_again(calls, context, seen, rounds):
+def _corrected_again(calls, context, seen, rounds, since=None):
     """Plan AN.62 (D378): the read-back and its problems after the second review, with one more correction of what only that review
     named, where there is any. The third review decides on what that correction wrote or changed, on what it was made for and on
     what it left unquoted; what stood through two reviews stands. A correction that cannot be made or used leaves the draft as the
@@ -1728,7 +1963,7 @@ def _corrected_again(calls, context, seen, rounds):
     with calls.scope("guided_intake.again", allowance=1):
         try:
             calls.spend("core_intake_draft", mismatch=only(True))
-            after = intake_draft(calls, context, reviewed=draft, problems=only(True))
+            after = intake_draft(calls, context, reviewed=draft, problems=only(True), since=since)
             before, says = _says(draft), _says(after)
             asked = {before[name] for name in now}
             stood = set(before.values()) - asked
@@ -1739,10 +1974,10 @@ def _corrected_again(calls, context, seen, rounds):
                         if not any(item["source"] == held["source"] and item["words"] in held["words"] for held in quoted)]
             review = calls.checked("core_intake_review", lambda: _intake_review(
                 calls, context, after, again=True,
-                only=([name for name in says if name in changed], unquoted) if changed or unquoted else None))
+                only=([name for name in says if name in changed], unquoted) if changed or unquoted else None, since=since))
         except (SchemaViolation, CorrectionUnavailable):
             return draft, problems
-    mechanical = _intake_faults(after, context)
+    mechanical = _intake_faults(after, context, since)
     rounds.append({"code_problems": _unplaced(mechanical), **review, "problems": _unplaced(review["problems"])})
     return after, mechanical + review["problems"] + _still(only(False), draft, after, context)
 
@@ -1859,10 +2094,16 @@ def _intake_sources(draft, context):
     return problems
 
 
-def _intake_review(model, context, draft, *, again, only=None):
-    """The independent review of a factual read-back: of the whole, or of only these items and passages where the rest stands (D378)."""
+def _intake_review(model, context, draft, *, again, only=None, since=None):
+    """The independent review of a factual read-back: of the whole, or of only these items and passages where the rest stands (D378) -
+    where a read-back stood already, of what is not as it stood and of what was sent since (D380), and none where that is nothing."""
+    if since is not None and only is None:
+        only = since.to_check(draft, context)
+        if not any(only) and not since.changed_from(draft):
+            return {"verdict": "sound", "problems": []}
     items, unquoted = only or ([*_intake_items(draft)], _unquoted(draft, context))
-    proposed = {**_identified(draft), **_passages(unquoted), **({"items_to_check": items} if only else {})}
+    proposed = {**_identified(draft), **_passages(unquoted), **({"items_to_check": items} if only else {}),
+                **({"sent_since": since.sent(), "changed_from": since.changed_from(draft)} if since is not None else {})}
     # The stored field can select words from either an advocate message or a supplied document.
     proposed["facts"] = [{"source_words" if key == "advocate_words" else key: value for key, value in fact.items()}
                          for fact in proposed["facts"]]
@@ -1877,45 +2118,54 @@ def _intake_review(model, context, draft, *, again, only=None):
     return review
 
 
-def intake(calls, context):
+def intake(calls, context, standing=None, before=None):
     """Admit a factual read-back with a single shared correction and no legal planning; what only the review of that correction names
     has one of its own (D378). Plan AN.62 (D369): what is then at fault is left out, with what depends on it, and the rest is admitted
-    as it was reviewed; only a read-back with nothing of the account left is withheld."""
+    as it was reviewed; only a read-back with nothing of the account left is withheld. standing (plan AN.64, D380): the plan's
+    proposal holding the read-back that stands, made from the context before - it is then changed only by what the advocate has sent
+    since, and only that is reviewed."""
     rounds, problems, seen = [], [], []
+    since = _Since(standing, before, context) if standing is not None else None
     with calls.scope("guided_intake", allowance=1):
-        draft = calls.checked("core_intake_draft", lambda: intake_draft(calls, context))
+        draft = calls.checked("core_intake_draft", lambda: intake_draft(calls, context, since=since))
         for number in range(2):
             try:
                 if number:
                     calls.spend("core_intake_draft", mismatch=problems)
-                    draft = intake_draft(calls, context, reviewed=draft, problems=problems)
-                review = calls.checked("core_intake_review", lambda: _intake_review(calls, context, draft, again=number > 0))
+                    draft = intake_draft(calls, context, reviewed=draft, problems=problems, since=since)
+                review = calls.checked("core_intake_review",
+                                       lambda: _intake_review(calls, context, draft, again=number > 0, since=since))
             except (SchemaViolation, CorrectionUnavailable):
                 if not seen:
                     raise
                 break  # the correction came back unusable: the draft that was reviewed stands, without its items at fault
-            mechanical = _intake_faults(draft, context)
+            mechanical = _intake_faults(draft, context, since)
             problems = mechanical + review["problems"]
             seen.append((draft, problems))
             rounds.append({"code_problems": _unplaced(mechanical), **review, "problems": _unplaced(review["problems"])})
             if not problems or calls.used("guided_intake"):
                 break
-    whole, problems = _corrected_again(calls, context, seen, rounds) if len(seen) == 2 else seen[0]
+    whole, problems = _corrected_again(calls, context, seen, rounds, since) if len(seen) == 2 else seen[0]
     draft, left_out = whole, {}
     named = {identity for problem in problems for identity in problem["items"]}
     unquoted = [{**{name: item[name] for name in ("source", "document", "page")}, "words": _shortened(item["words"])}
                 for item in _unquoted(whole, context) if item["id"] not in named]
     if problems:
         draft, withheld = _without(whole, problems, context)
-        account = any(whole[name] for name in _ACCOUNT)
+        account = any(held[name] for held in (whole, *([since.account] if since is not None else [])) for name in _ACCOUNT)
         if (not any(draft[name] for name in (_ACCOUNT if account else (*_ACCOUNT, "parties", "asked", "ruled_out")))
-                or _intake_faults(draft, context)):
+                or _intake_faults(draft, context, since)):
             calls.withhold("Factual read-back still has unresolved support or attribution")
         left_out = {"withheld": withheld}
         # No review was made of what is left: code says what was left out, with no verdict of its own.
         rounds.append({"code_problems": [{"problem": f"NM left out: {line}", "fix": ""}
                                          for line in withheld_said({"proposal": left_out})],
                        "verdict": "unavailable", "problems": []})
+    if since is not None:
+        # D380: what was left out before stays said until it is set out.
+        held = [item for item in since.still_left_out(draft, context) if item not in left_out.get("withheld", ())]
+        if held or left_out:
+            left_out = {"withheld": [*held, *left_out.get("withheld", ())]}
     return accept({"understanding": draft, "review_rounds": rounds, "failures": [], "statute_phrases": [], "judgment_phrases": [],
                    "chronology": [], "chronology_failures": [], **left_out, **({"unquoted": unquoted} if unquoted else {})}, context)
 
@@ -3284,7 +3534,7 @@ def _weight_issues(data):
              "proposal": deepcopy(failure)} for failure in data.get("weighing_failures", ()) if failure["step"] == "weigh"]
 
 
-def plan(model, context, interpretation=None, *, progress=None, wanted=None, restrictions=None, early=None):
+def plan(model, context, interpretation=None, *, progress=None, wanted=None, restrictions=None, early=None, standing=None):
     """The v7 reasoning loop. Expected model failures after the first understanding are
     recorded where they occur; independent work continues. The loop reads the
     conversation itself; the interpretation only spares it for a message that carries
@@ -3295,7 +3545,9 @@ def plan(model, context, interpretation=None, *, progress=None, wanted=None, res
     exact words) or None where that is not known; the check and the correction are told (plan AN.27, P4).
     The chronology of the documents, and the transactions they record (P13d), are read beside the loop (research v12, plan
     AN.27, P8c): each is started at once, asks wanted before any call, and its result is taken last; a stretch that could not be
-    read is recorded, and a usage limit stops the turn."""
+    read is recorded, and a usage limit stops the turn. standing (plan AN.64, D380): the plan's proposal holding the matter's account,
+    as it was read back to the advocate - the disputes are then planned on that account, which stays word for word as it is; None:
+    the account and its plan are written from the conversation, as before."""
     if interpretation is not None and not carries_matter(interpretation):
         return _no_matter(context)
     still = wanted or (lambda: True)
@@ -3321,7 +3573,7 @@ def plan(model, context, interpretation=None, *, progress=None, wanted=None, res
             begun["weighing"] = weighing_beside.submit(
                 lambda: weigh(model, context, understanding, papers.result()[0], linked.result()[0]) if still() else ([], []))
 
-        proposed = _proposal(model, context, still, progress, restrictions, settled=settled)
+        proposed = _proposal(model, context, still, progress, restrictions, settled=settled, standing=standing)
         if proposed is None:
             return _no_matter(context)
         if early is not None and still():
@@ -3362,14 +3614,27 @@ def plan(model, context, interpretation=None, *, progress=None, wanted=None, res
                   context)
 
 
-def _proposal(model, context, still, progress, restrictions, settled=None):
+def _proposal(model, context, still, progress, restrictions, settled=None, standing=None):
     """What the v7 loop proposes - the understanding, its review and the search phrases - or None where the loop stopped because
     there is no matter (still answered False). settled (plan AN.80, D345): told the understanding when no revision can follow it -
-    at the last check, beside which its search phrases are written."""
+    at the last check, beside which its search phrases are written. standing (plan AN.64, D380): as plan() says."""
     report = progress or (lambda stage, **detail: None)
     text = conversation_text(context)
+    account = account_of(standing["understanding"]) if standing is not None else None
+    asks, form, revised_form = UNDERSTAND, UNDERSTANDING_V13, REVISED_V13
+    if account is not None:
+        asks, form, revised_form = PLAN, PLANNED, REVISED_PLANNED
+        text += "\n\nThe account of the matter:\n" + json.dumps(_identified(account), ensure_ascii=False, indent=1)
+
+    def understood(given):
+        return given if account is None else _planned_on(account, given)
+
+    def faults(given):
+        return code_checks(given, context) if account is None else _on_account_checks(understood(given), given, context)
     report("understanding_matter")
-    understanding = _call(model, "core_research_understand", UNDERSTAND, text, UNDERSTANDING_V13, "understand")
+    given = _call(model, "core_research_understand", asks, text, form, "understand")
+    understanding = understood(given)
+    text += "" if account is None else _ACCOUNT_FIXED
     rounds, failures, phrasing, note = [], [], None, None
     with ThreadPoolExecutor(max_workers=1) as beside:
         for number in range(MAX_REVISIONS + 1):
@@ -3377,7 +3642,7 @@ def _proposal(model, context, still, progress, restrictions, settled=None):
                 return None
             if note is None:
                 note = _restrictions_note(restrictions() if restrictions is not None else None)
-            mechanical = code_checks(understanding, context)
+            mechanical = faults(given)
             report("checking_understanding", round=number + 1)
             if number == MAX_REVISIONS:
                 # No revision can follow the last check, so the search phrases for this
@@ -3388,7 +3653,7 @@ def _proposal(model, context, still, progress, restrictions, settled=None):
             try:
                 # The check of a revision looks again at what the first check found (plan AN.30).
                 review = _call(model, "core_research_check", CHECK, text + note + "\n\nYour colleague's understanding:\n"
-                               + json.dumps(understanding, ensure_ascii=False, indent=1), CHECKED, "check", again=number > 0)
+                               + json.dumps(given, ensure_ascii=False, indent=1), CHECKED, "check", again=number > 0)
             except (ModelError, SchemaViolation) as exc:
                 rounds.append({"code_problems": mechanical, "verdict": "unavailable", "problems": []})
                 failures.append({"step": "check", "scope": f"round {number + 1}", "reason": type(exc).__name__})
@@ -3402,13 +3667,14 @@ def _proposal(model, context, still, progress, restrictions, settled=None):
             report("revising_understanding", round=number + 1)
             try:
                 revised = _call(model, "core_research_revise", REVISE, text + note + "\n\nYour understanding:\n"
-                                + json.dumps(understanding, ensure_ascii=False, indent=1)
+                                + json.dumps(given, ensure_ascii=False, indent=1)
                                 + "\n\nProblems found:\n" + json.dumps(problems, ensure_ascii=False, indent=1),
-                                REVISED_V13, "revise")
+                                revised_form, "revise")
             except (ModelError, SchemaViolation) as exc:
                 failures.append({"step": "revise", "scope": f"round {number + 1}", "reason": type(exc).__name__})
                 break
-            understanding = revised["understanding"]
+            given = revised["understanding"]
+            understanding = understood(given)
         if (not understanding["needs_research"] and not understanding["ruled_out"]
                 and any(dispute["legal_questions"] for dispute in understanding["disputes"])):
             # The owner's standing purpose (the check is told it): every matter is researched for where the law stands on each
@@ -3424,8 +3690,16 @@ def _proposal(model, context, still, progress, restrictions, settled=None):
             return None
         else:
             statute, judgment, missed = _phrases(model, understanding, report)
-    return {"understanding": understanding, "review_rounds": rounds, "statute_phrases": statute,
-            "judgment_phrases": judgment, "failures": failures + missed}
+    proposed = {"understanding": understanding, "review_rounds": rounds, "statute_phrases": statute,
+                "judgment_phrases": judgment, "failures": failures + missed}
+    if account is None:
+        return proposed
+    # D380: the account's own record goes with it - what was left out of it and what it does not quote - and what it was planned on.
+    points, unplaced = _account_points(given["account_points"], context)
+    # What code did not find goes with the draft that gave it: it is no fault of the plan that is kept.
+    rounds[-1]["code_problems"] = [problem for problem in rounds[-1]["code_problems"] if problem not in unplaced]
+    return {**proposed, "account": account_mark(understanding), **({"account_points": points} if points else {}),
+            **{name: deepcopy(standing[name]) for name in ("withheld", "unquoted") if standing.get(name)}}
 
 
 def _accept_v7(proposal, context, schema=SCHEMA, contract=None):
@@ -3453,6 +3727,13 @@ def _accept_v7(proposal, context, schema=SCHEMA, contract=None):
     if "withdrawn" in data:
         issues.extend(_withdrawn_issues(data["withdrawn"], context))
     _one_assertion(understanding, catalogue)
+    if "account" in data and (account_of(understanding) is None or data["account"] != account_mark(understanding)):
+        raise SchemaViolation("A plan's account is not the one it was made on")
+    for item in data.get("account_points", ()):
+        place = select({"source_id": item["source"], "quote": item["words"]}, catalogue)
+        about = place.get("document") or {}
+        if place["text"] != item["words"] or (item["document"], item["page"]) != (about.get("name", ""), about.get("page", 0)):
+            raise SchemaViolation("What planning found beside the account is not where it says")
     for item in data.get("unquoted", ()):
         place = catalogue.get(item["source"]) or {"text": ""}
         about = place.get("document") or {}

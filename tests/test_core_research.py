@@ -102,6 +102,12 @@ def _result(data, tier, completion=Completion.COMPLETE):
     return ModelResult(None, deepcopy(data), tier, "synthetic", "fixture", Usage(1, 1, 0), 0, completion=completion)
 
 
+def planned(subject, *, client_side=("P1",), account_points=()):
+    """Plan AN.64 (D380): an understanding as the planner gives it where the matter's account stands - the plan alone."""
+    return {**{name: subject[name] for name in ("needs_research", "no_research_reason", "disputes", "related_points")},
+            "client_side": list(client_side), "account_points": list(account_points)}
+
+
 class Model:
     """Answers each operation from a script; each pick chooses every shown candidate."""
 
@@ -127,11 +133,13 @@ class Model:
         if (operation, prompt.user) in self.fail or operation in self.fail:
             raise SchemaViolation(f"Scripted failure for {operation}")
         if operation == "core_research_understand":
-            data = self.subject
+            data = planned(self.subject) if "client_side" in schema["properties"] else self.subject
         elif operation == "core_research_check":
             data = self.checks.pop(0) if len(self.checks) > 1 else self.checks[0]
         elif operation == "core_research_revise":
-            data = {"notes": "Corrected.", "understanding": self.revisions.pop(0)}
+            revised = self.revisions.pop(0)
+            data = {"notes": "Corrected.", "understanding": planned(revised) if "client_side" in schema["properties"][
+                "understanding"]["properties"] else revised}
         elif operation == "core_research_phrases":
             dispute_id = re.search(r"^Dispute (\S+):", prompt.user, re.M).group(1)
             data = statute_phrases(next(d for d in self.subject["disputes"] if d["id"] == dispute_id))

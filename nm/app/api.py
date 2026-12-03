@@ -72,6 +72,7 @@ from nm.core_engine import (
 from nm.core_engine import documents as document_rules
 from nm.core_engine import steps as stepwise
 from nm.core_engine.conversation import CONTRACT as CONVERSATION_CONTRACT
+from nm.core_engine.conversation import said as said_with
 from nm.core_engine.conversation import (
     HEADER,
     SHOWN,
@@ -91,6 +92,7 @@ from nm.core_engine.conversation import (
     shown_title,
     stored_chat,
     title_of,
+    with_steered,
 )
 from nm.core_engine.matter_board import board as matter_board
 from nm.core_engine.reasoning import CHOICE_WORDS as EFFORT_WORDS
@@ -3243,9 +3245,13 @@ def _pending(advocate_id, held, asked=None, matter=None):
 def _read_back(matter, held):
     """Plan AN.62 (D310, D327): what NM understood of a matter in guided intake, for its stop - the board's own reading of the
     understanding (matter_board), shown in the stop while the board is not: the matter in short, its parties, each fact with where
-    its words are found, the subjects, and each paper with what NM could not read of it. A new matter's: the turn alone."""
+    its words are found, the subjects, and each paper with what NM could not read of it. A new matter's: the turn alone, with what
+    the advocate sent while it waited (AN.64, D380)."""
+    later = (*held.get('steers', ()), *held.get('added', ()))
     try:
-        board = matter_board([_held_row(matter, [], held)])
+        row = _held_row(matter, [], held)
+        board = matter_board([{**row, 'message': said_with(row['message'], later),
+                               'documents': with_steered(row['documents'], later)}])
     except (KeyError, TypeError, ValueError) as exc:
         logging.getLogger('nm.steps').warning('A guided stop\'s read-back could not be made (%s).', type(exc).__name__)
         return {'state': 'unreadable'}

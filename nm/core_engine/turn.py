@@ -208,16 +208,17 @@ def understood(calls, context, searcher, report, held_acts=None):
     return interpreted, record, limits
 
 
-def _interpreted(calls, context, report, early=None, interpreted=None):
+def _interpreted(calls, context, report, early=None, interpreted=None, standing=None):
     """The message's interpretation and the matter's understanding, side by side, and the
     research plan; returns the interpretation and the plan. interpreted (plan AN.48, D175): the message's interpretation where it
     was made already, beside NM's follow-up reader - the matter is then understood from the whole conversation with it, as
-    beside it, and the message is not read twice."""
+    beside it, and the message is not read twice. standing (plan AN.64, D380): the proposal holding the account the plan is made on
+    (research.plan)."""
     if interpreted is not None:
         if not research.carries_matter(interpreted):
             return interpreted, research.plan(calls, context, interpreted)  # the plan for no matter, without a call
         return interpreted, calls.checked("core_research_plan", lambda: research.plan(
-            calls, context, progress=report, restrictions=lambda: _restrictions(interpreted), early=early))
+            calls, context, progress=report, restrictions=lambda: _restrictions(interpreted), early=early, standing=standing))
     # The matter's first understanding reads the conversation itself, so it is written
     # beside the message's interpretation (owner, 18 Oct 2026, for speed); its next step
     # waits for the interpretation, which says whether there is a matter to research at all.
@@ -234,7 +235,7 @@ def _interpreted(calls, context, report, early=None, interpreted=None):
     with replay_scope.Pool(max_workers=1) as beside:
         planning = beside.submit(calls.checked, "core_research_plan",
                                  lambda: research.plan(calls, context, progress=report, wanted=wanted,
-                                                       restrictions=restricted, early=early))
+                                                       restrictions=restricted, early=early, standing=standing))
         try:
             interpreted = calls.checked("core_understanding", lambda: understanding.understand(calls, context))
             verdict["carries"] = research.carries_matter(interpreted)
@@ -252,6 +253,38 @@ def _interpreted(calls, context, report, early=None, interpreted=None):
     if not verdict["carries"]:
         plan = research.plan(calls, context, interpreted)  # the plan for no matter, without a call
     return interpreted, plan
+
+
+def _account_held(resume, gate, earlier):
+    """Plan AN.64 (D380): the matter's account as a guided matter holds it - the proposal of the plan that holds it, the conversation
+    it was made from (earlier, given which of the advocate's messages it holds) and that conversation's interpretation - checked
+    again from that conversation as a saved plan is; or None, where the matter holds none told once (D372) or what it holds does not
+    pass: it is then read from the whole conversation again."""
+    record = (gate.go or {}).get("guided") or {}
+    saved = (resume or {}).get("understood")
+    if saved is None or "holds" not in record or earlier is None:
+        return None
+    plan = saved["plan"]
+    if research.account_of((plan.get("proposal") or {}).get("understanding")) is None:
+        return None
+    before = earlier(record["holds"])
+    try:
+        if research.accept(plan["proposal"], before) != plan:
+            raise ValueError("The saved account differs from its original sources")
+    except _UNREADABLE as exc:
+        log.warning("A saved account was not kept and is read again: %s", type(exc).__name__)
+        return None
+    return plan["proposal"], before, saved["interpretation"]
+
+
+def _read_account(calls, context, held):
+    """Guided intake's factual read-back of the whole conversation, with the message's interpretation; where an account is held
+    (_account_held), that account, changed only by what the advocate has sent since it was made (D380)."""
+    interpreted = calls.checked("core_understanding", lambda: understanding.understand(calls, context))
+    if held is not None:
+        return interpreted, research.intake(calls, context, standing=held[0], before=held[1])
+    return interpreted, (research.intake(calls, context) if research.carries_matter(interpreted)
+                         else research.plan(calls, context, interpreted))
 
 
 def _papers(context):
@@ -812,7 +845,7 @@ class _Keeper:
 
 def prepare(model, context, searcher, *, case_index=None, provision_reader=None, progress=None,
             held_acts=None, shown=None, ask=None, keep=None, resume=None, steered=False, on_understood=None, settle=None,
-            gate=None, follow=None):
+            gate=None, follow=None, told=None, earlier=None):
     """Prepare and admit one response, dispute by dispute (turn v7, owner decisions P25-P27, P29).
     No persistence or external action occurs here. shown (P26): told, each time the answer
     shows more, its elements so far and the answering's state they come from (its sections done,
@@ -836,11 +869,14 @@ def prepare(model, context, searcher, *, case_index=None, provision_reader=None,
     understanding, after the research (every dispute's research waited for and saved first) and before the check across the
     analyses - raising steps.Waiting. None: end to end, as before. follow (plan AN.48, D175): the last saved answer's understanding
     of the matter (follow_up.earlier), where the message is a follow-up worked step by step - the turn then starts from it unless
-    the message changes the matter (follow_up.continued); None: understood from the whole conversation, as before."""
+    the message changes the matter (follow_up.continued); None: understood from the whole conversation, as before. told, earlier
+    (plan AN.64, D380): how many of the messages that steered it and were added to it the conversation holds, and the conversation as
+    it stood with a given number of them - for a guided matter's account to be brought up to date with the rest."""
     with replay_scope.turn():
         return _prepare(model, context, searcher, case_index=case_index, provision_reader=provision_reader,
                         progress=progress, held_acts=held_acts, shown=shown, ask=ask, keep=keep, resume=resume,
-                        steered=steered, on_understood=on_understood, settle=settle, gate=gate, follow=follow)
+                        steered=steered, on_understood=on_understood, settle=settle, gate=gate, follow=follow, told=told,
+                        earlier=earlier)
 
 
 def _all_researched(parts, kept, keep):
@@ -932,12 +968,20 @@ def _searched_again(resume, again, keep, served=None):
 
 
 def _prepare(model, context, searcher, *, case_index, provision_reader, progress, held_acts, shown, ask, keep, resume,
-             steered, on_understood, settle=None, gate=None, follow=None):
+             steered, on_understood, settle=None, gate=None, follow=None, told=None, earlier=None):
     report = _reporter(progress)
     calls = model if isinstance(model, TurnCalls) else TurnCalls(model)
     gate = gate if gate is not None else stepwise.Gate(None)
     # Plan AN.67 (D368): saved research is reused only where it was made on the library now served.
     served = _served(searcher)
+    guided = (gate.go or {}).get("guided") or {}
+    factual = guided.get("phase") == "facts"
+    # Plan AN.64 (D380): the account the matter holds, and whether the advocate has sent what it does not hold. It is made, changed
+    # and planned on again in a run that understands the matter only, from what it holds; the research is then kept as after a steer.
+    account = _account_held(resume, gate, earlier)
+    unread = account is not None and guided["holds"] != told
+    made_again = account is not None and (factual or unread and gate.allowed == {"understand"})
+    steered = steered or made_again
     # Plan AN.48 (48i; D156): the questions proposed for what is new, added to the plan in a run that researches their disputes.
     started = {}
     adding = gate.adding() if resume and not steered and resume.get("understood") else []
@@ -986,19 +1030,23 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
         calls.expect("start", estimates.turn_start_usd(priced, _papers(context), calls.effort))
     # Plan AN.33 (D28; piece 33q): the held law is searched as soon as the understanding and its search phrases are final, beside
     # the papers' side-by-side reading and the weighing; each search begun so is used once, as it would have been made.
-    guided = (gate.go or {}).get("guided") or {}
-    factual = guided.get("phase") == "facts"
     read_back = factual and gate.allowed == {"understand"} and stepwise.OFFER not in guided["settled"]
+
+    def account_read(interpreted, plan, *, afresh):
+        """D380, D311, D328: whom the advocate acts for and which of their messages it holds, recorded with the account."""
+        gate.guide(research.acting_for(plan["proposal"]["understanding"], context))
+        if told is not None:
+            gate.go = stepwise.holding(gate.go, told, afresh=afresh)
+        if keep is not None:
+            keep.understood(interpreted, plan, go=gate.go)
     if read_back:
         if kept["understood"] is not None:
             interpreted, plan = kept["understood"]
+        elif account is not None and not unread:
+            interpreted, plan = resume["understood"]["interpretation"], resume["understood"]["plan"]
         else:
-            interpreted = calls.checked("core_understanding", lambda: understanding.understand(calls, context))
-            plan = (research.intake(calls, context) if research.carries_matter(interpreted)
-                    else research.plan(calls, context, interpreted))
-        gate.guide(research.acting_for(plan["proposal"]["understanding"], context))
-        if keep is not None:
-            keep.understood(interpreted, plan, go=gate.go)
+            interpreted, plan = _read_account(calls, context, account)
+        account_read(interpreted, plan, afresh=account is None and kept["understood"] is None)
     elif kept["understood"] is not None and not factual:
         interpreted, plan = kept["understood"]
     else:
@@ -1016,6 +1064,22 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
         else:
             # Plan AN.48 (D141): a step that may not research begins no search either.
             existing = kept["understood"][0] if factual and kept["understood"] is not None else None
+            standing = None
+            if account is not None:
+                # Plan AN.64 (D380): planned on the account the matter holds, brought up to date first with what was sent since.
+                existing, standing = account[2], account[0]
+                if unread:
+                    existing, amended = _read_account(calls, context, account)
+                    standing = amended["proposal"]
+                    gate.guide(research.acting_for(standing["understanding"], context))
+                    gate.go = stepwise.holding(gate.go, told)
+                    if factual and gate.allowed == {"understand"} and stepwise.reread(gate.go, {"understood": {"plan": amended}}):
+                        # Words sent while the disputes were being planned changed what they would rest on: read back first.
+                        gate.go = stepwise.unoffered(gate.go)
+                        if keep is not None:
+                            keep.understood(existing, amended, go=gate.go)
+                        raise stepwise.Waiting(stepwise.READ)
+                    guided = gate.go["guided"]
             planning_context = context
             if factual and guided["client"]:
                 planning_context = {**context, "current_records": {
@@ -1024,17 +1088,18 @@ def _prepare(model, context, searcher, *, case_index, provision_reader, progress
             interpreted, plan = _interpreted(calls, planning_context, report,
                                              early=(lambda work: started.update(research.start_search(searcher, work)))
                                              if gate.allows("research") else None,
-                                             interpreted=existing if existing is not None else (taken or {}).get("interpretation"))
+                                             interpreted=existing if existing is not None else (taken or {}).get("interpretation"),
+                                             **({"standing": standing} if standing is not None else {}))
             if factual:
                 gate.go = stepwise.planned(gate.go)
             if keep is not None:
-                if factual:
+                if factual or unread:
                     keep.understood(interpreted, plan, go=gate.go)
                 else:
                     keep.understood(interpreted, plan)
         if taken is not None and taken.get("said") and keep is not None:
             keep.taken(taken["route"], taken["said"])
-        if steered and resume:
+        if steered and resume and not (made_again and not (resume.get("parts") or resume.get("answered"))):
             # D79: what was finished before the steer is kept only where it still answers what the new plan asks.
             kept = _kept(resume, context, report, plan=plan, steered=True, served=served)
             if keep is not None:
@@ -1783,6 +1848,10 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
         said_kept(keeper.stop(code, answered=answered), exc)
     # Plan AN.48 (48c): a matter given words while it waited is understood again with them, as a steer is (D79).
     steered = rethought
+
+    def earlier(holds):
+        """Plan AN.64 (D380): the conversation as it stood with so many of the messages that steered the turn and were added to it."""
+        return replace(context, steers=context.steers[:holds["steers"]], added=context.added[:holds["added"]]).payload()
     # Plan AN.48 (D175): a follow-up worked step by step, not yet understood, may start from the last saved answer's understanding.
     follow = (follow_up.earlier(context.rows)
               if gate.stepwise and not rethought and not (resume or {}).get("understood") else None)
@@ -1797,7 +1866,8 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
                 elements, activity, metrics = prepare(calls, context.payload(), searcher,
                     case_index=case_index, provision_reader=provision_reader, progress=progress,
                     held_acts=held_acts, shown=shown, ask=ask, keep=keeper, resume=resume, steered=steered,
-                    on_understood=entitled, settle=settle, gate=gate, follow=follow)
+                    on_understood=entitled, settle=settle, gate=gate, follow=follow,
+                    told={"steers": len(context.steers), "added": len(context.added)}, earlier=earlier)
                 break
             except StopRequested:
                 taken = steers() if steers is not None else []

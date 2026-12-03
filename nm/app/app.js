@@ -4938,6 +4938,19 @@ function renderWaiting(entry) {
   // Plan AN.62-AN.64 (D310-D312, D327, D328): guided intake. Before the disputes are proposed the stop reads back what NM understood,
   // since the board is not shown yet; whom the advocate acts for, in their own words; at the client stop, each party they may name as
   // theirs, sent as their message; at the proposal, each dispute and whether it stands as they confirmed it.
+  const said = (title, items, line) => {
+    if (!Array.isArray(items) || !items.length) return;
+    box.appendChild(make('p', 'waiting-noticed-head', title));
+    const list = make('ul', 'waiting-noticed');
+    for (const item of items) list.appendChild(make('li', '', line(item)));
+    box.appendChild(list);
+  };
+  // Plan AN.64 (D380): the read-back again - what changed since the advocate said it was right comes before the whole of it.
+  if (card.changes) {
+    said('New or changed', card.changes.new, (line) => line);
+    said('No longer set out', card.changes.gone, (line) => line);
+    box.appendChild(make('p', 'waiting-noticed-head', 'The whole read-back as it is now'));
+  }
   if (card.read_back) box.appendChild(renderReadBack(card.read_back, make));
   if (Array.isArray(card.client) && card.client.length) {
     box.appendChild(make('p', 'waiting-next', `You act for: ${card.client
@@ -4960,6 +4973,14 @@ function renderWaiting(entry) {
       list.appendChild(make('li', '', `${dispute.name}${dispute.confirmed ? ' - confirmed as you confirmed it' : ''}`));
     }
     box.appendChild(list);
+  }
+  // Plan AN.64 (D380): what NM's own check of the plan left open, and what planning found beside the read-back, before Confirm.
+  if (card.left_open) {
+    const open = card.left_open;
+    if (open.points.length) said(open.said, open.points, (line) => line);
+    else if (open.said) box.appendChild(make('p', 'waiting-next', open.said));
+    said(open.beside_said, open.beside, (point) => `“${point.words}” (${point.document ? `${point.document}, page ${point.page}`
+      : 'your message'}): ${point.why}`);
   }
   // Plan AN.52 (D282): what could not be searched, in code's words, and what Search again does - offered, never done by itself.
   for (const line of Array.isArray(card.unsearched) ? card.unsearched : []) {
