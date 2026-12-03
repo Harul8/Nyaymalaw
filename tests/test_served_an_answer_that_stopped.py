@@ -92,7 +92,10 @@ def test_a_whole_answer_refusal_says_only_if_published_sections_were_withdrawn(s
     assert seen and all(was_shown is shown for was_shown in seen)
     assert reply.status_code == 503 and reply.json()["detail"]["code"] == "answer_withheld"
     matter = served.store.load(chat_matter_id(OWNER, chat_id))
-    assert shown_of(matter) is None and not matter.brain_chat
+    # Plan AN.62 (D370): what was shown is withdrawn, and the message it answered stays.
+    held = shown_of(matter)
+    assert held["elements"] == [] and held["steps"]["answered"] is None and not matter.brain_chat
+    assert held["message"] == SENT["message"]
     assert (WITHDRAWAL_NOTICE in reply.json()["detail"]["why"]) is shown
 
 
@@ -103,7 +106,7 @@ def test_a_whole_answer_refusal_does_not_claim_an_unconfirmed_withdrawal(served,
     matter_id = chat_matter_id(OWNER, chat_id)
 
     def refuse_withdrawal(candidate, **kwargs):
-        if candidate.id == matter_id and SHOWN not in candidate.intake_answers:
+        if candidate.id == matter_id and (candidate.intake_answers.get(SHOWN) or {}).get("stopped"):
             raise OSError("Synthetic withdrawal write failure")
         return commit(candidate, **kwargs)
 

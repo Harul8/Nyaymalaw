@@ -228,7 +228,8 @@ disputes, implications, legal questions, proposed searches and requests for miss
 INTAKE_REVIEW = """Message: You receive the original conversation and supplied papers, their unreadable-page record, and a
 separate proposed factual read-back. The draft and earlier NM interpretations cannot establish facts.
 
-Purpose: Independently decide whether the read-back is ready for the advocate to verify.
+Purpose: Independently decide whether the read-back is ready for the advocate to verify. Items you find at fault are
+corrected once. One still at fault then is left out of what the advocate is shown, and the rest is shown to them.
 
 Look for: Compare the whole draft to the complete originals. Work through all of these checks before deciding the verdict.
 1. Check the summary's factual assertions and relationships. A claim that accounts agree or conflict needs original evidence
@@ -251,8 +252,10 @@ and requests for missing matter facts are outside this approval.
 
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
 each distinct problem that affects verification of the account, representation or scope of work. Include all such problems
-in this review so they can be fixed together. Group repeated instances of the same problem. For each problem identify the
-draft items, the relevant original passage, the precise mismatch, and the correction that preserves supported work.
+in this review so they can be fixed together. Group repeated instances of the same problem. For each problem give the
+relevant original passage, the precise mismatch, and the correction that preserves supported work, and in items the id of every
+draft item that carries it: summary for the summary, a party's own id for who they are, and the ids beside their role, their parts
+and their acts_for for those. Use omitted where the problem is something the read-back leaves out.
 """
 
 UNDERSTAND = """You are a senior Indian litigation lawyer working with a colleague, the advocate, who practises in Telangana. You receive the conversation so far: the advocate's messages, any documents they sent and any earlier notes from our research assistant. The last message is the one we are acting on now.
@@ -430,6 +433,14 @@ def _understanding(dispute):
 UNDERSTANDING_V8 = _understanding(DISPUTE_V8)
 UNDERSTANDING = _understanding(DISPUTE)
 PROBLEM = _object({"problem": STRING, "fix": STRING})
+#: What a review names where the problem is something the read-back leaves out: no item carries it.
+OMITTED = "omitted"
+#: Plan AN.62 (D369): what a factual read-back left out because it could not be confirmed - the item by the identity code gave it, its
+#: kind, whose it is (a party's role, part or representation), its exact original words and where they stand (empty where it has none
+#: there), and the problem that remained.
+WITHHELD_KINDS = ("fact", "subject", "asked", "ruled_out", "party", "role", "part", "acts_for", "summary", OMITTED)
+WITHHELD_ITEM = _object({"id": STRING, "kind": {"type": "string", "enum": list(WITHHELD_KINDS)}, "who": STRING, "words": STRING,
+                         "source": STRING, "document": STRING, "page": {"type": "integer"}, "problem": STRING})
 CHECKED = _object({"verdict": {"type": "string", "enum": ["sound", "revise"]},
                    "problems": {"type": "array", "items": PROBLEM}})
 REVISED = _object({"notes": STRING, "understanding": UNDERSTANDING})
@@ -644,6 +655,8 @@ SECOND_PASS_RECORD = _object({"document": STRING, "pages": STRING, "added": {"ty
 SCHEMA_V14["properties"]["chronology_second_pass"] = {"type": "array", "items": SECOND_PASS_RECORD}
 #: v15 (plan AN.35, piece 35b): the statute phrases keep the sections each question names; phrases kept without them name none.
 SCHEMA_V15 = deepcopy(SCHEMA_V14)
+#: Plan AN.62 (D369): optional - a plan that left nothing out has none, and validates as it did.
+SCHEMA_V15["properties"]["withheld"] = {"type": "array", "minItems": 1, "items": WITHHELD_ITEM}
 _NAMING_QUESTION = STATUTE_PHRASES_V15["properties"]["questions"]["items"]
 SCHEMA_V15["properties"]["statute_phrases"] = {"type": "array", "items": _object({
     "dispute_id": STRING, "questions": {"type": "array", "items": {
@@ -1212,6 +1225,149 @@ def intake_draft(model, context, *, correction=None):
             "disputes": [], "related_points": []}
 
 
+def _selected(words, allowed):
+    """The original passages that hold these exact words, one for each original that does."""
+    matches = []
+    if words.strip():
+        for row in allowed:
+            try:
+                matches.append(select({"source_id": row["source_id"], "quote": words}, {row["source_id"]: row}))
+            except SchemaViolation:
+                continue
+    return matches
+
+
+def _placed_in_one(matches):
+    """Whether an exact selection stands in one original alone, or is repeated on the pages of one document."""
+    papers = {row["source_id"].rsplit("p", 1)[0] for row in matches if row.get("record_role") == "supplied_document"}
+    return len(matches) == 1 or (len(papers) == 1 and all(row.get("record_role") == "supplied_document" for row in matches)
+                                 and len({row["text"] for row in matches}) == 1)
+
+
+def _intake_items(draft):
+    """Plan AN.62 (D369): every item of a factual read-back by the identity code gives it - its kind, the party it is of, the words it
+    selects from the originals, and the draft holding that item alone, for code's checks of it alone."""
+    alone = {**draft, "summary": "", "asked": [], "ruled_out": [], "subjects": [], "parties": [], "facts": []}
+    items = [("summary", "summary", "", "", {**alone, "summary": draft["summary"]})]
+    for kind, letter in (("asked", "A"), ("ruled_out", "R")):
+        items += [(f"{letter}{number}", kind, "", "", {**alone, kind: [text]}) for number, text in enumerate(draft[kind], 1)]
+    for number, party in enumerate(draft["parties"], 1):
+        who, bare = party["who"], {"who": party["who"], "role": "", "parts": [], "acts_for": ""}
+        rests = next((part["words"] for part in party["parts"]), party["acts_for"])
+        items.append((f"P{number}", "party", "", rests, {**alone, "parties": [bare]}))
+        if party["role"]:
+            items.append((f"P{number}.role", "role", who, "", {**alone, "parties": [{**bare, "role": party["role"]}]}))
+        items += [(f"P{number}.part{place}", "part", who, part["words"], {**alone, "parties": [{**bare, "parts": [part]}]})
+                  for place, part in enumerate(party["parts"], 1)]
+        if party["acts_for"] or party.get("client"):
+            items.append((f"P{number}.acts_for", "acts_for", who, party["acts_for"], {**alone, "parties": [{
+                **bare, "acts_for": party["acts_for"], **({"client": party["client"]} if "client" in party else {})}]}))
+    items += [(fact["id"], "fact", "", fact["advocate_words"], {**alone, "facts": [fact]}) for fact in draft["facts"]]
+    items += [(f"S{number}", "subject", "", subject["words"], {**alone, "subjects": [subject]})
+              for number, subject in enumerate(draft["subjects"], 1)]
+    return {identity: {"kind": kind, "who": who, "words": words, "alone": only} for identity, kind, who, words, only in items}
+
+
+def _identified(draft):
+    """A factual read-back as its review and its correction read it: each item beside the identity code gave it."""
+    items = _intake_items(draft)
+
+    def named(field, identity):
+        return {field: identity} if identity in items else {}
+    return {**draft, "asked": [{"id": f"A{number}", "asked": text} for number, text in enumerate(draft["asked"], 1)],
+            "ruled_out": [{"id": f"R{number}", "ruled_out": text} for number, text in enumerate(draft["ruled_out"], 1)],
+            "parties": [{"id": f"P{number}", "who": party["who"], **named("role_id", f"P{number}.role"), "role": party["role"],
+                         "parts": [{"id": f"P{number}.part{place}", **part} for place, part in enumerate(party["parts"], 1)],
+                         **named("acts_for_id", f"P{number}.acts_for"),
+                         **{key: value for key, value in party.items() if key not in ("who", "role", "parts")}}
+                        for number, party in enumerate(draft["parties"], 1)],
+            "subjects": [{"id": f"S{number}", **subject} for number, subject in enumerate(draft["subjects"], 1)]}
+
+
+def _intake_checked(items):
+    """The form of a factual read-back's review: each problem names the items it is in, from this draft's own identities alone."""
+    return _object({"verdict": CHECKED["properties"]["verdict"], "problems": {"type": "array", "items": _object({
+        **PROBLEM["properties"], "items": {"type": "array", "minItems": 1, "items": {
+            "type": "string", "enum": [*items, OMITTED]}}})}})
+
+
+def _intake_faults(draft, context):
+    """Code's own checks of a factual read-back, each problem with the items it is in: made of the whole, then of each item alone."""
+    whole = _intake_sources(draft, context) + code_checks(draft, context)
+    if not whole:
+        return []
+    items = _intake_items(draft)
+    placed = [{**problem, "items": [identity]} for identity, item in items.items()
+              for problem in _intake_sources(item["alone"], context) + code_checks(item["alone"], context)]
+    # A problem of no one item is a problem of them all: never of none.
+    return placed or [{**problem, "items": list(items)} for problem in whole]
+
+
+def _without(draft, problems, context):
+    """Plan AN.62 (D369): the read-back without the items its problems are in and what depends on them, and what was left out. Every
+    other item stays word for word as it was reviewed. A party at fault takes their role, parts and representation with them; the
+    summary restates the rest, so it is left out with any item. Something the read-back leaves out takes nothing with it: it is said."""
+    items = _intake_items(draft)
+    at_fault = {}
+    for problem in problems:
+        for identity in problem["items"]:
+            at_fault.setdefault(identity, problem["problem"])
+    # A party at fault takes their own items with them, said once: their name is not said where who they are is at fault.
+    at_fault = {identity: problem for identity, problem in at_fault.items()
+                if "." not in identity or identity.split(".")[0] not in at_fault}
+    if "summary" not in at_fault and draft["summary"] and set(at_fault) - {OMITTED}:
+        at_fault["summary"] = "It restates the items left out."
+    advocates = advocate_messages(context)
+    withheld = []
+    for identity, problem in at_fault.items():
+        item = items.get(identity, {"kind": OMITTED, "who": "", "words": ""})
+        selected = _selected(item["words"], advocates if item["kind"] == "acts_for" else [*advocates, *context.get("documents", ())])
+        place = selected[0] if _placed_in_one(selected) else {}
+        about = place.get("document") or {}
+        withheld.append({"id": identity, "kind": item["kind"], "who": item["who"], "words": place.get("text", ""),
+                         "source": place.get("source_id", ""), "document": about.get("name", ""), "page": about.get("page", 0),
+                         "problem": problem})
+
+    def kept(letter, values):
+        return [value for number, value in enumerate(values, 1) if f"{letter}{number}" not in at_fault]
+    parties = []
+    for number, party in enumerate(draft["parties"], 1):
+        if f"P{number}" in at_fault:
+            continue
+        party = {**party, "parts": [part for place, part in enumerate(party["parts"], 1)
+                                    if f"P{number}.part{place}" not in at_fault],
+                 "role": "" if f"P{number}.role" in at_fault else party["role"]}
+        if f"P{number}.acts_for" in at_fault:
+            party = {**{key: value for key, value in party.items() if key != "client"}, "acts_for": ""}
+        parties.append(party)
+    return {**draft, "summary": "" if "summary" in at_fault else draft["summary"], "asked": kept("A", draft["asked"]),
+            "ruled_out": kept("R", draft["ruled_out"]), "subjects": kept("S", draft["subjects"]), "parties": parties,
+            "facts": [fact for fact in draft["facts"] if fact["id"] not in at_fault]}, withheld
+
+
+#: Code's words for what a factual read-back left out, by its kind: what it is, never the words that failed.
+_WITHHELD_SAID = {"fact": "A statement", "subject": "Something the matter concerns", "asked": "Something read as what you ask",
+                  "ruled_out": "Something read as what you ruled out", "party": "A person or body", "role": "The description of {who}",
+                  "part": "The part of {who} in a proceeding", "acts_for": "{who} as the party you act for",
+                  "summary": "The summary of the matter",
+                  OMITTED: "Something in your message or papers that this read-back does not set out"}
+
+
+def withheld_said(plan):
+    """What a factual read-back left out (D369), in code's words: what each item is and, where it rests on words of the originals,
+    those exact words with where they stand. The assertion that failed is never said. [] where nothing was left out."""
+    said = []
+    for item in ((plan or {}).get("proposal") or {}).get("withheld") or ():
+        line = _WITHHELD_SAID[item["kind"]].format(who=item["who"])
+        if item["words"]:
+            where = f"{item['document']}, page {item['page']}" if item["document"] else "your message"
+            line += f', resting on "{item["words"]}" ({where})'
+        elif item["kind"] in ("fact", "subject", "part", "acts_for"):
+            line += ", resting on words NM could not place in one of your messages or papers"
+        said.append(line + ".")
+    return said
+
+
 def _intake_sources(draft, context):
     """Anchor each selection to one original account or document, including repeated words on that document's pages."""
     advocates = advocate_messages(context)
@@ -1225,18 +1381,8 @@ def _intake_sources(draft, context):
             places.append((f"Representation of {party['who']}", party["acts_for"], advocates))
     problems = []
     for item, words, allowed in places:
-        matches = []
-        if words.strip():
-            for row in allowed:
-                try:
-                    matches.append(select({"source_id": row["source_id"], "quote": words}, {row["source_id"]: row}))
-                except SchemaViolation:
-                    continue
-        papers = {row["source_id"].rsplit("p", 1)[0] for row in matches
-                  if row.get("record_role") == "supplied_document"}
-        repeated_in_one_paper = (len(papers) == 1 and all(row.get("record_role") == "supplied_document" for row in matches)
-                                 and len({row["text"] for row in matches}) == 1)
-        if len(matches) != 1 and not repeated_in_one_paper:
+        matches = _selected(words, allowed)
+        if not _placed_in_one(matches):
             problems.append({"problem": f"{item}: {words!r} selects {len(matches)} original passages.",
                              "fix": "Select one unambiguous continuous passage from the relevant original speaker or page."})
     for party in draft["parties"]:
@@ -1250,33 +1396,62 @@ def _intake_review(model, context, draft, *, again):
     # The stored field can select words from either an advocate message or a supplied document.
     facts = [{"source_words": fact["advocate_words"],
               **{key: value for key, value in fact.items() if key != "advocate_words"}} for fact in draft["facts"]]
-    text = json.dumps({"original": context, "proposed_read_back": {**draft, "facts": facts}}, ensure_ascii=False)
-    review = _call(model, "core_intake_review", INTAKE_REVIEW, text, CHECKED, "check", again=again)
+    text = json.dumps({"original": context, "proposed_read_back": {**_identified(draft), "facts": facts}}, ensure_ascii=False)
+    schema = _intake_checked(_intake_items(draft))
+    review = _call(model, "core_intake_review", INTAKE_REVIEW, text, schema, "check", again=again)
+    require_schema(review, schema)  # D369: the items it names are this draft's own, whatever the port let through
     if (review["verdict"] == "sound") == bool(review["problems"]):
         raise SchemaViolation("The factual review's verdict contradicts its reported problems")
     return review
 
 
 def intake(calls, context):
-    """Admit a factual read-back with a single shared correction and no legal planning."""
-    rounds = []
+    """Admit a factual read-back with a single shared correction and no legal planning. Plan AN.62 (D369): what the correction leaves
+    at fault is left out, with what depends on it, and the rest is admitted as it was reviewed; only a read-back with nothing of the
+    account left is withheld."""
+    rounds, problems, reviewed = [], [], None
     with calls.scope("guided_intake", allowance=1):
         draft = calls.checked("core_intake_draft", lambda: intake_draft(calls, context))
         for number in range(2):
-            mechanical = _intake_sources(draft, context) + code_checks(draft, context)
-            review = calls.checked("core_intake_review", lambda: _intake_review(calls, context, draft, again=number > 0))
-            rounds.append({"code_problems": mechanical, **review})
+            try:
+                if number:
+                    calls.spend("core_intake_draft", mismatch=problems)
+                    draft = intake_draft(calls, context, correction={"draft": _identified(draft), "problems": problems})
+                review = calls.checked("core_intake_review", lambda: _intake_review(calls, context, draft, again=number > 0))
+            except (SchemaViolation, CorrectionUnavailable):
+                if reviewed is None:
+                    raise
+                break  # the correction came back unusable: the draft that was reviewed stands, without its items at fault
+            mechanical = _intake_faults(draft, context)
             problems = mechanical + review["problems"]
-            if not problems:
-                return accept({"understanding": draft, "review_rounds": rounds, "failures": [],
-                               "statute_phrases": [], "judgment_phrases": [],
-                               "chronology": [], "chronology_failures": []}, context)
-            if number == 0 and calls.used("guided_intake") == 0:
-                calls.spend("core_intake_draft", mismatch=problems)
-                draft = intake_draft(calls, context, correction={"draft": draft, "problems": problems})
-            else:
+            reviewed = draft, problems
+            rounds.append({"code_problems": _unplaced(mechanical), **review, "problems": _unplaced(review["problems"])})
+            if not problems or calls.used("guided_intake"):
                 break
-    calls.withhold("Factual read-back still has unresolved support or attribution")
+    whole, problems = reviewed
+    draft, left_out = whole, {}
+    if problems:
+        draft, withheld = _without(whole, problems, context)
+        account = any(whole[name] for name in _ACCOUNT)
+        if (not any(draft[name] for name in (_ACCOUNT if account else (*_ACCOUNT, "parties", "asked", "ruled_out")))
+                or _intake_sources(draft, context) or code_checks(draft, context)):
+            calls.withhold("Factual read-back still has unresolved support or attribution")
+        left_out = {"withheld": withheld}
+        # No review was made of what is left: code says what was left out, with no verdict of its own.
+        rounds.append({"code_problems": [{"problem": f"NM left out: {line}", "fix": ""}
+                                         for line in withheld_said({"proposal": left_out})],
+                       "verdict": "unavailable", "problems": []})
+    return accept({"understanding": draft, "review_rounds": rounds, "failures": [], "statute_phrases": [], "judgment_phrases": [],
+                   "chronology": [], "chronology_failures": [], **left_out}, context)
+
+
+#: What a factual read-back sets out of the account itself.
+_ACCOUNT = ("facts", "subjects")
+
+
+def _unplaced(problems):
+    """Problems as a saved round keeps them, without the items they are in."""
+    return [{"problem": problem["problem"], "fix": problem["fix"]} for problem in problems]
 
 
 def _restrictions_note(found):
@@ -2802,6 +2977,9 @@ def _accept_v7(proposal, context, schema=SCHEMA, contract=None):
         issues.extend(_connection_issues(data, context, version))
     if "withdrawn" in data:
         issues.extend(_withdrawn_issues(data["withdrawn"], context))
+    for item in data.get("withheld", ()):
+        if item["words"] and select({"source_id": item["source"], "quote": item["words"]}, catalogue)["text"] != item["words"]:
+            raise SchemaViolation("What a read-back left out rests on words its source does not hold")
     if "chronology_second_pass" in data:
         issues.extend(_second_pass_issues(data["chronology_second_pass"], data.get("chronology", []), context))
     if "weights" in data:

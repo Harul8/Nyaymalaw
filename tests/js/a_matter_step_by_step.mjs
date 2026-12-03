@@ -229,6 +229,15 @@ const button = (node, text) => (node._text === text ? node : (node.children || [
     'The rent was paid. (Reported; From your messages)', 'Lease: 2 pages read - page 3 could not be read']) {
     assert.ok(texts(read).includes(line), line);
   }
+  assert.ok(!texts(read).some((line) => line.startsWith('Left out')), 'nothing is said where nothing was left out');
+  // Plan AN.62 (D369): what NM's own check could not confirm, in the server's words, with the summary it took with it.
+  const partial = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: '', asked: [], parties: [], subjects: [],
+    facts: [], papers: [], withheld: ['A statement, resting on "The rent was paid." (your message).', 'The summary of the matter.'] } });
+  for (const line of ['Left out, because NM could not confirm it from your message and papers',
+    'A statement, resting on "The rent was paid." (your message).', 'The summary of the matter.']) {
+    assert.ok(texts(partial).includes(line), line);
+  }
+  assert.ok(texts(partial).some((line) => line.startsWith('Your message and papers are saved as you sent them.')));
   button(read, 'That is right').click();
   button(read, "End to end, on NM's own understanding").click();
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['guide', 'right', 'stop-1', null], ['go', 'end_to_end']]);

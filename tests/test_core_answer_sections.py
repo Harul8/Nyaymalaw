@@ -788,7 +788,10 @@ def test_a_turn_withheld_whole_keeps_nothing_it_showed(store):
     with pytest.raises(ConversationRefused) as refused:
         run(store, through_turns(Scripted(withhold={"core_response_overview"})))
     assert refused.value.code == "answer_withheld"
-    assert held_now(store) is None
+    # Plan AN.62 (D370): nothing of the withheld answer, and the message it was sent as.
+    held = held_now(store)
+    assert held["elements"] == [] and held["steps"]["answered"] is None and held["steps"]["understood"] is None
+    assert held["message"] == "Hello." and held["stopped"]["code"] == "source_unconfirmed"
 
 
 def test_a_turn_whose_usage_runs_out_after_showing_part_of_its_answer_keeps_what_it_showed(store):

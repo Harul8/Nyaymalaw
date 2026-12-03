@@ -64,6 +64,12 @@ const button = (node, text) => (node._text === text ? node : (node.children || [
   assert.ok(texts(off).includes('Turn AI data sharing back on, then press Continue.'));
   button(off, 'Review AI data sharing').click();
   assert.deepEqual(done.at(-1), ['sharing']);
+  // Plan AN.62 (D370): no Continue where working on the same message again cannot clear what stopped it.
+  const long = context.renderStopped({ turnId: 't3', stopped: { code: 'context_capacity', why: 'Too much to work on at once.',
+    finished: [], unfinished: ['the whole answer'], needs: 'Your message and files are saved.', can_continue: false } });
+  assert.equal(button(long, 'Continue'), undefined);
+  assert.ok(button(long, 'Discard') && texts(long).includes('Your message and files are saved.'));
+  assert.ok(button(context.renderStopped({ ...entry, stopped: { ...entry.stopped, can_continue: true } }), 'Continue'));
   // While another answer is worked on, neither button can be pressed.
   context.activeDelivery = { entry: {} };
   assert.equal(button(context.renderStopped(entry), 'Continue').disabled, true);

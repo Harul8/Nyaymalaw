@@ -104,7 +104,7 @@ from nm.core_engine.turn import LEGACY_CONTRACT as LEGACY_CORE_TURN
 from nm.core_engine.turn import RECORDS_CONTRACT as RECORDS_CORE_TURN
 from nm.core_engine.turn import RELEASE_CONTRACT as RELEASE_CORE_TURN
 from nm.core_engine.turn import SECTIONED as SECTIONED_CORE_TURNS
-from nm.core_engine.turn import STOP_NEEDS, STOPS, activity_of, saved_rows
+from nm.core_engine.turn import NO_CONTINUE, STOP_NEEDS, STOPS, activity_of, saved_rows
 from nm.shared.citation_contracts import judgment_place, provision_label, statute_title
 from nm.shared.clock_contracts import FORUM
 from nm.shared.clock_contracts import today as forum_today
@@ -3254,6 +3254,8 @@ def _read_back(matter, held):
     timeline = board.get('timeline') or {}
     return {'state': 'ready', 'summary': board['summary'], 'asked': board['asked'], 'parties': board['parties'],
             'facts': board['facts'], 'subjects': board['subjects'],
+            # D369: what NM's own check left out of it, in code's words - the advocate's own words and where, never what failed.
+            'withheld': research.withheld_said(held['steps']['understood']['plan']),
             'papers': timeline['documents'] if timeline.get('state') == 'ready' else []}
 
 
@@ -3265,6 +3267,8 @@ def _stopped_of(held, asked=None, matter=None):
     work = _work_of(held) if 'steps' in held else None
     return {'code': code, 'why': STOPS.get(code, STOPS['failed']), 'needs': STOP_NEEDS.get(code),
             'by_itself': 'steps' in held and not stopped, 'at': stopped.get('at'),
+            # Plan AN.62 (D370): whether working on the same message again can clear it, so that Continue is offered.
+            'can_continue': code not in NO_CONTINUE,
             'finished': _finished_said(work) if work is not None else [],
             'unfinished': _unfinished_said(work) if work is not None else [],
             # Plan AN.48 (48a4): a matter waiting for the advocate's go-ahead - what was done, what comes next, the go-aheads its

@@ -115,6 +115,11 @@ STOPS = {
                         "in NM, and not in your message; NM could not go on with it.",
     # Plan AN.48 (D134): a matter worked step by step stops for the advocate's go-ahead after each step; Done before any analysis
     # was written saves it as it stands (48a3).
+    # Plan AN.62 (D370): the answer, or the whole read-back, was withheld. Nothing of it is kept; what the advocate sent is.
+    "answer_withheld": "The work NM did on this just now was not sufficiently reliable, so none of it is shown or kept.",
+    "source_unconfirmed": "A source NM would have relied on does not match NM's own record of it, so none of the work NM did on this "
+                          "just now is shown or kept.",
+    "context_capacity": "This conversation and its papers are more than NM can work on at once.",
     "waiting": "NM is waiting for your go-ahead on this matter.",
     "done": "You finished this matter here.",
 }
@@ -125,7 +130,14 @@ STOP_NEEDS = {
     "usage_limit": "Continue works once more usage is available.",
     "sending_refused": "This is for whoever runs this installation to put right; Continue works once it is.",
     "request_rejected": "This is for whoever runs this installation to put right; Continue works once it is.",
+    "answer_withheld": "Your message and files are saved. Continue works on it again; or send a message that narrows it, or adds a "
+                       "fact or paper it may need.",
+    "source_unconfirmed": "Your message and files are saved. This is for whoever runs this installation to put right; send the "
+                          "message again once it is.",
+    "context_capacity": "Your message and files are saved. Start a new matter with fewer papers or a shorter message.",
 }
+#: The stops that working on the same message again cannot clear (D370): Continue is not offered, and the attempt stays terminal.
+NO_CONTINUE = ("source_unconfirmed", "context_capacity")
 #: Plan AN.41 (D66, D71): a turn saved as it stopped before NM had finished any part of it - the advocate's message and files,
 #: and code's words on why it stopped, with nothing of an answer.
 UNANSWERED_CONTRACT = "core_turn_unanswered_v1"
@@ -733,6 +745,13 @@ class _Keeper:
                 go = stepwise.timed(held["go"], *timed) if timed is not None else held["go"]
                 held["go"] = stepwise.waited(stepwise.rechecked(go) if rechecked else go, waiting)
         return self.now(stopped)
+
+    def withhold(self, code, began):
+        """Plan AN.62 (D370): the answer is withheld whole (G-CORE). Nothing this run made of it is kept - the record goes back to
+        the showing and the steps the run began with - and what the advocate sent stays: their message, files, steers and added
+        messages, with why it stopped. True only where that was written; raises nothing."""
+        self.close()
+        return self.now(lambda held: held.update(began, stopped={"code": code, "at": datetime.now(timezone.utc).isoformat()}))
 
     # The steps, as each finishes (D67).
     def understood(self, interpretation, plan, *, go=None):
@@ -1507,7 +1526,7 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
         # returned above, without a claim), so an attempt whose save could not be confirmed is settled here and goes on.
         claim = attempts.claim(identity, binding, unsaved=True)
     except AttemptRefused as exc:
-        raise _attempt_refusal(exc) from exc
+        raise _attempt_refusal(exc, context) from exc
     token = claim["token"]
 
     def finish(state, code=None):
@@ -1557,6 +1576,8 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
                 go=go, added=[*(same.get("added", ()) if same is not None and resume is not None else ()), *(appended or ())])
     if resume is not None:
         held["elements"], held["metrics"] = ([] if rethought else same["elements"]), same["metrics"]
+    # Plan AN.62 (D370): what the record goes back to where this run's answer is withheld.
+    began_with = {name: held[name] for name in ("elements", "metrics", "steps", "go") if name in held}
     if held["steers"]:
         context = replace(context, steers=tuple(held["steers"]))
         holder["context"] = context
@@ -1748,28 +1769,18 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
             out.append((question, given if given is not None and given["how"] != "assumed" else None))
         return out
 
-    def withdraw():
-        """Remove this turn's pending work (G-CORE). True when the write removed published sections."""
-        keeper.close()
-        with beside:
-            current = holder["context"]
-            try:
-                published = shown_of(current.matter, copied=False)
-            except ValueError:
-                published = None
-            try:
-                holder["context"] = drop_shown(store, current)
-            except (OSError, StaleWrite):
-                log.warning("What an unanswered turn showed could not be withdrawn", exc_info=True)
-                return False
-        return bool(published and published["turn_id"] == turn_id and published["elements"])
+    def said_kept(kept, exc):
+        """Kept is said only where it was written (plan AN.50, 50b3): a stop the store would not take is not shown as kept, and what
+        became of the message is then not known (plan AN.62, D370): never that it was not saved. It names the conversation it was
+        kept in, which for a new conversation the request could not."""
+        exc.kept = bool(kept)
+        exc.chat_id = holder["context"].chat_id
+        if not kept and isinstance(exc, ConversationRefused) and exc.committed == "not_committed":
+            exc.committed = "unconfirmed"
 
     def stopped(code, exc, *, answered=None):
-        """Plan AN.41 (D69): the turn stopped part-way; all it finished is kept with why, for Continue or Discard. Kept is said
-        only where it was written (plan AN.50, 50b3): a stop the store would not take is not shown as kept. It names the
-        conversation it was kept in, which for a new conversation the request could not."""
-        exc.kept = bool(keeper.stop(code, answered=answered))
-        exc.chat_id = holder["context"].chat_id
+        """Plan AN.41 (D69): the turn stopped part-way; all it finished is kept with why, for Continue or Discard."""
+        said_kept(keeper.stop(code, answered=answered), exc)
     # Plan AN.48 (48c): a matter given words while it waited is understood again with them, as a steer is (D79).
     steered = rethought
     # Plan AN.48 (D175): a follow-up worked step by step, not yet understood, may start from the last saved answer's understanding.
@@ -1778,6 +1789,7 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
     try:
         if reads_way:
             go = _worked_as_asked(calls, context, go, gate, keeper, report, way)
+            began_with["go"] = go  # D370: how the message asked to be worked was read once, and stays
             if not gate.end_to_end:
                 report("tentative", seconds=estimated)
         while True:
@@ -1800,6 +1812,8 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
                     held["steers"] = [*held["steers"], *taken]
                     held["steps"] = {**held["steps"], "answered": None, "cases": {}}
                 keeper.now(steering)
+                # D370: from a steer on, what a withheld answer goes back to is the work the steer left, none of it shown as finished.
+                began_with.update(elements=[], metrics={}, steps=keeper.held["steps"])
                 context = replace(context, steers=(*context.steers, *taken))
                 with beside:  # a write beside the conversation may be under way: the turn's context changes between writes
                     holder["context"] = replace(holder["context"], steers=context.steers)
@@ -1832,9 +1846,8 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
         if titling:
             titling["thread"].join(TITLE_WAIT)
         refusal = ConversationRefused(STOPS["waiting"], status=409, code="waiting", retryable=True)
-        refusal.kept = bool(keeper.stop("waiting", waiting=exc.after, timed=(estimated, time.monotonic() - began),
-                                        rechecked=gate.rechecked))
-        refusal.chat_id = holder["context"].chat_id  # the conversation the stop was kept in, new or not
+        said_kept(keeper.stop("waiting", waiting=exc.after, timed=(estimated, time.monotonic() - began),
+                              rechecked=gate.rechecked), refusal)
         finish("retryable", "waiting")
         refusal.metrics = calls.metrics()
         raise refusal from exc
@@ -1879,9 +1892,9 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
         refusal.metrics = calls.metrics()
         raise refusal from exc
     except ModelError as exc:
-        withdrew_sections = False
+        withheld = None
         if isinstance(exc, ContextOverflow):
-            withdrew_sections = withdraw()
+            withheld = "context_capacity"
             why = "This conversation exceeds the current processing capacity. Your saved conversation is unchanged."
             code = "context_capacity"
         elif isinstance(exc, UsageLimitReached):
@@ -1893,7 +1906,8 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
         elif isinstance(exc, (ReleaseWithheld, CorrectionUnavailable, SchemaViolation)):
             # What the check still found, and what the advocate can do (owner decision,
             # 17 Oct 2026), where the release boundary itself withheld the answer (G-CORE: nothing of it is kept).
-            withdrew_sections = withdraw()
+            integrity = isinstance(exc, ReleaseWithheld) and str(exc).startswith("G-")
+            withheld = "source_unconfirmed" if integrity else "answer_withheld"
             found = getattr(exc, "found", None)
             why = ("I could not provide a sufficiently reliable answer to this message. "
                    + (f"After the rewrites NM may make, the independent check still found: {found} You can "
@@ -1903,12 +1917,17 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
         else:
             why = "The response could not be completed at present. Your saved conversation is unchanged."
             code = "response_unavailable"
-        if withdrew_sections:
-            why += " The sections shown so far have been withdrawn."
         refusal = ConversationRefused(why, status=402 if code == "usage_limit" else 503, code=code,
-                                     retryable=code in ("response_unavailable", "usage_limit"))
-        if code in ("usage_limit", "response_unavailable"):
+                                     retryable=withheld is None or withheld not in NO_CONTINUE)
+        if withheld is None:
             stopped(code, refusal)
+        else:
+            # Plan AN.62 (D370): the withheld answer is withdrawn whole, and what the advocate sent stays with why.
+            said_kept(keeper.withhold(withheld, began_with), refusal)
+            if refusal.kept:
+                refusal.why += " Your message and files are saved."
+                if holder["shown"]:
+                    refusal.why += " The sections shown so far have been withdrawn."
         refusal.diagnosis = _diagnosis(code, exc, calls)
         # A gate's fixed names, or a provider failure's own kind and message (17 Oct 2026:
         # a failed call's reason was lost); never the message, a draft or the review's words.
@@ -1961,13 +1980,22 @@ def process(model, store, searcher, *, advocate_id, message, turn_id, chat_id=No
     return response
 
 
-def _attempt_refusal(exc):
+def _attempt_refusal(exc, context=None):
+    """What an attempt's refusal is told as. context: the conversation as it was read, where the turn had not begun - a message whose
+    answer was withheld is kept there with why (plan AN.62, D370), and the same request sent again is shown that stop."""
     if exc.code == "busy":
         return ConversationRefused("NM is still working on this answer.", code="turn_in_progress",
                                    committed="unconfirmed")
     if exc.code == "terminal":
-        return ConversationRefused("This message could not be answered reliably. "
+        refusal = ConversationRefused("This message could not be answered reliably. "
             "Its previous outcome has been retained.", status=409, code="answer_withheld")
+        try:
+            held = shown_of(context.matter, copied=False) if context is not None else None
+        except ValueError:
+            held = None
+        if held is not None and held["turn_id"] == context.turn_id and held.get("stopped"):
+            refusal.kept, refusal.chat_id = True, context.chat_id
+        return refusal
     if exc.code == "conflict":
         return ConversationRefused("This request identity no longer matches its original conversation.",
                                    status=409, code="request_conflict")

@@ -323,7 +323,8 @@ def test_factual_review_sees_the_document_and_exact_quote_without_an_assumed_spe
                 "document": {"page": 1, "name": "Record"}}
     ctx["documents"] = [document]
     statement = {"id": "F1", "fact": "The Record says the signed copy was retained.", "certainty": "reported"}
-    draft = {"facts": [{**statement, "advocate_words": quote}], "subjects": [], "parties": []}
+    draft = {"facts": [{**statement, "advocate_words": quote}], "subjects": [], "parties": [],
+             "summary": "", "asked": [], "ruled_out": []}
 
     class IntakeModel(Model):
         def structured(self, prompt, schema, tier, **kwargs):

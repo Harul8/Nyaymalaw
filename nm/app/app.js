@@ -4878,6 +4878,12 @@ function renderReadBack(readBack, make) {
   listed('The facts', readBack.facts, (fact) => `${fact.fact} (${CERTAINTY[fact.certainty] || fact.certainty}; `
     + `${factPlace(fact)})`);
   listed('What the matter concerns', readBack.subjects, (subject) => `${subject.identifier}: ${subject.what}`);
+  // Plan AN.62 (D369): what NM's own check could not confirm, in the server's words.
+  listed('Left out, because NM could not confirm it from your message and papers', readBack.withheld, (line) => line);
+  if (Array.isArray(readBack.withheld) && readBack.withheld.length) {
+    box.appendChild(make('p', 'waiting-next', 'Your message and papers are saved as you sent them. If something left out matters, '
+      + 'say it in a message and NM reads the matter again with it.'));
+  }
   listed('Your papers', readBack.papers, (paper) => {
     const unit = paper.recording ? 'part' : 'page';
     return `${paper.name}: ${paper.pages_read} ${unit}${paper.pages_read === 1 ? '' : 's'} read`
@@ -5040,7 +5046,9 @@ function renderStopped(entry) {
   drop.title = 'Keep the answer as it stopped, without finishing it';
   drop.disabled = Boolean(activeDelivery) || Boolean(entry.discarding);
   drop.addEventListener('click', () => discardTurn(entry));
-  buttons.append(go, drop);
+  // Plan AN.62 (D370): Continue is offered only where working on the same message again can clear what stopped it.
+  if (stopped.can_continue !== false) buttons.appendChild(go);
+  buttons.appendChild(drop);
   if (stopped.code === 'model_permission_required') {
     // What must be put right first, where it is put right.
     const settings = document.createElement('button');
