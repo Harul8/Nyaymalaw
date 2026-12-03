@@ -27,12 +27,15 @@ BRIEF = {"message": f"{ACTS_FOR} {FIRST} {SECOND}", "turn_id": "turn-1", "steps"
 SAVED = "Your message and files are saved."
 
 
-def two_claims(served, faults):
-    """The served model's intake: two claims, and the items its review finds at fault, review by review (the last again)."""
+def two_claims(served, faults, change=()):
+    """The served model's intake: two claims, the items its review finds at fault, review by review (the last again), and the facts its
+    correction gives."""
     first, given = served.model.structured, list(faults)
 
     def structured(prompt, schema, tier, **kwargs):
         result = first(prompt, schema, tier, **kwargs)
+        if prompt.operation == "core_intake_draft" and "remove" in schema["properties"]:
+            return replace(result, data={**{name: [] for name in schema["properties"]}, "facts": list(change)})  # D376
         if prompt.operation == "core_intake_draft":
             facts = [{"id": f"F{number}", "speaker": speaker, "reported_by": "", "statement": said, "advocate_words": words,
                       "certainty": "reported"}
@@ -89,6 +92,22 @@ def test_one_claim_is_shown_and_saved_and_the_other_is_left_out_with_the_exact_b
     saved = record(served)["steps"]["understood"]["plan"]["proposal"]
     assert [fact["id"] for fact in saved["understanding"]["facts"]] == ["F1"]
     assert [item["id"] for item in saved["withheld"]] == ["F2"]
+
+
+def test_a_correction_mends_the_claim_named_and_the_other_is_shown_and_saved_as_it_was_reviewed(served):
+    scripted_answers(served, Scripted())
+    two_claims(served, [["F2"], []], [
+        {"id": "F2", "speaker": "Bela", "reported_by": "", "statement": "no timber came", "advocate_words": SECOND, "certainty": "disputed"},
+        {"id": "F1", "speaker": "Bela", "reported_by": "", "statement": "Asha never delivered", "advocate_words": FIRST,
+         "certainty": "confirmed"}])
+    assert send(served).json()["detail"]["code"] == "waiting"
+    read = pending(served)["stopped"]["waiting"]["read_back"]
+    assert [(fact["fact"], fact["certainty"]) for fact in read["facts"]] == [
+        ("According to Asha: she delivered the timber on 4 March.", "reported"), ("According to Bela: no timber came.", "disputed")]
+    assert read["summary"] == "According to Asha: she delivered the timber on 4 March. According to Bela: no timber came."
+    assert read["withheld"] == []
+    saved = record(served)["steps"]["understood"]["plan"]["proposal"]
+    assert [fact["speaker"] for fact in saved["understanding"]["facts"]] == ["Asha", "Bela"] and len(saved["review_rounds"]) == 2
 
 
 def test_a_read_back_with_nothing_left_out_says_so_of_nothing(served):

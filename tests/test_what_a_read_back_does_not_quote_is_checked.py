@@ -11,7 +11,7 @@ import pytest
 from nm.core_engine import research
 from nm.core_engine.matter_board import board
 from nm.shared.model_port import SchemaViolation, require_schema
-from tests.read_backs import BUYER, MESSAGE, SELLER, draft, fact, line, page, party, problem, read_back
+from tests.read_backs import BUYER, MESSAGE, SELLER, changes, draft, fact, line, page, party, problem, read_back
 
 LIMIT = "Do not write to Bela before the 9th."
 WHOLE = f"{MESSAGE} {LIMIT}"
@@ -103,7 +103,7 @@ MISSED = problem("U1", said="The limit on writing to Bela is not set out.")
 
 
 def test_the_correction_is_given_the_passage_named_and_what_it_adds_is_admitted():
-    mended = draft(facts=[*draft()["facts"], fact("F3", "the advocate", "Bela is not to be written to before the 9th", LIMIT)])
+    mended = changes(facts=[fact("F3", "the advocate", "Bela is not to be written to before the 9th", LIMIT)])
     proposal, plan, _, model = read_back([draft(), mended], [[MISSED], []], WHOLE)
     told = json.JSONDecoder().raw_decode(model.calls[2].user.split("issues found:\n")[1])[0]
     assert [(item["id"], item["words"]) for item in told["passages_not_quoted"]] == [("U1", LIMIT)]

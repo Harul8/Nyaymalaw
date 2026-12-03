@@ -12,7 +12,7 @@ from nm.core_engine import research
 from nm.core_engine.calls import ReleaseWithheld
 from nm.core_engine.matter_board import board
 from nm.shared.model_port import SchemaViolation
-from tests.read_backs import ASHA, BELA, BUYER, DIFFER, MESSAGE, draft, fact, line, page, party, problem, read_back
+from tests.read_backs import ASHA, BELA, BUYER, DIFFER, MESSAGE, changes, draft, fact, line, page, party, problem, read_back
 
 
 def test_one_wrong_speaker_leaves_out_that_claim_and_admits_the_other():
@@ -34,7 +34,8 @@ def test_one_wrong_speaker_leaves_out_that_claim_and_admits_the_other():
 def test_the_correction_mends_the_claim_and_nothing_is_left_out():
     wrong = draft()
     wrong["facts"][1]["speaker"] = "the advocate"
-    proposal, plan, _, model = read_back([wrong, draft()], [[problem("F2")], []])
+    proposal, plan, _, model = read_back([wrong, changes(facts=[draft()["facts"][1]])], [[problem("F2")], []])
+    assert proposal["understanding"]["facts"][1]["fact"] == BELA
     assert len(proposal["understanding"]["facts"]) == 2 and "withheld" not in proposal and research.withheld_said(plan) == []
     told = json.JSONDecoder().raw_decode(model.calls[2].user.split("issues found:\n")[1])[0]
     assert told["problems"][0]["items"] == ["F2"] and [fact["id"] for fact in told["draft"]["facts"]] == ["F1", "F2"]

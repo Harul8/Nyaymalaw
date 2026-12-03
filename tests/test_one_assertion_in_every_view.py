@@ -200,7 +200,7 @@ def test_a_wrong_speaker_is_one_fault_and_goes_from_every_view():
 
 
 def test_the_correction_is_given_the_draft_in_the_identities_it_answers_in():
-    _, _, _, model = read_back([draft(), draft()], [[problem("F2")], []])
+    _, _, _, model = read_back([draft()], [[problem("F2")], []])
     told = json.JSONDecoder().raw_decode(model.calls[2].user.split("issues found:\n")[1])[0]["draft"]
     assert [held["id"] for held in told["facts"]] == ["F1", "F2"]
     assert [held["role_facts"] for held in told["parties"]] == [["F1"], ["F2"]]

@@ -196,7 +196,8 @@ MAX_OUTPUT = dict.fromkeys(("understand", "check", "revise", "phrases", "judgmen
 # (13-14 Oct 2026). They state the purpose and the needed outcome in plain language
 # and leave understanding to the model; code makes the mechanical checks afterwards.
 INTAKE = """Message: You receive the complete ordered conversation with the advocate, the papers they supplied, and the list
-of unreadable pages. On a correction pass you also receive the proposed read-back and the issues found in it.
+of unreadable pages. On a correction pass you also receive the read-back as it was reviewed, with the id of each item, the issues
+found in it, and the passages of the originals it was found to leave out.
 
 Purpose: Prepare the factual read-back the advocate will verify before any legal work is planned.
 
@@ -234,8 +235,10 @@ open where these only imply a relationship. Put the advocate's express words, ve
 act for. Leave acts_for empty if representation is absent, conditional, contradictory or ambiguous.
 Record a party's part in a proceeding only where the source names an actual proceeding and gives that part. A prior NM
 interpretation cannot support a factual assertion. Leave unreadable pages to the supplied page record.
-On correction, change the identified items, set out what an identified passage of the originals holds, and preserve the wording
-and quotes of supported items.
+On a correction pass, work on what the issues name; every other item was reviewed and stands as it is. Return only what changes:
+each changed item whole under its own id (a party under its party id), what was found missing as new items under ids not yet used,
+and in remove the ids of items that have no supported form. A changed fact is shown as changed wherever it is already chosen, and a
+comparison that rests on it may be changed with it.
 
 Outcome: Return facts, parties, summary, asked, ruled_out and subjects, with attribution and uncertainty intact. Each continuous
 original quotation supports every material part of the corresponding fact, proceeding part or subject. Copy from one original
@@ -283,7 +286,8 @@ and requests for missing matter facts are outside this approval.
 5. Check what is missing. passages_not_quoted lists, by id, where in the advocate's messages and the papers nothing in the
 read-back rests on; a long one is given by its first and last words. Read each in its original. Where one holds a material part of
 the account, a limit, a request or a conflict that the advocate is not shown elsewhere in the read-back, name its id. One that only
-repeats, introduces or formally surrounds what is shown needs nothing. A passage that is partly quoted can still hold something left out.
+repeats, introduces or formally surrounds what is shown needs nothing, and nor does an advocate's account of what a supplied paper
+says where the paper's own words on it are shown, unless it adds a material point to them or differs materially from them. A passage that is partly quoted can still hold something left out.
 
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
 each distinct problem that affects verification of the account, representation or scope of work. Include all such problems
@@ -504,6 +508,15 @@ INTAKE_SCHEMA = _object({
         "who": STRING, "role_facts": STRINGS, "parts": PARTY_V13["properties"]["parts"], "acts_for": STRING})},
     "summary": {"type": "array", "items": _object({"facts": STRINGS, "comparison": STRING})},
     **{name: UNDERSTANDING_V13["properties"][name] for name in ("asked", "ruled_out", "subjects")},
+})
+#: What its one correction changes (plan AN.62, D376): the changed items under the identities they were reviewed with, new ones under
+#: ids of their own, and the identities of those taken out. Every other item stays as it was reviewed (_corrected).
+INTAKE_CHANGES = _object({
+    "facts": INTAKE_SCHEMA["properties"]["facts"],
+    **{name: {"type": "array", "items": _object({"id": STRING, **INTAKE_SCHEMA["properties"][name]["items"]["properties"]})}
+       for name in ("parties", "summary", "subjects")},
+    **{name: {"type": "array", "items": _object({"id": STRING, name: STRING})} for name in ("asked", "ruled_out")},
+    "remove": STRINGS,
 })
 REVISED_V13 = _object({"notes": STRING, "understanding": UNDERSTANDING_V13})
 #: A v13 plan keeps an understanding without them as one that gives none (P29: a slip never refuses what was understood).
@@ -1262,13 +1275,19 @@ def _call(model, operation, system, user, schema, step, again=False, marks=()):
     return canonical_schema_data(receipt.data, schema)
 
 
-def intake_draft(model, context, *, correction=None):
-    """Write a factual projection for independent review, with legal plan fields owned by code."""
+def intake_draft(model, context, *, reviewed=None, problems=()):
+    """Write a factual projection for independent review, with legal plan fields owned by code; or correct one that was reviewed, in
+    what its problems name alone (D376)."""
     source_catalogue(context)
     text = json.dumps(context, ensure_ascii=False)
-    if correction is not None:
-        text += "\n\nProposed factual read-back and issues found:\n" + json.dumps(correction, ensure_ascii=False)
-    proposed = _call(model, "core_intake_draft", INTAKE, text, INTAKE_SCHEMA, "understand", again=correction is not None)
+    if reviewed is None:
+        proposed = _call(model, "core_intake_draft", INTAKE, text, INTAKE_SCHEMA, "understand")
+    else:
+        named = {identity for problem in problems for identity in problem["items"]}
+        text += "\n\nProposed factual read-back and issues found:\n" + json.dumps({
+            "draft": _identified(reviewed), "problems": problems,
+            **_passages([item for item in _unquoted(reviewed, context) if item["id"] in named])}, ensure_ascii=False)
+        proposed = _corrected(reviewed, named, _call(model, "core_intake_draft", INTAKE, text, INTAKE_CHANGES, "understand", again=True))
     return {**_told_once(proposed, context), "needs_research": False, "no_research_reason": "", "disputes": [], "related_points": []}
 
 
@@ -1297,7 +1316,8 @@ def _told_once(proposed, context):
             shared.add(given["id"])
 
     def chosen(ids):
-        return list(dict.fromkeys(owned[name] if name in owned and name not in shared else f"{UNKNOWN}{name}" for name in ids))
+        return list(dict.fromkeys(owned[name] if name in owned and name not in shared
+                                  else f"{UNKNOWN}{name.removeprefix(UNKNOWN)}" for name in ids))
     return _shown_once({
         **proposed, "facts": facts,
         "parties": [{"who": party["who"], "role_facts": chosen(party["role_facts"]), "parts": party["parts"],
@@ -1562,6 +1582,88 @@ def _intake_selections(draft):
     return problems
 
 
+def _comparisons_on(draft, identities):
+    """The summary's comparisons that rest on one of these items, or may name it: a comparison may name a party or a subject."""
+    items = _intake_items(draft)
+    named = any(items[identity]["kind"] in ("party", "subject") for identity in identities if identity in items)
+    return [f"summary.{number}" for number, line in enumerate(draft["summary_lines"], 1)
+            if line["comparison"] and (named or set(line["facts"]) & set(identities))]
+
+
+def _corrected(draft, named, changes):
+    """Plan AN.62 (D376): a reviewed read-back with the changes of its correction put into it, in the writer's own form. Only what was
+    named may be changed or taken out, with the comparisons that rest on it; whatever else the writer gives for an item that stands is
+    not taken. New items are added, and a description, a part or a representation where a party had none."""
+    owned = set(_intake_items(draft))
+    named = owned & named
+    named |= {name for name in owned if name.split(".")[0] in named}
+    changeable = named | set(_comparisons_on(draft, named))
+    gone = changeable & set(changes["remove"])
+
+    def settled(identities, held, given, made=lambda item: item):
+        """The items that stand, those changed, then the new ones, in their order."""
+        offered = {item["id"]: item for item in reversed(given)}
+        kept = [made(offered[identity]) if identity in offered and identity in changeable else value
+                for identity, value in zip(identities, held, strict=True) if identity not in gone]
+        return kept + [made(item) for item in given if item["id"] not in owned]
+
+    def numbered(letter, values):
+        return [f"{letter}{number}" for number in range(1, len(values) + 1)]
+
+    def bare(item):
+        return {name: value for name, value in item.items() if name != "id"}
+
+    def standing(ids):
+        return [name for name in ids if name not in gone]
+    facts = settled([fact["id"] for fact in draft["facts"]],
+                    [{name: fact[name] for name in INTAKE_SCHEMA["properties"]["facts"]["items"]["properties"]} for fact in draft["facts"]],
+                    changes["facts"])
+    lines = settled(numbered("summary.", draft["summary_lines"]),
+                    [{"id": f"summary.{number}", **line} for number, line in enumerate(draft["summary_lines"], 1)], changes["summary"])
+    rewritten = {item["id"] for item in changes["summary"]}
+    resting = {name for name in _comparisons_on(draft, gone & {fact["id"] for fact in draft["facts"]}) if name not in rewritten}
+    lines = [{"facts": standing(line["facts"]), "comparison": line["comparison"]} for line in lines
+             if line["id"] not in resting and (standing(line["facts"]) or not line["facts"])]
+    texts = {}
+    for kind, letter in (("asked", "A"), ("ruled_out", "R")):
+        texts[kind] = list(dict.fromkeys(settled(numbered(letter, draft[kind]), draft[kind], changes[kind],
+                                                 lambda item, kind=kind: item[kind])))
+    return {"facts": facts, "parties": _corrected_parties(draft, changeable, gone, owned, changes["parties"], standing),
+            "summary": lines, **texts,
+            "subjects": settled(numbered("S", draft["subjects"]), draft["subjects"], changes["subjects"], bare)}
+
+
+def _corrected_parties(draft, changeable, gone, owned, given, standing):
+    """The parties of a corrected read-back (D376): one named as a whole is as its correction gives it; one named in its description,
+    a part or its representation changes in that alone; what a party that stands had none of may be added to it."""
+    given = [{**party, "id": party["id"].split(".")[0]} for party in given]
+    parties, used = [], set()
+    for number, held in enumerate(draft["parties"], 1):
+        identity = f"P{number}"
+        place = next((at for at, party in enumerate(given) if party["id"] == identity), None)
+        if place is None:  # the same person given again as if new is the party that stands
+            place = next((at for at, party in enumerate(given) if party["id"] not in owned
+                          and party["who"].casefold().split() == held["who"].casefold().split()), None)
+        used |= {place}
+        if identity in gone:
+            continue
+        new = None if place is None else given[place]
+        if new and identity in changeable:
+            parties.append({name: value for name, value in new.items() if name != "id"})
+            continue
+        aspects = {"role_facts": f"{identity}.role", "acts_for": f"{identity}.acts_for"}
+        kept = [part for at, part in enumerate(held["parts"], 1) if f"{identity}.part{at}" not in gone
+                and not (new and f"{identity}.part{at}" in changeable)]
+        proceedings = {part["proceeding"].casefold() for part in kept}
+        parties.append({"who": held["who"], **{
+            field: type(held[field])() if name in gone else new[field] if new and (name in changeable or not held[field]) else held[field]
+            for field, name in aspects.items()}, "parts": kept + [part for part in (new["parts"] if new else ())
+                                                      if part["proceeding"].casefold() not in proceedings]})
+    parties += [{name: value for name, value in party.items() if name != "id"} for at, party in enumerate(given)
+                if at not in used and party["id"] not in owned]
+    return [{**party, "role_facts": standing(party["role_facts"])} for party in parties]
+
+
 def _without(draft, problems, context):
     """Plan AN.62 (D369): the read-back without the items its problems are in and what depends on them, and what was left out. Every
     other item stays word for word as it was reviewed. A party at fault takes their role, parts and representation with them. An
@@ -1575,10 +1677,8 @@ def _without(draft, problems, context):
     # A party at fault takes their own items with them, said once: their name is not said where who they are is at fault.
     at_fault = {identity: problem for identity, problem in at_fault.items()
                 if "." not in identity or identity.split(".")[0] not in at_fault}
-    named = any(items[identity]["kind"] in ("party", "subject") for identity in at_fault if identity in items)
-    for number, line in enumerate(draft["summary_lines"], 1):
-        if line["comparison"] and (named or set(line["facts"]) & set(at_fault)):
-            at_fault.setdefault(f"summary.{number}", "It compares what is left out.")
+    for identity in _comparisons_on(draft, at_fault):
+        at_fault.setdefault(identity, "It compares what is left out.")
     advocates = advocate_messages(context)
     unquoted = {item["id"]: item for item in _unquoted(draft, context)}
     withheld = []
@@ -1704,10 +1804,7 @@ def intake(calls, context):
             try:
                 if number:
                     calls.spend("core_intake_draft", mismatch=problems)
-                    named = {identity for problem in problems for identity in problem["items"]}
-                    draft = intake_draft(calls, context, correction={
-                        "draft": _identified(draft), "problems": problems,
-                        **_passages([item for item in _unquoted(draft, context) if item["id"] in named])})
+                    draft = intake_draft(calls, context, reviewed=draft, problems=problems)
                 review = calls.checked("core_intake_review", lambda: _intake_review(calls, context, draft, again=number > 0))
             except (SchemaViolation, CorrectionUnavailable):
                 if reviewed is None:

@@ -303,9 +303,10 @@ def test_factual_intake_cannot_release_an_unanchored_fact_on_a_positive_review(c
                 }
                 return _result({"verdict": "sound", "problems": []}, tier)
             words = original if corrected and model_outputs else "The recipient signed an acceptance."
+            correction = {"remove": [], "summary": []} if model_outputs else {}  # D376: what it changes, and no more
             model_outputs.append(words)
             return _result({"summary": [{"facts": ["F1"], "comparison": ""}], "asked": [], "ruled_out": [],
-                            "parties": [], "subjects": [], "facts": [{
+                            "parties": [], "subjects": [], **correction, "facts": [{
                                 "id": "F1", "speaker": "the carrier", "reported_by": "", "statement": "it delivered late",
                                 "certainty": "reported", "advocate_words": words}]}, tier)
 

@@ -39,24 +39,34 @@ def draft(**over):
             **over}
 
 
+def changes(**over):
+    """What the one correction changes, as the writer gives it (D376): nothing, unless a test says."""
+    return {"facts": [], "parties": [], "summary": [], "subjects": [], "asked": [], "ruled_out": [], "remove": [], **over}
+
+
 def problem(*items, said="The account is given to the wrong speaker."):
     return {"problem": said, "fix": "Give the account to the person who gave it.", "items": list(items)}
 
 
 class Intake(Model):
-    """The drafts and the reviews given, in turn; the last of each again where there are no more. A review is its problems."""
+    """The draft and what its correction changes, and the reviews, in turn; the last review again where there are no more. A review is
+    its problems. A draft alone is one whose correction changes nothing."""
 
     def __init__(self, drafts, reviews):
         super().__init__()
-        self.drafts, self.reviews, self.schemas = list(drafts), list(reviews), []
+        self.drafts, self.reviews, self.schemas, self.alone = list(drafts), list(reviews), [], len(drafts) == 1
 
     def structured(self, prompt, schema, tier, **kwargs):
         self.calls.append(prompt)
+        if "remove" in schema["properties"] and self.alone:
+            self.drafts = [changes()]
         given = self.drafts if prompt.operation == "core_intake_draft" else self.reviews
         out = given.pop(0) if len(given) > 1 else given[0]
         if prompt.operation == "core_intake_review":
             self.schemas.append(schema)
             out = {"verdict": "revise" if out else "sound", "problems": out} if isinstance(out, list) else out
+        if prompt.operation == "core_intake_draft":
+            assert set(out) == set(schema["properties"]), "a test gives each call the form it asks for"
         return _result(deepcopy(out), tier)
 
     @property
