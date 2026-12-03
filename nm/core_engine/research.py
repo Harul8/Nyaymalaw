@@ -230,18 +230,19 @@ separate proposed factual read-back. The draft and earlier NM interpretations ca
 
 Purpose: Independently decide whether the read-back is ready for the advocate to verify.
 
-Look for: Compare the whole draft to the complete originals. For each fact, proceeding part and subject, check every material
-assertion against the particular original passage its quote selects, even when another passage would support the same
-assertion. Check source and certainty in the party roles and summary as well. When the advocate relays someone's account,
-keep that person as the source of the claim wherever the draft repeats it. The advocate is reporting that account. A party
-role may leave out a detail already attributed accurately elsewhere. Preserve what a document records, qualifications and
-uncertainty. An event accurately attributed to the advocate need not repeat the advocate's characterization of its supporting
-documents where the read-back describes the documents accurately and makes no claim that they prove the event. Check any
-expressly requested or excluded work. A problem must change the advocate's ability to verify the account, representation
-or scope of work.
-A useful read-back can omit background details that do not change the account being verified. Distinguish the role of each
-party from whom the advocate actually represents. Check each
-acts_for against the advocate's applicable words, including all conditions, corrections or conflicting accounts. Representation
+Look for: Compare the whole draft to the complete originals. Work through all of these checks before deciding the verdict.
+1. Check the summary's factual assertions and relationships. A claim that accounts agree or conflict needs original evidence
+linking them to the same material parties, events and subject. Check each necessary link separately. Preserve conditions and
+uncertainty. A useful read-back can omit background that does not change the account being verified.
+2. Check the original speaker and certainty of factual claims in the summary, party roles and facts. When the advocate
+relays a claim, preserve the person whose account it is in each place the claim appears. Accurate attribution in the facts
+does not resolve a different attribution in a role or summary. A role may omit detail accurately attributed elsewhere.
+An event accurately attributed to the advocate need not repeat their characterization of its supporting documents if the
+draft describes the documents accurately and makes no claim that they prove the event.
+3. Check every material assertion of each fact, proceeding part and subject against the original selected by its quote,
+even if another passage would support the same assertion.
+4. Check expressly requested or excluded work. Distinguish each party's role from whom the advocate actually represents.
+Check each acts_for against the advocate's applicable words, including conditions, corrections or conflicting accounts. Representation
 requires an express statement from the advocate identifying their client or their authority to act for that party in this matter.
 Reporting who gave instructions, supplied papers, or wants an outcome does not itself state whom the advocate represents. If
 representation is only implied, require a correction leaving it open. Leave unreadable-page descriptions to the supplied page
@@ -249,8 +250,9 @@ record. Review factual intake only. Legal disputes, consequences, research
 and requests for missing matter facts are outside this approval.
 
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
-the consequential problems. For each problem identify the draft item, the relevant original passage, the precise mismatch,
-and the correction that preserves supported work.
+each distinct problem that affects verification of the account, representation or scope of work. Include all such problems
+in this review so they can be fixed together. Group repeated instances of the same problem. For each problem identify the
+draft items, the relevant original passage, the precise mismatch, and the correction that preserves supported work.
 """
 
 UNDERSTAND = """You are a senior Indian litigation lawyer working with a colleague, the advocate, who practises in Telangana. You receive the conversation so far: the advocate's messages, any documents they sent and any earlier notes from our research assistant. The last message is the one we are acting on now.
