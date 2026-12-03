@@ -4865,7 +4865,10 @@ function renderReadBack(readBack, make) {
       : 'NM found nothing in the matter to read back yet.'));
     return box;
   }
-  if (readBack.summary) box.appendChild(make('p', 'waiting-head', readBack.summary));
+  // Plan AN.62, step 2 (D372): each statement is shown the same way in every view - who said it, how certain it is and where it stands.
+  const told = (fact) => `${fact.fact} (${CERTAINTY[fact.certainty] || fact.certainty}; ${factPlace(fact)})`;
+  const facts = new Map((readBack.facts || []).map((fact) => [fact.id, fact]));
+  const shown = (ids) => ids.filter((id) => facts.has(id)).map((id) => told(facts.get(id))).join(' ');
   const listed = (title, items, line) => {
     if (!Array.isArray(items) || !items.length) return;
     box.appendChild(make('p', 'waiting-noticed-head', title));
@@ -4873,11 +4876,18 @@ function renderReadBack(readBack, make) {
     for (const item of items) list.appendChild(make('li', '', line(item)));
     box.appendChild(list);
   };
+  if (Array.isArray(readBack.summary_lines)) {
+    listed('In short', readBack.summary_lines, (line) => (line.comparison
+      ? `${line.comparison} (NM’s own comparison of ${line.facts.length} of the statements set out here)` : shown(line.facts)));
+  } else if (readBack.summary) box.appendChild(make('p', 'waiting-head', readBack.summary));
   listed('What you ask', readBack.asked, (asked) => asked);
-  listed('The parties', readBack.parties, (party) => (party.role ? `${party.who}: ${party.role}` : party.who));
-  listed('The facts', readBack.facts, (fact) => `${fact.fact} (${CERTAINTY[fact.certainty] || fact.certainty}; `
-    + `${factPlace(fact)})`);
-  listed('What the matter concerns', readBack.subjects, (subject) => `${subject.identifier}: ${subject.what}`);
+  listed('The parties', readBack.parties, (party) => {
+    const said = Array.isArray(party.facts) ? shown(party.facts) : party.role;
+    return said ? `${party.who}: ${said}` : party.who;
+  });
+  listed('The facts', readBack.facts, told);
+  listed('What the matter concerns', readBack.subjects, (subject) => `${subject.identifier}: ${subject.what}`
+    + (subject.from ? ` (${factPlace(subject)})` : ''));
   // Plan AN.62 (D369): what NM's own check could not confirm, in the server's words.
   listed('Left out, because NM could not confirm it from your message and papers', readBack.withheld, (line) => line);
   if (Array.isArray(readBack.withheld) && readBack.withheld.length) {

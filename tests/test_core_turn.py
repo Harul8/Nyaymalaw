@@ -65,10 +65,13 @@ class ScriptedModel:
                 said = re.search(r"I act for [^.\n]+", latest)
                 words = said.group(0) if said else ""
                 subject = understanding(words=latest, acts_for=words)
-                data = {key: subject[key] for key in ("summary", "asked", "ruled_out")}
-                data.update(parties=[{"who": "client", "role": "claimant", "parts": [], "acts_for": words}], subjects=[],
-                            facts=[{key: value for key, value in fact.items() if key != "id"}
-                                   for fact in subject["facts"] if latest.strip()])
+                facts = [{"id": fact["id"], "speaker": "the advocate", "reported_by": "", "statement": fact["fact"],
+                          "advocate_words": fact["advocate_words"], "certainty": fact["certainty"]}
+                         for fact in subject["facts"] if latest.strip()]
+                chosen = [fact["id"] for fact in facts]
+                data = {"facts": facts, "asked": [], "ruled_out": [], "subjects": [],
+                        "parties": [{"who": "client", "role_facts": chosen, "parts": [], "acts_for": words}],
+                        "summary": [{"facts": chosen, "comparison": ""}] if chosen else []}
             return ModelResult(None, data, tier, "synthetic", "fixture", Usage(1, 1, 0), 0,
                                completion=Completion.COMPLETE)
         if prompt.operation.startswith("core_research_"):

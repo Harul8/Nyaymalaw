@@ -212,7 +212,7 @@ const button = (node, text) => (node._text === text ? node : (node.children || [
 {
   const sent = [];
   const page = vm.createContext({ document: { createElement: (tag) => new Element(tag) }, activeDelivery: null,
-    CERTAINTY: { reported: 'Reported' }, goTurn: (entry, choice) => sent.push(['go', choice]),
+    CERTAINTY: { reported: 'Reported', disputed: 'Disputed' }, goTurn: (entry, choice) => sent.push(['go', choice]),
     guideTurn: (entry, choice, at, disputes) => sent.push(['guide', choice, at, disputes]),
     messageTurn: (entry, text) => sent.push(['message', text]) });
   vm.runInContext(fn('factPlace') + fn('renderReadBack') + fn('renderWaiting'), page);
@@ -238,6 +238,23 @@ const button = (node, text) => (node._text === text ? node : (node.children || [
     assert.ok(texts(partial).includes(line), line);
   }
   assert.ok(texts(partial).some((line) => line.startsWith('Your message and papers are saved as you sent them.')));
+  // Plan AN.62, step 2 (D372): each statement is shown the same way in every view, and NM's own comparison says it is one.
+  const asha = 'According to Asha, she delivered the timber.';
+  const survey = 'According to Survey, only 12 bags came.';
+  const shown = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: 'not shown where its lines are', asked: [], papers: [],
+    summary_lines: [{ facts: ['F1', 'F2'], comparison: '' }, { facts: ['F1', 'F2'], comparison: 'The two differ.' }],
+    parties: [{ who: 'Asha', role: asha, facts: ['F1'] }, { who: 'Bela', role: '', facts: [] }],
+    subjects: [{ identifier: 'Challan 7', what: 'a delivery note', from: 'document', places: [{ document: 'Challan', page: 1 }] }],
+    facts: [{ id: 'F1', fact: asha, certainty: 'reported', from: 'advocate' },
+      { id: 'F2', fact: survey, certainty: 'disputed', from: 'document', places: [{ document: 'Survey', page: 3 }] }] } });
+  const ashaTold = `${asha} (Reported; From your messages)`;
+  const surveyTold = `${survey} (Disputed; From Survey, page 3)`;
+  for (const line of [ashaTold, surveyTold, `${ashaTold} ${surveyTold}`, `Asha: ${ashaTold}`, 'Bela',
+    'The two differ. (NM’s own comparison of 2 of the statements set out here)',
+    'Challan 7: a delivery note (From Challan, page 1)']) {
+    assert.ok(texts(shown).includes(line), line);
+  }
+  assert.ok(!texts(shown).includes('not shown where its lines are'));
   button(read, 'That is right').click();
   button(read, "End to end, on NM's own understanding").click();
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['guide', 'right', 'stop-1', null], ['go', 'end_to_end']]);

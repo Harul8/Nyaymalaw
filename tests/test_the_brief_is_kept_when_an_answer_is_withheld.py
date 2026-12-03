@@ -22,6 +22,7 @@ from tests.test_core_turn_documents import material
 CHAT = stored_chat(OWNER, None, "turn-1")
 FIRST = "Asha told me that she delivered the timber on 4 March."
 SECOND = "Bela says that no timber ever reached her yard."
+CLAIMS = ((FIRST, "Asha", "she delivered the timber on 4 March"), (SECOND, "Bela", "no timber ever reached her yard"))
 BRIEF = {"message": f"{ACTS_FOR} {FIRST} {SECOND}", "turn_id": "turn-1", "steps": "interactive"}
 SAVED = "Your message and files are saved."
 
@@ -33,9 +34,11 @@ def two_claims(served, faults):
     def structured(prompt, schema, tier, **kwargs):
         result = first(prompt, schema, tier, **kwargs)
         if prompt.operation == "core_intake_draft":
-            facts = [{"fact": f"Reported: {words}", "advocate_words": words, "certainty": "reported"}
-                     for words in (FIRST, SECOND) if words in prompt.user]
-            return replace(result, data={**result.data, "facts": facts})
+            facts = [{"id": f"F{number}", "speaker": speaker, "reported_by": "", "statement": said, "advocate_words": words,
+                      "certainty": "reported"}
+                     for number, (words, speaker, said) in enumerate(CLAIMS, 1) if words in prompt.user]
+            summary = [{"facts": [fact["id"] for fact in facts], "comparison": ""}] if facts else []
+            return replace(result, data={**result.data, "facts": facts, "summary": summary})
         if prompt.operation == "core_intake_review":
             items = given.pop(0) if len(given) > 1 else given[0]
             problems = [{"problem": "The wrong speaker.", "fix": "Name the speaker.", "items": items}] if items else []
@@ -80,11 +83,12 @@ def test_one_claim_is_shown_and_saved_and_the_other_is_left_out_with_the_exact_b
     assert shown["message"] == BRIEF["message"]
     card = shown["stopped"]["waiting"]
     assert card["after"] == steps.READ
-    assert [fact["id"] for fact in card["read_back"]["facts"]] == ["F1"] and card["read_back"]["summary"] == ""
-    assert card["read_back"]["withheld"] == [f'A statement, resting on "{SECOND}" (your message).', "The summary of the matter."]
+    assert [fact["id"] for fact in card["read_back"]["facts"]] == ["F1"]
+    assert card["read_back"]["summary"] == "According to Asha, she delivered the timber on 4 March."
+    assert card["read_back"]["withheld"] == [f'A statement, resting on "{SECOND}" (your message).']
     saved = record(served)["steps"]["understood"]["plan"]["proposal"]
     assert [fact["id"] for fact in saved["understanding"]["facts"]] == ["F1"]
-    assert [item["id"] for item in saved["withheld"]] == ["F2", "summary"]
+    assert [item["id"] for item in saved["withheld"]] == ["F2"]
 
 
 def test_a_read_back_with_nothing_left_out_says_so_of_nothing(served):
@@ -92,6 +96,41 @@ def test_a_read_back_with_nothing_left_out_says_so_of_nothing(served):
     two_claims(served, [[]])
     send(served)
     assert pending(served)["stopped"]["waiting"]["read_back"]["withheld"] == []
+
+
+def test_the_card_is_given_which_statements_each_view_shows_and_the_same_again_on_reopen(served):
+    scripted_answers(served, Scripted())
+    two_claims(served, [[]])
+    send(served)
+    read = pending(served)["stopped"]["waiting"]["read_back"]
+    told = {fact["id"]: fact for fact in read["facts"]}
+    assert told["F1"]["fact"] == "According to Asha, she delivered the timber on 4 March." and told["F1"]["from"] == "advocate"
+    assert read["summary_lines"] == [{"facts": ["F1", "F2"], "comparison": ""}]
+    assert read["summary"] == f"{told['F1']['fact']} {told['F2']['fact']}"
+    assert [(party["who"], party["facts"], party["role"]) for party in read["parties"]] == [("client", ["F1"], told["F1"]["fact"])]
+    assert pending(served)["stopped"]["waiting"]["read_back"] == read
+
+
+def test_a_read_back_saved_before_is_shown_as_it_was(served):
+    """One saved before D372, with no statements named by its views: its own words, as they are."""
+    from nm.app.api import _read_back
+    scripted_answers(served, Scripted())
+    two_claims(served, [[]])
+    send(served)
+    matter = served.store.load(chat_matter_id(OWNER, CHAT))
+    held = record(served)
+    read = held["steps"]["understood"]["plan"]["proposal"]["understanding"]
+    read.pop("summary_lines")
+    read["summary"] = "Asha reports a delivery."
+    for party in read["parties"]:
+        party.pop("role_facts")
+        party["role"] = "seller"
+    for fact in read["facts"]:
+        for part in ("speaker", "reported_by", "statement", "source"):
+            fact.pop(part)
+    shown = _read_back(matter, held)
+    assert shown["state"] == "ready" and shown["summary"] == "Asha reports a delivery." and "summary_lines" not in shown
+    assert [(party["role"], "facts" in party) for party in shown["parties"]] == [("seller", False)]
 
 
 def test_the_advocate_s_correction_is_read_with_the_whole_matter_and_nothing_stays_left_out(served):

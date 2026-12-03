@@ -200,25 +200,37 @@ of unreadable pages. On a correction pass you also receive the proposed read-bac
 
 Purpose: Prepare the factual read-back the advocate will verify before any legal work is planned.
 
-Look for: Set out what happened in the supplied account, who said it, the people and their roles, and the subjects identified
-in the papers. Preserve the original speaker through reported speech in each field, including the party roles. Name the
-document when an assertion rests on what its author recorded. Use reported for a person's account or a document's account.
-Use confirmed only for a proposition the advocate expressly confirms as established on this matter. Use uncertain for an
-open proposition and disputed for one contested in the supplied material. Preserve divergent accounts and chronology.
-Identify what the advocate expressly asked or ruled out. Representation requires an express statement in which the advocate
-identifies their client or says they act for that party
+Look for: Set out what happened in the supplied account, who said it, the people and the subjects identified in the papers.
+Write each material assertion once, as one fact from one source, with an id of your own that the rest of the read-back refers to
+it by. Its parts keep what was said apart from who said it:
+- statement: what was said, without saying who said it, worded to follow "According to them,". Keep the limits the original gives
+it: the event, period, place or property it is about, its conditions and its doubt.
+- speaker: the person or body whose statement it is, as the originals name them. It is the advocate for what the advocate states
+themselves, and the author for what a document records. When the advocate or a document passes on another person's account, it
+is that other person. Leave it empty where the originals do not say.
+- reported_by: whoever passed the account on before it reached the passage you quote. Leave it empty where no one else did.
+- advocate_words: the passage it rests on, in one advocate message or on one document page.
+- certainty: reported for a person's account or a document's account; confirmed only for a proposition the advocate expressly
+confirms as established on this matter; uncertain for an open proposition; disputed for one contested in the supplied material.
+Where two sources differ, write a separate fact for each and preserve the divergent accounts and chronology. Distinguish
+supplemental detail from an actual contradiction. Decide whether accounts describe the same party, event or scope from the
+originals. Keep the association open if the originals leave it unresolved.
+The party descriptions and the summary show the facts you have written, by their ids, so that each assertion has one wording and
+one speaker wherever it appears. In a party's role_facts choose the facts that say who they are and the part they played. In the
+summary choose, in order, the facts that give the heart of the account. Where two or more facts bear on one another, a summary
+line may say how in its comparison, resting on those facts and adding nothing to them. Leave the comparison empty on a line that
+shows its facts.
+Put what the advocate expressly asked in asked, and what they expressly ruled out in ruled_out, each in the advocate's own words,
+verbatim.
+Representation requires an express statement in which the advocate identifies their client or says they act for that party
 on this matter. A party's role, instructions, desired outcome and supply of documents may inform the facts. Leave representation
 open where these only imply a relationship. Put the advocate's express words in acts_for, verbatim. Leave acts_for empty if
 representation is absent, conditional, contradictory or ambiguous.
-Keep each fact to one attributable assertion from one source. Where two sources differ, write a separate attributed fact for
-each and describe their relationship in the summary. Distinguish supplemental detail from an actual contradiction. Decide
-whether accounts describe the same party, event or scope from the originals. Keep the association open if the originals
-leave it unresolved. Record a
-party's part in a proceeding only where the source names an actual proceeding and gives that part. A prior NM interpretation
-cannot support a factual assertion. Leave unreadable pages to the supplied page record.
+Record a party's part in a proceeding only where the source names an actual proceeding and gives that part. A prior NM
+interpretation cannot support a factual assertion. Leave unreadable pages to the supplied page record.
 On correction, change the identified items and preserve the wording and quotes of supported items.
 
-Outcome: Return summary, asked, ruled_out, parties, facts and subjects, with attribution and uncertainty intact. Each continuous
+Outcome: Return facts, parties, summary, asked, ruled_out and subjects, with attribution and uncertainty intact. Each continuous
 original quotation supports every material part of the corresponding fact, proceeding part or subject. Copy from one original
 message or document page. Do not join passages, insert labels or connective wording, or add quotation marks around the source's
 words. If a quote occurs in more than one source, select enough adjacent original words to locate it. Leave
@@ -231,19 +243,26 @@ separate proposed factual read-back. The draft and earlier NM interpretations ca
 Purpose: Independently decide whether the read-back is ready for the advocate to verify. Items you find at fault are
 corrected once. One still at fault then is left out of what the advocate is shown, and the rest is shown to them.
 
+How it is shown: Each fact is shown to the advocate in the words of its shown field, which code writes from its speaker, its
+reported_by, the document it stands in and its statement, with its certainty and its place. A party's description shows the facts
+its role_facts name, and a summary line the facts it names, word for word as shown; a line with a comparison shows the comparison.
+Subjects and the advocate's own words for what they asked are shown as they stand.
+
 Look for: Compare the whole draft to the complete originals. Work through all of these checks before deciding the verdict.
-1. Check the summary's factual assertions and relationships. A claim that accounts agree or conflict needs original evidence
-linking them to the same material parties, events and subject. Check each necessary link separately. Preserve conditions and
-uncertainty. A useful read-back can omit background that does not change the account being verified.
-2. Check the original speaker and certainty of factual claims in the summary, party roles and facts. When the advocate
-relays a claim, preserve the person whose account it is in each place the claim appears. Accurate attribution in the facts
-does not resolve a different attribution in a role or summary. A role may omit detail accurately attributed elsewhere.
-An event accurately attributed to the advocate need not repeat their characterization of its supporting documents if the
-draft describes the documents accurately and makes no claim that they prove the event.
+1. Check who each fact says said it, and who it says passed it on, against the original. When the advocate or a document relays
+a claim, its speaker is the person whose account it is. An empty speaker is right only where the originals do not say. A document
+speaks for itself only where they do not say who wrote it. Check that its certainty, its limits, its conditions and its doubt are
+the original's. An event accurately attributed to the advocate need not repeat their characterization of its supporting documents
+if the draft describes the documents accurately and makes no claim that they prove the event.
+2. Check each comparison. A claim that accounts agree or conflict needs original evidence linking them to the same material
+parties, events and subject. Check each necessary link separately, and that the facts it rests on are the ones it compares. Check
+that the facts chosen for a party are about that party, and that those chosen for the summary do not give a misleading account by
+their choice. A description or a summary may omit detail accurately set out in another fact. A useful read-back can omit
+background that does not change the account being verified.
 3. Check every material assertion of each fact, proceeding part and subject against the original selected by its quote,
 even if another passage would support the same assertion.
-4. Check expressly requested or excluded work. Distinguish each party's role from whom the advocate actually represents.
-Check each acts_for against the advocate's applicable words, including conditions, corrections or conflicting accounts. Representation
+4. Check that what is given as asked or ruled out is expressly requested or excluded work. Distinguish each party's role from
+whom the advocate actually represents. Check each acts_for against the advocate's applicable words, including conditions, corrections or conflicting accounts. Representation
 requires an express statement from the advocate identifying their client or their authority to act for that party in this matter.
 Reporting who gave instructions, supplied papers, or wants an outcome does not itself state whom the advocate represents. If
 representation is only implied, require a correction leaving it open. Leave unreadable-page descriptions to the supplied page
@@ -254,8 +273,10 @@ Outcome: Return sound with an empty problems array when the read-back is support
 each distinct problem that affects verification of the account, representation or scope of work. Include all such problems
 in this review so they can be fixed together. Group repeated instances of the same problem. For each problem give the
 relevant original passage, the precise mismatch, and the correction that preserves supported work, and in items the id of every
-draft item that carries it: summary for the summary, a party's own id for who they are, and the ids beside their role, their parts
-and their acts_for for those. Use omitted where the problem is something the read-back leaves out.
+draft item that carries it. A fault in what a fact says, who said it or how certain it is belongs to that fact's id alone, wherever
+it is shown. A summary line's id and the id beside a party's role_facts are for a comparison, or for the choice of facts. A party's
+own id is for who they are, and the ids beside their parts and their acts_for for those. Use omitted where the problem is something
+the read-back leaves out.
 """
 
 UNDERSTAND = """You are a senior Indian litigation lawyer working with a colleague, the advocate, who practises in Telangana. You receive the conversation so far: the advocate's messages, any documents they sent and any earlier notes from our research assistant. The last message is the one we are acting on now.
@@ -455,15 +476,18 @@ SUBJECT = _object({"identifier": STRING, "what": STRING, "words": STRING})
 UNDERSTANDING_V13 = {**UNDERSTANDING, "required": [*UNDERSTANDING["required"], "subjects"],
                      "properties": {**UNDERSTANDING["properties"], "parties": {"type": "array", "items": PARTY_V13},
                                     "subjects": {"type": "array", "items": SUBJECT}}}
+_FACT = UNDERSTANDING["properties"]["facts"]["items"]["properties"]
+#: Plan AN.62, step 2 (D372): the factual read-back as its writer gives it. Each assertion is written once, what was said apart from
+#: who said it and who passed it on; a party's description and the summary choose assertions by their ids, and a summary's own words
+#: are only a comparison of those it rests on.
 INTAKE_SCHEMA = _object({
-    **{name: UNDERSTANDING_V13["properties"][name] for name in ("summary", "asked", "ruled_out", "subjects")},
-    "parties": {"type": "array", "items": _object({
-        name: field for name, field in PARTY_V13["properties"].items() if name != "client"
-    })},
     "facts": {"type": "array", "items": _object({
-        name: field for name, field in UNDERSTANDING["properties"]["facts"]["items"]["properties"].items()
-        if name != "id"
-    })},
+        "id": STRING, "speaker": STRING, "reported_by": STRING, "statement": STRING, "advocate_words": _FACT["advocate_words"],
+        "certainty": _FACT["certainty"]})},
+    "parties": {"type": "array", "items": _object({
+        "who": STRING, "role_facts": STRINGS, "parts": PARTY_V13["properties"]["parts"], "acts_for": STRING})},
+    "summary": {"type": "array", "items": _object({"facts": STRINGS, "comparison": STRING})},
+    **{name: UNDERSTANDING_V13["properties"][name] for name in ("asked", "ruled_out", "subjects")},
 })
 REVISED_V13 = _object({"notes": STRING, "understanding": UNDERSTANDING_V13})
 #: A v13 plan keeps an understanding without them as one that gives none (P29: a slip never refuses what was understood).
@@ -657,6 +681,12 @@ SCHEMA_V14["properties"]["chronology_second_pass"] = {"type": "array", "items": 
 SCHEMA_V15 = deepcopy(SCHEMA_V14)
 #: Plan AN.62 (D369): optional - a plan that left nothing out has none, and validates as it did.
 SCHEMA_V15["properties"]["withheld"] = {"type": "array", "minItems": 1, "items": WITHHELD_ITEM}
+#: Plan AN.62, step 2 (D372): optional, beside the fields every reader reads - who said each assertion and where, and which of them a
+#: party's description and each line of the summary show (_one_assertion). An understanding without them validates as it did.
+_SHOWN = SCHEMA_V15["properties"]["understanding"]["properties"]
+_SHOWN["facts"]["items"]["properties"].update(speaker=STRING, reported_by=STRING, statement=STRING, source=STRING)
+_SHOWN["parties"]["items"]["properties"]["role_facts"] = STRINGS
+_SHOWN["summary_lines"] = {"type": "array", "items": _object({"facts": STRINGS, "comparison": STRING})}
 _NAMING_QUESTION = STATUTE_PHRASES_V15["properties"]["questions"]["items"]
 SCHEMA_V15["properties"]["statute_phrases"] = {"type": "array", "items": _object({
     "dispute_id": STRING, "questions": {"type": "array", "items": {
@@ -1219,10 +1249,88 @@ def intake_draft(model, context, *, correction=None):
     if correction is not None:
         text += "\n\nProposed factual read-back and issues found:\n" + json.dumps(correction, ensure_ascii=False)
     proposed = _call(model, "core_intake_draft", INTAKE, text, INTAKE_SCHEMA, "understand", again=correction is not None)
-    facts = [{"id": f"F{number}", **item} for number, item in enumerate(proposed["facts"], 1)]
-    parties = [{**party, **({"client": True} if party["acts_for"] else {})} for party in proposed["parties"]]
-    return {**proposed, "facts": facts, "parties": parties, "needs_research": False, "no_research_reason": "",
-            "disputes": [], "related_points": []}
+    return {**_told_once(proposed, context), "needs_research": False, "no_research_reason": "", "disputes": [], "related_points": []}
+
+
+def _told_once(proposed, context):
+    """Plan AN.62, step 2 (D372): a written read-back as code admits it - each assertion once, by an identity code gives it, with the
+    original that holds its words and the one text every view shows. A choice of something that is no assertion of this read-back
+    keeps the writer's id for it, marked, which code's check finds (_intake_selections)."""
+    originals = [*advocate_messages(context), *context.get("documents", ())]
+    facts, owned, shared = [], {}, set()
+    for given in proposed["facts"]:
+        told = {**{name: " ".join(given[name].split()) for name in ("speaker", "reported_by", "statement")},
+                "certainty": given["certainty"], "advocate_words": given["advocate_words"]}
+        fact = next((held for held in facts if all(held[name] == value for name, value in told.items())), None)
+        if fact is None:
+            selected = _selected(told["advocate_words"], originals)
+            place = selected[0] if _placed_in_one(selected) else {}
+            fact = {"id": f"F{len(facts) + 1}", "fact": _as_told(told, _document_of(place)), **told, "source": place.get("source_id", "")}
+            facts.append(fact)
+        if owned.setdefault(given["id"], fact["id"]) != fact["id"]:
+            shared.add(given["id"])
+
+    def chosen(ids):
+        return list(dict.fromkeys(owned[name] if name in owned and name not in shared else f"{UNKNOWN}{name}" for name in ids))
+    return _shown_once({
+        **proposed, "facts": facts,
+        "parties": [{"who": party["who"], "role_facts": chosen(party["role_facts"]), "parts": party["parts"],
+                     "acts_for": party["acts_for"], **({"client": True} if party["acts_for"] else {})}
+                    for party in proposed["parties"]],
+        "summary_lines": [{"facts": chosen(line["facts"]), "comparison": " ".join(line["comparison"].split())}
+                          for line in proposed["summary"]]})
+
+
+#: What code marks an id with that a writer chose and that is none of its assertions.
+UNKNOWN = "unknown:"
+
+
+def _document_of(place):
+    return (place.get("document") or {}).get("name", "")
+
+
+def _as_told(fact, document):
+    """The one text of an assertion (D372): what was said after who said it, who passed it on and the paper it stands in. A speaker
+    the originals do not name is not supplied: the paper speaks for itself, or the person is said not to be identified."""
+    through = ([f"through {fact['reported_by']}"] if fact["reported_by"] else [])
+    if document and not fact["speaker"] and not through:
+        said = [document]
+    else:
+        said = [fact["speaker"] or "a person not identified", *through, *([f"in {document}"] if document else [])]
+    statement = fact["statement"].rstrip()
+    return f"According to {', '.join(said)}, {statement}" + ("" if statement.endswith((".", "!", "?")) else ".")
+
+
+def _shown_once(draft):
+    """The read-back with its views made from its assertions: each party's description and the summary show the text of those they
+    choose, word for word, and a summary line with a comparison shows the comparison."""
+    text = {fact["id"]: fact["fact"] for fact in draft["facts"]}
+
+    def shown(ids):
+        return " ".join(text[name] for name in ids if name in text)
+    return {**draft, "parties": [{**party, "role": shown(party["role_facts"])} for party in draft["parties"]],
+            "summary": " ".join(said for said in (line["comparison"] or shown(line["facts"]) for line in draft["summary_lines"]) if said)}
+
+
+def _one_assertion(understanding, catalogue):
+    """D372: an understanding that says which assertions its views show is checked, as it is saved and as it is read, that each view
+    is their text and each text its own parts, resting on the words of the original it names. One that does not say reads as before."""
+    facts = [fact for fact in understanding["facts"] if "statement" in fact]
+    for fact in facts:
+        place = select({"source_id": fact["source"], "quote": fact["advocate_words"]}, catalogue)
+        if fact["fact"] != _as_told(fact, _document_of(place)):
+            raise SchemaViolation("An assertion's text is not what its speaker and its source give")
+    views = [line["facts"] for line in understanding.get("summary_lines", ())]
+    views += [party["role_facts"] for party in understanding["parties"] if "role_facts" in party]
+    if not facts and not views and "summary_lines" not in understanding:
+        return
+    if len(facts) != len(understanding["facts"]) or not {name for view in views for name in view} <= {fact["id"] for fact in facts}:
+        raise SchemaViolation("A view shows an assertion the understanding does not hold")
+    shown = _shown_once({**understanding, "summary_lines": understanding.get("summary_lines", []), "parties": [
+        {**party, "role_facts": party.get("role_facts", [])} for party in understanding["parties"]]})
+    if shown["summary"] != understanding["summary"] or [party["role"] for party in shown["parties"]] != [
+            party["role"] for party in understanding["parties"]]:
+        raise SchemaViolation("A view does not show the assertions it names")
 
 
 def _selected(words, allowed):
@@ -1246,17 +1354,19 @@ def _placed_in_one(matches):
 
 def _intake_items(draft):
     """Plan AN.62 (D369): every item of a factual read-back by the identity code gives it - its kind, the party it is of, the words it
-    selects from the originals, and the draft holding that item alone, for code's checks of it alone."""
-    alone = {**draft, "summary": "", "asked": [], "ruled_out": [], "subjects": [], "parties": [], "facts": []}
-    items = [("summary", "summary", "", "", {**alone, "summary": draft["summary"]})]
+    selects from the originals, and the draft holding that item alone, for code's checks of it alone. A party's description and a
+    summary line are choices of assertions (D372): what they show is checked as the assertions they choose."""
+    alone = {**draft, "summary": "", "summary_lines": [], "asked": [], "ruled_out": [], "subjects": [], "parties": [], "facts": []}
+    items = [(f"summary.{number}", "summary", "", "", {**alone, "summary_lines": [line]})
+             for number, line in enumerate(draft["summary_lines"], 1)]
     for kind, letter in (("asked", "A"), ("ruled_out", "R")):
-        items += [(f"{letter}{number}", kind, "", "", {**alone, kind: [text]}) for number, text in enumerate(draft[kind], 1)]
+        items += [(f"{letter}{number}", kind, "", text, {**alone, kind: [text]}) for number, text in enumerate(draft[kind], 1)]
     for number, party in enumerate(draft["parties"], 1):
-        who, bare = party["who"], {"who": party["who"], "role": "", "parts": [], "acts_for": ""}
+        who, bare = party["who"], {"who": party["who"], "role": "", "role_facts": [], "parts": [], "acts_for": ""}
         rests = next((part["words"] for part in party["parts"]), party["acts_for"])
         items.append((f"P{number}", "party", "", rests, {**alone, "parties": [bare]}))
-        if party["role"]:
-            items.append((f"P{number}.role", "role", who, "", {**alone, "parties": [{**bare, "role": party["role"]}]}))
+        if party["role_facts"]:
+            items.append((f"P{number}.role", "role", who, "", {**alone, "parties": [{**bare, "role_facts": party["role_facts"]}]}))
         items += [(f"P{number}.part{place}", "part", who, part["words"], {**alone, "parties": [{**bare, "parts": [part]}]})
                   for place, part in enumerate(party["parts"], 1)]
         if party["acts_for"] or party.get("client"):
@@ -1269,17 +1379,21 @@ def _intake_items(draft):
 
 
 def _identified(draft):
-    """A factual read-back as its review and its correction read it: each item beside the identity code gave it."""
+    """A factual read-back as its review and its correction read it: each item beside the identity code gave it, each assertion once
+    with the text it is shown in, and each view as the assertions it chooses (D372)."""
     items = _intake_items(draft)
 
     def named(field, identity):
         return {field: identity} if identity in items else {}
-    return {**draft, "asked": [{"id": f"A{number}", "asked": text} for number, text in enumerate(draft["asked"], 1)],
+    return {"facts": [{"shown" if name == "fact" else name: value for name, value in fact.items()} for fact in draft["facts"]],
+            "summary": [{"id": f"summary.{number}", **line} for number, line in enumerate(draft["summary_lines"], 1)],
+            "asked": [{"id": f"A{number}", "asked": text} for number, text in enumerate(draft["asked"], 1)],
             "ruled_out": [{"id": f"R{number}", "ruled_out": text} for number, text in enumerate(draft["ruled_out"], 1)],
-            "parties": [{"id": f"P{number}", "who": party["who"], **named("role_id", f"P{number}.role"), "role": party["role"],
+            "parties": [{"id": f"P{number}", "who": party["who"], **named("role_id", f"P{number}.role"),
+                         "role_facts": party["role_facts"],
                          "parts": [{"id": f"P{number}.part{place}", **part} for place, part in enumerate(party["parts"], 1)],
                          **named("acts_for_id", f"P{number}.acts_for"),
-                         **{key: value for key, value in party.items() if key not in ("who", "role", "parts")}}
+                         **{key: value for key, value in party.items() if key not in ("who", "role", "role_facts", "parts")}}
                         for number, party in enumerate(draft["parties"], 1)],
             "subjects": [{"id": f"S{number}", **subject} for number, subject in enumerate(draft["subjects"], 1)]}
 
@@ -1293,20 +1407,53 @@ def _intake_checked(items):
 
 def _intake_faults(draft, context):
     """Code's own checks of a factual read-back, each problem with the items it is in: made of the whole, then of each item alone."""
-    whole = _intake_sources(draft, context) + code_checks(draft, context)
+    chosen = _intake_selections(draft)
+    whole = _intake_sources(draft, context) + code_checks(_in_its_own_words(draft), context)
     if not whole:
-        return []
+        return chosen
     items = _intake_items(draft)
     placed = [{**problem, "items": [identity]} for identity, item in items.items()
-              for problem in _intake_sources(item["alone"], context) + code_checks(item["alone"], context)]
+              for problem in _intake_sources(item["alone"], context) + code_checks(_in_its_own_words(item["alone"]), context)]
     # A problem of no one item is a problem of them all: never of none.
-    return placed or [{**problem, "items": list(items)} for problem in whole]
+    return chosen + (placed or [{**problem, "items": list(items)} for problem in whole])
+
+
+def _in_its_own_words(draft):
+    """A factual read-back as its writer worded it, for code's checks of its words (D372): each assertion's statement, and the
+    comparisons. What the views show beside them is the assertions again, with the speakers' and the papers' names."""
+    return {**draft, "facts": [{name: fact[name] for name in ("id", "certainty", "advocate_words")} | {"fact": fact["statement"]}
+                               for fact in draft["facts"]],
+            "parties": [{**party, "role": ""} for party in draft["parties"]],
+            "summary": " ".join(line["comparison"] for line in draft["summary_lines"]),
+            "summary_lines": []}
+
+
+def _intake_selections(draft):
+    """D372: what each view chooses is checked against the assertions the read-back holds - every one it names, at least one, and at
+    least two where it compares."""
+    held = {fact["id"] for fact in draft["facts"]}
+    views = [(f"summary.{number}", "A summary line", line["facts"], 2 if line["comparison"] else 1)
+             for number, line in enumerate(draft["summary_lines"], 1)]
+    views += [(f"P{number}.role", f"{party['who']}'s role_facts", party["role_facts"], 1)
+              for number, party in enumerate(draft["parties"], 1) if party["role_facts"]]
+    problems = []
+    for identity, view, chosen, least in views:
+        missing = [name.removeprefix(UNKNOWN) for name in chosen if name not in held]
+        if missing:
+            problems.append({"problem": f"{view} names facts this read-back does not hold, or an id two facts share: {missing}.",
+                             "fix": "Name only the ids of facts in this read-back, each fact with its own id.", "items": [identity]})
+        elif len(chosen) < least:
+            problems.append({"problem": f"{view} names {len(chosen)} facts and needs at least {least}.",
+                             "fix": "A comparison rests on the two or more facts it compares; a line without one shows the facts "
+                                    "it names.", "items": [identity]})
+    return problems
 
 
 def _without(draft, problems, context):
     """Plan AN.62 (D369): the read-back without the items its problems are in and what depends on them, and what was left out. Every
-    other item stays word for word as it was reviewed. A party at fault takes their role, parts and representation with them; the
-    summary restates the rest, so it is left out with any item. Something the read-back leaves out takes nothing with it: it is said."""
+    other item stays word for word as it was reviewed. A party at fault takes their role, parts and representation with them. An
+    assertion at fault goes from every view that shows it, with the comparisons that rest on it; a comparison may name a party or a
+    subject, so it goes with one (D372). Something the read-back leaves out takes nothing with it: it is said."""
     items = _intake_items(draft)
     at_fault = {}
     for problem in problems:
@@ -1315,13 +1462,16 @@ def _without(draft, problems, context):
     # A party at fault takes their own items with them, said once: their name is not said where who they are is at fault.
     at_fault = {identity: problem for identity, problem in at_fault.items()
                 if "." not in identity or identity.split(".")[0] not in at_fault}
-    if "summary" not in at_fault and draft["summary"] and set(at_fault) - {OMITTED}:
-        at_fault["summary"] = "It restates the items left out."
+    named = any(items[identity]["kind"] in ("party", "subject") for identity in at_fault if identity in items)
+    for number, line in enumerate(draft["summary_lines"], 1):
+        if line["comparison"] and (named or set(line["facts"]) & set(at_fault)):
+            at_fault.setdefault(f"summary.{number}", "It compares what is left out.")
     advocates = advocate_messages(context)
     withheld = []
     for identity, problem in at_fault.items():
         item = items.get(identity, {"kind": OMITTED, "who": "", "words": ""})
-        selected = _selected(item["words"], advocates if item["kind"] == "acts_for" else [*advocates, *context.get("documents", ())])
+        selected = _selected(item["words"], advocates if item["kind"] in ("acts_for", "asked", "ruled_out")
+                             else [*advocates, *context.get("documents", ())])
         place = selected[0] if _placed_in_one(selected) else {}
         about = place.get("document") or {}
         withheld.append({"id": identity, "kind": item["kind"], "who": item["who"], "words": place.get("text", ""),
@@ -1330,19 +1480,24 @@ def _without(draft, problems, context):
 
     def kept(letter, values):
         return [value for number, value in enumerate(values, 1) if f"{letter}{number}" not in at_fault]
+
+    def left(ids):
+        return [name for name in ids if name not in at_fault]
     parties = []
     for number, party in enumerate(draft["parties"], 1):
         if f"P{number}" in at_fault:
             continue
         party = {**party, "parts": [part for place, part in enumerate(party["parts"], 1)
                                     if f"P{number}.part{place}" not in at_fault],
-                 "role": "" if f"P{number}.role" in at_fault else party["role"]}
+                 "role_facts": [] if f"P{number}.role" in at_fault else left(party["role_facts"])}
         if f"P{number}.acts_for" in at_fault:
             party = {**{key: value for key, value in party.items() if key != "client"}, "acts_for": ""}
         parties.append(party)
-    return {**draft, "summary": "" if "summary" in at_fault else draft["summary"], "asked": kept("A", draft["asked"]),
-            "ruled_out": kept("R", draft["ruled_out"]), "subjects": kept("S", draft["subjects"]), "parties": parties,
-            "facts": [fact for fact in draft["facts"] if fact["id"] not in at_fault]}, withheld
+    lines = [{**line, "facts": left(line["facts"])} for line in kept("summary.", draft["summary_lines"])]
+    return _shown_once({
+        **draft, "summary_lines": [line for line in lines if line["facts"]], "asked": kept("A", draft["asked"]),
+        "ruled_out": kept("R", draft["ruled_out"]), "subjects": kept("S", draft["subjects"]), "parties": parties,
+        "facts": [fact for fact in draft["facts"] if fact["id"] not in at_fault]}), withheld
 
 
 #: Code's words for what a factual read-back left out, by its kind: what it is, never the words that failed.
@@ -1358,7 +1513,8 @@ def withheld_said(plan):
     those exact words with where they stand. The assertion that failed is never said. [] where nothing was left out."""
     said = []
     for item in ((plan or {}).get("proposal") or {}).get("withheld") or ():
-        line = _WITHHELD_SAID[item["kind"]].format(who=item["who"])
+        part = item["kind"] == "summary" and item["id"] != "summary"  # D372: a line of it; before, the whole
+        line = "Part of the summary of the matter" if part else _WITHHELD_SAID[item["kind"]].format(who=item["who"])
         if item["words"]:
             where = f"{item['document']}, page {item['page']}" if item["document"] else "your message"
             line += f', resting on "{item["words"]}" ({where})'
@@ -1385,6 +1541,11 @@ def _intake_sources(draft, context):
         if not _placed_in_one(matches):
             problems.append({"problem": f"{item}: {words!r} selects {len(matches)} original passages.",
                              "fix": "Select one unambiguous continuous passage from the relevant original speaker or page."})
+    # D372: what the advocate asks and rules out are their own words, which stand in a message of theirs.
+    for kind, said in (("asked", "asked"), ("ruled_out", "ruled out")):
+        problems.extend({"problem": f"What the advocate {said}: {words!r} stands in none of the advocate's messages.",
+                         "fix": "Copy the advocate's own words, one continuous passage, or leave it out where no message says it."}
+                        for words in draft[kind] if not _selected(words, advocates))
     for party in draft["parties"]:
         if party.get("client", False) != bool(party["acts_for"]):
             problems.append({"problem": f"Representation of {party['who']}: client and acts_for disagree.",
@@ -1393,10 +1554,11 @@ def _intake_sources(draft, context):
 
 
 def _intake_review(model, context, draft, *, again):
+    proposed = _identified(draft)
     # The stored field can select words from either an advocate message or a supplied document.
-    facts = [{"source_words": fact["advocate_words"],
-              **{key: value for key, value in fact.items() if key != "advocate_words"}} for fact in draft["facts"]]
-    text = json.dumps({"original": context, "proposed_read_back": {**_identified(draft), "facts": facts}}, ensure_ascii=False)
+    proposed["facts"] = [{"source_words" if key == "advocate_words" else key: value for key, value in fact.items()}
+                         for fact in proposed["facts"]]
+    text = json.dumps({"original": context, "proposed_read_back": proposed}, ensure_ascii=False)
     schema = _intake_checked(_intake_items(draft))
     review = _call(model, "core_intake_review", INTAKE_REVIEW, text, schema, "check", again=again)
     require_schema(review, schema)  # D369: the items it names are this draft's own, whatever the port let through
@@ -1434,7 +1596,7 @@ def intake(calls, context):
         draft, withheld = _without(whole, problems, context)
         account = any(whole[name] for name in _ACCOUNT)
         if (not any(draft[name] for name in (_ACCOUNT if account else (*_ACCOUNT, "parties", "asked", "ruled_out")))
-                or _intake_sources(draft, context) or code_checks(draft, context)):
+                or _intake_faults(draft, context)):
             calls.withhold("Factual read-back still has unresolved support or attribution")
         left_out = {"withheld": withheld}
         # No review was made of what is left: code says what was left out, with no verdict of its own.
@@ -2977,6 +3139,7 @@ def _accept_v7(proposal, context, schema=SCHEMA, contract=None):
         issues.extend(_connection_issues(data, context, version))
     if "withdrawn" in data:
         issues.extend(_withdrawn_issues(data["withdrawn"], context))
+    _one_assertion(understanding, catalogue)
     for item in data.get("withheld", ()):
         if item["words"] and select({"source_id": item["source"], "quote": item["words"]}, catalogue)["text"] != item["words"]:
             raise SchemaViolation("What a read-back left out rests on words its source does not hold")

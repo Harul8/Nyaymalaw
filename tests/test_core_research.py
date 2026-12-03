@@ -265,11 +265,12 @@ def test_factual_intake_draft_has_no_legal_work_fields_and_preserves_original_in
             assert prompt.operation == "core_intake_draft"
             assert json.loads(prompt.user)["latest"]["text"] == original
             assert set(schema["properties"]) == {"summary", "asked", "ruled_out", "facts", "parties", "subjects"}
-            return _result({"summary": "The carrier reported a late arrival.", "asked": [], "ruled_out": [],
-                            "parties": [{"who": "recipient", "role": "shipment recipient", "parts": [],
+            return _result({"summary": [{"facts": ["a1"], "comparison": ""}], "asked": [], "ruled_out": [],
+                            "parties": [{"who": "recipient", "role_facts": [], "parts": [],
                                          "acts_for": "I act for the recipient."},
-                                        {"who": "carrier", "role": "carrier", "parts": [], "acts_for": ""}],
-                            "facts": [{"fact": "The carrier reported late delivery.", "certainty": "reported",
+                                        {"who": "carrier", "role_facts": ["a1"], "parts": [], "acts_for": ""}],
+                            "facts": [{"id": "a1", "speaker": "the carrier", "reported_by": "", "certainty": "reported",
+                                       "statement": "the shipment arrived after the agreed date",
                                        "advocate_words": original.splitlines()[0]}],
                             "subjects": []}, tier)
 
@@ -278,6 +279,8 @@ def test_factual_intake_draft_has_no_legal_work_fields_and_preserves_original_in
     assert operations(model) == ["core_intake_draft"]
     assert draft["facts"][0]["id"] == "F1"
     assert draft["facts"][0]["certainty"] == "reported"
+    assert draft["facts"][0]["fact"] == "According to the carrier, the shipment arrived after the agreed date."
+    assert draft["parties"][1]["role"] == draft["summary"] == draft["facts"][0]["fact"]
     assert draft["parties"][0]["client"] is True and "client" not in draft["parties"][1]
     assert not draft["disputes"] and not draft["needs_research"]
 
@@ -294,14 +297,17 @@ def test_factual_intake_cannot_release_an_unanchored_fact_on_a_positive_review(c
                 material = json.loads(prompt.user)
                 assert material["original"]["latest"]["text"] == original
                 assert material["proposed_read_back"]["facts"][0] == {
-                    "id": "F1", "fact": original, "certainty": "reported", "source_words": model_outputs[-1],
+                    "id": "F1", "shown": "According to the carrier, it delivered late.", "speaker": "the carrier", "reported_by": "",
+                    "statement": "it delivered late", "certainty": "reported", "source_words": model_outputs[-1],
+                    "source": "t2:advocate" if model_outputs[-1] == original else "",
                 }
                 return _result({"verdict": "sound", "problems": []}, tier)
             words = original if corrected and model_outputs else "The recipient signed an acceptance."
             model_outputs.append(words)
-            return _result({"summary": "The carrier reported a late delivery.", "asked": [], "ruled_out": [],
-                            "parties": [], "subjects": [], "facts": [{"fact": original, "certainty": "reported",
-                                                                      "advocate_words": words}]}, tier)
+            return _result({"summary": [{"facts": ["F1"], "comparison": ""}], "asked": [], "ruled_out": [],
+                            "parties": [], "subjects": [], "facts": [{
+                                "id": "F1", "speaker": "the carrier", "reported_by": "", "statement": "it delivered late",
+                                "certainty": "reported", "advocate_words": words}]}, tier)
 
     model = IntakeModel()
     calls = TurnCalls(model)
@@ -322,21 +328,22 @@ def test_factual_review_sees_the_document_and_exact_quote_without_an_assumed_spe
     document = {"source_id": "t2:d1p1", "record_role": "supplied_document", "text": quote,
                 "document": {"page": 1, "name": "Record"}}
     ctx["documents"] = [document]
-    statement = {"id": "F1", "fact": "The Record says the signed copy was retained.", "certainty": "reported"}
-    draft = {"facts": [{**statement, "advocate_words": quote}], "subjects": [], "parties": [],
-             "summary": "", "asked": [], "ruled_out": []}
+    statement = {"id": "F1", "speaker": "", "reported_by": "", "statement": "the signed copy was retained", "certainty": "reported"}
+    draft = research_module._told_once({"facts": [{**statement, "advocate_words": quote}], "subjects": [], "parties": [],
+                                        "summary": [], "asked": [], "ruled_out": []}, ctx)
+    told = {**statement, "shown": "According to Record, the signed copy was retained.", "source": "t2:d1p1"}
 
     class IntakeModel(Model):
         def structured(self, prompt, schema, tier, **kwargs):
             assert prompt.operation == "core_intake_review"
             material = json.loads(prompt.user)
             assert material["original"] == ctx
-            assert material["proposed_read_back"]["facts"] == [{**statement, "source_words": quote}]
+            assert material["proposed_read_back"]["facts"] == [{**told, "source_words": quote}]
             return _result({"verdict": "sound", "problems": []}, tier)
 
     assert research_module._intake_sources(draft, ctx) == []
     assert research_module._intake_review(IntakeModel(), ctx, draft, again=False)["verdict"] == "sound"
-    assert draft["facts"] == [{**statement, "advocate_words": quote}]
+    assert draft["facts"][0]["advocate_words"] == quote
 
 
 def test_repeated_exact_words_in_one_document_are_still_anchored_to_that_document():
@@ -344,7 +351,7 @@ def test_repeated_exact_words_in_one_document_are_still_anchored_to_that_documen
     ctx = context("The advocate supplied the file.")
     ctx["documents"] = [{"source_id": f"t2:d1p{page}", "record_role": "supplied_document", "text": words,
                          "document": {"page": page, "name": "Record"}} for page in (1, 2)]
-    draft = {"facts": [{"id": "F1", "advocate_words": words}], "subjects": [], "parties": []}
+    draft = {"facts": [{"id": "F1", "advocate_words": words}], "subjects": [], "parties": [], "asked": [], "ruled_out": []}
     assert research_module._intake_sources(draft, ctx) == []
     ctx["documents"][1]["source_id"] = "t2:d2p2"
     assert "selects 2 original passages" in research_module._intake_sources(draft, ctx)[0]["problem"]

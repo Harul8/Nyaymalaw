@@ -3252,8 +3252,14 @@ def _read_back(matter, held):
     if board.get('state') != 'ready':
         return {'state': 'empty'}
     timeline = board.get('timeline') or {}
-    return {'state': 'ready', 'summary': board['summary'], 'asked': board['asked'], 'parties': board['parties'],
+    # Plan AN.62, step 2 (D372): the assertions each party's description and each line of the summary show, by their ids, so that the
+    # card shows each in every view as the facts do. A read-back saved before has none, and is shown as it was.
+    understanding = held['steps']['understood']['plan']['proposal']['understanding']
+    parties = [{**party, **({'facts': read['role_facts']} if 'role_facts' in read else {})}
+               for party, read in zip(board['parties'], understanding['parties'], strict=True)]
+    return {'state': 'ready', 'summary': board['summary'], 'asked': board['asked'], 'parties': parties,
             'facts': board['facts'], 'subjects': board['subjects'],
+            **({'summary_lines': understanding['summary_lines']} if 'summary_lines' in understanding else {}),
             # D369: what NM's own check left out of it, in code's words - the advocate's own words and where, never what failed.
             'withheld': research.withheld_said(held['steps']['understood']['plan']),
             'papers': timeline['documents'] if timeline.get('state') == 'ready' else []}

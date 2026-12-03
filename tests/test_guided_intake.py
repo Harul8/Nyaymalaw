@@ -81,7 +81,7 @@ def test_a_new_matter_first_reads_back_what_nm_understood_and_shows_no_board_yet
     assert [option["choice"] for option in card["gos"]] == ["right", "end_to_end", "done"]
     assert move(card)["tentative"] is None, "a move runs no step: there is no time to estimate"
     read = card["read_back"]
-    assert read["state"] == "ready" and read["summary"] == understanding()["summary"]
+    assert read["state"] == "ready" and read["summary"] == read["parties"][0]["role"] == read["facts"][0]["fact"]
     assert [party["who"] for party in read["parties"]] == ["client"]
     fact, = read["facts"]
     assert fact["id"] == "F1" and fact["from"] == "advocate", "each fact with where its words are found"
