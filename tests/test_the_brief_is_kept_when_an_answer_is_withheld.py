@@ -84,7 +84,7 @@ def test_one_claim_is_shown_and_saved_and_the_other_is_left_out_with_the_exact_b
     card = shown["stopped"]["waiting"]
     assert card["after"] == steps.READ
     assert [fact["id"] for fact in card["read_back"]["facts"]] == ["F1"]
-    assert card["read_back"]["summary"] == "According to Asha, she delivered the timber on 4 March."
+    assert card["read_back"]["summary"] == "According to Asha: she delivered the timber on 4 March."
     assert card["read_back"]["withheld"] == [f'A statement, resting on "{SECOND}" (your message).']
     saved = record(served)["steps"]["understood"]["plan"]["proposal"]
     assert [fact["id"] for fact in saved["understanding"]["facts"]] == ["F1"]
@@ -104,7 +104,7 @@ def test_the_card_is_given_which_statements_each_view_shows_and_the_same_again_o
     send(served)
     read = pending(served)["stopped"]["waiting"]["read_back"]
     told = {fact["id"]: fact for fact in read["facts"]}
-    assert told["F1"]["fact"] == "According to Asha, she delivered the timber on 4 March." and told["F1"]["from"] == "advocate"
+    assert told["F1"]["fact"] == "According to Asha: she delivered the timber on 4 March." and told["F1"]["from"] == "advocate"
     assert read["summary_lines"] == [{"facts": ["F1", "F2"], "comparison": ""}]
     assert read["summary"] == f"{told['F1']['fact']} {told['F2']['fact']}"
     assert [(party["who"], party["facts"], party["role"]) for party in read["parties"]] == [("client", ["F1"], told["F1"]["fact"])]

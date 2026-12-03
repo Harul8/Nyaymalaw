@@ -82,7 +82,7 @@ def test_conflicting_papers_leave_out_the_one_misattributed_and_say_its_page():
         fact("F1", "", "40 bags were received in good order", first),
         fact("F2", "the storekeeper who signed the Receipt", "only 12 bags were received", second)])
     proposal, plan, *_ = read_back([given], [[problem("F2", said="The Survey says this, not the Receipt.")]], "See the papers.", documents)
-    assert proposal["understanding"]["facts"][0]["fact"] == "According to Receipt, 40 bags were received in good order."
+    assert proposal["understanding"]["facts"][0]["fact"] == "According to Receipt: 40 bags were received in good order."
     assert [fact["id"] for fact in proposal["understanding"]["facts"]] == ["F1"]
     left, = proposal["withheld"]
     assert (left["document"], left["page"], left["source"]) == ("Survey", 3, "t1:d2p3")

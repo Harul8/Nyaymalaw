@@ -62,14 +62,14 @@ def test_the_writer_is_given_no_place_to_word_an_assertion_again():
 
 
 @pytest.mark.parametrize("told, document, said", [
-    (("Asha", ""), "", "According to Asha, the van left at six."),
-    (("the driver", "Kavya Rao"), "", "According to the driver, through Kavya Rao, the van left at six."),
-    (("Imran Sheikh", ""), "email.pdf", "According to Imran Sheikh, in email.pdf, the van left at six."),
-    (("the driver", "Imran Sheikh"), "email.pdf", "According to the driver, through Imran Sheikh, in email.pdf, the van left at six."),
-    (("", ""), "email.pdf", "According to email.pdf, the van left at six."),
-    (("", "Imran Sheikh"), "email.pdf", "According to a person not identified, through Imran Sheikh, in email.pdf, the van left at six."),
-    (("", ""), "", "According to a person not identified, the van left at six."),
-    (("", "Kavya Rao"), "", "According to a person not identified, through Kavya Rao, the van left at six."),
+    (("Asha", ""), "", "According to Asha: the van left at six."),
+    (("the driver", "Kavya Rao"), "", "According to the driver, through Kavya Rao: the van left at six."),
+    (("Imran Sheikh", ""), "email.pdf", "According to Imran Sheikh, in email.pdf: the van left at six."),
+    (("the driver", "Imran Sheikh"), "email.pdf", "According to the driver, through Imran Sheikh, in email.pdf: the van left at six."),
+    (("", ""), "email.pdf", "According to email.pdf: the van left at six."),
+    (("", "Imran Sheikh"), "email.pdf", "According to a person not identified, through Imran Sheikh, in email.pdf: the van left at six."),
+    (("", ""), "", "According to a person not identified: the van left at six."),
+    (("", "Kavya Rao"), "", "According to a person not identified, through Kavya Rao: the van left at six."),
 ])
 def test_the_text_says_who_said_it_who_passed_it_on_and_the_paper_and_never_supplies_an_identity(told, document, said):
     speaker, through = told
@@ -83,7 +83,7 @@ def test_a_relayed_account_in_a_paper_keeps_its_speaker_its_reporter_and_its_pag
     documents = [page(2, words, "email.pdf")]
     proposal, *_ = read_back([given], [[]], "See the paper.", documents)
     kept, = proposal["understanding"]["facts"]
-    said = "According to the driver, through Imran Sheikh, in email.pdf, the van left at six."
+    said = "According to the driver, through Imran Sheikh, in email.pdf: the van left at six."
     assert kept == {"id": "F1", "fact": said, "speaker": "the driver", "reported_by": "Imran Sheikh",
                     "statement": "the van left at six", "certainty": "reported", "advocate_words": words, "source": "t1:d1p2"}
     assert proposal["understanding"]["parties"][0]["role"] == proposal["understanding"]["summary"] == said
@@ -97,8 +97,8 @@ def test_conflicting_papers_are_two_assertions_and_the_comparison_rests_on_both(
         fact("r", "", "40 bags were received in good order", first), fact("s", "", "only 12 bags were received", second)])
     proposal, *_ = read_back([given], [[]], "See the papers.", documents)
     kept = proposal["understanding"]
-    assert [held["fact"] for held in kept["facts"]] == ["According to Receipt, 40 bags were received in good order.",
-                                                        "According to Survey, only 12 bags were received."]
+    assert [held["fact"] for held in kept["facts"]] == ["According to Receipt: 40 bags were received in good order.",
+                                                        "According to Survey: only 12 bags were received."]
     assert kept["summary"] == differ and kept["summary_lines"][0]["facts"] == ["F1", "F2"]
 
 
@@ -147,6 +147,35 @@ def test_a_comparison_rests_on_two_assertions_and_a_line_on_one(shows):
     proposal, plan, *_ = read_back([draft(summary=[line("F2"), shows])], [[]])
     assert proposal["understanding"]["summary"] == BELA
     assert research.withheld_said(plan) == ["Part of the summary of the matter."]
+
+
+def test_a_comparison_is_said_in_words_and_not_by_the_ids_of_statements():
+    given = draft(summary=[line("F1"), line("F1", "F2", comparison="F1 reports a delivery that F2 denies.")])
+    proposal, plan, *_ = read_back([given], [[]])
+    assert proposal["understanding"]["summary"] == ASHA
+    assert research.withheld_said(plan) == ["Part of the summary of the matter."]
+
+
+def test_words_that_name_another_party_do_not_say_the_advocate_acts_for_this_one():
+    message = f"{MESSAGE} I appear for Asha."
+    given = draft(parties=[party("Asha", "F1"), party("Advocate", acts_for="I appear for Asha.")])
+    proposal, plan, ctx, _ = read_back([given], [[]], message)
+    assert research.acting_for(proposal["understanding"], ctx) == [], "left open, so NM asks"
+    assert "client" not in proposal["understanding"]["parties"][1]
+    for named in (party("Asha", "F1", acts_for="I appear for Asha."), party("the seller", "F1", acts_for="I appear for Asha.")):
+        proposal, *_ = read_back([draft(parties=[named, party("Bela", "F2")])], [[]], message)
+        assert proposal["understanding"]["parties"][0]["client"] is True, "in their name, or by a name no other party has"
+
+
+@pytest.mark.parametrize("speaker, said", [("advocate", "the advocate"), ("The Advocate", "the advocate"), ("Advocate Rao", "Advocate Rao")])
+def test_the_advocate_is_called_one_thing_and_is_no_go_between_in_their_own_message(speaker, said):
+    message = "I confirm that the lease began on 1 June. Chetan told me that the rent was doubled."
+    given = draft(summary=[], parties=[], facts=[
+        fact("F1", speaker, "the lease began on 1 June", "I confirm that the lease began on 1 June.", "confirmed"),
+        fact("F2", "Chetan", "the rent was doubled", "Chetan told me that the rent was doubled.", reported_by="advocate")])
+    proposal, *_ = read_back([given], [[]], message)
+    assert [held["fact"] for held in proposal["understanding"]["facts"]] == [
+        f"According to {said}: the lease began on 1 June.", "According to Chetan: the rent was doubled."]
 
 
 # ------------------------------------------------------------------------------------------------------ the whole display reviewed ---
@@ -209,7 +238,7 @@ def test_a_paper_s_name_is_not_a_figure_the_writer_worked_out():
     words = "The timber was not received."
     given = draft(summary=[line("F1")], parties=[], facts=[fact("F1", "", "the timber was not received", words)])
     proposal, plan, *_ = read_back([given], [[]], "See the paper.", [page(1, words, "Notice for Rs. 40,000")])
-    assert "withheld" not in proposal and proposal["understanding"]["summary"].startswith("According to Notice for Rs. 40,000, ")
+    assert "withheld" not in proposal and proposal["understanding"]["summary"].startswith("According to Notice for Rs. 40,000: ")
 
 
 def test_a_figure_worked_out_in_a_statement_is_its_own_fault_alone():

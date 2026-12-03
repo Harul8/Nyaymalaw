@@ -25,8 +25,8 @@ def line(*shows, comparison=""):
 
 
 #: The text code gives the two assertions of draft(), in every view.
-ASHA = "According to Asha, she delivered the timber on 4 March."
-BELA = "According to Bela, no timber ever reached her yard."
+ASHA = "According to Asha: she delivered the timber on 4 March."
+BELA = "According to Bela: no timber ever reached her yard."
 DIFFER = "These two accounts differ on whether the timber reached Bela's yard."
 
 

@@ -239,8 +239,8 @@ const button = (node, text) => (node._text === text ? node : (node.children || [
   }
   assert.ok(texts(partial).some((line) => line.startsWith('Your message and papers are saved as you sent them.')));
   // Plan AN.62, step 2 (D372): each statement is shown the same way in every view, and NM's own comparison says it is one.
-  const asha = 'According to Asha, she delivered the timber.';
-  const survey = 'According to Survey, only 12 bags came.';
+  const asha = 'According to Asha: she delivered the timber.';
+  const survey = 'According to Survey: only 12 bags came.';
   const shown = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: 'not shown where its lines are', asked: [], papers: [],
     summary_lines: [{ facts: ['F1', 'F2'], comparison: '' }, { facts: ['F1', 'F2'], comparison: 'The two differ.' }],
     parties: [{ who: 'Asha', role: asha, facts: ['F1'] }, { who: 'Bela', role: '', facts: [] }],

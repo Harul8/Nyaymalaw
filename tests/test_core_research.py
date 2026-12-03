@@ -279,7 +279,7 @@ def test_factual_intake_draft_has_no_legal_work_fields_and_preserves_original_in
     assert operations(model) == ["core_intake_draft"]
     assert draft["facts"][0]["id"] == "F1"
     assert draft["facts"][0]["certainty"] == "reported"
-    assert draft["facts"][0]["fact"] == "According to the carrier, the shipment arrived after the agreed date."
+    assert draft["facts"][0]["fact"] == "According to the carrier: the shipment arrived after the agreed date."
     assert draft["parties"][1]["role"] == draft["summary"] == draft["facts"][0]["fact"]
     assert draft["parties"][0]["client"] is True and "client" not in draft["parties"][1]
     assert not draft["disputes"] and not draft["needs_research"]
@@ -297,7 +297,7 @@ def test_factual_intake_cannot_release_an_unanchored_fact_on_a_positive_review(c
                 material = json.loads(prompt.user)
                 assert material["original"]["latest"]["text"] == original
                 assert material["proposed_read_back"]["facts"][0] == {
-                    "id": "F1", "shown": "According to the carrier, it delivered late.", "speaker": "the carrier", "reported_by": "",
+                    "id": "F1", "shown": "According to the carrier: it delivered late.", "speaker": "the carrier", "reported_by": "",
                     "statement": "it delivered late", "certainty": "reported", "source_words": model_outputs[-1],
                     "source": "t2:advocate" if model_outputs[-1] == original else "",
                 }
@@ -331,7 +331,7 @@ def test_factual_review_sees_the_document_and_exact_quote_without_an_assumed_spe
     statement = {"id": "F1", "speaker": "", "reported_by": "", "statement": "the signed copy was retained", "certainty": "reported"}
     draft = research_module._told_once({"facts": [{**statement, "advocate_words": quote}], "subjects": [], "parties": [],
                                         "summary": [], "asked": [], "ruled_out": []}, ctx)
-    told = {**statement, "shown": "According to Record, the signed copy was retained.", "source": "t2:d1p1"}
+    told = {**statement, "shown": "According to Record: the signed copy was retained.", "source": "t2:d1p1"}
 
     class IntakeModel(Model):
         def structured(self, prompt, schema, tier, **kwargs):

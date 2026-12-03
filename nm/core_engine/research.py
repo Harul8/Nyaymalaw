@@ -200,32 +200,38 @@ of unreadable pages. On a correction pass you also receive the proposed read-bac
 
 Purpose: Prepare the factual read-back the advocate will verify before any legal work is planned.
 
-Look for: Set out what happened in the supplied account, who said it, the people and the subjects identified in the papers.
+Look for: Set out what happened in the supplied account, who said it, the people, and the subjects the matter concerns: each
+property, account, contract, case or document, by the name or number the originals give it.
 Write each material assertion once, as one fact from one source, with an id of your own that the rest of the read-back refers to
 it by. Its parts keep what was said apart from who said it:
-- statement: what was said, without saying who said it, worded to follow "According to them,". Keep the limits the original gives
-it: the event, period, place or property it is about, its conditions and its doubt.
+- statement: what was said, without saying who said it, worded to follow "According to them:" in the third person, naming whom
+it is about so that it reads on its own. Keep the limits the original gives it: the event, period, place or property it is about,
+its conditions and its doubt.
 - speaker: the person or body whose statement it is, as the originals name them. It is the advocate for what the advocate states
 themselves, and the author for what a document records. When the advocate or a document passes on another person's account, it
 is that other person. Leave it empty where the originals do not say.
-- reported_by: whoever passed the account on before it reached the passage you quote. Leave it empty where no one else did.
+- reported_by: any person between the speaker and the passage you quote, such as the author of a document who reports another
+person's account. The advocate who wrote the message is not one, since what they were told directly came from its speaker. Leave
+it empty where there is no one.
 - advocate_words: the passage it rests on, in one advocate message or on one document page.
-- certainty: reported for a person's account or a document's account; confirmed only for a proposition the advocate expressly
-confirms as established on this matter; uncertain for an open proposition; disputed for one contested in the supplied material.
+- certainty: reported for anyone's account, the advocate's own and a document's included; confirmed only for a proposition the
+advocate expressly confirms as established on this matter; uncertain for an open proposition; disputed for one contested in the
+supplied material.
 Where two sources differ, write a separate fact for each and preserve the divergent accounts and chronology. Distinguish
 supplemental detail from an actual contradiction. Decide whether accounts describe the same party, event or scope from the
 originals. Keep the association open if the originals leave it unresolved.
 The party descriptions and the summary show the facts you have written, by their ids, so that each assertion has one wording and
-one speaker wherever it appears. In a party's role_facts choose the facts that say who they are and the part they played. In the
-summary choose, in order, the facts that give the heart of the account. Where two or more facts bear on one another, a summary
-line may say how in its comparison, resting on those facts and adding nothing to them. Leave the comparison empty on a line that
-shows its facts.
+one speaker wherever it appears. A party is a person or body in the matter; the advocate writing to you is one only where the
+matter is their own. In a party's role_facts choose only the fact or two that best tell the advocate who they are in this matter,
+and leave the rest to the facts. In the summary choose, in order, the facts that give the heart of the account. Where two or more facts bear on one another, a summary
+line may say how they agree, differ or stay open in its comparison, in words an advocate can read without the ids, resting on
+those facts and adding nothing to them. Leave the comparison empty on a line that shows its facts.
 Put what the advocate expressly asked in asked, and what they expressly ruled out in ruled_out, each in the advocate's own words,
 verbatim.
 Representation requires an express statement in which the advocate identifies their client or says they act for that party
 on this matter. A party's role, instructions, desired outcome and supply of documents may inform the facts. Leave representation
-open where these only imply a relationship. Put the advocate's express words in acts_for, verbatim. Leave acts_for empty if
-representation is absent, conditional, contradictory or ambiguous.
+open where these only imply a relationship. Put the advocate's express words, verbatim, in the acts_for of the party they say they
+act for. Leave acts_for empty if representation is absent, conditional, contradictory or ambiguous.
 Record a party's part in a proceeding only where the source names an actual proceeding and gives that part. A prior NM
 interpretation cannot support a factual assertion. Leave unreadable pages to the supplied page record.
 On correction, change the identified items and preserve the wording and quotes of supported items.
@@ -250,7 +256,8 @@ Subjects and the advocate's own words for what they asked are shown as they stan
 
 Look for: Compare the whole draft to the complete originals. Work through all of these checks before deciding the verdict.
 1. Check who each fact says said it, and who it says passed it on, against the original. When the advocate or a document relays
-a claim, its speaker is the person whose account it is. An empty speaker is right only where the originals do not say. A document
+a claim, its speaker is the person whose account it is. The advocate is not named as passing on what their own message says, since
+its place shows that it is theirs. An empty speaker is right only where the originals do not say. A document
 speaks for itself only where they do not say who wrote it. Check that its certainty, its limits, its conditions and its doubt are
 the original's. An event accurately attributed to the advocate need not repeat their characterization of its supporting documents
 if the draft describes the documents accurately and makes no claim that they prove the event.
@@ -260,10 +267,12 @@ that the facts chosen for a party are about that party, and that those chosen fo
 their choice. A description or a summary may omit detail accurately set out in another fact. A useful read-back can omit
 background that does not change the account being verified.
 3. Check every material assertion of each fact, proceeding part and subject against the original selected by its quote,
-even if another passage would support the same assertion.
+even if another passage would support the same assertion. Whom or what the quoted words mean may be read from the rest of their own
+message or document, where it is plain there.
 4. Check that what is given as asked or ruled out is expressly requested or excluded work. Distinguish each party's role from
-whom the advocate actually represents. Check each acts_for against the advocate's applicable words, including conditions, corrections or conflicting accounts. Representation
-requires an express statement from the advocate identifying their client or their authority to act for that party in this matter.
+whom the advocate actually represents. Check each acts_for against the advocate's applicable words, including conditions, corrections
+or conflicting accounts, and that it stands with the party those words name. Representation requires an express statement from
+the advocate identifying their client or their authority to act for that party in this matter.
 Reporting who gave instructions, supplied papers, or wants an outcome does not itself state whom the advocate represents. If
 representation is only implied, require a correction leaving it open. Leave unreadable-page descriptions to the supplied page
 record. Review factual intake only. Legal disputes, consequences, research
@@ -1261,10 +1270,13 @@ def _told_once(proposed, context):
     for given in proposed["facts"]:
         told = {**{name: " ".join(given[name].split()) for name in ("speaker", "reported_by", "statement")},
                 "certainty": given["certainty"], "advocate_words": given["advocate_words"]}
+        selected = _selected(told["advocate_words"], originals)
+        place = selected[0] if _placed_in_one(selected) else {}
+        told["speaker"] = THE_ADVOCATE if _is_advocate(told["speaker"]) else told["speaker"]
+        if _is_advocate(told["reported_by"]) and place.get("record_role") != "supplied_document":
+            told["reported_by"] = ""  # the message it stands in is the advocate's own
         fact = next((held for held in facts if all(held[name] == value for name, value in told.items())), None)
         if fact is None:
-            selected = _selected(told["advocate_words"], originals)
-            place = selected[0] if _placed_in_one(selected) else {}
             fact = {"id": f"F{len(facts) + 1}", "fact": _as_told(told, _document_of(place)), **told, "source": place.get("source_id", "")}
             facts.append(fact)
         if owned.setdefault(given["id"], fact["id"]) != fact["id"]:
@@ -1279,6 +1291,13 @@ def _told_once(proposed, context):
                     for party in proposed["parties"]],
         "summary_lines": [{"facts": chosen(line["facts"]), "comparison": " ".join(line["comparison"].split())}
                           for line in proposed["summary"]]})
+
+
+THE_ADVOCATE = "the advocate"
+
+
+def _is_advocate(who):
+    return who.casefold() in ("advocate", THE_ADVOCATE)
 
 
 #: What code marks an id with that a writer chose and that is none of its assertions.
@@ -1298,7 +1317,7 @@ def _as_told(fact, document):
     else:
         said = [fact["speaker"] or "a person not identified", *through, *([f"in {document}"] if document else [])]
     statement = fact["statement"].rstrip()
-    return f"According to {', '.join(said)}, {statement}" + ("" if statement.endswith((".", "!", "?")) else ".")
+    return f"According to {', '.join(said)}: {statement}" + ("" if statement.endswith((".", "!", "?")) else ".")
 
 
 def _shown_once(draft):
@@ -1430,18 +1449,29 @@ def _in_its_own_words(draft):
 
 def _intake_selections(draft):
     """D372: what each view chooses is checked against the assertions the read-back holds - every one it names, at least one, and at
-    least two where it compares."""
+    least two where it compares, which it says in words - and the words saying whom the advocate acts for, against the parties."""
     held = {fact["id"] for fact in draft["facts"]}
-    views = [(f"summary.{number}", "A summary line", line["facts"], 2 if line["comparison"] else 1)
+    views = [(f"summary.{number}", "A summary line", line["facts"], 2 if line["comparison"] else 1, line["comparison"])
              for number, line in enumerate(draft["summary_lines"], 1)]
-    views += [(f"P{number}.role", f"{party['who']}'s role_facts", party["role_facts"], 1)
+    views += [(f"P{number}.role", f"{party['who']}'s role_facts", party["role_facts"], 1, "")
               for number, party in enumerate(draft["parties"], 1) if party["role_facts"]]
+    names = [" ".join(party["who"].casefold().split()) for party in draft["parties"]]
     problems = []
-    for identity, view, chosen, least in views:
+    for number, party in enumerate(draft["parties"], 1):
+        # D373: words that name another party as the one acted for do not say that the advocate acts for this one.
+        words = " ".join(party["acts_for"].casefold().split())
+        if words and names[number - 1] not in words and any(name and name in words for name in names):
+            problems.append({"problem": f"{party['who']} is marked as the party the advocate acts for, by words that name another: "
+                                        f"{party['acts_for']!r}.",
+                             "fix": "Put the words with the party they name.", "items": [f"P{number}.acts_for"]})
+    for identity, view, chosen, least, said in views:
         missing = [name.removeprefix(UNKNOWN) for name in chosen if name not in held]
         if missing:
             problems.append({"problem": f"{view} names facts this read-back does not hold, or an id two facts share: {missing}.",
                              "fix": "Name only the ids of facts in this read-back, each fact with its own id.", "items": [identity]})
+        elif held & set(re.findall(r"\w+", said)):
+            problems.append({"problem": f"{view} is shown to the advocate and speaks of facts by their ids: {said!r}.",
+                             "fix": "Say it in words, naming the people.", "items": [identity]})
         elif len(chosen) < least:
             problems.append({"problem": f"{view} names {len(chosen)} facts and needs at least {least}.",
                              "fix": "A comparison rests on the two or more facts it compares; a line without one shows the facts "
