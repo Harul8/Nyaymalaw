@@ -293,7 +293,9 @@ def test_factual_intake_cannot_release_an_unanchored_fact_on_a_positive_review(c
             if prompt.operation == "core_intake_review":
                 material = json.loads(prompt.user)
                 assert material["original"]["latest"]["text"] == original
-                assert material["proposed_read_back"]["facts"][0]["id"] == "F1"
+                assert material["proposed_read_back"]["facts"][0] == {
+                    "id": "F1", "fact": original, "certainty": "reported", "source_words": model_outputs[-1],
+                }
                 return _result({"verdict": "sound", "problems": []}, tier)
             words = original if corrected and model_outputs else "The recipient signed an acceptance."
             model_outputs.append(words)
@@ -312,6 +314,28 @@ def test_factual_intake_cannot_release_an_unanchored_fact_on_a_positive_review(c
             research_module.intake(calls, context(original))
     assert operations(model) == ["core_intake_draft", "core_intake_review"] * 2
     assert calls.corrections_used == 1
+
+
+def test_factual_review_sees_the_document_and_exact_quote_without_an_assumed_speaker():
+    quote = "The signed copy was retained."
+    ctx = context("The advocate supplied the file.")
+    document = {"source_id": "t2:d1p1", "record_role": "supplied_document", "text": quote,
+                "document": {"page": 1, "name": "Record"}}
+    ctx["documents"] = [document]
+    statement = {"id": "F1", "fact": "The Record says the signed copy was retained.", "certainty": "reported"}
+    draft = {"facts": [{**statement, "advocate_words": quote}], "subjects": [], "parties": []}
+
+    class IntakeModel(Model):
+        def structured(self, prompt, schema, tier, **kwargs):
+            assert prompt.operation == "core_intake_review"
+            material = json.loads(prompt.user)
+            assert material["original"] == ctx
+            assert material["proposed_read_back"]["facts"] == [{**statement, "source_words": quote}]
+            return _result({"verdict": "sound", "problems": []}, tier)
+
+    assert research_module._intake_sources(draft, ctx) == []
+    assert research_module._intake_review(IntakeModel(), ctx, draft, again=False)["verdict"] == "sound"
+    assert draft["facts"] == [{**statement, "advocate_words": quote}]
 
 
 def test_repeated_exact_words_in_one_document_are_still_anchored_to_that_document():

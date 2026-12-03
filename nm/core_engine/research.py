@@ -201,13 +201,19 @@ of unreadable pages. On a correction pass you also receive the proposed read-bac
 Purpose: Prepare the factual read-back the advocate will verify before any legal work is planned.
 
 Look for: Set out what happened in the supplied account, who said it, the people and their roles, and the subjects identified
-in the papers. Preserve divergent accounts, chronology and uncertainty. Identify what the advocate expressly asked or ruled
-out. Representation requires an express statement in which the advocate identifies their client or says they act for that party
+in the papers. Preserve the original speaker through reported speech in each field, including the party roles. Name the
+document when an assertion rests on what its author recorded. Use reported for a person's account or a document's account.
+Use confirmed only for a proposition the advocate expressly confirms as established on this matter. Use uncertain for an
+open proposition and disputed for one contested in the supplied material. Preserve divergent accounts and chronology.
+Identify what the advocate expressly asked or ruled out. Representation requires an express statement in which the advocate
+identifies their client or says they act for that party
 on this matter. A party's role, instructions, desired outcome and supply of documents may inform the facts. Leave representation
 open where these only imply a relationship. Put the advocate's express words in acts_for, verbatim. Leave acts_for empty if
 representation is absent, conditional, contradictory or ambiguous.
 Keep each fact to one attributable assertion from one source. Where two sources differ, write a separate attributed fact for
-each and describe their relationship in the summary. Distinguish supplemental detail from an actual contradiction. Record a
+each and describe their relationship in the summary. Distinguish supplemental detail from an actual contradiction. Decide
+whether accounts describe the same party, event or scope from the originals. Keep the association open if the originals
+leave it unresolved. Record a
 party's part in a proceeding only where the source names an actual proceeding and gives that part. A prior NM interpretation
 cannot support a factual assertion. Leave unreadable pages to the supplied page record.
 On correction, change the identified items and preserve the wording and quotes of supported items.
@@ -1236,7 +1242,10 @@ def _intake_sources(draft, context):
 
 
 def _intake_review(model, context, draft, *, again):
-    text = json.dumps({"original": context, "proposed_read_back": draft}, ensure_ascii=False)
+    # The stored field can select words from either an advocate message or a supplied document.
+    facts = [{"source_words": fact["advocate_words"],
+              **{key: value for key, value in fact.items() if key != "advocate_words"}} for fact in draft["facts"]]
+    text = json.dumps({"original": context, "proposed_read_back": {**draft, "facts": facts}}, ensure_ascii=False)
     review = _call(model, "core_intake_review", INTAKE_REVIEW, text, CHECKED, "check", again=again)
     if (review["verdict"] == "sound") == bool(review["problems"]):
         raise SchemaViolation("The factual review's verdict contradicts its reported problems")
