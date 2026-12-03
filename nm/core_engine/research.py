@@ -229,7 +229,8 @@ and leave the rest to the facts. In the summary choose, in order, the facts that
 line may say how they agree, differ or stay open in its comparison, in words an advocate can read without the ids, resting on
 those facts and adding nothing to them. Leave the comparison empty on a line that shows its facts.
 Put what the advocate expressly asked in asked, and what they expressly ruled out in ruled_out, each in the advocate's own words,
-verbatim.
+verbatim. What they tell you to do, not to do or not to do yet, however briefly and wherever they put it, is theirs to you about this
+work: it belongs there, and is no fact of the matter.
 Representation requires an express statement in which the advocate identifies their client or says they act for that party
 on this matter. A party's role, instructions, desired outcome and supply of documents may inform the facts. Leave representation
 open where these only imply a relationship. Put the advocate's express words, verbatim, in the acts_for of the party they say they
@@ -287,7 +288,8 @@ background that does not change the account being verified.
 3. Check every material assertion of each fact, proceeding part and subject against the original selected by its quote,
 even if another passage would support the same assertion. Whom or what the quoted words mean may be read from the rest of their own
 message or document, where it is plain there.
-4. Check that what is given as asked or ruled out is expressly requested or excluded work. Distinguish each party's role from
+4. Check that what is given as asked or ruled out is expressly requested or excluded work, and that nothing the advocate tells NM to
+do or not to do is set out as a fact instead. Distinguish each party's role from
 whom the advocate actually represents. Check each acts_for against the advocate's applicable words, including conditions, corrections
 or conflicting accounts, and that it stands with the party those words name. Representation requires an express statement from
 the advocate identifying their client or their authority to act for that party in this matter.

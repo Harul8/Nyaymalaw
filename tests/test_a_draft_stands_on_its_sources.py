@@ -333,11 +333,45 @@ def test_each_paragraph_is_verified_by_what_it_rests_on_and_one_nothing_shows_is
     grounds = part("grounds", {**LAW, "basis": ["law", "record"]}, CASE_LAW)
     record, _ = drafted({"parts": [PARTIES, facts, grounds, RELIEF]}, NOTHING)
     said = words(record, "verification")[0]
-    for basis, numbers in (("knowledge", "paragraph 5"), ("record", "paragraph 3"), ("information", "paragraph 1"), ("law", "paragraphs 3 and 4")):
-        assert f"of {numbers} are {drafting.BASES[basis]}" in said
-    assert "[particular needed: how the deponent knows what paragraph 2 states]" in said and "in its several parts" in said
+    for basis, numbers in (("knowledge", "the contents of paragraph 5"), ("record", "those, in part, of paragraph 3"),
+                           ("information", "those of paragraph 1"), ("law", "those of paragraph 4 and, in part, of paragraph 3")):
+        assert f"{numbers} are {drafting.BASES[basis]}" in said
+    assert "[particular needed: how the deponent knows what paragraph 2 states]" in said
     record, _ = drafted(DRAFT, NOTHING)
-    assert "particular needed" not in words(record, "verification")[0] and "several parts" not in words(record, "verification")[0]
+    assert "particular needed" not in words(record, "verification")[0] and "in part" not in words(record, "verification")[0]
+    partly = part("facts", {**DELIVERY, "basis": ["knowledge", "not_given"]}, PRICE)
+    record, _ = drafted({"parts": [PARTIES, partly, GROUNDS, RELIEF]}, NOTHING)
+    assert "particular needed" not in words(record, "verification")[0] and "paragraphs 1 and 5 are true to my own" in words(record, "verification")[0]
+
+
+def test_a_review_that_names_a_passage_by_its_id_is_told_to_the_advocate_by_what_the_passage_is():
+    """The measured defect (D390): "J1 says that ..." in the Word file's notes."""
+    why = f"{J} says otherwise, and {M} gives none of it ({S9}; Ex.{S9})."
+    for material in (True, False):
+        found = {"findings": [finding("facts", "facts.2", "contradicts", PRICE["text"], why, material=material)]}
+        record, _ = drafted(DRAFT, found, {"parts": [FACTS]}, found)
+        told = page(record, "facts")["withheld"][0]["why"] if material else page(record, "facts")["found"]
+        assert any("Ravi Timbers v Mohan Stores, para 14 says otherwise, and your message gives none of it (Section 9 of The Invented Timber "
+                   f"Act, 1950; Ex.{S9})." in said for said in told), told
+        assert any("Ravi Timbers v Mohan Stores, para 14 says otherwise" in line for line in document(record)[1])
+    record, _ = drafted(DRAFT, {"findings": [finding("no such part", "", "adds", "", f"{J} is not followed.")]})
+    assert drafting.shown(record)["beside"] == ["The review also said: Ravi Timbers v Mohan Stores, para 14 is not followed."]
+    assert any("para 14 is not followed" in line for line in document(record)[1])
+
+
+def test_what_the_review_finds_of_a_verification_is_marked_and_noted_and_the_verification_never_withheld():
+    """The measured defect (D390): a verification, which code composes, withheld whole on a finding no writing could mend."""
+    for kind, at in (("contradicts", "verification.1"), ("adds", ""), ("leaves_out", "")):
+        found = {"findings": [finding("verification", at, kind, "", "It verifies a paragraph on the wrong ground.")]}
+        record, model = drafted(DRAFT, found)
+        assert len(model.calls) == 2, "no writing mends what code composes"
+        (said,) = words(record, "verification")
+        assert said.startswith("I verify that the contents of") and said.endswith(drafting.TO_CHECK) and drafting.WITHHELD not in text_of(record)
+        assert any("on the wrong ground" in note for note in page(record, "verification")["found"])
+        assert not any("on the wrong ground" in line for line in document(record)[0]) and any("on the wrong ground" in line for line in document(record)[1])
+    held = {"findings": [finding("sworn", "", "contradicts", "", "The price was otherwise.")]}
+    record, _ = drafted(DRAFT, held)
+    assert words(record, "sworn") == [drafting.WITHHELD], "other set wording is withheld as it was"
 
 
 def test_a_paragraph_that_does_not_say_what_it_is_sworn_on_is_written_again():
@@ -671,6 +705,7 @@ def test_a_part_written_again_is_shown_what_was_corrected_in_it_before():
     assert "corrected_before" not in second and "Nothing says who delivered it." in second["faults"][0]
     assert len(third["corrected_before"]) == 1 and "Nothing says who delivered it." in third["corrected_before"][0]
     assert "The bill is the seller's own." in third["faults"][0] and not any("who delivered it" in said for said in third["faults"])
+    assert "A person knows who they are, and what they themselves did or did not do." in drafting.WRITER_V3
     assert "corrected_before" in drafting.WRITER_V3 and "corrected_before" not in drafting.WRITER
 
 

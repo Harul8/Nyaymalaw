@@ -229,3 +229,9 @@ def test_only_a_messages_first_go_ahead_is_worked_straight_through():
     gate = stepwise.Gate(stepwise.first())
     gate.through(through)
     assert gate.end_to_end and not gate.asks()
+
+
+def test_a_message_that_asks_to_be_worked_through_is_step_by_step_whatever_else_it_asks():
+    """D386: seven of a hundred blind matters were worked straight through although the advocate asked to work step by step."""
+    assert "steps otherwise, wherever they ask to work it through with you or to see what you understood first" in message_reader.WAY_PROMPT
+    assert "whatever single thing they also ask for" in message_reader.WAY_PROMPT

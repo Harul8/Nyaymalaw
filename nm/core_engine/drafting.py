@@ -51,6 +51,7 @@ rests on it; each paragraph keeps, in words, what it rests on (_standing). Every
 """
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from copy import deepcopy
@@ -174,7 +175,7 @@ The law: state a proposition only as far as the passage you rest it on states it
 
 Outcome: each part, in the order given, as its paragraphs. For each paragraph give the IDs of the passages it rests on. For each particular it states, give the particular's words exactly as the papers or the advocate's messages write them, and the ID of the passage they stand in; the paragraph itself says it in the document's own language. The IDs are ours: the paragraph's words name a paper, a provision or a judgment as the document's reader would know it. Where a particular is given nowhere, do not supply it: write [[its id]] where it would go and list its id under missing. Give a date only as the papers, the advocate or the time limits give it; work none out. The paragraphs of a part said to be numbered are numbered by us, so write them without a number; where a paragraph refers to one of them, write [[part_id.n]] where its number would go, n being its place in that part. Where you are shown faults found in an earlier draft of a part, write that part again so that none of them remains, keeping what was not at fault, and what was corrected in it before (corrected_before) as it was corrected. Where you are told that the advocate asked, in one of their messages, for parts of the draft to be changed, write those parts again as that message asks, as far as the papers, the advocate's words and the held law bear it out. A part shown with its set wording is there so you see how the document runs: its particulars are filled in from the parts you write, so it is not yours to write. A part said to be used only when something holds is given only where the papers or the advocate show that it does.
 
-Where the form asks for a paragraph's basis, and its part is said to state it, say what its contents rest on for the person who swears to the document: knowledge (what the papers or that person's own account show they themselves did, saw, received or underwent), record (a document), information (what another told them, named in the paragraph), law (a submission made on legal advice) - each that holds - or not_given where nothing given shows how they would know it. What the advocate says that person told them is that person's own account, which they will confirm before they swear: state it in the first person, on the footing the account gives - what they saw, did or underwent as their knowledge, what somebody told them as information from whoever told them. What another person told the advocate, or the advocate says of the matter without saying the account is that person's, does not show that the person who swears knows it. Elsewhere leave the basis empty.
+Where the form asks for a paragraph's basis, and its part is said to state it, say what its contents rest on for the person who swears to the document: knowledge (what the papers or that person's own account show they themselves did, saw, received or underwent), record (a document), information (what another told them, named in the paragraph), law (a submission made on legal advice) - each that holds - or not_given where nothing given shows how they would know it. What the advocate says that person told them is that person's own account, which they will confirm before they swear: state it in the first person, on the footing the account gives - what they saw, did or underwent as their knowledge, what somebody told them as information from whoever told them. A person knows who they are, and what they themselves did or did not do. What another person told the advocate, or the advocate says of the matter without saying the account is that person's, does not show that the person who swears knows it. Elsewhere leave the basis empty.
 
 Work in a loop: draft each part, check each fact, particular, date, quotation and proposition of law against the passage you cite, correct what does not stand there, then give the whole."""
 
@@ -368,8 +369,8 @@ def _paragraphs(numbers):
 
 def verified_paragraphs(template, series, draft, withheld):
     """What a verification says of a series of numbered paragraphs (D383), from what each says it rests on for the person swearing:
-    each kind with the paragraphs it is of, a paragraph of two kinds in both; what nothing given shows how they know, and a paragraph
-    withheld, marked and never verified. None where the series has no paragraph."""
+    each kind with the paragraphs it is of, whole, and in part those of more than one kind (D390); what nothing given shows how they
+    know, and a paragraph withheld, marked and never verified. None where the series has no paragraph."""
     numbers = _numbers(template, draft)
     of, unknown, held = {basis: [] for basis in BASES}, [], []
     for part in template["parts"]:
@@ -382,15 +383,18 @@ def verified_paragraphs(template, series, draft, withheld):
             if (name, at) in withheld:
                 held.append(number)
                 continue
-            if not given or NOT_GIVEN in given:
+            known = [basis for basis in given if basis in of]
+            if not known:
                 unknown.append(number)
-            for basis in given:
-                if basis in of:
-                    of[basis].append(number)
-    said = [f"{'those' if place else 'the contents'} of {_paragraphs(of[basis])} are {BASES[basis]}"
+            for basis in known:
+                of[basis].append(number)
+    several = {number for number in itertools.chain(*of.values()) if sum(number in found for found in of.values()) > 1}
+
+    def named(found):
+        whole, part = [number for number in found if number not in several], [number for number in found if number in several]
+        return (f" of {_paragraphs(whole)}" if whole else "") + (f"{' and' if whole else ''}, in part, of {_paragraphs(part)}" if part else "")
+    said = [f"{'those' if place else 'the contents'}{named(of[basis])} are {BASES[basis]}"
             for place, basis in enumerate(basis for basis in BASES if of[basis])]
-    if sum(len(set(found)) for found in of.values()) > len({number for found in of.values() for number in found}):
-        said[-1] += ", a paragraph named more than once being so verified in its several parts"
     if unknown:
         said.append(f"[particular needed: how the deponent knows what {_paragraphs(unknown)} state{'' if len(set(unknown)) > 1 else 's'}]")
     if held:
@@ -1149,9 +1153,21 @@ def _label(row, messages):
     return "what NM had said in this conversation"
 
 
+def _in_words(sources):
+    """v3 (D390): what a review says, as the advocate is told it: each passage it names by the ID it read it under, said as what the
+    passage is."""
+    messages = [row["id"] for row in sources.values() if row["kind"] == "account"]
+    named = {alias: _label(sources[identity], messages) for alias, identity in answer_sources.aliases(sources).items()}
+    if not named:
+        return lambda text: text
+    ids = re.compile(rf"(?<![\w./-])(?:{'|'.join(map(re.escape, sorted(named, key=len, reverse=True)))})(?![\w/-])")
+    return lambda text: ids.sub(lambda match: named[match.group(0)], text)
+
+
 #: v3: what stands in the draft's text where a paragraph is withheld, and where something is left out.
 WITHHELD = "[Withheld by NM: this paragraph did not stand. Its words and the reason are in the notes for your review.]"
 TO_COMPLETE = "[To be completed: something the document needs is left out here. See the notes for your review.]"
+TO_CHECK = "[To be checked: see the notes for your review.]"
 
 
 def _standing(template, state, sources):
@@ -1159,11 +1175,14 @@ def _standing(template, state, sources):
     paragraphs with the number each carries, its words as they stand, and in words what it rests on; and what is said of the part in
     the notes. What code still finds that nothing given bears out, and what the review still finds material, is withheld where it
     stands - that paragraph, or the part where no paragraph can be told - and its words and the reason go to the notes; what the
-    review finds left out, and material, is marked where it goes. Everything code writes - set wording, a verification - is composed
+    review finds left out, and material, is marked where it goes, as is what it finds of a verification. Everything code writes - set wording, a verification - is composed
     again without what is withheld, so that nothing rests on it. Deterministic in the saved rounds, so that reading derives it again."""
     offered = answer_sources.aliases(sources)
     messages = [row["id"] for row in sources.values() if row["kind"] == "account"]
     draft, withheld, lacking, notes = state["draft"], {}, {}, {}
+    in_words = _in_words(sources)
+    verifications = {part["id"] for part in template["parts"] if any(
+        template.get("computed", {}).get(name, {}).get("as") in _VERIFIES for text in part.get("wording", ()) for name in _MARK.findall(text))}
     for part in template["parts"]:
         part_id, places = part["id"], range(1, len(draft[part["id"]]["paragraphs"]) + 1)
         for fault in _at_fault(template, draft, part_id):
@@ -1173,11 +1192,15 @@ def _standing(template, state, sources):
             else:
                 notes.setdefault(part_id, []).append((fault["at"], f"NM's check: {fault['plain']}."))
         for finding in state["findings"].get(part_id, []):
-            said = _told({**finding, "at": None}, cited=False)
+            said = in_words(_told({**finding, "at": None}, cited=False))
             if not finding["material"]:
                 notes.setdefault(part_id, []).append((finding["at"], said))
+            elif part_id in verifications:
+                # D390: a verification's words are code's and its grounds each paragraph's own: marked, and what was found noted.
+                lacking[(part_id, finding["at"] or places[-1])] = TO_CHECK
+                notes.setdefault(part_id, []).append((finding["at"], said))
             elif finding["kind"] == "leaves_out":
-                lacking.setdefault((part_id, finding["at"]), []).append(said)
+                lacking[(part_id, finding["at"])] = TO_COMPLETE
                 notes.setdefault(part_id, []).append((finding["at"], said))
             else:
                 for at in ([finding["at"]] if finding["at"] else places):
@@ -1196,7 +1219,7 @@ def _standing(template, state, sources):
                             if (name, int(place)) in withheld and (name, int(place)) in numbers})
             kept.append({
                 "at": at, "number": number, "withheld": list(dict.fromkeys(why)), "words": words if why else "",
-                "text": WITHHELD if why else words + (f" {TO_COMPLETE}" if (part_id, at) in lacking else ""),
+                "text": WITHHELD if why else words + (f" {lacking[(part_id, at)]}" if (part_id, at) in lacking else ""),
                 "rests_on": [] if why else list(dict.fromkeys(_label(sources[offered[alias]], messages)
                                                               for alias in cited if alias in offered)),
                 "rests_on_withheld": [] if why else rests, "basis": list(paragraph.get("basis") or part.get("basis") or [])})
@@ -1214,8 +1237,12 @@ def _record(template, kept, stopped, sources, *, begun, change=None, added=None)
     state = _state(template, kept, sources, begun)
     parts = [{"part_id": part["id"], **deepcopy(state["draft"][part["id"]]),
               "findings": deepcopy(state["findings"].get(part["id"], []))} for part in template["parts"]]
+    beside = deepcopy(state["beside"])
+    if state["contract"] != V2:
+        in_words = _in_words(sources)
+        beside = [{**finding, "why": in_words(finding["why"])} for finding in beside]
     return {"contract": state["contract"], "template": deepcopy(template), "rounds": kept, "stopped": stopped, "parts": parts,
-            "beside": deepcopy(state["beside"]), "reviewed": state["reviewed"], "state": FOR_REVIEW,
+            "beside": beside, "reviewed": state["reviewed"], "state": FOR_REVIEW,
             **({"standing": _standing(template, state, sources)} if state["contract"] != V2 else {}),
             **({"added": added} if added is not None else {}), **({"change": deepcopy(change)} if change is not None else {})}
 

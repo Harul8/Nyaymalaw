@@ -305,3 +305,10 @@ def test_a_paper_named_as_its_own_speaker_is_said_once():
         held, = proposal["understanding"]["facts"]
         assert (held["fact"], held["speaker"], held["reported_by"]) == (
             "According to Receipt.pdf: 40 bags were received.", "", "")
+
+
+def test_what_the_advocate_tells_nm_to_do_or_not_to_do_is_written_and_checked_as_that_and_never_as_a_fact():
+    """D386: eight of the twelve unsupported assertions of the blind matters were one short instruction set out as a fact."""
+    written, checked = (" ".join(prompt.split()) for prompt in (research.INTAKE, research.INTAKE_REVIEW))
+    assert "What they tell you to do, not to do or not to do yet" in written and "is no fact of the matter" in written
+    assert "nothing the advocate tells NM to do or not to do is set out as a fact instead" in checked
