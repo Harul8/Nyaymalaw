@@ -233,11 +233,20 @@ const button = (node, text) => (node._text === text ? node : (node.children || [
   // Plan AN.62 (D369): what NM's own check could not confirm, in the server's words, with the summary it took with it.
   const partial = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: '', asked: [], parties: [], subjects: [],
     facts: [], papers: [], withheld: ['A statement, resting on "The rent was paid." (your message).', 'The summary of the matter.'] } });
-  for (const line of ['Left out, because NM could not confirm it from your message and papers',
+  for (const line of ['Left out: NM’s own check could not confirm it, or found it missing',
     'A statement, resting on "The rent was paid." (your message).', 'The summary of the matter.']) {
     assert.ok(texts(partial).includes(line), line);
   }
   assert.ok(texts(partial).some((line) => line.startsWith('Your message and papers are saved as you sent them.')));
+  // Plan AN.62 (D374): the parts nothing rests on, each with its place, folded; nothing is shown where there are none.
+  assert.ok(!texts(partial).some((line) => line.startsWith('Parts of your message')));
+  const unquoted = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: 'A reported position.', asked: [], parties: [],
+    subjects: [], facts: [], papers: [], unquoted: [{ source: 't1:advocate', words: 'Please see the papers.', document: '', page: 0 },
+      { source: 't1:d1p3', words: 'In the Court of … dated the 4th', document: 'Plaint', page: 3 }] } });
+  for (const line of ['Parts of your message and papers not quoted above (2)', '“Please see the papers.” (your message)',
+    '“In the Court of … dated the 4th” (Plaint, page 3)']) {
+    assert.ok(texts(unquoted).includes(line), line);
+  }
   // Plan AN.62, step 2 (D372): each statement is shown the same way in every view, and NM's own comparison says it is one.
   const asha = 'According to Asha: she delivered the timber.';
   const survey = 'According to Survey: only 12 bags came.';

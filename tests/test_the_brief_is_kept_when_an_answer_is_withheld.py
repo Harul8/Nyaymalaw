@@ -98,6 +98,28 @@ def test_a_read_back_with_nothing_left_out_says_so_of_nothing(served):
     assert pending(served)["stopped"]["waiting"]["read_back"]["withheld"] == []
 
 
+def test_the_card_is_given_what_no_statement_rests_on_and_the_same_again_on_reopen(served):
+    scripted_answers(served, Scripted())
+    two_claims(served, [[]])
+    left = "Do not write to Bela before the 9th."
+    send(served, {**BRIEF, "message": f"{BRIEF['message']} {left}"})
+    read = pending(served)["stopped"]["waiting"]["read_back"]
+    assert [(part["words"], part["document"], part["page"]) for part in read["unquoted"]] == [(left, "", 0)]
+    assert read["withheld"] == []
+    assert pending(served)["stopped"]["waiting"]["read_back"] == read
+
+
+def test_a_part_the_check_still_finds_missing_is_shown_with_its_words_and_costs_nothing_else(served):
+    scripted_answers(served, Scripted())
+    two_claims(served, [["U1"]])
+    left = "Do not write to Bela before the 9th."
+    send(served, {**BRIEF, "message": f"{BRIEF['message']} {left}"})
+    read = pending(served)["stopped"]["waiting"]["read_back"]
+    assert [fact["id"] for fact in read["facts"]] == ["F1", "F2"] and read["unquoted"] == []
+    assert read["withheld"] == [
+        f'Something in your message or papers that this read-back does not set out: "{left}" (your message).']
+
+
 def test_the_card_is_given_which_statements_each_view_shows_and_the_same_again_on_reopen(served):
     scripted_answers(served, Scripted())
     two_claims(served, [[]])

@@ -4889,10 +4889,23 @@ function renderReadBack(readBack, make) {
   listed('What the matter concerns', readBack.subjects, (subject) => `${subject.identifier}: ${subject.what}`
     + (subject.from ? ` (${factPlace(subject)})` : ''));
   // Plan AN.62 (D369): what NM's own check could not confirm, in the server's words.
-  listed('Left out, because NM could not confirm it from your message and papers', readBack.withheld, (line) => line);
+  listed('Left out: NM’s own check could not confirm it, or found it missing', readBack.withheld, (line) => line);
   if (Array.isArray(readBack.withheld) && readBack.withheld.length) {
     box.appendChild(make('p', 'waiting-next', 'Your message and papers are saved as you sent them. If something left out matters, '
       + 'say it in a message and NM reads the matter again with it.'));
+  }
+  // Plan AN.62 (D374): what no statement rests on, as the server found it, folded; the page decides nothing about it.
+  if (Array.isArray(readBack.unquoted) && readBack.unquoted.length) {
+    const fold = make('details', 'waiting-unquoted');
+    fold.appendChild(make('summary', '', `Parts of your message and papers not quoted above (${readBack.unquoted.length})`));
+    fold.appendChild(make('p', 'waiting-next', 'NM’s own check was given each and named none of these as left out of what is set '
+      + 'out above. If one matters, say so in a message and NM reads the matter again with it.'));
+    const list = make('ul', 'waiting-noticed');
+    for (const part of readBack.unquoted) {
+      list.appendChild(make('li', '', `“${part.words}” (${part.document ? `${part.document}, page ${part.page}` : 'your message'})`));
+    }
+    fold.appendChild(list);
+    box.appendChild(fold);
   }
   listed('Your papers', readBack.papers, (paper) => {
     const unit = paper.recording ? 'part' : 'page';

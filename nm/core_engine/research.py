@@ -234,7 +234,8 @@ open where these only imply a relationship. Put the advocate's express words, ve
 act for. Leave acts_for empty if representation is absent, conditional, contradictory or ambiguous.
 Record a party's part in a proceeding only where the source names an actual proceeding and gives that part. A prior NM
 interpretation cannot support a factual assertion. Leave unreadable pages to the supplied page record.
-On correction, change the identified items and preserve the wording and quotes of supported items.
+On correction, change the identified items, set out what an identified passage of the originals holds, and preserve the wording
+and quotes of supported items.
 
 Outcome: Return facts, parties, summary, asked, ruled_out and subjects, with attribution and uncertainty intact. Each continuous
 original quotation supports every material part of the corresponding fact, proceeding part or subject. Copy from one original
@@ -278,14 +279,19 @@ representation is only implied, require a correction leaving it open. Leave unre
 record. Review factual intake only. Legal disputes, consequences, research
 and requests for missing matter facts are outside this approval.
 
+5. Check what is missing. passages_not_quoted lists, by id, where in the advocate's messages and the papers nothing in the
+read-back rests on; a long one is given by its first and last words. Read each in its original. Where one holds a material part of
+the account, a limit, a request or a conflict that the read-back does not set out elsewhere, name its id. One that only repeats,
+introduces or formally surrounds what is set out needs nothing. A passage that is partly quoted can still hold something left out.
+
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
 each distinct problem that affects verification of the account, representation or scope of work. Include all such problems
 in this review so they can be fixed together. Group repeated instances of the same problem. For each problem give the
 relevant original passage, the precise mismatch, and the correction that preserves supported work, and in items the id of every
 draft item that carries it. A fault in what a fact says, who said it or how certain it is belongs to that fact's id alone, wherever
 it is shown. A summary line's id and the id beside a party's role_facts are for a comparison, or for the choice of facts. A party's
-own id is for who they are, and the ids beside their parts and their acts_for for those. Use omitted where the problem is something
-the read-back leaves out.
+own id is for who they are, and the ids beside their parts and their acts_for for those. Where the problem is something the
+read-back leaves out, use the id of the passage that holds it, or omitted where no listed passage does.
 """
 
 UNDERSTAND = """You are a senior Indian litigation lawyer working with a colleague, the advocate, who practises in Telangana. You receive the conversation so far: the advocate's messages, any documents they sent and any earlier notes from our research assistant. The last message is the one we are acting on now.
@@ -690,6 +696,10 @@ SCHEMA_V14["properties"]["chronology_second_pass"] = {"type": "array", "items": 
 SCHEMA_V15 = deepcopy(SCHEMA_V14)
 #: Plan AN.62 (D369): optional - a plan that left nothing out has none, and validates as it did.
 SCHEMA_V15["properties"]["withheld"] = {"type": "array", "minItems": 1, "items": WITHHELD_ITEM}
+#: Plan AN.62 (D374): optional - where in the originals nothing in a factual read-back rests on, which its review named as missing
+#: nothing that matters: the words (a long stretch by its first and last, joined by " … ") and where they stand.
+SCHEMA_V15["properties"]["unquoted"] = {"type": "array", "minItems": 1, "items": _object({
+    "source": STRING, "words": STRING, "document": STRING, "page": {"type": "integer"}})}
 #: Plan AN.62, step 2 (D372): optional, beside the fields every reader reads - who said each assertion and where, and which of them a
 #: party's description and each line of the summary show (_one_assertion). An understanding without them validates as it did.
 _SHOWN = SCHEMA_V15["properties"]["understanding"]["properties"]
@@ -1354,9 +1364,11 @@ def _one_assertion(understanding, catalogue):
 
 def _selected(words, allowed):
     """The original passages that hold these exact words, one for each original that does."""
-    matches = []
-    if words.strip():
+    matches, letters = [], "".join(words.split())
+    if letters:
         for row in allowed:
+            if letters not in "".join(row["text"].split()):
+                continue  # a refusal looks for the nearest words, which takes long on a bundle's pages and is not used here
             try:
                 matches.append(select({"source_id": row["source_id"], "quote": words}, {row["source_id"]: row}))
             except SchemaViolation:
@@ -1417,11 +1429,78 @@ def _identified(draft):
             "subjects": [{"id": f"S{number}", **subject} for number, subject in enumerate(draft["subjects"], 1)]}
 
 
-def _intake_checked(items):
+#: A stretch of the originals that no item quotes is listed where it holds a whole sentence, or at least this many words.
+FEW_WORDS = 3
+#: A longer stretch is shown by its first and last words.
+MOST_SHOWN, FIRST_SHOWN, LAST_SHOWN = 60, 30, 15
+_SENTENCES = re.compile(r"\S.*?(?:[.!?][\"'\u201d\u2019)]*(?=\s|$)|\n\s*\n|$)", re.S)
+
+
+def _unquoted(draft, context):
+    """Plan AN.62 (D374): where in the advocate's messages and the papers no item of a factual read-back quotes anything, each with an
+    identity of its own - found by code, which does not say whether it matters. What repeats word for word something quoted, or a
+    stretch already listed, is not listed again, but a short sentence is: the same "No." can answer something else. The reader's own
+    notes on a page are not the page's words, and a short figure alone is a page's number."""
+    advocates = advocate_messages(context)
+    originals = [*advocates, *context.get("documents", ())]
+    quoted = [(words, originals) for words in [*(fact["advocate_words"] for fact in draft["facts"]),
+                                               *(subject["words"] for subject in draft["subjects"]),
+                                               *(part["words"] for party in draft["parties"] for part in party["parts"])]]
+    quoted += [(words, advocates) for words in [*(party["acts_for"] for party in draft["parties"]), *draft["asked"],
+                                                *draft["ruled_out"]]]
+    covered = {}
+    for words, allowed in quoted:
+        for place in _selected(words, allowed):
+            covered.setdefault(place["source_id"], []).append((place["start"], place["end"]))
+    said, seen, listed = [_bare(words) for words, _ in quoted if words.strip()], set(), []
+    for row in originals:
+        text, at = row["text"], 0
+        read = _MARKS.sub(lambda mark: " " * len(mark.group()), text) if row.get("document") else text
+        sentences = [match.span() for match in _SENTENCES.finditer(read)]
+        for start, end in [*sorted(covered.get(row["source_id"], ())), (len(text), len(text))]:
+            found = re.search(r"\w.*", read[at:start], re.S) if at < start else None
+            first, last, at = at, start, max(at, end)
+            if found is None:
+                continue
+            words = text[first + found.start():][:len(found.group().rstrip())]
+            said_there, bare = re.findall(r"\w+", found.group()), _bare(words)
+            short = len(said_there) < FEW_WORDS
+            if short and not (any(first <= a and b <= last for a, b in sentences)
+                              and re.search(r"[^\W\d_]", " ".join(said_there))):
+                continue
+            again = (row["source_id"], bare) if short else bare
+            if again in seen or (not short and any(f" {bare} " in f" {held} " for held in said)):
+                continue
+            seen.add(again)
+            about = row.get("document") or {}
+            listed.append({"id": f"U{len(listed) + 1}", "source": row["source_id"], "words": words, "document": about.get("name", ""),
+                           "page": about.get("page", 0)})
+    return listed
+
+
+def _shortened(words):
+    """A stretch's own words as they are shown: all of a short one, the first and last of a long one."""
+    parts = list(re.finditer(r"\S+", words))
+    if len(parts) <= MOST_SHOWN:
+        return words
+    return f"{words[:parts[FIRST_SHOWN - 1].end()]} … {words[parts[-LAST_SHOWN].start():]}"
+
+
+def _passages(unquoted):
+    """The stretches as the review and the correction read them, or nothing where there are none."""
+    return {"passages_not_quoted": [{"id": item["id"], "source_id": item["source"], "words": _shortened(item["words"])}
+                                    for item in unquoted]} if unquoted else {}
+
+
+#: A provider's form takes only so many fixed values: past this many the names are checked by code alone, as they are in any case.
+MOST_NAMED = 200
+
+
+def _intake_checked(items, *, named=True):
     """The form of a factual read-back's review: each problem names the items it is in, from this draft's own identities alone."""
     return _object({"verdict": CHECKED["properties"]["verdict"], "problems": {"type": "array", "items": _object({
         **PROBLEM["properties"], "items": {"type": "array", "minItems": 1, "items": {
-            "type": "string", "enum": [*items, OMITTED]}}})}})
+            "type": "string", **({"enum": [*items, OMITTED]} if named else {})}}})}})
 
 
 def _intake_faults(draft, context):
@@ -1497,8 +1576,16 @@ def _without(draft, problems, context):
         if line["comparison"] and (named or set(line["facts"]) & set(at_fault)):
             at_fault.setdefault(f"summary.{number}", "It compares what is left out.")
     advocates = advocate_messages(context)
+    unquoted = {item["id"]: item for item in _unquoted(draft, context)}
     withheld = []
     for identity, problem in at_fault.items():
+        if identity in unquoted:  # D374: a stretch the review still finds missing is said with its place, and its words where short
+            item = unquoted[identity]
+            exact = _shortened(item["words"]) == item["words"] and any(
+                place["source_id"] == item["source"] and place["text"] == item["words"]
+                for place in _selected(item["words"], [*advocates, *context.get("documents", ())]))
+            withheld.append({**item, "kind": OMITTED, "who": "", "words": item["words"] if exact else "", "problem": problem})
+            continue
         item = items.get(identity, {"kind": OMITTED, "who": "", "words": ""})
         selected = _selected(item["words"], advocates if item["kind"] in ("acts_for", "asked", "ruled_out")
                              else [*advocates, *context.get("documents", ())])
@@ -1545,8 +1632,10 @@ def withheld_said(plan):
     for item in ((plan or {}).get("proposal") or {}).get("withheld") or ():
         part = item["kind"] == "summary" and item["id"] != "summary"  # D372: a line of it; before, the whole
         line = "Part of the summary of the matter" if part else _WITHHELD_SAID[item["kind"]].format(who=item["who"])
-        if item["words"]:
-            where = f"{item['document']}, page {item['page']}" if item["document"] else "your message"
+        where = f"{item['document']}, page {item['page']}" if item["document"] else "your message"
+        if item["kind"] == OMITTED:
+            line += (f': "{item["words"]}" ({where})' if item["words"] else f" ({where})" if item["source"] else "")
+        elif item["words"]:
             line += f', resting on "{item["words"]}" ({where})'
         elif item["kind"] in ("fact", "subject", "part", "acts_for"):
             line += ", resting on words NM could not place in one of your messages or papers"
@@ -1584,13 +1673,16 @@ def _intake_sources(draft, context):
 
 
 def _intake_review(model, context, draft, *, again):
-    proposed = _identified(draft)
+    unquoted = _unquoted(draft, context)
+    proposed = {**_identified(draft), **_passages(unquoted)}
     # The stored field can select words from either an advocate message or a supplied document.
     proposed["facts"] = [{"source_words" if key == "advocate_words" else key: value for key, value in fact.items()}
                          for fact in proposed["facts"]]
     text = json.dumps({"original": context, "proposed_read_back": proposed}, ensure_ascii=False)
-    schema = _intake_checked(_intake_items(draft))
-    review = _call(model, "core_intake_review", INTAKE_REVIEW, text, schema, "check", again=again)
+    identities = [*_intake_items(draft), *(item["id"] for item in unquoted)]
+    schema = _intake_checked(identities)
+    review = _call(model, "core_intake_review", INTAKE_REVIEW, text, _intake_checked(identities, named=len(identities) <= MOST_NAMED),
+                   "check", again=again)
     require_schema(review, schema)  # D369: the items it names are this draft's own, whatever the port let through
     if (review["verdict"] == "sound") == bool(review["problems"]):
         raise SchemaViolation("The factual review's verdict contradicts its reported problems")
@@ -1608,7 +1700,10 @@ def intake(calls, context):
             try:
                 if number:
                     calls.spend("core_intake_draft", mismatch=problems)
-                    draft = intake_draft(calls, context, correction={"draft": _identified(draft), "problems": problems})
+                    named = {identity for problem in problems for identity in problem["items"]}
+                    draft = intake_draft(calls, context, correction={
+                        "draft": _identified(draft), "problems": problems,
+                        **_passages([item for item in _unquoted(draft, context) if item["id"] in named])})
                 review = calls.checked("core_intake_review", lambda: _intake_review(calls, context, draft, again=number > 0))
             except (SchemaViolation, CorrectionUnavailable):
                 if reviewed is None:
@@ -1622,6 +1717,9 @@ def intake(calls, context):
                 break
     whole, problems = reviewed
     draft, left_out = whole, {}
+    named = {identity for problem in problems for identity in problem["items"]}
+    unquoted = [{**{name: item[name] for name in ("source", "document", "page")}, "words": _shortened(item["words"])}
+                for item in _unquoted(whole, context) if item["id"] not in named]
     if problems:
         draft, withheld = _without(whole, problems, context)
         account = any(whole[name] for name in _ACCOUNT)
@@ -1634,7 +1732,7 @@ def intake(calls, context):
                                          for line in withheld_said({"proposal": left_out})],
                        "verdict": "unavailable", "problems": []})
     return accept({"understanding": draft, "review_rounds": rounds, "failures": [], "statute_phrases": [], "judgment_phrases": [],
-                   "chronology": [], "chronology_failures": [], **left_out}, context)
+                   "chronology": [], "chronology_failures": [], **left_out, **({"unquoted": unquoted} if unquoted else {})}, context)
 
 
 #: What a factual read-back sets out of the account itself.
@@ -3170,6 +3268,12 @@ def _accept_v7(proposal, context, schema=SCHEMA, contract=None):
     if "withdrawn" in data:
         issues.extend(_withdrawn_issues(data["withdrawn"], context))
     _one_assertion(understanding, catalogue)
+    for item in data.get("unquoted", ()):
+        place = catalogue.get(item["source"]) or {"text": ""}
+        about = place.get("document") or {}
+        if (not all(piece.strip() and piece in place["text"] for piece in item["words"].split(" … "))
+                or (item["document"], item["page"]) != (about.get("name", ""), about.get("page", 0))):
+            raise SchemaViolation("What a read-back does not quote is not where it says")
     for item in data.get("withheld", ()):
         if item["words"] and select({"source_id": item["source"], "quote": item["words"]}, catalogue)["text"] != item["words"]:
             raise SchemaViolation("What a read-back left out rests on words its source does not hold")
