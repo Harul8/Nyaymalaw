@@ -276,6 +276,7 @@ def test_what_the_review_calls_immaterial_stays_a_note_and_its_paragraph_stands(
     record, _ = drafted(DRAFT, style, {"parts": [GROUNDS]}, style)
     assert drafting.WITHHELD not in text_of(record)
     assert any(said.startswith("Of paragraph 4:") and "this Court held" in said for said in page(record, "grounds")["found"])
+    assert any(line.startswith("• Grounds: Of paragraph 4:") and "this Court held" in line for line in document(record)[1])
 
 
 def test_a_finding_of_no_paragraph_that_can_be_told_withholds_its_part_and_one_whose_words_stand_in_one_only_that():
@@ -385,8 +386,12 @@ def test_a_date_or_a_particular_given_nowhere_is_withheld_if_no_rewrite_mends_it
     dated = part("facts", para("The petitioner delivered the timber on 9 March 2025.", M, basis=["knowledge"],
                                delivered_on=("9 March 2025", M)), PRICE)
     record, _ = drafted({"parts": [PARTIES, dated, GROUNDS, RELIEF]}, NOTHING, {"parts": [dated]}, *([NOTHING] * 2))
-    assert words(record, "facts")[0] == drafting.WITHHELD
+    assert words(record, "facts") == [drafting.WITHHELD, PRICE["text"]]
     assert "9 March 2025" not in text_of(record)
+    late = part("facts", DELIVERY, {**PRICE, "text": PRICE["text"][:-1] + " and sent on 9 March 2025."})
+    record, _ = drafted({"parts": [PARTIES, late, GROUNDS, RELIEF]}, NOTHING, {"parts": [late]}, *([NOTHING] * 2))
+    assert words(record, "facts") == [DELIVERY["text"], drafting.WITHHELD] and "9 March" not in text_of(record)
+    assert any("a date nothing given gives" in why for why in page(record, "facts")["withheld"][0]["why"])
 
 
 def test_what_is_given_and_only_not_cited_stays_with_a_note_where_no_rewrite_mends_it():
@@ -472,6 +477,28 @@ def test_a_new_version_numbers_its_paragraphs_by_code_and_the_earlier_stays_held
                                 for item in numbered if "wording" not in item), "the writer is not asked for numbers code gives"
     assert not any("numbered" in item for item in before["parts"])
     assert "verif" not in " ".join(item["for"] for item in now["parts"] if "wording" not in item).casefold() or not now.get("computed")
+
+
+def test_every_part_a_sworn_document_verifies_is_counted_in_the_series_its_verification_speaks_of():
+    """Set wording counted with them says what it rests on; what opens, prays, signs or attests is in no series."""
+    numbered = {now["id"]: [(item["id"], item["numbered"]) for item in now["parts"] if "numbered" in item] for _, now in REVISED}
+    affidavit = ["affidavit_capacity", "affidavit_facts", "affidavit_right", "affidavit_law_impugned", "affidavit_remedy",
+                 "affidavit_previous", "affidavit_grounds", "affidavit_interim"]
+    assert numbered == {
+        "telangana_high_court_writ_petition": [("parties", "petition"), *((name, "affidavit") for name in affidavit)],
+        "telangana_high_court_writ_counter_affidavit": [(name, "counter") for name in
+                                                        ("capacity", "denial", "preliminary", "facts", "merits")],
+        "delhi_high_court_civil_writ": [*((name, "petition") for name in ("facts", "maintainability", "grounds", "previous")),
+                                        *((name, "affidavit") for name in
+                                          ("affidavit_declarations", "affidavit_basis", "affidavit_annexures"))],
+        "delhi_high_court_civil_writ_counter_affidavit": [(name, "counter") for name in
+                                                          ("declarations", "preliminary", "facts", "merits")],
+        "cpc_section_80_notice": [("cause_of_action", "notice")], "ni_138_reply_by_drawer": [("position", "reply")]}
+    for _, now in REVISED:
+        for how in now.get("computed", {}).values():
+            for item in now["parts"]:
+                if how["as"] == "verified_paragraphs" and item.get("numbered") == how["from"] and "wording" in item:
+                    assert item.get("basis"), f"{now['id']}: {item['id']}"
 
 
 def test_every_particular_of_an_earlier_version_is_still_a_particular_or_composed_by_code():
