@@ -562,3 +562,121 @@ def test_a_stops_draft_and_its_change_are_given_the_case_of_their_own_dispute(mo
     with pytest.raises(turn.stepwise.Waiting):
         turn._draft(None, {}, kept, name, None, lambda stage: None)
     assert given[-1] is None
+
+
+# --- What the first paid draft on this code showed (D387) -------------------------------------------------------------------------
+
+def test_a_particulars_words_stand_in_its_source_and_the_paragraph_says_it_in_its_own():
+    """The measured defect: thirteen faults of a first writing were paragraphs that said a particular in the document's own words."""
+    said = part("facts", {**DELIVERY, "text": "I state that the said timber was delivered by me on 04.03.2025 (Fourth March)."},
+                {**PRICE, "text": "The price, as the bill records, is Rs. 80000/- (Rupees Eighty Thousand only)."})
+    record, model = drafted({"parts": [PARTIES, said, GROUNDS, RELIEF]}, NOTHING)
+    assert len(model.calls) == 2 and record["stopped"]["why"] == runner.COMPLETE
+    assert words(record, "sworn") == ["I, Asha Verma, am the petitioner and the price was Rs. 80,000."], "set wording takes the source's words"
+    read = {item["part_id"]: item["paragraphs"] for item in sent(model.calls[1])["draft"]}
+    assert read["sworn"][0]["text"] == words(record, "sworn")[0], "and the reviewer reads it so"
+
+
+def test_a_draft_of_the_rules_before_keeps_the_rule_that_a_paragraph_says_a_particulars_own_words(monkeypatch):
+    """P46: what set wording a saved v2 draft was composed with is what it is composed with when it opens."""
+    plain = {"id": "invented_note", "version": 1, "title": "Note", "law": {"act": ACT, "sections": ["9"]},
+             "parts": [{"id": "facts", "title": "Facts", "for": "State the facts.", "particulars": [{"id": "price", "said": "the price agreed"}]},
+                       {"id": "sworn", "title": "Sworn", "for": "Set wording.", "particulars": [], "wording": ["The price was [[price]]."]}]}
+    said = {"parts": [{"part_id": "facts", "paragraphs": [{"text": "It was sold for eighty thousand rupees.", "source_ids": [D], "missing": [],
+                                                           "particulars": [{"particular_id": "price", "words": "Rs. 80,000", "source_id": D}]}]}]}
+    monkeypatch.setattr(drafting, "CONTRACT", drafting.V2)
+    record = drafting.write(Model(said, said, said, NOTHING), plain, CONTEXT, SOURCES)
+    assert record["parts"][1]["paragraphs"][0]["text"] == "The price was [[price]]."
+    assert drafting.validate(record, CONTEXT, SOURCES, templates={("invented_note", 1): plain}) is record
+
+
+@pytest.mark.parametrize("given, text, left", [
+    ("delivered on 4 March 2025", "It was delivered on 4th March, 2025.", []),
+    ("delivered on 4 March 2025", "It was delivered on 4 March.", []),
+    ("delivered on 4 March 2025", "It was delivered on 5 March 2025.", ["4 March 2025"]),
+    ("dated 04-03-2025", "The bill is dated the 4th day of March 2025.", []),
+    ("Rs. 2,50,000", "a sum of Rs. 2.5 lakhs", []),
+    ("Rs. 1.2 crore", "Rs. 1,20,00,000/-", []),
+    ("Rs. 2,50,000", "a sum of money", ["2,50,000"]),
+    ("Licence No. 17/2019", "licence number 17 of 2019", []),
+    ("Licence No. 17/2019", "his licence of 2019", ["17"]),
+    ("Asha Verma", "the petitioner", []),
+])
+def test_a_paragraph_carries_the_dates_and_figures_of_the_particulars_it_states_in_any_form(given, text, left):
+    assert draft_checks.not_carried(given, text) == left
+
+
+def test_a_particular_said_without_its_figure_is_told_to_the_writer_and_noted_and_never_withheld():
+    bare = part("facts", DELIVERY, {**PRICE, "text": "The bill gives the price, due on delivery."})
+    record, model = drafted({"parts": [PARTIES, bare, GROUNDS, RELIEF]}, NOTHING, {"parts": [bare]}, NOTHING)
+    assert "without what its words there carry: 80,000" in json.dumps(sent(model.calls[2])["earlier_draft"])
+    assert words(record, "facts")[1] == "The bill gives the price, due on delivery."
+    assert any("without what it rests on says of it: 80,000" in said for said in page(record, "facts")["found"])
+
+
+def test_a_bracket_of_nothing_but_the_passages_cited_is_taken_out_of_a_paragraph():
+    shown = part("facts", {**DELIVERY, "text": f"The petitioner delivered the timber on 4 March 2025 ({M})."},
+                 {**PRICE, "text": f"The bill [{D}] gives the price as Rs. 80,000, due on delivery (see {D})."})
+    record, model = drafted({"parts": [PARTIES, shown, GROUNDS, RELIEF]}, NOTHING)
+    assert words(record, "facts") == [DELIVERY["text"], PRICE["text"]] and len(model.calls) == 2
+    both = para(f"Delivered on 4 March 2025 at Rs. 80,000 ({M}, {D} and {M}).", M, D)
+    assert draft_checks.without_ids(both) == "Delivered on 4 March 2025 at Rs. 80,000."
+    named = para(f"The price is Rs. 80,000 ({D}).", price=("Rs. 80,000", D))
+    assert draft_checks.without_ids(named) == "The price is Rs. 80,000."
+    other = para(f"The bill (Bill No. 9) is for timber ({S12}) and [[price]].", D)
+    assert draft_checks.without_ids(other) == other["text"], "only brackets of the paragraph's own passages"
+
+
+def test_a_passages_id_left_in_the_words_is_told_to_the_writer_and_noted():
+    said = part("grounds", LAW, {**CASE_LAW, "text": CASE_LAW["text"][:-1] + f", and {J} is applied."})
+    record, model = drafted({"parts": [PARTIES, FACTS, said, RELIEF]}, NOTHING, {"parts": [said]}, NOTHING)
+    assert f"says {J} in its words" in json.dumps(sent(model.calls[2])["earlier_draft"])
+    assert any("an ID of NM's" in note for note in page(record, "grounds")["found"]) and drafting.WITHHELD not in text_of(record)
+    assert found_of(para(f"The bill is marked Ex.{S9}, Ex. {S9} and Annexure {S9}.", D)) == []
+    assert found_of(para(f"The bill is at {S9}/2 and No.{S9}.", D)) == []
+    theirs = {**SOURCES, "doc:1": {**SOURCES["doc:1"], "text": SOURCES["doc:1"]["text"] + f" Plot {S9}."}}
+    assert found_of(para(f"Plot {S9} is the yard.", D), sources=theirs) == [], "a word of the papers is theirs"
+    assert found_of(para(f"Plot {S9} is the yard.", D))
+
+
+@pytest.mark.parametrize("text, reads", [
+    ("The facts are at paragraphs [[facts.1]] and [[facts.2]].", "The facts are at paragraphs 1 and 2."),
+    ("See [[facts.1]] and [[facts.2]].", "See paragraphs 1 and 2."),
+    ("As [[facts.2]] shows, it was billed.", "As paragraph 2 shows, it was billed."),
+    ("[[facts.1]] is repeated.", "Paragraph 1 is repeated."),
+    ("It was sold. [[facts.1]], [[facts.2]], and [[grounds.1]] say so.", "It was sold. Paragraphs 1, 2, and 3 say so."),
+    ("See para. [[facts.1]] and, for the law, [[grounds.1]].", "See para. 1 and, for the law, paragraph 3."),
+    ("See Paras [[facts.1]] to [[grounds.1]].", "See Paras 1 to 3."),
+    ("See [[facts.9]].", "See [paragraph to be identified]."),
+    ("The relief is [[relief_sought]].", "The relief is [particular needed: the relief sought]."),
+])
+def test_another_paragraph_is_referred_to_as_a_paragraph(text, reads):
+    numbers = {("facts", 1): 1, ("facts", 2): 2, ("grounds", 1): 3}
+    assert drafting._rendered(TEMPLATE, numbers)(text) == reads
+
+
+def test_the_reviewer_reads_what_the_review_before_found_and_the_first_review_is_told_of_none():
+    fault = {"findings": [finding("facts", "facts.1", "adds", DELIVERY["text"], "Nothing says who delivered it.", sources=[M])]}
+    again = part("facts", {**DELIVERY, "text": "The petitioner says she delivered the timber on 4 March 2025."}, PRICE)
+    record, model = drafted(DRAFT, fault, {"parts": [again]}, NOTHING)
+    assert "found_before" not in sent(model.calls[1])
+    (told,) = sent(model.calls[3])["found_before"]
+    assert told["part_id"] == "facts" and "Nothing says who delivered it." in told["found"][0] and "paragraph 1 of this part" in told["found"][0]
+    assert record["stopped"]["why"] == runner.COMPLETE
+    for prompt, says in ((drafting.WRITER_V3, "that person's own account, which they will confirm before they swear"),
+                         (drafting.REVIEWER_V3, "that it does what that review asked")):
+        assert says in prompt
+    assert "write those words into the paragraph as they stand" not in drafting.WRITER_V3
+    assert "write those words into the paragraph as they stand" in drafting.WRITER, "a draft of v2 is written by v2's rules"
+
+
+def test_a_change_is_reviewed_knowing_what_the_draft_before_was_found_at_fault_for():
+    fault = {"findings": [finding("relief", "", "leaves_out", "", "It leaves out the interest claimed.", material=False)]}
+    record, _ = drafted(DRAFT, fault, {"parts": [RELIEF]})
+    later = {**CONTEXT, "added": [{"source_id": "t2:advocate", "turn_id": "t2", "speaker": "advocate",
+                                   "record_role": "original_account", "text": "Say the bill was unpaid."}]}
+    sources = {**SOURCES, "t2:advocate": row("t2:advocate", "account", None, None, "Say the bill was unpaid.", source_id="t2:advocate")}
+    model = Model({"parts": [part("facts", DELIVERY, {**PRICE, "text": PRICE["text"] + " The bill was unpaid."})]}, NOTHING)
+    drafting._run(model, TEMPLATE, later, sources, None, drafting._begun(TEMPLATE, record, {"parts": ["facts"]}, record["contract"]),
+                  {"parts": ["facts"], "asked_in": "t2:advocate"})
+    assert [one["part_id"] for one in sent(model.calls[1])["found_before"]] == ["relief"]

@@ -1,11 +1,12 @@
 """What a paragraph of a draft says, checked by code against the passages it rests on (plan AN.67, D383: AN.62's step 5).
 
-A draft's paragraph is tied to what it rests on in five ways that code can read, whatever the document: the words it puts in quotation
+A draft's paragraph is tied to what it rests on in ways that code can read, whatever the document: the words it puts in quotation
 marks stand in a passage it cites; each provision it names by number is one a passage it cites is or names, or one its template is
 about; a report citation it gives is one a given source gives; a case it names by its parties is one the given sources or papers
-name; a judgment it cites is named; and a paragraph that cites nothing states no figure. Each is mechanical - it reads reference
-patterns nm/shared/citation_contracts.py owns and compares words. Whether the passage supports what is said of it stays the
-independent review's judgment.
+name; a judgment it cites is named; a paragraph that cites nothing states no figure; and, D387, a particular's dates and figures are
+in the paragraph that states it, and no ID of NM's is in its words. Each is mechanical - it reads reference patterns
+nm/shared/citation_contracts.py owns and compares words. Whether the passage supports what is said of it stays the independent
+review's judgment.
 
 Each finding says what is wrong to the writer (said, with the IDs the writer sees), says it to the advocate without them (plain), and
 whether the paragraph may stand with it (withholds): what nothing given bears out may not; what is given, and only not cited or not
@@ -14,8 +15,9 @@ named, may, and is written again while a rewrite is left.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
-from nm.core_engine import law_named
+from nm.core_engine import law_named, response_writer
 from nm.shared.citation_contracts import CASE, case_short_names, find_reporter_citations, reporter_key
 
 #: The fewest words in quotation marks that are read as a quotation: fewer are a term the draft defines or a name it uses.
@@ -29,6 +31,11 @@ _SIGNALS = frozenset("in see also and but as per vide following the under case c
 #: Words of a case's name that tell no party from another.
 _COMMON = frozenset("state union government govt india others another anr ors limited private company".split())
 _HELD_LAW = frozenset({"provision", "judgment"})
+#: A figure, however its digits are grouped, with the Indian word that multiplies it.
+_FIGURE = re.compile(r"(\d[\d,]*(?:\.\d+)?)(?:\s*(lakhs?|lacs?|crores?)\b)?", re.I)
+_TIMES = {"lakh": 10 ** 5, "lac": 10 ** 5, "crore": 10 ** 7}
+#: The words before a number that is a paper's own mark, and no ID of NM's: Ex. P1, Annexure P2.
+_EXHIBIT = re.compile(r"\b(?:exs?|exhibits?|annexures?|marked(?:\s+as)?)\b[\s.-]*$", re.I)
 
 
 def finding(at, said, plain, withholds):
@@ -103,6 +110,47 @@ class Given:
         return self.sources[self.offered[alias]]
 
 
+def _values(text):
+    """The value of each figure in a text, in order, with the figure as it is written."""
+    return [(Decimal(number.replace(",", "")) * _TIMES.get(word.casefold().rstrip("s"), 1), " ".join(filter(None, (number, word))))
+            for number, word in _FIGURE.findall(text)]
+
+
+def not_carried(words, text):
+    """The dates and figures of a particular's words that the paragraph stating it does not carry, in any form (D387), as the words
+    give them."""
+    dated, there = response_writer._dates(words), [day for day, _ in response_writer._dates(text)]
+    left = [said for (day, month, year), said in dated
+            if not any((day, month) == (d, m) and (year is None or y is None or year == y) for d, m, y in there)]
+    bare = words
+    for _, said in dated:
+        bare = bare.replace(said, " ")
+    held = {value for value, _ in _values(text)}
+    return list(dict.fromkeys([*left, *(said for value, said in _values(bare) if value not in held)]))
+
+
+def without_ids(paragraph):
+    """A paragraph's words without the brackets that hold nothing but IDs of the passages it cites (D387): an ID is how NM names a
+    passage to the writer, and what a paragraph rests on is kept beside it."""
+    cited = sorted({*paragraph["source_ids"], *(one["source_id"] for one in paragraph["particulars"])} - {""}, key=len, reverse=True)
+    if not cited:
+        return paragraph["text"]
+    one = rf"(?:{'|'.join(map(re.escape, cited))})"
+    return re.sub(rf"\s*[(\[]{{1,2}}\s*(?:see\s+)?{one}(?:\s*(?:,|;|&|\band\b)\s*{one})*\s*[)\]]{{1,2}}", "", paragraph["text"])
+
+
+def _ids(at, paragraph, given):
+    text = paragraph["text"]
+    for alias in given.offered:
+        # A word of the papers or of the template is theirs, whatever NM calls its passages.
+        if alias.casefold() in given.words | given.own_words:
+            continue
+        if any(not _EXHIBIT.search(text[:match.start()]) for match in re.finditer(rf"(?<![\w./-]){re.escape(alias)}(?![\w/-])", text)):
+            yield finding(at, f"Paragraph {at} says {alias} in its words, which is only our ID for a passage: name the paper, the "
+                              "provision or the judgment itself.", "its words name a passage by an ID of NM's, which its reader cannot "
+                              "know", False)
+
+
 def _quotes(at, paragraph, cited, given):
     for words in quotations(paragraph["text"]):
         if any(quoted_stands(words, row["text"]) for _, row in cited):
@@ -171,4 +219,5 @@ def found(at, paragraph, given):
     """Everything code finds of what a paragraph quotes, names and cites, in order."""
     cited = given.cited(paragraph)
     return [*_quotes(at, paragraph, cited, given), *_provisions(at, paragraph, cited, given), *_reports(at, paragraph, given),
-            *_cases(at, paragraph, given), *_judgments(at, paragraph, cited), *_figures(at, paragraph, given)]
+            *_cases(at, paragraph, given), *_judgments(at, paragraph, cited), *_figures(at, paragraph, given),
+            *_ids(at, paragraph, given)]

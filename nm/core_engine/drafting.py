@@ -95,6 +95,9 @@ WRITING, REVIEW = "writing", "review"
 _MARK = re.compile(r"\[\[([a-z0-9_]+)\]\]")
 #: v3: where one paragraph names another that code numbers, as the writer marks it: [[part id.its place in that part]].
 _REFERENCE = re.compile(r"\[\[([a-z0-9_]+)\.(\d{1,3})\]\]")
+#: v3: one such reference, or several joined in a list, and the words before it that already say what it refers to.
+_REFERENCES = re.compile(rf"{_REFERENCE.pattern}(?:(?:\s*(?:,|;|&|–|-|\band\b|\bto\b|\bor\b)\s*){{1,2}}{_REFERENCE.pattern.replace('(', '(?:')})*")
+_SAYS_PARAGRAPH = re.compile(r"(?:\bparagraphs?|\bparas?\.?|¶)\s*$", re.I)
 #: v3: a number a writer put at the head of a paragraph code numbers.
 _LEADING_NUMBER = re.compile(r"^\s*(?:\(\d{1,3}\)|\d{1,3}(?:\.\d{1,2})*[.)])\s+")
 #: The draft's status until the advocate has reviewed it (SEQ.7).
@@ -169,9 +172,9 @@ The facts: each is stated as the passage it rests on gives it, with whose statem
 
 The law: state a proposition only as far as the passage you rest it on states it - its terms, its conditions and its exceptions - and apply each condition only to facts the papers or the advocate give; where a fact a condition needs is not given, say so, or leave its particular marked as needed, rather than assume it. Cite the passage for each provision a paragraph names. Where a ground rests on a judgment, name the judgment as it is given, with a report citation only where a passage given gives one, and say what the passage decides no more widely than it does. Put words in quotation marks only as they stand in a passage you cite for that paragraph.
 
-Outcome: each part, in the order given, as its paragraphs. For each paragraph give the IDs of the passages it rests on. For each particular it states, give the particular's words exactly as the papers or the advocate's messages write them, and the ID of the passage they stand in, and write those words into the paragraph as they stand. Where a particular is given nowhere, do not supply it: write [[its id]] where it would go and list its id under missing. Give a date only as the papers, the advocate or the time limits give it; work none out. The paragraphs of a part said to be numbered are numbered by us, so write them without a number; where a paragraph refers to one of them, write [[part_id.n]] where its number would go, n being its place in that part. Where you are shown faults found in an earlier draft of a part, write that part again so that none of them remains, keeping what was not at fault. Where you are told that the advocate asked, in one of their messages, for parts of the draft to be changed, write those parts again as that message asks, as far as the papers, the advocate's words and the held law bear it out. A part shown with its set wording is there so you see how the document runs: its particulars are filled in from the parts you write, so it is not yours to write. A part said to be used only when something holds is given only where the papers or the advocate show that it does.
+Outcome: each part, in the order given, as its paragraphs. For each paragraph give the IDs of the passages it rests on. For each particular it states, give the particular's words exactly as the papers or the advocate's messages write them, and the ID of the passage they stand in; the paragraph itself says it in the document's own language, with every date, sum and figure of it. The IDs are ours: the paragraph's words name a paper, a provision or a judgment as the document's reader would know it. Where a particular is given nowhere, do not supply it: write [[its id]] where it would go and list its id under missing. Give a date only as the papers, the advocate or the time limits give it; work none out. The paragraphs of a part said to be numbered are numbered by us, so write them without a number; where a paragraph refers to one of them, write [[part_id.n]] where its number would go, n being its place in that part. Where you are shown faults found in an earlier draft of a part, write that part again so that none of them remains, keeping what was not at fault. Where you are told that the advocate asked, in one of their messages, for parts of the draft to be changed, write those parts again as that message asks, as far as the papers, the advocate's words and the held law bear it out. A part shown with its set wording is there so you see how the document runs: its particulars are filled in from the parts you write, so it is not yours to write. A part said to be used only when something holds is given only where the papers or the advocate show that it does.
 
-Where the form asks for a paragraph's basis, and its part is said to state it, say what its contents rest on for the person who swears to the document: knowledge (what the papers show that person themselves did, saw or received), record (a document), information (what another told them, named in the paragraph), law (a submission made on legal advice) - each that holds - or not_given where nothing given shows how they would know it. That person's knowledge is their own: that someone instructed the advocate, or told us of the matter, does not show that the person who swears knows it. Elsewhere leave the basis empty.
+Where the form asks for a paragraph's basis, and its part is said to state it, say what its contents rest on for the person who swears to the document: knowledge (what the papers or that person's own account show they themselves did, saw, received or underwent), record (a document), information (what another told them, named in the paragraph), law (a submission made on legal advice) - each that holds - or not_given where nothing given shows how they would know it. What the advocate says that person told them is that person's own account, which they will confirm before they swear: state it in the first person, on the footing the account gives - what they saw, did or underwent as their knowledge, what somebody told them as information from whoever told them. What another person told the advocate, or the advocate says of the matter without saying the account is that person's, does not show that the person who swears knows it. Elsewhere leave the basis empty.
 
 Work in a loop: draft each part, check each fact, particular, date, quotation and proposition of law against the passage you cite, correct what does not stand there, then give the whole."""
 
@@ -179,7 +182,9 @@ REVIEWER_V3 = """You are a senior Indian advocate, reviewing a junior's draft of
 
 Purpose: the advocate can take the draft as a sound starting point for their own review: nothing in it that the papers, the advocate or the held law do not bear out; nothing left out that the document needs and the conversation gives; nothing presented otherwise than the papers or the advocate present it; nothing that contradicts them or the held law.
 
-Read each paragraph against the passages it rests on. For a fact: is it what that passage says, and is it given as the account of whoever gives it there? For a proposition of law: is it what that passage states, no wider; are its conditions and exceptions kept; is each condition met only from facts the papers or the advocate give? For what a paragraph is sworn on: do the papers show that the person swearing would know it that way? The person who instructed the advocate, or told us of the matter, is not for that reason the one who knows.
+Read each paragraph against the passages it rests on. For a fact: is it what that passage says, and is it given as the account of whoever gives it there? For a proposition of law: is it what that passage states, no wider; are its conditions and exceptions kept; is each condition met only from facts the papers or the advocate give? For what a paragraph is sworn on: do the papers, or that person's own account, show that the person swearing would know it that way? What the advocate says that person told them is their own account, which they confirm before they swear: the document states it in the first person, and that no signed statement of it is among the papers is no fault of the draft. Somebody else who instructed the advocate, or told us of the matter, is not for that reason the one who knows.
+
+Where you are shown what the review before found of a part (found_before), that part has been written again to meet it: judge it as it now stands against the passages, and that it does what that review asked is not itself a problem.
 
 Where you are told that the advocate asked, in one of their messages, for this draft to be changed, the draft should do as that message asks.
 
@@ -482,7 +487,16 @@ def _rendered(template, numbers):
     def numbered(match):
         number = numbers.get((match.group(1), int(match.group(2))))
         return str(number) if number is not None else "[paragraph to be identified]"
-    return lambda text: needed(_REFERENCE.sub(numbered, text))
+
+    def referred(match):
+        # D387: a paragraph is referred to as one - "paragraph 4" - where the words before do not already say so.
+        named, before = _REFERENCE.findall(match.group(0)), match.string[:match.start()]
+        filled = _REFERENCE.sub(numbered, match.group(0))
+        if _SAYS_PARAGRAPH.search(before) or any((name, int(place)) not in numbers for name, place in named):
+            return filled
+        word = "paragraphs" if len(named) > 1 else "paragraph"
+        return f"{word.capitalize() if not before.strip() or before.rstrip().endswith(('.', '?', '!')) else word} {filled}"
+    return lambda text: needed(_REFERENCES.sub(referred, text))
 
 
 def _read(template, draft):
@@ -498,14 +512,17 @@ def _read(template, draft):
         for at, paragraph in enumerate(draft[part["id"]]["paragraphs"], 1)]} for part in template["parts"] if part["id"] in draft]
 
 
-def _review_material(template, context, sources, time_limits, draft, change=None, case=None, contract=V2):
+def _review_material(template, context, sources, time_limits, draft, change=None, case=None, contract=V2, before=None):
     """What the reviewer reads: the shared material first, then the whole document and the whole draft, each paragraph under its
     ID (the part's id and the paragraph's place), a particular not given shown as needed; for a change the advocate asked for
-    (23d4), which message asks it. v3 (D383): the draft as _read gives it."""
+    (23d4), which message asks it. v3 (D383): the draft as _read gives it, and what the review before found of each part (before;
+    D387), so that a correction made as it asked is read as one."""
     needed = _needed(template)
     if contract != V2:
         return _sent(_shared(context, sources, time_limits, case),
                      {"document": _document(template, [part["id"] for part in template["parts"]]), "draft": _read(template, draft),
+                      **({"found_before": [{"part_id": part_id, "found": list(map(_told, found))}
+                                           for part_id, found in before.items() if found]} if before else {}),
                       **(_asked(change, sources) if change else {})})
     return _sent(_shared(context, sources, time_limits),
                  {"document": _document(template, [part["id"] for part in template["parts"]]),
@@ -517,7 +534,8 @@ def _review_material(template, context, sources, time_limits, draft, change=None
 
 def _unstood(particular, known, text, sources, offered, at):
     """What code finds wrong in a particular a paragraph states (at: the paragraph's place), or None where it stands: a
-    particular of its part, its words standing in an offered passage it cites and in the paragraph."""
+    particular of its part, its words standing in an offered passage it cites and in the paragraph - v3 (D387; text None): only in
+    the passage, the paragraph being the writer's own words."""
     name, words, cited = particular["particular_id"], particular["words"], particular["source_id"]
     if name not in known:
         return f"Paragraph {at} gives {name}, which is not a particular of this part."
@@ -526,7 +544,7 @@ def _unstood(particular, known, text, sources, offered, at):
         return f"Paragraph {at} cites {cited} for {name}, which was not offered."
     if not response_writer.stands(source["text"], words):
         return f"The words given for {name} do not stand in {cited}: {words!r}."
-    if not response_writer.stands(text, words):
+    if text is not None and not response_writer.stands(text, words):
         return f"Paragraph {at} does not state {name} in the words given for it: {words!r}."
     return None
 
@@ -539,17 +557,20 @@ def _template_words(template):
 
 
 def _particular_found(particular, known, said, paragraph, sources, offered, at):
-    """v3: what code finds of a particular a paragraph states, or None where it stands. Words that stand in the passage cited and
-    are only written otherwise in the paragraph, or that stand in another passage given, may stand; words given nowhere may not."""
-    fault = _unstood(particular, known, paragraph["text"], sources, offered, at)
-    if fault is None:
-        return None
+    """v3: what code finds of a particular a paragraph states, or None where it stands. Words that stand in the passage cited, and of
+    which the paragraph does not carry a date or a figure (D387), or that stand in another passage given, may stand; words given
+    nowhere may not."""
+    fault = _unstood(particular, known, None, sources, offered, at)
     name, words, cited = particular["particular_id"], particular["words"], particular["source_id"]
+    if fault is None:
+        left = draft_checks.not_carried(words, paragraph["text"])
+        if not left:
+            return None
+        return draft_checks.finding(
+            at, f"Paragraph {at} gives {name} from {cited} without what its words there carry: {', '.join(left)}. State it.",
+            f"it gives {said[name]} without what it rests on says of it: {', '.join(left)}", False)
     if name not in known:
         return draft_checks.finding(at, fault, "it gives as a particular what is not one of its part", False)
-    there = cited in offered and response_writer.stands(sources[offered[cited]]["text"], words)
-    if there:
-        return draft_checks.finding(at, fault, f"it does not give {said[name]} in the words of what it rests on ({words})", False)
     elsewhere = next((alias for alias in offered if response_writer.stands(sources[offered[alias]]["text"], words)), None)
     if elsewhere is not None:
         return draft_checks.finding(at, f"{fault} They stand in {elsewhere}: cite it.",
@@ -752,12 +773,13 @@ def _drafted(template, draft, proposal, faults):
     return draft
 
 
-def _composed(template, draft, sources, withheld=frozenset()):
+def _composed(template, draft, sources, withheld=frozenset(), contract=V2):
     """The draft with its parts of set wording written by code (23d1): each [[id]] in their wording filled with the words a written
     part states for that particular - the first place the draft states it and code finds it stands - or with the value code works
     out from such words; left marked where neither is there. Each paragraph keeps, as a written one does, the passages it rests on,
     the particulars it states and what it leaves marked; a part of set wording is never at code's fault. v3 (D383): no paragraph
-    withheld (by part id and place) gives it anything, and a verification is composed from what the others rest on."""
+    withheld (by part id and place) gives it anything, a verification is composed from what the others rest on, and a particular
+    stands where its words do in the passage it cites, however its paragraph says them (D387)."""
     offered = answer_sources.aliases(sources)
     values = {}
     for part in template["parts"]:
@@ -767,7 +789,7 @@ def _composed(template, draft, sources, withheld=frozenset()):
         for at, paragraph in enumerate(draft[part["id"]]["paragraphs"], 1):
             for particular in paragraph["particulars"]:
                 if (particular["particular_id"] not in values and (part["id"], at) not in withheld
-                        and _unstood(particular, known, paragraph["text"], sources, offered, at) is None):
+                        and _unstood(particular, known, paragraph["text"] if contract == V2 else None, sources, offered, at) is None):
                     values[particular["particular_id"]] = (particular["words"], particular["source_id"])
     computed = template.get("computed", {})
     for name, how in computed.items():
@@ -821,7 +843,8 @@ def _state(template, kept, sources, begun=None):
     for entry in kept:
         if entry["kind"] == WRITING:
             before = state["draft"]
-            after = _composed(template, _drafted(template, before, entry["proposal"], entry["faults"]), sources)
+            after = _composed(template, _drafted(template, before, entry["proposal"], entry["faults"]), sources,
+                              contract=state["contract"])
             if state["last"] is not None:
                 state["rewrites"] += 1
             changed = after != before
@@ -946,7 +969,8 @@ def _taken_in(proposal, template=None, contract=V2):
     """A writing as code takes it in (D352): an entry that only restates a particular marked as not given (_restated_mark) is left
     out - the particular is the missing one it already is, not a citation of a passage not offered. Every other entry stays, to be
     checked. A saved round keeps the writing as taken in, so a draft saved before reads as saved. v3 (D383): a number the writer put
-    at the head of a paragraph code numbers is taken off, and what a paragraph is sworn on is kept only where its part states it."""
+    at the head of a paragraph code numbers is taken off, and what a paragraph is sworn on is kept only where its part states it; a
+bracket of nothing but the IDs the paragraph cites is taken out (D387), its passages being what it rests on."""
     taken = {**proposal, "parts": [
         {**item, "paragraphs": [{**paragraph, "particulars": [particular for particular in paragraph["particulars"]
                                                              if not _restated_mark(particular, paragraph)]}
@@ -958,6 +982,7 @@ def _taken_in(proposal, template=None, contract=V2):
     verified = _verified_series(template)
 
     def as_numbered(part_id, paragraph):
+        paragraph = {**paragraph, "text": draft_checks.without_ids(paragraph)}
         if series.get(part_id) is None:
             return {**paragraph, **({"basis": []} if "basis" in paragraph else {})}
         return {**paragraph, "text": _LEADING_NUMBER.sub("", paragraph["text"]),
@@ -967,9 +992,9 @@ def _taken_in(proposal, template=None, contract=V2):
                                for item in taken["parts"]]}
 
 
-def _review_call(model, template, context, sources, time_limits, draft, change=None, contract=V2, case=None):
+def _review_call(model, template, context, sources, time_limits, draft, change=None, contract=V2, case=None, before=None):
     """One review of the whole draft, on the judging tier at a review's level, as an answer's review is."""
-    user, shared = _review_material(template, context, sources, time_limits, draft, change, case, contract)
+    user, shared = _review_material(template, context, sources, time_limits, draft, change, case, contract, before)
     system, schema = (REVIEWER, REVIEW_SCHEMA) if contract == V2 else (REVIEWER_V3, REVIEW_SCHEMA_V3)
     prompt = Prompt(system=system, user=user, operation=REVIEW_OPERATION, cache_through=shared,
                     effort=reasoning.effort("review"))
@@ -1011,8 +1036,10 @@ def _run(model, template, context, sources, time_limits, begun, change, case=Non
             return {"kind": WRITING, "asked": asked,
                     "proposal": _write_call(model, template, context, sources, time_limits, asked, earlier, change, contract, case,
                                             beside)}
+        found = next((entry["findings"] for entry in reversed(kept) if entry["kind"] == REVIEW), begun["findings"])
+        before = {part_id: items for part_id, items in found.items() if items}
         return {"kind": REVIEW, "returned": _review_call(model, template, context, sources, time_limits, state["draft"], change,
-                                                         contract, case)}
+                                                         contract, case, before)}
 
     def admit(proposal, done):
         return _round(template, context, sources, time_limits, _state(template, kept, sources, begun), proposal), None
@@ -1148,7 +1175,7 @@ def _standing(template, state, sources):
             else:
                 for at in ([finding["at"]] if finding["at"] else places):
                     withheld.setdefault((part_id, at), []).append(said)
-    standing = _composed(template, draft, sources, frozenset(withheld))
+    standing = _composed(template, draft, sources, frozenset(withheld), state["contract"])
     numbers = _numbers(template, standing)
     rendered = _rendered(template, numbers)
     shown_parts = []
