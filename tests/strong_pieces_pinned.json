@@ -1,7 +1,7 @@
 {
  "why": "Plan AN.48, D143: the strong pieces stay as they are; re-pinned only for an exception in AN.48's register (column 6).",
  "files": {
-  "nm/core_engine/research.py": "bc5600a9e5b3b143ea4e24fcc7eef9e42d47f3a10d7b60c23a22a0b93f0997c9",
+  "nm/core_engine/research.py": "6c5ecca47f7a34c0cfb24437a313d36da0cbb0092d52374d23ef14bcd00d5aef",
   "nm/core_engine/retrieval.py": "bdbe21165d1a0ab9bd2fd3ee7b1c0b10252f1b506b63dd31d7b1309e0731f50c",
   "nm/core_engine/citations.py": "7ada35e8590d07679f84219563ec6682611e5f7d90f0a0c5bec23202decc514d",
   "nm/shared/citation_contracts.py": "3961d718dc7af4e795ab52a99a6fb12d60b2b315b0d7504c55e633f831e5f2ab",
@@ -11,8 +11,8 @@
   "nm/core_engine/answer_sections.py": "c91d8e5a4a3195369b671bfea259203fbb732c05f013c9dd8bd723acb7b727ee",
   "nm/core_engine/response_writer.py": "5ff391329c5058ac02222551500d508862c60c99f05b88d67257efd94e1ad147",
   "nm/core_engine/case_strength.py": "0548add0ede2a908d2a4c187e096ad9583b3bb9e99833bc11e48efbc850fb118",
-  "nm/core_engine/response_rendering.py": "35cfb24555279b2bee3b81aba857b6ce4a075042e0b019b2515156f167c83233",
-  "nm/core_engine/calculation.py": "f25c7736d802616ac764deef47a2c57d701d1b9fae69d2f6c0d9dec3aa4f5415",
+  "nm/core_engine/response_rendering.py": "9359d9eacf5d6b3932202e88648a9db8ccea498d3e3f168c4dc11bc5a482c7bb",
+  "nm/core_engine/calculation.py": "2033ad43d0f6d40eb9b975cafd42422a9c617c80715ef923df982ca53a7d5557",
   "nm/core_engine/understanding.py": "4e0938c7c3741396b7e008d2f90d5437f3c121930c1ab83bbab46fac37931099",
   "nm/core_engine/questions.py": "cbd01082cd170d417592c440dbc77d0d55c56fe466c81624698e5ebf73dd409d",
   "nm/core_engine/matter_board.py": "153262faef2f6852e85db8c8e6dbaea112093c90201c30fdb8f93dabff49f4a6",
@@ -102,6 +102,13 @@
   "27 (D365, an Article is its number inside the instrument numbered by articles; entered late; plan AN.48 register, column 13)": [
    "nm/shared/citation_contracts.py",
    "nm/core_engine/retrieval.py"
+  ],
+  "28 (D369, what a read-back's review still finds at fault is left out, and research.py's changes of 2-3 Dec 2026 entered late; plan AN.48 register, column 13)": [
+   "nm/core_engine/research.py"
+  ],
+  "29 (a limit that depends on a second period is shown as conditional, calculation v10, 2 Dec 2026, entered late; plan AN.48 register, column 13)": [
+   "nm/core_engine/calculation.py",
+   "nm/core_engine/response_rendering.py"
   ]
  }
 }
