@@ -252,6 +252,8 @@ separate proposed factual read-back. The draft and earlier NM interpretations ca
 
 Purpose: Independently decide whether the read-back is ready for the advocate to verify. Items you find at fault are
 corrected once. One still at fault then is left out of what the advocate is shown, and the rest is shown to them.
+Where items_to_check is given, the rest of the read-back has been reviewed and stands. Read those items, and any passages listed
+beside them, against the complete originals and beside the rest of the read-back, and decide on them alone.
 
 How it is shown: Each fact is shown to the advocate in the words of its shown field, which code writes from its speaker, its
 reported_by, the document it stands in and its statement, with its certainty and its place. A party's description shows the facts
@@ -1590,13 +1592,18 @@ def _comparisons_on(draft, identities):
             if line["comparison"] and (named or set(line["facts"]) & set(identities))]
 
 
+def _with_their_own(draft, named):
+    """The items of a read-back among these identities, a party's own items with the party."""
+    owned = set(_intake_items(draft))
+    return (named & owned) | {name for name in owned if name.split(".")[0] in named}
+
+
 def _corrected(draft, named, changes):
     """Plan AN.62 (D376): a reviewed read-back with the changes of its correction put into it, in the writer's own form. Only what was
     named may be changed or taken out, with the comparisons that rest on it; whatever else the writer gives for an item that stands is
     not taken. New items are added, and a description, a part or a representation where a party had none."""
     owned = set(_intake_items(draft))
-    named = owned & named
-    named |= {name for name in owned if name.split(".")[0] in named}
+    named = _with_their_own(draft, named)
     changeable = named | set(_comparisons_on(draft, named))
     gone = changeable & set(changes["remove"])
 
@@ -1662,6 +1669,82 @@ def _corrected_parties(draft, changeable, gone, owned, given, standing):
     parties += [{name: value for name, value in party.items() if name != "id"} for at, party in enumerate(given)
                 if at not in used and party["id"] not in owned]
     return [{**party, "role_facts": standing(party["role_facts"])} for party in parties]
+
+
+def _says(draft):
+    """What each item of a factual read-back shows the advocate and rests on, by its identity, a view with the assertions it chooses
+    (D378): identities are given anew to each draft, and an item is the same one where it says the same."""
+    told = {fact["id"]: {name: value for name, value in fact.items() if name != "id"} for fact in draft["facts"]}
+
+    def chosen(item):
+        return {**item, **{name: [told.get(fact, fact) for fact in item[name]] for name in ("facts", "role_facts") if name in item}}
+    return {identity: json.dumps([[told[fact["id"]] for fact in item["alone"]["facts"]], *(
+        [chosen(one) if isinstance(one, dict) else one for one in item["alone"][view]]
+        for view in ("summary_lines", "parties", "subjects", "asked", "ruled_out"))], sort_keys=True)
+        for identity, item in _intake_items(draft).items()}
+
+
+def _named_only_now(earlier, draft, problems):
+    """Plan AN.62 (D378): the items at fault that stood through the review before, word for word and unnamed, so that no correction
+    has been made for them. What that review named, what its correction wrote, and what a read-back leaves out are not among them."""
+    first, faults = earlier
+    says, shown = _says(first), _says(draft)
+    had = _with_their_own(first, {identity for problem in faults for identity in problem["items"]})
+    stood = {said for identity, said in says.items() if identity not in had} - {says[identity] for identity in had}
+    return {identity for problem in problems for identity in problem["items"] if shown.get(identity) in stood}
+
+
+def _still(problems, draft, after, context):
+    """Problems of one draft as they stand in the next (D378), each in the items that say the same there. One in an item that was
+    changed since is in none: that item is read again. A passage stays one while any of it is quoted by nothing."""
+    says, passages = _says(draft), {item["id"]: item for item in _unquoted(draft, context)}
+    now, left = _says(after), _unquoted(after, context)
+
+    def standing(identity):
+        if identity in says:
+            return [name for name, said in now.items() if said == says[identity]]
+        if identity in passages:
+            held = passages[identity]
+            return [item["id"] for item in left if item["source"] == held["source"]
+                    and (item["words"] in held["words"] or held["words"] in item["words"])]
+        return [identity]
+    carried = [{**problem, "items": [name for identity in problem["items"] for name in standing(identity)]} for problem in problems]
+    return [problem for problem in carried if problem["items"]]
+
+
+def _corrected_again(calls, context, seen, rounds):
+    """Plan AN.62 (D378): the read-back and its problems after the second review, with one more correction of what only that review
+    named, where there is any. The third review decides on what that correction wrote or changed, on what it was made for and on
+    what it left unquoted; what stood through two reviews stands. A correction that cannot be made or used leaves the draft as the
+    second review found it."""
+    earlier, (draft, problems) = seen
+    now = _named_only_now(earlier, draft, problems)
+    if not now:
+        return draft, problems
+
+    def only(wanted):
+        split = [{**problem, "items": [name for name in problem["items"] if (name in now) == wanted]} for problem in problems]
+        return [problem for problem in split if problem["items"]]
+    with calls.scope("guided_intake.again", allowance=1):
+        try:
+            calls.spend("core_intake_draft", mismatch=only(True))
+            after = intake_draft(calls, context, reviewed=draft, problems=only(True))
+            before, says = _says(draft), _says(after)
+            asked = {before[name] for name in now}
+            stood = set(before.values()) - asked
+            changed = {name for name, said in says.items() if said not in stood}
+            changed |= set(_comparisons_on(after, changed))
+            quoted = _unquoted(draft, context)
+            unquoted = [item for item in _unquoted(after, context)
+                        if not any(item["source"] == held["source"] and item["words"] in held["words"] for held in quoted)]
+            review = calls.checked("core_intake_review", lambda: _intake_review(
+                calls, context, after, again=True,
+                only=([name for name in says if name in changed], unquoted) if changed or unquoted else None))
+        except (SchemaViolation, CorrectionUnavailable):
+            return draft, problems
+    mechanical = _intake_faults(after, context)
+    rounds.append({"code_problems": _unplaced(mechanical), **review, "problems": _unplaced(review["problems"])})
+    return after, mechanical + review["problems"] + _still(only(False), draft, after, context)
 
 
 def _without(draft, problems, context):
@@ -1776,14 +1859,15 @@ def _intake_sources(draft, context):
     return problems
 
 
-def _intake_review(model, context, draft, *, again):
-    unquoted = _unquoted(draft, context)
-    proposed = {**_identified(draft), **_passages(unquoted)}
+def _intake_review(model, context, draft, *, again, only=None):
+    """The independent review of a factual read-back: of the whole, or of only these items and passages where the rest stands (D378)."""
+    items, unquoted = only or ([*_intake_items(draft)], _unquoted(draft, context))
+    proposed = {**_identified(draft), **_passages(unquoted), **({"items_to_check": items} if only else {})}
     # The stored field can select words from either an advocate message or a supplied document.
     proposed["facts"] = [{"source_words" if key == "advocate_words" else key: value for key, value in fact.items()}
                          for fact in proposed["facts"]]
     text = json.dumps({"original": context, "proposed_read_back": proposed}, ensure_ascii=False)
-    identities = [*_intake_items(draft), *(item["id"] for item in unquoted)]
+    identities = [*items, *(item["id"] for item in unquoted)]
     schema = _intake_checked(identities)
     review = _call(model, "core_intake_review", INTAKE_REVIEW, text, _intake_checked(identities, named=len(identities) <= MOST_NAMED),
                    "check", again=again)
@@ -1794,10 +1878,10 @@ def _intake_review(model, context, draft, *, again):
 
 
 def intake(calls, context):
-    """Admit a factual read-back with a single shared correction and no legal planning. Plan AN.62 (D369): what the correction leaves
-    at fault is left out, with what depends on it, and the rest is admitted as it was reviewed; only a read-back with nothing of the
-    account left is withheld."""
-    rounds, problems, reviewed = [], [], None
+    """Admit a factual read-back with a single shared correction and no legal planning; what only the review of that correction names
+    has one of its own (D378). Plan AN.62 (D369): what is then at fault is left out, with what depends on it, and the rest is admitted
+    as it was reviewed; only a read-back with nothing of the account left is withheld."""
+    rounds, problems, seen = [], [], []
     with calls.scope("guided_intake", allowance=1):
         draft = calls.checked("core_intake_draft", lambda: intake_draft(calls, context))
         for number in range(2):
@@ -1807,16 +1891,16 @@ def intake(calls, context):
                     draft = intake_draft(calls, context, reviewed=draft, problems=problems)
                 review = calls.checked("core_intake_review", lambda: _intake_review(calls, context, draft, again=number > 0))
             except (SchemaViolation, CorrectionUnavailable):
-                if reviewed is None:
+                if not seen:
                     raise
                 break  # the correction came back unusable: the draft that was reviewed stands, without its items at fault
             mechanical = _intake_faults(draft, context)
             problems = mechanical + review["problems"]
-            reviewed = draft, problems
+            seen.append((draft, problems))
             rounds.append({"code_problems": _unplaced(mechanical), **review, "problems": _unplaced(review["problems"])})
             if not problems or calls.used("guided_intake"):
                 break
-    whole, problems = reviewed
+    whole, problems = _corrected_again(calls, context, seen, rounds) if len(seen) == 2 else seen[0]
     draft, left_out = whole, {}
     named = {identity for problem in problems for identity in problem["items"]}
     unquoted = [{**{name: item[name] for name in ("source", "document", "page")}, "words": _shortened(item["words"])}

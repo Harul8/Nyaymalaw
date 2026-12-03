@@ -110,6 +110,21 @@ def test_a_correction_mends_the_claim_named_and_the_other_is_shown_and_saved_as_
     assert [fact["speaker"] for fact in saved["understanding"]["facts"]] == ["Asha", "Bela"] and len(saved["review_rounds"]) == 2
 
 
+def test_a_claim_only_the_second_review_names_is_mended_and_shown_and_saved_with_the_other(served):
+    scripted_answers(served, Scripted())
+    two_claims(served, [["F1"], ["F2"], []], [
+        {"id": "F1", "speaker": "Asha", "reported_by": "", "statement": "she sent it on 4 March", "advocate_words": FIRST, "certainty": "reported"},
+        {"id": "F2", "speaker": "Bela", "reported_by": "", "statement": "no timber came", "advocate_words": SECOND, "certainty": "disputed"}])
+    assert send(served).json()["detail"]["code"] == "waiting"
+    read = pending(served)["stopped"]["waiting"]["read_back"]
+    assert [fact["fact"] for fact in read["facts"]] == ["According to Asha: she sent it on 4 March.", "According to Bela: no timber came."]
+    assert read["summary"] == "According to Asha: she sent it on 4 March. According to Bela: no timber came."
+    assert read["withheld"] == []
+    saved = record(served)["steps"]["understood"]["plan"]["proposal"]
+    assert [one["verdict"] for one in saved["review_rounds"]] == ["revise", "revise", "sound"] and "withheld" not in saved
+    assert pending(served)["stopped"]["waiting"]["read_back"] == read
+
+
 def test_a_read_back_with_nothing_left_out_says_so_of_nothing(served):
     scripted_answers(served, Scripted())
     two_claims(served, [[]])
