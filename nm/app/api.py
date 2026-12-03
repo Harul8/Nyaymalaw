@@ -3269,6 +3269,8 @@ def _read_back(matter, held):
             **({'summary_lines': understanding['summary_lines']} if 'summary_lines' in understanding else {}),
             # D369: what NM's own check left out of it, in code's words - the advocate's own words and where, never what failed.
             'withheld': research.withheld_said(held['steps']['understood']['plan']),
+            # D391: the advocate's own words that can be read more than one way, as they wrote them, neither way taken.
+            'either': research.either_way(held['steps']['understood']['plan']),
             # D374: where in the message and the papers nothing in it rests on, for the advocate to see what was not used.
             'unquoted': held['steps']['understood']['plan']['proposal'].get('unquoted', []),
             'papers': timeline['documents'] if timeline.get('state') == 'ready' else []}

@@ -243,6 +243,15 @@ const button = (node, text) => (node._text === text ? node : (node.children || [
     assert.ok(texts(partial).includes(line), line);
   }
   assert.ok(texts(partial).some((line) => line.startsWith('Your message and papers are saved as you sent them.')));
+  // Plan AN.62 (D391): words that can be read more than one way, as the advocate wrote them, and nothing where there are none.
+  assert.ok(!texts(partial).some((line) => line.startsWith('In your own words')));
+  const either = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: 'A reported position.', asked: [], parties: [],
+    subjects: [], facts: [], papers: [], either: [{ source: 't1:advocate', words: 'No letter to Bela yet.', document: '', page: 0 }] } });
+  for (const line of ['In your own words: these can be read more than one way, and NM has taken neither',
+    '“No letter to Bela yet.” (your message)', 'Say in a message what you mean by them, and NM takes it up.']) {
+    assert.ok(texts(either).includes(line), line);
+  }
+  assert.ok(!texts(either).some((line) => line.startsWith('Left out') || line.startsWith('Your message and papers are saved')));
   // Plan AN.62 (D374): the parts nothing rests on, each with its place, folded; nothing is shown where there are none.
   assert.ok(!texts(partial).some((line) => line.startsWith('Parts of your message')));
   const unquoted = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: 'A reported position.', asked: [], parties: [],

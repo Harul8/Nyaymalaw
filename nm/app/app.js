@@ -4901,6 +4901,12 @@ function renderReadBack(readBack, make) {
   listed('The facts', readBack.facts, told);
   listed('What the matter concerns', readBack.subjects, (subject) => `${subject.identifier}: ${subject.what}`
     + (subject.from ? ` (${factPlace(subject)})` : ''));
+  // Plan AN.62 (D391): the advocate's own words that can be read more than one way, as they wrote them.
+  listed('In your own words: these can be read more than one way, and NM has taken neither', readBack.either,
+    (part) => `“${part.words}” (${part.document ? `${part.document}, page ${part.page}` : 'your message'})`);
+  if (Array.isArray(readBack.either) && readBack.either.length) {
+    box.appendChild(make('p', 'waiting-next', 'Say in a message what you mean by them, and NM takes it up.'));
+  }
   // Plan AN.62 (D369): what NM's own check could not confirm, in the server's words.
   listed('Left out: NM’s own check could not confirm it, or found it missing', readBack.withheld, (line) => line);
   if (Array.isArray(readBack.withheld) && readBack.withheld.length) {

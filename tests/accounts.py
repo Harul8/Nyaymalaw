@@ -7,7 +7,7 @@ from copy import deepcopy
 from nm.core_engine import message_reader, steps
 from nm.core_engine.conversation import chat_matter_id, shown_of, stored_chat
 from nm.shared.model_port import Completion, ModelResult, Usage
-from tests.read_backs import changes, fact, line, party, problem
+from tests.read_backs import changes, closely, fact, line, party, problem
 from tests.served_application import OWNER
 from tests.test_core_answer_sections import Scripted, scripted_answers
 from tests.test_core_documents import Checker
@@ -77,7 +77,8 @@ class Matter:
             return self._given(out, tier)
         if prompt.operation == "core_intake_review":
             found = self.reviews.pop(0) if self.reviews else []
-            return self._given({"verdict": "revise" if found else "sound", "problems": found}, tier)
+            found = {"verdict": "revise" if found else "sound", "problems": found} if isinstance(found, list) else found
+            return self._given(closely(found, schema), tier)
         if prompt.operation == "core_research_understand" and "client_side" in schema["properties"]:
             self.first(prompt, schema, tier, **kwargs)  # the stand-in's own research model is made here
             return self._given(planned(self.subject, client_side=self.client_side, account_points=self.points), tier)

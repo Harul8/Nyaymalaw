@@ -208,10 +208,10 @@ Write each material assertion once, as one fact from one source, with an id of y
 it by. Its parts keep what was said apart from who said it:
 - statement: what was said, without saying who said it, worded to follow "According to them:" in the third person, naming whom
 it is about so that it reads on its own. Keep the limits the original gives it: the event, period, place or property it is about,
-its conditions and its doubt.
+its conditions and its doubt, and whatever it is said under or subject to.
 - speaker: the person or body whose statement it is, as the originals name them. It is the advocate for what the advocate states
-themselves, and the author for what a document records. When the advocate or a document passes on another person's account, it
-is that other person. Leave it empty where the originals do not say.
+themselves, and the author for what a document records, or whoever signs a part of it for what that part says. When the advocate
+or a document passes on another person's account, it is that other person. Leave it empty where the originals do not say.
 - reported_by: any person between the speaker and the passage you quote, such as the author of a document who reports another
 person's account. The advocate who wrote the message is not one, since what they were told directly came from its speaker. Leave
 it empty where there is no one.
@@ -245,8 +245,8 @@ Where the advocate has sent more, the read-back stands, and you return in the sa
 it or change in it. What they correct takes the place of what it corrects, under its id, resting on the words that say so. What they
 only add, or report differently from someone else, stands beside it as a new fact. Remove what they say is not so and put nothing in
 its place. A message that only says whom they act for changes that party's acts_for alone. Where nothing sent since touches an
-item, it stands as it is. The advocate was also shown what was left out of the read-back, and what was found beside it: set one of
-these out where what they sent since settles it.
+item, it stands as it is. The advocate was also shown what was left out of the read-back, with their own words that can be read more
+than one way, and what was found beside it: set one of these out where what they sent since settles it, and put its id in remove.
 
 Outcome: Return facts, parties, summary, asked, ruled_out and subjects, with attribution and uncertainty intact. Each continuous
 original quotation supports every material part of the corresponding fact, proceeding part or subject. Copy from one original
@@ -277,11 +277,12 @@ Look for: Compare the whole draft to the complete originals. Work through all of
 1. Check who each fact says said it, and who it says passed it on, against the original. When the advocate or a document relays
 a claim, its speaker is the person whose account it is. The advocate is not named as passing on what their own message says, since
 its place shows that it is theirs. An empty speaker is right only where the originals do not say. A document
-speaks for itself only where they do not say who wrote it. Check that its certainty, its limits, its conditions and its doubt are
-the original's. An event accurately attributed to the advocate need not repeat their characterization of its supporting documents
+speaks for itself only where they do not say who wrote it or signed that part of it. Check that its certainty, its limits, its
+conditions and its doubt are the original's, and that it keeps what it is said under or subject to. An event accurately attributed to the advocate need not repeat their characterization of its supporting documents
 if the draft describes the documents accurately and makes no claim that they prove the event.
 2. Check each comparison. A claim that accounts agree or conflict needs original evidence linking them to the same material
-parties, events and subject. Check each necessary link separately, and that the facts it rests on are the ones it compares. Check
+parties, events and subject, and one that they may not be about the same needs the originals to leave that open. Check each
+necessary link separately, and that the facts it rests on are the ones it compares. Check
 that the facts chosen for a party are about that party, and that those chosen for the summary do not give a misleading account by
 their choice. A description or a summary may omit detail accurately set out in another fact. A useful read-back can omit
 background that does not change the account being verified.
@@ -303,6 +304,11 @@ read-back rests on; a long one is given by its first and last words. Read each i
 the account, a limit, a request or a conflict that the advocate is not shown elsewhere in the read-back, name its id. One that only
 repeats, introduces or formally surrounds what is shown needs nothing, and nor does an advocate's account of what a supplied paper
 says where the paper's own words on it are shown, unless it adds a material point to them or differs materially from them. A passage that is partly quoted can still hold something left out.
+6. read_closely, where it is given, lists facts by id, each with what is asked of it. Read again the whole sentence its words stand
+in and what stands around it, and answer: as_set_out where that is what they say; otherwise where they say something else or are
+somebody else's, with what and whose in why; either where a careful reader could as fairly take them another way that would matter
+to the advocate, with the ways in why. Words that can be taken either way are shown to the advocate as they wrote them, and neither
+way is taken. These answers are acted on as they are given, and need no problem of their own.
 
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
 each distinct problem that affects verification of the account, representation or scope of work. Include all such problems
@@ -504,10 +510,12 @@ UNDERSTANDING = _understanding(DISPUTE)
 PROBLEM = _object({"problem": STRING, "fix": STRING})
 #: What a review names where the problem is something the read-back leaves out: no item carries it.
 OMITTED = "omitted"
+#: Plan AN.62 (D391): words of the advocate's that can be read more than one way, shown as they wrote them, neither way taken.
+EITHER = "either"
 #: Plan AN.62 (D369): what a factual read-back left out because it could not be confirmed - the item by the identity code gave it, its
 #: kind, whose it is (a party's role, part or representation), its exact original words and where they stand (empty where it has none
 #: there), and the problem that remained.
-WITHHELD_KINDS = ("fact", "subject", "asked", "ruled_out", "party", "role", "part", "acts_for", "summary", OMITTED)
+WITHHELD_KINDS = ("fact", "subject", "asked", "ruled_out", "party", "role", "part", "acts_for", "summary", OMITTED, EITHER)
 WITHHELD_ITEM = _object({"id": STRING, "kind": {"type": "string", "enum": list(WITHHELD_KINDS)}, "who": STRING, "words": STRING,
                          "source": STRING, "document": STRING, "page": {"type": "integer"}, "problem": STRING})
 CHECKED = _object({"verdict": {"type": "string", "enum": ["sound", "revise"]},
@@ -1341,9 +1349,12 @@ def intake_draft(model, context, *, reviewed=None, problems=(), since=None):
         if since is not None and not named <= set(_intake_items(reviewed)):
             named |= set(_intake_items(reviewed))  # what was sent and is not set out may correct any item
         changes = _call(model, "core_intake_draft", INTAKE, text, INTAKE_CHANGES, "understand", again=True)
+        if since is not None:
+            since.settled |= set(changes["remove"])
         proposed = _corrected(reviewed, named, changes if since is None else _filled(reviewed, changes))
     elif since is not None:
         changes = _call(model, "core_intake_draft", INTAKE, text, INTAKE_CHANGES, "understand")
+        since.settled |= set(changes["remove"])
         proposed = _corrected(since.account, set(_intake_items(since.account)), _filled(since.account, changes))
     else:
         proposed = _call(model, "core_intake_draft", INTAKE, text, INTAKE_SCHEMA, "understand")
@@ -1383,6 +1394,7 @@ class _Since:
         self.account = account_of(standing["understanding"])
         self.points = standing.get("account_points", [])
         self.withheld = standing.get("withheld", [])
+        self.settled = set()
         held = {row["source_id"]: row["text"] for row in advocate_messages(before)}
         self.messages = []
         for row in advocate_messages(context):
@@ -1398,8 +1410,8 @@ class _Since:
     def shown(self):
         """As the writer reads it, with what the advocate was shown beside it: what was left out, and what planning found."""
         return {"read_back": _identified(self.account), "sent_since": self.sent(),
-                **({"left_out": [{"kind": item["kind"], "words": item["words"], "why": item["problem"]} for item in self.withheld]}
-                   if self.withheld else {}),
+                **({"left_out": [{"id": f"L{number}", "kind": item["kind"], "words": item["words"], "why": item["problem"]}
+                                 for number, item in enumerate(self.withheld, 1)]} if self.withheld else {}),
                 **({"found_beside": [{"words": point["words"], "source_id": point["source"], "why": point["why"]}
                                      for point in self.points]} if self.points else {})}
 
@@ -1427,10 +1439,13 @@ class _Since:
     def still_left_out(self, draft, context):
         """What was left out before and is not set out now: by the words it rests on, or, where it has none, as the part it is of a
         party that has one now. A line of the summary is a view of what stands, and is not said again once that changed. Words that
-        no longer stand in one place are not shown as resting there."""
+        can be read either way stay so until what is sent settles them (D391). Words that no longer stand in one place are not shown as
+        resting there."""
         items, allowed = _intake_items(draft).values(), [*advocate_messages(context), *context.get("documents", ())]
         left = []
-        for item in self.withheld:
+        for number, item in enumerate(self.withheld, 1):
+            if item["kind"] == EITHER and f"L{number}" in self.settled:
+                continue
             if item["words"] and any(item["words"] in held["words"] for held in items):
                 continue
             if item["kind"] == "summary" and set(_says(draft).values()) != set(_says(self.account).values()):
@@ -1688,18 +1703,18 @@ MOST_SHOWN, FIRST_SHOWN, LAST_SHOWN = 60, 30, 15
 _SENTENCES = re.compile(r"\S.*?(?:[.!?][\"'\u201d\u2019)]*(?=\s|$)|\n\s*\n|$)", re.S)
 
 
-def _unquoted(draft, context):
+def _unquoted(draft, context, also=()):
     """Plan AN.62 (D374): where in the advocate's messages and the papers no item of a factual read-back quotes anything, each with an
     identity of its own - found by code, which does not say whether it matters. A subject sets out what a thing is and not what its words
     say, so its quotation is not one here (D375). What repeats word for word something quoted, or a stretch already listed, is not
     listed again, but a short sentence is: the same "No." can answer something else. The reader's own notes on a page are not the
-    page's words, and a short figure alone is a page's number."""
+    page's words, and a short figure alone is a page's number. also (D391): words the advocate is shown that no item quotes."""
     advocates = advocate_messages(context)
     originals = [*advocates, *context.get("documents", ())]
     quoted = [(words, originals) for words in [*(fact["advocate_words"] for fact in draft["facts"]),
                                                *(part["words"] for party in draft["parties"] for part in party["parts"])]]
     quoted += [(words, advocates) for words in [*(party["acts_for"] for party in draft["parties"]), *draft["asked"],
-                                                *draft["ruled_out"]]]
+                                                *draft["ruled_out"], *also]]
     covered = {}
     for words, allowed in quoted:
         for place in _selected(words, allowed):
@@ -1750,10 +1765,53 @@ def _passages(unquoted):
 #: A provider's form takes only so many fixed values: past this many the names are checked by code alone, as they are in any case.
 MOST_NAMED = 200
 
+#: Plan AN.62 (D391): what is asked of a fact read closely, and what the answer may be.
+_BESIDE_A_REQUEST = ("The advocate writes this to you beside what they ask of you. Are they telling you what has or has not happened, "
+                     "or what to do or not to do?")
+_IN_A_SENTENCE = ("Its words are part of a sentence that {others} also {rest} on. In the whole sentence, are they this speaker's, and "
+                  "is this what they say?")
+_THROUGH_OTHERS = "It reached the advocate through others. Does it name them all, down to the one who told the advocate?"
+READ_CLOSELY = ("as_set_out", "otherwise", EITHER)
 
-def _intake_checked(items, *, named=True):
-    """The form of a factual read-back's review: each problem names the items it is in, from this draft's own identities alone."""
-    return _object({"verdict": CHECKED["properties"]["verdict"], "problems": {"type": "array", "items": _object({
+
+def _read_closely(draft, context):
+    """Plan AN.62 (D391): the facts whose place in the advocate's messages decides how their words read, by id, each with what is asked
+    of it - found by code, which does not say how they read: one given to the advocate beside, or in, what they ask of NM; one whose
+    words are part of a sentence other facts rest on, beginning inside it or given to the advocate where another is somebody else's;
+    and one that reached the advocate through others."""
+    asked = {}
+    for row in advocate_messages(context):
+        text = row["text"]
+        sentences = [match.span() for match in _SENTENCES.finditer(text)]
+
+        def within(words):
+            return [(start, {at for at, (first, last) in enumerate(sentences) if first < end and last > start})
+                    for start, end in _occurrences(words, row)[:1]]
+        requests = {at for words in [*draft["asked"], *draft["ruled_out"]] for _, held in within(words) for at in held}
+        facts = [(fact, start, held) for fact in draft["facts"] if fact["source"] == row["source_id"]
+                 for start, held in within(fact["advocate_words"])]
+        for fact, start, held in facts:
+            advocates, questions = fact["speaker"] == THE_ADVOCATE, []
+            if advocates and any(abs(at - request) <= 1 for at in held for request in requests):
+                questions.append(_BESIDE_A_REQUEST)
+            others = [other for other, _, at in facts if other is not fact and at & held]
+            if others and ((advocates and any(other["speaker"] != THE_ADVOCATE for other in others))
+                           or (held and start > sentences[min(held)][0])):
+                questions.append(_IN_A_SENTENCE.format(others=" and ".join(other["id"] for other in others),
+                                                       rest="rests" if len(others) == 1 else "rest"))
+            if fact["reported_by"]:
+                questions.append(_THROUGH_OTHERS)
+            if questions:
+                asked[fact["id"]] = questions
+    return asked
+
+
+def _intake_checked(items, *, named=True, closely=()):
+    """The form of a factual read-back's review: each problem names the items it is in, from this draft's own identities alone, and
+    each fact read closely has its own answer (D391)."""
+    answers = {"read_closely": _object({identity: _object({"answer": {"type": "string", "enum": list(READ_CLOSELY)}, "why": STRING})
+                                        for identity in closely})} if closely else {}
+    return _object({**answers, "verdict": CHECKED["properties"]["verdict"], "problems": {"type": "array", "items": _object({
         **PROBLEM["properties"], "items": {"type": "array", "minItems": 1, "items": {
             "type": "string", **({"enum": [*items, OMITTED]} if named else {})}}})}})
 
@@ -1949,7 +2007,7 @@ def _still(problems, draft, after, context):
     return [problem for problem in carried if problem["items"]]
 
 
-def _corrected_again(calls, context, seen, rounds, since=None):
+def _corrected_again(calls, context, seen, rounds, since=None, answered=None):
     """Plan AN.62 (D378): the read-back and its problems after the second review, with one more correction of what only that review
     named, where there is any. The third review decides on what that correction wrote or changed, on what it was made for and on
     what it left unquoted; what stood through two reviews stands. A correction that cannot be made or used leaves the draft as the
@@ -1976,7 +2034,8 @@ def _corrected_again(calls, context, seen, rounds, since=None):
                         if not any(item["source"] == held["source"] and item["words"] in held["words"] for held in quoted)]
             review = calls.checked("core_intake_review", lambda: _intake_review(
                 calls, context, after, again=True,
-                only=([name for name in says if name in changed], unquoted) if changed or unquoted else None, since=since))
+                only=([name for name in says if name in changed], unquoted) if changed or unquoted else None, since=since,
+                answered=answered))
         except (SchemaViolation, CorrectionUnavailable):
             return draft, problems
     mechanical = _intake_faults(after, context, since)
@@ -1984,11 +2043,12 @@ def _corrected_again(calls, context, seen, rounds, since=None):
     return after, mechanical + review["problems"] + _still(only(False), draft, after, context)
 
 
-def _without(draft, problems, context):
+def _without(draft, problems, context, either=()):
     """Plan AN.62 (D369): the read-back without the items its problems are in and what depends on them, and what was left out. Every
     other item stays word for word as it was reviewed. A party at fault takes their role, parts and representation with them. An
     assertion at fault goes from every view that shows it, with the comparisons that rest on it; a comparison may name a party or a
-    subject, so it goes with one (D372). Something the read-back leaves out takes nothing with it: it is said."""
+    subject, so it goes with one (D372). Something the read-back leaves out takes nothing with it: it is said. either (D391): the
+    facts whose words can be read more than one way, which are kept as those words."""
     items = _intake_items(draft)
     at_fault = {}
     for problem in problems:
@@ -2015,7 +2075,8 @@ def _without(draft, problems, context):
                              else [*advocates, *context.get("documents", ())])
         place = selected[0] if _placed_in_one(selected) else {}
         about = place.get("document") or {}
-        withheld.append({"id": identity, "kind": item["kind"], "who": item["who"], "words": place.get("text", ""),
+        withheld.append({"id": identity, "kind": EITHER if identity in either else item["kind"], "who": item["who"],
+                         "words": place.get("text", ""),
                          "source": place.get("source_id", ""), "document": about.get("name", ""), "page": about.get("page", 0),
                          "problem": problem})
 
@@ -2046,7 +2107,8 @@ _WITHHELD_SAID = {"fact": "A statement", "subject": "Something the matter concer
                   "ruled_out": "Something read as what you ruled out", "party": "A person or body", "role": "The description of {who}",
                   "part": "The part of {who} in a proceeding", "acts_for": "{who} as the party you act for",
                   "summary": "The summary of the matter",
-                  OMITTED: "Something in your message or papers that this read-back does not set out"}
+                  OMITTED: "Something in your message or papers that this read-back does not set out",
+                  EITHER: "Something that can be read more than one way"}
 
 
 def withheld_said(plan):
@@ -2054,6 +2116,8 @@ def withheld_said(plan):
     those exact words with where they stand. The assertion that failed is never said. [] where nothing was left out."""
     said = []
     for item in ((plan or {}).get("proposal") or {}).get("withheld") or ():
+        if item["kind"] == EITHER and item["words"]:
+            continue  # said on its own: either_way
         part = item["kind"] == "summary" and item["id"] != "summary"  # D372: a line of it; before, the whole
         line = "Part of the summary of the matter" if part else _WITHHELD_SAID[item["kind"]].format(who=item["who"])
         where = f"{item['document']}, page {item['page']}" if item["document"] else "your message"
@@ -2065,6 +2129,13 @@ def withheld_said(plan):
             line += ", resting on words NM could not place in one of your messages or papers"
         said.append(line + ".")
     return said
+
+
+def either_way(plan):
+    """The advocate's own words that a factual read-back shows as they wrote them (D391), because they can be read more than one way
+    and NM has taken neither: each with the message or paper it stands in. [] where there are none."""
+    return [{name: item[name] for name in ("words", "source", "document", "page")}
+            for item in ((plan or {}).get("proposal") or {}).get("withheld") or () if item["kind"] == EITHER and item["words"]]
 
 
 def _intake_sources(draft, context):
@@ -2096,28 +2167,51 @@ def _intake_sources(draft, context):
     return problems
 
 
-def _intake_review(model, context, draft, *, again, only=None, since=None):
+def _intake_review(model, context, draft, *, again, only=None, since=None, answered=None):
     """The independent review of a factual read-back: of the whole, or of only these items and passages where the rest stands (D378) -
-    where a read-back stood already, of what is not as it stood and of what was sent since (D380), and none where that is nothing."""
+    where a read-back stood already, of what is not as it stood and of what was sent since (D380), and none where that is nothing.
+    answered (D391): how each fact read closely was answered, by what it says; its answers are put there, and one answered is not
+    asked about again while it says the same, unless it was found to say otherwise."""
     if since is not None and only is None:
         only = since.to_check(draft, context)
         if not any(only) and not since.changed_from(draft):
             return {"verdict": "sound", "problems": []}
+    answered = {} if answered is None else answered
     items, unquoted = only or ([*_intake_items(draft)], _unquoted(draft, context))
+    says = _says(draft)
+    closely = {identity: asked for identity, asked in _read_closely(draft, context).items() if identity in items
+               and answered.get(says[identity], {}).get("answer") in (None, "otherwise")}
+    closely = dict(list(closely.items())[:MOST_NAMED])
     proposed = {**_identified(draft), **_passages(unquoted), **({"items_to_check": items} if only else {}),
+                **({"read_closely": [{"id": identity, "asked": asked} for identity, asked in closely.items()]} if closely else {}),
                 **({"sent_since": since.sent(), "changed_from": since.changed_from(draft)} if since is not None else {})}
     # The stored field can select words from either an advocate message or a supplied document.
     proposed["facts"] = [{"source_words" if key == "advocate_words" else key: value for key, value in fact.items()}
                          for fact in proposed["facts"]]
     text = json.dumps({"original": context, "proposed_read_back": proposed}, ensure_ascii=False)
     identities = [*items, *(item["id"] for item in unquoted)]
-    schema = _intake_checked(identities)
-    review = _call(model, "core_intake_review", INTAKE_REVIEW, text, _intake_checked(identities, named=len(identities) <= MOST_NAMED),
-                   "check", again=again)
+    schema = _intake_checked(identities, closely=closely)
+    review = _call(model, "core_intake_review", INTAKE_REVIEW, text,
+                   _intake_checked(identities, named=len(identities) <= MOST_NAMED, closely=closely), "check", again=again)
     require_schema(review, schema)  # D369: the items it names are this draft's own, whatever the port let through
     if (review["verdict"] == "sound") == bool(review["problems"]):
         raise SchemaViolation("The factual review's verdict contradicts its reported problems")
-    return review
+    return _answered(review, says, answered)
+
+
+def _answered(review, says, answered):
+    """A review with what its facts read closely were found to be (D391): one that says otherwise is a fault of that fact, and one whose
+    words can be read either way is at no fault of the review's finding - its words are shown as they stand."""
+    given = review.get("read_closely", {})
+    answered.update({says[identity]: given[identity] for identity in given})
+    either = {identity for identity, said in says.items() if answered.get(said, {}).get("answer") == EITHER}
+    problems = [{**problem, "items": [name for name in problem["items"] if name not in either]} for problem in review["problems"]]
+    problems = [problem for problem in problems if problem["items"]]
+    named = {name for problem in problems for name in problem["items"]}
+    problems += [{"problem": answer["why"].strip() or "Read closely, its words do not say what it is set out as saying.",
+                  "fix": "Set it out as the originals have it, where it belongs, or leave it out.", "items": [identity]}
+                 for identity, answer in given.items() if answer["answer"] == "otherwise" and identity not in named]
+    return {"verdict": "revise" if problems else "sound", "problems": problems}
 
 
 def intake(calls, context, standing=None, before=None):
@@ -2126,7 +2220,7 @@ def intake(calls, context, standing=None, before=None):
     as it was reviewed; only a read-back with nothing of the account left is withheld. standing (plan AN.64, D380): the plan's
     proposal holding the read-back that stands, made from the context before - it is then changed only by what the advocate has sent
     since, and only that is reviewed."""
-    rounds, problems, seen = [], [], []
+    rounds, problems, seen, answered = [], [], [], {}
     since = _Since(standing, before, context) if standing is not None else None
     with calls.scope("guided_intake", allowance=1):
         draft = calls.checked("core_intake_draft", lambda: intake_draft(calls, context, since=since))
@@ -2136,7 +2230,8 @@ def intake(calls, context, standing=None, before=None):
                     calls.spend("core_intake_draft", mismatch=problems)
                     draft = intake_draft(calls, context, reviewed=draft, problems=problems, since=since)
                 review = calls.checked("core_intake_review",
-                                       lambda: _intake_review(calls, context, draft, again=number > 0, since=since))
+                                       lambda: _intake_review(calls, context, draft, again=number > 0, since=since,
+                                                              answered=answered))
             except (SchemaViolation, CorrectionUnavailable):
                 if not seen:
                     raise
@@ -2147,27 +2242,40 @@ def intake(calls, context, standing=None, before=None):
             rounds.append({"code_problems": _unplaced(mechanical), **review, "problems": _unplaced(review["problems"])})
             if not problems or calls.used("guided_intake"):
                 break
-    whole, problems = _corrected_again(calls, context, seen, rounds, since) if len(seen) == 2 else seen[0]
+    whole, problems = _corrected_again(calls, context, seen, rounds, since, answered) if len(seen) == 2 else seen[0]
     draft, left_out = whole, {}
     named = {identity for problem in problems for identity in problem["items"]}
     unquoted = [{**{name: item[name] for name in ("source", "document", "page")}, "words": _shortened(item["words"])}
                 for item in _unquoted(whole, context) if item["id"] not in named]
+    # D391: words that can be read more than one way are shown as they stand, and are nothing NM states.
+    says = _says(whole)
+    either = {fact["id"]: answered[says[fact["id"]]]["why"] for fact in whole["facts"]
+              if answered.get(says[fact["id"]], {}).get("answer") == EITHER}
+    problems = problems + [{"problem": why, "fix": "", "items": [identity]} for identity, why in either.items()]
     if problems:
-        draft, withheld = _without(whole, problems, context)
+        draft, withheld = _without(whole, problems, context, either)
         account = any(held[name] for held in (whole, *([since.account] if since is not None else [])) for name in _ACCOUNT)
-        if (not any(draft[name] for name in (_ACCOUNT if account else (*_ACCOUNT, "parties", "asked", "ruled_out")))
+        if (not (either or any(draft[name] for name in (_ACCOUNT if account else (*_ACCOUNT, "parties", "asked", "ruled_out"))))
                 or _intake_faults(draft, context, since)):
             calls.withhold("Factual read-back still has unresolved support or attribution")
         left_out = {"withheld": withheld}
         # No review was made of what is left: code says what was left out, with no verdict of its own.
         rounds.append({"code_problems": [{"problem": f"NM left out: {line}", "fix": ""}
-                                         for line in withheld_said({"proposal": left_out})],
+                                         for line in withheld_said({"proposal": left_out})]
+                       + [{"problem": f"Your words \"{item['words']}\" can be read more than one way; NM has taken neither.", "fix": ""}
+                          for item in either_way({"proposal": left_out})],
                        "verdict": "unavailable", "problems": []})
     if since is not None:
         # D380: what was left out before stays said until it is set out.
         held = [item for item in since.still_left_out(draft, context) if item not in left_out.get("withheld", ())]
         if held or left_out:
             left_out = {"withheld": [*held, *left_out.get("withheld", ())]}
+        shown = [item["words"] for item in either_way({"proposal": left_out})]
+        if shown:  # D391: they are shown there, and not again among what nothing quotes
+            missing = [item for item in _unquoted(whole, context) if item["id"] in named]
+            unquoted = [{**{name: item[name] for name in ("source", "document", "page")}, "words": _shortened(item["words"])}
+                        for item in _unquoted(whole, context, shown) if not any(
+                            item["source"] == said["source"] and item["words"] in said["words"] for said in missing)]
     return accept({"understanding": draft, "review_rounds": rounds, "failures": [], "statute_phrases": [], "judgment_phrases": [],
                    "chronology": [], "chronology_failures": [], **left_out, **({"unquoted": unquoted} if unquoted else {})}, context)
 

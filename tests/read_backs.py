@@ -48,6 +48,14 @@ def problem(*items, said="The account is given to the wrong speaker."):
     return {"problem": said, "fix": "Give the account to the person who gave it.", "items": list(items)}
 
 
+def closely(review, schema):
+    """A review with an answer for each fact its form asks to be read closely (D391): as set out, unless the test says."""
+    if "read_closely" not in schema["properties"]:
+        return {name: value for name, value in review.items() if name != "read_closely"}
+    return {**review, "read_closely": {name: review.get("read_closely", {}).get(name, {"answer": "as_set_out", "why": ""})
+                                       for name in schema["properties"]["read_closely"]["properties"]}}
+
+
 class Intake(Model):
     """The draft and what its correction changes, and the reviews, in turn; the last review again where there are no more. A review is
     its problems. A draft alone is one whose correction changes nothing."""
@@ -65,6 +73,7 @@ class Intake(Model):
         if prompt.operation == "core_intake_review":
             self.schemas.append(schema)
             out = {"verdict": "revise" if out else "sound", "problems": out} if isinstance(out, list) else out
+            out = closely(out, schema)
         if prompt.operation == "core_intake_draft":
             assert set(out) == set(schema["properties"]), "a test gives each call the form it asks for"
         return _result(deepcopy(out), tier)
