@@ -97,6 +97,35 @@ const answer = { chat_id: 'chat 1', turn_id: 't/1', blocked: false, committed: t
   assert.deepEqual(asked, []);
 }
 
+// A later draft (plan AN.67, D383): each paragraph says beneath it what it rests on, apart from its words; what NM withheld, and what
+// is left out, is marked where it stands, and the words withheld and why come after their part. Only a particular the papers do not
+// give is counted as one; a draft saved before shows neither.
+{
+  const { context } = harness({});
+  const held = '[Withheld by NM: this paragraph did not stand. Its words and the reason are in the notes for your review.]';
+  const left = '[To be completed: something the document needs is left out here. See the notes for your review.]';
+  const later = { ...draft, parts: [
+    { part_id: 'facts', title: 'Facts', paragraphs: ['1. She delivered it.', `2. ${held}`, `3. She was not paid. ${left}`],
+      rests_on: [['your message', 'Bill.txt, page 1'], ['Bill.txt, page 1'], []],
+      withheld: [{ paragraph: 'paragraph 2', words: 'He admits it.', why: ['NM checked: it states figures.', 'A review found more.'] }],
+      faults: [], found: ['Of paragraph 3: it leaves out the interest.'] }] };
+  const fold = context.answerDrafts({ ...answer, drafts: [later] }).children[0].children[0];
+  assert.equal(fold.children[0].textContent, 'Draft for your review: Demand notice (Dispute 1)', 'nothing withheld is a particular needed');
+  assert.deepEqual(fold.find((node) => node.className === 'draft-paragraph').map((node) => node.textContent), later.parts[0].paragraphs);
+  assert.deepEqual(fold.find((node) => node.className === 'draft-rests').map((node) => node.textContent),
+    ['Rests on: your message; Bill.txt, page 1', 'Rests on: Bill.txt, page 1']);
+  assert.deepEqual(fold.find((node) => node.tag === 'mark').map((node) => node.textContent), [held, left]);
+  assert.deepEqual(fold.find((node) => node.className === 'draft-finding').map((node) => node.textContent),
+    ['Withheld, paragraph 2: NM checked: it states figures. A review found more.', 'Of paragraph 3: it leaves out the interest.']);
+  assert.deepEqual(fold.find((node) => node.className === 'draft-withheld').map((node) => node.textContent), ['He admits it.']);
+  // Each reference stands straight after its own paragraph.
+  const order = fold.children.map((node) => node.className);
+  assert.deepEqual(order.slice(2, 8), ['draft-paragraph', 'draft-rests', 'draft-paragraph', 'draft-rests', 'draft-paragraph',
+    'draft-finding']);
+  const before = context.answerDrafts({ ...answer, drafts: [draft] }).children[0].children[0];
+  assert.equal(before.find((node) => ['draft-rests', 'draft-withheld'].includes(node.className)).length, 0);
+}
+
 // Several versions (23d4): the latest shown, each earlier one its own Word file; a draft not reviewed says so.
 {
   const { context, saved } = harness({});

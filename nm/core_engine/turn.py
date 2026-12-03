@@ -490,6 +490,15 @@ def _validate_drafts(drafts, context, record, limits):
         _versions_checked(versions, context, research.part_of(record, dispute), limits)
 
 
+def _case_of(cases, dispute, context, part, sources):
+    """Plan AN.67 (D383): a dispute's checked case at a stop, as it is shown, for what its draft is written and reviewed from; None
+    where the matter keeps none. dispute: None where the answer is written as a whole."""
+    for case in cases:
+        if case is not None and dispute in (None, case["dispute_id"]):
+            return case_gathered.shown_saved(case, context, part, sources)
+    return None
+
+
 def _draft(calls, context, kept, name, keep, report):
     """Plan AN.67 (23d2, D331): the draft the advocate asked for at a stop, of the held template the dispute's research rests on
     (drafting.rests_on) - written from the conversation, that research as kept and the time limits kept (drafting.write) and saved
@@ -499,7 +508,9 @@ def _draft(calls, context, kept, name, keep, report):
     templates = drafting.rests_on(part) if part is not None and name not in kept["drafts"] else []
     if templates:
         report("drafting")
-        record = drafting.write(calls, templates[0], context, answer_sources.build(context, part), time_limits=kept["limits"])
+        sources = answer_sources.build(context, part)
+        case = _case_of(kept["cases"].values(), None if name == stepwise.WHOLE else name, context, part, sources)
+        record = drafting.write(calls, templates[0], context, sources, time_limits=kept["limits"], case=case)
         if keep is not None:
             keep.draft(name, record)
     else:
@@ -517,8 +528,10 @@ def _redraft(calls, context, kept, name, change, keep, report):
     done = bool(versions) and (versions[-1].get("change") or {}).get("asked_in") == change["asked_in"]
     if part is not None and 0 < len(versions) < drafting.MOST_VERSIONS and not done:
         report("redrafting")
-        record = drafting.change(calls, versions[-1], context, answer_sources.build(context, part), parts=change["parts"],
-                                 asked_in=change["asked_in"], time_limits=kept["limits"])
+        sources = answer_sources.build(context, part)
+        case = _case_of(kept["cases"].values(), None if name == stepwise.WHOLE else name, context, part, sources)
+        record = drafting.change(calls, versions[-1], context, sources, parts=change["parts"],
+                                 asked_in=change["asked_in"], time_limits=kept["limits"], case=case)
         if keep is not None:
             keep.draft(name, record)
     else:
@@ -615,7 +628,11 @@ def _asked_drafts(calls, context, interpreted, record, sections, drafts, limits,
             continue
         report("drafting")
         try:
-            drafted = drafting.write(calls, template, context, answer_sources.build(context, part), time_limits=limits)
+            sources = answer_sources.build(context, part)
+            case = next((answer_sections.case_shown(section, context, record, answer_sources.build(context, record))
+                         for section in sections if (section.get(answer_sections.CASE) or {}).get("dispute_id") == dispute_of[name]),
+                        None)
+            drafted = drafting.write(calls, template, context, sources, time_limits=limits, case=case)
         except UsageLimitReached:
             raise
         except ModelError as exc:

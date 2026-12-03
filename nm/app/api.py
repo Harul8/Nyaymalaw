@@ -3263,7 +3263,8 @@ def _read_back(matter, held):
     understanding = held['steps']['understood']['plan']['proposal']['understanding']
     parties = [{**party, **({'facts': read['role_facts']} if 'role_facts' in read else {})}
                for party, read in zip(board['parties'], understanding['parties'], strict=True)]
-    return {'state': 'ready', 'summary': board['summary'], 'asked': board['asked'], 'parties': parties,
+    # D384: and what the advocate told NM not to do, which they verify with the rest (stepwise.account_items).
+    return {'state': 'ready', 'summary': board['summary'], 'asked': board['asked'], 'ruled_out': board['instructions'], 'parties': parties,
             'facts': board['facts'], 'subjects': board['subjects'],
             **({'summary_lines': understanding['summary_lines']} if 'summary_lines' in understanding else {}),
             # D369: what NM's own check left out of it, in code's words - the advocate's own words and where, never what failed.

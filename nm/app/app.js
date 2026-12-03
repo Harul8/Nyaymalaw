@@ -1481,7 +1481,10 @@ async function printNote(answer, status) {
 // goes, what code and the review still find, the notes for the advocate; each version is a Word file the server makes from the
 // saved draft. A conversation opened from the history carries each saved answer's drafts; an answer just given, and a stop that
 // has drafted, ask for them once. Never a model's words beyond the draft's own.
+// D383: a later draft's paragraphs carry their numbers, and each says beneath it what it rests on, apart from its words; what NM
+// withheld from the draft's text, and what is left out of it, is marked where it stands, the words withheld and why after the part.
 const DRAFT_NEEDED = /\[particular needed: [^\]]*\]/g;
+const DRAFT_MARKED = /\[(?:particular needed|Withheld by NM|To be completed): [^\]]*\]/g;
 
 function draftsUrl(chatId, turnId) {
   return `/api/chats/${encodeURIComponent(chatId)}/turns/${encodeURIComponent(turnId)}/drafts`;
@@ -1492,7 +1495,7 @@ function draftParagraph(text) {
   line.className = 'draft-paragraph';
   const words = String(text);
   let at = 0;
-  for (const match of words.matchAll(DRAFT_NEEDED)) {
+  for (const match of words.matchAll(DRAFT_MARKED)) {
     if (match.index > at) line.appendChild(document.createTextNode(words.slice(at, match.index)));
     const mark = document.createElement('mark');
     mark.className = 'draft-needed';
@@ -1531,7 +1534,15 @@ function renderDraft(draft, chatId, turnId, open) {
   if (draft.reviewed) add(fold, 'p', 'draft-unreviewed', draft.reviewed);
   for (const part of draft.parts || []) {
     add(fold, 'h4', 'draft-part-title', part.title);
-    for (const text of part.paragraphs || []) fold.appendChild(draftParagraph(text));
+    (part.paragraphs || []).forEach((text, place) => {
+      fold.appendChild(draftParagraph(text));
+      const rests = (part.rests_on || [])[place] || [];
+      if (rests.length) add(fold, 'p', 'draft-rests', `Rests on: ${rests.join('; ')}`);
+    });
+    for (const held of part.withheld || []) {
+      add(fold, 'p', 'draft-finding', `Withheld, ${held.paragraph}: ${(held.why || []).join(' ')}`);
+      add(fold, 'p', 'draft-withheld', held.words);
+    }
     for (const finding of [...(part.faults || []), ...(part.found || [])]) add(fold, 'p', 'draft-finding', finding);
   }
   const notes = [...(draft.beside || []), ...(draft.notes || [])];
@@ -4881,6 +4892,8 @@ function renderReadBack(readBack, make) {
       ? `${line.comparison} (NM’s own comparison of ${line.facts.length} of the statements set out here)` : shown(line.facts)));
   } else if (readBack.summary) box.appendChild(make('p', 'waiting-head', readBack.summary));
   listed('What you ask', readBack.asked, (asked) => asked);
+  // D384: what the advocate told NM not to do, which they verify with the rest.
+  listed('What you told NM not to do', readBack.ruled_out, (said) => said);
   listed('The parties', readBack.parties, (party) => {
     const said = Array.isArray(party.facts) ? shown(party.facts) : party.role;
     return said ? `${party.who}: ${said}` : party.who;

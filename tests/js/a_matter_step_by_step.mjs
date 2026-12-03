@@ -230,6 +230,11 @@ const button = (node, text) => (node._text === text ? node : (node.children || [
     assert.ok(texts(read).includes(line), line);
   }
   assert.ok(!texts(read).some((line) => line.startsWith('Left out')), 'nothing is said where nothing was left out');
+  // D384: what the advocate told NM not to do is on the card they confirm, under its own heading, and nothing where they told none.
+  assert.ok(!texts(read).includes('What you told NM not to do'));
+  const unwanted = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: 'A reported position.', asked: [], parties: [],
+    subjects: [], facts: [], papers: [], ruled_out: ['Do not write to Lata.'] } });
+  for (const line of ['What you told NM not to do', 'Do not write to Lata.']) assert.ok(texts(unwanted).includes(line), line);
   // Plan AN.62 (D369): what NM's own check could not confirm, in the server's words, with the summary it took with it.
   const partial = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: '', asked: [], parties: [], subjects: [],
     facts: [], papers: [], withheld: ['A statement, resting on "The rent was paid." (your message).', 'The summary of the matter.'] } });

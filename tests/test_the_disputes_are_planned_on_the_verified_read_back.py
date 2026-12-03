@@ -55,6 +55,20 @@ def test_that_is_right_records_each_item_the_read_back_shows_and_no_view_of_them
     assert matter.record["holds"] == {"steers": 0, "added": 0} and steps.valid(matter.held()["go"])
 
 
+def test_everything_that_is_right_verifies_is_on_the_card_the_advocate_confirms(served):
+    """D384, measured by D381: what the advocate told NM not to do was read, reviewed, verified and put on the board, and was not on
+    the card they press That is right on."""
+    unwanted = "Do not write to Lata."
+    matter = Matter(served, message=f"{MESSAGE} {unwanted}", writes=[account(ruled_out=[unwanted])])
+    card = matter.send()
+    assert card["read_back"]["ruled_out"] == [unwanted]
+    matter.press()
+    shown = json.dumps(card["read_back"], ensure_ascii=False)
+    for item in matter.record["verified"]:
+        for said in (item["said"].split(": ", 1) if item["kind"] == "subject" else [item["said"]]):
+            assert json.dumps(said, ensure_ascii=False)[1:-1] in shown, item
+
+
 def test_a_view_that_only_chooses_other_verified_statements_is_no_factual_change():
     proposal, *_ = read_back([account()], [[]], message=MESSAGE)
     understanding = proposal["understanding"]

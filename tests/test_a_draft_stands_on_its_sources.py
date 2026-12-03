@@ -1,0 +1,535 @@
+"""Plan AN.67, D383 (AN.62's step 5): a draft written from now on (contract v3) is reviewed while a rewrite is left, its paragraphs
+are numbered and its verification composed by code, what each paragraph quotes, names and cites is tied by code to the passages it
+rests on, what is still materially at fault is withheld where it stands with the reason, and every paragraph carries what it rests
+on into the page and the Word file. A draft saved before reads as it did (tests/test_drafting.py, which scripts v2's rounds).
+
+The template, the matter and the law below are invented for the test, and so is every person in them."""
+import io
+import json
+import zipfile
+from copy import deepcopy
+from xml.etree import ElementTree
+
+import pytest
+
+from nm.core_engine import answer_sources, case_gathered, draft_checks, drafting, turn
+from nm.core_engine import rounds as runner
+from nm.shared.budget_contracts import Completion
+from nm.shared.model_port import ModelError, ModelResult, Usage
+
+ACT = "The Invented Timber Act, 1950"
+TEMPLATE = {
+    "id": "invented_petition", "version": 1, "title": "Petition", "law": {"act": ACT, "sections": ["9"]},
+    "parts": [
+        {"id": "parties", "title": "Parties", "for": "Name the petitioner.", "particulars": [{"id": "petitioner", "said": "the petitioner's name"}]},
+        {"id": "facts", "title": "Facts", "for": "State the facts.", "numbered": "petition",
+         "particulars": [{"id": "price", "said": "the price agreed"}, {"id": "delivered_on", "said": "the day of delivery"}]},
+        {"id": "grounds", "title": "Grounds", "for": "Set out the grounds.", "numbered": "petition", "particulars": []},
+        {"id": "relief", "title": "Relief", "for": "State the relief sought.", "particulars": [{"id": "relief_sought", "said": "the relief sought"}]},
+        {"id": "sworn", "title": "Sworn statement", "for": "Set wording.", "particulars": [], "numbered": "petition", "basis": ["knowledge"],
+         "wording": ["I, [[petitioner]], am the petitioner and the price was [[price]]."]},
+        {"id": "verification", "title": "Verification", "for": "Set wording.", "particulars": [],
+         "wording": ["I verify that [[verified]]. Verified at ______ on ______."]},
+    ],
+    "computed": {"verified": {"from": "petition", "as": "verified_paragraphs", "said": "what the paragraphs rest on for the deponent"}},
+    "notes": ["Check the court's own form."]}
+HELD = {(TEMPLATE["id"], TEMPLATE["version"]): TEMPLATE}
+
+MESSAGE = "I act for Asha Verma. She says she delivered the timber on 4 March 2025 and was never paid. Draft the petition."
+CONTEXT = {"position": "first", "conversation": [], "latest": {"source_id": "t1:advocate", "turn_id": "t1", "speaker": "advocate",
+                                                               "record_role": "original_account", "text": MESSAGE},
+           "current_records": {}, "saved_work": []}
+
+
+def row(identity, kind, title, locator, text, **held):
+    return {"id": identity, "kind": kind, "text": text, "speaker": None, "record_role": "retrieved_candidate", "title": title,
+            "locator": locator, "digest": identity, "context_ids": [], "work_ids": ["t1:w1"], "coverage": [],
+            "source_identity": held}
+
+
+SOURCES = {one["id"]: one for one in [
+    row("t1:advocate", "account", None, None, MESSAGE, source_id="t1:advocate", turn_id="t1"),
+    row("doc:1", "document", "Bill.txt", "page 1", "Bill of 4 March 2025 to Bela Rao for timber: Rs. 80,000, due on delivery."),
+    row("provision:9", "provision", ACT, "Section 9",
+        "9. A seller who has delivered timber may sue for its price where the buyer has not paid within thirty days of delivery, unless "
+        "the parties agreed otherwise in writing.", act_id="act"),
+    row("provision:12", "provision", ACT, "Section 12", "12. A buyer may set off a defect in the timber notified within seven days.",
+        act_id="act"),
+    row("judgment:1", "judgment", "Ravi Timbers v Mohan Stores", "14",
+        "A bill that records the price and the delivery is evidence of both, unless the buyer disputed it when it was received "
+        "((1999) 3 SCC 77).", case_id="case"),
+]}
+#: The IDs the writer is given.
+OF = {identity: alias for alias, identity in answer_sources.aliases(SOURCES).items()}
+M, D, S9, S12, J = (OF[identity] for identity in ("t1:advocate", "doc:1", "provision:9", "provision:12", "judgment:1"))
+
+
+class Model:
+    """Answers each call from a script, in order; an exception in it is raised for its call."""
+
+    def __init__(self, *answers):
+        self.answers, self.calls = list(answers), []
+
+    def context_budget(self, tier):
+        return 400_000
+
+    def structured(self, prompt, schema, tier, **kwargs):
+        self.calls.append(prompt)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return ModelResult(None, deepcopy(answer), tier, "synthetic", "fixture", Usage(1, 1, 0), 0, completion=Completion.COMPLETE)
+
+
+def para(text, *sources, basis=(), missing=(), **particulars):
+    """A paragraph: its words, the passages it rests on, how the deponent knows it, and the particulars it states (words, passage)."""
+    return {"text": text, "source_ids": list(sources), "basis": list(basis), "missing": list(missing),
+            "particulars": [{"particular_id": name, "words": words, "source_id": source} for name, (words, source) in particulars.items()]}
+
+
+def part(part_id, *paragraphs):
+    return {"part_id": part_id, "paragraphs": list(paragraphs)}
+
+
+PARTIES = part("parties", para("Asha Verma, the petitioner.", M, petitioner=("Asha Verma", M)))
+DELIVERY = para("The petitioner delivered the timber on 4 March 2025.", M, basis=["knowledge"], delivered_on=("4 March 2025", M))
+PRICE = para("The bill gives the price as Rs. 80,000, due on delivery.", D, basis=["record"], price=("Rs. 80,000", D))
+FACTS = part("facts", DELIVERY, PRICE)
+LAW = para("Section 9 of the Act gives a seller who has delivered timber a suit for its price where the buyer has not paid within thirty "
+           "days of delivery, unless the parties agreed otherwise in writing. The facts are at paragraphs [[facts.1]] and [[facts.2]].",
+           S9, basis=["law"])
+CASE_LAW = para("In Ravi Timbers v Mohan Stores it was held that a bill that records the price and the delivery is evidence of both, unless "
+                "the buyer disputed it when it was received.", J, basis=["law"])
+GROUNDS = part("grounds", LAW, CASE_LAW)
+RELIEF = part("relief", para("The petitioner prays for [[relief_sought]].", missing=["relief_sought"]))
+DRAFT = {"parts": [PARTIES, FACTS, GROUNDS, RELIEF]}
+NOTHING = {"findings": []}
+
+
+def finding(part_id, paragraph, kind, said, why, *, material=True, sources=()):
+    return {"part_id": part_id, "paragraph": paragraph, "kind": kind, "said": said, "why": why, "material": material,
+            "source_ids": list(sources)}
+
+
+def drafted(*answers, sources=SOURCES, **given):
+    """A draft from a script: (the record as it opens again from what was saved, the model)."""
+    model = Model(*answers)
+    record = drafting.write(model, TEMPLATE, CONTEXT, sources, **given)
+    saved = json.loads(json.dumps(record))
+    assert drafting.validate(saved, CONTEXT, sources, templates=HELD, **{key: value for key, value in given.items() if key != "case"}) is saved
+    assert saved == record, "what opens again is what was written"
+    return saved, model
+
+
+def sent(prompt):
+    return json.loads(prompt.user)
+
+
+def kinds(record):
+    return [entry["kind"] for entry in record["rounds"]]
+
+
+def words(record, part_id):
+    return next(([one["text"] for one in item["paragraphs"]] for item in record["standing"] if item["part_id"] == part_id), None)
+
+
+def page(record, part_id):
+    return next(item for item in drafting.shown(record)["parts"] if item["part_id"] == part_id)
+
+
+def document(record):
+    """The Word file of a draft as saved: (its document before the notes for review, its notes), each as its paragraphs' words."""
+    _, data = drafting.word(record, "2026-12-03T18:00:00+00:00")
+    xml = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml"))
+    space = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    lines = ["".join(node.text or "" for node in one.iter(space + "t")) for one in xml.iter(space + "p")]
+    at = lines.index("For your review") if "For your review" in lines else len(lines)
+    return lines[:at], lines[at:]
+
+
+def text_of(record):
+    return "\n".join(one["text"] for item in record["standing"] for one in item["paragraphs"])
+
+
+# --- The order of the rounds ---------------------------------------------------------------------------------------------------
+
+def test_a_draft_with_nothing_at_fault_is_one_writing_and_one_review():
+    record, model = drafted(DRAFT, NOTHING)
+    assert kinds(record) == [drafting.WRITING, drafting.REVIEW] and len(model.calls) == 2
+    assert record["contract"] == "core_draft_v3" and record["stopped"]["why"] == runner.COMPLETE and record["reviewed"]
+    assert all(not one["withheld"] for item in record["standing"] for one in item["paragraphs"])
+    assert drafting.TO_COMPLETE not in text_of(record)
+    assert [item["found"] for item in drafting.shown(record)["parts"]] == [[]] * 6
+
+
+def test_a_material_error_is_corrected_while_a_rewrite_is_left_and_the_corrected_text_is_what_reopens_and_exports():
+    """AN.67 column 6: the error is found at the first review, the part is written again, and what is saved, shown and exported is
+    the corrected text, its paragraphs in sequence, each category verified as it is, its references and missing particulars kept."""
+    wrong = {"parts": [PARTIES, part("facts", para("The petitioner delivered the timber on 4 March 2025 and Bela Rao admits that she owes "
+                                                   "the price.", M, basis=["knowledge"], delivered_on=("4 March 2025", M)), PRICE),
+                       GROUNDS, RELIEF]}
+    said = "Bela Rao admits that she owes the price"
+    record, model = drafted(wrong, {"findings": [finding("facts", "facts.1", "adds", said, "Nothing says Bela Rao admits it.", sources=[M])]},
+                            {"parts": [FACTS]}, NOTHING)
+    assert kinds(record) == [drafting.WRITING, drafting.REVIEW, drafting.WRITING, drafting.REVIEW]
+    assert record["rounds"][2]["asked"] == ["facts"], "only the part at fault is written again"
+    told = sent(model.calls[2])["earlier_draft"]
+    assert any(said in fault for item in (told if isinstance(told, list) else told.values()) for fault in item["faults"])
+    assert said not in text_of(record) and "admits" not in json.dumps(record["standing"])
+    lines, notes = document(record)
+    assert [line.split(". ")[0] for line in lines if line[:1].isdigit()] == ["1", "2", "3", "4", "5"]
+    assert "1. The petitioner delivered the timber on 4 March 2025." in lines
+    assert any(line.startswith("3. Section 9") and line.endswith("The facts are at paragraphs 1 and 2.") for line in lines)
+    assert words(record, "verification") == [
+        "I verify that the contents of paragraphs 1 and 5 are true to my own knowledge; those of paragraph 2 are based on the records and "
+        "believed by me to be true; those of paragraphs 3 and 4 are submissions of law made on legal advice. "
+        "Verified at ______ on ______."]
+    assert "The petitioner prays for [particular needed: the relief sought]." in lines
+    assert "• Relief: the papers do not give the relief sought." in notes
+    assert "• Facts, paragraph 2: Bill.txt, page 1." in notes
+    # The page shows the same words the Word file gives, and its references apart from them.
+    on_page = [line for item in drafting.shown(record)["parts"] for line in item["paragraphs"]]
+    assert [line for line in on_page if line not in lines] == []
+    assert page(record, "facts")["rests_on"] == [["your message"], ["Bill.txt, page 1"]]
+
+
+def test_a_defect_that_persists_is_withheld_with_its_words_and_why_and_nothing_rests_on_it():
+    """AN.67 column 6: the pair of the one above - every correction keeps the error, so the paragraph is withheld where it stands."""
+    bad = para("The bill gives the price as Rs. 80,000, which Bela Rao agreed was final.", D, basis=["record"], price=("Rs. 80,000", D))
+    facts = part("facts", DELIVERY, bad)
+    again = {"findings": [finding("facts", "facts.2", "adds", "which Bela Rao agreed was final", "The bill says no such thing.", sources=[D])]}
+    record, model = drafted({"parts": [PARTIES, facts, GROUNDS, RELIEF]}, again, {"parts": [facts]}, again)
+    assert kinds(record) == [drafting.WRITING, drafting.REVIEW, drafting.WRITING] + ([drafting.REVIEW] if len(model.calls) == 4 else [])
+    assert "agreed was final" not in text_of(record)
+    assert words(record, "facts") == ["The petitioner delivered the timber on 4 March 2025.", drafting.WITHHELD]
+    held = page(record, "facts")["withheld"]
+    assert held == [{"paragraph": "paragraph 2", "words": bad["text"], "why": [
+        "An independent review found that this part states what nothing given bears out (the words 'which Bela Rao agreed was final'): "
+        "The bill says no such thing."]}]
+    # Nothing rests on it: not the sworn statement's figure, nor the verification; a paragraph that names it says so.
+    assert words(record, "sworn") == ["I, Asha Verma, am the petitioner and the price was [particular needed: the price agreed]."]
+    assert "paragraph 2 " not in words(record, "verification")[0].replace("[particular needed: the verification of paragraph 2, withheld for "
+                                                                          "your review]", "")
+    assert "[particular needed: the verification of paragraph 2, withheld for your review]" in words(record, "verification")[0]
+    assert any("refers to paragraph 2, withheld" in said for said in page(record, "grounds")["found"])
+    # What stands on its own is kept, and the numbers run on.
+    lines, notes = document(record)
+    assert f"2. {drafting.WITHHELD}" in lines and any(line.startswith("3. Section 9") for line in lines)
+    assert not any("agreed was final" in line for line in lines)
+    assert any("agreed was final" in note and "The bill says no such thing." in note for note in notes)
+
+
+def test_the_first_usable_draft_is_reviewed_at_once_with_codes_faults_standing():
+    """D383's order: code's faults no longer use up the rewrites before anything has been reviewed."""
+    quoting = part("grounds", para("The Act says “a seller may always recover his price at once”.", S9, basis=["law"]), CASE_LAW)
+    record, model = drafted({"parts": [PARTIES, FACTS, quoting, RELIEF]},
+                            {"findings": [finding("facts", "facts.1", "frames", "The petitioner delivered", "Her account, not settled.")]},
+                            {"parts": [FACTS, GROUNDS]}, NOTHING)
+    assert kinds(record) == [drafting.WRITING, drafting.REVIEW, drafting.WRITING, drafting.REVIEW]
+    assert record["rounds"][2]["asked"] == ["facts", "grounds"], "the part code faults and the part the review faults, together"
+    earlier = sent(model.calls[2])["earlier_draft"]
+    assert "stand in no passage given" in json.dumps(earlier) and "Her account, not settled." in json.dumps(earlier)
+    assert "document" in sent(model.calls[2])
+
+
+def test_only_a_draft_with_a_part_missing_is_written_again_before_any_review_and_a_rewrite_stays_for_after_it():
+    short = {"parts": [PARTIES, FACTS, RELIEF]}
+    record, _ = drafted(short, {"parts": [GROUNDS]}, NOTHING)
+    assert kinds(record) == [drafting.WRITING, drafting.WRITING, drafting.REVIEW]
+    record, _ = drafted(short, {"parts": [part("grounds")]}, NOTHING, {"parts": [GROUNDS]}, NOTHING)
+    assert kinds(record) == [drafting.WRITING, drafting.WRITING, drafting.REVIEW, drafting.WRITING, drafting.REVIEW]
+
+
+def test_a_draft_is_written_again_twice_at_most_and_reviewed_three_times_at_most():
+    """Each writing differs, so that only the allowance ends it."""
+    def facts(n):
+        return part("facts", para(f"The petitioner delivered the timber on 4 March 2025, as she swears ({'i' * n}).", M, basis=["knowledge"],
+                                  delivered_on=("4 March 2025", M)), PRICE)
+    again = {"findings": [finding("facts", "facts.1", "adds", "as she swears", "She has sworn nothing.")]}
+    record, model = drafted({"parts": [PARTIES, facts(1), GROUNDS, RELIEF]}, again, {"parts": [facts(2)]}, again, {"parts": [facts(3)]}, again)
+    assert kinds(record).count(drafting.WRITING) == 3 and kinds(record).count(drafting.REVIEW) == 3 and len(model.calls) == 6
+    assert record["stopped"]["why"] == runner.BACKSTOP and words(record, "facts")[0] == drafting.WITHHELD
+
+
+def test_a_draft_no_review_could_be_made_of_says_so_and_keeps_codes_withholding():
+    quoting = part("grounds", para("The Act says “a seller may always recover his price at once”.", S9, basis=["law"]), CASE_LAW)
+    record, _ = drafted({"parts": [PARTIES, FACTS, quoting, RELIEF]}, ModelError("down"))
+    assert record["reviewed"] is False and record["stopped"]["why"] == runner.UNAVAILABLE
+    assert words(record, "grounds")[0] == drafting.WITHHELD and drafting.NOT_REVIEWED == drafting.shown(record)["reviewed"]
+    assert f"• {drafting.NOT_REVIEWED}" in document(record)[1]
+
+
+# --- What is withheld, marked and noted ------------------------------------------------------------------------------------------
+
+def test_a_material_omission_is_marked_where_it_goes_and_the_paragraph_stands():
+    gap = {"findings": [finding("grounds", "grounds.1", "leaves_out", "", "It leaves out that nothing was agreed otherwise in writing.")]}
+    record, _ = drafted(DRAFT, gap, {"parts": [GROUNDS]}, gap)
+    assert words(record, "grounds")[0].endswith(drafting.TO_COMPLETE) and words(record, "grounds")[0].startswith("Section 9")
+    assert any("agreed otherwise" in said for said in page(record, "grounds")["found"])
+    whole = {"findings": [finding("grounds", "", "leaves_out", "", "It leaves out the interest claimed.")]}
+    record, _ = drafted(DRAFT, whole, {"parts": [GROUNDS]}, whole)
+    assert words(record, "grounds")[-1] == drafting.TO_COMPLETE and len(words(record, "grounds")) == 3
+
+
+def test_what_the_review_calls_immaterial_stays_a_note_and_its_paragraph_stands():
+    style = {"findings": [finding("grounds", "grounds.2", "frames", "it was held", "Say 'this Court held'.", material=False)]}
+    record, _ = drafted(DRAFT, style, {"parts": [GROUNDS]}, style)
+    assert drafting.WITHHELD not in text_of(record)
+    assert any(said.startswith("Of paragraph 4:") and "this Court held" in said for said in page(record, "grounds")["found"])
+
+
+def test_a_finding_of_no_paragraph_that_can_be_told_withholds_its_part_and_one_whose_words_stand_in_one_only_that():
+    loose = {"findings": [finding("facts", "", "contradicts", "", "The part contradicts the bill.")]}
+    record, _ = drafted(DRAFT, loose, {"parts": [FACTS]}, loose)
+    assert words(record, "facts") == [drafting.WITHHELD] * 2
+    placed = {"findings": [finding("facts", "", "contradicts", "due on delivery", "It was due later.")]}
+    record, _ = drafted(DRAFT, placed, {"parts": [FACTS]}, placed)
+    assert words(record, "facts") == [DELIVERY["text"], drafting.WITHHELD]
+
+
+def test_the_reviewer_is_shown_each_paragraph_with_its_number_its_passages_and_what_it_is_sworn_on():
+    _, model = drafted(DRAFT, NOTHING)
+    read = {item["part_id"]: item["paragraphs"] for item in sent(model.calls[1])["draft"]}
+    second = read["facts"][1]
+    assert second["id"] == "facts.2" and second["number"] == 2 and D in second["rests_on"] and second["sworn_on"] == ["record"]
+    assert "paragraphs 1 and 2" in read["grounds"][0]["text"], "a paragraph another names is read by its number"
+    assert model.calls[0].system == drafting.WRITER_V3 and model.calls[1].system == drafting.REVIEWER_V3
+    for said in ("material", "its conditions and exceptions kept", "each condition met only from facts"):
+        assert said in drafting.REVIEWER_V3
+
+
+# --- Numbers and the verification ------------------------------------------------------------------------------------------------
+
+def test_a_number_the_writer_puts_at_the_head_of_a_paragraph_is_taken_off_and_the_numbers_are_codes():
+    """The measured defect: a writ's grounds repeated numbers 7 and 8."""
+    facts = part("facts", {**DELIVERY, "text": "7. " + DELIVERY["text"]}, {**PRICE, "text": "(7) " + PRICE["text"]})
+    record, _ = drafted({"parts": [PARTIES, facts, GROUNDS, RELIEF]}, NOTHING)
+    assert page(record, "facts")["paragraphs"] == [f"1. {DELIVERY['text']}", f"2. {PRICE['text']}"]
+    numbers = [one["number"] for item in record["standing"] for one in item["paragraphs"] if one["number"] is not None]
+    assert numbers == [1, 2, 3, 4, 5]
+
+
+def test_a_rewrite_that_adds_a_paragraph_moves_every_number_and_reference_with_it():
+    gap = {"findings": [finding("facts", "", "leaves_out", "", "It leaves out that she was never paid.")]}
+    paid = para("She was never paid.", M, basis=["knowledge"])
+    record, _ = drafted(DRAFT, gap, {"parts": [part("facts", DELIVERY, PRICE, paid)]}, NOTHING)
+    assert page(record, "grounds")["paragraphs"][0].startswith("4. Section 9")
+    assert "paragraphs 1 and 2" in words(record, "grounds")[0]
+    assert "paragraphs 1, 3 and 6 are true to my own knowledge" in words(record, "verification")[0]
+
+
+def test_a_reference_to_a_paragraph_that_is_not_there_is_found_and_never_guessed():
+    stray = part("grounds", {**LAW, "text": LAW["text"].replace("[[facts.2]]", "[[facts.9]]")}, CASE_LAW)
+    record, model = drafted({"parts": [PARTIES, FACTS, stray, RELIEF]}, NOTHING, {"parts": [GROUNDS]}, NOTHING)
+    assert "facts.9" in json.dumps(sent(model.calls[2])["earlier_draft"])
+    assert "paragraphs 1 and 2" in words(record, "grounds")[0]
+
+
+def test_each_paragraph_is_verified_by_what_it_rests_on_and_one_nothing_shows_is_marked_as_needed():
+    facts = part("facts", {**DELIVERY, "basis": ["information"]}, {**PRICE, "basis": ["not_given"]})
+    grounds = part("grounds", {**LAW, "basis": ["law", "record"]}, CASE_LAW)
+    record, _ = drafted({"parts": [PARTIES, facts, grounds, RELIEF]}, NOTHING)
+    said = words(record, "verification")[0]
+    for basis, numbers in (("knowledge", "paragraph 5"), ("record", "paragraph 3"), ("information", "paragraph 1"), ("law", "paragraphs 3 and 4")):
+        assert f"of {numbers} are {drafting.BASES[basis]}" in said
+    assert "[particular needed: how the deponent knows what paragraph 2 states]" in said and "in its several parts" in said
+    record, _ = drafted(DRAFT, NOTHING)
+    assert "particular needed" not in words(record, "verification")[0] and "several parts" not in words(record, "verification")[0]
+
+
+def test_a_paragraph_that_does_not_say_what_it_is_sworn_on_is_written_again():
+    bare = part("facts", {**DELIVERY, "basis": []}, PRICE)
+    record, model = drafted({"parts": [PARTIES, bare, GROUNDS, RELIEF]}, NOTHING, {"parts": [FACTS]}, NOTHING)
+    assert "what it rests on for the person swearing" in json.dumps(sent(model.calls[2])["earlier_draft"])
+    assert "knowledge" in record["standing"][1]["paragraphs"][0]["basis"]
+
+
+# --- What a paragraph quotes, names and cites ------------------------------------------------------------------------------------
+
+def found_of(paragraph, *, sources=SOURCES, limits=None):
+    given = draft_checks.Given(sources, answer_sources.aliases(sources), limits, drafting._template_words(TEMPLATE))
+    return [(one["said"], one["withholds"]) for one in draft_checks.found(1, paragraph, given)]
+
+
+@pytest.mark.parametrize("paragraph, says, withholds", [
+    (para("The bill says “the price shall never be disputed”.", D), "stand in no passage given", True),
+    (para("The Act speaks of “a seller who has delivered timber”.", D), f"stands in {S9}", False),
+    (para("Section 14 of the Invented Timber Act, 1950 bars the claim.", S9), "nothing given is or names", True),
+    (para("Section 14 of the Invented Timber Act, 1950 bars the claim.", J), "nothing given is or names", True),
+    (para("Section 12 of the Invented Timber Act, 1950 allows a set-off.", S9), "which no passage it cites is or names", False),
+    (para("In Ravi Timbers v Mohan Stores, (2004) 9 SCC 5, a bill is evidence.", J), "which no given source gives", True),
+    (para("Kamala Textiles v Nirmal Traders settles it.", J), "which nothing given names", True),
+    (para("A bill is evidence of the price and the delivery.", J), "does not name the judgment", False),
+    (para("The petitioner is owed Rs. 91,500."), "cites no passage and states figures", True),
+])
+def test_what_a_paragraph_says_is_tied_to_the_passages_it_rests_on(paragraph, says, withholds):
+    found = found_of(paragraph)
+    assert any(says in said and held is withholds for said, held in found), found
+
+
+@pytest.mark.parametrize("paragraph", [
+    para("The Act speaks of “a seller who has delivered timber ... where the buyer has not paid”.", S9),
+    para("She was the petitioner's “friend”.", M),
+    para("Under section 9 a seller may sue for the price.", S9),
+    para("The petition lies under section 9 of the Invented Timber Act, 1950.", D),
+    para("In Ravi Timbers v. Mohan Stores, (1999) 3 SCC 77, a bill is evidence.", J),
+    para("Asha Verma v Bela Rao is the cause.", D),
+    para("As Ravi Timbers shows, a bill is evidence.", J),
+    para("The petitioner prays for such relief as this Court thinks fit."),
+])
+def test_what_stands_as_it_is_written_is_not_found(paragraph):
+    assert found_of(paragraph) == []
+
+
+def test_a_date_or_a_particular_given_nowhere_is_withheld_if_no_rewrite_mends_it():
+    dated = part("facts", para("The petitioner delivered the timber on 9 March 2025.", M, basis=["knowledge"],
+                               delivered_on=("9 March 2025", M)), PRICE)
+    record, _ = drafted({"parts": [PARTIES, dated, GROUNDS, RELIEF]}, NOTHING, {"parts": [dated]}, *([NOTHING] * 2))
+    assert words(record, "facts")[0] == drafting.WITHHELD
+    assert "9 March 2025" not in text_of(record)
+
+
+def test_what_is_given_and_only_not_cited_stays_with_a_note_where_no_rewrite_mends_it():
+    uncited = part("grounds", LAW, para("A bill that records the price and the delivery is evidence of both, unless the buyer disputed it "
+                                        "when it was received.", J, basis=["law"]))
+    record, _ = drafted({"parts": [PARTIES, FACTS, uncited, RELIEF]}, NOTHING, {"parts": [uncited]}, NOTHING)
+    assert drafting.WITHHELD not in text_of(record)
+    assert any("without naming it" in said for said in page(record, "grounds")["found"])
+
+
+# --- References, and what opens again --------------------------------------------------------------------------------------------
+
+def test_every_paragraph_carries_what_it_rests_on_in_words_into_the_page_and_the_word_notes():
+    record, _ = drafted(DRAFT, NOTHING)
+    rests = {item["part_id"]: item["rests_on"] for item in drafting.shown(record)["parts"]}
+    assert rests["facts"] == [["your message"], ["Bill.txt, page 1"]]
+    assert rests["parties"] == [["your message"]] and rests["relief"] == [[]]
+    assert rests["grounds"][0] == ["Section 9 of The Invented Timber Act, 1950"] and rests["grounds"][1] == ["Ravi Timbers v Mohan Stores, para 14"]
+    _, notes = document(record)
+    at = notes.index("What each paragraph rests on")
+    assert "• Parties: your message." in notes[at:]
+    assert "• Grounds, paragraph 4: Ravi Timbers v Mohan Stores, para 14." in notes[at:]
+    assert not any(alias in line.split() for line in notes for alias in OF.values()), "no ID the advocate cannot read"
+    several = {**SOURCES, "t2:advocate": row("t2:advocate", "account", None, None, "She was never paid a rupee.", source_id="t2:advocate")}
+    assert drafting._label(several["t2:advocate"], ["t1:advocate", "t2:advocate"]) == "your message 2"
+
+
+def _set(record, *path, to):
+    for key in path[:-1]:
+        record = record[key]
+    record[path[-1]] = to
+
+
+@pytest.mark.parametrize("path, to", [
+    (("standing", 1, "paragraphs", 0, "text"), "The petitioner delivered nothing."),
+    (("standing", 1, "paragraphs", 0, "number"), 8),
+    (("standing", 1, "paragraphs", 1, "rests_on"), []),
+    (("standing", 5, "paragraphs", 0, "text"), "I verify that all of it is true to my own knowledge."),
+    (("standing", 1, "paragraphs", 1, "withheld"), ["because"]),
+    (("parts", 1, "paragraphs", 0, "basis"), ["record"]),
+    (("rounds", 1, "findings", "facts"), [{"part_id": "facts", "kind": "adds", "said": "", "why": "x", "source_ids": [], "material": True, "at": 1}]),
+    (("contract",), "core_draft_v2"),
+])
+def test_a_saved_draft_changed_after_it_was_saved_is_not_read(path, to):
+    record, _ = drafted(DRAFT, NOTHING)
+    _set(record, *path, to=to)
+    with pytest.raises((ValueError, KeyError)):
+        drafting.validate(record, CONTEXT, SOURCES, templates=HELD)
+
+
+def test_a_change_asked_for_keeps_the_rules_its_draft_was_written_by(monkeypatch):
+    plain = {"id": "invented_note", "version": 1, "title": "Note", "law": {"act": ACT, "sections": ["9"]},
+             "parts": [{"id": "facts", "title": "Facts", "for": "State the facts.", "particulars": []}]}
+    asked = {**CONTEXT, "added": [{"source_id": "t2:advocate", "turn_id": "t2", "speaker": "advocate",
+                                   "record_role": "original_account", "text": "Change the facts."}]}
+    sources = {**SOURCES, "t2:advocate": row("t2:advocate", "account", None, None, "Change the facts.", source_id="t2:advocate")}
+    old = {"parts": [{"part_id": "facts", "paragraphs": [{"text": "She delivered it.", "source_ids": [M], "particulars": [], "missing": []}]}]}
+    for contract in drafting.CONTRACTS:
+        monkeypatch.setattr(drafting, "CONTRACT", contract)
+        first = drafting.write(Model(old, NOTHING), plain, CONTEXT, SOURCES)
+        monkeypatch.setattr(drafting, "CONTRACT", "core_draft_v3")
+        later = drafting.change(Model(old, NOTHING), first, asked, sources, parts=["facts"], asked_in="t2:advocate")
+        assert first["contract"] == later["contract"] == contract and ("standing" in later) is (contract == "core_draft_v3")
+        assert drafting.validate(later, asked, sources, templates={("invented_note", 1): plain}, earlier=first) is later
+
+
+# --- The held templates -----------------------------------------------------------------------------------------------------------
+
+#: Each held document whose numbers are code's now, with the version it revises.
+REVISED = [(drafting.TELANGANA_WRIT_V1, drafting.TELANGANA_WRIT_V2), (drafting.TELANGANA_WRIT_COUNTER_V1, drafting.TELANGANA_WRIT_COUNTER_V2),
+           (drafting.DELHI_CIVIL_WRIT_V2, drafting.DELHI_CIVIL_WRIT_V3),
+           (drafting.DELHI_CIVIL_WRIT_COUNTER_V1, drafting.DELHI_CIVIL_WRIT_COUNTER_V2),
+           (drafting.CPC_80_NOTICE_V1, drafting.CPC_80_NOTICE_V2), (drafting.NI_138_REPLY_V1, drafting.NI_138_REPLY_V2)]
+
+
+@pytest.mark.parametrize("before, now", REVISED)
+def test_a_new_version_numbers_its_paragraphs_by_code_and_the_earlier_stays_held(before, now):
+    assert drafting.TEMPLATES[(before["id"], before["version"])] == before and now["version"] == before["version"] + 1
+    assert next(held for held in drafting.held() if held["id"] == now["id"])["version"] == now["version"]
+    drafting.check_template(now)
+    numbered = [item for item in now["parts"] if "numbered" in item]
+    assert numbered and not any("numbered paragraph" in item["for"] or "consecutively numbered" in item["for"]
+                                for item in numbered if "wording" not in item), "the writer is not asked for numbers code gives"
+    assert not any("numbered" in item for item in before["parts"])
+    assert "verif" not in " ".join(item["for"] for item in now["parts"] if "wording" not in item).casefold() or not now.get("computed")
+
+
+def test_every_particular_of_an_earlier_version_is_still_a_particular_or_composed_by_code():
+    """Nothing the earlier version asked for goes unasked, but what a verification used to be told by the writer."""
+    composed = {"knowledge_basis", "verification_place", "verification_date", "verified_knowledge", "verified_information", "verified_records",
+                "verified_law", "knowledge_paragraphs", "information_paragraphs", "record_paragraphs", "legal_paragraphs", "verification_basis"}
+    lost = {}
+    for before, now in REVISED:
+        ids = [{item["id"] for part_ in template["parts"] for item in part_["particulars"]} for template in (before, now)]
+        left = ids[0] - ids[1] - composed
+        if left:
+            lost[now["id"]] = sorted(left)
+    assert lost == {}
+
+
+# --- The dispute's case -------------------------------------------------------------------------------------------------------------
+
+SHOWN_CASE = {"elements": [{"element": "The timber was delivered", "law": [{"words": "A seller who has delivered timber", "title": ACT,
+                                                                           "locator": "Section 9", "found": True}],
+                           "proves": "the seller", "status": "alleged", "why": "Only her own account says so."}],
+              "to_get": [{"what": "the delivery note", "from_whom": "Asha Verma", "why": "It would show delivery."}],
+              "other_side": [{"relies_on": "a defect", "law": None, "answer": "None was notified."}]}
+
+
+def test_the_writer_and_the_reviewer_are_given_the_disputes_checked_case():
+    _, model = drafted(DRAFT, NOTHING, case=SHOWN_CASE)
+    for prompt in model.calls:
+        account = sent(prompt)["case_account"]
+        assert account["the_law_requires"] == [{"requirement": "The timber was delivered", "law": [
+            {"words": "A seller who has delivered timber", "of": f"{ACT} Section 9"}], "who_proves": "the seller", "papers": "alleged",
+            "why": "Only her own account says so."}]
+        assert account["to_get"][0]["what"] == "the delivery note" and account["other_side"][0]["answer"] == "None was notified."
+    _, model = drafted(DRAFT, NOTHING)
+    assert all("case_account" not in sent(prompt) for prompt in model.calls)
+
+
+@pytest.mark.parametrize("name, dispute", [("D2", "D2"), (turn.stepwise.WHOLE, "D2")])
+def test_a_stops_draft_and_its_change_are_given_the_case_of_their_own_dispute(monkeypatch, name, dispute):
+    given = []
+    part_ = {"which": "part"}
+    cases = {"1": {"dispute_id": dispute, "contract": "kept"}}
+    if name != turn.stepwise.WHOLE:
+        cases = {"0": {"dispute_id": "D1", "contract": "other"}, **cases}
+    kept = {"parts": {name: part_}, "drafts": {}, "cases": cases, "limits": None}
+    monkeypatch.setattr(turn.stepwise, "part_of", lambda state, asked: state["parts"].get(asked))
+    monkeypatch.setattr(turn.answer_sources, "build", lambda context, part: {"built": part})
+    monkeypatch.setattr(case_gathered, "shown_saved", lambda case, context, part, sources: {"shown": case["contract"], "of": part})
+    monkeypatch.setattr(drafting, "rests_on", lambda part: [TEMPLATE])
+    monkeypatch.setattr(drafting, "write", lambda *args, **more: given.append(more["case"]) or {"written": True})
+    monkeypatch.setattr(drafting, "change", lambda *args, **more: given.append(more["case"]) or {"changed": True})
+    with pytest.raises(turn.stepwise.Waiting):
+        turn._draft(None, {}, kept, name, None, lambda stage: None)
+    kept["drafts"] = {name: [{"change": None}]}
+    with pytest.raises(turn.stepwise.Waiting):
+        turn._redraft(None, {}, kept, name, {"parts": ["facts"], "asked_in": "t2:advocate"}, None, lambda stage: None)
+    assert given == [{"shown": "kept", "of": part_}] * 2
+    kept["cases"] = {}
+    kept["drafts"] = {}
+    with pytest.raises(turn.stepwise.Waiting):
+        turn._draft(None, {}, kept, name, None, lambda stage: None)
+    assert given[-1] is None
