@@ -294,3 +294,14 @@ def test_a_plan_saved_without_them_reads_as_before_and_earlier_contracts_take_no
     for form in (research.UNDERSTANDING_V13, research.UNDERSTANDING):
         assert "summary_lines" not in form["properties"] and "statement" not in form["properties"]["facts"]["items"]["properties"]
         assert "role_facts" not in form["properties"]["parties"]["items"]["properties"]
+
+
+def test_a_paper_named_as_its_own_speaker_is_said_once():
+    documents = [page(1, "Received 40 bags in good order.", "Receipt.pdf")]
+    for speaker, reported_by in (("Receipt.pdf", ""), ("", "receipt.PDF"), ("receipt.pdf", "Receipt.pdf")):
+        given = draft(summary=[line("F1")], parties=[], facts=[
+            fact("F1", speaker, "40 bags were received", "Received 40 bags in good order.", reported_by=reported_by)])
+        proposal, *_ = read_back([given], [[]], "See the paper.", documents)
+        held, = proposal["understanding"]["facts"]
+        assert (held["fact"], held["speaker"], held["reported_by"]) == (
+            "According to Receipt.pdf: 40 bags were received.", "", "")

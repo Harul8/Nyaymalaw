@@ -253,7 +253,8 @@ corrected once. One still at fault then is left out of what the advocate is show
 How it is shown: Each fact is shown to the advocate in the words of its shown field, which code writes from its speaker, its
 reported_by, the document it stands in and its statement, with its certainty and its place. A party's description shows the facts
 its role_facts name, and a summary line the facts it names, word for word as shown; a line with a comparison shows the comparison.
-Subjects and the advocate's own words for what they asked are shown as they stand.
+A subject is shown by its identifier and what it is, with its place, and the advocate's own words for what they asked as they stand.
+The words any other item quotes say where it rests: the advocate is not shown them.
 
 Look for: Compare the whole draft to the complete originals. Work through all of these checks before deciding the verdict.
 1. Check who each fact says said it, and who it says passed it on, against the original. When the advocate or a document relays
@@ -281,8 +282,8 @@ and requests for missing matter facts are outside this approval.
 
 5. Check what is missing. passages_not_quoted lists, by id, where in the advocate's messages and the papers nothing in the
 read-back rests on; a long one is given by its first and last words. Read each in its original. Where one holds a material part of
-the account, a limit, a request or a conflict that the read-back does not set out elsewhere, name its id. One that only repeats,
-introduces or formally surrounds what is set out needs nothing. A passage that is partly quoted can still hold something left out.
+the account, a limit, a request or a conflict that the advocate is not shown elsewhere in the read-back, name its id. One that only
+repeats, introduces or formally surrounds what is shown needs nothing. A passage that is partly quoted can still hold something left out.
 
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
 each distinct problem that affects verification of the account, representation or scope of work. Include all such problems
@@ -1283,6 +1284,9 @@ def _told_once(proposed, context):
         selected = _selected(told["advocate_words"], originals)
         place = selected[0] if _placed_in_one(selected) else {}
         told["speaker"] = THE_ADVOCATE if _is_advocate(told["speaker"]) else told["speaker"]
+        for name in ("speaker", "reported_by"):  # D375: a paper is where the words stand, which is said once, and not who said them
+            if told[name] and told[name].casefold() == _document_of(place).casefold():
+                told[name] = ""
         if _is_advocate(told["reported_by"]) and place.get("record_role") != "supplied_document":
             told["reported_by"] = ""  # the message it stands in is the advocate's own
         fact = next((held for held in facts if all(held[name] == value for name, value in told.items())), None)
@@ -1438,13 +1442,13 @@ _SENTENCES = re.compile(r"\S.*?(?:[.!?][\"'\u201d\u2019)]*(?=\s|$)|\n\s*\n|$)", 
 
 def _unquoted(draft, context):
     """Plan AN.62 (D374): where in the advocate's messages and the papers no item of a factual read-back quotes anything, each with an
-    identity of its own - found by code, which does not say whether it matters. What repeats word for word something quoted, or a
-    stretch already listed, is not listed again, but a short sentence is: the same "No." can answer something else. The reader's own
-    notes on a page are not the page's words, and a short figure alone is a page's number."""
+    identity of its own - found by code, which does not say whether it matters. A subject sets out what a thing is and not what its words
+    say, so its quotation is not one here (D375). What repeats word for word something quoted, or a stretch already listed, is not
+    listed again, but a short sentence is: the same "No." can answer something else. The reader's own notes on a page are not the
+    page's words, and a short figure alone is a page's number."""
     advocates = advocate_messages(context)
     originals = [*advocates, *context.get("documents", ())]
     quoted = [(words, originals) for words in [*(fact["advocate_words"] for fact in draft["facts"]),
-                                               *(subject["words"] for subject in draft["subjects"]),
                                                *(part["words"] for party in draft["parties"] for part in party["parts"])]]
     quoted += [(words, advocates) for words in [*(party["acts_for"] for party in draft["parties"]), *draft["asked"],
                                                 *draft["ruled_out"]]]

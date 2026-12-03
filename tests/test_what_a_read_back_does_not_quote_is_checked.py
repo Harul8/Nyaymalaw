@@ -217,9 +217,10 @@ def test_a_quotation_inside_another_leaves_only_what_neither_holds():
     assert [item["words"] for item in proposal["unquoted"]] == [LIMIT]
 
 
-def test_a_party_s_part_and_a_subject_count_as_quoted():
-    text = "In O.S. 4 of 2024 Asha is the plaintiff. The land is Survey 12."
-    read = one("Forty bags came.", subjects=[{"identifier": "Survey 12", "what": "the land", "words": "The land is Survey 12."}])
+def test_a_party_s_part_sets_out_what_it_quotes_and_a_subject_does_not():
+    text = "In O.S. 4 of 2024 Asha is the plaintiff. Survey 12 was not inspected."
+    read = one("Forty bags came.", subjects=[{"identifier": "Survey 12", "what": "the land", "words": "Survey 12 was not inspected."}])
     read["parties"] = [party("Asha", "F1", parts=[{"proceeding": "O.S. 4 of 2024", "part": "plaintiff",
                                                   "words": "In O.S. 4 of 2024 Asha is the plaintiff."}])]
-    assert "unquoted" not in read_back([read], [[]], f"Forty bags came. {text}")[0]
+    proposal, *_ = read_back([read], [[]], f"Forty bags came. {text}")
+    assert [item["words"] for item in proposal["unquoted"]] == ["Survey 12 was not inspected."]
