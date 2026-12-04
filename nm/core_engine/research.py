@@ -306,9 +306,11 @@ the account, a limit, a request or a conflict that the advocate is not shown els
 repeats, introduces or formally surrounds what is shown needs nothing, and nor does an advocate's account of what a supplied paper
 says where the paper's own words on it are shown, unless it adds a material point to them or differs materially from them. A passage that is partly quoted can still hold something left out.
 6. read_closely, where it is given, lists facts by id, each with the whole sentence its words stand in and what is asked of it. Read
-that sentence again with what stands around it, and answer for the words the fact rests on: as_set_out where that is what they say;
-otherwise where they say something else or are somebody else's, with what and whose in why. What else their sentence says is no fault
-of theirs. Where the form asks for verb, give it first: the verb with which the sentence, whichever part of it the fact rests on, itself
+that sentence again with what stands around it, and answer for the words the fact rests on: as_set_out where the fact, as it is
+shown, tells the advocate what those words tell them; otherwise where it tells them something else or gives them as somebody else's.
+Before you answer otherwise, set in why what the words say beside what the fact says instead, and read the two again: where they tell
+the advocate the same, however each is worded, it is as_set_out. What else their sentence says is no fault of theirs. Where the form
+asks for verb, give it first: the verb with which the sentence, whichever part of it the fact rests on, itself
 says what has happened or is so, copied from it, left empty where it has none and its reader supplies one. The words of a sentence with
 no verb of its own are shown to the advocate as they wrote them, taken neither for what is so nor for what they want done or not done.
 These answers are acted on as they are given, and need no problem of their own.

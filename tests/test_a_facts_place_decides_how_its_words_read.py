@@ -404,6 +404,12 @@ def test_the_prompts_define_whose_words_and_what_they_are_subject_to():
     assert "either where" not in checked and "left empty where it has none" in checked
     assert "whichever part of it the fact rests on" in checked and "What else their sentence says is no fault of theirs." in checked
     assert "taken neither for what is so nor for what they want done or not done" in checked
+    # D398: what the fact tells the advocate is weighed against what its words tell them, side by side before a fault is found
+    assert "as_set_out where the fact, as it is shown, tells the advocate what those words tell them" in checked
+    assert "otherwise where it tells them something else or gives them as somebody else's" in checked
+    assert "set in why what the words say beside what the fact says instead, and read the two again" in checked
+    assert "where they tell the advocate the same, however each is worded, it is as_set_out" in checked
+    assert "with what and whose in why" not in checked
 
 
 # ----------------------------------------------------------------------------------------- a later message, the page and the board ---
