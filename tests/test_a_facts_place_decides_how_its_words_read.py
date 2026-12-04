@@ -1,7 +1,8 @@
 """Plan AN.62 (D391): a fact whose place in the advocate's messages decides how its words read - beside what they ask of NM, inside a
 sentence other facts rest on, or reported through others - is put to the review of the read-back one by one, and the review's form has
-an answer for each. Words that can be read more than one way are shown as the advocate wrote them, and NM takes neither way. Offline:
-scripted models and invented words; it proves what is asked and what an answer does, not how well a model answers."""
+an answer for each. Words beside a request that have no verb of their own and could as well tell NM what to do are shown as the advocate
+wrote them, and NM takes neither way (D393). Offline: scripted models and invented words; it proves what is asked and what an answer
+does, not how well a model answers."""
 import json
 from copy import deepcopy
 
@@ -25,13 +26,20 @@ def told(**over):
     return draft(asked=[ASKS], facts=[*draft()["facts"], NOT_SENT], **over)
 
 
-def answer(value, why="", identity="F3", problems=()):
+def answer(value, why="", identity="F3", problems=(), **parts):
+    """The review's answer for one fact; "either": its words have no verb, and can be told to NM (D393)."""
+    if value == "either":
+        value, parts = "as_set_out", {"verb": "", "as_told": why, **parts}
     return {"verdict": "revise" if problems else "sound", "problems": list(problems),
-            "read_closely": {identity: {"answer": value, "why": why}}}
+            "read_closely": {identity: {"answer": value, "why": why, **parts}}}
 
 
 def asked(call):
     return {row["id"]: row["asked"] for row in json.loads(call.user)["proposed_read_back"].get("read_closely", ())}
+
+
+def sentences(call):
+    return {row["id"]: row["sentence"] for row in json.loads(call.user)["proposed_read_back"].get("read_closely", ())}
 
 
 def listed(message, facts, documents=(), **over):
@@ -46,8 +54,10 @@ def listed(message, facts, documents=(), **over):
 def test_a_fact_given_to_the_advocate_beside_what_they_ask_is_read_closely():
     _, _, _, model = read_back([told()], [[]], TOLD)
     assert asked(model.calls[1]) == {"F3": [research._BESIDE_A_REQUEST]}
-    assert model.schemas[0]["properties"]["read_closely"]["properties"]["F3"]["properties"]["answer"]["enum"] == [
-        "as_set_out", "otherwise", "either"]
+    form = model.schemas[0]["properties"]["read_closely"]["properties"]["F3"]["properties"]
+    assert form["answer"]["enum"] == ["as_set_out", "otherwise"], "that words can be read either way is not answered: code finds it"
+    assert list(form) == ["verb", "as_told", "answer", "why"], "what its words are comes before what they say"
+    assert sentences(model.calls[1]) == {"F3": LATER}
     assert list(model.schemas[0]["properties"])[0] == "read_closely", "answered before the verdict is given"
 
 
@@ -197,6 +207,52 @@ def test_words_that_can_be_read_either_way_are_shown_as_they_stand_and_no_correc
     assert research.accept(deepcopy(proposal), ctx)["proposal"] == proposal, "and is read again as it was saved"
 
 
+SEEN = "I have not seen the weighbridge slip."
+
+
+@pytest.mark.parametrize("words, verb, as_told, taken", [
+    (LATER, "", "Do not write to Bela yet.", True),  # nothing says what happened, and it can be told
+    (LATER, "has been sent", "Do not write to Bela yet.", True),  # the reader's verb is not the sentence's
+    (LATER, "has been sent", "", False), (LATER, "", "   ", False),  # it cannot be told: the answer decides
+    (SEEN, "have seen", "Get the slip.", False),  # the sentence says it itself, whatever else it could mean
+    (SEEN, "have", "Get the slip.", False), (SEEN, "HAVE Seen", "Get the slip.", False),
+    (SEEN, "have seen it", "Get the slip.", True),  # every word of the verb is the sentence's, or it is not its verb
+    ("Spoke to Bela once.", "spoke", "Speak to Bela once.", False), (LATER, "let", "Do not write to Bela yet.", True),
+    (SEEN, "saw", "Get the slip.", True), (SEEN, "slips", "Get the slip.", True), (SEEN, " . ", "Get the slip.", True)])
+def test_code_looks_for_the_verb_in_the_sentence_before_it_takes_its_words_either_way(words, verb, as_told, taken):
+    held = draft(asked=[ASKS], facts=[*draft()["facts"], fact("F3", "the advocate", "something of the matter", words)])
+    _, plan, _, model = read_back([held], [answer("as_set_out", verb=verb, as_told=as_told)], f"{MESSAGE} {ASKS} {words}")
+    assert [item["words"] for item in research.either_way(plan)] == ([words] if taken else [])
+    assert model.operations == ["core_intake_draft", "core_intake_review"]
+
+
+def test_a_verb_of_another_sentence_is_not_this_ones():
+    message = f"{MESSAGE} {ASKS} {LATER} No letter has been sent before."
+    _, plan, _, _ = read_back([told()], [answer("as_set_out", verb="has been sent", as_told="Do not write to her.")], message)
+    assert [item["words"] for item in research.either_way(plan)] == [LATER]
+
+
+def test_words_that_can_be_told_to_nm_are_taken_neither_way_whatever_else_is_answered():
+    _, plan, _, model = read_back([told()], [answer("otherwise", "It is an instruction.", verb="", as_told="Do not write.")], TOLD)
+    assert research.either_way(plan) == [OWN_WORDS] and model.operations == ["core_intake_draft", "core_intake_review"]
+
+
+def test_only_words_beside_a_request_are_asked_for_their_verb():
+    facts = [fact("F1", "Asha", "she delivered the timber", "Asha says that she delivered the timber"),
+             fact("F2", "the advocate", "her contract requires a weighbridge slip", "kept the weighbridge slip her contract requires.")]
+    _, _, _, model = read_back([draft(summary=[line("F1")], parties=[], facts=facts)], [[]], CLAUSE)
+    form = model.schemas[0]["properties"]["read_closely"]["properties"]["F2"]["properties"]
+    assert list(form) == ["answer", "why"] and sentences(model.calls[1]) == {"F2": CLAUSE}
+
+
+def test_the_sentence_shown_is_the_whole_of_what_the_words_stand_in():
+    words = "kept the slip. No letter to Bela yet."
+    message = f"Asha kept the slip. No letter to Bela yet. {ASKS}"
+    held = draft(asked=[ASKS], summary=[line("F1")], parties=[], facts=[fact("F1", "the advocate", "two things", words)])
+    _, _, _, model = read_back([held], [[]], message)
+    assert sentences(model.calls[1]) == {"F1": "Asha kept the slip. No letter to Bela yet."}
+
+
 def test_the_words_alone_are_shown_where_nothing_else_is_left_out():
     proposal, plan, _, _ = read_back([told()], [answer("either", "Two ways.")], TOLD)
     assert research.either_way(plan) == [OWN_WORDS] and research.withheld_said(plan) == []
@@ -294,6 +350,8 @@ def test_the_prompts_define_whose_words_and_what_they_are_subject_to():
     assert "that they may not be about the same needs the originals to leave that open" in checked
     for value in research.READ_CLOSELY:
         assert f"{value} where" in checked
+    assert "either where" not in checked and "left empty where it has none" in checked
+    assert "left empty where its words cannot mean that" in checked
 
 
 # ----------------------------------------------------------------------------------------- a later message, the page and the board ---
@@ -311,7 +369,7 @@ def test_a_later_message_is_told_of_them_and_takes_off_what_it_settles(served):
     assert [item["words"] for item in card["either"]] == [LATER], "a message that does not touch it leaves it said"
     assert not any(LATER in item["words"] for item in card["unquoted"]), "and it is said once"
     left, = given(matter.asked("core_intake_draft")[-1])["left_out"]
-    assert (left["id"], left["kind"], left["words"], left["why"]) == ("L1", "either", LATER, "Two ways.")
+    assert (left["id"], left["kind"], left["words"]) == ("L1", "either", LATER) and left["why"].endswith("also be read: Two ways.")
     matter.writes = [changes(ruled_out=[{"id": "N1", "ruled_out": "do not write to Bela"}], remove=["L1"])]
     matter.say("By that I meant: do not write to Bela.")
     card = matter.stop()["read_back"]
@@ -348,9 +406,20 @@ def test_a_message_sent_later_is_read_closely_as_the_first_was(served):
     matter.reviews = [answer("either", "Two ways.", identity="F4")]
     matter.say(later)
     card = matter.stop()["read_back"]
-    assert matter.reviewed()[-1]["read_closely"] == [{"id": "F4", "asked": [research._BESIDE_A_REQUEST]}], "what stood is not asked about"
+    assert matter.reviewed()[-1]["read_closely"] == [{"id": "F4", "sentence": "No reply to Lata yet.", "asked": [
+        research._BESIDE_A_REQUEST]}], "what stood is not asked about"
     assert [item["words"] for item in card["either"]] == ["No reply to Lata yet."]
     assert len(card["facts"]) == 3, "and it stands"
+
+
+def test_what_the_writer_is_told_was_left_out_is_named_by_the_id_it_has_there(served):
+    whole = account(facts=[*account()["facts"], fact("F3", "Lata", "she wrote", "Lata wrote."), NOT_SENT | {"id": "F4"}])
+    said = problem("F3", said="F3 gives Lata what she did not say; F30 does not.")
+    matter = Matter(served, message=f"{ACCOUNT} Lata wrote. Tell me. {LATER}", writes=[whole], reviews=[[said], [said]])
+    matter.send()
+    matter.say("Please go on.", kind="information")
+    left = given(matter.asked("core_intake_draft")[-1])["left_out"]
+    assert [item["why"] for item in left] == ["L1 gives Lata what she did not say; F30 does not."]
 
 
 def test_they_go_with_the_account_into_its_plan_and_are_the_same_when_the_matter_is_opened_again(served):

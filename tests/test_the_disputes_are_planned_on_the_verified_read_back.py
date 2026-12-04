@@ -11,8 +11,8 @@ from nm.core_engine.calls import TurnCalls
 from nm.core_engine.conversation import save_waiting
 from nm.shared.model_port import ProviderUnavailable, SchemaViolation
 from tests.accounts import (
-    ACTING, ASKED, CHAT, DIFFER, KIRAN, LATA, MESSAGE, PAID, SUBJECT, UNSTATED, Matter, account, changes, fact, given, line, party, problem,
-    unstated,
+    ACTING, ASKED, CHAT, DENIED, DIFFER, KIRAN, LATA, MESSAGE, PAID, SUBJECT, UNSTATED, Matter, account, changes, fact, given, line, party,
+    problem, unstated,
 )
 from tests.read_backs import Intake, page, read_back
 from tests.served_application import OWNER
@@ -419,6 +419,60 @@ def test_what_the_review_finds_missing_of_what_was_sent_may_be_put_right_in_any_
     matter.say(said)
     read = matter.stop()["read_back"]
     assert [item["fact"] for item in read["facts"]] == [KIRAN_NOW, LATA] and read["withheld"] == []
+
+
+def test_a_correction_after_a_later_message_is_given_one_numbering_and_no_statement_goes_for_another(served):
+    """D393: the read-back that stands and the one reviewed number their statements differently wherever something was left out, taken
+    out or merged between them - and a correction by the numbers of the first wrote over a statement nobody had spoken of."""
+    owner, rooms, cousin = "The owner kept a receipt.", "The flat has two rooms.", "Lata's cousin saw him pay."
+    whole = account(facts=[fact("F1", "the owner", "he kept a receipt", owner), fact("F2", "Kiran", "he paid the deposit on 3 May", PAID),
+                           fact("F3", "Lata", "no deposit reached her", DENIED), fact("F4", "the advocate", "the flat has two rooms", rooms)],
+                    parties=[party("Kiran", "F2", acts_for=ACTING), party("Lata", "F3")],
+                    summary=[line("F2"), line("F2", "F3", comparison=DIFFER)])
+    matter = Matter(served, message=f"{owner} {rooms} {MESSAGE}", writes=[whole], reviews=[[problem("F1")], [problem("F1")]])
+    matter.send()
+    said = "He now says it was on 5 May that he paid it."
+    stood = {item["id"]: item["statement"] for item in matter.understood["facts"]}
+    assert stood == {"F2": "he paid the deposit on 3 May", "F3": "no deposit reached her", "F4": "the flat has two rooms"}
+
+    def corrected():
+        """The writer gives what it corrects by the id it is shown for that statement."""
+        shown = json.loads(matter.asked("core_intake_draft")[-1].split("issues found:\n", 1)[1])["draft"]["facts"]
+        paid, = [item["id"] for item in shown if "paid the deposit" in item["statement"]]
+        matter.writes = [changes(facts=[fact(paid, "Kiran", "he paid the deposit on 5 May", said)])]
+
+    def finds():
+        missing, = [item["id"] for item in matter.reviewed()[-1]["passages_not_quoted"] if said in item["words"]]
+        matter.reviews = [[problem(missing, said="The day he paid is corrected here.")]]
+        matter.while_running["core_intake_draft"] = corrected
+    matter.writes, matter.while_running["core_intake_review"] = [changes(facts=[fact("N1", "their cousin", "Kiran paid", cousin)])], finds
+    matter.say(f"{cousin} {said}")
+    again = matter.asked("core_intake_draft")[-1]
+    standing, reviewed = given(again), json.loads(again.split("issues found:\n", 1)[1])["draft"]
+    assert "read_back" not in standing and standing["sent_since"]["messages"] and "The read-back that stands" not in again
+    assert not any("id" in item for item in standing["changed_from"]), "what stood is told without the numbers it had"
+    assert {item["statement"] for item in reviewed["facts"]} > {"no deposit reached her", "the flat has two rooms"}
+    assert [item["statement"] for item in matter.understood["facts"]] == [
+        "he paid the deposit on 5 May", "no deposit reached her", "the flat has two rooms", "Kiran paid"]
+
+
+def test_the_first_writing_after_a_later_message_has_the_read_back_that_stands_by_its_ids(served):
+    matter = Matter(served)
+    matter.send()
+    matter.say("Nothing to add.", kind="information")
+    standing = given(matter.asked("core_intake_draft")[-1])
+    assert [item["id"] for item in standing["read_back"]["facts"]] == ["F1", "F2"] and "changed_from" not in standing
+
+
+def test_a_correction_is_told_what_the_read_back_that_stood_said_that_is_not_set_out_now(served):
+    said = "He now says it was on 5 May that he paid it."
+    matter = Matter(served, writes=[account(), changes(facts=[fact("F1", "Kiran", "he paid the deposit on 5 May", said)]), changes()])
+    matter.send()
+    matter.reviews = [[problem("F1", said="The day is not clear.")]]
+    matter.say(said)
+    standing = given(matter.asked("core_intake_draft")[-1])
+    assert KIRAN in [item.get("shown") for item in standing["changed_from"]]
+    assert "takes its place, beside what it said that is not set out so now" in " ".join(matter.prompts["core_intake_draft"].split())
 
 
 def test_a_change_still_at_fault_is_left_out_alone_and_every_verified_item_stands(served):

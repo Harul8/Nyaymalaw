@@ -198,7 +198,8 @@ MAX_OUTPUT = dict.fromkeys(("understand", "check", "revise", "phrases", "judgmen
 INTAKE = """Message: You receive the complete ordered conversation with the advocate, the papers they supplied, and the list
 of unreadable pages. On a correction pass you also receive the read-back as it was reviewed, with the id of each item, the issues
 found in it, and the passages of the originals it was found to leave out. Where a read-back stands already and the advocate has sent
-more, you receive it with the id of each item, and what they sent since.
+more, you receive it with the id of each item, and what they sent since; on a correction pass, the read-back as it was reviewed takes
+its place, beside what it said that is not set out so now.
 
 Purpose: Prepare the factual read-back the advocate will verify before any legal work is planned.
 
@@ -304,11 +305,13 @@ read-back rests on; a long one is given by its first and last words. Read each i
 the account, a limit, a request or a conflict that the advocate is not shown elsewhere in the read-back, name its id. One that only
 repeats, introduces or formally surrounds what is shown needs nothing, and nor does an advocate's account of what a supplied paper
 says where the paper's own words on it are shown, unless it adds a material point to them or differs materially from them. A passage that is partly quoted can still hold something left out.
-6. read_closely, where it is given, lists facts by id, each with what is asked of it. Read again the whole sentence its words stand
-in and what stands around it, and answer: as_set_out where that is what they say; otherwise where they say something else or are
-somebody else's, with what and whose in why; either where a careful reader could as fairly take them another way that would matter
-to the advocate, with the ways in why. Words that can be taken either way are shown to the advocate as they wrote them, and neither
-way is taken. These answers are acted on as they are given, and need no problem of their own.
+6. read_closely, where it is given, lists facts by id, each with the whole sentence its words stand in and what is asked of it. Read
+that sentence again with what stands around it, and answer: as_set_out where that is what the words say; otherwise where they say
+something else or are somebody else's, with what and whose in why. Where the form asks for them, give first verb, the verb with which
+the sentence itself says what has happened or is so, copied from it, left empty where it has none and its reader supplies one; and
+as_told, the sentence in full as the advocate would write it to tell you to do or not to do something, left empty where its words
+cannot mean that. Words with no verb of their own that can mean that are shown to the advocate as they wrote them, and neither way is
+taken. These answers are acted on as they are given, and need no problem of their own.
 
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
 each distinct problem that affects verification of the account, representation or scope of work. Include all such problems
@@ -1340,7 +1343,8 @@ def intake_draft(model, context, *, reviewed=None, problems=(), since=None):
     source_catalogue(context)
     text = json.dumps(context, ensure_ascii=False)
     if since is not None:
-        text += "\n\nThe read-back that stands and what the advocate has sent since:\n" + json.dumps(since.shown(), ensure_ascii=False)
+        held = "The read-back that stands" if reviewed is None else "What the read-back that stood said that is not set out so now,"
+        text += f"\n\n{held} and what the advocate has sent since:\n" + json.dumps(since.shown(reviewed), ensure_ascii=False)
     if reviewed is not None:
         named = {identity for problem in problems for identity in problem["items"]}
         text += "\n\nProposed factual read-back and issues found:\n" + json.dumps({
@@ -1407,10 +1411,15 @@ class _Since:
                                          if page["source_id"] not in had))
         self.unquoted = _unquoted(self.account, before)
 
-    def shown(self):
-        """As the writer reads it, with what the advocate was shown beside it: what was left out, and what planning found."""
-        return {"read_back": _identified(self.account), "sent_since": self.sent(),
-                **({"left_out": [{"id": f"L{number}", "kind": item["kind"], "words": item["words"], "why": item["problem"]}
+    def shown(self, reviewed=None):
+        """As the writer reads it, with what the advocate was shown beside it: what was left out, and what planning found. A correction
+        of what was reviewed has that read-back's identities alone (D393): code gives them anew to each draft, so that of the one that
+        stood it is told only what is not set out so now; and what was left out is named by the identity it has here."""
+        def why(number, item):
+            return re.sub(rf"\b{re.escape(item['id'])}\b", f"L{number}", item["problem"])
+        return {**({"read_back": _identified(self.account)} if reviewed is None else {"changed_from": self.changed_from(reviewed)}),
+                "sent_since": self.sent(),
+                **({"left_out": [{"id": f"L{number}", "kind": item["kind"], "words": item["words"], "why": why(number, item)}
                                  for number, item in enumerate(self.withheld, 1)]} if self.withheld else {}),
                 **({"found_beside": [{"words": point["words"], "source_id": point["source"], "why": point["why"]}
                                      for point in self.points]} if self.points else {})}
@@ -1765,20 +1774,21 @@ def _passages(unquoted):
 #: A provider's form takes only so many fixed values: past this many the names are checked by code alone, as they are in any case.
 MOST_NAMED = 200
 
-#: Plan AN.62 (D391): what is asked of a fact read closely, and what the answer may be.
+#: Plan AN.62 (D391): what is asked of a fact read closely, and what the answer may be. That words can be read either way is not
+#: answered: code finds it, of words beside a request (D393, _as_read).
 _BESIDE_A_REQUEST = ("The advocate writes this to you beside what they ask of you. Are they telling you what has or has not happened, "
                      "or what to do or not to do?")
 _IN_A_SENTENCE = ("Its words are part of a sentence that {others} also {rest} on. In the whole sentence, are they this speaker's, and "
                   "is this what they say?")
 _THROUGH_OTHERS = "It reached the advocate through others. Does it name them all, down to the one who told the advocate?"
-READ_CLOSELY = ("as_set_out", "otherwise", EITHER)
+READ_CLOSELY = ("as_set_out", "otherwise")
 
 
 def _read_closely(draft, context):
-    """Plan AN.62 (D391): the facts whose place in the advocate's messages decides how their words read, by id, each with what is asked
-    of it - found by code, which does not say how they read: one given to the advocate beside, or in, what they ask of NM; one whose
-    words are part of a sentence other facts rest on, beginning inside it or given to the advocate where another is somebody else's;
-    and one that reached the advocate through others."""
+    """Plan AN.62 (D391): the facts whose place in the advocate's messages decides how their words read, by id, each with the sentence
+    they stand in and what is asked of it - found by code, which does not say how they read: one given to the advocate beside, or in,
+    what they ask of NM; one whose words are part of a sentence other facts rest on, beginning inside it or given to the advocate where
+    another is somebody else's; and one that reached the advocate through others."""
     asked = {}
     for row in advocate_messages(context):
         text = row["text"]
@@ -1802,15 +1812,16 @@ def _read_closely(draft, context):
             if fact["reported_by"]:
                 questions.append(_THROUGH_OTHERS)
             if questions:
-                asked[fact["id"]] = questions
+                asked[fact["id"]] = {"sentence": text[sentences[min(held)][0]:sentences[max(held)][1]].strip(), "asked": questions}
     return asked
 
 
-def _intake_checked(items, *, named=True, closely=()):
+def _intake_checked(items, *, named=True, closely=None):
     """The form of a factual read-back's review: each problem names the items it is in, from this draft's own identities alone, and
-    each fact read closely has its own answer (D391)."""
-    answers = {"read_closely": _object({identity: _object({"answer": {"type": "string", "enum": list(READ_CLOSELY)}, "why": STRING})
-                                        for identity in closely})} if closely else {}
+    each fact read closely has its own answer (D391), with what code reads of words beside a request (D393)."""
+    answers = {"read_closely": _object({identity: _object({
+        **({"verb": STRING, "as_told": STRING} if _BESIDE_A_REQUEST in row["asked"] else {}),
+        "answer": {"type": "string", "enum": list(READ_CLOSELY)}, "why": STRING}) for identity, row in closely.items()})} if closely else {}
     return _object({**answers, "verdict": CHECKED["properties"]["verdict"], "problems": {"type": "array", "items": _object({
         **PROBLEM["properties"], "items": {"type": "array", "minItems": 1, "items": {
             "type": "string", **({"enum": [*items, OMITTED]} if named else {})}}})}})
@@ -2179,11 +2190,11 @@ def _intake_review(model, context, draft, *, again, only=None, since=None, answe
     answered = {} if answered is None else answered
     items, unquoted = only or ([*_intake_items(draft)], _unquoted(draft, context))
     says = _says(draft)
-    closely = {identity: asked for identity, asked in _read_closely(draft, context).items() if identity in items
+    closely = {identity: row for identity, row in _read_closely(draft, context).items() if identity in items
                and answered.get(says[identity], {}).get("answer") in (None, "otherwise")}
     closely = dict(list(closely.items())[:MOST_NAMED])
     proposed = {**_identified(draft), **_passages(unquoted), **({"items_to_check": items} if only else {}),
-                **({"read_closely": [{"id": identity, "asked": asked} for identity, asked in closely.items()]} if closely else {}),
+                **({"read_closely": [{"id": identity, **row} for identity, row in closely.items()]} if closely else {}),
                 **({"sent_since": since.sent(), "changed_from": since.changed_from(draft)} if since is not None else {})}
     # The stored field can select words from either an advocate message or a supplied document.
     proposed["facts"] = [{"source_words" if key == "advocate_words" else key: value for key, value in fact.items()}
@@ -2196,13 +2207,22 @@ def _intake_review(model, context, draft, *, again, only=None, since=None, answe
     require_schema(review, schema)  # D369: the items it names are this draft's own, whatever the port let through
     if (review["verdict"] == "sound") == bool(review["problems"]):
         raise SchemaViolation("The factual review's verdict contradicts its reported problems")
-    return _answered(review, says, answered)
+    return _answered(review, says, answered, closely)
 
 
-def _answered(review, says, answered):
+def _as_read(answer, sentence):
+    """How a fact read closely reads (D393): as it was answered - or either way, where the answer gives what its words would tell NM to
+    do and no verb of the sentence's own with which it says what has happened. Code looks for that verb in the sentence."""
+    told, verb = answer.get("as_told", "").strip(), re.findall(r"\w+", answer.get("verb", "").casefold())
+    if told and not (verb and set(verb) <= set(re.findall(r"\w+", sentence.casefold()))):
+        return {"answer": EITHER, "why": f"The sentence has no verb of its own, and can also be read: {told}"}
+    return {"answer": answer["answer"], "why": answer["why"]}
+
+
+def _answered(review, says, answered, closely):
     """A review with what its facts read closely were found to be (D391): one that says otherwise is a fault of that fact, and one whose
     words can be read either way is at no fault of the review's finding - its words are shown as they stand."""
-    given = review.get("read_closely", {})
+    given = {identity: _as_read(answer, closely[identity]["sentence"]) for identity, answer in review.get("read_closely", {}).items()}
     answered.update({says[identity]: given[identity] for identity in given})
     either = {identity for identity, said in says.items() if answered.get(said, {}).get("answer") == EITHER}
     problems = [{**problem, "items": [name for name in problem["items"] if name not in either]} for problem in review["problems"]]

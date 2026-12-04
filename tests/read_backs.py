@@ -49,11 +49,14 @@ def problem(*items, said="The account is given to the wrong speaker."):
 
 
 def closely(review, schema):
-    """A review with an answer for each fact its form asks to be read closely (D391): as set out, unless the test says."""
+    """A review with an answer for each fact its form asks to be read closely (D391): as set out, unless the test says, in the parts the
+    form of that fact asks for (D393)."""
     if "read_closely" not in schema["properties"]:
         return {name: value for name, value in review.items() if name != "read_closely"}
-    return {**review, "read_closely": {name: review.get("read_closely", {}).get(name, {"answer": "as_set_out", "why": ""})
-                                       for name in schema["properties"]["read_closely"]["properties"]}}
+    plain = {"verb": "", "as_told": "", "answer": "as_set_out", "why": ""}
+    return {**review, "read_closely": {
+        name: {part: {**plain, **review.get("read_closely", {}).get(name, {})}[part] for part in form["properties"]}
+        for name, form in schema["properties"]["read_closely"]["properties"].items()}}
 
 
 class Intake(Model):
