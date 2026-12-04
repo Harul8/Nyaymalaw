@@ -171,7 +171,8 @@ def test_an_answer_the_store_would_not_keep_is_not_said_to_be_kept(served, monke
     reply = send(served)
     assert reply.status_code == 409, reply.text
     detail = reply.json()["detail"]
-    assert (detail["code"], detail["committed"], detail["retryable"]) == ("not_saved", "not_committed", True)
+    # Plan AN.62 (D370): the stop was not kept, so what became of the message is not known - never that it was not saved.
+    assert (detail["code"], detail["committed"], detail["retryable"]) == ("not_saved", "unconfirmed", True)
     assert "kept" not in detail, "the stop was not written, so it is not said to be kept"
     (matter,) = served.store.list_for(OWNER).matters
     assert matter.brain_chat == () and shown_of(matter)["stopped"] is None

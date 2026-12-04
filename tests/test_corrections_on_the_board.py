@@ -10,6 +10,8 @@ from tests.test_additions_are_the_advocates_messages import reviews_reading, wri
 from tests.test_core_answer_sections import Scripted
 
 FACT = "The advocate seeks the applicable law."
+#: Plan AN.62 (D372): each fact NM read is shown as one text, after who said it; the board, the reader and code's sentence use it.
+SHOWN = f"According to the advocate: {FACT}"
 VALUE = "The advocate seeks the law on a lease."
 WORDS = "It is about a lease, not a loan."
 
@@ -31,12 +33,12 @@ def test_a_correction_names_its_item_code_checks_it_keeps_it_and_the_board_marks
     reply = say(served, WORDS)
     assert reply.status_code == 409 and reply.json()["detail"]["code"] == "heard"
     assert reply.json()["detail"]["heard"]["said"] == (
-        f'Taken as a correction of what NM read. On the board, "{FACT}" is marked as corrected by you: {VALUE}'), "code says it"
-    assert reader.asked[0]["what_we_read"]["facts"] == [{"id": "F1", "fact": FACT}], "the reader names it from what NM read"
+        f'Taken as a correction of what NM read. On the board, "{SHOWN}" is marked as corrected by you: {VALUE}'), "code says it"
+    assert reader.asked[0]["what_we_read"]["facts"] == [{"id": "F1", "fact": SHOWN}], "the reader names it from what NM read"
     added, = held(served)["added"]
     assert added["text"] == WORDS and added["corrects"] == {"item": "F1", "value": VALUE}, "kept as the advocate's message, with it"
     fact, = [fact for fact in board(served)["facts"] if fact["id"] == "F1"]
-    assert fact["corrected"] == {"value": VALUE} and fact["fact"] == FACT, "the paper's own reading stays beside the mark"
+    assert fact["corrected"] == {"value": VALUE} and fact["fact"] == SHOWN, "the paper's own reading stays beside the mark"
 
 
 def test_a_correction_of_an_item_nm_did_not_read_is_kept_without_a_mark_and_said(served):
