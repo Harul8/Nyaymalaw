@@ -677,6 +677,14 @@ def _guided_given(go, choice, after, held, disputes, at):
     if disputes is not None and (not isinstance(disputes, list) or not disputes or len(set(disputes)) != len(disputes)):
         raise ValueError("Name each dispute once")
     if choice == WORK:
+        if go["guided"].get("phase") == "facts":
+            # Plan AN.81 (D417): before the advocate confirms what NM read no dispute is planned (D380), and the stop's state
+            # counts the matter as one unit already researched. A request is then worked through on NM's own understanding -
+            # research, writing and finishing, as End to end is - and one naming a dispute is not taken, since none is planned.
+            if disputes is not None:
+                raise ValueError("No dispute is planned before the advocate confirms what NM read")
+            return {"mode": MODE, "allowed": list(STEPS[1:]), "n": go["n"] + 1, "waiting": None, "disputes": None,
+                    **_carried(go)}
         # D353: a specific request, worked on NM's own understanding for the disputes it
         # concerns, as at any stop.
         return _work(go, state_of(steps), disputes)

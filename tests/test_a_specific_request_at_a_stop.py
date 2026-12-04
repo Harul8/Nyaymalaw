@@ -114,11 +114,12 @@ def guided_to(served, stop):
         assert reply.json()["detail"]["code"] == "waiting", reply.text
 
 
-@pytest.mark.parametrize("stop", [steps.READ, steps.PROPOSED])
+@pytest.mark.parametrize("stop", [steps.PROPOSED])
 def test_a_specific_request_at_a_guided_stop_is_worked_on_nms_own_understanding(served, stop):
     """D353 (30 Nov 2026): before the disputes are confirmed, a request for one dispute is
     worked for that dispute alone, on NM's own understanding, and code says so; the matter then
-    stops as after any analysis, the other dispute waiting."""
+    stops as after any analysis, the other dispute waiting. Since D380 the disputes are planned only once the read-back is
+    confirmed, so this holds at the stops after it (D417; the read-back below)."""
     scripted = waiting(served, guided=True)
     guided_to(served, stop)
     reading(served, Reader(judged(kind="go", choice="work", disputes=["D1"], said="")))
@@ -138,10 +139,28 @@ def test_a_specific_request_at_a_guided_stop_is_worked_on_nms_own_understanding(
     assert shown == [("D1", True, True), ("D2", False, False)]
 
 
-def test_at_a_guided_stop_work_is_admitted_only_for_the_matters_disputes(served):
+def test_at_the_read_back_a_request_is_worked_with_its_research_before_the_disputes_are_planned(served):
+    """Plan AN.81 (D417): at the read-back NM has planned no dispute (D380), and the stop's state counts the matter as one unit
+    already researched, so a request naming no dispute was taken as 'write and finish': the run planned the disputes but wrote
+    with no law searched. It is worked through on NM's own understanding - research, writing and finishing, as End to end is
+    (D353) - and one naming a dispute is not taken, since none is planned yet."""
     waiting(served, guided=True)
     matter = held(served)
-    assert steps.waiting_of(matter) == steps.READ
+    assert steps.waiting_of(matter) == steps.READ and matter["go"]["guided"]["phase"] == "facts"
+    judgement, why = message_reader.admitted(judged(kind="go", choice="work", disputes=[]), matter)
+    assert why is None and judgement["go"]["allowed"] == ["research", "write", "finish"]
+    assert judgement["go"]["disputes"] is None and judgement["said"].endswith(message_reader.GUIDED_WORK_SAID)
+    judgement, why = message_reader.admitted(judged(kind="go", choice="work", disputes=["D1"]), matter)
+    assert judgement is None and why
+    with pytest.raises(ValueError, match="No dispute is planned"):
+        steps.given(matter["go"], steps.WORK, held=matter, disputes=["D1"])
+
+
+def test_at_a_guided_stop_work_is_admitted_only_for_the_matters_disputes(served):
+    waiting(served, guided=True)
+    guided_to(served, steps.PROPOSED)
+    matter = held(served)
+    assert steps.waiting_of(matter) == steps.PROPOSED
     for wrong in ([], ["D9"]):
         asked = judged(kind="go", choice="work", disputes=wrong)
         judgement, why = message_reader.admitted(asked, matter)
@@ -175,3 +194,6 @@ def test_a_request_at_a_guided_stop_on_an_answer_written_as_a_whole_is_worked_to
     assert reply.status_code == 200 and reply.json()["committed"] == "committed", reply.text
     writer = json.dumps(scripted.payloads("core_response_writer"), ensure_ascii=False)
     assert ASKED in writer
+    # Plan AN.81 (D417): worked with its research - the go-ahead allows it, and the run researched before it wrote.
+    operations = [call["operation"] for call in reply.json()["metrics"]["calls"]]
+    assert any(operation.startswith("core_research_pick") for operation in operations), operations
