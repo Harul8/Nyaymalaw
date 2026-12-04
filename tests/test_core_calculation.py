@@ -6,6 +6,7 @@ recomputes it on replay. Scripted proposals prove the wiring and the checks, not
 well a model chooses the provision.
 """
 import hashlib
+import re
 from copy import deepcopy
 from dataclasses import replace
 
@@ -287,7 +288,8 @@ def test_a_step_taken_quoted_from_the_event_time_runs_from_is_refused_then_corre
     prompt, = model.seen["correction"]
     assert "- c1 (Last day for the drawer to pay): the step taken is quoted from the words of the event time " \
            "runs from" in prompt.user
-    assert 'Under "done", give the step this time limit governs only if' in model.seen["calculation"].system
+    assert ('"done": the step this time limit governs, and only where the advocate or a document says it has already been '
+            'taken; never the event time runs from.') in " ".join(model.seen["calculation"].system.split())
     boxes = {e["text"]: e["working"] for e in reply["elements"] if e["kind"] == "WORKING"}
     pay_box = boxes["Last day for the drawer to pay"]
     assert pay_box["last_day"] == "2026-09-13" and pay_box["step_taken"] is None
@@ -324,7 +326,8 @@ def test_a_missing_fact_spends_no_correction_and_what_waits_on_it_says_so_plainl
         "the starting date is not given; needed: The date the drawer received the notice.")
     assert boxes["Last day to file the complaint"]["not_assessed"] == (
         "it starts once “Last day for the drawer to pay” ends, and that could not be worked out")
-    assert "List only time limits" in model.seen["calculation"].system
+    assert '"calculations": one for each time limit, each a period within which a step must be taken.' in " ".join(
+        model.seen["calculation"].system.split())
 
 
 def test_the_nearest_held_words_are_found_for_a_quotation_with_a_word_dropped():
@@ -478,7 +481,7 @@ def test_a_start_its_own_check_says_dates_another_event_is_not_given_and_spends_
     confirmed = calculation.work_out(Calculating({"needed": True, "why": "", "not_assessed": [],
                                                   "calculations": [notice]}), context(MESSAGE), Held())
     assert [entry["working"]["last_day"] for entry in confirmed["calculations"]] == ["2026-09-17"]
-    assert "Check that the words you quote date that very event" in calculation.SYSTEM
+    assert "each date given for the very event it dates" in " ".join(calculation.SYSTEM.split())
 
 
 
@@ -528,7 +531,8 @@ def test_a_limit_running_from_the_end_of_a_period_the_facts_set_is_worked_out_fr
     moved["calculations"][0]["start"]["date"] = "2024-04-10"
     with pytest.raises(ValueError, match="agreed period"):
         calculation.validate(moved, ctx)
-    assert "a period of credit, a time agreed for payment or performance" in calculation.SYSTEM
+    assert "a period the advocate or a document sets, such as a time agreed for payment or performance" in " ".join(
+        calculation.SYSTEM.split())
 
 
 def test_an_agreed_period_not_in_the_words_quoted_for_it_is_not_worked_out():
@@ -624,7 +628,7 @@ def test_the_prompt_says_words_that_a_step_is_not_yet_taken_leave_done_empty():
     assert "Words saying the step has not been taken, or not yet, are not words saying it was" in text
     assert 'leave "done" empty (its what, date and quote all empty)' in text
     # The rule it refines stays: a step taken but not when is given with its words and no date.
-    assert "quote the words saying so and leave its date empty" in text
+    assert "Where the words say it was taken but not when, quote them and leave the date empty" in text
 
 
 def test_a_step_the_facts_say_is_not_yet_taken_stands_open_with_its_days_left():
@@ -656,20 +660,19 @@ def test_the_prompt_defines_same_event_once_for_every_case():
     setting same_event false for the delivery. The flag is now defined once: true for the very event
     the Act names; true for a status that follows at once from the event dated, on a stated
     assumption; true, with a period the facts set, for the event that period runs from; false only
-    for another event, later by its nature, whose own date is still to be given."""
+    for another event, later by its nature, whose own date is still to be given. Plan AN.81 (D404): the prompt, written to
+    its purpose, defines the flag at the one place it is returned; the period the facts set refers to that definition."""
     text = " ".join(calculation.SYSTEM.split())
-    assert ('under "same_event" whether they date the event the Act\'s words say time runs from: true if they date that '
-            'very event; also true where the Act\'s event is a status or consequence that follows at once from the event '
-            'they date and nothing the advocate or a document says suggests it came later') in text
-    assert ('in which case state under "assumptions" that you take the two to coincide and say under "missing" what would '
-            'show otherwise') in text
-    assert ('false only where they date another event, such as the later events in the examples above, whose own date '
-            'is still to be given') in text
-    # With a period the facts set (P34) the delivery or the agreement is the event the period runs from.
-    assert "(true when they date the delivery or the agreement the period runs from)" in text
-    # What it refines stays: the words must date that very event, and posting is not delivery.
-    assert "posting a notice is not its delivery" in text
-    assert text.count('under "same_event"') == 2  # the flag is explained at its two uses, each consistent with the other
+    assert '"same_event", whether that is the event time runs from. It is true where the quoted words date that very event.' in text
+    assert ("It is true also where the Act's event is a status or consequence that follows at once from the event they date "
+            "and nothing the advocate or a document says suggests it came later; then state under \"assumptions\" that you "
+            "take the two to coincide, and under \"missing\" what would show otherwise.") in text
+    # With a period the facts set (P34) the event that period runs from is the one the words must date.
+    assert "It is true also, with a period the facts set (below), where they date the event that period runs from." in text
+    # What it refines stays: the words must date that very event, and a thing sent and its receipt are two events.
+    assert ("It is false where they date another event, one that happens at a time of its own - before the Act's event or "
+            "after it, as a thing sent is received after it is sent - whose own date is still to be given.") in text
+    assert text.count('"same_event"') == 1  # D404: one definition
 
 
 def notice_step(**done):
@@ -720,8 +723,10 @@ def test_a_step_done_that_may_fall_short_of_the_act_is_not_counted_as_taken():
     with pytest.raises(ValueError, match="v8"):
         calculation.validate(deepcopy(record) | {"contract": calculation.V7_CONTRACT}, ctx)
     text = " ".join(calculation.SYSTEM.split())
-    assert 'under "meets_the_act", say whether it is the step they require, in the form and with the contents' in text
-    assert "A step that may fall short is shown as still to be taken, with what was done beside it" in text
+    assert ('"meets_the_act": whether what was done is the step the Act\'s words require, in the form and with the contents '
+            'they require') in text
+    assert ("A step left empty, or one that may fall short, is shown to the advocate as still to be taken, with what was "
+            "done beside it") in text
 
 
 VALIDITY = ("138. Dishonour of cheque for insufficiency, etc., of funds in the account.\nProvided that nothing contained in "
@@ -841,5 +846,27 @@ def test_a_step_a_later_paper_shows_taken_counts_as_taken_on_or_before_that_day(
     assert response_rendering._days_label(standing("2026-11-10", earliest="2026-11-20")) == (
         "Days before the earliest day, at least")
     text = " ".join(calculation.SYSTEM.split())
-    assert 'give that date with that paper\'s words showing it and set "on_or_before" true' in text
-    assert "doubt about when it was done is not doubt about the step, for its date answers that" in text
+    assert 'give that paper\'s date and words and set "on_or_before" true, which counts it as taken on or before that day' in text
+    assert "Doubt about when it was done is not doubt about the step, for its date answers that" in text
+
+
+#: Words of one kind of matter (D9): those the step's prompt used as examples until D404, and their kinds' other words.
+MATTER_WORDS = ("cheque", "bank", "drawer", "drawee", "payee", "dishonour", "decree", "execution", "credit", "price", "goods",
+                "consignment", "deliver", "complaint", "negotiable", "demand", "sale")
+
+
+def test_the_prompt_says_its_purpose_names_no_kind_of_matter_and_defines_each_label_once():
+    """Plan AN.81 (D404, 4 Dec 2026): the step's prompt says what the step is for, what it returns and its loop, with each
+    label defined once (P49: a third statement of one label's meaning took a limit to 6 of 12 runs) and no word or example
+    of one kind of matter (D9). Offline: it proves the words, not how well a model works from them (D410 measures that)."""
+    text = " ".join(calculation.SYSTEM.split())
+    assert [word for word in MATTER_WORDS if re.search(rf"\b{word}", text, re.IGNORECASE)] == []
+    for label in ("same_event", "dated_event", "on_or_before", "meets_the_act", "falls_short", "earliest_after", "after"):
+        assert text.count(f'"{label}"') == 1, label
+    assert "Your work is to find each time limit that bears on what the advocate wants, as the Act's own words set it" in text
+    assert "do not count days yourself" in text and "say what is needed rather than guess" in text
+    assert text.endswith("correct anything wrong, and only then answer.")
+    # Every field of the form is named, so each has its one definition in the prompt; the form itself is unchanged.
+    form = calculation.CALCULATION["properties"]
+    fields = {*calculation.SCHEMA["properties"], *form, *form["start"]["properties"], *form["done"]["properties"]}
+    assert sorted(field for field in fields if f'"{field}"' not in text) == []
