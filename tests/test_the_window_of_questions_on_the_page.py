@@ -77,3 +77,16 @@ def test_the_progress_opens_the_window_once_and_offers_it_while_it_is_open():
     assert "activeDelivery.entry.context === entry.context" in window
     assert "input.type = question.multiple ? 'checkbox' : 'radio'" in window
     assert "entry.questionsSeenCount = view.questions.length;" in window
+
+
+def test_the_window_names_no_wait_that_a_mode_does_not_keep():
+    """Plan AN.81 (D415): the window said NM goes on after two minutes, and 'If you do not answer, NM goes on with', in every
+    mode; step by step a question the writing needs ends the step until it is answered, and end to end NM goes on at once
+    (D142). It now says what holds in each: where NM goes on before an answer, it goes on with the answer it names."""
+    script = (ROOT / "nm/app/app.js").read_text(encoding="utf-8")
+    window = script[script.index("async function openTurnQuestions("):script.index("function renderQuestionsAsked(")]
+    said = " ".join(window.replace("'\n      + '", "").split())
+    assert ("NM is waiting for your answer before it writes the parts that depend on it; if it goes on before you answer, it "
+            "goes on with the answer it names below.") in said
+    assert "If NM goes on before you answer, it goes on with: ${question.default.join('; ')}" in said
+    assert "two minutes" not in window and "If you do not answer" not in window

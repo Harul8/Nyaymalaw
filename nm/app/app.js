@@ -2797,8 +2797,10 @@ function openNeedAnswers(entry, questions, {
 // WHAT NM ASKS WHILE IT WORKS (plan AN.37, D37-D40, D44; owner, 3 Nov 2026: "ask a question to the user as a pop up with MCQs,
 // radial buttons, multicheck or optional free text -- same as Claude"). The progress says a window is open; the questions are
 // read from the advocate's own turn, each shown with what depends on it, its choices - one, or several ticked - and a box for
-// their own words. NM waits two minutes for the answers before going on with the defaults it names; the window stays open ten,
-// and a later answer is still taken. Once the message is answered, the answers go as the next message instead.
+// their own words. How long NM waits for the answers depends on the mode (D142): a run without steps, and a question that
+// waits its own time, two minutes; step by step a question the writing needs ends the step until it is answered; end to end
+// none. Where NM goes on before an answer, it goes on with the default it names (plan AN.81, D415). The window stays open ten
+// minutes, and a later answer is still taken. Once the message is answered, the answers go as the next message instead.
 function turnQuestionAnswers(questions, answered) {
   // As the next message: each question under its heading, with the answer chosen or written.
   return needAnswersMessage(questions.map((question) => ({ group: null, text: question.question })),
@@ -2843,8 +2845,8 @@ async function openTurnQuestions(entry, given = null) {
   heading.append(title, later);
   dialog.append(heading, make('p', '', given ? given.said : view.defaults_applied
     ? 'NM went on with the answers it names below. If yours differ, answer now and it will redo what depends on them.'
-    : 'NM is waiting for your answer before it writes the parts that depend on it; after two minutes it goes on with the '
-      + 'answer it names below.'));
+    : 'NM is waiting for your answer before it writes the parts that depend on it; if it goes on before you answer, it goes '
+      + 'on with the answer it names below.'));
   const fields = view.questions.map((question, number) => {
     const set = make('fieldset', 'turn-question');
     set.style.margin = '1rem 0 0';
@@ -2855,7 +2857,7 @@ async function openTurnQuestions(entry, given = null) {
     const assumed = (view.answers || []).find((item) => item.id === question.id && item.how === 'assumed');
     set.appendChild(make('p', 'quiet', assumed ? askedLine(question, assumed) : given
       ? `NM's own answer, were you to go on end to end: ${question.default.join('; ')}`
-      : `If you do not answer, NM goes on with: ${question.default.join('; ')}`));
+      : `If NM goes on before you answer, it goes on with: ${question.default.join('; ')}`));
     if (taken[question.id]) {
       set.appendChild(make('p', '', askedLine(question, taken[question.id])));
       dialog.appendChild(set);
