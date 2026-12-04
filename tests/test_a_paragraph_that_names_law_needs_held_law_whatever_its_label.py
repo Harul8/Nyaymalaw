@@ -59,6 +59,8 @@ def test_a_named_provision_needs_a_source_that_is_or_names_it(kind, text, used, 
     "I have filed the caveat.", "We have now saved the correction.", "NM has updated the date in your matter.",
     "We will file the application tomorrow.", "Nyaymalaw recorded the change.", "I've corrected the figure.",
     "This is saved in your matter.", "Your correction has been recorded in the record.",
+    # D405: an apostrophe never opens a quotation, so it never hides a claim.
+    "The respondent's counsel is wrong: we have filed the reply.", "The parties' agreement is plain; we have filed the reply.",
 ])
 def test_a_statement_that_nm_did_something_is_found(text):
     assert law_named.effect_claimed(text)
@@ -70,6 +72,9 @@ def test_a_statement_that_nm_did_something_is_found(text):
     "The Bench said \"we have recorded our satisfaction\" and dismissed the appeal.",
     "The claim is saved by the proviso.", "Schedule I amended the rates.", "You should file a caveat.",
     "The seller has sent no reply.", "As we read the deed, the term is five years.",
+    # D405: a party's words in straight single quotes are theirs, as in double quotes.
+    "The company wrote on 3 May: 'We will replace the entire lot' and did not.",
+    "The clerk's note reads 'we have filed the reply' (page 4).",
 ])
 def test_what_the_parties_and_the_courts_did_is_no_such_statement(text):
     assert law_named.effect_claimed(text) == []
