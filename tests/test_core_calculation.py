@@ -847,7 +847,42 @@ def test_a_step_a_later_paper_shows_taken_counts_as_taken_on_or_before_that_day(
         "Days before the earliest day, at least")
     text = " ".join(calculation.SYSTEM.split())
     assert 'give that paper\'s date and words and set "on_or_before" true, which counts it as taken on or before that day' in text
-    assert "Doubt about when it was done is not doubt about the step, for its date answers that" in text
+    # Plan AN.81 (D412 (a)): said generally, with no word of one kind of matter (D410: the general sentence alone, without
+    # the example D404 removed, did not carry this case).
+    assert ("a later dated paper or message that answers or acts on the step, such as a return, a reply or an order made on "
+            "it, shows it had been taken by that day") in text
+    assert ("Whether it was taken in time is code's to count from the dates, so doubt about when it was done, or about which "
+            "of two periods governs it, is not doubt about the step.") in text
+
+
+def test_the_acts_words_are_checked_without_the_mark_the_quotation_ends_on():
+    """Plan AN.81 (D412 (b), 4 Dec 2026): D410's chain failed twice because the step quoted the Act's words ending 'section
+    138;' where the held text has 'section 138:'. A stop, comma, colon or semicolon at the quotation's end is where the
+    quoting stopped, not the Act's words: it is dropped, as the facts' words drop it, and the words kept are those
+    compared. A mark inside the words, and any other wrong word, is still refused."""
+    from datetime import datetime, timezone
+    from tests.test_core_understanding import context
+    ctx = context("The cause of action arose on 14 September 2026. Is the complaint in time?")
+    now = datetime(2026, 9, 20, 9, 0, tzinfo=timezone.utc)
+    words = ("within one month of the date on which the cause of action arises under clause (c) of the proviso to "
+             "section 138")
+
+    def worked(quoted):
+        start = {"after": "", "event": "the cause of action", "date": "2026-09-14",
+                 "quote": "The cause of action arose on 14 September 2026", "dated_event": "the cause of action"}
+        return calculation.work_out(Calculating({"needed": True, "why": "", "not_assessed": [], "calculations": [
+            step("c2", "Last day to file the complaint", quoted, "one month", start, provision="s.142(1)(b)")]}),
+            ctx, Held(), now=now)
+
+    for end in (";", ":", ".", ",", " ;", ""):
+        record = worked(words + end)
+        (entry,) = record["calculations"]
+        assert entry["provision"]["words"] == words, end
+        assert entry["working"]["last_day"] == "2026-10-14" and record["not_assessed"] == []
+        assert calculation.validate(record, ctx) == record
+    for wrong in (words.replace("section 138", "section; 138"), words.replace("one month", "two months") + ";"):
+        record = worked(wrong)
+        assert record["calculations"] == [] and len(record["not_assessed"]) == 1
 
 
 #: Words of one kind of matter (D9): those the step's prompt used as examples until D404, and their kinds' other words.
