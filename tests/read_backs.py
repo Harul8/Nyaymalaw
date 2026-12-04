@@ -1,6 +1,5 @@
 """A new matter's factual read-back for the tests of it (plan AN.62): a writer's draft in the form research.INTAKE_SCHEMA asks for,
 a scripted writer and reviewer of it, and the read-back NM admits. Every person and paper is invented."""
-import json
 from copy import deepcopy
 
 from nm.core_engine import research
@@ -49,14 +48,13 @@ def problem(*items, said="The account is given to the wrong speaker."):
     return {"problem": said, "fix": "Give the account to the person who gave it.", "items": list(items)}
 
 
-def closely(review, schema, prompt):
-    """A review with an answer for each fact its form asks to be read closely (D391): as set out, and with a verb its sentence has,
-    unless the test says, in the parts the form of that fact asks for (D395)."""
+def closely(review, schema):
+    """A review with an answer for each fact its form asks to be read closely (D391): as set out unless the test says, in the parts
+    the form of that fact asks for."""
     if "read_closely" not in schema["properties"]:
         return {name: value for name, value in review.items() if name != "read_closely"}
-    held = {row["id"]: row["sentence"] for row in json.loads(prompt.user)["proposed_read_back"]["read_closely"]}
     return {**review, "read_closely": {
-        name: {part: {"verb": held[name], "answer": "as_set_out", "why": "", **review.get("read_closely", {}).get(name, {})}[part]
+        name: {part: {"answer": "as_set_out", "why": "", **review.get("read_closely", {}).get(name, {})}[part]
                for part in form["properties"]}
         for name, form in schema["properties"]["read_closely"]["properties"].items()}}
 
@@ -78,7 +76,7 @@ class Intake(Model):
         if prompt.operation == "core_intake_review":
             self.schemas.append(schema)
             out = {"verdict": "revise" if out else "sound", "problems": out} if isinstance(out, list) else out
-            out = closely(out, schema, prompt)
+            out = closely(out, schema)
         if prompt.operation == "core_intake_draft":
             assert set(out) == set(schema["properties"]), "a test gives each call the form it asks for"
         return _result(deepcopy(out), tier)

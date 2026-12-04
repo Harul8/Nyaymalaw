@@ -230,8 +230,8 @@ and leave the rest to the facts. In the summary choose, in order, the facts that
 line may say how they agree, differ or stay open in its comparison, in words an advocate can read without the ids, resting on
 those facts and adding nothing to them. Leave the comparison empty on a line that shows its facts.
 Put what the advocate expressly asked in asked, and what they expressly ruled out in ruled_out, each in the advocate's own words,
-verbatim. What they tell you to do, not to do or not to do yet, however briefly and wherever they put it, is theirs to you about this
-work: it belongs there, and is no fact of the matter.
+verbatim. What they tell you to do, not to do or not to do yet is theirs to you about this work: it belongs there, and is no fact of
+the matter.
 Representation requires an express statement in which the advocate identifies their client or says they act for that party
 on this matter. A party's role, instructions, desired outcome and supply of documents may inform the facts. Leave representation
 open where these only imply a relationship. Put the advocate's express words, verbatim, in the acts_for of the party they say they
@@ -309,10 +309,7 @@ says where the paper's own words on it are shown, unless it adds a material poin
 that sentence again with what stands around it, and answer for the words the fact rests on: as_set_out where the fact, as it is
 shown, tells the advocate what those words tell them; otherwise where it tells them something else or gives them as somebody else's.
 Before you answer otherwise, set in why what the words say beside what the fact says instead, and read the two again: where they tell
-the advocate the same, however each is worded, it is as_set_out. What else their sentence says is no fault of theirs. Where the form
-asks for verb, give it first: the verb with which the sentence, whichever part of it the fact rests on, itself
-says what has happened or is so, copied from it, left empty where it has none and its reader supplies one. The words of a sentence with
-no verb of its own are shown to the advocate as they wrote them, taken neither for what is so nor for what they want done or not done.
+the advocate the same, however each is worded, it is as_set_out. What else their sentence says is no fault of theirs.
 These answers are acted on as they are given, and need no problem of their own.
 
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
@@ -1776,8 +1773,8 @@ def _passages(unquoted):
 #: A provider's form takes only so many fixed values: past this many the names are checked by code alone, as they are in any case.
 MOST_NAMED = 200
 
-#: Plan AN.62 (D391): what is asked of a fact read closely, and what the answer may be. That words can be read either way is not
-#: answered: code finds it, of words beside a request whose sentence has no verb of its own (D393, D395, _answered).
+#: Plan AN.62 (D391): what is asked of a fact read closely, and what the answer may be. The answer is the model's reading, acted on
+#: as it is given: code never takes words neither way (AN.81 D400, D401).
 _BESIDE_A_REQUEST = ("The advocate writes this to you beside what they ask of you. Are they telling you what has or has not happened, "
                      "or what to do or not to do?")
 _IN_A_SENTENCE = ("Its words are part of a sentence that {others} also {rest} on. In the whole sentence, are they this speaker's, and "
@@ -1820,10 +1817,9 @@ def _read_closely(draft, context):
 
 def _intake_checked(items, *, named=True, closely=None):
     """The form of a factual read-back's review: each problem names the items it is in, from this draft's own identities alone, and
-    each fact read closely has its own answer (D391), with the verb code looks for where its words stand beside a request (D393)."""
+    each fact read closely has its own answer (D391)."""
     answers = {"read_closely": _object({identity: _object({
-        **({"verb": STRING} if _BESIDE_A_REQUEST in row["asked"] else {}),
-        "answer": {"type": "string", "enum": list(READ_CLOSELY)}, "why": STRING}) for identity, row in closely.items()})} if closely else {}
+        "answer": {"type": "string", "enum": list(READ_CLOSELY)}, "why": STRING}) for identity in closely})} if closely else {}
     return _object({**answers, "verdict": CHECKED["properties"]["verdict"], "problems": {"type": "array", "items": _object({
         **PROBLEM["properties"], "items": {"type": "array", "minItems": 1, "items": {
             "type": "string", **({"enum": [*items, OMITTED]} if named else {})}}})}})
@@ -2056,12 +2052,11 @@ def _corrected_again(calls, context, seen, rounds, since=None, answered=None):
     return after, mechanical + review["problems"] + _still(only(False), draft, after, context)
 
 
-def _without(draft, problems, context, either=()):
+def _without(draft, problems, context):
     """Plan AN.62 (D369): the read-back without the items its problems are in and what depends on them, and what was left out. Every
     other item stays word for word as it was reviewed. A party at fault takes their role, parts and representation with them. An
     assertion at fault goes from every view that shows it, with the comparisons that rest on it; a comparison may name a party or a
-    subject, so it goes with one (D372). Something the read-back leaves out takes nothing with it: it is said. either (D391): the
-    facts whose words can be read more than one way, which are kept as those words."""
+    subject, so it goes with one (D372). Something the read-back leaves out takes nothing with it: it is said."""
     items = _intake_items(draft)
     at_fault = {}
     for problem in problems:
@@ -2088,7 +2083,7 @@ def _without(draft, problems, context, either=()):
                              else [*advocates, *context.get("documents", ())])
         place = selected[0] if _placed_in_one(selected) else {}
         about = place.get("document") or {}
-        withheld.append({"id": identity, "kind": EITHER if identity in either else item["kind"], "who": item["who"],
+        withheld.append({"id": identity, "kind": item["kind"], "who": item["who"],
                          "words": place.get("text", ""),
                          "source": place.get("source_id", ""), "document": about.get("name", ""), "page": about.get("page", 0),
                          "problem": problem})
@@ -2209,36 +2204,16 @@ def _intake_review(model, context, draft, *, again, only=None, since=None, answe
     require_schema(review, schema)  # D369: the items it names are this draft's own, whatever the port let through
     if (review["verdict"] == "sound") == bool(review["problems"]):
         raise SchemaViolation("The factual review's verdict contradicts its reported problems")
-    return _answered(review, says, answered, closely)
+    return _answered(review, says, answered)
 
 
-#: Why words beside a request are taken neither way (D395): whoever sets them out supplies the verb, and it is the verb that decides.
-NO_VERB = "Its sentence has no verb of its own: it can say what is so, or what the advocate wants done or not done."
-
-
-def _has_verb(sentence, verb):
-    """Whether the verb answered is the sentence's own (D393): code looks for every word of it there."""
-    words = re.findall(r"\w+", verb.casefold())
-    return bool(words) and set(words) <= set(re.findall(r"\w+", sentence.casefold()))
-
-
-def _answered(review, says, answered, closely):
-    """A review with what its facts read closely were found to be (D391): one that says otherwise is a fault of that fact, and one whose
-    words can be read either way is at no fault of the review's finding - its words are shown as they stand. Those are the words beside
-    a request whose sentence has no verb of its own (D395): a verb found in it by one answer, now or before, is its verb for every fact
-    that rests on it."""
-    spoken = {earlier["verb_in"] for earlier in answered.values()}
-    spoken |= {closely[identity]["sentence"] for identity, answer in review.get("read_closely", {}).items()
-               if _has_verb(closely[identity]["sentence"], answer.get("verb", ""))}
-    given = {}
-    for identity, answer in review.get("read_closely", {}).items():
-        sentence, asked = closely[identity]["sentence"], closely[identity]["asked"]
-        taken = (answer["answer"], answer["why"]) if sentence in spoken or _BESIDE_A_REQUEST not in asked else (EITHER, NO_VERB)
-        given[identity] = {"answer": taken[0], "why": taken[1], "verb_in": sentence if sentence in spoken else ""}
+def _answered(review, says, answered):
+    """A review with what its facts read closely were found to be (D391): one that says otherwise is a fault of that fact. The answer
+    is the model's reading and is acted on as it is given (AN.81 D400, D401): code never takes words neither way, and never takes a
+    problem of the review's own off a fact."""
+    given = {identity: {"answer": answer["answer"], "why": answer["why"]} for identity, answer in review.get("read_closely", {}).items()}
     answered.update({says[identity]: answer for identity, answer in given.items()})
-    either = {identity for identity, said in says.items() if answered.get(said, {}).get("answer") == EITHER}
-    problems = [{**problem, "items": [name for name in problem["items"] if name not in either]} for problem in review["problems"]]
-    problems = [problem for problem in problems if problem["items"]]
+    problems = list(review["problems"])
     named = {name for problem in problems for name in problem["items"]}
     problems += [{"problem": answer["why"].strip() or "Read closely, its words do not say what it is set out as saying.",
                   "fix": "Set it out as the originals have it, where it belongs, or leave it out.", "items": [identity]}
@@ -2279,23 +2254,16 @@ def intake(calls, context, standing=None, before=None):
     named = {identity for problem in problems for identity in problem["items"]}
     unquoted = [{**{name: item[name] for name in ("source", "document", "page")}, "words": _shortened(item["words"])}
                 for item in _unquoted(whole, context) if item["id"] not in named]
-    # D391: words that can be read more than one way are shown as they stand, and are nothing NM states.
-    says = _says(whole)
-    either = {fact["id"]: answered[says[fact["id"]]]["why"] for fact in whole["facts"]
-              if answered.get(says[fact["id"]], {}).get("answer") == EITHER}
-    problems = problems + [{"problem": why, "fix": "", "items": [identity]} for identity, why in either.items()]
     if problems:
-        draft, withheld = _without(whole, problems, context, either)
+        draft, withheld = _without(whole, problems, context)
         account = any(held[name] for held in (whole, *([since.account] if since is not None else [])) for name in _ACCOUNT)
-        if (not (either or any(draft[name] for name in (_ACCOUNT if account else (*_ACCOUNT, "parties", "asked", "ruled_out"))))
+        if (not any(draft[name] for name in (_ACCOUNT if account else (*_ACCOUNT, "parties", "asked", "ruled_out")))
                 or _intake_faults(draft, context, since)):
             calls.withhold("Factual read-back still has unresolved support or attribution")
         left_out = {"withheld": withheld}
         # No review was made of what is left: code says what was left out, with no verdict of its own.
         rounds.append({"code_problems": [{"problem": f"NM left out: {line}", "fix": ""}
-                                         for line in withheld_said({"proposal": left_out})]
-                       + [{"problem": f"Your words \"{item['words']}\" can be read more than one way; NM has taken neither.", "fix": ""}
-                          for item in either_way({"proposal": left_out})],
+                                         for line in withheld_said({"proposal": left_out})],
                        "verdict": "unavailable", "problems": []})
     if since is not None:
         # D380: what was left out before stays said until it is set out.
