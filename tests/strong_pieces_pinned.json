@@ -12,7 +12,7 @@
   "nm/core_engine/response_writer.py": "5ff391329c5058ac02222551500d508862c60c99f05b88d67257efd94e1ad147",
   "nm/core_engine/case_strength.py": "0548add0ede2a908d2a4c187e096ad9583b3bb9e99833bc11e48efbc850fb118",
   "nm/core_engine/response_rendering.py": "9359d9eacf5d6b3932202e88648a9db8ccea498d3e3f168c4dc11bc5a482c7bb",
-  "nm/core_engine/calculation.py": "2033ad43d0f6d40eb9b975cafd42422a9c617c80715ef923df982ca53a7d5557",
+  "nm/core_engine/calculation.py": "21db930b847ddbc174dd9948f582a3cb96aee58585ebc7c386f3f84338df479b",
   "nm/core_engine/understanding.py": "4e0938c7c3741396b7e008d2f90d5437f3c121930c1ab83bbab46fac37931099",
   "nm/core_engine/questions.py": "cbd01082cd170d417592c440dbc77d0d55c56fe466c81624698e5ebf73dd409d",
   "nm/core_engine/matter_board.py": "153262faef2f6852e85db8c8e6dbaea112093c90201c30fdb8f93dabff49f4a6",
@@ -109,6 +109,9 @@
   "29 (a limit that depends on a second period is shown as conditional, calculation v10, 2 Dec 2026, entered late; plan AN.48 register, column 13)": [
    "nm/core_engine/calculation.py",
    "nm/core_engine/response_rendering.py"
+  ],
+  "40 (D404 with D412, the time-limit step written to its purpose; applied alone by D418, 4 Dec 2026; plan AN.48 register, column 13)": [
+   "nm/core_engine/calculation.py"
   ]
  }
 }
