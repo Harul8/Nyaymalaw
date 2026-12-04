@@ -70,8 +70,18 @@ def test_a_loop_that_is_not_wanted_never_asks_what_was_restricted():
 
 
 def test_the_check_states_the_purpose_of_research_in_plain_words():
-    purpose = research.CHECK
-    assert "Our purpose with every matter is to find where the law stands for each dispute in it" in purpose
-    assert "They do not have to ask for that" in purpose
+    """Plan AN.81 (D411, D406 (1)): the purpose is D136's - NM does what the advocate asks, never a step they did not ask for."""
+    purpose = " ".join(research.CHECK.split())
+    assert "We do what the advocate asks, and never a step they did not ask for." in purpose
+    assert "Our purpose with every matter" not in purpose and "They do not have to ask for that" not in purpose
     assert "Do not report research as a problem because the advocate's words did not literally ask for advice" in purpose
     assert "listed after the conversation" in purpose
+
+
+def test_the_understanding_is_told_the_same_purpose_with_or_without_the_account():
+    """Plan AN.81 (D411): the understanding's prompt, and its prompt where the matter's account stands, no longer say that an
+    advocate who only tells what has happened wants to know where the law stands (AN.28); they say D136's purpose."""
+    for prompt in (research.UNDERSTAND, research.PLAN):
+        said = " ".join(prompt.split())
+        assert "- What the advocate wants from us now. Often they say so. We do what they ask, and never a step they did not ask for." in said
+        assert "they want to know where the law stands" not in said

@@ -334,7 +334,7 @@ Advocates bring matters to us so that we can find the law that governs them. You
 
 What we need from you:
 
-- What the advocate wants from us now. Often they say so. When they only tell us what has happened, they want to know where the law stands on those events: the legal questions a lawyer would need answered to advise on them. Also note, in the advocate's own words, anything they have told us not to do (for example to pause research or not to contact anyone) in ruled_out, and where they have told us nothing of the kind leave ruled_out empty. What the papers leave open or unproved is not something the advocate ruled out: it belongs in the facts as uncertain and in the facts we would still need.
+- What the advocate wants from us now. Often they say so. We do what they ask, and never a step they did not ask for. Also note, in the advocate's own words, anything they have told us not to do (for example to pause research or not to contact anyone) in ruled_out, and where they have told us nothing of the kind leave ruled_out empty. What the papers leave open or unproved is not something the advocate ruled out: it belongs in the facts as uncertain and in the facts we would still need.
 - The people involved and their roles: whether each is the advocate's client or one of the client's people (client), and, for each proceeding the papers name - a suit, appeal, revision, petition, complaint or other case - each person's part in it (who brought it, who answers it, who else is joined), with the page's own words (parts). A person the papers name in a proceeding is listed even when the advocate did not mention them. Where the advocate's own messages say whom they act for, give for that party the words of the advocate's message that say so, copied exactly (acts_for); leave acts_for empty for every other party, and for every party where no message of the advocate's says so: that a paper names a party, or that the papers suggest who the client is, does not tell us whom the advocate acts for.
 - Every subject of the matter the papers identify - an asset, an account, a contract, a policy, a case or a document - by the number or name the page identifies it by, exactly as the page writes it, what it is, and the page's own words (subjects). List a subject the papers name even where it seems not to bear on what the advocate asked, so that none is overlooked.
 - The facts, each kept exactly as certain as the advocate put it: confirmed, reported by someone, uncertain, or disputed. Give the advocate's own words for each fact, or, for a fact that comes from a document they sent, the document's own words. What the advocate reports is their account, and what a document says is what its author wrote; neither is proven fact, and we never add facts they did not give.
@@ -351,7 +351,7 @@ Some messages need no legal research: thanks or social messages, an instruction 
 #: Plan AN.64 (D380): the same planning where the matter's account stands already, read back to the advocate. The planner writes none of
 #: it: what UNDERSTAND asks about the account is replaced by the account itself, and what it asks about the disputes is the same.
 _ON_THE_ACCOUNT = """- The account of the matter is given to you, after the conversation: its facts, each with its id and with who said it, the people involved, the subjects it concerns, and what the advocate asked and ruled out, in their own words. It was checked against the conversation and the papers and read back to the advocate. The plan rests on it: leave its wording to it, give in fact_ids the facts each dispute rests on, and keep whatever you write about the matter to what those facts say and as sure as they are.
-- What the advocate wants from us now. Often they say so. When they only tell us what has happened, they want to know where the law stands on those events: the legal questions a lawyer would need answered to advise on them.
+- What the advocate wants from us now. Often they say so. We do what they ask, and never a step they did not ask for.
 - Which of the people in the account, by their ids, are the advocate's client or one of the client's people (client_side).
 - Anything in the conversation or the papers that bears on a dispute and that the account does not set out, or sets out differently: its exact words, copied from one message or one page, and why it bears (account_points). The advocate is shown it and decides whether the account should have it, so rest nothing on it until then. Leave account_points empty where there is nothing.
 """
@@ -372,7 +372,7 @@ Check the understanding carefully against the conversation itself, the way you w
 - Is any fact stated more strongly than the advocate or a document they sent put it, or added?
 - Is anyone's part in a proceeding the papers name, or a subject the papers identify, missed or misread? The papers' chronology is set out by another step, from the papers themselves: the understanding need not set it out, and its absence is no problem.
 - Are the related points genuinely useful to the advocate, and kept separate from what we research now?
-- Is research being started when the advocate has ruled it out, or skipped when it is needed? Our purpose with every matter is to find where the law stands for each dispute in it, so that the advocate can see what the case needs. They do not have to ask for that: when they only tell us what has happened, or ask us to understand, summarise or set out the events, they still want to know where the law stands on them. Skipping research is a problem unless the advocate has told us not to research or the message needs none (thanks, or a request to tidy or transcribe text); starting it is a problem only when they have ruled it out. Where we could find instructions from the advocate limiting our work in their latest message, they are listed after the conversation; the conversation itself may hold earlier ones. Do not report research as a problem because the advocate's words did not literally ask for advice.
+- Is research being started when the advocate has ruled it out or asked for nothing that needs it, or skipped when what they ask needs it? We do what the advocate asks, and never a step they did not ask for. Where we could find instructions from the advocate limiting our work in their latest message, they are listed after the conversation; the conversation itself may hold earlier ones. Do not report research as a problem because the advocate's words did not literally ask for advice.
 
 Counting is code's work for figures as it is for days: do not add, subtract or convert any amount or quantity yourself, and do not report that figures disagree because they do not seem to add up. Where two papers give different figures for the same thing, say so with each figure as it is given; where figures might or might not add up, say that they have not been added up.
 
@@ -3835,15 +3835,8 @@ def _proposal(model, context, still, progress, restrictions, settled=None, stand
                 break
             given = revised["understanding"]
             understanding = understood(given)
-        if (not understanding["needs_research"] and not understanding["ruled_out"]
-                and any(dispute["legal_questions"] for dispute in understanding["disputes"])):
-            # The owner's standing purpose (the check is told it): every matter is researched for where the law stands on each
-            # dispute unless the advocate rules it out. An understanding that lists legal questions, with nothing ruled out, is
-            # researched even where its last revision said none was needed (the second paid replay of 31 Oct 2026).
-            understanding = {**understanding, "needs_research": True, "no_research_reason": ""}
-            if phrasing is not None:
-                phrasing.result()
-                phrasing = None
+        # Plan AN.81 (D411, 4 Dec 2026): whether the advocate asked for research is the understanding's own last reading, as
+        # checked and revised (D136); code no longer sets it on wherever legal questions are listed with nothing ruled out (AN.28).
         if phrasing is not None:
             statute, judgment, missed = phrasing.result()
         elif not still():
