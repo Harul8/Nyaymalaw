@@ -306,12 +306,12 @@ the account, a limit, a request or a conflict that the advocate is not shown els
 repeats, introduces or formally surrounds what is shown needs nothing, and nor does an advocate's account of what a supplied paper
 says where the paper's own words on it are shown, unless it adds a material point to them or differs materially from them. A passage that is partly quoted can still hold something left out.
 6. read_closely, where it is given, lists facts by id, each with the whole sentence its words stand in and what is asked of it. Read
-that sentence again with what stands around it, and answer: as_set_out where that is what the words say; otherwise where they say
-something else or are somebody else's, with what and whose in why. Where the form asks for them, give first verb, the verb with which
-the sentence itself says what has happened or is so, copied from it, left empty where it has none and its reader supplies one; and
-as_told, the sentence in full as the advocate would write it to tell you to do or not to do something, left empty where its words
-cannot mean that. Words with no verb of their own that can mean that are shown to the advocate as they wrote them, and neither way is
-taken. These answers are acted on as they are given, and need no problem of their own.
+that sentence again with what stands around it, and answer for the words the fact rests on: as_set_out where that is what they say;
+otherwise where they say something else or are somebody else's, with what and whose in why. What else their sentence says is no fault
+of theirs. Where the form asks for verb, give it first: the verb with which the sentence, whichever part of it the fact rests on, itself
+says what has happened or is so, copied from it, left empty where it has none and its reader supplies one. The words of a sentence with
+no verb of its own are shown to the advocate as they wrote them, taken neither for what is so nor for what they want done or not done.
+These answers are acted on as they are given, and need no problem of their own.
 
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
 each distinct problem that affects verification of the account, representation or scope of work. Include all such problems
@@ -1775,7 +1775,7 @@ def _passages(unquoted):
 MOST_NAMED = 200
 
 #: Plan AN.62 (D391): what is asked of a fact read closely, and what the answer may be. That words can be read either way is not
-#: answered: code finds it, of words beside a request (D393, _as_read).
+#: answered: code finds it, of words beside a request whose sentence has no verb of its own (D393, D395, _answered).
 _BESIDE_A_REQUEST = ("The advocate writes this to you beside what they ask of you. Are they telling you what has or has not happened, "
                      "or what to do or not to do?")
 _IN_A_SENTENCE = ("Its words are part of a sentence that {others} also {rest} on. In the whole sentence, are they this speaker's, and "
@@ -1818,9 +1818,9 @@ def _read_closely(draft, context):
 
 def _intake_checked(items, *, named=True, closely=None):
     """The form of a factual read-back's review: each problem names the items it is in, from this draft's own identities alone, and
-    each fact read closely has its own answer (D391), with what code reads of words beside a request (D393)."""
+    each fact read closely has its own answer (D391), with the verb code looks for where its words stand beside a request (D393)."""
     answers = {"read_closely": _object({identity: _object({
-        **({"verb": STRING, "as_told": STRING} if _BESIDE_A_REQUEST in row["asked"] else {}),
+        **({"verb": STRING} if _BESIDE_A_REQUEST in row["asked"] else {}),
         "answer": {"type": "string", "enum": list(READ_CLOSELY)}, "why": STRING}) for identity, row in closely.items()})} if closely else {}
     return _object({**answers, "verdict": CHECKED["properties"]["verdict"], "problems": {"type": "array", "items": _object({
         **PROBLEM["properties"], "items": {"type": "array", "minItems": 1, "items": {
@@ -2210,20 +2210,30 @@ def _intake_review(model, context, draft, *, again, only=None, since=None, answe
     return _answered(review, says, answered, closely)
 
 
-def _as_read(answer, sentence):
-    """How a fact read closely reads (D393): as it was answered - or either way, where the answer gives what its words would tell NM to
-    do and no verb of the sentence's own with which it says what has happened. Code looks for that verb in the sentence."""
-    told, verb = answer.get("as_told", "").strip(), re.findall(r"\w+", answer.get("verb", "").casefold())
-    if told and not (verb and set(verb) <= set(re.findall(r"\w+", sentence.casefold()))):
-        return {"answer": EITHER, "why": f"The sentence has no verb of its own, and can also be read: {told}"}
-    return {"answer": answer["answer"], "why": answer["why"]}
+#: Why words beside a request are taken neither way (D395): whoever sets them out supplies the verb, and it is the verb that decides.
+NO_VERB = "Its sentence has no verb of its own: it can say what is so, or what the advocate wants done or not done."
+
+
+def _has_verb(sentence, verb):
+    """Whether the verb answered is the sentence's own (D393): code looks for every word of it there."""
+    words = re.findall(r"\w+", verb.casefold())
+    return bool(words) and set(words) <= set(re.findall(r"\w+", sentence.casefold()))
 
 
 def _answered(review, says, answered, closely):
     """A review with what its facts read closely were found to be (D391): one that says otherwise is a fault of that fact, and one whose
-    words can be read either way is at no fault of the review's finding - its words are shown as they stand."""
-    given = {identity: _as_read(answer, closely[identity]["sentence"]) for identity, answer in review.get("read_closely", {}).items()}
-    answered.update({says[identity]: given[identity] for identity in given})
+    words can be read either way is at no fault of the review's finding - its words are shown as they stand. Those are the words beside
+    a request whose sentence has no verb of its own (D395): a verb found in it by one answer, now or before, is its verb for every fact
+    that rests on it."""
+    spoken = {earlier["verb_in"] for earlier in answered.values()}
+    spoken |= {closely[identity]["sentence"] for identity, answer in review.get("read_closely", {}).items()
+               if _has_verb(closely[identity]["sentence"], answer.get("verb", ""))}
+    given = {}
+    for identity, answer in review.get("read_closely", {}).items():
+        sentence, asked = closely[identity]["sentence"], closely[identity]["asked"]
+        taken = (answer["answer"], answer["why"]) if sentence in spoken or _BESIDE_A_REQUEST not in asked else (EITHER, NO_VERB)
+        given[identity] = {"answer": taken[0], "why": taken[1], "verb_in": sentence if sentence in spoken else ""}
+    answered.update({says[identity]: answer for identity, answer in given.items()})
     either = {identity for identity, said in says.items() if answered.get(said, {}).get("answer") == EITHER}
     problems = [{**problem, "items": [name for name in problem["items"] if name not in either]} for problem in review["problems"]]
     problems = [problem for problem in problems if problem["items"]]

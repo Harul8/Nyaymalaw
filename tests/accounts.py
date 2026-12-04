@@ -78,7 +78,7 @@ class Matter:
         if prompt.operation == "core_intake_review":
             found = self.reviews.pop(0) if self.reviews else []
             found = {"verdict": "revise" if found else "sound", "problems": found} if isinstance(found, list) else found
-            return self._given(closely(found, schema), tier)
+            return self._given(closely(found, schema, prompt), tier)
         if prompt.operation == "core_research_understand" and "client_side" in schema["properties"]:
             self.first(prompt, schema, tier, **kwargs)  # the stand-in's own research model is made here
             return self._given(planned(self.subject, client_side=self.client_side, account_points=self.points), tier)
