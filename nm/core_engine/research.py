@@ -282,8 +282,12 @@ The words any other item quotes say where it rests: the advocate is not shown th
 
 Look for: Compare the whole draft to the complete originals. Work through all of these checks before deciding the verdict.
 1. Check who each fact says said it, and who it says passed it on, against the original. When the advocate or a document relays
-a claim, its speaker is the person whose account it is. The advocate is not named as passing on what their own message says, since
-its place shows that it is theirs. An empty speaker is right only where the originals do not say. A document
+a claim, its speaker is the person whose account it is. A detail about how a participant knew an event is an assertion in its
+own right. When that detail accompanies a relayed account, look for original evidence that the narrator supplies it separately
+on their own account before accepting the narrator as its speaker. Narrative wording by itself establishes who put it in words,
+while its path into their account may still be open. Preserve the relay or uncertainty that the entire passage supports. Also
+preserve a separate assertion where the narrator actually supplies it on their own account. The advocate is not named as passing
+on what their own message says, since its place shows that it is theirs. An empty speaker is right only where the originals do not say. A document
 speaks for itself only where they do not say who wrote it or signed that part of it. Check that its certainty, its limits, its
 conditions and its doubt are the original's, and that it keeps what it is said under or subject to. An event accurately attributed to the advocate need not repeat their characterization of its supporting documents
 if the draft describes the documents accurately and makes no claim that they prove the event.
