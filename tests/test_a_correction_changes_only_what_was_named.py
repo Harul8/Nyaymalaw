@@ -84,7 +84,7 @@ def test_a_correction_that_changes_nothing_is_read_again_and_leaves_out_what_is_
 
 def test_the_writer_is_asked_for_the_changes_alone():
     _, _, _, model = read_back([whole()], [[problem("F3")], []], WIDER)
-    assert set(research.INTAKE_CHANGES["properties"]) == {*research.INTAKE_SCHEMA["properties"], "remove"}
+    assert set(research.INTAKE_CHANGES["properties"]) == {*research.INTAKE_SCHEMA["properties"], "remove", "kept"}
     for name in ("facts", "parties", "summary", "subjects", "asked", "ruled_out"):
         assert "id" in research.INTAKE_CHANGES["properties"][name]["items"]["properties"], name
     require_schema(REWORDED, research.INTAKE_CHANGES)

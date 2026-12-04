@@ -41,7 +41,7 @@ def draft(**over):
 
 def changes(**over):
     """What the one correction changes, as the writer gives it (D376): nothing, unless a test says."""
-    return {"facts": [], "parties": [], "summary": [], "subjects": [], "asked": [], "ruled_out": [], "remove": [], **over}
+    return {"facts": [], "parties": [], "summary": [], "subjects": [], "asked": [], "ruled_out": [], "remove": [], "kept": [], **over}
 
 
 def problem(*items, said="The account is given to the wrong speaker."):

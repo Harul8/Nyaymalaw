@@ -238,10 +238,13 @@ open where these only imply a relationship. Put the advocate's express words, ve
 act for. Leave acts_for empty if representation is absent, conditional, contradictory or ambiguous.
 Record a party's part in a proceeding only where the source names an actual proceeding and gives that part. A prior NM
 interpretation cannot support a factual assertion. Leave unreadable pages to the supplied page record.
-On a correction pass, work on what the issues name; every other item was reviewed and stands as it is. Return only what changes:
+On a correction pass, work on what the issues name; every other item was reviewed and stands as it is. Read each issue against the
+originals before you act on it. Return only what changes:
 each changed item whole under its own id (a party under its party id), what was found missing as new items under ids not yet used,
 and in remove the ids of items that have no supported form. A changed fact is shown as changed wherever it is already chosen, and a
-comparison that rests on it may be changed with it.
+comparison that rests on it may be changed with it. Where an issue is mistaken - the item, as it stands, is what the originals say, or
+the passage it names needs nothing more in the read-back - leave the item as it is and give the id the issue names in kept, with why:
+what in the originals bears it out. The next review weighs that against the originals.
 Where the advocate has sent more, the read-back stands, and you return in the same way only what their later words or papers add to
 it or change in it. What they correct takes the place of what it corrects, under its id, resting on the words that say so. What they
 only add, or report differently from someone else, stands beside it as a new fact. Remove what they say is not so and put nothing in
@@ -267,6 +270,9 @@ Where sent_since is given, the read-back stood already when the advocate sent it
 papers changed or added; changed_from gives what is no longer set out as it was. Check also that what was sent calls for each change
 and for whatever is no longer set out, that nothing material in it is left out, and that no item left as it was still says what the
 advocate has since corrected: name that by the id of the passage that corrects it, or omitted where none is listed.
+Where kept is given, the writer left each item or passage it lists as it was after the last review named it, believing that issue
+mistaken; each comes with the issue and the writer's reason. Read each against the complete originals: where the reason holds, the
+item stands and needs no problem; where it does not, name it again and say what the originals say.
 
 How it is shown: Each fact is shown to the advocate in the words of its shown field, which code writes from its speaker, its
 reported_by, the document it stands in and its statement, with its certainty and its place. A party's description shows the facts
@@ -548,13 +554,16 @@ INTAKE_SCHEMA = _object({
     **{name: UNDERSTANDING_V13["properties"][name] for name in ("asked", "ruled_out", "subjects")},
 })
 #: What its one correction changes (plan AN.62, D376): the changed items under the identities they were reviewed with, new ones under
-#: ids of their own, and the identities of those taken out. Every other item stays as it was reviewed (_corrected).
+#: ids of their own, and the identities of those taken out. Every other item stays as it was reviewed (_corrected). An item an issue
+#: named that the writer believes right as it stands is kept, with why (plan AN.81, D403).
 INTAKE_CHANGES = _object({
     "facts": INTAKE_SCHEMA["properties"]["facts"],
     **{name: {"type": "array", "items": _object({"id": STRING, **INTAKE_SCHEMA["properties"][name]["items"]["properties"]})}
        for name in ("parties", "summary", "subjects")},
     **{name: {"type": "array", "items": _object({"id": STRING, name: STRING})} for name in ("asked", "ruled_out")},
     "remove": STRINGS,
+    # D403: what an issue named that the writer believes right as it stands, with why; the next review weighs it.
+    "kept": {"type": "array", "items": _object({"id": STRING, "why": STRING})},
 })
 REVISED_V13 = _object({"notes": STRING, "understanding": UNDERSTANDING_V13})
 #: Plan AN.64 (D380): what planning adds to an account that stands - the disputes, whose side the people are on, and what the originals
@@ -1335,10 +1344,11 @@ def _call(model, operation, system, user, schema, step, again=False, marks=()):
     return canonical_schema_data(receipt.data, schema)
 
 
-def intake_draft(model, context, *, reviewed=None, problems=(), since=None):
+def intake_draft(model, context, *, reviewed=None, problems=(), since=None, kept=None):
     """Write a factual projection for independent review, with legal plan fields owned by code; or correct one that was reviewed, in
     what its problems name alone (D376). since (plan AN.64, D380): the read-back that stands and what the advocate has sent since
-    (_Since) - the draft is then that read-back, changed only by what is returned for it."""
+    (_Since) - the draft is then that read-back, changed only by what is returned for it. kept (plan AN.81, D403): where given, a
+    list that a correction fills with what it kept as it was, believing the issue that named it mistaken (_kept_as_reviewed)."""
     source_catalogue(context)
     text = json.dumps(context, ensure_ascii=False)
     if since is not None:
@@ -1361,8 +1371,11 @@ def intake_draft(model, context, *, reviewed=None, problems=(), since=None):
         proposed = _corrected(since.account, set(_intake_items(since.account)), _filled(since.account, changes))
     else:
         proposed = _call(model, "core_intake_draft", INTAKE, text, INTAKE_SCHEMA, "understand")
-    return {**_told_once(proposed, context, stood=since.account["facts"] if since is not None else ()),
-            "needs_research": False, "no_research_reason": "", "disputes": [], "related_points": []}
+    drafted = {**_told_once(proposed, context, stood=since.account["facts"] if since is not None else ()),
+               "needs_research": False, "no_research_reason": "", "disputes": [], "related_points": []}
+    if reviewed is not None and kept is not None:
+        kept.extend(_kept_as_reviewed(reviewed, drafted, problems, changes, context))
+    return drafted
 
 
 def _filled(held, changes):
@@ -1998,6 +2011,34 @@ def _named_only_now(earlier, draft, problems):
     return {identity for problem in problems for identity in problem["items"] if shown.get(identity) in stood}
 
 
+def _kept_as_reviewed(reviewed, after, problems, changes, context):
+    """Plan AN.81 (D403): what a correction kept as it was reviewed, believing the issue that named it mistaken - each under its
+    identity in the corrected read-back, with that issue and the writer's reason. Only an item or passage an issue named counts, with a
+    reason, and only where after the correction it says the same: an item by what it shows and rests on, a passage by the same words
+    of the same original, still quoted by nothing. Anything else given as kept is not taken."""
+    named = {}
+    for problem in problems:
+        for identity in problem["items"]:
+            named.setdefault(identity, []).append(problem["problem"])
+    before, now = _says(reviewed), _says(after)
+    passages, left = {item["id"]: item for item in _unquoted(reviewed, context)}, _unquoted(after, context)
+    found = []
+    for given in changes.get("kept", ()):
+        identity, why = given["id"], given["why"].strip()
+        if identity not in named or not why:
+            continue
+        if identity in before:
+            same = [name for name, said in now.items() if said == before[identity]]
+        elif identity in passages:
+            held = passages[identity]
+            same = [item["id"] for item in left if (item["source"], item["words"]) == (held["source"], held["words"])]
+        else:
+            same = []
+        found += [{"id": name, "problem": " ".join(named[identity]), "why": why} for name in same
+                  if all(name != earlier["id"] for earlier in found)]
+    return found
+
+
 def _still(problems, draft, after, context):
     """Problems of one draft as they stand in the next (D378), each in the items that say the same there. One in an item that was
     changed since is in none: that item is read again. A passage stays one while any of it is quoted by nothing."""
@@ -2032,7 +2073,8 @@ def _corrected_again(calls, context, seen, rounds, since=None, answered=None):
     with calls.scope("guided_intake.again", allowance=1):
         try:
             calls.spend("core_intake_draft", mismatch=only(True))
-            after = intake_draft(calls, context, reviewed=draft, problems=only(True), since=since)
+            kept = []
+            after = intake_draft(calls, context, reviewed=draft, problems=only(True), since=since, kept=kept)
             before, says = _says(draft), _says(after)
             asked = {before[name] for name in now}
             stood = set(before.values()) - asked
@@ -2043,8 +2085,8 @@ def _corrected_again(calls, context, seen, rounds, since=None, answered=None):
                         if not any(item["source"] == held["source"] and item["words"] in held["words"] for held in quoted)]
             review = calls.checked("core_intake_review", lambda: _intake_review(
                 calls, context, after, again=True,
-                only=([name for name in says if name in changed], unquoted) if changed or unquoted else None, since=since,
-                answered=answered))
+                only=([name for name in says if name in changed], unquoted) if changed or unquoted or kept else None,
+                since=since, answered=answered, kept=kept))
         except (SchemaViolation, CorrectionUnavailable):
             return draft, problems
     mechanical = _intake_faults(after, context, since)
@@ -2175,23 +2217,30 @@ def _intake_sources(draft, context):
     return problems
 
 
-def _intake_review(model, context, draft, *, again, only=None, since=None, answered=None):
+def _intake_review(model, context, draft, *, again, only=None, since=None, answered=None, kept=()):
     """The independent review of a factual read-back: of the whole, or of only these items and passages where the rest stands (D378) -
     where a read-back stood already, of what is not as it stood and of what was sent since (D380), and none where that is nothing.
     answered (D391): how each fact read closely was answered, by what it says; its answers are put there, and one answered is not
-    asked about again while it says the same, unless it was found to say otherwise."""
+    asked about again while it says the same, unless it was found to say otherwise. kept (plan AN.81, D403): what the correction
+    before it kept as it was, with the issue and the writer's reason (_kept_as_reviewed), given to the review and checked by it."""
     if since is not None and only is None:
         only = since.to_check(draft, context)
-        if not any(only) and not since.changed_from(draft):
+        if not any(only) and not since.changed_from(draft) and not kept:
             return {"verdict": "sound", "problems": []}
     answered = {} if answered is None else answered
     items, unquoted = only or ([*_intake_items(draft)], _unquoted(draft, context))
+    if only is not None and kept:  # D403: what was kept is weighed again, wherever the rest stands
+        passages, owned = {item["id"]: item for item in _unquoted(draft, context)}, _intake_items(draft)
+        items = [*items, *(held["id"] for held in kept if held["id"] in owned and held["id"] not in items)]
+        unquoted = [*unquoted, *(passages[held["id"]] for held in kept
+                                 if held["id"] in passages and all(item["id"] != held["id"] for item in unquoted))]
     says = _says(draft)
     closely = {identity: row for identity, row in _read_closely(draft, context).items() if identity in items
                and answered.get(says[identity], {}).get("answer") in (None, "otherwise")}
     closely = dict(list(closely.items())[:MOST_NAMED])
     proposed = {**_identified(draft), **_passages(unquoted), **({"items_to_check": items} if only else {}),
                 **({"read_closely": [{"id": identity, **row} for identity, row in closely.items()]} if closely else {}),
+                **({"kept": [dict(held) for held in kept]} if kept else {}),
                 **({"sent_since": since.sent(), "changed_from": since.changed_from(draft)} if since is not None else {})}
     # The stored field can select words from either an advocate message or a supplied document.
     proposed["facts"] = [{"source_words" if key == "advocate_words" else key: value for key, value in fact.items()}
@@ -2231,14 +2280,15 @@ def intake(calls, context, standing=None, before=None):
     since = _Since(standing, before, context) if standing is not None else None
     with calls.scope("guided_intake", allowance=1):
         draft = calls.checked("core_intake_draft", lambda: intake_draft(calls, context, since=since))
+        kept = []
         for number in range(2):
             try:
                 if number:
                     calls.spend("core_intake_draft", mismatch=problems)
-                    draft = intake_draft(calls, context, reviewed=draft, problems=problems, since=since)
+                    draft = intake_draft(calls, context, reviewed=draft, problems=problems, since=since, kept=kept)
                 review = calls.checked("core_intake_review",
                                        lambda: _intake_review(calls, context, draft, again=number > 0, since=since,
-                                                              answered=answered))
+                                                              answered=answered, kept=kept))
             except (SchemaViolation, CorrectionUnavailable):
                 if not seen:
                     raise
