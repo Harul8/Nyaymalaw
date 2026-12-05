@@ -278,36 +278,51 @@ mistaken; each comes with the issue and the writer's reason. Read each against t
 item stands and needs no problem; where it does not, name it again and say what the originals say.
 
 How it is shown: Each fact is shown to the advocate in the words of its shown field, which code writes from its speaker, its
-reported_by, the document it stands in and its statement, with its certainty and its place. A party's description shows the facts
+reported_by, the document it stands in and its statement, with its certainty and its place. Where shown_from is an advocate
+message, the page identifies that source as the advocate's own message. Code removes the advocate from reported_by for those
+facts because the place already records that link. A party's description shows the facts
 its role_facts name, and a summary line the facts it names, word for word as shown; a line with a comparison shows the comparison.
 A subject is shown by its identifier and what it is, with its place, and the advocate's own words for what they asked as they stand.
 The words any other item quotes say where it rests: the advocate is not shown them.
 
 Look for: Compare the whole draft to the complete originals. Work through all of these checks before deciding the verdict.
-1. Check who each fact says said it, and who it says passed it on, against the original. When the advocate or a document relays
-a claim, its speaker is the person whose account it is. A detail about how a participant knew an event is an assertion in its
-own right. When that detail accompanies a relayed account, look for original evidence that the narrator supplies it separately
-on their own account before accepting the narrator as its speaker. Narrative wording by itself establishes who put it in words,
-while its path into their account may still be open. Preserve the relay or uncertainty that the entire passage supports. Also
-preserve a separate assertion where the narrator actually supplies it on their own account. The advocate is not named as passing
-on what their own message says, since its place shows that it is theirs. An empty speaker is right only where the originals do not say. A document
-speaks for itself only where they do not say who wrote it or signed that part of it. Check that its certainty, its limits, its
-conditions and its doubt are the original's, and that it keeps what it is said under or subject to. An event accurately attributed to the advocate need not repeat their characterization of its supporting documents
-if the draft describes the documents accurately and makes no claim that they prove the event.
+1. For each fact, first read the source in context and identify the exact claim, whose account supplies it, and who passed it on.
+Then read the displayed fact and compare each of those with what it tells the advocate. Being the person who acted, observed
+or received words gives no evidence that the person made the account describing it. Distinguish an assertion that someone spoke
+from what that person said. The first belongs to the account that describes the exchange. The second belongs to the person
+who voiced the words, with the supported relay. Wording that only repeats a fact's visible attribution is harmless. Treat the
+exchange as a separate assertion where the draft gives a material detail about it, such as its recipient, timing or setting.
+When the narrator describes what they were or were not told, check that limit as the narrator's own account unless the original
+gives it as somebody else's statement.
+Follow an attributed account through the passage as it continues. Where later sentences describe the named source's own
+experience as part of that account, keep the source unless the context gives a different origin. Sentence boundaries alone do
+not reset the account. Look for original evidence before assigning that detail to the narrator as their own information. Where
+the route genuinely remains open, leave it open and preserve what the account does support.
+A claim supplied directly to the advocate has complete attribution when it gives the speaker and selects the advocate's original
+message. The relay field names intermediaries. A fact may repeat its visible attribution using ordinary reporting language.
+Check whether that wording adds a different person or a material detail about the exchange before treating it as a separate
+assertion. Where a real exchange is misattributed, give the speaker's substantive claim in the fix or attribute the exchange to
+the account that describes it.
+Distinguish who supplied a paper, who wrote it or signed that part of it, and whose account it contains. Attribute it using
+the evidence actually given for each of those and preserve any material qualification to that evidence.
+Check that an account keeps what it is said under or subject to, including its degree of certainty and its limits.
+Ordinary paraphrase is fine where the same proposition, scope and attribution still stand.
 2. Check each comparison. A claim that accounts agree or conflict needs original evidence linking them to the same material
 parties, events and subject, and one that they may not be about the same needs the originals to leave that open. Check each
 necessary link separately, and that the facts it rests on are the ones it compares. Distinguish evidence that identifies the same
 event from evidence about the identity or capacity in which a participant acted. Where the originals identify the event but leave
 a participant's capacity open, preserve both conclusions. Different names or descriptions of participants alone do not leave the
-event open. Check
-that the facts chosen for a party are about that party, and that those chosen for the summary do not give a misleading account by
-their choice. A description or a summary may omit detail accurately set out in another fact. A useful read-back can omit
-background that does not change the account being verified.
+event open. Preserve known links between the person, event and subject even where another link is open. Where the same person's
+account reaches the file in multiple ways, describe the connection without suggesting independent corroboration. Check that the
+facts chosen for a party are about that party and that those chosen for the summary do not give a misleading account.
+Omit background or repeated detail where doing so preserves the claims the advocate is being asked to verify.
 3. Check every material assertion of each fact, proceeding part and subject against the original selected by its quote,
-even if another passage would support the same assertion. Whom or what the quoted words mean may be read from the rest of their own
-message or document, where it is plain there. Check each subject description for its own claims about the actor and scope. If the
-original leaves a material reference unresolved, its description must keep it open. A qualification in a different displayed
-field does not qualify a definite claim in the subject description.
+even if another passage would support the same assertion. Read references in the rest of their own message or document where it
+resolves them. Check what each displayed item says or takes for granted, including about an event whose details are uncertain.
+If only an account supports the event, the item must keep it as an account. A negative finding from an examination concerns what
+was found within the examination's scope. Preserve that scope in the item that states the finding. Naming the source of the
+finding supplies attribution; the extent of the examination is a separate material qualification. Apply these checks to descriptions
+and comparisons as well as facts. A material qualification in another field cannot fix a stronger assertion in the item itself.
 4. Check that what is given as asked or ruled out is expressly requested or excluded work, and that nothing the advocate tells NM to
 do or not to do is set out as a fact instead. Distinguish each party's role from
 whom the advocate actually represents. Check each acts_for against the advocate's applicable words, including conditions, corrections
@@ -323,11 +338,21 @@ read-back rests on; a long one is given by its first and last words. Read each i
 the account, a limit, a request or a conflict that the advocate is not shown elsewhere in the read-back, name its id. One that only
 repeats, introduces or formally surrounds what is shown needs nothing, and nor does an advocate's account of what a supplied paper
 says where the paper's own words on it are shown, unless it adds a material point to them or differs materially from them. A passage that is partly quoted can still hold something left out.
-6. read_closely, where it is given, lists facts by id, each with the whole sentence its words stand in and what is asked of it. Read
-that sentence again with what stands around it, and answer for the words the fact rests on: as_set_out where the fact, as it is
+6. read_closely, where it is given, lists items by id and the question to answer for each. A fact has the whole original sentence
+its words stand in. Read that sentence again with what stands around it, and answer for the words the fact rests on:
+as_set_out where the fact, as it is
 shown, tells the advocate what those words tell them; otherwise where it tells them something else or gives them as somebody else's.
+For a source question, give in why the original account before your verdict. Identify the words showing who asserted the
+proposition. Work from the innermost proved act of communication, giving the speaker's actual assertion and the route it
+followed. A person's action or observation within that assertion is evidence of what the speaker reported about them. To
+attribute a statement to that person, find original words showing their own act of communication. Then compare the original
+account and the attribution shown in the fact. Keep any different original account of the exchange distinct.
 Before you answer otherwise, set in why what the words say beside what the fact says instead, and read the two again: where they tell
 the advocate the same, however each is worded, it is as_set_out. What else their sentence says is no fault of theirs.
+For a subject or comparison, identify the material claim and its limits from the original in why before you answer. Use its
+selected source or facts to find the evidence. For a scoped finding, give the original words that limit it and the words of
+the displayed subject or comparison that communicate that same limit. When the displayed item states the finding without words
+that convey its material scope, answer otherwise. Accept ordinary paraphrase that preserves the scope.
 These answers are acted on as they are given, and need no problem of their own.
 
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
@@ -1804,24 +1829,27 @@ _BESIDE_A_REQUEST = ("The advocate writes this to you beside what they ask of yo
                      "or what to do or not to do?")
 _IN_A_SENTENCE = ("Its words are part of a sentence that {others} also {rest} on. In the whole sentence, are they this speaker's, and "
                   "is this what they say?")
-_THROUGH_OTHERS = "It reached the advocate through others. Does it name them all, down to the one who told the advocate?"
+_THROUGH_OTHERS = ("Who actually supplied this proposition, and who repeated it along the way? Identify the source words for "
+                   "each speaker or relay. Which people are being described within the statement?")
+_PROJECTION_SCOPE = ("Which original words limit the claim, and which words in this item convey that limit? Check the scope "
+                     "of the search or observation wherever a finding is reported.")
 READ_CLOSELY = ("as_set_out", "otherwise")
 
 
 def _read_closely(draft, context):
-    """Plan AN.62 (D391): the facts whose place in the advocate's messages decides how their words read, by id, each with the sentence
-    they stand in and what is asked of it - found by code, which does not say how they read: one given to the advocate beside, or in,
-    what they ask of NM; one whose words are part of a sentence other facts rest on, beginning inside it or given to the advocate where
-    another is somebody else's; and one that reached the advocate through others."""
+    """Plan AN.62: identify the original sentence for each selected fact. Read facts near a request or sharing a sentence in an
+    advocate message, and check proposed relays wherever the original stands. The reviewer decides what the words mean."""
     asked = {}
-    for row in advocate_messages(context):
+    for row in [*advocate_messages(context), *context.get("documents", ())]:
         text = row["text"]
         sentences = [match.span() for match in _SENTENCES.finditer(text)]
+        paper = row.get("document")
 
         def within(words):
             return [(start, {at for at, (first, last) in enumerate(sentences) if first < end and last > start})
                     for start, end in _occurrences(words, row)[:1]]
-        requests = {at for words in [*draft["asked"], *draft["ruled_out"]] for _, held in within(words) for at in held}
+        requests = set() if paper else {at for words in [*draft["asked"], *draft["ruled_out"]]
+                                       for _, held in within(words) for at in held}
         facts = [(fact, start, held) for fact in draft["facts"] if fact["source"] == row["source_id"]
                  for start, held in within(fact["advocate_words"])]
         for fact, start, held in facts:
@@ -1829,13 +1857,13 @@ def _read_closely(draft, context):
             if advocates and any(abs(at - request) <= 1 for at in held for request in requests):
                 questions.append(_BESIDE_A_REQUEST)
             others = [other for other, _, at in facts if other is not fact and at & held]
-            if others and ((advocates and any(other["speaker"] != THE_ADVOCATE for other in others))
-                           or (held and start > sentences[min(held)][0])):
+            if not paper and others and ((advocates and any(other["speaker"] != THE_ADVOCATE for other in others))
+                                         or (held and start > sentences[min(held)][0])):
                 questions.append(_IN_A_SENTENCE.format(others=" and ".join(other["id"] for other in others),
                                                        rest="rests" if len(others) == 1 else "rest"))
             if fact["reported_by"]:
                 questions.append(_THROUGH_OTHERS)
-            if questions:
+            if held and questions:
                 asked[fact["id"]] = {"sentence": text[sentences[min(held)][0]:sentences[max(held)][1]].strip(), "asked": questions}
     return asked
 
@@ -1844,7 +1872,7 @@ def _intake_checked(items, *, named=True, closely=None):
     """The form of a factual read-back's review: each problem names the items it is in, from this draft's own identities alone, and
     each fact read closely has its own answer (D391)."""
     answers = {"read_closely": _object({identity: _object({
-        "answer": {"type": "string", "enum": list(READ_CLOSELY)}, "why": STRING}) for identity in closely})} if closely else {}
+        "why": STRING, "answer": {"type": "string", "enum": list(READ_CLOSELY)}}) for identity in closely})} if closely else {}
     return _object({**answers, "verdict": CHECKED["properties"]["verdict"], "problems": {"type": "array", "items": _object({
         **PROBLEM["properties"], "items": {"type": "array", "minItems": 1, "items": {
             "type": "string", **({"enum": [*items, OMITTED]} if named else {})}}})}})
@@ -2247,7 +2275,10 @@ def _intake_review(model, context, draft, *, again, only=None, since=None, answe
         unquoted = [*unquoted, *(passages[held["id"]] for held in kept
                                  if held["id"] in passages and all(item["id"] != held["id"] for item in unquoted))]
     says = _says(draft)
-    closely = {identity: row for identity, row in _read_closely(draft, context).items() if identity in items
+    projections = [f"S{number}" for number in range(1, len(draft["subjects"]) + 1)]
+    projections += [f"summary.{number}" for number, line in enumerate(draft["summary_lines"], 1) if line["comparison"]]
+    candidates = {**_read_closely(draft, context), **{identity: {"asked": [_PROJECTION_SCOPE]} for identity in projections}}
+    closely = {identity: row for identity, row in candidates.items() if identity in items
                and answered.get(says[identity], {}).get("answer") in (None, "otherwise")}
     closely = dict(list(closely.items())[:MOST_NAMED])
     proposed = {**_identified(draft), **_passages(unquoted), **({"items_to_check": items} if only else {}),
@@ -2255,7 +2286,9 @@ def _intake_review(model, context, draft, *, again, only=None, since=None, answe
                 **({"kept": [dict(held) for held in kept]} if kept else {}),
                 **({"sent_since": since.sent(), "changed_from": since.changed_from(draft)} if since is not None else {})}
     # The stored field can select words from either an advocate message or a supplied document.
-    proposed["facts"] = [{"source_words" if key == "advocate_words" else key: value for key, value in fact.items()}
+    messages = {row["source_id"] for row in advocate_messages(context)}
+    proposed["facts"] = [{**{"source_words" if key == "advocate_words" else key: value for key, value in fact.items()},
+                          **({"shown_from": "advocate message"} if fact["source"] in messages else {})}
                          for fact in proposed["facts"]]
     text = json.dumps({"original": context, "proposed_read_back": proposed}, ensure_ascii=False)
     identities = [*items, *(item["id"] for item in unquoted)]

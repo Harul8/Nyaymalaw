@@ -308,6 +308,7 @@ def test_factual_intake_cannot_release_an_unanchored_fact_on_a_positive_review(c
                     "id": "F1", "shown": "According to the carrier: it delivered late.", "speaker": "the carrier", "reported_by": "",
                     "statement": "it delivered late", "certainty": "reported", "source_words": model_outputs[-1],
                     "source": "t2:advocate" if model_outputs[-1] == original else "",
+                    **({"shown_from": "advocate message"} if model_outputs[-1] == original else {}),
                 }
                 return _result({"verdict": "sound", "problems": []}, tier)
             words = original if corrected and model_outputs else "The recipient signed an acceptance."

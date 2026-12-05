@@ -185,7 +185,8 @@ def test_the_review_reads_each_text_once_with_who_said_it_and_every_view_by_iden
     shown = json.loads(model.calls[1].user)["proposed_read_back"]
     assert json.dumps(shown).count(ASHA) == json.dumps(shown).count(BELA) == 1
     assert shown["facts"][0] == {"id": "F1", "shown": ASHA, "speaker": "Asha", "reported_by": "", "certainty": "reported",
-                                 "statement": "she delivered the timber on 4 March", "source_words": SELLER, "source": "t2:advocate"}
+                                 "statement": "she delivered the timber on 4 March", "source_words": SELLER,
+                                 "source": "t2:advocate", "shown_from": "advocate message"}
     assert shown["summary"] == [{"id": "summary.1", **line("F1")}, {"id": "summary.2", **line("F1", "F2", comparison=DIFFER)}]
     assert [(held["role_id"], held["role_facts"]) for held in shown["parties"]] == [("P1.role", ["F1"]), ("P2.role", ["F2"])]
 

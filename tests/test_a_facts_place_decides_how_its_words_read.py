@@ -50,11 +50,13 @@ def saved_neither_way(monkeypatch):
 
 
 def asked(call):
-    return {row["id"]: row["asked"] for row in json.loads(call.user)["proposed_read_back"].get("read_closely", ())}
+    return {row["id"]: row["asked"] for row in json.loads(call.user)["proposed_read_back"].get("read_closely", ())
+            if "sentence" in row}
 
 
 def sentences(call):
-    return {row["id"]: row["sentence"] for row in json.loads(call.user)["proposed_read_back"].get("read_closely", ())}
+    return {row["id"]: row["sentence"] for row in json.loads(call.user)["proposed_read_back"].get("read_closely", ())
+            if "sentence" in row}
 
 
 def listed(message, facts, documents=(), **over):
@@ -71,7 +73,7 @@ def test_a_fact_given_to_the_advocate_beside_what_they_ask_is_read_closely():
     assert asked(model.calls[1]) == {"F3": [research._BESIDE_A_REQUEST]}
     form = model.schemas[0]["properties"]["read_closely"]["properties"]["F3"]["properties"]
     assert form["answer"]["enum"] == ["as_set_out", "otherwise"], "the model's reading, with no 'either way' to answer"
-    assert list(form) == ["answer", "why"], "and no verb is asked for (D401)"
+    assert list(form) == ["why", "answer"], "source assessment before the verdict, with no verb check (D401)"
     assert sentences(model.calls[1]) == {"F3": LATER}
     assert list(model.schemas[0]["properties"])[0] == "read_closely", "answered before the verdict is given"
 
@@ -128,13 +130,13 @@ def test_a_whole_sentence_of_its_own_and_one_fact_of_a_sentence_are_not():
                             fact("F2", "the advocate", "the receipt is for it", "the receipt for it.")]) == {}
 
 
-def test_a_fact_that_reached_the_advocate_through_others_is_read_closely_and_one_in_a_paper_is_not():
+def test_a_relay_is_read_closely_in_an_advocate_message_or_a_paper():
     message = "Asha tells me her driver heard from Chetan that the yard was locked."
     facts = [fact("F1", "Chetan", "the yard was locked", message, reported_by="the driver")]
     assert listed(message, facts) == {"F1": [research._THROUGH_OTHERS]}
     written = "Chetan told the driver that the yard was locked."
     assert listed("See the note.", [fact("F1", "Chetan", "the yard was locked", written, reported_by="the driver")],
-                  [page(1, written)]) == {}
+                  [page(1, written)]) == {"F1": [research._THROUGH_OTHERS]}
 
 
 def test_the_spaces_and_lines_of_a_message_do_not_hide_a_fact():
@@ -143,9 +145,20 @@ def test_the_spaces_and_lines_of_a_message_do_not_hide_a_fact():
 
 
 def test_where_nothing_is_listed_the_review_is_asked_for_exactly_as_before():
-    _, _, _, model = read_back([draft()], [[]])
+    _, _, _, model = read_back([draft(summary=[line("F1")])], [[]])
     assert list(model.schemas[0]["properties"]) == ["verdict", "problems"]
     assert "read_closely" not in json.loads(model.calls[1].user)["proposed_read_back"]
+
+
+def test_a_failed_comparison_scope_leaves_the_source_facts_and_subject_intact():
+    source = draft()["facts"][0]["advocate_words"]
+    held = draft(subjects=[{"identifier": "timber", "what": "Timber Asha told the advocate she delivered.", "words": source}])
+    issue = answer("otherwise", "The comparison goes beyond the limited accounts.", identity="summary.2")
+    proposal, _, _, model = read_back([held], [issue, issue])
+    given = json.loads(model.calls[1].user)["proposed_read_back"]["read_closely"]
+    assert given == [{"id": name, "asked": [research._PROJECTION_SCOPE]} for name in ("S1", "summary.2")]
+    assert [item["id"] for item in proposal["withheld"]] == ["summary.2"]
+    assert len(proposal["understanding"]["facts"]) == 2 and len(proposal["understanding"]["subjects"]) == 1
 
 
 def test_every_fact_listed_has_an_answer_or_the_review_is_not_admitted():
@@ -236,9 +249,9 @@ def test_no_fact_is_asked_for_a_verb():
              fact("F2", "the advocate", "her contract requires a weighbridge slip", "kept the weighbridge slip her contract requires.")]
     _, _, _, model = read_back([draft(summary=[line("F1")], parties=[], facts=facts)], [[]], CLAUSE)
     form = model.schemas[0]["properties"]["read_closely"]["properties"]["F2"]["properties"]
-    assert list(form) == ["answer", "why"] and sentences(model.calls[1]) == {"F2": CLAUSE}
+    assert list(form) == ["why", "answer"] and sentences(model.calls[1]) == {"F2": CLAUSE}
     _, _, _, model = read_back([told()], [[]], TOLD)
-    assert list(model.schemas[0]["properties"]["read_closely"]["properties"]["F3"]["properties"]) == ["answer", "why"]
+    assert list(model.schemas[0]["properties"]["read_closely"]["properties"]["F3"]["properties"]) == ["why", "answer"]
 
 
 def test_the_sentence_shown_is_the_whole_of_what_the_words_stand_in():
@@ -363,7 +376,7 @@ def test_only_such_words_are_taken_off_by_their_id(served):
 def test_a_message_sent_later_is_read_closely_as_the_first_was(served):
     matter = Matter(served, message=f"{ACCOUNT} {LATER}", writes=[account(facts=[*account()["facts"], NOT_SENT])])
     matter.send()
-    assert [row["id"] for row in matter.reviewed()[-1]["read_closely"]] == ["F3"]
+    assert [row["id"] for row in matter.reviewed()[-1]["read_closely"]] == ["F3", "S1", "summary.2"]
     later = "Please add the notice date. No reply to Lata yet."
     matter.writes = [changes(asked=[{"id": "N1", "asked": "Please add the notice date."}],
                              facts=[fact("N2", "the advocate", "no reply has been sent to Lata", "No reply to Lata yet.")])]
