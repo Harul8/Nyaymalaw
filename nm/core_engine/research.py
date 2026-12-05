@@ -248,8 +248,11 @@ what in the originals bears it out. The next review weighs that against the orig
 Where the advocate has sent more, the read-back stands, and you return in the same way only what their later words or papers add to
 it or change in it. What they correct takes the place of what it corrects, under its id, resting on the words that say so. What they
 only add, or report differently from someone else, stands beside it as a new fact. Remove what they say is not so and put nothing in
-its place. A message that only says whom they act for changes that party's acts_for alone. Where nothing sent since touches an
-item, it stands as it is. The advocate was also shown what was left out of the read-back, with their own words that can be read more
+its place. A message that only says whom they act for updates that party's acts_for. If the new words also identify a party already
+listed, use that party's id and update their identification, preserving their role facts and proceeding parts. Resolve the reference
+against the complete originals, including any earlier reference that the new detail completes. Where the relationship between
+two references remains unclear, leave it open. Where nothing sent since touches an item, it stands as it is. The advocate was also
+shown what was left out of the read-back, with their own words that can be read more
 than one way, and what was found beside it: set one of these out where what they sent since settles it, and put its id in remove.
 
 Outcome: Return facts, parties, summary, asked, ruled_out and subjects, with attribution and uncertainty intact. Each continuous
