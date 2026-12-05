@@ -161,6 +161,48 @@ def test_a_failed_comparison_scope_leaves_the_source_facts_and_subject_intact():
     assert len(proposal["understanding"]["facts"]) == 2 and len(proposal["understanding"]["subjects"]) == 1
 
 
+@pytest.mark.parametrize("identity", ["R1", "N1"])
+def test_a_factual_limit_can_be_retained_after_removing_it_from_instructions(identity):
+    limit = "The receipt gives no date."
+    direction = "Please do not write to the tenant."
+    original = f"{MESSAGE} {limit} {direction}"
+    proposal = draft(summary=[line("F1")], ruled_out=[limit, direction])
+    amended = changes(remove=["R1"], facts=[fact(identity, "the advocate", "The receipt gives no date", limit)])
+    issue = answer("account", "It describes the contents of the receipt.", identity="R1")
+    accepted, plan, context, model = read_back([proposal, amended], [issue, []], original)
+    requested = json.loads(model.calls[1].user)["proposed_read_back"]["read_closely"]
+    assert requested == [{"id": identity, "asked": [research._INSTRUCTION_SCOPE]} for identity in ("R1", "R2")]
+    assert accepted["understanding"]["ruled_out"] == [direction]
+    assert any(fact["advocate_words"] == limit for fact in accepted["understanding"]["facts"])
+    assert research.accept(deepcopy(accepted), context)["proposal"] == plan["proposal"]
+    assert model.operations == ["core_intake_draft", "core_intake_review"] * 2
+
+
+@pytest.mark.parametrize("identity", ["A2", "N1"])
+def test_a_misfiled_restriction_can_move_while_the_requested_work_stands(identity):
+    request = "Please analyse the agreement."
+    restriction = "Do not contact the vendor."
+    original = f"{MESSAGE} {request} {restriction}"
+    proposed = draft(summary=[line("F1")], asked=[request, restriction])
+    amended = changes(remove=["A2"], ruled_out=[{"id": identity, "ruled_out": restriction}])
+    issue = answer("ruled_out", "This excludes an action rather than requesting it.", identity="A2")
+    accepted, _, _, _ = read_back([proposed, amended], [issue, []], original)
+    assert accepted["understanding"]["asked"] == [request]
+    assert accepted["understanding"]["ruled_out"] == [restriction]
+
+
+def test_a_correction_proposing_conflicting_destinations_does_not_place_the_item():
+    restriction = "Do not contact the vendor."
+    proposed = draft(summary=[line("F1")], asked=[restriction])
+    ambiguous = changes(remove=["A1"], ruled_out=[{"id": "A1", "ruled_out": restriction}],
+                        facts=[fact("A1", "the advocate", "The vendor has never been contacted", restriction)])
+    issue = answer("ruled_out", "This excludes an action.", identity="A1")
+    accepted, _, _, _ = read_back([proposed, ambiguous], [issue, []], f"{MESSAGE} {restriction}")
+    settled = accepted["understanding"]
+    assert settled["asked"] == settled["ruled_out"] == []
+    assert len(settled["facts"]) == 2
+
+
 def test_every_fact_listed_has_an_answer_or_the_review_is_not_admitted():
     class Silent(Intake):
         def structured(self, prompt, schema, tier, **kwargs):
@@ -376,15 +418,17 @@ def test_only_such_words_are_taken_off_by_their_id(served):
 def test_a_message_sent_later_is_read_closely_as_the_first_was(served):
     matter = Matter(served, message=f"{ACCOUNT} {LATER}", writes=[account(facts=[*account()["facts"], NOT_SENT])])
     matter.send()
-    assert [row["id"] for row in matter.reviewed()[-1]["read_closely"]] == ["F3", "S1", "summary.2"]
+    assert [row["id"] for row in matter.reviewed()[-1]["read_closely"]] == ["F3", "S1", "summary.2", "A1"]
     later = "Please add the notice date. No reply to Lata yet."
     matter.writes = [changes(asked=[{"id": "N1", "asked": "Please add the notice date."}],
                              facts=[fact("N2", "the advocate", "no reply has been sent to Lata", "No reply to Lata yet.")])]
     matter.reviews = [answer("as_set_out", identity="F4")]
     matter.say(later)
     card = matter.stop()["read_back"]
-    assert matter.reviewed()[-1]["read_closely"] == [{"id": "F4", "sentence": "No reply to Lata yet.", "asked": [
-        research._BESIDE_A_REQUEST]}], "what stood is not asked about"
+    assert matter.reviewed()[-1]["read_closely"] == [
+        {"id": "F4", "sentence": "No reply to Lata yet.", "asked": [research._BESIDE_A_REQUEST]},
+        {"id": "A2", "asked": [research._INSTRUCTION_SCOPE]},
+    ], "what stood is not asked about"
     assert card["either"] == [] and any("no reply has been sent to Lata" in item["fact"] for item in card["facts"]), (
         "the model's reading stands")
 

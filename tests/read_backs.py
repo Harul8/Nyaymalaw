@@ -53,9 +53,12 @@ def closely(review, schema):
     the form of that fact asks for."""
     if "read_closely" not in schema["properties"]:
         return {name: value for name, value in review.items() if name != "read_closely"}
+    def accepted(name, form):
+        answers = form["properties"]["answer"]["enum"]
+        default = ("asked" if name.startswith("A") else "ruled_out") if "asked" in answers else "as_set_out"
+        return {"why": "", "answer": default, **review.get("read_closely", {}).get(name, {})}
     return {**review, "read_closely": {
-        name: {part: {"answer": "as_set_out", "why": "", **review.get("read_closely", {}).get(name, {})}[part]
-               for part in form["properties"]}
+        name: accepted(name, form)
         for name, form in schema["properties"]["read_closely"]["properties"].items()}}
 
 

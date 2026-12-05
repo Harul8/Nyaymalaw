@@ -16,6 +16,7 @@ import json
 import re
 import threading
 import unicodedata
+from collections import Counter
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import nullcontext
 from copy import deepcopy
@@ -324,7 +325,9 @@ was found within the examination's scope. Preserve that scope in the item that s
 finding supplies attribution; the extent of the examination is a separate material qualification. Apply these checks to descriptions
 and comparisons as well as facts. A material qualification in another field cannot fix a stronger assertion in the item itself.
 4. Check that what is given as asked or ruled out is expressly requested or excluded work, and that nothing the advocate tells NM to
-do or not to do is set out as a fact instead. Distinguish each party's role from
+do or not to do is set out as a fact instead. For any proposed instruction, identify who gives it, to whom, and which work it applies
+to. A limitation on what a source says or what happened belongs to the matter's account. A direction reported from someone else
+belongs to that person's account unless the advocate adopts it for NM's work. Distinguish each party's role from
 whom the advocate actually represents. Check each acts_for against the advocate's applicable words, including conditions, corrections
 or conflicting accounts, and that it stands with the party those words name. Representation requires an express statement from
 the advocate identifying their client or their authority to act for that party in this matter.
@@ -353,6 +356,11 @@ For a subject or comparison, identify the material claim and its limits from the
 selected source or facts to find the evidence. For a scoped finding, give the original words that limit it and the words of
 the displayed subject or comparison that communicate that same limit. When the displayed item states the finding without words
 that convey its material scope, answer otherwise. Accept ordinary paraphrase that preserves the scope.
+For an asked or ruled-out item, identify in why the original speaker, addressee and action. Give the role that the original words
+actually have. Answer asked for work the advocate requests of NM. Answer ruled_out for an action the advocate excludes for NM,
+including a restriction they adopt from another source. Answer account for a description of the matter, including a direction
+to another recipient that the advocate has not adopted. Answer unresolved where the original leaves the role open. Code compares
+this answer to the writer's field and asks for a correction where they differ.
 These answers are acted on as they are given, and need no problem of their own.
 
 Outcome: Return sound with an empty problems array when the read-back is supported and usable. Otherwise return revise with
@@ -1833,6 +1841,14 @@ _THROUGH_OTHERS = ("Who actually supplied this proposition, and who repeated it 
                    "each speaker or relay. Which people are being described within the statement?")
 _PROJECTION_SCOPE = ("Which original words limit the claim, and which words in this item convey that limit? Check the scope "
                      "of the search or observation wherever a finding is reported.")
+_INSTRUCTION_SCOPE = ("Who gives these words, to whom, and what work do they request or exclude? Determine their role from "
+                      "the original words.")
+_INSTRUCTION_FIX = {
+    "asked": "Keep the advocate's exact request in asked.",
+    "ruled_out": "Keep the advocate's exact restriction in ruled_out.",
+    "account": "Keep the supported words in their role as original matter material, and remove them from the instructions.",
+    "unresolved": "Leave this direction open and preserve the supported original material.",
+}
 READ_CLOSELY = ("as_set_out", "otherwise")
 
 
@@ -1868,11 +1884,12 @@ def _read_closely(draft, context):
     return asked
 
 
-def _intake_checked(items, *, named=True, closely=None):
+def _intake_checked(items, *, named=True, closely=None, directives=()):
     """The form of a factual read-back's review: each problem names the items it is in, from this draft's own identities alone, and
     each fact read closely has its own answer (D391)."""
     answers = {"read_closely": _object({identity: _object({
-        "why": STRING, "answer": {"type": "string", "enum": list(READ_CLOSELY)}}) for identity in closely})} if closely else {}
+        "why": STRING, "answer": {"type": "string", "enum": list(_INSTRUCTION_FIX if identity in directives else READ_CLOSELY)}
+    }) for identity in closely})} if closely else {}
     return _object({**answers, "verdict": CHECKED["properties"]["verdict"], "problems": {"type": "array", "items": _object({
         **PROBLEM["properties"], "items": {"type": "array", "minItems": 1, "items": {
             "type": "string", **({"enum": [*items, OMITTED]} if named else {})}}})}})
@@ -1959,17 +1976,22 @@ def _corrected(draft, named, changes):
     """Plan AN.62 (D376): a reviewed read-back with the changes of its correction put into it, in the writer's own form. Only what was
     named may be changed or taken out, with the comparisons that rest on it; whatever else the writer gives for an item that stands is
     not taken. New items are added, and a description, a part or a representation where a party had none."""
-    owned = set(_intake_items(draft))
+    items = _intake_items(draft)
+    owned = set(items)
     named = _with_their_own(draft, named)
     changeable = named | set(_comparisons_on(draft, named))
     gone = changeable & set(changes["remove"])
+    placements = Counter(item["id"] for field in ("facts", "asked", "ruled_out") for item in changes[field])
+    transferred = {identity for identity in gone if items[identity]["kind"] in ("fact", "asked", "ruled_out")
+                   and placements[identity] == 1}
 
-    def settled(identities, held, given, made=lambda item: item):
+    def settled(identities, held, given, made=lambda item: item, *, allow_transfer=False):
         """The items that stand, those changed, then the new ones, in their order."""
         offered = {item["id"]: item for item in reversed(given)}
         kept = [made(offered[identity]) if identity in offered and identity in changeable else value
                 for identity, value in zip(identities, held, strict=True) if identity not in gone]
-        return kept + [made(item) for item in given if item["id"] not in owned]
+        moved_here = transferred - set(identities) if allow_transfer else set()
+        return kept + [made(item) for item in given if item["id"] not in owned or item["id"] in moved_here]
 
     def numbered(letter, values):
         return [f"{letter}{number}" for number in range(1, len(values) + 1)]
@@ -1981,7 +2003,7 @@ def _corrected(draft, named, changes):
         return [name for name in ids if name not in gone]
     facts = settled([fact["id"] for fact in draft["facts"]],
                     [{name: fact[name] for name in INTAKE_SCHEMA["properties"]["facts"]["items"]["properties"]} for fact in draft["facts"]],
-                    changes["facts"])
+                    changes["facts"], allow_transfer=True)
     lines = settled(numbered("summary.", draft["summary_lines"]),
                     [{"id": f"summary.{number}", **line} for number, line in enumerate(draft["summary_lines"], 1)], changes["summary"])
     rewritten = {item["id"] for item in changes["summary"]}
@@ -1991,7 +2013,7 @@ def _corrected(draft, named, changes):
     texts = {}
     for kind, letter in (("asked", "A"), ("ruled_out", "R")):
         texts[kind] = list(dict.fromkeys(settled(numbered(letter, draft[kind]), draft[kind], changes[kind],
-                                                 lambda item, kind=kind: item[kind])))
+                                                 lambda item, kind=kind: item[kind], allow_transfer=True)))
     return {"facts": facts, "parties": _corrected_parties(draft, changeable, gone, owned, changes["parties"], standing),
             "summary": lines, **texts,
             "subjects": settled(numbered("S", draft["subjects"]), draft["subjects"], changes["subjects"], bare)}
@@ -2277,7 +2299,11 @@ def _intake_review(model, context, draft, *, again, only=None, since=None, answe
     says = _says(draft)
     projections = [f"S{number}" for number in range(1, len(draft["subjects"]) + 1)]
     projections += [f"summary.{number}" for number, line in enumerate(draft["summary_lines"], 1) if line["comparison"]]
-    candidates = {**_read_closely(draft, context), **{identity: {"asked": [_PROJECTION_SCOPE]} for identity in projections}}
+    directives = {f"{prefix}{number}": field for prefix, field in (("A", "asked"), ("R", "ruled_out"))
+                  for number in range(1, len(draft[field]) + 1)}
+    candidates = {**_read_closely(draft, context),
+                  **{identity: {"asked": [_PROJECTION_SCOPE]} for identity in projections},
+                  **{identity: {"asked": [_INSTRUCTION_SCOPE]} for identity in directives}}
     closely = {identity: row for identity, row in candidates.items() if identity in items
                and answered.get(says[identity], {}).get("answer") in (None, "otherwise")}
     closely = dict(list(closely.items())[:MOST_NAMED])
@@ -2292,25 +2318,31 @@ def _intake_review(model, context, draft, *, again, only=None, since=None, answe
                          for fact in proposed["facts"]]
     text = json.dumps({"original": context, "proposed_read_back": proposed}, ensure_ascii=False)
     identities = [*items, *(item["id"] for item in unquoted)]
-    schema = _intake_checked(identities, closely=closely)
+    schema = _intake_checked(identities, closely=closely, directives=directives)
     review = _call(model, "core_intake_review", INTAKE_REVIEW, text,
-                   _intake_checked(identities, named=len(identities) <= MOST_NAMED, closely=closely), "check", again=again)
+                   _intake_checked(identities, named=len(identities) <= MOST_NAMED, closely=closely, directives=directives),
+                   "check", again=again)
     require_schema(review, schema)  # D369: the items it names are this draft's own, whatever the port let through
     if (review["verdict"] == "sound") == bool(review["problems"]):
         raise SchemaViolation("The factual review's verdict contradicts its reported problems")
-    return _answered(review, says, answered)
+    return _answered(review, says, answered, directives)
 
 
-def _answered(review, says, answered):
-    """A review with what its facts read closely were found to be (D391): one that says otherwise is a fault of that fact. The answer
-    is the model's reading and is acted on as it is given (AN.81 D400, D401): code never takes words neither way, and never takes a
-    problem of the review's own off a fact."""
-    given = {identity: {"answer": answer["answer"], "why": answer["why"]} for identity, answer in review.get("read_closely", {}).items()}
+def _answered(review, says, answered, directives):
+    """Use the review's judgment for each checked item. For proposed directives, compare the reviewed role to the writer's field."""
+    close = review.get("read_closely", {})
+    given = {}
+    for identity, result in close.items():
+        answer = result["answer"]
+        if identity in directives:
+            answer = "as_set_out" if answer == directives[identity] else "otherwise"
+        given[identity] = {"answer": answer, "why": result["why"]}
     answered.update({says[identity]: answer for identity, answer in given.items()})
     problems = list(review["problems"])
     named = {name for problem in problems for name in problem["items"]}
     problems += [{"problem": answer["why"].strip() or "Read closely, its words do not say what it is set out as saying.",
-                  "fix": "Set it out as the originals have it, where it belongs, or leave it out.", "items": [identity]}
+                  "fix": _INSTRUCTION_FIX.get(close[identity]["answer"], "Set it out as the originals have it, where it belongs, or leave it out."),
+                  "items": [identity]}
                  for identity, answer in given.items() if answer["answer"] == "otherwise" and identity not in named]
     return {"verdict": "revise" if problems else "sound", "problems": problems}
 
