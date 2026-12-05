@@ -13,7 +13,7 @@ from nm.core_engine.calls import TurnCalls
 from nm.core_engine.matter_board import board
 from nm.shared.model_port import SchemaViolation
 from tests.accounts import ASKED, MESSAGE as ACCOUNT, Matter, account, given
-from tests.read_backs import BUYER, MESSAGE, Intake, changes, draft, fact, line, page, problem, read_back
+from tests.read_backs import BUYER, MESSAGE, Intake, changes, context, draft, fact, line, page, problem, read_back
 
 ASKS, LATER = "Please set out who says what.", "No letter to Bela yet."
 TOLD = f"{MESSAGE} {ASKS} {LATER}"
@@ -150,10 +150,12 @@ def test_where_nothing_is_listed_the_review_is_asked_for_exactly_as_before():
     assert "read_closely" not in json.loads(model.calls[1].user)["proposed_read_back"]
 
 
-def test_a_failed_comparison_scope_leaves_the_source_facts_and_subject_intact():
+@pytest.mark.parametrize("dimension", ["scope", "roles", "status"])
+def test_a_failed_comparison_scope_leaves_the_source_facts_and_subject_intact(dimension):
     source = draft()["facts"][0]["advocate_words"]
     held = draft(subjects=[{"identifier": "timber", "what": "Timber Asha told the advocate she delivered.", "words": source}])
-    issue = answer("otherwise", "The comparison goes beyond the limited accounts.", identity="summary.2")
+    issue = {"verdict": "sound", "problems": [],
+             "read_closely": {"summary.2": {"why": "The comparison goes beyond the limited accounts.", dimension: "unsupported"}}}
     proposal, _, _, model = read_back([held], [issue, issue])
     given = json.loads(model.calls[1].user)["proposed_read_back"]["read_closely"]
     assert given == [{"id": name, "asked": [research._PROJECTION_SCOPE]} for name in ("S1", "summary.2")]
@@ -363,7 +365,8 @@ def test_the_prompts_define_whose_words_and_what_they_are_subject_to():
     for value in research.READ_CLOSELY:
         assert f"{value} where" in checked
     assert "either where" not in checked and "What else their sentence says is no fault of theirs." in checked
-    assert "verb" not in checked and "taken neither" not in checked, "D401: no verb is asked for, and nothing is taken neither way"
+    fact_check, _, _ = checked.partition("For a subject or comparison")
+    assert "verb" not in fact_check and "taken neither" not in checked, "D401: fact checks ask what the source means"
     assert "however briefly" not in written and "is theirs to you about this work" in written, "D400: the purpose, not where words stand"
     # D398: what the fact tells the advocate is weighed against what its words tell them, side by side before a fault is found
     assert "as_set_out where the fact, as it is shown, tells the advocate what those words tell them" in checked
@@ -374,6 +377,24 @@ def test_the_prompts_define_whose_words_and_what_they_are_subject_to():
 
 
 # ----------------------------------------------------------------------------------------- a later message, the page and the board ---
+
+def test_the_reviewer_reads_a_shared_source_as_separate_deliveries():
+    original, later = MESSAGE, "Bela has corrected the delivery address."
+    before = context(original)
+    current = context(f"{original}\n\n{later}")
+    stored = deepcopy(current)
+    proposal, _, _, _ = read_back([draft()], [[]], message=original)
+    since = research._Since(proposal, before, current)
+    reviewer = Intake([], [[]])
+    assert research._intake_review(reviewer, current, since.account, again=False, since=since,
+                                   only=(["F2"], []))["verdict"] == "sound"
+    reviewed = json.loads(reviewer.calls[0].user)["original"]["latest"]
+    assert reviewed.pop("text_before_standing_read_back") == original
+    assert reviewed.pop("text_sent_separately_since_standing_read_back") == later
+    assert reviewed == {key: value for key, value in stored["latest"].items() if key != "text"}
+    assert current == stored
+    assert research._Since(proposal, before, before).review_original(before) == before
+
 
 def test_a_later_message_is_told_of_them_and_takes_off_what_it_settles(served, saved_neither_way):
     message = f"{ACCOUNT} {LATER}"

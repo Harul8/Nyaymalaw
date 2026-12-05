@@ -352,10 +352,26 @@ attribute a statement to that person, find original words showing their own act 
 account and the attribution shown in the fact. Keep any different original account of the exchange distinct.
 Before you answer otherwise, set in why what the words say beside what the fact says instead, and read the two again: where they tell
 the advocate the same, however each is worded, it is as_set_out. What else their sentence says is no fault of theirs.
-For a subject or comparison, identify the material claim and its limits from the original in why before you answer. Use its
-selected source or facts to find the evidence. For a scoped finding, give the original words that limit it and the words of
-the displayed subject or comparison that communicate that same limit. When the displayed item states the finding without words
-that convey its material scope, answer otherwise. Accept ordinary paraphrase that preserves the scope.
+For a subject or comparison, read the identifier and description together, or the comparison as displayed. In why put the
+material relationships in the original beside what the item says or implies. Use its selected source or facts to find the
+evidence, and read the surrounding originals. Then answer each of these separately:
+- scope: Check the entities, periods, events, membership and limits of the claim. A qualifier attached to several actions
+  must be supported for each action it qualifies. Evidence about a related entity or event cannot establish membership
+  in a narrower group. Keep a known identity and leave a genuinely unresolved link open.
+- roles: In role_reading, set out each displayed action as actor and action, using the actor that the displayed words most
+  naturally assign to it, or state that the actor is unspecified. For coordinated verbs, give the explicit or shared subject
+  of each verb before comparing to the original. Check both readings if the actor is ambiguous. Mark unsupported if a
+  natural reading assigns an actor or speaker that the original leaves open or assigns to someone else.
+- status: Check what happened, what was reported or remains open, and what changed. Identify the target of a correction.
+  A correction of the advocate's or NM's account of a source changes that account. A claim that the underlying record was
+  changed requires original evidence of that change. In original.latest, text_before_standing_read_back and
+  text_sent_separately_since_standing_read_back came in different deliveries even though they share a source identifier.
+  A claim that two statements were in the same message needs evidence that both were sent together. When the exact
+  placement is unclear, preserve the supported order without asserting the message boundary.
+For each answer use supported when the displayed item preserves the original relationship, unsupported when it adds, changes
+or loses a material relationship or limitation, and not_applicable when it makes no claim of that kind. A concise description
+can leave out details that do not change the meaning of its own claims. Accept ordinary paraphrase with the same meaning.
+Name any unsupported item and give its precise correction where helpful.
 For an asked or ruled-out item, identify in why the original speaker, addressee and action. Give the role that the original words
 actually have. Answer asked for work the advocate requests of NM. Answer ruled_out for an action the advocate excludes for NM,
 including a restriction they adopt from another source. Answer account for a description of the matter, including a direction
@@ -1457,6 +1473,9 @@ class _Since:
         self.withheld = standing.get("withheld", [])
         self.settled = set()
         held = {row["source_id"]: row["text"] for row in advocate_messages(before)}
+        latest = context["latest"]
+        earlier = held.get(latest["source_id"], "")
+        self.latest_boundary = len(earlier) if earlier and latest["text"].startswith(earlier + "\n\n") else None
         self.messages = []
         for row in advocate_messages(context):
             earlier = held.get(row["source_id"], "")
@@ -1483,6 +1502,16 @@ class _Since:
 
     def sent(self):
         return {"messages": self.messages, "papers": self.papers}
+
+    def review_original(self, context):
+        """Show the two deliveries separately when one source row contains both. Source bindings still use the complete row."""
+        if self.latest_boundary is None:
+            return context
+        latest = dict(context["latest"])
+        words = latest.pop("text")
+        latest["text_before_standing_read_back"] = words[:self.latest_boundary]
+        latest["text_sent_separately_since_standing_read_back"] = words[self.latest_boundary + 2:]
+        return {**context, "latest": latest}
 
     def to_check(self, draft, context):
         """What the review decides on: the items that are not as they stood, with the comparisons that rest on them, and what nothing
@@ -1839,8 +1868,10 @@ _IN_A_SENTENCE = ("Its words are part of a sentence that {others} also {rest} on
                   "is this what they say?")
 _THROUGH_OTHERS = ("Who actually supplied this proposition, and who repeated it along the way? Identify the source words for "
                    "each speaker or relay. Which people are being described within the statement?")
-_PROJECTION_SCOPE = ("Which original words limit the claim, and which words in this item convey that limit? Check the scope "
-                     "of the search or observation wherever a finding is reported.")
+_PROJECTION_SCOPE = ("What relationships does the original establish, and which relationships does this item actually state "
+                     "or imply? Check scope, roles and status separately.")
+_PROJECTION_FIELDS = ("scope", "roles", "status")
+_PROJECTION_ANSWERS = ("supported", "unsupported", "not_applicable")
 _INSTRUCTION_SCOPE = ("Who gives these words, to whom, and what work do they request or exclude? Determine their role from "
                       "the original words.")
 _INSTRUCTION_FIX = {
@@ -1884,12 +1915,17 @@ def _read_closely(draft, context):
     return asked
 
 
-def _intake_checked(items, *, named=True, closely=None, directives=()):
+def _intake_checked(items, *, named=True, closely=None, directives=(), projections=()):
     """The form of a factual read-back's review: each problem names the items it is in, from this draft's own identities alone, and
     each fact read closely has its own answer (D391)."""
-    answers = {"read_closely": _object({identity: _object({
-        "why": STRING, "answer": {"type": "string", "enum": list(_INSTRUCTION_FIX if identity in directives else READ_CLOSELY)}
-    }) for identity in closely})} if closely else {}
+    def assessment(identity):
+        if identity in projections:
+            decision = {"type": "string", "enum": list(_PROJECTION_ANSWERS)}
+            return _object({"why": STRING, "role_reading": STRING, **dict.fromkeys(_PROJECTION_FIELDS, decision)})
+        choices = _INSTRUCTION_FIX if identity in directives else READ_CLOSELY
+        return _object({"why": STRING, "answer": {"type": "string", "enum": list(choices)}})
+
+    answers = {"read_closely": _object({identity: assessment(identity) for identity in closely})} if closely else {}
     return _object({**answers, "verdict": CHECKED["properties"]["verdict"], "problems": {"type": "array", "items": _object({
         **PROBLEM["properties"], "items": {"type": "array", "minItems": 1, "items": {
             "type": "string", **({"enum": [*items, OMITTED]} if named else {})}}})}})
@@ -2316,32 +2352,37 @@ def _intake_review(model, context, draft, *, again, only=None, since=None, answe
     proposed["facts"] = [{**{"source_words" if key == "advocate_words" else key: value for key, value in fact.items()},
                           **({"shown_from": "advocate message"} if fact["source"] in messages else {})}
                          for fact in proposed["facts"]]
-    text = json.dumps({"original": context, "proposed_read_back": proposed}, ensure_ascii=False)
+    original = since.review_original(context) if since is not None else context
+    text = json.dumps({"original": original, "proposed_read_back": proposed}, ensure_ascii=False)
     identities = [*items, *(item["id"] for item in unquoted)]
-    schema = _intake_checked(identities, closely=closely, directives=directives)
+    schema = _intake_checked(identities, closely=closely, directives=directives, projections=projections)
     review = _call(model, "core_intake_review", INTAKE_REVIEW, text,
-                   _intake_checked(identities, named=len(identities) <= MOST_NAMED, closely=closely, directives=directives),
+                   _intake_checked(identities, named=len(identities) <= MOST_NAMED, closely=closely, directives=directives,
+                                   projections=projections),
                    "check", again=again)
     require_schema(review, schema)  # D369: the items it names are this draft's own, whatever the port let through
     if (review["verdict"] == "sound") == bool(review["problems"]):
         raise SchemaViolation("The factual review's verdict contradicts its reported problems")
-    return _answered(review, says, answered, directives)
+    return _answered(review, says, answered, directives, projections)
 
 
-def _answered(review, says, answered, directives):
-    """Use the review's judgment for each checked item. For proposed directives, compare the reviewed role to the writer's field."""
+def _answered(review, says, answered, directives, projections):
+    """Derive each item's admission from its review decisions and preserve any separate problems the reviewer names."""
     close = review.get("read_closely", {})
     given = {}
     for identity, result in close.items():
-        answer = result["answer"]
-        if identity in directives:
-            answer = "as_set_out" if answer == directives[identity] else "otherwise"
+        if identity in projections:
+            answer = "otherwise" if any(result[field] == "unsupported" for field in _PROJECTION_FIELDS) else "as_set_out"
+        elif identity in directives:
+            answer = "as_set_out" if result["answer"] == directives[identity] else "otherwise"
+        else:
+            answer = result["answer"]
         given[identity] = {"answer": answer, "why": result["why"]}
     answered.update({says[identity]: answer for identity, answer in given.items()})
     problems = list(review["problems"])
     named = {name for problem in problems for name in problem["items"]}
     problems += [{"problem": answer["why"].strip() or "Read closely, its words do not say what it is set out as saying.",
-                  "fix": _INSTRUCTION_FIX.get(close[identity]["answer"], "Set it out as the originals have it, where it belongs, or leave it out."),
+                  "fix": _INSTRUCTION_FIX.get(close[identity].get("answer"), "Set it out as the originals have it, where it belongs, or leave it out."),
                   "items": [identity]}
                  for identity, answer in given.items() if answer["answer"] == "otherwise" and identity not in named]
     return {"verdict": "revise" if problems else "sound", "problems": problems}

@@ -54,6 +54,9 @@ def closely(review, schema):
     if "read_closely" not in schema["properties"]:
         return {name: value for name, value in review.items() if name != "read_closely"}
     def accepted(name, form):
+        if "scope" in form["properties"]:
+            values = {key: "supported" for key, field in form["properties"].items() if "enum" in field}
+            return {"why": "", "role_reading": "", **values, **review.get("read_closely", {}).get(name, {})}
         answers = form["properties"]["answer"]["enum"]
         default = ("asked" if name.startswith("A") else "ruled_out") if "asked" in answers else "as_set_out"
         return {"why": "", "answer": default, **review.get("read_closely", {}).get(name, {})}
