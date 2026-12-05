@@ -296,13 +296,18 @@ conditions and its doubt are the original's, and that it keeps what it is said u
 if the draft describes the documents accurately and makes no claim that they prove the event.
 2. Check each comparison. A claim that accounts agree or conflict needs original evidence linking them to the same material
 parties, events and subject, and one that they may not be about the same needs the originals to leave that open. Check each
-necessary link separately, and that the facts it rests on are the ones it compares. Check
+necessary link separately, and that the facts it rests on are the ones it compares. Distinguish evidence that identifies the same
+event from evidence about the identity or capacity in which a participant acted. Where the originals identify the event but leave
+a participant's capacity open, preserve both conclusions. Different names or descriptions of participants alone do not leave the
+event open. Check
 that the facts chosen for a party are about that party, and that those chosen for the summary do not give a misleading account by
 their choice. A description or a summary may omit detail accurately set out in another fact. A useful read-back can omit
 background that does not change the account being verified.
 3. Check every material assertion of each fact, proceeding part and subject against the original selected by its quote,
 even if another passage would support the same assertion. Whom or what the quoted words mean may be read from the rest of their own
-message or document, where it is plain there.
+message or document, where it is plain there. Check each subject description for its own claims about the actor and scope. If the
+original leaves a material reference unresolved, its description must keep it open. A qualification in a different displayed
+field does not qualify a definite claim in the subject description.
 4. Check that what is given as asked or ruled out is expressly requested or excluded work, and that nothing the advocate tells NM to
 do or not to do is set out as a fact instead. Distinguish each party's role from
 whom the advocate actually represents. Check each acts_for against the advocate's applicable words, including conditions, corrections
