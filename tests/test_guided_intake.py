@@ -151,6 +151,28 @@ def test_what_the_advocate_adds_at_the_read_back_is_read_with_the_whole_matter(s
     assert board(served)["state"] == "empty"
 
 
+@pytest.mark.parametrize("item, value, supported", [
+    ("F1", "The goods arrived on Monday.", True),
+    ("F1", "The carrier confirmed the goods arrived on Monday.", False),
+    ("F9", "The goods arrived on Monday.", False),
+])
+def test_the_guided_correction_quotes_its_original_instead_of_claiming_a_board_mark(served, item, value, supported):
+    sent(served)
+    original = "The goods arrived on Monday."
+    reading(served, Reader(judged(kind="correction", item=item, value=value,
+                                  said="I’ve left the remaining entries unchanged.")))
+    reply = say(served, original)
+    assert reply.status_code == 409 and reply.json()["detail"]["code"] == "waiting"
+    heard = stop(served)["heard"][-1]
+    assert heard["text"] == original
+    assert ("You wrote" in heard["said"]) == supported
+    assert "is marked as corrected" not in heard["said"]
+    assert "The carrier confirmed" not in heard["said"]
+    assert "left the remaining entries unchanged" not in heard["said"]
+    assert "say which" not in heard["said"]
+    assert held(served)["steers"][-1]["text"] == original
+
+
 def test_the_disputes_are_proposed_on_the_board_and_confirmed_only_as_shown(served):
     card = sent(served)
     guide(served, card)
