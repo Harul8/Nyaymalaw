@@ -274,6 +274,12 @@ Where sent_since is given, the read-back stood already when the advocate sent it
 papers changed or added; changed_from gives what is no longer set out as it was. Check also that what was sent calls for each change
 and for whatever is no longer set out, that nothing material in it is left out, and that no item left as it was still says what the
 advocate has since corrected: name that by the id of the passage that corrects it, or omitted where none is listed.
+For carried_summary_lines, check only whether the later originals make those lines misleading about the current account.
+Check summary lines in items_to_check for this too. If a line highlights a proposition that the same account later corrects,
+the summary must give the current supported proposition. Where the earlier one matters, it can appear with its historical status
+alongside the correction. A correction elsewhere on the card does not fix a misleading summary. Keep separately sourced,
+conflicting or unresolved accounts distinct. If the summary already makes the current account clear, leave it alone.
+Name the affected summary line and the original words that establish the change.
 Where kept is given, the writer left each item or passage it lists as it was after the last review named it, believing that issue
 mistaken; each comes with the issue and the writer's reason. Read each against the complete originals: where the reason holds, the
 item stands and needs no problem; where it does not, name it again and say what the originals say.
@@ -2351,10 +2357,16 @@ def _intake_review(model, context, draft, *, again, only=None, since=None, answe
     closely = {identity: row for identity, row in candidates.items() if identity in items
                and answered.get(says[identity], {}).get("answer") in (None, "otherwise")}
     closely = dict(list(closely.items())[:MOST_NAMED])
+    changed_from = since.changed_from(draft) if since is not None else []
+    carried_summary = []
+    if since is not None and (unquoted or any(fact["id"] in items for fact in draft["facts"])
+                              or any(item["kind"] == "fact" for item in changed_from)):
+        carried_summary = [identity for identity in says if identity.startswith("summary.") and identity not in items]
     proposed = {**_identified(draft), **_passages(unquoted), **({"items_to_check": items} if only else {}),
                 **({"read_closely": [{"id": identity, **row} for identity, row in closely.items()]} if closely else {}),
                 **({"kept": [dict(held) for held in kept]} if kept else {}),
-                **({"sent_since": since.sent(), "changed_from": since.changed_from(draft)} if since is not None else {})}
+                **({"sent_since": since.sent(), "changed_from": changed_from} if since is not None else {}),
+                **({"carried_summary_lines": carried_summary} if carried_summary else {})}
     # The stored field can select words from either an advocate message or a supplied document.
     messages = {row["source_id"] for row in advocate_messages(context)}
     proposed["facts"] = [{**{"source_words" if key == "advocate_words" else key: value for key, value in fact.items()},
@@ -2362,7 +2374,7 @@ def _intake_review(model, context, draft, *, again, only=None, since=None, answe
                          for fact in proposed["facts"]]
     original = since.review_original(context) if since is not None else context
     text = json.dumps({"original": original, "proposed_read_back": proposed}, ensure_ascii=False)
-    identities = [*items, *(item["id"] for item in unquoted)]
+    identities = [*items, *carried_summary, *(item["id"] for item in unquoted)]
     schema = _intake_checked(identities, closely=closely, directives=directives, projections=projections)
     review = _call(model, "core_intake_review", INTAKE_REVIEW, text,
                    _intake_checked(identities, named=len(identities) <= MOST_NAMED, closely=closely, directives=directives,

@@ -174,6 +174,33 @@ def test_an_intake_review_that_does_not_fit_sends_no_partial_input():
     assert reviewer.calls == []
 
 
+def test_an_explicitly_reviewed_summary_selection_can_follow_the_correction():
+    later = "Asha checked her note and said she delivered it on 5 March, not 4 March."
+    held = draft(summary=[line("F1"), line("F2")])
+    amended = changes(facts=[fact("F3", "Asha", "she delivered it on 5 March, not 4 March", later)],
+                      summary=[{"id": "summary.1", **line("F3")}, {"id": "summary.2", **line("F3")}])
+    proposal, _, _, model = read_back([held, amended], [[problem("F1", "summary.1")], []], f"{MESSAGE} {later}")
+    assert proposal["understanding"]["summary_lines"] == [line("F3"), line("F2")]
+    assert len(proposal["understanding"]["facts"]) == 3
+    assert model.operations == ["core_intake_draft", "core_intake_review"] * 2
+
+
+def test_the_current_account_can_fault_a_summary_line_carried_from_a_standing_read_back():
+    later = "Asha checked her note and said she delivered it on 5 March, not 4 March."
+    before, current = context(MESSAGE), context(f"{MESSAGE}\n\n{later}")
+    held = draft(summary=[line("F1"), line("F2")])
+    standing = research.intake_draft(Intake([held], []), before)
+    changed = {**held, "facts": [*held["facts"], fact("F3", "Asha", "she delivered it on 5 March, not 4 March", later)]}
+    candidate = research.intake_draft(Intake([changed], []), current)
+    since = research._Since({"understanding": standing}, before, current)
+    reviewer = Intake([], [[problem("summary.1", said="The summary shows only Asha's earlier date.")]])
+    result = research._intake_review(reviewer, current, candidate, again=False, since=since)
+    view = json.loads(reviewer.calls[0].user)["proposed_read_back"]
+    assert view["items_to_check"] == ["F3"]
+    assert view["carried_summary_lines"] == ["summary.1", "summary.2"]
+    assert [issue["items"] for issue in result["problems"]] == [["summary.1"]]
+
+
 @pytest.mark.parametrize("dimension", ["scope", "roles", "status"])
 def test_a_failed_comparison_scope_leaves_the_source_facts_and_subject_intact(dimension):
     source = draft()["facts"][0]["advocate_words"]
