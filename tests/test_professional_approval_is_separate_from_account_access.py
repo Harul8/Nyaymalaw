@@ -36,7 +36,7 @@ def approve_fixture_account(directory, account_id="adv_demo", *, now=None,
 
 def test_professional_approval_is_durable_attributed_and_compare_and_set(client, tmp_path):
     from nm.arrive.store_directory import FileDirectory
-    from tests.test_turn_contract import KEY
+    from tests.turn_contract_fixtures import KEY
 
     before = client.directory._read("adv_demo")
     assert client.directory.professional_approval("adv_demo") is None

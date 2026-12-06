@@ -17,7 +17,7 @@ import pytest
 
 from nm.arrive.advocate_contracts import AdvocateIdentity, Enrolment, enrol, token_fingerprint, utcnow
 from nm.arrive.store_directory import ENDED_SIGN_INS_KEPT_DAYS, FileDirectory
-from tests.test_turn_contract import KEY
+from tests.turn_contract_fixtures import KEY
 
 pytestmark = pytest.mark.class_a
 

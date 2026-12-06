@@ -18,7 +18,7 @@ from nm.arrive.directory_port import RegistrationUnavailable
 from nm.arrive.store_directory import FileDirectory
 from nm.arrive.store_pending_accounts import PendingAccounts
 from tests.registration import CONSENT
-from tests.test_turn_contract import KEY
+from tests.turn_contract_fixtures import KEY
 
 pytestmark = pytest.mark.class_a
 EMAIL = 'confirmation@example.test'

@@ -264,7 +264,7 @@ def scripted_application_environment(monkeypatch):
     running it. Tests that instantiate ``Application`` directly opt into this
     explicit synthetic profile.
     """
-    from tests.test_turn_contract import KEY
+    from tests.turn_contract_fixtures import KEY
 
     monkeypatch.setenv("NM_MATTER_KEY", KEY)
     monkeypatch.setenv("NM_MODEL_PROVIDER", "scripted")
@@ -317,7 +317,7 @@ def client(tmp_path, monkeypatch, scripted_application_environment):
     from nm.shared.model_port import Tier
     from nm.shared.model_scripted import ScriptedModelAdapter
     from nm.shared.store_file_store import FileMatterStore
-    from tests.test_turn_contract import KEY
+    from tests.turn_contract_fixtures import KEY
 
     # Long enough for `enrol`, which refuses under twelve characters.
     # Satisfies every clause `advocate.enrol` enforces. It read

@@ -9,7 +9,7 @@ import pytest
 
 from nm.shared import store_uploads as uploads
 from nm.shared.store_file_store import FileMatterStore
-from tests.test_turn_contract import KEY
+from tests.turn_contract_fixtures import KEY
 
 pytestmark = pytest.mark.class_a
 

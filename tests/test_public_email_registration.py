@@ -26,7 +26,7 @@ from nm.arrive.advocate_contracts import (
 from nm.arrive.directory_port import AlreadyEnrolled, RegistrationUnavailable
 from nm.arrive.store_directory import FileDirectory
 from tests.test_password_reset_by_email import reset_link_for
-from tests.test_turn_contract import KEY
+from tests.turn_contract_fixtures import KEY
 
 pytestmark = pytest.mark.class_a
 PASSWORD = "Cinder-lantern-42"

@@ -30,7 +30,7 @@ import pytest
 from nm.shared.model_port import ModelPort, Prompt, Tier
 from nm.shared.model_scripted import ScriptedModelAdapter
 from nm.shared.model_traced import KEEP, Call, TracedModel, read_name
-from tests.test_turn_contract import _model_config
+from tests.turn_contract_fixtures import _model_config
 
 pytestmark = pytest.mark.class_a
 

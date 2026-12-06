@@ -263,7 +263,6 @@ def test_every_fact_listed_has_an_answer_or_the_review_is_not_admitted():
             if prompt.operation == "core_intake_review":
                 result.data.pop("read_closely")
             return result
-    from tests.test_core_research import context
     with pytest.raises(SchemaViolation):
         research.intake(TurnCalls(Silent([told()], [[]])), context(TOLD))
 
