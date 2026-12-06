@@ -709,6 +709,22 @@ def test_a_conflicting_or_unowned_marker_is_withheld_with_its_paragraph_and_cann
     assert not any("Other matter" in line for line in lines)
 
 
+def test_figure_check_excludes_whole_calendar_date_spans_and_still_detects_an_unowned_figure():
+    dates = "The agreement was signed on 4 August 2026 and delivered on 24 August 2026."
+    sources = {"doc:1": row("doc:1", "document", "Agreement", "page 1", dates)}
+    offered = answer_sources.aliases(sources)
+    paragraph = para(dates, next(iter(offered)))
+    exact = draft_checks.Given(sources, offered, [], "", exact_date_spans=True)
+    legacy = draft_checks.Given(sources, offered, [], "")
+
+    assert draft_checks.found(1, paragraph, exact) == []
+    assert [fault["plain"] for fault in draft_checks.found(1, paragraph, legacy)] == [
+        "it states a figure nothing given gives: 2"]
+    unrelated = {**paragraph, "text": dates + " The delivery contained 17 items."}
+    assert [fault["plain"] for fault in draft_checks.found(1, unrelated, exact)] == [
+        "it states a figure nothing given gives: 17"]
+
+
 def test_a_rewrite_can_remove_a_conflicting_marker_without_losing_a_case_fact():
     bad = {**DELIVERY, "text": DELIVERY["text"] + " Price: [[price]]."}
     record, model = drafted({"parts": [PARTIES, part("facts", bad, PRICE), GROUNDS, RELIEF]},

@@ -83,7 +83,7 @@ class Given:
     """What a draft was given to rest on: the conversation with its papers, the held law offered, the time limits, and the words of
     its template. own: the template's own words, whose provisions its paragraphs may name."""
 
-    def __init__(self, sources, offered, time_limits, own, in_words=None):
+    def __init__(self, sources, offered, time_limits, own, in_words=None, *, exact_date_spans=False):
         self.sources, self.offered, self.own_text = sources, offered, own
         self.limit_text = " ".join(str(limit) for limit in time_limits or ())
         self.law = [row for row in sources.values() if row.get("kind") in _HELD_LAW]
@@ -97,6 +97,7 @@ class Given:
         self.named = (law_named.designations(*(row["locator"] for row in self.law if row["kind"] == "provision"))
                       | {designation for text in self.texts for designation, _ in law_named.named(text)})
         self.in_words = in_words
+        self.exact_date_spans = exact_date_spans
         self._reported = self._figures = None
 
     def cited(self, paragraph):
@@ -226,8 +227,13 @@ def _figures_given(at, paragraph, given):
     if not (paragraph["source_ids"] or paragraph["particulars"]):
         return
     text = re.sub(r"\[\[[^\[\]]*\]\]", " ", paragraph["text"])
-    for _, words in response_writer._dates(text):
-        text = text.replace(words, " ")
+    dates = [words for _, words in response_writer._dates(text)]
+    if given.exact_date_spans:
+        recognized = set(dates)
+        text = response_writer._DATE.sub(lambda match: " " if match[0] in recognized else match[0], text)
+    else:
+        for words in dates:
+            text = text.replace(words, " ")
     left = [" ".join(filter(None, match.groups())) for match in _FIGURE.finditer(text)
             if not _EXHIBIT.search(text[:match.start()]) and not given.gives(_value(*match.groups()))]
     if left:
