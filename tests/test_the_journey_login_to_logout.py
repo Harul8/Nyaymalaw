@@ -188,8 +188,11 @@ def _visible_text(page) -> str:
 
 
 def _answer_drawn(page) -> str:
-    """The last answer of the open conversation, as it is drawn."""
-    return page.locator("#thread .turn:not(.opening-note)").last.inner_text()
+    """The fixture's researched answer, including its saved search disclosure."""
+    answer = page.locator("#thread .turn:not(.opening-note)").last
+    # Live delivery fetches this disclosure separately. History carries it with the answer.
+    answer.locator(".answer-search > summary").filter(has_text="How far NM searched:").wait_for(timeout=15000)
+    return answer.inner_text()
 
 
 def _reopen(page, first_words):
