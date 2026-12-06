@@ -328,7 +328,7 @@ even if another passage would support the same assertion. Read references in the
 resolves them. Check what each displayed item says or takes for granted, including about an event whose details are uncertain.
 If only an account supports the event, the item must keep it as an account. A negative finding from an examination concerns what
 was found within the examination's scope. Preserve that scope in the item that states the finding. Naming the source of the
-finding supplies attribution; the extent of the examination is a separate material qualification. Apply these checks to descriptions
+finding supplies attribution. What the examination covered is a separate material qualification. Apply these checks to descriptions
 and comparisons as well as facts. A material qualification in another field cannot fix a stronger assertion in the item itself.
 4. Check that what is given as asked or ruled out is expressly requested or excluded work, and that nothing the advocate tells NM to
 do or not to do is set out as a fact instead. For any proposed instruction, identify who gives it, to whom, and which work it applies
