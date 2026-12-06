@@ -19,6 +19,7 @@ from decimal import Decimal
 
 from nm.core_engine import law_named, response_writer
 from nm.shared.citation_contracts import CASE, case_short_names, find_reporter_citations, reporter_key
+from nm.shared.text_contracts import fold_spacing
 
 #: The fewest words in quotation marks that are read as a quotation: fewer are a term the draft defines or a name it uses.
 QUOTED_WORDS = 5
@@ -43,8 +44,9 @@ def finding(at, said, plain, withholds):
     return {"at": at, "said": said, "plain": plain, "withholds": withholds}
 
 
-def _fold(text):
-    return " ".join(str(text or "").translate(_TYPOGRAPHY).split()).casefold()
+def _comparison_text(text):
+    """Preserve punctuation while treating the permitted typography and case as equivalent."""
+    return fold_spacing(str(text or "").translate(_TYPOGRAPHY)).casefold()
 
 
 def quotations(text):
@@ -55,8 +57,8 @@ def quotations(text):
 def quoted_stands(words, text):
     """Whether quoted words stand in a text: in order, whatever its spacing, case and typography - each piece between omissions (...)
     and words in square brackets."""
-    pieces = [piece for piece in (_fold(piece).strip(" ,;:.'\"") for piece in _BREAK.split(words)) if piece]
-    held, at = _fold(text), 0
+    pieces = [piece for piece in (_comparison_text(piece).strip(" ,;:.'\"") for piece in _BREAK.split(words)) if piece]
+    held, at = _comparison_text(text), 0
     for piece in pieces:
         at = held.find(piece, at)
         if at < 0:
@@ -73,8 +75,8 @@ def _party_words(name):
 
 def _named_judgment(text, title):
     """Whether a paragraph names a judgment: by its title as held, or by a name an advocate gives it."""
-    written = _fold(text)
-    return any(_fold(name) in written for name in {title, *case_short_names(title)} if name)
+    written = _comparison_text(text)
+    return any(_comparison_text(name) in written for name in {title, *case_short_names(title)} if name)
 
 
 class Given:
