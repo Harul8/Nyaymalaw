@@ -11,7 +11,7 @@ import pytest
 from nm.core_engine import research
 from nm.core_engine.calls import TurnCalls
 from nm.core_engine.matter_board import board
-from nm.shared.model_port import SchemaViolation
+from nm.shared.model_port import ContextOverflow, SchemaViolation
 from tests.accounts import ASKED, MESSAGE as ACCOUNT, Matter, account, given
 from tests.read_backs import BUYER, MESSAGE, Intake, changes, context, draft, fact, line, page, problem, read_back
 
@@ -148,6 +148,30 @@ def test_where_nothing_is_listed_the_review_is_asked_for_exactly_as_before():
     _, _, _, model = read_back([draft(summary=[line("F1")])], [[]])
     assert list(model.schemas[0]["properties"]) == ["verdict", "problems"]
     assert "read_closely" not in json.loads(model.calls[1].user)["proposed_read_back"]
+
+
+def test_short_passage_labels_leave_the_complete_originals_available_to_review():
+    qualification = "The receiver could inspect only the outer crate."
+    long_page = ("The file lists the packages carried from the storage room to the delivery desk. " * 5
+                 + qualification + " "
+                 + "The entries give the sizes and positions of the packages on the trolley. " * 3)
+    _, _, ctx, model = read_back([draft()], [[]], MESSAGE, [page(1, long_page)])
+    view = json.loads(model.calls[1].user)
+    labels = view["proposed_read_back"]["passages_not_quoted"]
+    label, = [item for item in labels if item["source_id"] == ctx["documents"][0]["source_id"]]
+    assert " … " in label["words"] and qualification not in label["words"]
+    assert view["original"] == ctx
+    assert view["original"]["documents"][0]["text"] == long_page
+
+
+def test_an_intake_review_that_does_not_fit_sends_no_partial_input():
+    ctx = context(MESSAGE)
+    drafted = research.intake_draft(Intake([draft()], []), ctx)
+    reviewer = Intake([], [[]])
+    reviewer.budget = 1
+    with pytest.raises(ContextOverflow):
+        research._intake_review(reviewer, ctx, drafted, again=False)
+    assert reviewer.calls == []
 
 
 @pytest.mark.parametrize("dimension", ["scope", "roles", "status"])

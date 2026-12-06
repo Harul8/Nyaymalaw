@@ -338,9 +338,17 @@ and requests for missing matter facts are outside this approval.
 
 5. Check what is missing. passages_not_quoted lists, by id, where in the advocate's messages and the papers nothing in the
 read-back rests on; a long one is given by its first and last words. Read each in its original. Where one holds a material part of
-the account, a limit, a request or a conflict that the advocate is not shown elsewhere in the read-back, name its id. One that only
-repeats, introduces or formally surrounds what is shown needs nothing, and nor does an advocate's account of what a supplied paper
-says where the paper's own words on it are shown, unless it adds a material point to them or differs materially from them. A passage that is partly quoted can still hold something left out.
+the account, a limit, a request or a conflict that the advocate is not shown elsewhere in the read-back, name its id, or name omitted
+when it has no passage id. A passage that is partly quoted can still hold something left out.
+When changed_from is given, check the facts that stood and are now different. For each of their independent material propositions,
+find its original basis and determine whether the new read-back still communicates it or the original later words supersede it.
+A supported new detail can resolve one part of a prior statement while leaving the other parts applicable. A shorter selection or
+a sound replacement for one part does not cover the rest. Where a still-applicable proposition has disappeared, report a missing
+part against the passage that holds it. Preserve the supported replacement as well as the missing point. An earlier read-back is
+a guide to what changed; verify both the earlier proposition and any supersession in the originals.
+Accept equivalent supported coverage elsewhere. A passage that only repeats, introduces or formally surrounds what is shown
+needs no separate item. An advocate's account of a supplied paper can be left out where the paper's own words are shown, unless
+the account adds or changes something material.
 6. read_closely, where it is given, lists items by id and the question to answer for each. A fact has the whole original sentence
 its words stand in. Read that sentence again with what stands around it, and answer for the words the fact rests on:
 as_set_out where the fact, as it is
