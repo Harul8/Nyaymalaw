@@ -29,9 +29,10 @@ def interpreted(*units, issues=()):
 def run(monkeypatch, result):
     seen = {}
 
-    def plan(calls, context, interpretation=None, *, progress=None, wanted=None, restrictions=None, early=None):
+    def plan(calls, context, interpretation=None, *, progress=None, wanted=None, restrictions=None, early=None, standing=None):
         seen["restrictions"] = restrictions()      # asked first: it must wait for the interpretation, not run ahead of it
         seen["wanted"] = wanted()
+        seen["standing"] = standing
         return "PLAN"
 
     def understand(calls, context):
@@ -47,8 +48,10 @@ def run(monkeypatch, result):
 def test_a_restriction_in_the_latest_message_reaches_the_check_in_the_advocates_exact_words(monkeypatch):
     seen = run(monkeypatch, interpreted(unit("request", "Understand the disputes."), unit("restriction", "Do not research yet."),
                                         unit("information", "The deed is dated 1980.")))
-    out = turn._interpreted(Calls(), {}, lambda stage, **detail: None)
+    standing = object()
+    out = turn._interpreted(Calls(), {}, lambda stage, **detail: None, standing=standing)
     assert seen["restrictions"] == ["Do not research yet."] and seen["wanted"] is True and out[1] == "PLAN"
+    assert seen["standing"] is standing
 
 
 def test_a_message_that_restricts_nothing_reaches_the_check_as_none_found(monkeypatch):
