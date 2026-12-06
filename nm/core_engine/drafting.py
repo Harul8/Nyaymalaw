@@ -83,8 +83,11 @@ from nm.shared.model_port import (
 #: nothing called it, so v1 is not read.
 V2 = "core_draft_v2"
 #: v3 (D383): as the words at the head of this file say.
-CONTRACT = "core_draft_v3"
-CONTRACTS = (V2, CONTRACT)
+V3 = "core_draft_v3"
+#: v4: only a template part's own unresolved particulars can appear as markers.
+V4 = "core_draft_v4"
+CONTRACT = V4
+CONTRACTS = (V2, V3, V4)
 OPERATION = "core_draft_writer"
 REVIEW_OPERATION = "core_draft_review"
 #: The rewrites a draft may make of its parts at fault, as an answer's section may (calls.SECTION_ALLOWANCE, P25), whether code or
@@ -575,7 +578,7 @@ def _particular_found(particular, known, said, sources, offered, at):
     return draft_checks.finding(at, fault, f"its words for {said[name]} ({words}) stand in nothing given", True)
 
 
-def _found(proposal, template, asked, context, sources, time_limits):
+def _found(proposal, template, asked, context, sources, time_limits, contract):
     """v3 (D383): what code finds in each part a writer's proposal gives, by part id, each finding with the paragraph it is of
     (draft_checks.finding). A part asked for and not given, or given twice, is found at fault as in v2."""
     offered, found = answer_sources.aliases(sources), {part_id: [] for part_id in asked}
@@ -597,6 +600,7 @@ def _found(proposal, template, asked, context, sources, time_limits):
             continue
         known = {particular["id"] for particular in part["particulars"]}
         stated, missing = set(), set()
+        markers = []
         for at, paragraph in enumerate(item["paragraphs"], 1):
             if not paragraph["text"].strip():
                 faults.append(draft_checks.finding(at, f"Paragraph {at} has no words.", "it has no words", False))
@@ -613,12 +617,22 @@ def _found(proposal, template, asked, context, sources, time_limits):
             if marked - known:
                 faults.append(draft_checks.finding(at, f"Paragraph {at} marks as missing what is not a particular of this part: "
                                                        f"{sorted(marked - known)}.", "it marks as needed what is no particular of it",
-                                                   False))
+                                                       contract == V4))
+            if contract == V4 and marked & known:
+                markers.append((at, marked & known))
             missing |= marked & known
             if part.get("numbered") in verified and not paragraph.get("basis"):
                 faults.append(draft_checks.finding(at, f"Paragraph {at} does not say what it rests on for the person swearing (basis).",
                                                    "it does not say how the deponent knows it", False))
             faults.extend(draft_checks.found(at, paragraph, given))
+        for at, marked in markers:
+            conflicting = marked & stated
+            if conflicting:
+                names = ", ".join(said[name] for name in sorted(conflicting))
+                faults.append(draft_checks.finding(at, f"Paragraph {at} marks a source-backed particular as missing: {names}. "
+                                                   "Use the supported value and state any remaining uncertainty in words.",
+                                                   f"it marks a particular as missing even though the draft gives it: {names}",
+                                                   True))
         left = known - stated - missing
         if left:
             faults.append(draft_checks.finding(None, "Neither stated nor marked as missing: " + ", ".join(sorted(left)) + ".",
@@ -654,7 +668,7 @@ def _faults(proposal, template, asked, context, sources, time_limits, contract=V
     and not given, or given twice, is at fault - except that a part used only when something holds may be left out, or given
     with no paragraph, where it does not (23d1); a part not asked for is never taken. v3: as _found gives them."""
     if contract != V2:
-        return _found(proposal, template, asked, context, sources, time_limits)
+        return _found(proposal, template, asked, context, sources, time_limits, contract)
     offered = answer_sources.aliases(sources)
     parts = {part["id"]: part for part in template["parts"]}
     given = [item["part_id"] for item in proposal["parts"]]

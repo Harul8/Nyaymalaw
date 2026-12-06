@@ -156,7 +156,7 @@ def text_of(record):
 def test_a_draft_with_nothing_at_fault_is_one_writing_and_one_review():
     record, model = drafted(DRAFT, NOTHING)
     assert kinds(record) == [drafting.WRITING, drafting.REVIEW] and len(model.calls) == 2
-    assert record["contract"] == "core_draft_v3" and record["stopped"]["why"] == runner.COMPLETE and record["reviewed"]
+    assert record["contract"] == drafting.V4 and record["stopped"]["why"] == runner.COMPLETE and record["reviewed"]
     assert all(not one["withheld"] for item in record["standing"] for one in item["paragraphs"])
     assert drafting.TO_COMPLETE not in text_of(record)
     assert [item["found"] for item in drafting.shown(record)["parts"]] == [[]] * 6
@@ -491,7 +491,7 @@ def test_a_change_asked_for_keeps_the_rules_its_draft_was_written_by(monkeypatch
         first = drafting.write(Model(old, NOTHING), plain, CONTEXT, SOURCES)
         monkeypatch.setattr(drafting, "CONTRACT", "core_draft_v3")
         later = drafting.change(Model(old, NOTHING), first, asked, sources, parts=["facts"], asked_in="t2:advocate")
-        assert first["contract"] == later["contract"] == contract and ("standing" in later) is (contract == "core_draft_v3")
+        assert first["contract"] == later["contract"] == contract and ("standing" in later) is (contract != drafting.V2)
         assert drafting.validate(later, asked, sources, templates={("invented_note", 1): plain}, earlier=first) is later
 
 
@@ -692,6 +692,42 @@ def test_the_bookkeeping_of_a_writing_is_settled_by_code():
     stray = part("facts", {**DELIVERY, "text": DELIVERY["text"] + " [[relief_sought]]"}, PRICE)
     record, model = drafted({"parts": [PARTIES, stray, GROUNDS, RELIEF]}, NOTHING, {"parts": [FACTS]}, NOTHING)
     assert "not a particular of this part" in json.dumps(sent(model.calls[2])["earlier_draft"])
+
+
+def test_a_conflicting_or_unowned_marker_is_withheld_with_its_paragraph_and_cannot_feed_set_wording():
+    bad = {**PRICE, "text": PRICE["text"] + " Price: [[price]]. Other matter: [[relief_sought]]."}
+    candidate = {"parts": [PARTIES, part("facts", DELIVERY, bad), GROUNDS, RELIEF]}
+    record, model = drafted(candidate, NOTHING, ModelError("rewrite unavailable"))
+
+    faults = sent(model.calls[-1])["earlier_draft"][0]["faults"]
+    assert any("not a particular of this part" in fault for fault in faults)
+    assert any("marks a source-backed particular as missing" in fault for fault in faults)
+    assert words(record, "facts") == [DELIVERY["text"], drafting.WITHHELD]
+    assert words(record, "sworn") == ["I, Asha Verma, am the petitioner and the price was [particular needed: the price agreed]."]
+    assert words(record, "relief") == ["The petitioner prays for [particular needed: the relief sought]."]
+    lines, _ = document(record)
+    assert not any("Other matter" in line for line in lines)
+
+
+def test_a_rewrite_can_remove_a_conflicting_marker_without_losing_a_case_fact():
+    bad = {**DELIVERY, "text": DELIVERY["text"] + " Price: [[price]]."}
+    record, model = drafted({"parts": [PARTIES, part("facts", bad, PRICE), GROUNDS, RELIEF]},
+                            NOTHING, {"parts": [FACTS]}, NOTHING)
+    faults = sent(model.calls[2])["earlier_draft"][0]["faults"]
+    assert any("Paragraph 1 marks a source-backed particular as missing" in fault for fault in faults)
+    assert record["stopped"]["why"] == runner.COMPLETE and record["reviewed"]
+    assert words(record, "facts") == [DELIVERY["text"], PRICE["text"]]
+    assert "the price was Rs. 80,000." in words(record, "sworn")[0]
+
+
+def test_v3_keeps_the_previous_disposition_of_the_same_markers(monkeypatch):
+    monkeypatch.setattr(drafting, "CONTRACT", drafting.V3)
+    old = {**PRICE, "text": PRICE["text"] + " Price: [[price]]. Other matter: [[relief_sought]]."}
+    saved, _ = drafted({"parts": [PARTIES, part("facts", DELIVERY, old), GROUNDS, RELIEF]},
+                       NOTHING, ModelError("rewrite unavailable"))
+    monkeypatch.setattr(drafting, "CONTRACT", drafting.V4)
+    assert drafting.validate(saved, CONTEXT, SOURCES, templates=HELD) == saved
+    assert "Other matter: [particular needed: the relief sought]." in words(saved, "facts")[1]
 
 
 def test_a_part_written_again_is_shown_what_was_corrected_in_it_before():
