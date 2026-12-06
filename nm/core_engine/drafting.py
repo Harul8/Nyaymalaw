@@ -86,8 +86,10 @@ V2 = "core_draft_v2"
 V3 = "core_draft_v3"
 #: v4: only a template part's own unresolved particulars can appear as markers.
 V4 = "core_draft_v4"
-CONTRACT = V4
-CONTRACTS = (V2, V3, V4)
+#: v5: the figure check excludes only recognized calendar date spans.
+V5 = "core_draft_v5"
+CONTRACT = V5
+CONTRACTS = (V2, V3, V4, V5)
 OPERATION = "core_draft_writer"
 REVIEW_OPERATION = "core_draft_review"
 #: The rewrites a draft may make of its parts at fault, as an answer's section may (calls.SECTION_ALLOWANCE, P25), whether code or
@@ -582,7 +584,9 @@ def _found(proposal, template, asked, context, sources, time_limits, contract):
     """v3 (D383): what code finds in each part a writer's proposal gives, by part id, each finding with the paragraph it is of
     (draft_checks.finding). A part asked for and not given, or given twice, is found at fault as in v2."""
     offered, found = answer_sources.aliases(sources), {part_id: [] for part_id in asked}
-    given = draft_checks.Given(sources, offered, time_limits, _template_words(template), in_words=_indian)
+    given = draft_checks.Given(sources, offered, time_limits, _template_words(template), in_words=_indian,
+                               exact_date_spans=contract == V5)
+    check_markers = contract in (V4, V5)
     parts = {part["id"]: part for part in template["parts"]}
     said, verified = _said(template), _verified_series(template)
     times = [item["part_id"] for item in proposal["parts"]]
@@ -617,8 +621,8 @@ def _found(proposal, template, asked, context, sources, time_limits, contract):
             if marked - known:
                 faults.append(draft_checks.finding(at, f"Paragraph {at} marks as missing what is not a particular of this part: "
                                                        f"{sorted(marked - known)}.", "it marks as needed what is no particular of it",
-                                                       contract == V4))
-            if contract == V4 and marked & known:
+                                                       check_markers))
+            if check_markers and marked & known:
                 markers.append((at, marked & known))
             missing |= marked & known
             if part.get("numbered") in verified and not paragraph.get("basis"):

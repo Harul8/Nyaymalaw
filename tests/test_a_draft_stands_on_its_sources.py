@@ -156,7 +156,7 @@ def text_of(record):
 def test_a_draft_with_nothing_at_fault_is_one_writing_and_one_review():
     record, model = drafted(DRAFT, NOTHING)
     assert kinds(record) == [drafting.WRITING, drafting.REVIEW] and len(model.calls) == 2
-    assert record["contract"] == drafting.V4 and record["stopped"]["why"] == runner.COMPLETE and record["reviewed"]
+    assert record["contract"] == drafting.CONTRACT and record["stopped"]["why"] == runner.COMPLETE and record["reviewed"]
     assert all(not one["withheld"] for item in record["standing"] for one in item["paragraphs"])
     assert drafting.TO_COMPLETE not in text_of(record)
     assert [item["found"] for item in drafting.shown(record)["parts"]] == [[]] * 6
