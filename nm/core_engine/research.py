@@ -2137,22 +2137,23 @@ def _says(draft):
 
 def _named_only_now(earlier, draft, problems, context):
     """Plan AN.62 (D378): the items at fault that stood through the review before, word for word and unnamed, so that no correction
-    has been made for them. What that review named and what its correction wrote are not among them. D421: a passage that nothing
-    quoted through that review, and that it did not name, is among them - the same words of the same original, whatever number it
-    has now; something found missing with no passage of its own is not."""
+    has been made for them. What that review named and what its correction wrote are not among them. D421, D423: a passage nothing
+    quotes now is among them unless that review named its words - the same words of the same original, whatever number it has now -
+    whether nothing quoted it through that review or that review's correction left it unquoted; something found missing with no
+    passage of its own is not."""
     first, faults = earlier
     says, shown = _says(first), _says(draft)
     named = {identity for problem in faults for identity in problem["items"]}
     had = _with_their_own(first, named)
     stood = {said for identity, said in says.items() if identity not in had} - {says[identity] for identity in had}
-    unnamed = [item for item in _unquoted(first, context) if item["id"] not in named]
+    asked_for = [item for item in _unquoted(first, context) if item["id"] in named]
     passages = {item["id"]: item for item in _unquoted(draft, context)}
 
-    def stood_unnamed(identity):
-        return identity in passages and any(passages[identity]["source"] == held["source"]
-                                            and passages[identity]["words"] in held["words"] for held in unnamed)
+    def first_named_now(identity):
+        return identity in passages and not any(passages[identity]["source"] == held["source"]
+                                                and passages[identity]["words"] in held["words"] for held in asked_for)
     return {identity for problem in problems for identity in problem["items"]
-            if shown.get(identity) in stood or stood_unnamed(identity)}
+            if shown.get(identity) in stood or first_named_now(identity)}
 
 
 def _kept_as_reviewed(reviewed, after, problems, changes, context):
