@@ -16,7 +16,8 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from datetime import date
+from datetime import date, timedelta
+from fractions import Fraction
 
 from nm.core_engine import answer_sources, checklist, copy_figures, figures, law_named, reasoning, research
 from nm.core_engine.understanding import REFERENCE, TEXT, renamed, source_catalogue
@@ -605,6 +606,30 @@ checked, was not read: say so where it matters, never that the judgment does not
 what it decided.
 """
 SYSTEM_V15 = _without_checklist(SYSTEM_V14)
+#: Plan AN.62, D445 (owner, 7 Dec 2026: "yes, propose and fix them"): a section may work out a figure or a date from those it was given,
+#: where that helps the advocate test a claim, and gives it with its working in the paragraph's worked, which code checks exactly
+#: (_worked_checked). The time limits stay code's. Before, the writer could not add, subtract or convert at all, so a remainder the
+#: papers' reading itself raised (a balance less the deductions a party claims) and a rate or a week a clause applies were stated as
+#: not established.
+_WORKED_SAID = (
+    ("Counting is code's\nwork: never count days, and give no last day or counted date that the time limits do not\ngive.",
+     "The time limits are code's\nwork: never count a time limit's days, and give no last day of one that time_limits does not\n"
+     "give."),
+    ("Counting is code's work for figures as it is for days: do not add, subtract or\nconvert any amount or quantity yourself.",
+     "Where working out a figure or a date from those you were given would help the advocate\ntest a claim - what a balance "
+     "leaves after the deductions a party claims, what a rate in a\nclause comes to, when a period a clause gives ends, how many "
+     "completed weeks lie between two\ndates - work it out, and give it in the paragraph's worked with its working: code checks\n"
+     "each working exactly and sends back one it cannot confirm. Say such a figure as a\ncalculation on the figures it rests on, "
+     "and whose they are, never as what anyone holds, owes\nor has paid. Test a party's claim against its own figures, dates and "
+     "conduct in the papers,\nand say what that shows."),
+    ("For any other total or remainder, give each figure as the paper gives it, and say what\nwould be added or taken away and "
+     "that it has not been worked out.",
+     "For a total or remainder you neither work out with its working nor find in figures_added,\ngive each figure as the paper "
+     "gives it, and say what would be added or taken away and that it\nhas not been worked out."))
+for _old, _new in _WORKED_SAID:
+    if SYSTEM_V15.count(_old) != 1:
+        raise RuntimeError("The section instructions do not hold the words D445 replaces")
+    SYSTEM_V15 = SYSTEM_V15.replace(_old, _new)
 
 
 def _object(fields):
@@ -769,9 +794,28 @@ ITEM_V13 = _object({**ITEM_V9["properties"], "asked_words": {
 _ADMITTED_ITEM_V13 = {**ITEM_V13, "required": [name for name in ITEM_V13["required"] if name != "asked_words"]}
 
 
+#: Plan AN.62, D445: each figure or date a paragraph works out itself, with its working, which code checks (_worked_checked).
+WORKED = {"type": "array", "description": (
+    "Each figure or date this paragraph works out itself from figures and dates it was given: a sum, what a balance leaves after "
+    "the deductions a party claims, what a rate comes to, the date a stated period ends, the days or completed weeks between two "
+    "dates. Code checks each working exactly and sends back one it cannot confirm. Empty when the paragraph works nothing out. "
+    "Never the last day of a time limit: that is code's, in time_limits."), "items": _object({
+        "figure": {"type": "string", "description": "The figure or date as this paragraph writes it, copied exactly from its "
+                                                   "text (Rs. 12,23,600; one completed week; 28 September 2023)."},
+        "working": {"type": "string", "description": (
+            "How it is worked out: the figures and dates it starts from, each written as the papers, the held law or an earlier "
+            "working of this paragraph gives it (Rs. 14,90,000; 1.5%; 7 September 2023; 21 days), joined by + - * / and "
+            "brackets; // divides into whole periods (8 // 7 is 1). A date and a number of days give a date; a date less a date "
+            "gives the days between them. Code also knows 7 days a week, 12 months a year, 365 days a year and 100.")}})}
+
+
 def _units_v13(required):
     units = _units_v10(required)
-    return {**units, "items": _object({**units["items"]["properties"], "place": PLACE if required else _ADMITTED_PLACE})}
+    item = _object({**units["items"]["properties"], "place": PLACE if required else _ADMITTED_PLACE, "worked": WORKED})
+    if not required:
+        # A paragraph written before D445 has no worked; it is read as one that works nothing out.
+        item["required"] = [name for name in item["required"] if name != "worked"]
+    return {**units, "items": item}
 
 
 PART_SCHEMA_V13 = _object({"units": _units_v13(True), "checklist": {"type": "array", "items": ITEM_V13},
@@ -1342,6 +1386,241 @@ def _claims_checked(text):
         raise UnitFault(EFFECT_CLAIMED, words=claimed)
 
 
+# --- D445: a figure or date a paragraph works out, checked exactly -------------------------------------------------------------
+#: Code's own constants a working may use besides the figures it was given: the days of a week, the months and days of a year, a
+#: hundred.
+_WORKED_CONSTANTS = frozenset({Fraction(7), Fraction(12), Fraction(365), Fraction(100)})
+#: The few words a working may use for its signs; any other word is one code cannot read.
+_WORKED_WORDS = {"less": "-", "minus": "-", "plus": "+", "times": "*", "of": "*", "x": "*"}
+_WORKED_SIGNS = {"×": "*", "÷": "/", "–": "-", "−": "-"}
+_WORKED_NUMBER = re.compile(r"(?:(?:Rs|INR)\.?\s*|₹\s*)?(\d[\d,]*(?:\.\d+)?)(\s*(?:%|per\s*cent\b|percent\b))?"
+                            r"(?:\s*(days?|weeks?|months?|years?)\b)?", re.I)
+_GIVEN_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_WORKED_FAULT = ("Code could not check the working of {figure!r}: {why}. Give each figure and date the working starts from "
+                 "exactly as the papers, the held law or an earlier working of this paragraph give it, joined by + - * / and "
+                 "brackets, with // for whole periods; or give the figure as a paper gives it; or say it has not been worked out.")
+
+
+def _calendar_day(day, month, year):
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def _date_at(match):
+    """The calendar day a match of _DATE names, with its year, or None."""
+    groups = match.groupdict()
+    for n in "1234":
+        if groups[f"d{n}"]:
+            month = groups[f"m{n}"]
+            month = _MONTHS[month] if month in _MONTHS else int(month)
+            year = groups[f"y{n}"]
+            return _calendar_day(int(groups[f"d{n}"]), month, int(year)) if year else None
+    return None
+
+
+def _worked_tokens(working):
+    """A working read into numbers (value, unit), dates and signs; ValueError says what code could not read."""
+    text = str(working or "")
+    for sign, plain in _WORKED_SIGNS.items():
+        text = text.replace(sign, plain)
+    dated = [(match.start(), match.end(), _date_at(match)) for match in _DATE.finditer(text)]
+    if any(day is None for _, _, day in dated):
+        raise ValueError("a date in it has no year, or is not a calendar day")
+    tokens, at = [], 0
+    while at < len(text):
+        here = next(((end, day) for start, end, day in dated if start == at), None)
+        if here is not None:
+            tokens.append(("date", here[1]))
+            at = here[0]
+            continue
+        if text[at].isspace():
+            at += 1
+            continue
+        number = _WORKED_NUMBER.match(text, at)
+        if number:
+            value = Fraction(number.group(1).replace(",", ""))
+            unit = (number.group(3) or "").lower().rstrip("s") or None
+            tokens.append(("number", value, "%" if number.group(2) else unit))
+            at = number.end()
+            continue
+        if text.startswith("//", at):
+            tokens.append(("sign", "//"))
+            at += 2
+            continue
+        if text[at] in "+-*/()":
+            tokens.append(("sign", text[at]))
+            at += 1
+            continue
+        word = re.match(r"[A-Za-z]+", text[at:])
+        if word and word.group(0).lower() in _WORKED_WORDS:
+            tokens.append(("sign", _WORKED_WORDS[word.group(0).lower()]))
+            at += len(word.group(0))
+            continue
+        raise ValueError(f"it holds words or signs code cannot read ({text[at:at + 20].strip()!r})")
+    if not tokens:
+        raise ValueError("it is empty")
+    return tokens
+
+
+def _worked_value(working, numbers, days):
+    """What a working comes to - ("number", value, unit) or ("date", day) - each figure and date it starts from being one of numbers,
+    days or code's constants; ValueError says why not."""
+    tokens, at = _worked_tokens(working), 0
+
+    def sign():
+        return tokens[at][1] if at < len(tokens) and tokens[at][0] == "sign" else None
+
+    def combined(left, how, right):
+        if left[0] == "number" and right[0] == "number":
+            a, b = left[1], right[1]
+            if how in ("/", "//") and b == 0:
+                raise ValueError("it divides by nothing")
+            value = {"+": a + b, "-": a - b, "*": a * b, "/": a / b if b else None,
+                     "//": Fraction(a // b) if b else None}[how]
+            return ("number", value, left[2] if how in "+-" and left[2] == right[2] else None)
+        if how in "+-" and left[0] == "date" and right[0] == "number" or how == "+" and left[0] == "number" and right[0] == "date":
+            day, count = (left, right) if left[0] == "date" else (right, left)
+            if count[2] not in (None, "day") or count[1].denominator != 1:
+                raise ValueError("only a whole number of days moves a date")
+            return ("date", day[1] + timedelta(days=int(count[1]) * (1 if how == "+" else -1)))
+        if how == "-" and left[0] == "date" and right[0] == "date":
+            return ("number", Fraction((left[1] - right[1]).days), "day")
+        raise ValueError("it joins a date to something a date cannot be joined to")
+
+    def factor():
+        nonlocal at
+        if at >= len(tokens):
+            raise ValueError("it ends where a figure is wanted")
+        token = tokens[at]
+        if token[0] == "sign" and token[1] == "-":
+            at += 1
+            value = factor()
+            if value[0] != "number":
+                raise ValueError("it takes a date away from nothing")
+            return ("number", -value[1], value[2])
+        if token[0] == "sign" and token[1] == "(":
+            at += 1
+            value = expression()
+            if sign() != ")":
+                raise ValueError("a bracket is not closed")
+            at += 1
+            return value
+        at += 1
+        if token[0] == "date":
+            if token[1] not in days:
+                raise ValueError(f"it starts from {token[1].day} {token[1]:%B %Y}, which was not given")
+            return ("date", token[1])
+        if token[0] == "number":
+            if token[1] not in numbers and token[1] not in _WORKED_CONSTANTS:
+                raise ValueError(f"it starts from {_plain_number(token[1])}, which was not given")
+            return ("number", token[1] / 100 if token[2] == "%" else token[1], None if token[2] == "%" else token[2])
+        raise ValueError("a sign stands where a figure is wanted")
+
+    def term():
+        nonlocal at
+        value = factor()
+        while sign() in ("*", "/", "//"):
+            how = sign()
+            at += 1
+            value = combined(value, how, factor())
+        return value
+
+    def expression():
+        nonlocal at
+        value = term()
+        while sign() in ("+", "-"):
+            how = sign()
+            at += 1
+            value = combined(value, how, term())
+        return value
+
+    value = expression()
+    if at != len(tokens):
+        raise ValueError("it does not read as one working")
+    return value
+
+
+def _plain_number(value):
+    return str(value.numerator) if value.denominator == 1 else f"{float(value):g}"
+
+
+def _figure_value(figure):
+    """What a figure as a paragraph writes it stands for - ("number", value, places) or ("date", day) - or None."""
+    text = str(figure or "")
+    dated = [_date_at(match) for match in _DATE.finditer(text)]
+    if len(dated) == 1 and dated[0] is not None:
+        return ("date", dated[0])
+    if dated:
+        return None
+    found = list(_WORKED_NUMBER.finditer(text))
+    if len(found) == 1:
+        digits = found[0].group(1).replace(",", "")
+        places = len(digits.split(".")[1]) if "." in digits else 0
+        value = Fraction(digits)
+        return ("number", value / 100 if found[0].group(2) else value, places + (2 if found[0].group(2) else 0))
+    worded = figures.numbers_in_words(text) if not found else set()
+    return ("number", Fraction(next(iter(worded))), 0) if len(worded) == 1 else None
+
+
+#: The figures last read from a conversation and its sources (each a whole held library, read in about a second), kept for the same
+#: objects only: a section is admitted several times in a turn.
+_GIVEN_READ: list = []
+
+
+def _given_figures(context, sources):
+    """The numbers and calendar days the writer was given: in the conversation, its documents and every source supplied. Fresh sets,
+    which the caller may add to."""
+    for read_context, read_sources, numbers, days in list(_GIVEN_READ):
+        if read_context is context and read_sources is sources:
+            return set(numbers), set(days)
+    numbers, days = set(), set()
+    for text in _strings([context, sources]):
+        numbers.update(Fraction(found.replace(",", "")) for found in _GIVEN_NUMBER.findall(text))
+        numbers.update(Fraction(value) for value in figures.numbers_in_words(text))
+        days.update(day for day in (_date_at(match) for match in _DATE.finditer(text)) if day is not None)
+    _GIVEN_READ.append((context, sources, frozenset(numbers), frozenset(days)))
+    del _GIVEN_READ[:-4]
+    return numbers, days
+
+
+def _worked_checked(worked, text, context, sources):
+    """D445: each figure or date a paragraph works out, checked exactly - it stands in the paragraph, each figure and date its working
+    starts from was given (or is an earlier working's), and the working gives it. A figure no longer in the paragraph (its sentence
+    was cut) is passed over. Returns the workings that stand, as checked; UnitFault names the first that does not."""
+    numbers, days = _given_figures(context, sources)
+    checked = []
+    for entry in worked:
+        figure, working = str(entry.get("figure") or ""), str(entry.get("working") or "")
+        if not figure.strip() or stands(text, figure) is None:
+            continue
+        stated = _figure_value(figure)
+        try:
+            if stated is None:
+                raise ValueError("the figure is not one number or one date")
+            value = _worked_value(working, numbers, days)
+            if value[0] != stated[0]:
+                raise ValueError("the working gives a " + ("date" if value[0] == "date" else "number")
+                                 + " where the figure is a " + stated[0])
+            if stated[0] == "date":
+                if value[1] != stated[1]:
+                    raise ValueError(f"it comes to {value[1].day} {value[1]:%B %Y}")
+            else:
+                scale = Fraction(10) ** stated[2]
+                rounded = (abs(value[1]) * scale + Fraction(1, 2)).__floor__() * (1 if value[1] >= 0 else -1)
+                if rounded != stated[1] * scale:
+                    raise ValueError(f"it comes to {_plain_number(value[1])}")
+        except ValueError as exc:
+            raise UnitFault(_WORKED_FAULT.format(figure=figure, why=exc), words=[stands(text, figure)])
+        checked.append({"figure": figure, "working": working})
+        if value[0] == "date":
+            days.add(value[1])
+        else:
+            numbers.update((value[1], stated[1]))
+    return checked
+
+
 def _law_named_checked(admitted, sources, limits, faults):
     """Each provision a paragraph of a section names by its number, whatever kind the writer gave the paragraph, is found in
     held law the section rests on (plan AN.51, 51d; D198, D251, D252; the review's F-04; AN.48 register item 11): a passage
@@ -1442,11 +1721,14 @@ def _unit(number, item, *, context, sources, contract, section, parts, offered, 
                                   + " paragraphs, citing no held law")
         if writing:
             _claims_checked(text)
+        # D445: each figure or date the paragraph works out, with its working, checked exactly.
+        worked = _worked_checked(item["worked"], text, context, sources) if item.get("worked") else []
         return {"id": _prefix(context, section) + f"b{number}",
                 "kind": item["kind"], "text": text,
                 "addresses": addresses, "uses": uses,
                 **({"place": _place(item, parts[0]["dispute_id"] is not None, section == OVERVIEW)}
-                   if contract in PRESENTED else {})}
+                   if contract in PRESENTED else {}),
+                **({"worked": worked} if worked else {})}
 
 
 def _admitted(data, units, addresses_latest, context, sources, *, contract, parts, whole, section, offered,
@@ -1564,6 +1846,8 @@ def dates_not_given(draft, context, sources, time_limits=None, record=None, acce
     # v14 (AN.28, D2): a date the writer showed, on a second look, is the papers' own written another way,
     # with the papers' words that hold it - which code found on a page and whose numbers include the date's.
     given |= {day for entry in accepted for day, _ in _dates(entry["date_words"])}
+    # D445: a date a paragraph worked out with a working code checked.
+    given |= {day for unit in draft["units"] for entry in unit.get("worked", ()) for day, _ in _dates(entry["figure"])}
     days = {(d, m) for d, m, _ in given}
     findings = []
     written = [(unit["id"], unit["text"]) for unit in draft["units"]] + [
@@ -1576,8 +1860,14 @@ def dates_not_given(draft, context, sources, time_limits=None, record=None, acce
             findings.append({"category": "grounding", "unit_ids": [identity], "sources": [],
                              "mismatch": "Dates stated here that are not in the advocate's messages or "
                                          "documents, the sources supplied or the time limits code worked out: "
-                                         + "; ".join(dict.fromkeys(stated)) + ". Do not work out a date "
-                                         "yourself: use one given there, or say the date has not been worked out.",
+                                         + "; ".join(dict.fromkeys(stated)) + (
+                                             # D445: a section's paragraph may give a date it works out with its working.
+                                             ". Do not work out a date yourself without giving it in the paragraph's worked, "
+                                             "with its working, which code checks: use one given there, give its working, or say "
+                                             "the date has not been worked out." if draft.get("contract") in PRESENTED
+                                             and draft.get("section") not in (None, OVERVIEW) else
+                                             ". Do not work out a date yourself: use one given there, or say the date has not "
+                                             "been worked out."),
                              # v14 (AN.28): the words of each date, so that only they need change or come out.
                              **({"words": list(dict.fromkeys(stated))} if worded else {})})
     return findings

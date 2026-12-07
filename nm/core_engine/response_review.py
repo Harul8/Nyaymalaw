@@ -450,6 +450,24 @@ SYSTEM_V12 = SYSTEM_V12.replace(
 if not (SYSTEM_V12.count("words: the shortest stretch") == 1 and "writer_notes" in SYSTEM_V12
         and "give it in missing" in SYSTEM_V12 and "figures_added" in SYSTEM_V12):
     raise RuntimeError("Review v12's instructions are not built as their replacements say")
+#: Plan AN.62, D445 (owner, 7 Dec 2026): a section's paragraph may work out a figure or a date from those its writer was given, with its
+#: working in the paragraph's worked, which code checked exactly before the review sees it; such a figure is borne out. One worked out
+#: with no working there is not, as before. The figures-added rules are unchanged.
+_WORKED_REVIEWED = (
+    ("or that adds, subtracts or converts figures (an\namount, a quantity, a period) where the papers do not state the result, "
+     "states more than the\npapers bear out (unsupported).",
+     "or that works out a figure (an\namount, a quantity, a period) or a date the papers do not state, with no working for it in "
+     "that\nparagraph's worked, states more than the papers bear out (unsupported)."),
+    ("one for a subject whose complete is false, or one\nthe piece worked out itself, is not.",
+     "one for a subject whose complete is false is not.\nA figure or date a paragraph lists in its worked was checked by code: "
+     "the figures and dates its\nworking starts from were given to the writer, and the working gives it. It is borne out where\n"
+     "it is said as a calculation on the figures it rests on, and whose they are, and not as what\nanyone holds, owes or has paid; "
+     "weigh whether it starts from the figures that fit the point,\nas for any statement. One the piece worked out with no working "
+     "there is not borne out."))
+for _old, _new in _WORKED_REVIEWED:
+    if SYSTEM_V12.count(_old) != 1:
+        raise RuntimeError("Review v12's instructions do not hold the words D445 replaces")
+    SYSTEM_V12 = SYSTEM_V12.replace(_old, _new)
 SCHEMA_V12 = _object({
     "misleading": {"type": "array", "items": _object({
         **SCHEMA_V10["properties"]["misleading"]["items"]["properties"],
@@ -991,7 +1009,9 @@ def _draft_presentation(draft, sources, *, aliased=False, saved=None):
                   "role": use["role"], "speaker": use["speaker"],
                   "treatment": use["treatment"], "treatment_source": (
                       reference(use["treatment_source"]) if use["treatment_source"] is not None else None)}
-                 for use in unit["uses"]]} for unit in draft["units"]]}
+                 for use in unit["uses"]],
+        # D445: each figure or date the paragraph worked out, with the working code checked.
+        **({"worked": deepcopy(unit["worked"])} if unit.get("worked") else {})} for unit in draft["units"]]}
 
 
 #: Why a dispute's section could not be written in full, as a review or a writer is told.

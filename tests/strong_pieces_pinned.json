@@ -7,9 +7,9 @@
   "nm/shared/citation_contracts.py": "3961d718dc7af4e795ab52a99a6fb12d60b2b315b0d7504c55e633f831e5f2ab",
   "nm/core_engine/answer_sources.py": "3cfc1ade484f8fee1eaaf725b7730d7fc0e7b79b5fb59c2a2004c31edd2e7e8d",
   "nm/core_engine/response_authorities.py": "1cc23a12f04fa89351665b96b92cd9da4b719f485774440b458e2c2929b2e021",
-  "nm/core_engine/response_review.py": "74b5cd865625b4f054177efaff12fbf801e5f142dbddd99749b9d1ec14e7f769",
+  "nm/core_engine/response_review.py": "4661c603df7ade9a54b8e4607492c9d7ccd582e592e586ffd487db97c11e21f3",
   "nm/core_engine/answer_sections.py": "c91d8e5a4a3195369b671bfea259203fbb732c05f013c9dd8bd723acb7b727ee",
-  "nm/core_engine/response_writer.py": "5b815e1e51a6ec45d030df8eea79077c7ed708d93d5e955904a2f101af8e1edc",
+  "nm/core_engine/response_writer.py": "6bc08fcd7bae6ca40665bbaa1775302ac0c6aa69f565f0112cc01ce8d882afd9",
   "nm/core_engine/case_strength.py": "0548add0ede2a908d2a4c187e096ad9583b3bb9e99833bc11e48efbc850fb118",
   "nm/core_engine/response_rendering.py": "9359d9eacf5d6b3932202e88648a9db8ccea498d3e3f168c4dc11bc5a482c7bb",
   "nm/core_engine/calculation.py": "21db930b847ddbc174dd9948f582a3cb96aee58585ebc7c386f3f84338df479b",
@@ -127,6 +127,10 @@
   ],
   "55 (register item 55: D444, whether a judgment was read is asked of the dispute whose search found the paragraph, so the whole answer holds every source a section was written from; built, applied and re-pinned on the owner's word, 7 Dec 2026; plan AN.48 register, column 13)": [
    "nm/core_engine/answer_sources.py"
+  ],
+  "56 (register item 56: D445, a figure or date a section works out is given with its working, which code checks exactly; built and re-pinned on the owner's word, 7 Dec 2026; plan AN.48 register, column 13)": [
+   "nm/core_engine/response_writer.py",
+   "nm/core_engine/response_review.py"
   ]
  }
 }
