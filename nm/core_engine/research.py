@@ -2135,14 +2135,24 @@ def _says(draft):
         for identity, item in _intake_items(draft).items()}
 
 
-def _named_only_now(earlier, draft, problems):
+def _named_only_now(earlier, draft, problems, context):
     """Plan AN.62 (D378): the items at fault that stood through the review before, word for word and unnamed, so that no correction
-    has been made for them. What that review named, what its correction wrote, and what a read-back leaves out are not among them."""
+    has been made for them. What that review named and what its correction wrote are not among them. D421: a passage that nothing
+    quoted through that review, and that it did not name, is among them - the same words of the same original, whatever number it
+    has now; something found missing with no passage of its own is not."""
     first, faults = earlier
     says, shown = _says(first), _says(draft)
-    had = _with_their_own(first, {identity for problem in faults for identity in problem["items"]})
+    named = {identity for problem in faults for identity in problem["items"]}
+    had = _with_their_own(first, named)
     stood = {said for identity, said in says.items() if identity not in had} - {says[identity] for identity in had}
-    return {identity for problem in problems for identity in problem["items"] if shown.get(identity) in stood}
+    unnamed = [item for item in _unquoted(first, context) if item["id"] not in named]
+    passages = {item["id"]: item for item in _unquoted(draft, context)}
+
+    def stood_unnamed(identity):
+        return identity in passages and any(passages[identity]["source"] == held["source"]
+                                            and passages[identity]["words"] in held["words"] for held in unnamed)
+    return {identity for problem in problems for identity in problem["items"]
+            if shown.get(identity) in stood or stood_unnamed(identity)}
 
 
 def _kept_as_reviewed(reviewed, after, problems, changes, context):
@@ -2197,7 +2207,7 @@ def _corrected_again(calls, context, seen, rounds, since=None, answered=None):
     what it left unquoted; what stood through two reviews stands. A correction that cannot be made or used leaves the draft as the
     second review found it."""
     earlier, (draft, problems) = seen
-    now = _named_only_now(earlier, draft, problems)
+    now = _named_only_now(earlier, draft, problems, context)
     if not now:
         return draft, problems
 
@@ -2210,11 +2220,12 @@ def _corrected_again(calls, context, seen, rounds, since=None, answered=None):
             kept = []
             after = intake_draft(calls, context, reviewed=draft, problems=only(True), since=since, kept=kept)
             before, says = _says(draft), _says(after)
-            asked = {before[name] for name in now}
+            asked = {before[name] for name in now if name in before}
             stood = set(before.values()) - asked
             changed = {name for name, said in says.items() if said not in stood}
             changed |= set(_comparisons_on(after, changed))
-            quoted = _unquoted(draft, context)
+            # What was unquoted before is not read again, but a passage the correction was asked about is (D421).
+            quoted = [item for item in _unquoted(draft, context) if item["id"] not in now]
             unquoted = [item for item in _unquoted(after, context)
                         if not any(item["source"] == held["source"] and item["words"] in held["words"] for held in quoted)]
             review = calls.checked("core_intake_review", lambda: _intake_review(

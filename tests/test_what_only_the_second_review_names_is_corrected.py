@@ -279,16 +279,89 @@ def test_what_both_reviews_named_is_found_again_after_the_second_correction_renu
     assert texts(proposal) == [BELA, CHETAN] and "F3" in left(proposal)
 
 
-def test_a_named_passage_stays_noted_unless_the_second_correction_quotes_it():
-    """The second review names F3 and a passage that nothing quotes: the passage was no item of the correction, and is noted."""
+def test_a_named_passage_that_stood_unnamed_has_the_correction_beside_the_item():
+    """D421: the second review names F3 and a passage that nothing quotes and the first review did not name: both have the one more
+    correction. Set out, the passage is shown; left unquoted and named again by the third review, it is left out with its words."""
     start = whole(facts=[*draft()["facts"], fact("F3", "Chetan", "he drove the van", THIRD)], summary=[line("F1"), line("F3")])
     reviews = [[problem("F1")], [problem("F3", said="It is wrong."), problem("U1", said="Missing.")], []]
-    proposal, plan, ctx, model = read_back([start, changes(facts=[fact("F1", "Asha", "she sent the timber", SELLER)]), DROVE], reviews, WIDER)
-    assert named_in(model.calls[4]) == ["F3"]
-    assert left(proposal) == ["U1"] and proposal["withheld"][0]["words"] == FOURTH
+    first = changes(facts=[fact("F1", "Asha", "she sent the timber", SELLER)])
     quoting = changes(facts=[*DROVE["facts"], fact("N1", "Divya", "it rained", FOURTH)])
-    proposal, plan, ctx, model = read_back([start, changes(facts=[fact("F1", "Asha", "she sent the timber", SELLER)]), quoting], reviews, WIDER)
+    proposal, plan, ctx, model = read_back([start, first, quoting], reviews, WIDER)
+    assert named_in(model.calls[4]) == ["F3", "U1"]
     assert left(proposal) == [] and "According to Divya: it rained." in texts(proposal)
+    proposal, plan, ctx, model = read_back([start, first, DROVE], [*reviews[:2], [problem("U1", said="Still missing.")]], WIDER)
+    assert [one["words"] for one in asked(model)["passages_not_quoted"]] == [FOURTH]
+    assert left(proposal) == ["U1"] and proposal["withheld"][0]["words"] == FOURTH
+
+
+LATER = "Divya added that the gate stayed shut."
+EARLIER = "Divya said first that the gate was open."
+#: Two lines nothing quotes, apart: one before Chetan's account, one at the end.
+SPLIT = f"{MESSAGE} {EARLIER} {THIRD} {FOURTH} I act for Asha. Please find whether she can recover the price. {LATER}"
+GATE = changes(facts=[fact("N1", "Divya", "the gate stayed shut", LATER)])
+SHUT = "According to Divya: the gate stayed shut."
+
+
+def test_a_passage_only_the_second_review_finds_left_out_is_corrected_and_shown():
+    """D421 (plan AN.62; the shape of H076, 7 Dec 2026): a line nothing quotes, passed over by the first review and named by the
+    second, has the one more correction; set out, it is shown and nothing is left out."""
+    proposal, model = ran(["U1"], GATE, message=f"{WIDER} {LATER}")
+    assert model.operations == THRICE and named_in(model.calls[4]) == ["U1"]
+    assert SHUT in texts(proposal) and RAINED in texts(proposal) and left(proposal) == []
+
+
+def test_a_passage_the_writer_leaves_unquoted_is_read_again_and_left_out_only_if_named_again():
+    proposal, model = ran(["U1"], changes(), message=f"{WIDER} {LATER}", third=[problem("U1", said="Still missing.")])
+    assert model.operations == THRICE
+    assert [one["words"] for one in asked(model)["passages_not_quoted"]] == [LATER]
+    assert left(proposal) == ["U1"] and proposal["withheld"][0]["words"] == LATER
+    proposal, model = ran(["U1"], changes(), message=f"{WIDER} {LATER}")
+    assert left(proposal) == [] and [one["words"] for one in proposal["unquoted"]] == [LATER]
+
+
+def test_a_passage_is_the_same_by_its_original_and_words_whatever_its_number():
+    """The first review names the first of two lines nothing quotes and its correction sets it out, so the other is U1 after it: the
+    second review naming U1 names a line that stood unnamed, which has the one more correction. A line both name has had its own."""
+    opened = changes(facts=[fact("N1", "Divya", "the gate was open", EARLIER)])
+    proposal, model = ran(["U1"], GATE, first=("U1",), mended=opened, message=SPLIT)
+    assert named_in(model.calls[2]) == ["U1"] and named_in(model.calls[4]) == ["U1"]
+    assert model.operations == THRICE and left(proposal) == []
+    assert {"According to Divya: the gate was open.", SHUT} <= set(texts(proposal))
+    proposal, model = ran(["U2"], first=("U2",), mended=changes(), message=SPLIT)
+    assert model.operations == TWICE and left(proposal) == ["U2"] and proposal["withheld"][0]["words"] == LATER
+
+
+def test_what_remains_of_a_passage_the_first_review_named_has_had_its_correction():
+    """The first review names one stretch of two sentences; its correction sets out the first; the second review names the rest. That
+    rest lies within what the first review named, so it is no passage named only now."""
+    proposal, model = ran(["U1"], first=("U1",), mended=changes(facts=[fact("N1", "Divya", "the gate was open", EARLIER)]),
+                          message=f"{WIDER} {EARLIER} {LATER}")
+    assert model.operations == TWICE and left(proposal) == ["U1"] and proposal["withheld"][0]["words"] == LATER
+
+
+def test_what_remains_of_an_unnamed_stretch_the_first_correction_partly_set_out_is_named_only_now():
+    """The first correction, made for F4, also sets out the first of two sentences no item quoted and no review named; the rest stood
+    unquoted and unnamed through the first review, so the second review naming it gives it the one more correction."""
+    mended = changes(facts=[*MENDED["facts"], fact("N1", "Divya", "the gate was open", EARLIER)])
+    proposal, model = ran(["U1"], GATE, mended=mended, message=f"{WIDER} {EARLIER} {LATER}")
+    assert model.operations == THRICE and named_in(model.calls[4]) == ["U1"]
+    assert SHUT in texts(proposal) and left(proposal) == []
+
+
+def test_a_passage_the_first_correction_left_unquoted_has_had_its_correction():
+    """The first correction takes out F3, so Chetan's words are quoted by nothing after it: what that correction did is not among what
+    only the second review names, as an item it wrote is not."""
+    proposal, model = ran(["U1"], first=("F3",), mended=changes(remove=["F3"]))
+    assert model.operations == TWICE and left(proposal) == ["U1"] and proposal["withheld"][0]["words"] == THIRD
+
+
+def test_the_same_words_in_another_original_are_another_passage():
+    """The first review names a page's line; the advocate's message holds the same words within a longer stretch that no one named.
+    The page's line named again has had its correction: the message's stretch is not the page's."""
+    documents = [page(1, LATER, "Gate log")]
+    proposal, model = ran(["U2"], first=("U2",), mended=changes(), message=f"{WIDER} {EARLIER} {LATER}", documents=documents)
+    assert model.operations == TWICE and left(proposal) == ["U2"]
+    assert proposal["withheld"][0]["document"] == "Gate log"
 
 
 def test_an_omission_named_by_the_second_review_is_noted_though_another_item_was_corrected():
