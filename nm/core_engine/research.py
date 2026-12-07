@@ -211,16 +211,21 @@ it by. Its parts keep what was said apart from who said it:
 - statement: what was said, without saying who said it, worded to follow "According to them:" in the third person, naming whom
 it is about so that it reads on its own. Keep the limits the original gives it: the event, period, place or property it is about,
 its conditions and its doubt, and whatever it is said under or subject to.
-- speaker: the person or body whose statement it is, as the originals name them. It is the advocate for what the advocate states
-themselves, and the author for what a document records, or whoever signs a part of it for what that part says. When the advocate
-or a document passes on another person's account, it is that other person. Leave it empty where the originals do not say.
-- reported_by: any person between the speaker and the passage you quote, such as the author of a document who reports another
-person's account. The advocate who wrote the message is not one, since what they were told directly came from its speaker. Leave
-it empty where there is no one.
+- speaker: the person or body whose assertion this is. In these instructions, the advocate is the sender of the message to NM.
+A person named within that message can have the same title. Use their name for words attributed to them, and use the advocate for
+what the sender states in their own narration. Read the words before and after quoted or attributed speech to tell where that
+account ends. A named person in an earlier passage does not become the speaker of independent later narration. If the originals
+leave the speaker unidentified, leave it empty.
+- reported_by: keep the people explicitly identified in the path from the speaker to the source passage, in the order the account
+passed through them. Include a named recipient who passes the account on in the submitted message or paper. The fact that a message
+was sent to NM adds no relay of its own. Leave the field empty where no relay is established.
 - advocate_words: the passage it rests on, in one advocate message or on one document page.
 - certainty: reported for anyone's account, the advocate's own and a document's included; confirmed only for a proposition the
 advocate expressly confirms as established on this matter; uncertain for an open proposition; disputed for one contested in the
 supplied material.
+Distinguish a document supplied in the matter from a record someone says they saw, transcribed or were told about. In a supplied
+document distinguish the person who wrote or signed the selected part from people it quotes. For an unsupplied record keep the person reporting its contents and
+the record they describe visible in the account. Reading or transcribing an entry does not make the reporter a witness to the event.
 Where two sources differ, write a separate fact for each and preserve the divergent accounts and chronology. Distinguish
 supplemental detail from an actual contradiction. Decide whether accounts describe the same party, event or scope from the
 originals. Keep the association open if the originals leave it unresolved.

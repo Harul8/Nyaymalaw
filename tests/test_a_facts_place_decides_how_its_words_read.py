@@ -409,7 +409,8 @@ def test_the_third_review_is_asked_only_about_what_it_decides_on():
 
 def test_the_prompts_define_whose_words_and_what_they_are_subject_to():
     written, checked = (" ".join(prompt.split()) for prompt in (research.INTAKE, research.INTAKE_REVIEW))
-    assert "whoever signs a part of it for what that part says" in written and "signed that part of it" in checked
+    assert "distinguish the person who wrote or signed the selected part from people it quotes" in written
+    assert "signed that part of it" in checked
     assert "whatever it is said under or subject to" in written and "keeps what it is said under or subject to" in checked
     assert "that they may not be about the same needs the originals to leave that open" in checked
     for value in research.READ_CLOSELY:
