@@ -1736,7 +1736,7 @@ def _research_context(record, work_ids):
         shown["judgments_read_in_full"] = {"judgments": names, "every_other_judgment": (
             "read only by the paragraphs research chose of it, each with the paragraph either side - never its whole view")}
     if record.get("contract") in research.QUESTION_PLANS:
-        shown["understanding"] = record["plan"]["proposal"]["understanding"]
+        shown["understanding"] = research.understanding_for_a_model(record["plan"]["proposal"]["understanding"])  # D437
         shown["questions"] = [{"work_id": w["id"], "dispute_id": w["dispute"]["id"], "question": w["question"],
                                "why_needed": w["why_needed"]} for w in record["plan"]["work"] if mine(w["id"])]
     else:
@@ -2267,7 +2267,7 @@ def _overview_payload(context, research_record, sources, sections, interpretatio
             "setting": clock_contracts.setting(), "interpretation_proposal": interpretation_shown(interpretation, context, sources),
             **({"papers_chronology": papers} if papers else {}),
             **({"coverage": coverage} if coverage else {}),
-            "understanding": research_record["plan"]["proposal"]["understanding"],
+            "understanding": research.understanding_for_a_model(research_record["plan"]["proposal"]["understanding"]),  # D437
             "sections_shown": deepcopy(sections),
             **({"time_limits": limit_ids(renamed(time_limits, offered))} if time_limits is not None else {}),
             "execution_evidence": execution,

@@ -6,7 +6,7 @@ import pytest
 
 from nm.core_engine import reasoning, response_authorities, response_review
 from nm.core_engine.answer_sources import build, select
-from nm.core_engine.research import accept as accept_plan, retrieve
+from nm.core_engine.research import accept as accept_plan, retrieve, understanding_for_a_model
 from tests.test_core_research import Model as ResearchModel, proposal as research_proposal
 from nm.core_engine.response_review import (
     CONTRACT, LEGACY_CONTRACT, SCHEMA, _digest,
@@ -168,7 +168,9 @@ def test_whole_originals_adjacent_legal_text_and_execution_are_separate_inputs()
     assert "proposal" not in payload["complete_draft_proposal"]  # No duplicate draft text.
     # v5: the understanding and each question's outcome, not the plan's bookkeeping.
     research = payload["research_proposal_and_results"]
-    assert research["understanding"] == record["plan"]["proposal"]["understanding"] and "plan_proposal" not in research
+    # D437: with the note saying whose "you" its summary carries, first.
+    assert (research["understanding"] == understanding_for_a_model(record["plan"]["proposal"]["understanding"])
+            and "plan_proposal" not in research)
     assert not any({"source_identity", "record_role"} & set(s) for s in payload["legal_sources"]["passages"])
     from nm.core_engine.answer_sources import aliases
     offered = aliases(sources)

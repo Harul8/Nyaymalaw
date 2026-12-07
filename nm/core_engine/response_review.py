@@ -1075,7 +1075,8 @@ def review(model, context, research_record, sources, draft, execution=None, *,
                      for identity, row in research_record["searches"].items() if mine(identity)],
         "failures": {identity: row for identity, row in research_record["failures"].items() if mine(identity)}}
     if research_record.get("contract") in research.QUESTION_PLANS:
-        research_context["understanding"] = research_record["plan"]["proposal"]["understanding"]
+        research_context["understanding"] = research.understanding_for_a_model(
+            research_record["plan"]["proposal"]["understanding"])  # D437
         research_context["questions"] = [{"work_id": w["id"], "dispute_id": w["dispute"]["id"],
                                           "question": w["question"]} for w in research_record["plan"]["work"]
                                          if mine(w["id"])]
@@ -1331,7 +1332,7 @@ def cross_check(model, context, research_record, sources, sections, execution=No
     units = {identity: alias for alias, identity in section_aliases(sections).items()}
     payload = {"original_context": answer_sources.shown_context(dependencies["original_context"], sources),
                "setting": clock_contracts.setting(),
-               "understanding": research_record["plan"]["proposal"]["understanding"],
+               "understanding": research.understanding_for_a_model(research_record["plan"]["proposal"]["understanding"]),  # D437
                "sections": [{"dispute": names.get(section["parts"][0]["dispute_id"]) or "this dispute",
                              "paragraphs": [{"id": units[unit["id"]], "kind": unit["kind"], "text": unit["text"]}
                                             for unit in section["units"]],

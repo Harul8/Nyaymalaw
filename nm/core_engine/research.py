@@ -1452,6 +1452,17 @@ def matter_summary(understanding):
     return MATTER_SUMMARY + understanding["summary"]
 
 
+#: D437: the same, where a later model step is given the understanding (or the read-back) as data - its summary and the
+#: comparisons of its summary lines.
+READ_BACK_NOTE = 'The summary and its comparisons were written to the advocate: "you" in them is the advocate.'
+
+
+def understanding_for_a_model(understanding):
+    """The saved understanding, or a read-back, as a later model step is given it as data (D437): a copy that says first whose "you"
+    its summary carries. The saved record is not changed."""
+    return {"read_back_note": READ_BACK_NOTE, **understanding}
+
+
 def _matter_text(understanding, disputes):
     lines = [matter_summary(understanding), "Asked: " + "; ".join(understanding["asked"])]
     for dispute in disputes:
@@ -4003,7 +4014,8 @@ def _proposal(model, context, still, progress, restrictions, settled=None, stand
     asks, form, revised_form = UNDERSTAND, UNDERSTANDING_V13, REVISED_V13
     if account is not None:
         asks, form, revised_form = PLAN, PLANNED, REVISED_PLANNED
-        text += "\n\nThe account of the matter:\n" + json.dumps(_identified(account), ensure_ascii=False, indent=1)
+        text += "\n\nThe account of the matter:\n" + json.dumps(understanding_for_a_model(_identified(account)), ensure_ascii=False,
+                                                                 indent=1)
 
     def understood(given):
         return given if account is None else _planned_on(account, given)

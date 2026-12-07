@@ -5,6 +5,7 @@ import json
 import pytest
 
 from nm.core_engine import reasoning
+from nm.core_engine.research import understanding_for_a_model
 from nm.core_engine.answer_sources import build
 from nm.core_engine.response_writer import (
     CHECKLIST_CONTRACT, CONTRACT, LEGACY_CONTRACT, LINKS_CONTRACT, PART_SCHEMA_V11, validate, write,
@@ -186,7 +187,8 @@ def test_complete_context_and_all_neighbouring_legal_words_reach_one_writer_call
     assert not any({"source_identity", "record_role"} & set(s) for s in payload["held_passages"]["passages"])
     # v4: the understanding and each question's outcome, not the plan's bookkeeping.
     understood = record["plan"]["proposal"]["understanding"]
-    assert payload["research"]["understanding"] == understood and "plan_proposal" not in payload["research"]
+    # D437: with the note saying whose "you" its summary carries, first.
+    assert payload["research"]["understanding"] == understanding_for_a_model(understood) and "plan_proposal" not in payload["research"]
     assert [q["work_id"] for q in payload["research"]["questions"]] == [w["id"] for w in record["plan"]["work"]]
     assert payload["this_part"] == {"part": 1, "of": 1, "opens_the_answer": True,
                                     "dispute": understood["disputes"][0], "other_parts": []}
