@@ -234,9 +234,10 @@ originals. Keep the association open if the originals leave it unresolved.
 The party descriptions and the summary show the facts you have written, by their ids, so that each assertion has one wording and
 one speaker wherever it appears. A party is a person or body in the matter; the advocate writing to you is one only where the
 matter is their own. In a party's role_facts choose only the fact or two that best tell the advocate who they are in this matter,
-and leave the rest to the facts. In the summary choose, in order, the facts that give the heart of the account. Where two or more facts bear on one another, a summary
-line may say how they agree, differ or stay open in its comparison, in words an advocate can read without the ids, resting on
-those facts and adding nothing to them. Leave the comparison empty on a line that shows its facts.
+and leave the rest to the facts. Where the originals say who a party is only in passing, a title or capacity given with their name,
+set it out as the account of whoever gives it, so that their description can show it. In the summary choose, in order, the facts
+that give the heart of the account. Where two or more facts bear on one another, a summary line may say how they agree, differ
+or stay open in its comparison, in words an advocate can read without the ids, resting on those facts and adding nothing to them. Leave the comparison empty on a line that shows its facts.
 Put what the advocate expressly asked in asked, and what they expressly ruled out in ruled_out, each in the advocate's own words,
 verbatim. What they tell you to do, not to do or not to do yet is theirs to you about this work: it belongs there, and is no fact of
 the matter.
