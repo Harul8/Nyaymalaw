@@ -106,9 +106,13 @@ def _build(context, research_record):
     reads = research.judgments_read(checked) if checked["contract"] in research.JUDGMENTS_READ else None
     unread = {entry["case_id"] for entries in (reads or {}).values() for entry in entries if "unread" in entry}
     # v17 (plan AN.36, piece 36a): a chosen judgment not read in full stands by the paragraphs chosen of it, each with the
-    # paragraph either side, as v8 read them.
-    in_full = ({entry["case_id"] for entries in reads.values() for entry in entries if "unread" not in entry}
-               if checked["contract"] in research.FEW_IN_FULL else None)
+    # paragraph either side, as v8 read them. D444 (7 Dec 2026): "read" is the dispute's own - the dispute whose question's search
+    # found the paragraph - so a whole answer holds every source each of its disputes' sections was written from, though another
+    # dispute read the same judgment (that reading need not hold the paragraphs this one chose).
+    in_full = ({dispute_id: {entry["case_id"] for entry in entries if "unread" not in entry}
+                for dispute_id, entries in reads.items()} if checked["contract"] in research.FEW_IN_FULL else None)
+    dispute_of = ({work["id"]: dispute_id for dispute_id, works in research.dispute_work(checked["plan"]).items()
+                   for work in works} if in_full is not None else {})
     # v16 (plan AN.35, piece 35d): each further search as its picks were shown it, after the first.
     for work_id, search in [*checked["searches"].items(), *research.further_searches(checked)]:
         # From search v9 a pick may choose a provision connected to a returned one (P32).
@@ -116,10 +120,11 @@ def _build(context, research_record):
             if admitted is not None and selected["kind"] == "provision" and selected["id"] not in admitted:
                 continue
             if reads is not None and selected["kind"] == "judgment" and (
-                    selected["id"] not in picked or (selected["source"].get("case_id") in in_full
-                                                     # A paragraph with no judgment of its own stands for none (P31).
-                                                     or not selected["source"].get("case_id") if in_full is not None
-                                                     else selected["source"].get("case_id") not in unread)):
+                    selected["id"] not in picked or (
+                        selected["source"].get("case_id") in in_full.get(dispute_of.get(work_id), ())
+                        # A paragraph with no judgment of its own stands for none (P31).
+                        or not selected["source"].get("case_id") if in_full is not None
+                        else selected["source"].get("case_id") not in unread)):
                 continue
             kind, revision = selected["kind"], selected["corpus_revision"]
             window = _window(selected, picked)

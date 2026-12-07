@@ -5,7 +5,7 @@
   "nm/core_engine/retrieval.py": "bdbe21165d1a0ab9bd2fd3ee7b1c0b10252f1b506b63dd31d7b1309e0731f50c",
   "nm/core_engine/citations.py": "7ada35e8590d07679f84219563ec6682611e5f7d90f0a0c5bec23202decc514d",
   "nm/shared/citation_contracts.py": "3961d718dc7af4e795ab52a99a6fb12d60b2b315b0d7504c55e633f831e5f2ab",
-  "nm/core_engine/answer_sources.py": "2d104c03738fa72da79cf1ee4b9911cd41663d770c374bc16ae6abccbc6ffbdf",
+  "nm/core_engine/answer_sources.py": "3cfc1ade484f8fee1eaaf725b7730d7fc0e7b79b5fb59c2a2004c31edd2e7e8d",
   "nm/core_engine/response_authorities.py": "1cc23a12f04fa89351665b96b92cd9da4b719f485774440b458e2c2929b2e021",
   "nm/core_engine/response_review.py": "74b5cd865625b4f054177efaff12fbf801e5f142dbddd99749b9d1ec14e7f769",
   "nm/core_engine/answer_sections.py": "c91d8e5a4a3195369b671bfea259203fbb732c05f013c9dd8bd723acb7b727ee",
@@ -124,6 +124,9 @@
    "nm/core_engine/research.py",
    "nm/core_engine/response_writer.py",
    "nm/core_engine/response_review.py"
+  ],
+  "55 (register item 55: D444, whether a judgment was read is asked of the dispute whose search found the paragraph, so the whole answer holds every source a section was written from; built, applied and re-pinned on the owner's word, 7 Dec 2026; plan AN.48 register, column 13)": [
+   "nm/core_engine/answer_sources.py"
   ]
  }
 }
