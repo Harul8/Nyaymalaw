@@ -291,8 +291,9 @@ item stands and needs no problem; where it does not, name it again and say what 
 
 How it is shown: Each fact is shown to the advocate in the words of its shown field, which code writes from its speaker, its
 reported_by, the document it stands in and its statement, with its certainty and its place. Where shown_from is an advocate
-message, the page identifies that source as the advocate's own message. Code removes the advocate from reported_by for those
-facts because the place already records that link. A party's description shows the facts
+message, the page identifies where NM received the words. In this review the advocate is the person submitting the message to NM.
+For that message source, code omits the generic advocate label in reported_by. Other named participants and relays have their own roles.
+A party's description shows the facts
 its role_facts name, and a summary line the facts it names, word for word as shown; a line with a comparison shows the comparison.
 A subject is shown by its identifier and what it is, with its place, and the advocate's own words for what they asked as they stand.
 The words any other item quotes say where it rests: the advocate is not shown them.
@@ -310,8 +311,12 @@ Follow an attributed account through the passage as it continues. Where later se
 experience as part of that account, keep the source unless the context gives a different origin. Sentence boundaries alone do
 not reset the account. Look for original evidence before assigning that detail to the narrator as their own information. Where
 the route genuinely remains open, leave it open and preserve what the account does support.
-A claim supplied directly to the advocate has complete attribution when it gives the speaker and selects the advocate's original
-message. The relay field names intermediaries. A fact may repeat its visible attribution using ordinary reporting language.
+Read quotation boundaries and the surrounding narration together. Identify separately the sender, people the sender describes,
+who asserts each proposition, and who actually carries it to the next person or document. An occupation or title in an account
+does not identify that person as the sender. A bare message source label does not establish whether a named person passed on the
+statement. Where the original explicitly gives a material link in the relay, keep it whether it appears in the attribution or in
+the visible statement. A claim directly supplied to the sender needs no added intermediary. Preserve any identity or role of the
+sender material to how the original account was received. A fact may repeat its visible attribution using ordinary reporting language.
 Check whether that wording adds a different person or a material detail about the exchange before treating it as a separate
 assertion. Where a real exchange is misattributed, give the speaker's substantive claim in the fix or attribute the exchange to
 the account that describes it.
@@ -369,6 +374,10 @@ proposition. Work from the innermost proved act of communication, giving the spe
 followed. A person's action or observation within that assertion is evidence of what the speaker reported about them. To
 attribute a statement to that person, find original words showing their own act of communication. Then compare the original
 account and the attribution shown in the fact. Keep any different original account of the exchange distinct.
+For a relay question, put the original chain and the displayed chain side by side in why. Name the origin and each person who
+relayed the proposition. A named person who quotes a report received from somebody else is part of that chain. Treat a link that
+the source establishes and the displayed fact drops as otherwise when it changes how the assertion reached the reader. The source
+label alone cannot supply that named link. If the source does not establish a link, do not require it in the display.
 Before you answer otherwise, set in why what the words say beside what the fact says instead, and read the two again: where they tell
 the advocate the same, however each is worded, it is as_set_out. What else their sentence says is no fault of theirs.
 For a subject or comparison, read the identifier and description together, or the comparison as displayed. In why put the
