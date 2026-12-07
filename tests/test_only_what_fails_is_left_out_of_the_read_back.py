@@ -20,7 +20,8 @@ def test_one_wrong_speaker_leaves_out_that_claim_and_admits_the_other():
     wrong["facts"][1]["speaker"] = "the advocate"
     proposal, plan, ctx, model = read_back([wrong], [[problem("F2")]])
     kept = proposal["understanding"]
-    assert kept["facts"] == [{**draft()["facts"][0], "fact": ASHA, "source": "t2:advocate"}], "the other claim as it was reviewed"
+    written = {name: value for name, value in draft()["facts"][0].items() if name != "told_to"}  # D427: saved only where it names one
+    assert kept["facts"] == [{**written, "fact": ASHA, "source": "t2:advocate"}], "the other claim as it was reviewed"
     assert [party["role"] for party in kept["parties"]] == [ASHA, ""], "out of the description that showed it, and no other"
     assert kept["summary"] == ASHA, "the summary keeps the claim that stands, and not the comparison that rested on the other"
     assert [(item["id"], item["words"]) for item in proposal["withheld"]] == [("F2", BUYER), ("summary.2", "")]

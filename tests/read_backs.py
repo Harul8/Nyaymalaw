@@ -11,9 +11,9 @@ BUYER = "Bela says that no timber ever reached her yard."
 MESSAGE = f"{SELLER} {BUYER}"
 
 
-def fact(identity, speaker, statement, words, certainty="reported", reported_by=""):
-    return {"id": identity, "speaker": speaker, "reported_by": reported_by, "statement": statement, "advocate_words": words,
-            "certainty": certainty}
+def fact(identity, speaker, statement, words, certainty="reported", reported_by="", told_to=""):
+    return {"id": identity, "speaker": speaker, "reported_by": reported_by, "told_to": told_to, "statement": statement,
+            "advocate_words": words, "certainty": certainty}
 
 
 def party(who, *shows, parts=(), acts_for=""):

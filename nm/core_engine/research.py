@@ -219,6 +219,8 @@ leave the speaker unidentified, leave it empty.
 - reported_by: keep the people explicitly identified in the path from the speaker to the source passage, in the order the account
 passed through them. Include a named recipient who passes the account on in the submitted message or paper. The fact that a message
 was sent to NM adds no relay of its own. Leave the field empty where no relay is established.
+- told_to: the person the speaker said it to, where the originals name them and they are not in reported_by. The advocate hearing
+it is no recipient here. Leave it empty otherwise.
 - advocate_words: the passage it rests on, in one advocate message or on one document page.
 - certainty: reported for anyone's account, the advocate's own and a document's included; confirmed only for a proposition the
 advocate expressly confirms as established on this matter; uncertain for an open proposition; disputed for one contested in the
@@ -289,9 +291,10 @@ Where kept is given, the writer left each item or passage it lists as it was aft
 mistaken; each comes with the issue and the writer's reason. Read each against the complete originals: where the reason holds, the
 item stands and needs no problem; where it does not, name it again and say what the originals say.
 
-How it is shown: Each fact is shown to the advocate in the words of its shown field, which code writes from its speaker, its
-reported_by, the document it stands in and its statement, with its certainty and its place. Where shown_from is an advocate
-message, the page identifies where NM received the words. In this review the advocate is the person submitting the message to NM.
+How it is shown: Each fact is shown to the advocate in the words of its shown field, which code writes from its speaker, whom
+they said it to (told_to), its reported_by, the document it stands in and its statement, with its certainty and its place.
+Where shown_from is an advocate message, the page identifies where NM received the words.
+In this review the advocate is the person submitting the message to NM.
 For that message source, code omits the generic advocate label in reported_by. Other named participants and relays have their own roles.
 A party's description shows the facts
 its role_facts name, and a summary line the facts it names, word for word as shown; a line with a comparison shows the comparison.
@@ -643,8 +646,8 @@ _FACT = UNDERSTANDING["properties"]["facts"]["items"]["properties"]
 #: are only a comparison of those it rests on.
 INTAKE_SCHEMA = _object({
     "facts": {"type": "array", "items": _object({
-        "id": STRING, "speaker": STRING, "reported_by": STRING, "statement": STRING, "advocate_words": _FACT["advocate_words"],
-        "certainty": _FACT["certainty"]})},
+        "id": STRING, "speaker": STRING, "reported_by": STRING, "told_to": STRING, "statement": STRING,
+        "advocate_words": _FACT["advocate_words"], "certainty": _FACT["certainty"]})},
     "parties": {"type": "array", "items": _object({
         "who": STRING, "role_facts": STRINGS, "parts": PARTY_V13["properties"]["parts"], "acts_for": STRING})},
     "summary": {"type": "array", "items": _object({"facts": STRINGS, "comparison": STRING})},
@@ -873,6 +876,8 @@ SCHEMA_V15["properties"]["account_points"] = {"type": "array", "minItems": 1, "i
     "words": STRING, "why": STRING, "source": STRING, "document": STRING, "page": {"type": "integer"}})}
 _SHOWN = SCHEMA_V15["properties"]["understanding"]["properties"]
 _SHOWN["facts"]["items"]["properties"].update(speaker=STRING, reported_by=STRING, statement=STRING, source=STRING)
+#: Plan AN.62 (D427): optional - whom the speaker said it to, only where the originals name them; an assertion without it reads as it did.
+_SHOWN["facts"]["items"]["properties"].update(told_to=STRING)
 _SHOWN["parties"]["items"]["properties"]["role_facts"] = STRINGS
 _SHOWN["summary_lines"] = {"type": "array", "items": _object({"facts": STRINGS, "comparison": STRING})}
 _NAMING_QUESTION = STATUTE_PHRASES_V15["properties"]["questions"]["items"]
@@ -1604,22 +1609,25 @@ def _told_once(proposed, context, stood=()):
     keeps the writer's id for it, marked, which code's check finds (_intake_selections). stood (plan AN.64, D380): the assertions of
     the read-back that stands - one given back as it was keeps the original it was found in, whatever was sent since repeats."""
     originals = [*advocate_messages(context), *context.get("documents", ())]
-    placed = {tuple(fact[name] for name in _TOLD): fact["source"] for fact in stood}
+    placed = {tuple(fact.get(name, "") for name in _TOLD): fact["source"] for fact in stood}
     held_in = {row["source_id"]: row for row in originals}
     facts, owned, shared = [], {}, set()
     for given in proposed["facts"]:
-        told = {**{name: " ".join(given[name].split()) for name in ("speaker", "reported_by", "statement")},
+        told = {**{name: " ".join(given.get(name, "").split()) for name in ("speaker", "reported_by", "told_to", "statement")},
                 "certainty": given["certainty"], "advocate_words": given["advocate_words"]}
+        if (not told["told_to"] or _is_advocate(told["told_to"])
+                or told["told_to"].casefold() in (told["speaker"].casefold(), told["reported_by"].casefold())):
+            del told["told_to"]  # D427: one named as recipient only; the advocate hearing it, or one who passes it on, is no recipient
         selected = _selected(told["advocate_words"], originals)
         place = selected[0] if _placed_in_one(selected) else {}
-        place = held_in.get(placed.get(tuple(told[name] for name in _TOLD)), place)
+        place = held_in.get(placed.get(tuple(told.get(name, "") for name in _TOLD)), place)
         told["speaker"] = THE_ADVOCATE if _is_advocate(told["speaker"]) else told["speaker"]
         for name in ("speaker", "reported_by"):  # D375: a paper is where the words stand, which is said once, and not who said them
             if told[name] and told[name].casefold() == _document_of(place).casefold():
                 told[name] = ""
         if _is_advocate(told["reported_by"]) and place.get("record_role") != "supplied_document":
             told["reported_by"] = ""  # the message it stands in is the advocate's own
-        fact = next((held for held in facts if all(held[name] == value for name, value in told.items())), None)
+        fact = next((held for held in facts if all(held.get(name, "") == told.get(name, "") for name in _TOLD)), None)
         if fact is None:
             fact = {"id": f"F{len(facts) + 1}", "fact": _as_told(told, _document_of(place)), **told, "source": place.get("source_id", "")}
             facts.append(fact)
@@ -1639,7 +1647,7 @@ def _told_once(proposed, context, stood=()):
 
 
 #: The parts of an assertion its writer gives.
-_TOLD = ("speaker", "reported_by", "statement", "certainty", "advocate_words")
+_TOLD = ("speaker", "reported_by", "told_to", "statement", "certainty", "advocate_words")
 THE_ADVOCATE = "the advocate"
 
 
@@ -1656,13 +1664,15 @@ def _document_of(place):
 
 
 def _as_told(fact, document):
-    """The one text of an assertion (D372): what was said after who said it, who passed it on and the paper it stands in. A speaker
-    the originals do not name is not supplied: the paper speaks for itself, or the person is said not to be identified."""
+    """The one text of an assertion (D372): what was said after who said it, whom they said it to (D427), who passed it on and the
+    paper it stands in. A speaker the originals do not name is not supplied: the paper speaks for itself, or the person is said not to
+    be identified."""
     through = ([f"through {fact['reported_by']}"] if fact["reported_by"] else [])
-    if document and not fact["speaker"] and not through:
+    to = [f"to {fact['told_to']}"] if fact.get("told_to") else []
+    if document and not fact["speaker"] and not through and not to:
         said = [document]
     else:
-        said = [fact["speaker"] or "a person not identified", *through, *([f"in {document}"] if document else [])]
+        said = [fact["speaker"] or "a person not identified", *to, *through, *([f"in {document}"] if document else [])]
     statement = fact["statement"].rstrip()
     return f"According to {', '.join(said)}: {statement}" + ("" if statement.endswith((".", "!", "?")) else ".")
 
@@ -2074,7 +2084,8 @@ def _corrected(draft, named, changes):
     def standing(ids):
         return [name for name in ids if name not in gone]
     facts = settled([fact["id"] for fact in draft["facts"]],
-                    [{name: fact[name] for name in INTAKE_SCHEMA["properties"]["facts"]["items"]["properties"]} for fact in draft["facts"]],
+                    [{name: fact.get(name, "") for name in INTAKE_SCHEMA["properties"]["facts"]["items"]["properties"]}
+                     for fact in draft["facts"]],
                     changes["facts"], allow_transfer=True)
     lines = settled(numbered("summary.", draft["summary_lines"]),
                     [{"id": f"summary.{number}", **line} for number, line in enumerate(draft["summary_lines"], 1)], changes["summary"])
