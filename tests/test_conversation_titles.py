@@ -65,7 +65,8 @@ def test_the_title_is_written_from_the_messages_and_the_matter_as_understood_and
     given = titles.material(context, plan)
     assert given == {"advocate_messages": ["Earlier message.", "Latest message."], "matter": {
         "parties": [{"who": "Asha Rao", "role": "tenant", "our_client": True}, {"who": "Greenfield Builders", "role": "landlord"}],
-        "disputes": ["Eviction from the shop"], "summary": "A tenant faces eviction."}}
+        "disputes": ["Eviction from the shop"],
+        "summary": 'Matter, as read back to the advocate ("you" in it is the advocate): A tenant faces eviction.'}}
     assert titles.understood(plan) and not titles.understood({"proposal": {"understanding": {"parties": [], "disputes": []}}})
     assert titles.material(context) == {"advocate_messages": ["Earlier message.", "Latest message."]}
 

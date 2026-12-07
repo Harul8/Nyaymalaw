@@ -172,7 +172,11 @@ def test_a_waiting_read_back_reply_shows_only_an_owned_fact_or_clarification(ser
     assert reader.asked[0]["where_the_matter_stands"]["stage"] == steps.READ
     assert calls == [message_reader.OPERATION]
     assert heard["text"] == question
-    expected = (f"From the factual read-back: {fact['fact']}" if show_fact else
+    # D434: the fact as the read-back card shows it - code's head says "you" for the advocate; the statement and the saved fact
+    # stay as saved.
+    assert fact["fact"].startswith("According to the advocate: ")
+    shown = fact["fact"].replace("According to the advocate: ", "According to you: ", 1)
+    expected = (f"From the factual read-back: {shown}" if show_fact else
                 f"{message_reader.SAID['unclear']} {message_reader.ASK}")
     assert heard["said"] == expected
     assert after["read_back"] == before["read_back"] and stop(served) == after
@@ -193,6 +197,9 @@ def test_the_guided_correction_quotes_its_original_instead_of_claiming_a_board_m
     heard = stop(served)["heard"][-1]
     assert heard["text"] == original
     assert ("You wrote" in heard["said"]) == supported
+    # D434: the fact it concerns is quoted as the read-back card shows it, the advocate as "you"; reopened as saved.
+    assert ('Your correction concerns "According to you: ' in heard["said"]) == supported
+    assert "According to the advocate" not in heard["said"] and stop(served)["heard"][-1] == heard
     assert "is marked as corrected" not in heard["said"]
     assert "The carrier confirmed" not in heard["said"]
     assert "left the remaining entries unchanged" not in heard["said"]

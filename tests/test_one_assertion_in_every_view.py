@@ -309,8 +309,12 @@ def test_a_paper_named_as_its_own_speaker_is_said_once():
 
 
 def test_what_the_advocate_tells_nm_to_do_or_not_to_do_is_written_and_checked_as_that_and_never_as_a_fact():
-    """D386: eight of the twelve unsupported assertions of the blind matters were one short instruction set out as a fact."""
+    """D386: eight of the twelve unsupported assertions of the blind matters were one short instruction set out as a fact. D432: the
+    writer is told so again, beside fa190ee7's sentences on keeping each direction under its own source."""
     written, checked = (" ".join(prompt.split()) for prompt in (research.INTAKE, research.INTAKE_REVIEW))
+    assert ("What they tell you to do, not to do or not to do yet is theirs to you about this work: it belongs there, and is no fact of "
+            "the matter.") in written
+    assert written.index("is no fact of the matter") < written.index("Keep each independent request or restriction")
     assert "Put what the advocate expressly asked in asked, and what they expressly ruled out in ruled_out" in written
     assert "Preserve a direction to NM even if carrying it out belongs to another stage" in written
     assert "A reported direction may repeat the advocate's own instruction; preserve each under its actual source and purpose" in written

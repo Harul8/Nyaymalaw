@@ -256,7 +256,8 @@ distinct. Repeat any qualified attribution with its qualification intact. A qual
 nor a negative identification. Use a comparison only for a relationship supported by the chosen facts. Otherwise show the facts
 by ID and leave the comparison empty.
 Put what the advocate expressly asked in asked, and what they expressly ruled out in ruled_out, each in the advocate's own words,
-verbatim. Keep each independent request or restriction, including a direction given alongside the account or the request for this
+verbatim. What they tell you to do, not to do or not to do yet is theirs to you about this work: it belongs there, and is no fact of
+the matter. Keep each independent request or restriction, including a direction given alongside the account or the request for this
 read-back. Preserve a direction to NM even if carrying it out belongs to another stage. A reported direction may repeat the
 advocate's own instruction; preserve each under its actual source and purpose.
 Representation requires an express statement in which the advocate identifies their client or says they act for that party
@@ -1441,8 +1442,18 @@ def acting_for(understanding, context):
     return found
 
 
+#: D433: the read-back's summary may address the advocate as "you" where it compares their own words; a later model step, itself
+#: addressed as "you", is told once whose "you" that is. The saved summary stays as saved (P46).
+MATTER_SUMMARY = 'Matter, as read back to the advocate ("you" in it is the advocate): '
+
+
+def matter_summary(understanding):
+    """The saved summary as every later model step receives it (D433)."""
+    return MATTER_SUMMARY + understanding["summary"]
+
+
 def _matter_text(understanding, disputes):
-    lines = [f"Matter: {understanding['summary']}", "Asked: " + "; ".join(understanding["asked"])]
+    lines = [matter_summary(understanding), "Asked: " + "; ".join(understanding["asked"])]
     for dispute in disputes:
         lines.append(f"\nDispute {dispute['id']}: {dispute['name']} (between {', '.join(dispute['between'])})")
         for q in dispute["legal_questions"]:
@@ -4315,7 +4326,7 @@ def _connections_said(search, shown):
 
 
 def _pick_text(plan, searches, labels, meant=()):
-    lines = [f"Matter: {plan['proposal']['understanding']['summary']}"]
+    lines = [matter_summary(plan['proposal']['understanding'])]
     # Plan AN.37 (D87): which Act the advocate said a name means, by the name as written.
     means = {(item["act"], work_id): item for item in meant or () if item["meant"] for work_id in item["work_ids"]}
     for work in plan["work"]:
@@ -4365,7 +4376,7 @@ def _pick_text(plan, searches, labels, meant=()):
 
 def _judgment_pick_text(plan, searches, labels):
     """Each returned paragraph with its judgment, court, year, standing and whole words."""
-    lines = [f"Matter: {plan['proposal']['understanding']['summary']}"]
+    lines = [matter_summary(plan['proposal']['understanding'])]
     for work in plan["work"]:
         if work["id"] not in searches:
             continue
@@ -4983,7 +4994,7 @@ def _cited_cases(asked, labels, cited, skip):
 def _further_text(plan, searches, labels, picks):
     """Each searched question of a dispute with what its picks chose and said, as the further search's call reads it - from D320 each
     chosen provision and judgment paragraph in its own words, so that the law it points to can be seen."""
-    lines = [f"Matter: {plan['proposal']['understanding']['summary']}"]
+    lines = [matter_summary(plan['proposal']['understanding'])]
     for work in plan["work"]:
         if work["id"] not in labels:
             continue

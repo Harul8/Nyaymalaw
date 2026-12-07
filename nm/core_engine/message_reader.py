@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from nm.core_engine import reasoning, shown_words, steps as stepwise
 from nm.core_engine.understanding import select
@@ -231,6 +232,20 @@ def read_items(held):
     return {"facts": facts, "events": events}
 
 
+#: D426's rule for the read-back card (nm/app/app.js, yours()): the advocate is "the advocate" in the saved record, but the one
+#: reading is the one who sent the words, so in what code writes before a statement they are "you".
+_THE_SENDER_IN_A_HEAD = re.compile(r"(^According to |, through |, to )the advocate(?=,|$)")
+
+
+def _yours(fact):
+    """D434: a saved fact quoted in a reply to the advocate, as the read-back card shows it - only code's head before the statement
+    changes, by D426's rule; the statement, and any text that is no fact in code's own form, stay as saved."""
+    at = fact.find(": ")
+    if at < 0 or not fact.startswith("According to "):
+        return fact
+    return _THE_SENDER_IN_A_HEAD.sub(r"\1you", fact[:at]) + fact[at:]
+
+
 def _new_questions(data, held, scope=None):
     """48i (D156): the legal questions a message raises for what is new, as code admits them - each for one of the matter's disputes
     that has questions (and, where scope is given, one of those), in words; at most MOST_PROPOSED."""
@@ -375,7 +390,7 @@ def admitted(data, held, message=None):
                     target = " ".join(known[item].split())
                     # A guided correction leads to a new read-back. Its acknowledgement names the proposed target and quotes the
                     # original message. The later card shows the result of the correction.
-                    detail = (f'Your correction concerns "{target}". You wrote "{value}".'
+                    detail = (f'Your correction concerns "{_yours(target)}". You wrote "{value}".'
                               if guided else
                               f'On the board, "{target}" is marked as corrected by you: {value}')
                     judgement.update(item=item, value=value, said=f"{judgement['said']} {detail}")
@@ -392,7 +407,7 @@ def admitted(data, held, message=None):
             selected = [row["fact"] for row in read_items(held)["facts"]
                         if row["id"] == data.get("item") and row["fact"]]
             if len(selected) == 1 and not data.get("adds") and not data.get("also_asks"):
-                judgement["said"] = f"From the factual read-back: {selected[0]}"
+                judgement["said"] = f"From the factual read-back: {_yours(selected[0])}"
             else:
                 judgement["ask"] = ASK
         else:

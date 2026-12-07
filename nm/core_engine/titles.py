@@ -14,6 +14,7 @@ import logging
 import re
 
 from nm.core_engine import reasoning
+from nm.core_engine.research import matter_summary
 from nm.core_engine.understanding import advocate_messages
 
 log = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ def material(context, plan=None):
     if understanding.get("disputes"):
         matter["disputes"] = [dispute.get("name") for dispute in understanding["disputes"]]
     if understanding.get("summary"):
-        matter["summary"] = understanding["summary"]
+        matter["summary"] = matter_summary(understanding)  # D433: whose "you" the summary carries
     return {"advocate_messages": [row["text"] for row in advocate_messages(context)], **({"matter": matter} if matter else {})}
 
 
