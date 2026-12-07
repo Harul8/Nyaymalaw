@@ -72,6 +72,7 @@ from nm.core_engine import (
 from nm.core_engine import documents as document_rules
 from nm.core_engine import steps as stepwise
 from nm.core_engine.conversation import CONTRACT as CONVERSATION_CONTRACT
+from nm.core_engine.conversation import said as said_with
 from nm.core_engine.conversation import (
     HEADER,
     SHOWN,
@@ -91,6 +92,7 @@ from nm.core_engine.conversation import (
     shown_title,
     stored_chat,
     title_of,
+    with_steered,
 )
 from nm.core_engine.matter_board import board as matter_board
 from nm.core_engine.reasoning import CHOICE_WORDS as EFFORT_WORDS
@@ -3243,19 +3245,34 @@ def _pending(advocate_id, held, asked=None, matter=None):
 def _read_back(matter, held):
     """Plan AN.62 (D310, D327): what NM understood of a matter in guided intake, for its stop - the board's own reading of the
     understanding (matter_board), shown in the stop while the board is not: the matter in short, its parties, each fact with where
-    its words are found, the subjects, and each paper with what NM could not read of it. A new matter's: the turn alone."""
+    its words are found, the subjects, and each paper with what NM could not read of it. A new matter's: the turn alone, with what
+    the advocate sent while it waited (AN.64, D380)."""
+    later = (*held.get('steers', ()), *held.get('added', ()))
     try:
-        board = matter_board([_held_row(matter, [], held)])
+        row = _held_row(matter, [], held)
+        board = matter_board([{**row, 'message': said_with(row['message'], later),
+                               'documents': with_steered(row['documents'], later)}])
     except (KeyError, TypeError, ValueError) as exc:
         logging.getLogger('nm.steps').warning('A guided stop\'s read-back could not be made (%s).', type(exc).__name__)
         return {'state': 'unreadable'}
     if board.get('state') != 'ready':
         return {'state': 'empty'}
     timeline = board.get('timeline') or {}
-    return {'state': 'ready', 'summary': board['summary'], 'asked': board['asked'], 'parties': board['parties'],
+    # Plan AN.62, step 2 (D372): the assertions each party's description and each line of the summary show, by their ids, so that the
+    # card shows each in every view as the facts do. A read-back saved before has none, and is shown as it was.
+    understanding = held['steps']['understood']['plan']['proposal']['understanding']
+    parties = [{**party, **({'facts': read['role_facts']} if 'role_facts' in read else {})}
+               for party, read in zip(board['parties'], understanding['parties'], strict=True)]
+    # D384: and what the advocate told NM not to do, which they verify with the rest (stepwise.account_items).
+    return {'state': 'ready', 'summary': board['summary'], 'asked': board['asked'], 'ruled_out': board['instructions'], 'parties': parties,
             'facts': board['facts'], 'subjects': board['subjects'],
+            **({'summary_lines': understanding['summary_lines']} if 'summary_lines' in understanding else {}),
             # D369: what NM's own check left out of it, in code's words - the advocate's own words and where, never what failed.
             'withheld': research.withheld_said(held['steps']['understood']['plan']),
+            # D391: the advocate's own words that can be read more than one way, as they wrote them, neither way taken.
+            'either': research.either_way(held['steps']['understood']['plan']),
+            # D374: where in the message and the papers nothing in it rests on, for the advocate to see what was not used.
+            'unquoted': held['steps']['understood']['plan']['proposal'].get('unquoted', []),
             'papers': timeline['documents'] if timeline.get('state') == 'ready' else []}
 
 

@@ -232,8 +232,8 @@ class TurnContext:
         conversation, pages, unread = [], [], []
         for row in self.rows:
             steered, added = row.get("steers", ()), row.get("added", ())
-            pages += document_sources(row["turn_id"], _with_steered(row.get("documents", ()), steered, added))
-            unread += _unread_pages(row["turn_id"], _with_steered(row.get("documents", ()), steered, added))
+            pages += document_sources(row["turn_id"], with_steered(row.get("documents", ()), steered, added))
+            unread += _unread_pages(row["turn_id"], with_steered(row.get("documents", ()), steered, added))
             conversation.append({"source_id": row["turn_id"] + ":advocate",
                                  "turn_id": row["turn_id"], "speaker": "advocate",
                                  "record_role": "original_account", "text": said(row["message"], steered)})
@@ -254,8 +254,8 @@ class TurnContext:
                 conversation.extend(questions.conversation_rows(row["turn_id"], row["asked"]))
         latest = {"source_id": self.turn_id + ":advocate", "turn_id": self.turn_id,
                   "speaker": "advocate", "record_role": "original_account", "text": said(self.message, self.steers)}
-        pages += document_sources(self.turn_id, _with_steered(self.documents, self.steers, self.added))
-        unread += _unread_pages(self.turn_id, _with_steered(self.documents, self.steers, self.added))
+        pages += document_sources(self.turn_id, with_steered(self.documents, self.steers, self.added))
+        unread += _unread_pages(self.turn_id, with_steered(self.documents, self.steers, self.added))
         context = {"position": "follow_up" if self.rows else "first", "latest": latest,
                    "conversation": conversation,
                    "current_records": deepcopy(self.rows[-1]["records"]) if self.rows else {},
@@ -282,7 +282,7 @@ def said(message, steers=()):
     return "\n\n".join([message, *(steer["text"] for steer in steers)])
 
 
-def _with_steered(documents, steers, added=()):
+def with_steered(documents, steers, added=()):
     """A turn's documents and, after them, those that came with what steered it (D79) and with what the advocate added while the
     matter waited (plan AN.48, 48h): numbered on from the message's own."""
     return [*documents, *(document for steer in [*steers, *added] for document in steer["documents"])]

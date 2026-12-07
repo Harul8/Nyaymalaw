@@ -17,7 +17,7 @@ from nm.open_matter.matter_documents_port import QuarantineRead
 from nm.open_matter.media_contracts import Quarantine
 from nm.shared.egress_contracts import DataClass, Processor, Sink
 from nm.shared.egress_policy import egress_policy
-from tests.test_turn_contract import KEY
+from tests.turn_contract_fixtures import KEY
 
 pytestmark = pytest.mark.class_a
 ROOT = Path(__file__).resolve().parents[1]

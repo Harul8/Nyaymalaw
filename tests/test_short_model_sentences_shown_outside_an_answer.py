@@ -49,6 +49,27 @@ def test_wording_that_only_says_how_the_message_was_read_is_shown_after_codes_se
     assert words.rstrip(".") in shown and shown[-1] in ".?!"
 
 
+@pytest.mark.parametrize("words", [
+    "I read this as asking me to review the deed and the facts, then pause to show you my understanding; I will not write to "
+    "either party.",
+    "I'll first review the two papers and see what they establish, then pause for your review.",
+    "I will not address the criminal side or contact anyone.",
+    "I will not write to either party or send anything.",
+])
+def test_a_reading_that_says_what_nm_will_not_do_or_will_first_read_is_shown(words):
+    """Plan AN.81 (D405): every reading with 'I will' in it was left out - 3 of 16 saved readings, each accurate. Now only what
+    NM says it will save, record, send or file is left out, by the answer check's own list of such acts."""
+    assert shown_words.said(FIXED, words).startswith(FIXED + " NM's reading: ")
+
+
+@pytest.mark.parametrize("words", [
+    "I have saved your correction.", "This is now recorded.", "We will save it.", "We'll record the change.",
+    "I\u2019ll file it today.", "I will draft and send the notice.", "I am going to submit the application.",
+])
+def test_what_nm_says_it_has_done_or_will_save_or_send_is_still_left_out(words):
+    assert shown_words.reading(words) == ""
+
+
 @pytest.mark.parametrize("words", [None, 7, ["a"], "", "   \n "])
 def test_no_wording_leaves_codes_sentence_alone(words):
     assert shown_words.said(FIXED, words) == FIXED

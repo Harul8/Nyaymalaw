@@ -12,7 +12,7 @@ pytestmark = pytest.mark.class_a
 def test_original_objects_cannot_be_overwritten_or_decrypted_under_another_matter(tmp_path):
     from nm.shared.store_envelope import CrossMatterAccess
     from nm.shared.store_file_store import FileMatterStore
-    from tests.test_turn_contract import KEY
+    from tests.turn_contract_fixtures import KEY
 
     store = FileMatterStore(tmp_path, key=KEY)
     # Custody belongs to an actual initial matter, never to an upload writer.

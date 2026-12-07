@@ -44,6 +44,13 @@ HELD = {(TEMPLATE["id"], TEMPLATE["version"]): TEMPLATE}
 NOTHING = {"findings": []}
 
 
+@pytest.fixture(autouse=True)
+def as_v2(monkeypatch):
+    """The rounds these tests script are v2's (23b): a draft saved under it, and a change of one, keeps its rules (P46). What a
+    draft written from now on does (v3, D383) is in tests/test_a_draft_stands_on_its_sources.py."""
+    monkeypatch.setattr(drafting, "CONTRACT", drafting.V2)
+
+
 @pytest.fixture(scope="module")
 def matter():
     ctx = context(MESSAGE)
@@ -363,6 +370,12 @@ def test_a_template_names_its_parts_and_particulars_once():
         assert drafting.check_template(template) is template
 
 
+def latest(identity):
+    """The version of a held template drafted from now on; its versions before stay held (P46)."""
+    found, = [template for template in drafting.held() if template["id"] == identity]
+    return found
+
+
 def constitution_article(number):
     """A provision of the Constitution as the held library holds it (acts_v5; D365):
     under its listing name and id, keyed by its bare number - Article 226 is "226"."""
@@ -414,7 +427,7 @@ def test_the_writ_is_held_with_its_supporting_affidavit_and_its_first_version_st
     identity = "delhi_high_court_civil_writ"
     first, second = drafting.DELHI_CIVIL_WRIT_V1, drafting.DELHI_CIVIL_WRIT_V2
     assert drafting.TEMPLATES[(identity, 1)] is first and drafting.TEMPLATES[(identity, 2)] is second
-    assert [template for template in drafting.held() if template["id"] == identity] == [second]
+    assert latest(identity) is drafting.DELHI_CIVIL_WRIT_V3, "code numbers its paragraphs (D383)"
     # Version 1 is as it was built (AN.69): ten parts, ending with the annexures, and no affidavit.
     assert [part["id"] for part in first["parts"]] == ["court", "parties", "synopsis", "facts", "maintainability", "grounds",
                                                        "previous", "prayer", "interim", "filing"]
@@ -440,7 +453,9 @@ def test_the_counter_affidavit_answers_the_writ_in_its_court_and_is_drafted_only
     as the writ - so never offered by itself, found only as the document a request chose - and its checked requirements are its
     own (D318: the two Word drafts reopen with distinct requirements)."""
     counter, writ = drafting.DELHI_CIVIL_WRIT_COUNTER_V1, drafting.DELHI_CIVIL_WRIT_V2
-    assert drafting.TEMPLATES[(counter["id"], 1)] is counter and counter in drafting.held()
+    assert drafting.TEMPLATES[(counter["id"], 1)] is counter
+    counter = latest(counter["id"])
+    assert counter is drafting.DELHI_CIVIL_WRIT_COUNTER_V2
     assert counter["forum"] == writ["forum"] and counter["law"] == writ["law"]
     assert counter["word_layout"] == writ["word_layout"]
     source = constitution_article("226")
@@ -461,6 +476,8 @@ def test_a_type_drafted_only_when_asked_is_found_only_as_the_document_a_request_
     document a request chose - and then only where the research chose its law. The mark is admitted only as true."""
     notice = drafting.CPC_80_NOTICE_V1
     assert drafting.TEMPLATES[(notice["id"], 1)] is notice and notice["asked_only"] is True
+    notice = latest(notice["id"])
+    assert notice is drafting.CPC_80_NOTICE_V2 and notice["asked_only"] is True
     assert drafting.law_said(notice) == "section 80 of the Code of Civil Procedure, 1908"
     source = {"act_name": "The Code of Civil Procedure, 1908", "act_id": "", "section_number": "80"}
     monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
@@ -498,6 +515,8 @@ def test_the_drawers_reply_rests_on_section_138_without_taking_the_demand_notice
     drawer's instructions and denies specifically."""
     reply, notice = drafting.NI_138_REPLY_V1, drafting.NI_138_V1
     assert drafting.TEMPLATES[(reply["id"], 1)] is reply and reply["asked_only"] is True
+    reply = latest(reply["id"])
+    assert reply is drafting.NI_138_REPLY_V2 and reply["asked_only"] is True
     assert reply["law"]["sections"] == notice["law"]["sections"] == ["138"]
     source = {"act_name": "The Negotiable Instruments Act, 1881", "act_id": "", "section_number": "138"}
     monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])
@@ -544,7 +563,9 @@ def test_the_telangana_writ_follows_the_writ_proceedings_rules_forms_and_is_draf
     its own, the affidavit Rule 5 requires - its oath words, and Rule 5(b)'s statements each in a part of its own; court-specific,
     found only as the document a request chose for that court on Article 226; no court-specific Word layout is invented."""
     writ = drafting.TELANGANA_WRIT_V1
-    assert drafting.TEMPLATES[(writ["id"], 1)] is writ and writ in drafting.held()
+    assert drafting.TEMPLATES[(writ["id"], 1)] is writ
+    writ = latest(writ["id"])
+    assert writ is drafting.TELANGANA_WRIT_V2
     assert writ["law"] == drafting.DELHI_CIVIL_WRIT_V2["law"] and "word_layout" not in writ
     assert drafting.forum_named(writ, "Draft a writ petition under Article 226 in the Telangana High Court.")
     assert drafting.forum_named(writ, "File it in the High Court for the State of Telangana.")
@@ -575,7 +596,9 @@ def test_the_telangana_counter_affidavit_answers_in_the_courts_form_within_rule_
     the reply paragraph by paragraph admitting nothing beyond instructions, the customary prayer - and its notes carry Rule 12's
     one hundred and twenty days; court-specific, and its requirements are not the petition's."""
     counter, writ = drafting.TELANGANA_WRIT_COUNTER_V1, drafting.TELANGANA_WRIT_V1
-    assert drafting.TEMPLATES[(counter["id"], 1)] is counter and counter in drafting.held()
+    assert drafting.TEMPLATES[(counter["id"], 1)] is counter
+    counter = latest(counter["id"])
+    assert counter is drafting.TELANGANA_WRIT_COUNTER_V2
     assert counter["forum"] == writ["forum"] and counter["law"] == writ["law"]
     source = constitution_article("226")
     monkeypatch.setattr(drafting.research, "chosen_candidates", lambda record: [{"kind": "provision", "source": source}])

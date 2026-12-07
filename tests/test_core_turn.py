@@ -60,15 +60,31 @@ class ScriptedModel:
                 raise ProviderUnavailable("Synthetic provider outage")
             if prompt.operation == "core_intake_review":
                 data = {"verdict": "sound", "problems": []}
+            elif "The read-back that stands" in prompt.user:
+                # Plan AN.64 (D380): what was sent since the read-back that stands - whom the advocate acts for put with the party,
+                # anything else set out as their own statement beside the rest.
+                given = json.loads(prompt.user.split("what the advocate has sent since:\n", 1)[1])
+                data = {name: [] for name in schema["properties"]}
+                for sent in given["sent_since"]["messages"]:
+                    said = re.search(r"I act for [^.\n]+", sent["words"])
+                    if said:
+                        data["parties"] = [{"id": "P1", "who": given["read_back"]["parties"][0]["who"], "role_facts": [], "parts": [],
+                                            "acts_for": said.group(0)}]
+                    else:
+                        data["facts"].append({"id": f"N{len(data['facts']) + 1}", "speaker": "the advocate", "reported_by": "",
+                                              "statement": sent["words"], "advocate_words": sent["words"], "certainty": "reported"})
             else:
                 latest = context["latest"]["text"]
                 said = re.search(r"I act for [^.\n]+", latest)
                 words = said.group(0) if said else ""
                 subject = understanding(words=latest, acts_for=words)
-                data = {key: subject[key] for key in ("summary", "asked", "ruled_out")}
-                data.update(parties=[{"who": "client", "role": "claimant", "parts": [], "acts_for": words}], subjects=[],
-                            facts=[{key: value for key, value in fact.items() if key != "id"}
-                                   for fact in subject["facts"] if latest.strip()])
+                facts = [{"id": fact["id"], "speaker": "the advocate", "reported_by": "", "statement": fact["fact"],
+                          "advocate_words": fact["advocate_words"], "certainty": fact["certainty"]}
+                         for fact in subject["facts"] if latest.strip()]
+                chosen = [fact["id"] for fact in facts]
+                data = {"facts": facts, "asked": [], "ruled_out": [], "subjects": [],
+                        "parties": [{"who": "client", "role_facts": chosen, "parts": [], "acts_for": words}],
+                        "summary": [{"facts": chosen, "comparison": ""}] if chosen else []}
             return ModelResult(None, data, tier, "synthetic", "fixture", Usage(1, 1, 0), 0,
                                completion=Completion.COMPLETE)
         if prompt.operation.startswith("core_research_"):

@@ -45,6 +45,8 @@ import json
 import logging
 
 from nm.core_engine import reasoning, shown_words, steps as stepwise
+from nm.core_engine.understanding import select
+from nm.shared.model_port import SchemaViolation
 
 log = logging.getLogger(__name__)
 
@@ -298,6 +300,17 @@ UNQUEUED_SAID = ("NM could not tell which words of your message were a new quest
                  "matter is done, if it matters.")
 
 
+def _correction_words(value, message):
+    """Resolve a proposed correction to the advocate's own continuous words."""
+    if not isinstance(value, str) or not value.strip() or not isinstance(message, str):
+        return ""
+    source = {"source_id": "advocate", "text": message}
+    try:
+        return select({"source_id": "advocate", "quote": value.strip()}, {"advocate": source}, layout=True)["text"]
+    except SchemaViolation:
+        return ""
+
+
 def admitted(data, held, message=None):
     """The reader's judgement as code admits it - {"kind", "choice", "disputes", "go" (steps.given's go-ahead, or None for Done
     before any analysis), "critical", "corrects", "said", "ask", "joins" (61b, 61c: the message joins the matter as the advocate's
@@ -344,17 +357,25 @@ def admitted(data, held, message=None):
         # 48i (D156): the questions it raises for what is new, each for one of the matter's disputes and in words.
         judgement["new_questions"] = _new_questions(data, held)
         if kind == "correction":
+            guided = stepwise.waiting_of(held) in stepwise.GUIDED
+            if guided:
+                reading = ""  # The checked read-back conveys the result after the original correction is processed.
             # 48g (D148): the item it changes must be one NM read of this matter; otherwise none is marked, and NM says so.
             items = read_items(held)
             known = {entry["id"]: entry.get("fact") or " ".join(part for part in (entry.get("date"), entry.get("what")) if part)
                      for entry in [*items["facts"], *items["events"]]}
             item = data.get("item") if isinstance(data.get("item"), str) else ""
-            value = " ".join((data.get("value") or "").split()) if isinstance(data.get("value"), str) else ""
-            if item in known and value:
-                # Code says what it marks (P10: a saved effect is code's to state), so that a wrong match can be put right.
-                judgement.update(item=item, value=value, said=f"{judgement['said']} On the board, \"{' '.join(known[item].split())}\" "
-                                                               f"is marked as corrected by you: {value}".strip())
-            else:
+            if item in known:
+                value = _correction_words(data.get("value"), message)
+                if value:
+                    target = " ".join(known[item].split())
+                    # A guided correction leads to a new read-back. Its acknowledgement names the proposed target and quotes the
+                    # original message. The later card shows the result of the correction.
+                    detail = (f'Your correction concerns "{target}". You wrote "{value}".'
+                              if guided else
+                              f'On the board, "{target}" is marked as corrected by you: {value}')
+                    judgement.update(item=item, value=value, said=f"{judgement['said']} {detail}")
+            elif not guided:
                 judgement["said"] = (judgement["said"] + " NM could not tell which item of what it read this corrects, so the "
                                      "board is not marked; say which, if it matters.").strip()
     elif kind == "change_draft":
@@ -383,7 +404,7 @@ WAY_PROMPT = """You are an Indian advocate's junior. The advocate has just sent 
 
 Purpose: tell whether the advocate wants this message worked otherwise - straight through - so that they are not stopped where they did not want to be, and are stopped wherever they may want to see the work first.
 
-Outcome: way - end_to_end where the advocate plainly asks for the work to be done straight through, end to end, without stopping; research_all where they ask for the law on every dispute to be researched and no more - research alone, even where they say to research it end to end - so that they see what was found before anything is written; specific where the message asks for one specific thing - a question answered, a document drafted, a point looked up - rather than a matter to be worked through with them; steps otherwise, and wherever you are not sure. Then said: in a sentence, to the advocate, how you read the message, so that they can correct you.
+Outcome: way - end_to_end where the advocate plainly asks for the work to be done straight through, end to end, without stopping; research_all where they ask for the law on every dispute to be researched and no more - research alone, even where they say to research it end to end - so that they see what was found before anything is written; specific where the message asks for one specific thing - a question answered, a document drafted, a point looked up - rather than a matter to be worked through with them; steps otherwise, wherever they ask to work it through with you or to see what you understood first - whatever single thing they also ask for, which they then get at the end of it - and wherever you are not sure. Then said: in a sentence, to the advocate, how you read the message, so that they can correct you.
 
 Work in a loop: read the message with what came before it in the conversation, decide, check your reading against the advocate's exact words, correct it, then answer."""
 WAY_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["way", "said"],

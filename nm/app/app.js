@@ -1481,7 +1481,10 @@ async function printNote(answer, status) {
 // goes, what code and the review still find, the notes for the advocate; each version is a Word file the server makes from the
 // saved draft. A conversation opened from the history carries each saved answer's drafts; an answer just given, and a stop that
 // has drafted, ask for them once. Never a model's words beyond the draft's own.
+// D383: a later draft's paragraphs carry their numbers, and each says beneath it what it rests on, apart from its words; what NM
+// withheld from the draft's text, and what is left out of it, is marked where it stands, the words withheld and why after the part.
 const DRAFT_NEEDED = /\[particular needed: [^\]]*\]/g;
+const DRAFT_MARKED = /\[(?:particular needed|Withheld by NM|To be completed): [^\]]*\]/g;
 
 function draftsUrl(chatId, turnId) {
   return `/api/chats/${encodeURIComponent(chatId)}/turns/${encodeURIComponent(turnId)}/drafts`;
@@ -1492,7 +1495,7 @@ function draftParagraph(text) {
   line.className = 'draft-paragraph';
   const words = String(text);
   let at = 0;
-  for (const match of words.matchAll(DRAFT_NEEDED)) {
+  for (const match of words.matchAll(DRAFT_MARKED)) {
     if (match.index > at) line.appendChild(document.createTextNode(words.slice(at, match.index)));
     const mark = document.createElement('mark');
     mark.className = 'draft-needed';
@@ -1531,7 +1534,15 @@ function renderDraft(draft, chatId, turnId, open) {
   if (draft.reviewed) add(fold, 'p', 'draft-unreviewed', draft.reviewed);
   for (const part of draft.parts || []) {
     add(fold, 'h4', 'draft-part-title', part.title);
-    for (const text of part.paragraphs || []) fold.appendChild(draftParagraph(text));
+    (part.paragraphs || []).forEach((text, place) => {
+      fold.appendChild(draftParagraph(text));
+      const rests = (part.rests_on || [])[place] || [];
+      if (rests.length) add(fold, 'p', 'draft-rests', `Rests on: ${rests.join('; ')}`);
+    });
+    for (const held of part.withheld || []) {
+      add(fold, 'p', 'draft-finding', `Withheld, ${held.paragraph}: ${(held.why || []).join(' ')}`);
+      add(fold, 'p', 'draft-withheld', held.words);
+    }
     for (const finding of [...(part.faults || []), ...(part.found || [])]) add(fold, 'p', 'draft-finding', finding);
   }
   const notes = [...(draft.beside || []), ...(draft.notes || [])];
@@ -4867,7 +4878,10 @@ function renderReadBack(readBack, make) {
       : 'NM found nothing in the matter to read back yet.'));
     return box;
   }
-  if (readBack.summary) box.appendChild(make('p', 'waiting-head', readBack.summary));
+  // Plan AN.62, step 2 (D372): each statement is shown the same way in every view - who said it, how certain it is and where it stands.
+  const told = (fact) => `${fact.fact} (${CERTAINTY[fact.certainty] || fact.certainty}; ${factPlace(fact)})`;
+  const facts = new Map((readBack.facts || []).map((fact) => [fact.id, fact]));
+  const shown = (ids) => ids.filter((id) => facts.has(id)).map((id) => told(facts.get(id))).join(' ');
   const listed = (title, items, line) => {
     if (!Array.isArray(items) || !items.length) return;
     box.appendChild(make('p', 'waiting-noticed-head', title));
@@ -4875,16 +4889,44 @@ function renderReadBack(readBack, make) {
     for (const item of items) list.appendChild(make('li', '', line(item)));
     box.appendChild(list);
   };
+  if (Array.isArray(readBack.summary_lines)) {
+    listed('In short', readBack.summary_lines, (line) => (line.comparison
+      ? `${line.comparison} (NM’s own comparison of ${line.facts.length} of the statements set out here)` : shown(line.facts)));
+  } else if (readBack.summary) box.appendChild(make('p', 'waiting-head', readBack.summary));
   listed('What you ask', readBack.asked, (asked) => asked);
-  listed('The parties', readBack.parties, (party) => (party.role ? `${party.who}: ${party.role}` : party.who));
-  listed('The facts', readBack.facts, (fact) => `${fact.fact} (${CERTAINTY[fact.certainty] || fact.certainty}; `
-    + `${factPlace(fact)})`);
-  listed('What the matter concerns', readBack.subjects, (subject) => `${subject.identifier}: ${subject.what}`);
+  // D384: what the advocate told NM not to do, which they verify with the rest.
+  listed('What you told NM not to do', readBack.ruled_out, (said) => said);
+  listed('The parties', readBack.parties, (party) => {
+    const said = Array.isArray(party.facts) ? shown(party.facts) : party.role;
+    return said ? `${party.who}: ${said}` : party.who;
+  });
+  listed('The facts', readBack.facts, told);
+  listed('What the matter concerns', readBack.subjects, (subject) => `${subject.identifier}: ${subject.what}`
+    + (subject.from ? ` (${factPlace(subject)})` : ''));
+  // Plan AN.62 (D391): the advocate's own words that can be read more than one way, as they wrote them.
+  listed('In your own words: these can be read more than one way, and NM has taken neither', readBack.either,
+    (part) => `“${part.words}” (${part.document ? `${part.document}, page ${part.page}` : 'your message'})`);
+  if (Array.isArray(readBack.either) && readBack.either.length) {
+    box.appendChild(make('p', 'waiting-next', 'Say in a message what you mean by them, and NM takes it up.'));
+  }
   // Plan AN.62 (D369): what NM's own check could not confirm, in the server's words.
-  listed('Left out, because NM could not confirm it from your message and papers', readBack.withheld, (line) => line);
+  listed('Left out: NM’s own check could not confirm it, or found it missing', readBack.withheld, (line) => line);
   if (Array.isArray(readBack.withheld) && readBack.withheld.length) {
     box.appendChild(make('p', 'waiting-next', 'Your message and papers are saved as you sent them. If something left out matters, '
       + 'say it in a message and NM reads the matter again with it.'));
+  }
+  // Plan AN.62 (D374): what no statement rests on, as the server found it, folded; the page decides nothing about it.
+  if (Array.isArray(readBack.unquoted) && readBack.unquoted.length) {
+    const fold = make('details', 'waiting-unquoted');
+    fold.appendChild(make('summary', '', `Parts of your message and papers not quoted above (${readBack.unquoted.length})`));
+    fold.appendChild(make('p', 'waiting-next', 'NM’s own check was given each and named none of these as left out of what is set '
+      + 'out above. If one matters, say so in a message and NM reads the matter again with it.'));
+    const list = make('ul', 'waiting-noticed');
+    for (const part of readBack.unquoted) {
+      list.appendChild(make('li', '', `“${part.words}” (${part.document ? `${part.document}, page ${part.page}` : 'your message'})`));
+    }
+    fold.appendChild(list);
+    box.appendChild(fold);
   }
   listed('Your papers', readBack.papers, (paper) => {
     const unit = paper.recording ? 'part' : 'page';
@@ -4917,6 +4959,19 @@ function renderWaiting(entry) {
   // Plan AN.62-AN.64 (D310-D312, D327, D328): guided intake. Before the disputes are proposed the stop reads back what NM understood,
   // since the board is not shown yet; whom the advocate acts for, in their own words; at the client stop, each party they may name as
   // theirs, sent as their message; at the proposal, each dispute and whether it stands as they confirmed it.
+  const said = (title, items, line) => {
+    if (!Array.isArray(items) || !items.length) return;
+    box.appendChild(make('p', 'waiting-noticed-head', title));
+    const list = make('ul', 'waiting-noticed');
+    for (const item of items) list.appendChild(make('li', '', line(item)));
+    box.appendChild(list);
+  };
+  // Plan AN.64 (D380): the read-back again - what changed since the advocate said it was right comes before the whole of it.
+  if (card.changes) {
+    said('New or changed', card.changes.new, (line) => line);
+    said('No longer set out', card.changes.gone, (line) => line);
+    box.appendChild(make('p', 'waiting-noticed-head', 'The whole read-back as it is now'));
+  }
   if (card.read_back) box.appendChild(renderReadBack(card.read_back, make));
   if (Array.isArray(card.client) && card.client.length) {
     box.appendChild(make('p', 'waiting-next', `You act for: ${card.client
@@ -4939,6 +4994,14 @@ function renderWaiting(entry) {
       list.appendChild(make('li', '', `${dispute.name}${dispute.confirmed ? ' - confirmed as you confirmed it' : ''}`));
     }
     box.appendChild(list);
+  }
+  // Plan AN.64 (D380): what NM's own check of the plan left open, and what planning found beside the read-back, before Confirm.
+  if (card.left_open) {
+    const open = card.left_open;
+    if (open.points.length) said(open.said, open.points, (line) => line);
+    else if (open.said) box.appendChild(make('p', 'waiting-next', open.said));
+    said(open.beside_said, open.beside, (point) => `“${point.words}” (${point.document ? `${point.document}, page ${point.page}`
+      : 'your message'}): ${point.why}`);
   }
   // Plan AN.52 (D282): what could not be searched, in code's words, and what Search again does - offered, never done by itself.
   for (const line of Array.isArray(card.unsearched) ? card.unsearched : []) {

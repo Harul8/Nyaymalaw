@@ -33,7 +33,9 @@ REPORTS_THE_PAPERS = "account"
 _HELD_LAW = frozenset({"provision", "judgment"})
 #: A designation standing by itself in a source's words or label: "17", "65B", "6-A", "XXXIX".
 _DESIGNATION = re.compile(r"(?<![\w.])(\d+)\s?-?\s?([A-Za-z]{0,3})(?![\w])|(?<![\w])([IVXLC]{1,7})(?![\w])")
-_QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”|‘[^’]*’")
+#: Words in quotation marks: double, curly, or straight single ones opened at the start or after a space, a colon or a bracket
+#: and closed before a space, a stop or a bracket (plan AN.81, D405) - so an apostrophe never opens a quotation or hides a claim.
+_QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”|‘[^’]*’|(?:^|(?<=[\s:(\[]))'[^']*'(?=[\s.,;:!?)\]]|$)")
 
 _ACTS = (r"saved|stored|recorded|updated|corrected|amended|replaced|removed|deleted|re-?worked|re-?calculated|"
          r"re-?computed|revised|filed|sent|submitted|lodged|served|registered|completed|incorporated|adjusted")

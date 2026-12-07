@@ -32,14 +32,21 @@ def marked():
         for part in drafting.NI_138_V1["parts"] if "wording" not in part and "when" not in part]}
 
 
+def in_form(writing, schema):
+    """A scripted writing in the form asked for: where it asks what each paragraph is sworn on, nothing given shows it (D383)."""
+    paragraph = schema["properties"]["parts"]["items"]["properties"]["paragraphs"]["items"]["properties"]
+    return {"parts": [{**part, "paragraphs": [{**one, **({"basis": ["not_given"]} if "basis" in paragraph else {})}
+                                              for one in part["paragraphs"]]} for part in writing["parts"]]}
+
+
 def drafting_answers(served):
     """The served model answering the drafting calls: the writing above, and a review that finds nothing."""
     first = served.model.structured
 
     def structured(prompt, schema, tier, **kwargs):
-        answers = {drafting.OPERATION: marked(), drafting.REVIEW_OPERATION: {"findings": []}}
-        if prompt.operation in answers:
-            return ModelResult(None, deepcopy(answers[prompt.operation]), tier, "synthetic", "fixture", Usage(1, 1, 0), 0,
+        if prompt.operation in (drafting.OPERATION, drafting.REVIEW_OPERATION):
+            answer = in_form(marked(), schema) if prompt.operation == drafting.OPERATION else {"findings": []}
+            return ModelResult(None, deepcopy(answer), tier, "synthetic", "fixture", Usage(1, 1, 0), 0,
                                completion=Completion.COMPLETE)
         return first(prompt, schema, tier, **kwargs)
     served.model.structured = structured
@@ -117,7 +124,7 @@ def test_a_courts_own_petition_is_never_offered_at_a_stop_even_where_its_article
 def test_a_type_drafted_only_when_asked_is_never_offered_at_a_stop_even_where_its_section_was_researched(served):
     """Plan AN.71, D359: the offer cannot tell which side the advocate acts for, so a type drafted only when asked - here the
     section 80 notice - is never offered at a stop, whatever the research chose."""
-    notice = drafting.CPC_80_NOTICE_V1
+    notice = drafting.CPC_80_NOTICE_V2
     sent(served)
     intake(served.client, CHAT)
     for row in served.app.legal_search.inner.collections["provision"].rows.values():

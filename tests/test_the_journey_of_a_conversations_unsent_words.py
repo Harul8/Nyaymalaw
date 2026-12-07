@@ -31,12 +31,15 @@ def test_a_conversations_unsent_words_come_back_when_it_is_reopened_after_a_relo
     _start_matter(page)
     _advise(page, f"Words kept across a reload. {BRIEF}")
     _type_and_keep(page, "Unsent words to finish after lunch.")
+    address = page.url
+    assert "#chat=" in address
     page.reload()
     page.wait_for_selector("#masthead:not([hidden])", timeout=15000)
-    _reopen(page, "Words kept across a reload.")
+    page.locator("#thread .brief").filter(has_text="Words kept across a reload.").wait_for(timeout=10000)
+    page.get_by_text("Draft restored", exact=True).wait_for(timeout=10000)
     page.wait_for_function("() => document.getElementById('message').value === 'Unsent words to finish after lunch.'",
                            timeout=10000)
-    assert "Draft restored" in page.inner_text("#draft-restored")
+    assert page.url == address
     assert not page.errors
 
 

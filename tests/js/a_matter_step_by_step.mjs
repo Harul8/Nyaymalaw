@@ -212,7 +212,7 @@ const button = (node, text) => (node._text === text ? node : (node.children || [
 {
   const sent = [];
   const page = vm.createContext({ document: { createElement: (tag) => new Element(tag) }, activeDelivery: null,
-    CERTAINTY: { reported: 'Reported' }, goTurn: (entry, choice) => sent.push(['go', choice]),
+    CERTAINTY: { reported: 'Reported', disputed: 'Disputed' }, goTurn: (entry, choice) => sent.push(['go', choice]),
     guideTurn: (entry, choice, at, disputes) => sent.push(['guide', choice, at, disputes]),
     messageTurn: (entry, text) => sent.push(['message', text]) });
   vm.runInContext(fn('factPlace') + fn('renderReadBack') + fn('renderWaiting'), page);
@@ -230,14 +230,54 @@ const button = (node, text) => (node._text === text ? node : (node.children || [
     assert.ok(texts(read).includes(line), line);
   }
   assert.ok(!texts(read).some((line) => line.startsWith('Left out')), 'nothing is said where nothing was left out');
+  // D384: what the advocate told NM not to do is on the card they confirm, under its own heading, and nothing where they told none.
+  assert.ok(!texts(read).includes('What you told NM not to do'));
+  const unwanted = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: 'A reported position.', asked: [], parties: [],
+    subjects: [], facts: [], papers: [], ruled_out: ['Do not write to Lata.'] } });
+  for (const line of ['What you told NM not to do', 'Do not write to Lata.']) assert.ok(texts(unwanted).includes(line), line);
   // Plan AN.62 (D369): what NM's own check could not confirm, in the server's words, with the summary it took with it.
   const partial = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: '', asked: [], parties: [], subjects: [],
     facts: [], papers: [], withheld: ['A statement, resting on "The rent was paid." (your message).', 'The summary of the matter.'] } });
-  for (const line of ['Left out, because NM could not confirm it from your message and papers',
+  for (const line of ['Left out: NM’s own check could not confirm it, or found it missing',
     'A statement, resting on "The rent was paid." (your message).', 'The summary of the matter.']) {
     assert.ok(texts(partial).includes(line), line);
   }
   assert.ok(texts(partial).some((line) => line.startsWith('Your message and papers are saved as you sent them.')));
+  // Plan AN.62 (D391): words that can be read more than one way, as the advocate wrote them, and nothing where there are none.
+  assert.ok(!texts(partial).some((line) => line.startsWith('In your own words')));
+  const either = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: 'A reported position.', asked: [], parties: [],
+    subjects: [], facts: [], papers: [], either: [{ source: 't1:advocate', words: 'No letter to Bela yet.', document: '', page: 0 }] } });
+  for (const line of ['In your own words: these can be read more than one way, and NM has taken neither',
+    '“No letter to Bela yet.” (your message)', 'Say in a message what you mean by them, and NM takes it up.']) {
+    assert.ok(texts(either).includes(line), line);
+  }
+  assert.ok(!texts(either).some((line) => line.startsWith('Left out') || line.startsWith('Your message and papers are saved')));
+  // Plan AN.62 (D374): the parts nothing rests on, each with its place, folded; nothing is shown where there are none.
+  assert.ok(!texts(partial).some((line) => line.startsWith('Parts of your message')));
+  const unquoted = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: 'A reported position.', asked: [], parties: [],
+    subjects: [], facts: [], papers: [], unquoted: [{ source: 't1:advocate', words: 'Please see the papers.', document: '', page: 0 },
+      { source: 't1:d1p3', words: 'In the Court of … dated the 4th', document: 'Plaint', page: 3 }] } });
+  for (const line of ['Parts of your message and papers not quoted above (2)', '“Please see the papers.” (your message)',
+    '“In the Court of … dated the 4th” (Plaint, page 3)']) {
+    assert.ok(texts(unquoted).includes(line), line);
+  }
+  // Plan AN.62, step 2 (D372): each statement is shown the same way in every view, and NM's own comparison says it is one.
+  const asha = 'According to Asha: she delivered the timber.';
+  const survey = 'According to Survey: only 12 bags came.';
+  const shown = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: 'not shown where its lines are', asked: [], papers: [],
+    summary_lines: [{ facts: ['F1', 'F2'], comparison: '' }, { facts: ['F1', 'F2'], comparison: 'The two differ.' }],
+    parties: [{ who: 'Asha', role: asha, facts: ['F1'] }, { who: 'Bela', role: '', facts: [] }],
+    subjects: [{ identifier: 'Challan 7', what: 'a delivery note', from: 'document', places: [{ document: 'Challan', page: 1 }] }],
+    facts: [{ id: 'F1', fact: asha, certainty: 'reported', from: 'advocate' },
+      { id: 'F2', fact: survey, certainty: 'disputed', from: 'document', places: [{ document: 'Survey', page: 3 }] }] } });
+  const ashaTold = `${asha} (Reported; From your messages)`;
+  const surveyTold = `${survey} (Disputed; From Survey, page 3)`;
+  for (const line of [ashaTold, surveyTold, `${ashaTold} ${surveyTold}`, `Asha: ${ashaTold}`, 'Bela',
+    'The two differ. (NM’s own comparison of 2 of the statements set out here)',
+    'Challan 7: a delivery note (From Challan, page 1)']) {
+    assert.ok(texts(shown).includes(line), line);
+  }
+  assert.ok(!texts(shown).includes('not shown where its lines are'));
   button(read, 'That is right').click();
   button(read, "End to end, on NM's own understanding").click();
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['guide', 'right', 'stop-1', null], ['go', 'end_to_end']]);

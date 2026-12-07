@@ -161,9 +161,11 @@ def test_a_rethink_joins_the_matter_as_the_advocates_words_and_it_is_understood_
     assert reply.status_code == 409 and reply.json()["detail"]["code"] == "waiting"
     record = held(served)
     assert [steer["text"] for steer in record["steers"]] == ["Look at this as a tenancy matter, not a sale."]
-    assert steps.waiting_of(record) == "understood" and record["go"]["heard"][-1]["taken"] == "rethink"
+    assert record["go"]["heard"][-1]["taken"] == "rethink"
     understood_again = [name for name, _ in served.model.calls[calls_before:] if name == "core_research_understand"]
     assert understood_again, "the matter is understood again with the advocate's words"
+    assert steps.waiting_of(record) == steps.READ, "which changed its read-back: theirs to verify before it goes on (AN.64, D380)"
+    assert intake(served.client, CHAT)["after"] == "understood"
 
 
 def test_a_new_question_waits_as_the_next_message_and_nothing_runs(served):

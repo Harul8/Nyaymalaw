@@ -49,20 +49,27 @@ def test_the_call_that_checks_the_understanding_is_given_it_as_its_system_prompt
     assert checks and all(prompt.system == research.CHECK and COUNTING in words(prompt.system) for prompt in checks)
 
 
-def test_the_purpose_the_check_already_had_is_unchanged():
-    check = research.CHECK
-    assert "Our purpose with every matter is to find where the law stands for each dispute in it" in check
+def test_the_check_is_told_we_do_what_the_advocate_asks():
+    """Plan AN.81 (D411, D406 (1)): D136 superseded AN.28's purpose that every matter is researched unless the advocate rules it
+    out; the check is told D136's, and keeps what it said of the advocate's words and of inventing problems."""
+    check = words(research.CHECK)
+    assert ("Is research being started when the advocate has ruled it out or asked for nothing that needs it, or skipped when "
+            "what they ask needs it? We do what the advocate asks, and never a step they did not ask for.") in check
+    assert "Our purpose with every matter" not in check and "They do not have to ask for that" not in check
     assert "Do not report research as a problem because the advocate's words did not literally ask for advice" in check
     assert "Do not invent problems to have something to say." in check
 
 
-def test_an_understanding_that_lists_legal_questions_with_nothing_ruled_out_is_researched():
-    # The second paid replay (31 Oct 2026): a last revision said no research was needed, though it listed legal questions and the
-    # advocate had ruled nothing out; the owner's standing purpose researches every matter unless the advocate rules it out.
+def test_the_understandings_last_reading_of_whether_research_is_asked_for_stands():
+    """Plan AN.81 (D411): code no longer sets research on wherever the last understanding lists legal questions with nothing
+    ruled out (AN.28's override, retired with its purpose by D136). Its last reading, as checked and revised, stands; code's own
+    check still tells the check and the revision that questions are listed under a plan marking research not needed."""
     from tests.test_core_research import understanding as scripted
     quiet = {**scripted(), "needs_research": False, "no_research_reason": "Confined to the papers."}
     made = plan(Model(quiet, revisions=[quiet]), context("Find the applicable law."))
-    assert made["proposal"]["understanding"]["needs_research"] is True and made["work"]
+    assert made["proposal"]["understanding"]["needs_research"] is False and made["work"] == []
+    assert any("Research is marked as not needed" in problem["problem"]
+               for round_ in made["proposal"]["review_rounds"] for problem in round_["code_problems"])
     ruled = {**quiet, "ruled_out": ["do not research yet"]}
     kept = plan(Model(ruled, revisions=[ruled]), context("Find the applicable law. Do not research yet."))
     assert kept["proposal"]["understanding"]["needs_research"] is False and kept["work"] == [], "what the advocate rules out stands"

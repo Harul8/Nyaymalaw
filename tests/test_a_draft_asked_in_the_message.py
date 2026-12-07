@@ -19,7 +19,7 @@ from nm.shared.model_port import ModelResult, ProviderUnavailable, Usage
 from tests.guided import ACTS_FOR, intake
 from tests.served_application import OWNER
 from tests.test_core_answer_sections import Scripted, scripted_answers
-from tests.test_drafting_at_a_stop import drafting_answers, held_law
+from tests.test_drafting_at_a_stop import drafting_answers, held_law, in_form
 from tests.test_guided_intake import CHAT, go, held
 
 WORDS = f"{ACTS_FOR} The cheque came back unpaid. Draft the demand notice."
@@ -187,7 +187,7 @@ def test_the_private_payment_notice_requires_the_matching_instrument(served):
     assert "Indian Contract Act, 1872" in activity["drafts_said"][0]
 
 
-WRIT = drafting.DELHI_CIVIL_WRIT_V2  # the version held (D356): the petition, then its supporting affidavit
+WRIT = drafting.DELHI_CIVIL_WRIT_V3  # the version held (D356): the petition, then its supporting affidavit
 WRIT_LAW = "Article 226 of the Constitution of India, 1950"
 WRIT_ASKED = f"{ACTS_FOR} The licensing authority cancelled the licence without a hearing. Draft a civil writ petition under Article 226"
 #: Plan AN.69 (D317): code's words where the request does not name the court the petition's template is for.
@@ -215,10 +215,10 @@ def document_asked(served, document, act, section, facts):
             return configured(prompt, schema, tier, **kwargs)
         calls.append(prompt.operation)
         document = json.loads(prompt.user)["document"]
-        return _result({"parts": [{"part_id": part["part_id"], "paragraphs": [{
+        return _result(in_form({"parts": [{"part_id": part["part_id"], "paragraphs": [{
             "text": " ".join("[[" + item["id"] + "]]" for item in part["particulars"]) + ".", "source_ids": [],
             "particulars": [], "missing": [item["id"] for item in part["particulars"]]}]}
-            for part in document["parts"] if "set_wording" not in part and "used_only_when" not in part]}, tier)
+            for part in document["parts"] if "set_wording" not in part and "used_only_when" not in part]}, schema), tier)
     served.model.structured = structured
     return calls, sent
 
@@ -232,12 +232,13 @@ def test_a_writ_petition_asked_for_the_court_it_names_is_drafted_on_its_research
     record, = activity["drafts"]["D1"]
     assert record["template"] == WRIT and record["stopped"]["why"] == "complete"
     assert next(held for held in drafting.held() if held["id"] == WRIT["id"]) is WRIT and turn.known_activity(activity)
-    # The supporting affidavit follows the petition in the same draft (D356); what the papers do not give - here, the basis of
-    # the deponent's knowledge - is a particular needed, never supplied.
+    # The supporting affidavit follows the petition in the same draft (D356); what the papers do not give - here, how the deponent
+    # knows what the petition says - is a particular needed, never supplied (code composes it from the petition's paragraphs, D383).
     parts = {part["part_id"]: part for part in record["parts"]}
     assert list(parts)[-8:] == ["affidavit_court", "affidavit_deponent", "affidavit_declarations", "affidavit_basis",
                                 "affidavit_annexures", "affidavit_signature", "affidavit_verification", "verification_signature"]
-    assert "[[knowledge_basis]]" in parts["affidavit_basis"]["paragraphs"][0]["text"]
+    assert parts["affidavit_basis"]["paragraphs"][0]["text"] == ("That, of the accompanying writ petition, [particular needed: how the "
+                                                                 "deponent knows what paragraphs 1 to 4 state].")
     # No call of its own: the reading of the request once, then one writing and one review, as any held document.
     assert calls.count(drafting.ASKED_OPERATION) == 1
     assert calls.count(drafting.OPERATION) == calls.count(drafting.REVIEW_OPERATION) == 1
@@ -275,7 +276,7 @@ def test_a_writ_petition_whose_request_does_not_name_its_court_is_not_drafted_an
     assert shown(served)["drafts_said"] == [NO_COURT]
 
 
-COUNTER = drafting.DELHI_CIVIL_WRIT_COUNTER_V1
+COUNTER = drafting.DELHI_CIVIL_WRIT_COUNTER_V2
 
 
 def test_a_counter_affidavit_asked_for_the_court_it_names_is_drafted_with_its_own_requirements_in_that_courts_layout(served):
@@ -316,7 +317,7 @@ def test_a_counter_affidavit_whose_request_names_no_court_is_not_drafted_and_say
                                        "the court this template is for."]
 
 
-NOTICE_80 = drafting.CPC_80_NOTICE_V1
+NOTICE_80 = drafting.CPC_80_NOTICE_V2
 
 
 def test_a_section_80_notice_asked_for_is_drafted_from_its_template_where_the_research_chose_section_80(served):
@@ -359,7 +360,7 @@ def test_a_section_106_notice_asked_for_is_drafted_without_claiming_rent_it_was_
 def test_the_drawers_reply_asked_for_is_drafted_from_its_own_template_not_the_demand_notice(served):
     """Plan AN.71, D360 (3): asked for a reply to the cheque-dishonour notice on a dispute whose research chose section 138 - the
     law the payee's demand notice also rests on - NM drafts the drawer's reply from its own template, not the notice."""
-    reply = drafting.NI_138_REPLY_V1
+    reply = drafting.NI_138_REPLY_V2
     calls, _ = document_asked(served, reply["id"], "The Negotiable Instruments Act, 1881", "138",
                               facts="Our client, the drawer, received a demand notice for a cheque given as security.")
     words = f"{ACTS_FOR} We act for the drawer. Draft a reply to the section 138 notice our client received."
@@ -379,7 +380,7 @@ def test_a_writ_petition_asked_for_the_telangana_high_court_is_drafted_in_its_fo
     """Plan AN.69, D362: asked for the Telangana High Court on a dispute whose research chose Article 226, the writ petition is
     drafted from the Telangana template - the petition, then its affidavit on a page of its own - and no other court's layout
     is put on its Word file."""
-    writ = drafting.TELANGANA_WRIT_V1
+    writ = drafting.TELANGANA_WRIT_V2
     calls, _ = writ_asked(served, document=writ["id"])
     words = (f"{ACTS_FOR} The licensing authority cancelled the licence without a hearing. Draft a writ petition under "
              "Article 226 in the Telangana High Court.")
@@ -406,7 +407,7 @@ def test_a_writ_petition_asked_for_the_telangana_high_court_is_drafted_in_its_fo
 def test_a_counter_affidavit_asked_for_the_telangana_high_court_is_drafted_from_its_own_template(served):
     """Plan AN.70, D363: asked for the respondent's counter-affidavit in the Telangana High Court on Article 226, it is drafted from
     the Telangana counter-affidavit - not the Delhi one - with the respondent's instructions marked as needed where not given."""
-    counter = drafting.TELANGANA_WRIT_COUNTER_V1
+    counter = drafting.TELANGANA_WRIT_COUNTER_V2
     calls, _ = writ_asked(served, document=counter["id"])
     words = (f"{ACTS_FOR} We act for the second respondent, the licensing authority. Draft our counter-affidavit to the writ "
              "petition in the High Court for the State of Telangana.")
@@ -498,7 +499,7 @@ def test_a_specific_explanation_request_does_not_create_a_document(served):
 
 
 def test_a_missed_drafting_label_does_not_drop_the_requested_editable_document(served):
-    writ = drafting.TELANGANA_WRIT_V1
+    writ = drafting.TELANGANA_WRIT_V2
     instruction = "Prepare a writ petition in the High Court for the State of Telangana with its supporting affidavit."
     calls, _ = asking(served, request=False, section="226",
                       readings=({"document": writ["id"], "disputes": ["D1"], "quote": instruction},))
@@ -550,7 +551,7 @@ def test_another_document_asked_for_a_drafted_dispute_is_said_not_passed_over(se
     then asks for the drawer's reply, which rests on the same research. That dispute keeps its
     draft and the request is said, never passed over; a request naming no dispute drafts the
     others it fits."""
-    reply = drafting.NI_138_REPLY_V1
+    reply = drafting.NI_138_REPLY_V2
     calls, _ = asking(served, readings=({"document": reply["id"], "disputes": disputes},),
                       way="steps")
     assert served.client.post("/api/turn", json=BODY).json()["detail"]["code"] == "waiting"

@@ -63,7 +63,8 @@ def test_only_the_exact_restatement_is_left_out_and_every_near_case_is_still_ref
 
 def test_a_draft_saved_before_d352_with_the_restatement_refused_still_reads_as_saved(matter, monkeypatch):
     ctx, sources = matter
-    monkeypatch.setattr(drafting, "_taken_in", lambda proposal: proposal)
+    monkeypatch.setattr(drafting, "CONTRACT", drafting.V2)
+    monkeypatch.setattr(drafting, "_taken_in", lambda proposal, *given: proposal)
     writer = Writer({"parts": [facts(), restating()]}, {"parts": [restating()]}, NOTHING, NOTHING)
     record = drafting.write(writer, TEMPLATE, ctx, sources)
     monkeypatch.undo()

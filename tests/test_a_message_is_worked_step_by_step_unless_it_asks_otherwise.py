@@ -59,7 +59,8 @@ def test_a_message_that_asks_otherwise_is_worked_straight_through_and_code_says_
     assert reply.status_code == 200, reply.text
     assert reply.json()["committed"] == "committed" and scripted.payloads("core_response_writer")
     # The message was saved first, as its first step; then, read, as worked straight through - code's words, the reading after.
-    assert kept[0] == stepwise.guided(stepwise.first())
+    # Plan AN.64 (D380): a new matter's first go-ahead is guided intake in its factual phase.
+    assert kept[0] == stepwise.guided(stepwise.first(), factual=True)
     said = f"{message_reader.WAY_SAID[how]} {shown_words.MARK} {READING}"
     assert kept[1] == {**stepwise.first(), "allowed": list(stepwise.STEPS), "way": {"how": how, "said": said}}
     assert all(go == kept[1] for go in kept[1:])
@@ -229,3 +230,9 @@ def test_only_a_messages_first_go_ahead_is_worked_straight_through():
     gate = stepwise.Gate(stepwise.first())
     gate.through(through)
     assert gate.end_to_end and not gate.asks()
+
+
+def test_a_message_that_asks_to_be_worked_through_is_step_by_step_whatever_else_it_asks():
+    """D386: seven of a hundred blind matters were worked straight through although the advocate asked to work step by step."""
+    assert "steps otherwise, wherever they ask to work it through with you or to see what you understood first" in message_reader.WAY_PROMPT
+    assert "whatever single thing they also ask for" in message_reader.WAY_PROMPT

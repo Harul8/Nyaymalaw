@@ -81,7 +81,7 @@ def test_a_new_matter_first_reads_back_what_nm_understood_and_shows_no_board_yet
     assert [option["choice"] for option in card["gos"]] == ["right", "end_to_end", "done"]
     assert move(card)["tentative"] is None, "a move runs no step: there is no time to estimate"
     read = card["read_back"]
-    assert read["state"] == "ready" and read["summary"] == understanding()["summary"]
+    assert read["state"] == "ready" and read["summary"] == read["parties"][0]["role"] == read["facts"][0]["fact"]
     assert [party["who"] for party in read["parties"]] == ["client"]
     fact, = read["facts"]
     assert fact["id"] == "F1" and fact["from"] == "advocate", "each fact with where its words are found"
@@ -149,6 +149,28 @@ def test_what_the_advocate_adds_at_the_read_back_is_read_with_the_whole_matter(s
     card = stop(served)
     assert card["after"] == steps.READ, "the read-back again, of what NM now understands"
     assert board(served)["state"] == "empty"
+
+
+@pytest.mark.parametrize("item, value, supported", [
+    ("F1", "The goods arrived on Monday.", True),
+    ("F1", "The carrier confirmed the goods arrived on Monday.", False),
+    ("F9", "The goods arrived on Monday.", False),
+])
+def test_the_guided_correction_quotes_its_original_instead_of_claiming_a_board_mark(served, item, value, supported):
+    sent(served)
+    original = "The goods arrived on Monday."
+    reading(served, Reader(judged(kind="correction", item=item, value=value,
+                                  said="I’ve left the remaining entries unchanged.")))
+    reply = say(served, original)
+    assert reply.status_code == 409 and reply.json()["detail"]["code"] == "waiting"
+    heard = stop(served)["heard"][-1]
+    assert heard["text"] == original
+    assert ("You wrote" in heard["said"]) == supported
+    assert "is marked as corrected" not in heard["said"]
+    assert "The carrier confirmed" not in heard["said"]
+    assert "left the remaining entries unchanged" not in heard["said"]
+    assert "say which" not in heard["said"]
+    assert held(served)["steers"][-1]["text"] == original
 
 
 def test_the_disputes_are_proposed_on_the_board_and_confirmed_only_as_shown(served):

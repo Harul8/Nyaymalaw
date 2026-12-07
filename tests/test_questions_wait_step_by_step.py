@@ -100,6 +100,15 @@ def test_end_to_end_goes_on_at_once_on_nms_own_understanding(served, monkeypatch
     assert row["committed"] is True
 
 
+def test_the_question_prompt_promises_no_wait_that_a_mode_does_not_keep():
+    """Plan AN.81 (D406): the prompt that proposes questions said that NM goes on with the answer it names if the advocate does
+    not answer within two minutes - true only of a message sent without steps. Step by step a question the writing needs ends
+    the step until it is answered, and end to end NM goes on at once (D142). It now says what holds in every mode."""
+    proposing = " ".join(questions.PROPOSE.split())
+    assert "where we go on before they answer, we go on with the answer we name" in proposing
+    assert "two minutes" not in proposing and "minute" not in proposing
+
+
 def test_an_answer_code_cannot_take_is_refused_and_nothing_is_kept(served):
     researched_with_a_question(served, Scripted())
     refused = answer(served, {"q9": {"chosen": ["The seller"]}})

@@ -17,9 +17,9 @@ from development_environment.developer_tooling.journey_files import borrowed
 
 TESTS = Path(__file__).resolve().parent
 #: Test files whose helpers have moved to a support module: nothing may borrow from them again.
-MOVED = ("test_core_served",)
+MOVED = ("test_core_served", "test_turn_contract")
 #: Test files that import another test file, at most. Lower it when a piece moves helpers; never raise it.
-MOST_BORROWERS = 246
+MOST_BORROWERS = 236
 
 
 def borrowers(folder: Path) -> dict[str, set[str]]:

@@ -735,6 +735,9 @@ button.board-card:focus-visible { outline: 2px solid var(--accent); outline-offs
 .draft-block > .draft-fold[open] > summary.draft-head { margin-bottom: 0.4rem; }
 .draft-block .draft-part-title { margin: 0.8rem 0 0.25rem; font-size: 0.86rem; font-weight: 600; color: var(--ink-2); }
 .draft-block .draft-paragraph { margin: 0 0 0.45rem; line-height: 1.55; white-space: pre-wrap; }
+.draft-block .draft-rests { margin: -0.25rem 0 0.55rem; color: var(--ink-3); font-size: 0.82rem; }
+.draft-block .draft-withheld { margin: 0 0 0.55rem; padding-left: 0.7rem; border-left: 3px solid var(--rule-2); color: var(--ink-3);
+  font-size: 0.9rem; white-space: pre-wrap; }
 .draft-block .draft-needed { background: #fff1a8; color: inherit; padding: 0 0.15em; border-radius: 3px; }
 .draft-block .draft-finding { margin: 0 0 0.45rem; color: #8a4b0f; font-size: 0.86rem; }
 .draft-block .draft-unreviewed { margin: 0 0 0.45rem; color: #8a4b0f; }

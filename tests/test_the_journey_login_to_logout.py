@@ -188,8 +188,11 @@ def _visible_text(page) -> str:
 
 
 def _answer_drawn(page) -> str:
-    """The last answer of the open conversation, as it is drawn."""
-    return page.locator("#thread .turn:not(.opening-note)").last.inner_text()
+    """The fixture's researched answer, including its saved search disclosure."""
+    answer = page.locator("#thread .turn:not(.opening-note)").last
+    # Live delivery fetches this disclosure separately. History carries it with the answer.
+    answer.locator(".answer-search > summary").filter(has_text="How far NM searched:").wait_for(timeout=15000)
+    return answer.inner_text()
 
 
 def _reopen(page, first_words):
@@ -336,8 +339,9 @@ def test_phase_3_the_matter_navigator_is_reachable_at_every_width(
     # ---- 4. TRAVERSE the rest of the application at this width -----------
     # A conversation's own surfaces - its board (behind a button on a phone, owner 16 Oct 2026) and its files - and back to the
     # list. Its matter records, the Legal library and Preparation are not reached since the owner's decisions of 15-17 Oct 2026.
-    if page.is_visible("#board-toggle"):
-        page.click("#board-toggle")
+    if width <= 820:
+        # The reopened conversation draws before its separate board request completes.
+        page.locator("#board-toggle").click(timeout=15000)
         page.wait_for_selector("#board-toggle[aria-expanded='true']", timeout=10000)
     page.click("#board-files")
     page.wait_for_selector("#brain-source-reader[open]", timeout=10000)

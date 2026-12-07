@@ -21,7 +21,7 @@ import pytest
 from nm.arrive import store_directory
 from nm.arrive.store_directory import SIGN_IN_LOGS_KEPT_DAYS, FileDirectory
 from nm.shared.store_file_store import claim
-from tests.test_turn_contract import KEY
+from tests.turn_contract_fixtures import KEY
 
 pytestmark = pytest.mark.class_a
 NOW = datetime(2026, 11, 15, 9, 0, tzinfo=timezone.utc)

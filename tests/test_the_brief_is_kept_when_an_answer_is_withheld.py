@@ -22,20 +22,26 @@ from tests.test_core_turn_documents import material
 CHAT = stored_chat(OWNER, None, "turn-1")
 FIRST = "Asha told me that she delivered the timber on 4 March."
 SECOND = "Bela says that no timber ever reached her yard."
+CLAIMS = ((FIRST, "Asha", "she delivered the timber on 4 March"), (SECOND, "Bela", "no timber ever reached her yard"))
 BRIEF = {"message": f"{ACTS_FOR} {FIRST} {SECOND}", "turn_id": "turn-1", "steps": "interactive"}
 SAVED = "Your message and files are saved."
 
 
-def two_claims(served, faults):
-    """The served model's intake: two claims, and the items its review finds at fault, review by review (the last again)."""
+def two_claims(served, faults, change=()):
+    """The served model's intake: two claims, the items its review finds at fault, review by review (the last again), and the facts its
+    correction gives."""
     first, given = served.model.structured, list(faults)
 
     def structured(prompt, schema, tier, **kwargs):
         result = first(prompt, schema, tier, **kwargs)
+        if prompt.operation == "core_intake_draft" and "remove" in schema["properties"]:
+            return replace(result, data={**{name: [] for name in schema["properties"]}, "facts": list(change)})  # D376
         if prompt.operation == "core_intake_draft":
-            facts = [{"fact": f"Reported: {words}", "advocate_words": words, "certainty": "reported"}
-                     for words in (FIRST, SECOND) if words in prompt.user]
-            return replace(result, data={**result.data, "facts": facts})
+            facts = [{"id": f"F{number}", "speaker": speaker, "reported_by": "", "statement": said, "advocate_words": words,
+                      "certainty": "reported"}
+                     for number, (words, speaker, said) in enumerate(CLAIMS, 1) if words in prompt.user]
+            summary = [{"facts": [fact["id"] for fact in facts], "comparison": ""}] if facts else []
+            return replace(result, data={**result.data, "facts": facts, "summary": summary})
         if prompt.operation == "core_intake_review":
             items = given.pop(0) if len(given) > 1 else given[0]
             problems = [{"problem": "The wrong speaker.", "fix": "Name the speaker.", "items": items}] if items else []
@@ -80,11 +86,43 @@ def test_one_claim_is_shown_and_saved_and_the_other_is_left_out_with_the_exact_b
     assert shown["message"] == BRIEF["message"]
     card = shown["stopped"]["waiting"]
     assert card["after"] == steps.READ
-    assert [fact["id"] for fact in card["read_back"]["facts"]] == ["F1"] and card["read_back"]["summary"] == ""
-    assert card["read_back"]["withheld"] == [f'A statement, resting on "{SECOND}" (your message).', "The summary of the matter."]
+    assert [fact["id"] for fact in card["read_back"]["facts"]] == ["F1"]
+    assert card["read_back"]["summary"] == "According to Asha: she delivered the timber on 4 March."
+    assert card["read_back"]["withheld"] == [f'A statement, resting on "{SECOND}" (your message).']
     saved = record(served)["steps"]["understood"]["plan"]["proposal"]
     assert [fact["id"] for fact in saved["understanding"]["facts"]] == ["F1"]
-    assert [item["id"] for item in saved["withheld"]] == ["F2", "summary"]
+    assert [item["id"] for item in saved["withheld"]] == ["F2"]
+
+
+def test_a_correction_mends_the_claim_named_and_the_other_is_shown_and_saved_as_it_was_reviewed(served):
+    scripted_answers(served, Scripted())
+    two_claims(served, [["F2"], []], [
+        {"id": "F2", "speaker": "Bela", "reported_by": "", "statement": "no timber came", "advocate_words": SECOND, "certainty": "disputed"},
+        {"id": "F1", "speaker": "Bela", "reported_by": "", "statement": "Asha never delivered", "advocate_words": FIRST,
+         "certainty": "confirmed"}])
+    assert send(served).json()["detail"]["code"] == "waiting"
+    read = pending(served)["stopped"]["waiting"]["read_back"]
+    assert [(fact["fact"], fact["certainty"]) for fact in read["facts"]] == [
+        ("According to Asha: she delivered the timber on 4 March.", "reported"), ("According to Bela: no timber came.", "disputed")]
+    assert read["summary"] == "According to Asha: she delivered the timber on 4 March. According to Bela: no timber came."
+    assert read["withheld"] == []
+    saved = record(served)["steps"]["understood"]["plan"]["proposal"]
+    assert [fact["speaker"] for fact in saved["understanding"]["facts"]] == ["Asha", "Bela"] and len(saved["review_rounds"]) == 2
+
+
+def test_a_claim_only_the_second_review_names_is_mended_and_shown_and_saved_with_the_other(served):
+    scripted_answers(served, Scripted())
+    two_claims(served, [["F1"], ["F2"], []], [
+        {"id": "F1", "speaker": "Asha", "reported_by": "", "statement": "she sent it on 4 March", "advocate_words": FIRST, "certainty": "reported"},
+        {"id": "F2", "speaker": "Bela", "reported_by": "", "statement": "no timber came", "advocate_words": SECOND, "certainty": "disputed"}])
+    assert send(served).json()["detail"]["code"] == "waiting"
+    read = pending(served)["stopped"]["waiting"]["read_back"]
+    assert [fact["fact"] for fact in read["facts"]] == ["According to Asha: she sent it on 4 March.", "According to Bela: no timber came."]
+    assert read["summary"] == "According to Asha: she sent it on 4 March. According to Bela: no timber came."
+    assert read["withheld"] == []
+    saved = record(served)["steps"]["understood"]["plan"]["proposal"]
+    assert [one["verdict"] for one in saved["review_rounds"]] == ["revise", "revise", "sound"] and "withheld" not in saved
+    assert pending(served)["stopped"]["waiting"]["read_back"] == read
 
 
 def test_a_read_back_with_nothing_left_out_says_so_of_nothing(served):
@@ -94,12 +132,70 @@ def test_a_read_back_with_nothing_left_out_says_so_of_nothing(served):
     assert pending(served)["stopped"]["waiting"]["read_back"]["withheld"] == []
 
 
+def test_the_card_is_given_what_no_statement_rests_on_and_the_same_again_on_reopen(served):
+    scripted_answers(served, Scripted())
+    two_claims(served, [[]])
+    left = "Do not write to Bela before the 9th."
+    send(served, {**BRIEF, "message": f"{BRIEF['message']} {left}"})
+    read = pending(served)["stopped"]["waiting"]["read_back"]
+    assert [(part["words"], part["document"], part["page"]) for part in read["unquoted"]] == [(left, "", 0)]
+    assert read["withheld"] == []
+    assert pending(served)["stopped"]["waiting"]["read_back"] == read
+
+
+def test_a_part_the_check_still_finds_missing_is_shown_with_its_words_and_costs_nothing_else(served):
+    scripted_answers(served, Scripted())
+    two_claims(served, [["U1"]])
+    left = "Do not write to Bela before the 9th."
+    send(served, {**BRIEF, "message": f"{BRIEF['message']} {left}"})
+    read = pending(served)["stopped"]["waiting"]["read_back"]
+    assert [fact["id"] for fact in read["facts"]] == ["F1", "F2"] and read["unquoted"] == []
+    assert read["withheld"] == [
+        f'Something in your message or papers that this read-back does not set out: "{left}" (your message).']
+
+
+def test_the_card_is_given_which_statements_each_view_shows_and_the_same_again_on_reopen(served):
+    scripted_answers(served, Scripted())
+    two_claims(served, [[]])
+    send(served)
+    read = pending(served)["stopped"]["waiting"]["read_back"]
+    told = {fact["id"]: fact for fact in read["facts"]}
+    assert told["F1"]["fact"] == "According to Asha: she delivered the timber on 4 March." and told["F1"]["from"] == "advocate"
+    assert read["summary_lines"] == [{"facts": ["F1", "F2"], "comparison": ""}]
+    assert read["summary"] == f"{told['F1']['fact']} {told['F2']['fact']}"
+    assert [(party["who"], party["facts"], party["role"]) for party in read["parties"]] == [("client", ["F1"], told["F1"]["fact"])]
+    assert pending(served)["stopped"]["waiting"]["read_back"] == read
+
+
+def test_a_read_back_saved_before_is_shown_as_it_was(served):
+    """One saved before D372, with no statements named by its views: its own words, as they are."""
+    from nm.app.api import _read_back
+    scripted_answers(served, Scripted())
+    two_claims(served, [[]])
+    send(served)
+    matter = served.store.load(chat_matter_id(OWNER, CHAT))
+    held = record(served)
+    read = held["steps"]["understood"]["plan"]["proposal"]["understanding"]
+    read.pop("summary_lines")
+    read["summary"] = "Asha reports a delivery."
+    for party in read["parties"]:
+        party.pop("role_facts")
+        party["role"] = "seller"
+    for fact in read["facts"]:
+        for part in ("speaker", "reported_by", "statement", "source"):
+            fact.pop(part)
+    shown = _read_back(matter, held)
+    assert shown["state"] == "ready" and shown["summary"] == "Asha reports a delivery." and "summary_lines" not in shown
+    assert [(party["role"], "facts" in party) for party in shown["parties"]] == [("seller", False)]
+
+
 def test_the_advocate_s_correction_is_read_with_the_whole_matter_and_nothing_stays_left_out(served):
     scripted_answers(served, Scripted())
     two_claims(served, [["F2"]])
     send(served)
     reading(served, Reader(judged(kind="correction", said="Taken as a correction.")))
-    mended(served)
+    two_claims(served, [[]], change=[{"id": "N1", "speaker": "Bela", "reported_by": "", "statement": CLAIMS[1][2],
+                                      "advocate_words": SECOND, "certainty": "reported"}])
     reply = served.client.post("/api/turn/message", json={"chat_id": CHAT, "turn_id": "turn-1",
                                                           "message": "It was Bela who said it, in her letter."})
     assert reply.json()["detail"]["code"] == "waiting", reply.text

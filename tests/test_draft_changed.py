@@ -136,12 +136,12 @@ def test_a_change_has_its_own_allowance_of_rewrites(matter):
     later = added(ctx, ADDRESS)
     sources = answer_sources.build(later, record)
     wrong = [addressed(source="M9"), addressed(source="M8"), addressed(source="M7")]
-    writer = Writer(*({"parts": [part]} for part in wrong), NOTHING)
+    writer = Writer(*(answer for part in wrong for answer in ({"parts": [part]}, NOTHING)))
     v2 = drafting.change(writer, v1, later, sources, parts=["demand"], asked_in=later["added"][0]["source_id"])
-    assert kinds(v2) == [drafting.WRITING] * 3 + [drafting.REVIEW], "the change's writing, then two rewrites"
+    assert kinds(v2) == [drafting.WRITING, drafting.REVIEW] * 3, "the change's writing, then two rewrites, each reviewed (D383)"
     assert v2["stopped"]["why"] == runner.BACKSTOP and v2["parts"][1]["faults"]
     # Each rewrite is told the change too.
-    assert all(requested(call)["change_asked"]["parts"] == ["demand"] for call, _ in zip(writer.calls[:3], wrong))
+    assert all(requested(call)["change_asked"]["parts"] == ["demand"] for call in writer.calls[::2])
     assert drafting.validate(v2, later, sources, templates=HELD, earlier=v1) is v2
 
 
@@ -150,7 +150,8 @@ def test_a_review_finding_in_a_part_not_asked_is_written_again_within_the_change
     v1 = first(ctx, record)
     later = added(ctx, ADDRESS)
     sources = answer_sources.build(later, record)
-    writer = Writer({"parts": [addressed()]}, {"findings": [found("facts", why="It leaves out how the cheque was presented.")]},
+    writer = Writer({"parts": [addressed()]}, {"findings": [{**found("facts", why="It leaves out how the cheque was presented."),
+                                                                    "paragraph": "", "material": True}]},
                     {"parts": [facts(close=", marked funds insufficient by the bank")]}, NOTHING)
     v2 = drafting.change(writer, v1, later, sources, parts=["demand"], asked_in=later["added"][0]["source_id"])
     assert kinds(v2) == [drafting.WRITING, drafting.REVIEW, drafting.WRITING, drafting.REVIEW]

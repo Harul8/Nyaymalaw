@@ -13,7 +13,7 @@ from nm.shared import egress_policy as policy_loader
 from nm.shared.egress_contracts import Sink
 from nm.shared.model_port import Prompt, Tier
 from nm.shared.model_scripted import ScriptedModelAdapter
-from tests.test_turn_contract import _model_config
+from tests.turn_contract_fixtures import _model_config
 
 pytestmark = pytest.mark.class_a
 ROOT = Path(__file__).resolve().parents[1]
