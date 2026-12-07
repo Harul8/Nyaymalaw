@@ -278,6 +278,21 @@ const button = (node, text) => (node._text === text ? node : (node.children || [
     assert.ok(texts(shown).includes(line), line);
   }
   assert.ok(!texts(shown).includes('not shown where its lines are'));
+  // D426: what the sender said is theirs - "you" - in every view, old cards included; the statement's own words are never changed.
+  const own = 'According to the advocate: the advocate for Bela was not told.';
+  const handed = 'According to Chen, through the advocate, in Ledger: nine came.';
+  const yourCard = stop({ after: 'read', gos: [], read_back: { state: 'ready', summary: '', asked: [], papers: [], subjects: [],
+    summary_lines: [{ facts: ['F1'], comparison: '' }], parties: [{ who: 'Bela', role: own, facts: ['F1'] }],
+    facts: [{ id: 'F1', fact: own, certainty: 'reported', from: 'advocate' },
+      { id: 'F2', fact: handed, certainty: 'reported', from: 'document', places: [{ document: 'Ledger', page: 2 }] },
+      { id: 'F3', fact: asha, certainty: 'reported', from: 'advocate' },
+      { id: 'F4', fact: 'According to the advocate Pavel Reed: the pipe ran.', certainty: 'reported', from: 'advocate' }] } });
+  const yoursTold = 'According to you: the advocate for Bela was not told. (Reported; From your messages)';
+  for (const line of [yoursTold, `Bela: ${yoursTold}`, 'According to Chen, through you, in Ledger: nine came. (Reported; From Ledger, page 2)',
+    ashaTold, 'According to the advocate Pavel Reed: the pipe ran. (Reported; From your messages)']) {
+    assert.ok(texts(yourCard).includes(line), line);
+  }
+  assert.ok(!texts(yourCard).some((line) => line.startsWith('According to the advocate:')));
   button(read, 'That is right').click();
   button(read, "End to end, on NM's own understanding").click();
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['guide', 'right', 'stop-1', null], ['go', 'end_to_end']]);

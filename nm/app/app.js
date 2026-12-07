@@ -4879,7 +4879,13 @@ function renderReadBack(readBack, make) {
     return box;
   }
   // Plan AN.62, step 2 (D372): each statement is shown the same way in every view - who said it, how certain it is and where it stands.
-  const told = (fact) => `${fact.fact} (${CERTAINTY[fact.certainty] || fact.certainty}; ${factPlace(fact)})`;
+  // D426: the person reading is the one who sent the words; the saved record's name for them, "the advocate", would read as anyone
+  // their message calls an advocate, so who said it is "you" here. Only the server's words before the statement change, on every card.
+  const yours = (text) => {
+    const at = text.indexOf(': ');
+    return at < 0 ? text : text.slice(0, at).replace(/(^According to |, through |, to )the advocate(?=,|$)/g, '$1you') + text.slice(at);
+  };
+  const told = (fact) => `${yours(fact.fact)} (${CERTAINTY[fact.certainty] || fact.certainty}; ${factPlace(fact)})`;
   const facts = new Map((readBack.facts || []).map((fact) => [fact.id, fact]));
   const shown = (ids) => ids.filter((id) => facts.has(id)).map((id) => told(facts.get(id))).join(' ');
   const listed = (title, items, line) => {
