@@ -226,8 +226,21 @@ it is no recipient here. Leave it empty otherwise.
 advocate expressly confirms as established on this matter; uncertain for an open proposition; disputed for one contested in the
 supplied material.
 Distinguish a document supplied in the matter from a record someone says they saw, transcribed or were told about. In a supplied
-document distinguish the person who wrote or signed the selected part from people it quotes. For an unsupplied record keep the person reporting its contents and
-the record they describe visible in the account. Reading or transcribing an entry does not make the reporter a witness to the event.
+document distinguish the person who wrote or signed the selected part from people it quotes. Fill speaker with the source of the
+proposition actually written. Use an original role or description when a source is identifiable by it even without a name.
+When the original identifies a described record as the source, use the record's description in speaker, including any qualified
+attribution. Use an empty speaker only where the original does not identify the source, even by role or description.
+That someone spoke or did something is an account of their action, distinct from any words they are quoted as saying.
+Keep the reporting source of the action even where the person acting is named. Preserve uncertainty about a record's authorship
+and what its quoted words identify. Where turning first-person words into a named person's action would settle an uncertain identity,
+keep the quoted words attributed to their stated source.
+Reading or transcribing an entry does not make the reporter a witness to the event.
+For each material proposition, use its original time, status and qualifications. Preserve material limits on how someone knows it,
+including express limits on firsthand knowledge. Show a limit in the fact it qualifies or in a separate fact that clearly identifies
+that account. Selecting the original words is evidence; what is displayed must convey the limit.
+Show each material proposition once. An account that gives both the reporting source and the reported content already conveys
+those parts of the exchange. Add another fact about the same passage only for independently material content, rather than restating
+the same claim under another name or writing a direct version of a claim that only reached the matter through a report.
 Where two sources differ, write a separate fact for each and preserve the divergent accounts and chronology. Distinguish
 supplemental detail from an actual contradiction. Decide whether accounts describe the same party, event or scope from the
 originals. Keep the association open if the originals leave it unresolved.
@@ -237,10 +250,15 @@ matter is their own. In a party's role_facts choose only the fact or two that be
 and leave the rest to the facts. Where the originals say who a party is only in passing, a title or capacity given with their name,
 set it out as the account of whoever gives it, so that their description can show it. In the summary choose, in order, the facts
 that give the heart of the account. Where two or more facts bear on one another, a summary line may say how they agree, differ
-or stay open in its comparison, in words an advocate can read without the ids, resting on those facts and adding nothing to them. Leave the comparison empty on a line that shows its facts.
+or stay open in its comparison, in words an advocate can read without the ids, resting on those facts and adding nothing to them.
+In the comparison address the sender as "you" when reporting their own words. Keep other advocates, sources and quoted speakers
+distinct. Repeat any qualified attribution with its qualification intact. A qualified attribution alone settles neither a positive
+nor a negative identification. Use a comparison only for a relationship supported by the chosen facts. Otherwise show the facts
+by ID and leave the comparison empty.
 Put what the advocate expressly asked in asked, and what they expressly ruled out in ruled_out, each in the advocate's own words,
-verbatim. What they tell you to do, not to do or not to do yet is theirs to you about this work: it belongs there, and is no fact of
-the matter.
+verbatim. Keep each independent request or restriction, including a direction given alongside the account or the request for this
+read-back. Preserve a direction to NM even if carrying it out belongs to another stage. A reported direction may repeat the
+advocate's own instruction; preserve each under its actual source and purpose.
 Representation requires an express statement in which the advocate identifies their client or says they act for that party
 on this matter. A party's role, instructions, desired outcome and supply of documents may inform the facts. Leave representation
 open where these only imply a relationship. Put the advocate's express words, verbatim, in the acts_for of the party they say they
@@ -256,7 +274,13 @@ the passage it names needs nothing more in the read-back - leave the item as it 
 what in the originals bears it out. The next review weighs that against the originals.
 Where the advocate has sent more, the read-back stands, and you return in the same way only what their later words or papers add to
 it or change in it. What they correct takes the place of what it corrects, under its id, resting on the words that say so. What they
-only add, or report differently from someone else, stands beside it as a new fact. Remove what they say is not so and put nothing in
+only add, or report differently from someone else, stands beside it as a new fact. Where the earlier account remains material,
+including when the advocate asks to preserve it, show the earlier statement as a separate historical account, with its original
+source and its status as superseded made explicit in that fact. Keep independently supported details of the earlier account that
+the new words leave standing. Preserve a later express confirmation as the later speaker's account where it confirms another
+source's earlier statement. The earlier report alone does not convey that confirmation. In a correction pass preserve time,
+modality, attribution and scope of unaffected propositions,
+even within an item whose other wording you change. Remove what they say is not so and put nothing in
 its place. A message that only says whom they act for updates that party's acts_for. If the new words also identify a party already
 listed, use that party's id and update their identification, preserving their role facts and proceeding parts. Resolve the reference
 against the complete originals, including any earlier reference that the new detail completes. Where the relationship between
