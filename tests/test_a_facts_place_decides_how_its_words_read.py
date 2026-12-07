@@ -427,6 +427,20 @@ def test_the_prompts_define_whose_words_and_what_they_are_subject_to():
     assert "with what and whose in why" not in checked
 
 
+def test_the_review_reads_number_identity_and_certainty_as_part_of_what_a_fact_says():
+    """D420 (plan AN.62, 7 Dec 2026): a plural can say there were several things where the originals leave it open whether there were
+    one or two, and a fact corrected by the same account can be shown as disputed. The review is told so as purpose, once each."""
+    checked = " ".join(research.INTAKE_REVIEW.split())
+    assert "what its wording implies about how many people or things there were and whether they are the same" in checked
+    assert "Where the originals establish the events or records but leave that open, the item keeps them and leaves it open." in checked
+    assert "the corrected value is current, and the earlier one, where it matters, is history rather than a dispute" in checked
+    assert "A fact is disputed only while the originals still disagree about it" in checked
+    fact_check, _, _ = checked.partition("For a source question")
+    assert "The question points to one part of the fact. Answer for all the fact tells the advocate" in fact_check
+    for said in ("how many people or things", "history rather than a dispute", "The question points to one part"):
+        assert checked.count(said) == 1, said
+
+
 # ----------------------------------------------------------------------------------------- a later message, the page and the board ---
 
 def test_the_reviewer_reads_a_shared_source_as_separate_deliveries():

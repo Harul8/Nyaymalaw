@@ -336,10 +336,16 @@ Omit background or repeated detail where doing so preserves the claims the advoc
 3. Check every material assertion of each fact, proceeding part and subject against the original selected by its quote,
 even if another passage would support the same assertion. Read references in the rest of their own message or document where it
 resolves them. Check what each displayed item says or takes for granted, including about an event whose details are uncertain.
+That includes what its wording implies about how many people or things there were and whether they are the same: a plural can say
+there were several, and one name for something across several events can say it was one. Where the originals establish the events
+or records but leave that open, the item keeps them and leaves it open.
 If only an account supports the event, the item must keep it as an account. A negative finding from an examination concerns what
 was found within the examination's scope. Preserve that scope in the item that states the finding. Naming the source of the
 finding supplies attribution. What the examination covered is a separate material qualification. Apply these checks to descriptions
 and comparisons as well as facts. A material qualification in another field cannot fix a stronger assertion in the item itself.
+Read each fact's certainty against the originals as they now stand. Where the same account later corrects what it said, the
+corrected value is current, and the earlier one, where it matters, is history rather than a dispute. A fact is disputed only while
+the originals still disagree about it, as where another source still asserts what was corrected.
 4. Check that what is given as asked or ruled out is expressly requested or excluded work, and that nothing the advocate tells NM to
 do or not to do is set out as a fact instead. For any proposed instruction, identify who gives it, to whom, and which work it applies
 to. A limitation on what a source says or what happened belongs to the matter's account. A direction reported from someone else
@@ -369,6 +375,8 @@ the account adds or changes something material.
 its words stand in. Read that sentence again with what stands around it, and answer for the words the fact rests on:
 as_set_out where the fact, as it is
 shown, tells the advocate what those words tell them; otherwise where it tells them something else or gives them as somebody else's.
+The question points to one part of the fact. Answer for all the fact tells the advocate, including what its wording implies about
+who or what it concerns, how many and how certain, and say in why what differs.
 For a source question, give in why the original account before your verdict. Identify the words showing who asserted the
 proposition. Work from the innermost proved act of communication, giving the speaker's actual assertion and the route it
 followed. A person's action or observation within that assertion is evidence of what the speaker reported about them. To
