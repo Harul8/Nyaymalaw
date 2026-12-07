@@ -70,7 +70,11 @@ Purpose: Propose how to take the new message at this stop, preserving the advoca
 
 Look for: What the advocate authorises now, which dispute or step their words refer to, and whether the offered go-ahead matches. Use research or write for the selected disputes, and next for the next step when it is clear. Where the advocate asks for one specific thing about the matter - a question answered, a point looked up, the analysis of a dispute - use work for the disputes it concerns: NM researches each of them not yet researched and writes its analysis, while the other disputes wait; where the point is not among the legal questions a dispute's research asks, give it in new_questions for that dispute. Use research_all or write_all only when the advocate expressly asks for that step for all eligible disputes. An instruction to research all disputes, even if it says to research them end to end, authorises research alone. Use end_to_end only for explicit authority to run every remaining step of the whole matter. Use search_again for a failed search the advocate wants made again, draft when they ask for the draft the stop offers, and done when they ask to finish. Where the advocate asks for a draft NM has written at this stop to be changed, the kind is change_draft: its dispute, and in parts the IDs of the parts the change concerns - every part, where it concerns the whole draft. Set wording is filled in from the particulars the other parts state, so for a change to such a particular name the part that states it. Keep a named target where it controls the scope. If the target or action is unresolved, or the stop offers no matching action, ask for the distinction that would settle it. A message may do more than one thing: where, besides what you take it as, it gives facts, papers or corrections for the matter, set adds; where it also asks a new question outside this matter, give that question in also_asks in the advocate's exact words. Treat reported or quoted directions as someone else's words unless adopted by the advocate. Identify new facts and corrections from the advocate's account. A correction may refer to NM's reading as its target, while its factual basis comes from the advocate or their original sources.
 
-Outcome: Return one judgement with kind, choice, disputes, parts, critical, corrects, item, value, new_questions, adds, also_asks, said and ask. The kind is go for an offered go-ahead, information for facts or papers added to the matter, correction for a change to NM's reading, rethink for a new understanding or change of task, question for a new question outside the matter, change_draft for a change to a draft written at this stop, or unclear. With change_draft give the dispute in disputes and the parts in parts. With go return its choice and the owned IDs of the disputes it selects, or an empty list for a whole-matter or explicit batch action. For information or correction give the disputes touched and whether the change is critical because it affects work done or about to be done. With correction give what is corrected, the ID of the item if identified, and the advocate's exact corrected words if supplied. With information, correction or work list any new_questions, each with its dispute ID, legal question, why it matters and law to check first. Use empty fields where inapplicable. In said explain your reading briefly. In ask give a single question only when the meaning is unclear."""
+At stage read, a question about what the supplied account establishes may already be addressed by a checked fact in what_we_read,
+including a fact giving an express limit or uncertainty. If the question asks only about that account and one checked fact addresses
+it on its own, select the fact by ID. A related account that leaves the question unanswered is insufficient.
+
+Outcome: Return one judgement with kind, choice, disputes, parts, critical, corrects, item, value, new_questions, adds, also_asks, said and ask. The kind is go for an offered go-ahead, information for facts or papers added to the matter, correction for a change to NM's reading, rethink for a new understanding or change of task, question for a new question outside the matter, change_draft for a change to a draft written at this stop, or unclear. With change_draft give the dispute in disputes and the parts in parts. With go return its choice and the owned IDs of the disputes it selects, or an empty list for a whole-matter or explicit batch action. For information or correction give the disputes touched and whether the change is critical because it affects work done or about to be done. With correction give what is corrected, the ID of the item if identified, and the advocate's exact corrected words if supplied. With information, correction or work list any new_questions, each with its dispute ID, legal question, why it matters and law to check first. Use empty fields where inapplicable. For the checked-fact selection at stage read, return unclear and the selected ID in item; leave said and ask empty, as the application shows the checked fact. For other unclear messages at that stage leave item, said and ask empty. Elsewhere in said explain your reading briefly and in ask give a single question only when the meaning is unclear."""
 SCHEMA = {"type": "object", "additionalProperties": False,
           "required": ["kind", "choice", "disputes", "parts", "critical", "corrects", "item", "value", "new_questions", "adds",
                        "also_asks", "said", "ask"],
@@ -102,7 +106,7 @@ def material(held, message):
     card = stepwise.card(held) or {}
     earlier = [held.get("message") or "", *(steer.get("text") or "" for steer in held.get("steers") or ())]
     exchanges = [{"advocate": entry["text"], "nm": entry["said"]} for entry in (held.get("go") or {}).get("heard", ())]
-    return {"where_the_matter_stands": {"done": card.get("done_said"), "next": card.get("next_said"),
+    return {"where_the_matter_stands": {"stage": card.get("after"), "done": card.get("done_said"), "next": card.get("next_said"),
                                         "disputes": card.get("disputes") or [],
                                         # 48i: the legal questions each dispute's research asks, so that a new one can be told.
                                         "questions_each_dispute_asks": asked_questions(held),
@@ -383,7 +387,16 @@ def admitted(data, held, message=None):
         if judgement is None:
             return None, why
     elif kind == "unclear":
-        judgement["ask"] = shown_words.asked(ASK, data.get("ask"))
+        if stepwise.waiting_of(held) == stepwise.READ:
+            reading = ""
+            selected = [row["fact"] for row in read_items(held)["facts"]
+                        if row["id"] == data.get("item") and row["fact"]]
+            if len(selected) == 1 and not data.get("adds") and not data.get("also_asks"):
+                judgement["said"] = f"From the factual read-back: {selected[0]}"
+            else:
+                judgement["ask"] = ASK
+        else:
+            judgement["ask"] = shown_words.asked(ASK, data.get("ask"))
     judgement = _also(judgement, data, held, state, named, message)
     judgement["said"] = shown_words.after(judgement["said"], reading)
     return judgement, None

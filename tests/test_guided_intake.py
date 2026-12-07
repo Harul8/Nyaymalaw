@@ -151,6 +151,33 @@ def test_what_the_advocate_adds_at_the_read_back_is_read_with_the_whole_matter(s
     assert board(served)["state"] == "empty"
 
 
+@pytest.mark.parametrize("item, adds, show_fact", [
+    ("F1", False, True),
+    ("F9", False, False),
+    ("", False, False),
+    ("F1", True, False),
+])
+def test_a_waiting_read_back_reply_shows_only_an_owned_fact_or_clarification(served, item, adds, show_fact):
+    before = sent(served)
+    fact, = before["read_back"]["facts"]
+    reader = Reader(judged(item=item, adds=adds, said="A carrier vouched for the entire delivery.",
+                           ask="Did this independently verified delivery have a receipt?"))
+    reading(served, reader)
+    calls = counted(served)
+    question = "What does this say about the delivery?"
+    reply = say(served, question)
+    assert reply.status_code == 409 and reply.json()["detail"]["code"] == "heard"
+    after = stop(served)
+    heard = after["heard"][-1]
+    assert reader.asked[0]["where_the_matter_stands"]["stage"] == steps.READ
+    assert calls == [message_reader.OPERATION]
+    assert heard["text"] == question
+    expected = (f"From the factual read-back: {fact['fact']}" if show_fact else
+                f"{message_reader.SAID['unclear']} {message_reader.ASK}")
+    assert heard["said"] == expected
+    assert after["read_back"] == before["read_back"] and stop(served) == after
+
+
 @pytest.mark.parametrize("item, value, supported", [
     ("F1", "The goods arrived on Monday.", True),
     ("F1", "The carrier confirmed the goods arrived on Monday.", False),
