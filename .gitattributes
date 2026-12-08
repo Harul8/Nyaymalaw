@@ -9,3 +9,7 @@ assurance/hooks/* text eol=lf
 
 # Fonts are binary: never line-converted or diffed as text (plan AN.18).
 *.woff2        binary
+
+# PDFs are binary. The test matters' papers (plan R2.2) are plain ASCII, so without this a Windows checkout
+# would line-convert them, breaking their cross-reference offsets and their fingerprints in manifest.json.
+*.pdf          binary
