@@ -46,7 +46,7 @@ MATTERS = {
     },
     "2 Criminal: an FIR from a business quarrel; anticipatory bail and quashing": {
         "acts": [
-            ("Bharatiya Nagarik Suraksha Sanhita, 2023", ["35", "173", "482", "528"]),
+            ("Bharatiya Nagarik Suraksha Sanhita, 2023", ["35", "173", "175", "482", "528"]),
             ("Bharatiya Nyaya Sanhita, 2023", ["3", "61", "316", "318", "351"]),
             ("Indian Partnership Act, 1932", ["13", "48"]),
         ],
@@ -66,7 +66,7 @@ MATTERS = {
         "acts": [
             ("Bharatiya Nagarik Suraksha Sanhita, 2023", ["144", "145", "146"]),
             ("Protection of Women from Domestic Violence Act, 2005", ["2", "3", "12", "17", "18", "19", "20", "22", "23", "26",
-                                                                       "28", "31"]),
+                                                                       "27", "28", "31"]),
             ("Hindu Adoptions and Maintenance Act, 1956", ["18", "20", "23"]),
             ("Hindu Marriage Act, 1955", ["24"]),
         ],
@@ -95,7 +95,7 @@ MATTERS = {
             ("Specific Relief Act, 1963", ["10", "16", "19", "20", "21", "22", "38"]),
             ("Limitation Act, 1963", ["Article 54"]),
             ("Registration Act, 1908", ["17", "49"]),
-            ("Transfer of Property Act, 1882", ["3", "53A", "54"]),
+            ("Transfer of Property Act, 1882", ["3", "52", "53A", "54"]),
             ("Code of Civil Procedure, 1908", ["Order XXXIX Rule 1", "Order XXXIX Rule 2"]),
             ("Indian Stamp Act, 1899", ["33", "35"]),
         ],

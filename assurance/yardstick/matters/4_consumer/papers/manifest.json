@@ -1,0 +1,22 @@
+{
+ "01_policy_schedule_and_terms.pdf": {
+  "pages": 1,
+  "sha256": "38668cf9c97a11773120338b179cee6b66a436cc2990e4e6cb5cf32f785027f3"
+ },
+ "02_proposal_form_extract.pdf": {
+  "pages": 1,
+  "sha256": "b96b34294723a8f00b9491103a30a244158e418947f3c5a8df0b97c729028377"
+ },
+ "03_2023_cataract_claim_papers.pdf": {
+  "pages": 1,
+  "sha256": "96cee3b61fd70fa9e43047608b130e38f4c3f792c6d521a5159b38666004776f"
+ },
+ "04_2026_hospital_papers.pdf": {
+  "pages": 1,
+  "sha256": "afcf5036ce304213dfdca04290fdb1001bcbc9d9e5fe498051dcc8c136c3b947"
+ },
+ "05_insurers_letters.pdf": {
+  "pages": 2,
+  "sha256": "e133b9f924ac497a4a20caeb1d28f2e6e1a69e0aeb0abbc90a6992b970216b31"
+ }
+}

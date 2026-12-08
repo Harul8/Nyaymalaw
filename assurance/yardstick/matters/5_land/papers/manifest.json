@@ -1,0 +1,26 @@
+{
+ "01_agreement_to_sell.pdf": {
+  "pages": 1,
+  "sha256": "ea64f35731ad44edac6bef716a824517f1a66340177eab40f9ed3d222f52cb00"
+ },
+ "02_payment_papers.pdf": {
+  "pages": 1,
+  "sha256": "a1e0602832d244c406dc30d179a853d2dc7cc0bbba87fe8993df3bd72c9bcb36"
+ },
+ "03_letters_and_messages.pdf": {
+  "pages": 1,
+  "sha256": "20d396c89dce81418c08f6bbdb366b17ae8822f8b65be5804ae6143c5f6c3fd0"
+ },
+ "04_sellers_advocates_letter.pdf": {
+  "pages": 1,
+  "sha256": "f4952b99337990c01283e90e5d3fe611c8bd3f20967910a29123ea5de86f1b62"
+ },
+ "05_sale_deed_to_manoj_bansal.pdf": {
+  "pages": 1,
+  "sha256": "9af4f455052ad95b22a20aca9ada20a2057a9fca9635ff724fcb7ec3607b371d"
+ },
+ "06_later_buyers_advocates_notice.pdf": {
+  "pages": 1,
+  "sha256": "5ac5d2470a14deea86b03f7bfe4f90eef7228816a14046d00b55cedfdbd45743"
+ }
+}

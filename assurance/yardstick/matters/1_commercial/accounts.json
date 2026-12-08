@@ -1,0 +1,291 @@
+{
+ "seller": {
+  "name": "Kesari Polypack Private Limited",
+  "address": "Plot 214, Sector 3, Bawana Industrial Area, Delhi 110039",
+  "gstin": "07AAJCK4821M1Z5",
+  "udyam": "UDYAM-DL-06-0031874"
+ },
+ "buyer": {
+  "name": "Arunodaya Foods Limited",
+  "address": "B-46, Okhla Industrial Area Phase II, New Delhi 110020",
+  "gstin": "07AACCA7719Q1ZK"
+ },
+ "item": "Printed laminated pouches, 3-layer, 250 g size",
+ "tax_rate_each": 9,
+ "credit_days": 60,
+ "invoices": [
+  {
+   "number": "KP/21-22/0412",
+   "date": "2022-02-10",
+   "po": "AFL/PUR/2022/307",
+   "po_date": "2022-01-27",
+   "delivered": "2022-02-12",
+   "challan": "DC-1113",
+   "quantity": 84000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/21-22/0447",
+   "date": "2022-03-07",
+   "po": "AFL/PUR/2022/314",
+   "po_date": "2022-02-21",
+   "delivered": "2022-03-09",
+   "challan": "DC-1126",
+   "quantity": 74000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/22-23/0012",
+   "date": "2022-04-08",
+   "po": "AFL/PUR/2022/321",
+   "po_date": "2022-03-25",
+   "delivered": "2022-04-10",
+   "challan": "DC-1139",
+   "quantity": 96000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/22-23/0068",
+   "date": "2022-05-26",
+   "po": "AFL/PUR/2022/328",
+   "po_date": "2022-05-12",
+   "delivered": "2022-05-28",
+   "challan": "DC-1152",
+   "quantity": 78000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/22-23/0131",
+   "date": "2022-07-18",
+   "po": "AFL/PUR/2022/335",
+   "po_date": "2022-07-04",
+   "delivered": "2022-07-20",
+   "challan": "DC-1165",
+   "quantity": 90000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/22-23/0205",
+   "date": "2022-09-21",
+   "po": "AFL/PUR/2022/342",
+   "po_date": "2022-09-07",
+   "delivered": "2022-09-23",
+   "challan": "DC-1178",
+   "quantity": 68000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/22-23/0288",
+   "date": "2022-11-24",
+   "po": "AFL/PUR/2022/349",
+   "po_date": "2022-11-10",
+   "delivered": "2022-11-26",
+   "challan": "DC-1191",
+   "quantity": 104000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/22-23/0361",
+   "date": "2023-01-30",
+   "po": "AFL/PUR/2023/356",
+   "po_date": "2023-01-16",
+   "delivered": "2023-02-01",
+   "challan": "DC-1204",
+   "quantity": 86000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/22-23/0419",
+   "date": "2023-03-14",
+   "po": "AFL/PUR/2023/363",
+   "po_date": "2023-02-28",
+   "delivered": "2023-03-16",
+   "challan": "DC-1217",
+   "quantity": 76000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/23-24/0047",
+   "date": "2023-05-22",
+   "po": "AFL/PUR/2023/370",
+   "po_date": "2023-05-08",
+   "delivered": "2023-05-24",
+   "challan": "DC-1230",
+   "quantity": 94000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/23-24/0119",
+   "date": "2023-08-03",
+   "po": "AFL/PUR/2023/377",
+   "po_date": "2023-07-20",
+   "delivered": "2023-08-05",
+   "challan": "DC-1243",
+   "quantity": 82000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/23-24/0186",
+   "date": "2023-10-12",
+   "po": "AFL/PUR/2023/384",
+   "po_date": "2023-09-28",
+   "delivered": "2023-10-14",
+   "challan": "DC-1256",
+   "quantity": 112000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/23-24/0244",
+   "date": "2023-12-15",
+   "po": "AFL/PUR/2023/391",
+   "po_date": "2023-12-01",
+   "delivered": "2023-12-17",
+   "challan": "DC-1269",
+   "quantity": 78000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/23-24/0301",
+   "date": "2024-02-20",
+   "po": "AFL/PUR/2024/398",
+   "po_date": "2024-02-06",
+   "delivered": "2024-02-22",
+   "challan": "DC-1282",
+   "quantity": 100000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/24-25/0033",
+   "date": "2024-04-25",
+   "po": "AFL/PUR/2024/405",
+   "po_date": "2024-04-11",
+   "delivered": "2024-04-27",
+   "challan": "DC-1295",
+   "quantity": 88000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/24-25/0098",
+   "date": "2024-06-18",
+   "po": "AFL/PUR/2024/412",
+   "po_date": "2024-05-15",
+   "delivered": "2024-06-20",
+   "challan": "DC-1308",
+   "quantity": 106000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/24-25/0152",
+   "date": "2024-08-09",
+   "po": "AFL/PUR/2024/419",
+   "po_date": "2024-07-26",
+   "delivered": "2024-08-11",
+   "challan": "DC-1321",
+   "quantity": 84000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/24-25/0209",
+   "date": "2024-10-08",
+   "po": "AFL/PUR/2024/426",
+   "po_date": "2024-09-24",
+   "delivered": "2024-10-10",
+   "challan": "DC-1334",
+   "quantity": 98000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/24-25/0263",
+   "date": "2024-12-02",
+   "po": "AFL/PUR/2024/433",
+   "po_date": "2024-11-01",
+   "delivered": "2024-12-04",
+   "challan": "DC-1347",
+   "quantity": 92000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/24-25/0318",
+   "date": "2025-02-06",
+   "po": "AFL/PUR/2025/440",
+   "po_date": "2025-01-23",
+   "delivered": "2025-02-08",
+   "challan": "DC-1360",
+   "quantity": 102000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/25-26/0041",
+   "date": "2025-04-15",
+   "po": "AFL/PUR/2025/447",
+   "po_date": "2025-04-01",
+   "delivered": "2025-04-17",
+   "challan": "DC-1373",
+   "quantity": 96000,
+   "rate_paise": 250
+  },
+  {
+   "number": "KP/25-26/0102",
+   "date": "2025-06-10",
+   "po": "AFL/PUR/2025/454",
+   "po_date": "2025-05-27",
+   "delivered": "2025-06-12",
+   "challan": "DC-1386",
+   "quantity": 110000,
+   "rate_paise": 250
+  }
+ ],
+ "payments": [
+  {
+   "date": "2022-06-15",
+   "amount": 400000,
+   "names": []
+  },
+  {
+   "date": "2022-12-20",
+   "amount": 600000,
+   "names": [
+    "KP/22-23/0205",
+    "KP/22-23/0288"
+   ]
+  },
+  {
+   "date": "2023-07-10",
+   "amount": 708000,
+   "names": [
+    "KP/22-23/0068",
+    "KP/22-23/0361",
+    "KP/22-23/0419"
+   ]
+  },
+  {
+   "date": "2024-03-15",
+   "amount": 519200,
+   "names": [
+    "KP/23-24/0047",
+    "KP/23-24/0119"
+   ]
+  },
+  {
+   "date": "2024-09-30",
+   "amount": 560500,
+   "names": [
+    "KP/23-24/0186",
+    "KP/23-24/0244"
+   ]
+  },
+  {
+   "date": "2026-10-20",
+   "amount": 650000,
+   "names": []
+  }
+ ],
+ "credit_notes": [
+  {
+   "date": "2024-10-28",
+   "number": "CN/24-25/007",
+   "amount": 112100,
+   "against": "KP/24-25/0209"
+  }
+ ]
+}

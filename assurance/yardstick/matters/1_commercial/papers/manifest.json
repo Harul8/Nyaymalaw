@@ -1,0 +1,46 @@
+{
+ "01_udyam_registration_certificate.pdf": {
+  "pages": 1,
+  "sha256": "833fa67fdd5a9d4c2de2a7e569ebab33f12a612c21482d79ae6a2b55ccc83dd3"
+ },
+ "02_general_terms_of_purchase.pdf": {
+  "pages": 1,
+  "sha256": "e1f9f1c9f7eb6d77251ddd731a9ed2318c7c3020571a83058f3224e8d218ab71"
+ },
+ "03_tax_invoices.pdf": {
+  "pages": 22,
+  "sha256": "25571a4e0b81b0397cd377e54978b0532c8da6460c216fa7f1c7e074e0f22f8d"
+ },
+ "04_statement_of_account.pdf": {
+  "pages": 1,
+  "sha256": "c75f4e6533559ac2b25e0d8de814edb57a8f92e93a4d5dc42bb0113dfad64bae"
+ },
+ "05_rejection_email_and_credit_note.pdf": {
+  "pages": 2,
+  "sha256": "f5592f8afcf971c3312581f04ec921afee2059e56df55f3e432cbf636ebfb7e0"
+ },
+ "06_buyer_emails_june_2025.pdf": {
+  "pages": 2,
+  "sha256": "46af1de852fd3402094c77715195f39c084d983f06d0157034d8465f11e8f9af"
+ },
+ "07_cheque_and_covering_letter.pdf": {
+  "pages": 2,
+  "sha256": "b04741206c60132b6b279c8004829d808494e04438c573aa347df41ed92e212d"
+ },
+ "08_buyer_email_20_october_2026.pdf": {
+  "pages": 1,
+  "sha256": "a5127c94559a7d69d64d64abcab8669499054e15f302a3207927b3def1ae5eac"
+ },
+ "09_bank_return_memo.pdf": {
+  "pages": 1,
+  "sha256": "3ceb2c687d36d4c6751569d6810b3289f1cf112a0f9f2d10f47d58d02855817f"
+ },
+ "10_demand_notice_and_delivery_record.pdf": {
+  "pages": 2,
+  "sha256": "d3985734ecdaf6e8b3e12b418834427095847813fb6f53b3784aa4226c4063dc"
+ },
+ "11_buyers_reply_to_notice.pdf": {
+  "pages": 1,
+  "sha256": "f9cfed8dd298db53ee7eacbf0bbb9cbcf021d7c783070f434ecccd6ac5989718"
+ }
+}

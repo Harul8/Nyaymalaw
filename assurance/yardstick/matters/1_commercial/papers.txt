@@ -1,0 +1,217 @@
+=== 01_udyam_registration_certificate.pdf ===
+# UDYAM REGISTRATION CERTIFICATE
+Government of India, Ministry of Micro, Small and Medium Enterprises
+
+| UDYAM REGISTRATION NUMBER : UDYAM-DL-06-0031874
+| NAME OF ENTERPRISE        : KESARI POLYPACK PRIVATE LIMITED
+| TYPE OF ENTERPRISE        : MICRO (2020-21 onwards, as classified on the date of registration)
+| MAJOR ACTIVITY            : MANUFACTURING
+| SOCIAL CATEGORY           : GENERAL
+| DATE OF INCORPORATION     : 19/08/2019
+| DATE OF COMMENCEMENT      : 02/01/2020
+| DATE OF UDYAM REGISTRATION: 14/03/2021
+| OFFICIAL ADDRESS          : PLOT 214, SECTOR 3, BAWANA INDUSTRIAL AREA, NORTH WEST DELHI, DELHI 110039
+| NIC 2-DIGIT               : 22 - Manufacture of rubber and plastics products
+
+Disclaimer: This is computer generated statement, no signature required. Printed on: 02/12/2026.
+
+=== 02_general_terms_of_purchase.pdf ===
+# ARUNODAYA FOODS LIMITED
+B-46, Okhla Industrial Area Phase II, New Delhi 110020
+## GENERAL TERMS OF PURCHASE (PACKAGING MATERIAL)
+Reference: AFL/PUR/GT/2022/04. Dated: 2 February 2022.
+These General Terms govern every purchase order issued by Arunodaya Foods Limited ("the Buyer") to Kesari Polypack Private Limited ("the Supplier") for packaging material, unless a purchase order says otherwise in writing.
+
+## 1. Orders
+1.1 The Buyer will place purchase orders from time to time stating the item, quantity and rate. Each purchase order accepted by the Supplier is a separate contract on these terms.
+
+## 2. Delivery
+2.1 The Supplier shall deliver the goods at the Buyer's Okhla plant within 21 (twenty-one) days of the date of the purchase order.
+2.2 If the Supplier fails to deliver within the period in clause 2.1, the Supplier shall pay to the Buyer, as liquidated damages and not as a penalty, 0.5% (half per cent) of the value of the delayed goods (excluding taxes) for each week or part of a week of delay, subject to a maximum of 5% of the value of the delayed goods. The Buyer may deduct liquidated damages from any sum payable to the Supplier.
+
+## 3. Inspection and rejection
+3.1 The Buyer shall inspect the goods on receipt. Goods found defective may be rejected by written notice to the Supplier within 7 (seven) days of receipt, stating the defect and the quantity rejected. Rejected goods shall be held at the Supplier's risk for collection.
+3.2 Goods not rejected by written notice within 7 days of receipt shall be deemed to have been accepted.
+
+## 4. Price and payment
+4.1 Prices are as stated in the purchase order and are exclusive of GST, which shall be charged on the invoice.
+4.2 The Buyer shall pay each invoice within 60 (sixty) days of the date of the invoice.
+4.3 Payments may be made by RTGS/NEFT to the Supplier's account. The Buyer's remittance advice, where sent, shall state the invoices against which payment is made.
+
+## 5. Warranty
+5.1 The Supplier warrants that the goods shall conform to the approved artwork and specification and be free from defects in material and workmanship.
+
+## 18. Disputes
+18.1 Any dispute or difference arising out of or in connection with any purchase order or these General Terms shall be referred to the sole arbitration of the Head (Legal) of the Buyer or any person nominated by him. The Supplier shall not object to such appointment on the ground that the arbitrator is an employee of the Buyer.
+18.2 The seat of arbitration shall be New Delhi. The Arbitration and Conciliation Act, 1996 shall apply.
+
+## 19. Governing law
+19.1 These General Terms are governed by the laws of India, and the courts at New Delhi shall have jurisdiction.
+
+For Arunodaya Foods Limited: sd/- (Purchase Head)
+Accepted for Kesari Polypack Private Limited: sd/- (Director), date 4 February 2022, with company seal.
+
+=== 03_tax_invoices.pdf ===
+{{accounts:invoices}}
+
+=== 04_statement_of_account.pdf ===
+# KESARI POLYPACK PRIVATE LIMITED
+Plot 214, Sector 3, Bawana Industrial Area, Delhi 110039
+## Ledger account: Arunodaya Foods Limited (customer code AFL-01)
+Period: 01.04.2021 to 08.12.2026. Amounts in rupees. Printed from the company's accounting software on 08.12.2026.
+
+{{accounts:ledger}}
+
+Closing balance due from the customer as on 08.12.2026 as per our books: see last line.
+Note: the cheque no. 004417 for Rs. 22,00,000 received on 15.10.2026 is not entered in this ledger as it was returned unpaid on 04.11.2026.
+Prepared by: Accounts, Kesari Polypack Private Limited.
+
+=== 05_rejection_email_and_credit_note.pdf ===
+## Email
+From: qc.stores@arunodayafoods.example
+To: accounts@kesaripolypack.example
+Date: Monday, 14 October 2024, 11:42
+Subject: Rejection - your invoice KP/24-25/0209, received 10.10.2024
+
+Dear Sir,
+On inspection of the consignment received on 10.10.2024 against your invoice KP/24-25/0209, 38,000 pouches were found with print smudging and registration error on the brand panel and are rejected under clause 3 of our General Terms. The rejected pouches are kept at our Okhla stores for your collection. Please issue a credit note.
+Regards, Quality Control (Stores), Arunodaya Foods Limited
+
+---page---
+# KESARI POLYPACK PRIVATE LIMITED
+Plot 214, Sector 3, Bawana Industrial Area, Delhi 110039. GSTIN: 07AAJCK4821M1Z5
+## CREDIT NOTE
+| Credit note No.: CN/24-25/007        Date: 28.10.2024
+| Against invoice: KP/24-25/0209 dated 08.10.2024
+| Party: Arunodaya Foods Limited, Okhla Phase II, New Delhi
+| Reason: goods rejected by the buyer (email of 14.10.2024), 38,000 pouches
+| Value of goods                         95,000
+| CGST @ 9%                               8,550
+| SGST @ 9%                               8,550
+| Total credited (Rs.)                 1,12,100
+For Kesari Polypack Private Limited - Authorised Signatory
+
+=== 06_buyer_emails_june_2025.pdf ===
+## Email 1
+From: Deepa Raghavan <cfo@arunodayafoods.example>
+To: accounts@kesaripolypack.example
+Date: Monday, 2 June 2025, 16:05
+Subject: Re: Statement of account as on 31.05.2025
+
+Dear Mr. Kesari,
+We have received your statement of account as on 31.05.2025. Our accounts team is reconciling it with our books and we will revert.
+Regards,
+Deepa Raghavan
+Chief Financial Officer, Arunodaya Foods Limited
+
+---page---
+## Email 2
+From: Deepa Raghavan <cfo@arunodayafoods.example>
+To: accounts@kesaripolypack.example
+Cc: purchase@arunodayafoods.example
+Date: Monday, 23 June 2025, 18:20
+Subject: Re: Statement of account as on 31.05.2025 - reconciliation
+
+Dear Mr. Kesari,
+Further to my mail of 2 June, we have completed the reconciliation. As per our books the balance payable to Kesari Polypack as on 31.05.2025 is Rs. 24,71,400 (Rupees twenty-four lakh seventy-one thousand four hundred only), against your figure of Rs. 26,69,800. The difference of Rs. 1,98,400 is on account of our debit notes for rejected material, which we will share separately.
+We will release payments in tranches from the next quarter. We value our association and request your continued support on supplies.
+Regards,
+Deepa Raghavan
+Chief Financial Officer
+Arunodaya Foods Limited
+
+=== 07_cheque_and_covering_letter.pdf ===
+# ARUNODAYA FOODS LIMITED
+B-46, Okhla Industrial Area Phase II, New Delhi 110020
+Ref: AFL/ACCTS/2026-27/219. Date: 15 October 2026
+
+To: Kesari Polypack Private Limited, Plot 214, Sector 3, Bawana Industrial Area, Delhi 110039
+
+Sub: Payment against your outstanding
+
+Dear Sir,
+With reference to the discussion of our Managing Director with your Director on 12 October 2026, we enclose our cheque no. 004417 dated 30.10.2026 for Rs. 22,00,000 (Rupees twenty-two lakh only) drawn on Yamuna Commercial Bank Ltd., Okhla branch, towards part payment of our outstanding to you. Kindly present the cheque on or after its date.
+Yours faithfully,
+For Arunodaya Foods Limited
+sd/- Deepa Raghavan, Chief Financial Officer
+
+---page---
+## Copy of the cheque (front)
+| YAMUNA COMMERCIAL BANK LTD.            OKHLA INDUSTRIAL AREA BRANCH, NEW DELHI
+| IFSC YCBL0000217                                            Date: 30-10-2026
+| Pay: KESARI POLYPACK PRIVATE LIMITED .................. or bearer (struck off)
+| Rupees: Twenty Two Lakh Only ..........................  Rs. 22,00,000/-
+| A/c Payee
+| A/c No. 0217 2050 0041 93          For ARUNODAYA FOODS LIMITED
+|                                     sd/- Deepa Raghavan        sd/- Pranav Seth
+|                                     Authorised Signatory       Managing Director
+| Cheque No. 004417
+
+=== 08_buyer_email_20_october_2026.pdf ===
+## Email
+From: Deepa Raghavan <cfo@arunodayafoods.example>
+To: accounts@kesaripolypack.example
+Date: Tuesday, 20 October 2026, 15:48
+Subject: Remittance
+
+Dear Mr. Kesari,
+We have today remitted Rs. 6,50,000 (Rupees six lakh fifty thousand only) to your account by RTGS (UTR YCBLR52026102000731) towards the outstanding. Balance as per our books after this remittance: Rs. 21,45,900.
+Regards,
+Deepa Raghavan
+Chief Financial Officer, Arunodaya Foods Limited
+
+=== 09_bank_return_memo.pdf ===
+# PRAGATI URBAN CO-OPERATIVE BANK LTD.
+Bawana Industrial Area Branch, Delhi 110039
+## CHEQUE RETURN MEMO
+| Date: 04.11.2026
+| Presented by: Kesari Polypack Private Limited, current account no. 31040098812
+| Presented on: 03.11.2026 (clearing)
+| Cheque no.: 004417   dated 30.10.2026   for Rs. 22,00,000
+| Drawn on: Yamuna Commercial Bank Ltd., Okhla Industrial Area Branch, New Delhi
+| Drawer: Arunodaya Foods Limited
+| Reason for return: 01 - FUNDS INSUFFICIENT
+Branch Manager (sd/-)
+Received the return memo with the cheque on 05.11.2026 - for Kesari Polypack Private Limited (sd/-)
+
+=== 10_demand_notice_and_delivery_record.pdf ===
+# RAWAT & SEHGAL, ADVOCATES
+Chamber 412, Western Wing, Tis Hazari Courts, Delhi 110054
+Date: 17.11.2026. By Speed Post and email.
+
+To:
+1. Arunodaya Foods Limited, through its Managing Director, B-46, Okhla Industrial Area Phase II, New Delhi 110020.
+
+## LEGAL NOTICE UNDER SECTION 138 OF THE NEGOTIABLE INSTRUMENTS ACT, 1881
+
+Under instructions from my client Kesari Polypack Private Limited, Plot 214, Sector 3, Bawana Industrial Area, Delhi 110039, I serve you this notice:
+1. My client has supplied printed laminated pouches to you against your purchase orders since February 2022 and a sum is due from you on the invoices raised.
+2. Towards discharge of that liability you issued cheque no. 004417 dated 30.10.2026 for Rs. 22,00,000 drawn on Yamuna Commercial Bank Ltd., Okhla Industrial Area Branch, New Delhi, signed by your authorised signatories.
+3. My client presented the cheque through its bankers, Pragati Urban Co-operative Bank Ltd., Bawana Industrial Area Branch, on 03.11.2026. It was returned unpaid with the remark "Funds Insufficient" by return memo dated 04.11.2026, received by my client on 05.11.2026.
+4. I call upon you to pay the said amount of Rs. 22,00,000 (Rupees twenty-two lakh only) to my client within 15 days of the receipt of this notice, failing which my client shall initiate proceedings against you under sections 138 and 141 of the Negotiable Instruments Act, 1881, besides civil proceedings for recovery of its dues with interest, at your risk as to costs.
+sd/- (Advocate)
+
+---page---
+## India Post - Speed Post tracking (printout)
+| Article number: ED714409231IN     Booked at: Tis Hazari S.O. on 17/11/2026
+| 17/11/2026 16:10  Item booked
+| 18/11/2026 09:02  Item dispatched to Okhla Industrial Estate S.O.
+| 20/11/2026 13:37  Item delivered (addressee - Arunodaya Foods Ltd, received by: R. Kumar, reception)
+
+=== 11_buyers_reply_to_notice.pdf ===
+# KHURANA LEGAL ASSOCIATES
+C-9, Defence Colony, New Delhi 110024
+Date: 02.12.2026. By email and Speed Post.
+
+To: Rawat & Sehgal, Advocates, Chamber 412, Western Wing, Tis Hazari Courts, Delhi 110054
+
+## Re: Your notice dated 17.11.2026 on behalf of Kesari Polypack Private Limited - reply on behalf of Arunodaya Foods Limited
+
+1. The notice is denied. No amount of Rs. 22,00,000 was legally due from our client on 03.11.2026, when the cheque was presented.
+2. On 20.10.2026, before the cheque was presented, our client paid your client Rs. 6,50,000 by RTGS towards the said cheque. Your client was therefore bound to present the cheque, if at all, only for Rs. 15,50,000 after endorsing the part payment. Presenting it for the full Rs. 22,00,000 was wrongful, and no offence is made out.
+3. Your client supplied defective goods. Our client rejected material worth Rs. 3,42,200 against invoices KP/24-25/0098 (Rs. 1,15,000), KP/24-25/0209 (Rs. 1,12,100) and KP/24-25/0263 (Rs. 1,15,100), which must be deducted.
+4. Your client delayed deliveries throughout. Our client is entitled to liquidated damages under clause 2.2 of the General Terms of Purchase, quantified at Rs. 1,86,300, which our client hereby deducts.
+5. All claims on invoices raised before June 2023 are hopelessly time-barred, three years having passed, and cannot be recovered in any proceeding.
+6. Clause 18 of the General Terms binds your client to arbitration. Our client hereby appoints Mr. Rajat Khanna, Head (Legal), Arunodaya Foods Limited, as the sole arbitrator under clause 18.1. Your client may file its claim, if any, before him within 30 days. Any reference by your client to any other forum will be opposed.
+7. Without prejudice, and only to buy peace, our client is willing to pay Rs. 12,00,000 in full and final settlement of all claims, if accepted within 15 days.
+For Khurana Legal Associates, sd/- (Advocate)

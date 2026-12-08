@@ -1,0 +1,11 @@
+{"judgments": [
+ {"case_id": "SC_2010_SKALADEVI_VS_VRSOMASUNDARAM_ORS", "for": "an unregistered document is evidence of the contract in a suit for specific performance", "pattern": "proviso|section 49"},
+ {"case_id": "SC_2003_RAME_GOWDA_D_BY_LRS_VS_M_VARADAPPA_NAIDU_D_BY_LRS_ANR", "for": "a person in settled possession is removed only by due process", "pattern": "settled possession"},
+ {"case_id": "SC_2011_SARADAMANI_KANDAPPAN_VS_S_RAJALAKSHMI_ORS", "for": "time and rising prices in sales of land; the seller's case", "pattern": "essence|rise in prices|escalation"},
+ {"case_id": "SC_1997_KS_VIDYANADAM_AND_ORS_VS_VAIRAVA", "for": "a buyer who waits; delay and rising prices", "pattern": "two and a half years|rising|delay"},
+ {"case_id": "SC_2011_SURAJ_LAMP_INDUSTRIES_P_LDTRDIR_VS_STATE_OF_HARYANA_ANR", "for": "an agreement to sell does not transfer the land or any interest in it", "pattern": "agreement of sale|agreement to sell"},
+ {"case_id": "SC_2000_RK_MOHAMMED_UBAIDULLAH_ORS_VS_HAJEE_CABDUL_WAHAB_D_ORS", "for": "the later buyer must show good faith; enquiry; notice from possession", "pattern": "good faith|enquir|possession"},
+ {"case_id": "SC_1995_NP_THIRUGNANAM_D_BY_LRS_VS_DR_R_JAGAN_MOHAN_RAO_ORS", "for": "readiness and willingness throughout", "pattern": "ready and willing|readiness"},
+ {"case_id": "SC_2019_KAMAL_KUMAR_VS_PREMLATA_JOSHI", "for": "what a buyer suing for specific performance must prove", "pattern": "ready and willing|readiness|financial capacity"},
+ {"case_id": "SC_1953_LALA_DURGA_PRASAD_AND_ANOTHER_VS_LALA_DEEP_CHAND_AND_OTHERS", "for": "the later buyer joins in the conveyance to the plaintiff", "pattern": "join|subsequent"}
+]}

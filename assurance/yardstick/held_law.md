@@ -58,6 +58,7 @@ Found 8 Dec 2026: the Arbitration Act's Seventh Schedule (the arbitrator's relat
 |---|---|---|---|---|
 | Bharatiya Nagarik Suraksha Sanhita, 2023 | 35 | held | 35 | Union Of India 2023 46 The Bharatiya Nagarik Suraksha Sanhita, 2023, — s.35: When police may arrest without warrant. 35. When police may arrest withou |
 | Bharatiya Nagarik Suraksha Sanhita, 2023 | 173 | held | 173 | Union Of India 2023 46 The Bharatiya Nagarik Suraksha Sanhita, 2023, — s.173: Information in cognizable cases. 173. Information in cognizable cases. ( |
+| Bharatiya Nagarik Suraksha Sanhita, 2023 | 175 | held | 175 | Union Of India 2023 46 The Bharatiya Nagarik Suraksha Sanhita, 2023, — s.175: Police officer’s power to investigate cognizable case. 175. Police offic |
 | Bharatiya Nagarik Suraksha Sanhita, 2023 | 482 | held | 482 | Union Of India 2023 46 The Bharatiya Nagarik Suraksha Sanhita, 2023, — s.482: Direction for grant of bail to person apprehending arrest. 482. Directio |
 | Bharatiya Nagarik Suraksha Sanhita, 2023 | 528 | held | 528 | Union Of India 2023 46 The Bharatiya Nagarik Suraksha Sanhita, 2023, — s.528: Saving of inherent powers of High Court. 528. Saving of inherent powers  |
 | Bharatiya Nyaya Sanhita, 2023 | 3 | held | 3 | Union Of India 2023 45 The Bharatiya Nyaya Sanhita, 2023, — s.3: General explanations. 3. General explanations. (1) Throughout this Sanhita every defi |
@@ -97,6 +98,7 @@ Found 8 Dec 2026: the Arbitration Act's Seventh Schedule (the arbitrator's relat
 | Protection of Women from Domestic Violence Act, 2005 | 22 | held | 22 | Union Of India 2005 43 The Protection Of Women From Domestic Violence Act, 2005, — s.22: Compensation orders. 22. Compensation orders. In addition to  |
 | Protection of Women from Domestic Violence Act, 2005 | 23 | held | 23 | Union Of India 2005 43 The Protection Of Women From Domestic Violence Act, 2005, — s.23: Power to grant interim and ex parte orders. 23. Power to gran |
 | Protection of Women from Domestic Violence Act, 2005 | 26 | held | 26 | Union Of India 2005 43 The Protection Of Women From Domestic Violence Act, 2005, — s.26: Relief in other suits and legal proceedings. 26. Relief in ot |
+| Protection of Women from Domestic Violence Act, 2005 | 27 | held | 27 | Union Of India 2005 43 The Protection Of Women From Domestic Violence Act, 2005, — s.27: Jurisdiction. 27. Jurisdiction. (1) The court of Judicial Mag |
 | Protection of Women from Domestic Violence Act, 2005 | 28 | held | 28 | Union Of India 2005 43 The Protection Of Women From Domestic Violence Act, 2005, — s.28: Procedure. 28. Procedure. (1) Save as otherwise provided in t |
 | Protection of Women from Domestic Violence Act, 2005 | 31 | held | 31 | Union Of India 2005 43 The Protection Of Women From Domestic Violence Act, 2005, — s.31: Penalty for breach of protection order by respondent. 31. Pen |
 | Hindu Adoptions and Maintenance Act, 1956 | 18 | held | 18 | Union Of India 1956 78 The Hindu Adoptions And Maintenance Act, 1956, — s.18: Maintenance of wife. 18. Maintenance of wife. (1) Subject to the provisi |
@@ -146,6 +148,7 @@ Found 8 Dec 2026: the Arbitration Act's Seventh Schedule (the arbitrator's relat
 | Registration Act, 1908 | 17 | held | 17 | Union Of India 1908 16 The Registration Act, 1908, — s.17: Documents of which registration is compulsory. 17. Documents of which registration is compu |
 | Registration Act, 1908 | 49 | held | 49 | Union Of India 1908 16 The Registration Act, 1908, — s.49: Effect of non-registration of documents required to be registered. 49. Effect of non-regist |
 | Transfer of Property Act, 1882 | 3 | held | 3 | Union Of India 1882 4 The Transfer Of Property Act, 1882, — s.3: Interpretation-clause. 3. Interpretation-clause. In this Act, unless there is somethi |
+| Transfer of Property Act, 1882 | 52 | held | 52 | Union Of India 1882 4 The Transfer Of Property Act, 1882, — s.52: Transfer of property pending suit relating thereto. 52. Transfer of property pending |
 | Transfer of Property Act, 1882 | 53A | held | 53A | Union Of India 1882 4 The Transfer Of Property Act, 1882, — s.53A: Part performance. 53A. Part performance. 53A. Part performance. -- Where any person |
 | Transfer of Property Act, 1882 | 54 | held | 54 | Union Of India 1882 4 The Transfer Of Property Act, 1882, — s.54: “Sale” defined. 54. “Sale” defined. "Sale" is a transfer of ownership in exchange fo |
 | Code of Civil Procedure, 1908 | Order XXXIX Rule 1 | held | Order_XXXIX_Rule_1 | Union Of India 1908 5 The Code Of Civil Procedure, 1908, — Order XXXIX Rule 1: Cases in which temporary injunction may be granted 1. Cases in which te |

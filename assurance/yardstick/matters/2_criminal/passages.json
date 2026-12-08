@@ -1,0 +1,11 @@
+{"judgments": [
+ {"case_id": "SC_1990_STATE_OF_HARYANA_AND_ORS_VS_CH_BHAJAN_LAL_AND_ORS", "for": "the categories in which an FIR may be quashed", "pattern": "where the allegations made in the first information report|maliciously instituted with an ulterior motive"},
+ {"case_id": "SC_2006_MS_INDIAN_OIL_CORPORATION_VS_MS_NEPC_INDIA_LTD_ORS", "for": "a civil dispute given a criminal colour; cheating needs deception at the inception", "pattern": "civil (dispute|nature).{0,200}criminal|cloak|criminal (cases|complaints?|prosecution).{0,120}(civil|settle)"},
+ {"case_id": "SC_1964_VELJI_RAGHAVJI_PATEL_VS_STATE_OF_MAHARASHTRA", "for": "a partner is not, without more, entrusted with partnership property", "pattern": "entrust"},
+ {"case_id": "SC_2014_ARNESH_KUMAR_VS_STATE_OF_BIHAR_ANR", "for": "no routine arrest for offences punishable up to seven years; notice of appearance", "pattern": "seven years|41A"},
+ {"case_id": "SC_2022_SATENDER_KUMAR_ANTIL_VS_CENTRAL_BUREAU_OF_INVESTIGATI", "for": "compliance with the notice of appearance; arrest not routine", "pattern": "41A|seven years"},
+ {"case_id": "SC_1980_GURBAKSH_SINGH_SIBBIA_ETC_VS_STATE_OF_PUNJAB", "for": "anticipatory bail: no rigid limits read into the power", "pattern": "limited period|period of time|duration"},
+ {"case_id": "SC_2020_SUSHILA_AGGARWAL_VS_STATE_NCT_OF_DELHI", "for": "anticipatory bail need not be limited in time; may last till the end of trial", "pattern": "need not (invariably )?be limited|limited to a fixed period|till the end of the trial|end of trial"},
+ {"case_id": "SC_2023_PRIYA_INDORIA_VS_THE_STATE_OF_KARNATAKA", "for": "Salauddin and the decisions limiting anticipatory bail in time were overruled", "pattern": "Salauddin"},
+ {"case_id": "SC_1995_SALAUDDIN_ABDULSAMAD_SHAIKH_VS_THE_STATE_OF_MAHARASHTRA", "for": "the overruled holding the other side cites", "pattern": "limited (duration|period)|regular bail"}
+]}

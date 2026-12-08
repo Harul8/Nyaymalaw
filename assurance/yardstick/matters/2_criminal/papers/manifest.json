@@ -1,0 +1,38 @@
+{
+ "01_fir.pdf": {
+  "pages": 1,
+  "sha256": "215f27dc792bc1cf04d277944ee4034c3b506f8a35b49f186f373aeb4bd4e609"
+ },
+ "02_annexure_to_fir_whatsapp_chat.pdf": {
+  "pages": 1,
+  "sha256": "2e6957072fb5c56cd976acfefbc3410b3f808581471d4bd939741194ac1641d3"
+ },
+ "03_partnership_deed_extract.pdf": {
+  "pages": 1,
+  "sha256": "009304256594486d4f537eea7d18f372f8bb0b1b543f25eed94258b3e740e833"
+ },
+ "04_clients_bank_statement_summary.pdf": {
+  "pages": 1,
+  "sha256": "d1ac7f13cac9e4013f1acb9bb32d62cd4f0b17ed0dcf720be62a69911367cd8f"
+ },
+ "05_supplier_confirmations.pdf": {
+  "pages": 1,
+  "sha256": "b616779a9af31014dcf8bce3f1c8539d8f2405b31078a20bb6a6b1b12938c2a4"
+ },
+ "06_clients_email_30_september_2025.pdf": {
+  "pages": 1,
+  "sha256": "a78795b181f7c0bf9bbdc6a179e749b821cd7f7d8f9dab9ed53ed4d332f9b433"
+ },
+ "07_civil_suit_first_page.pdf": {
+  "pages": 1,
+  "sha256": "f1584ac78d7b3fe3b15ba5f7a4e75c6ed7f23113455be22d1ae6fb347b0ee3b5"
+ },
+ "08_notice_under_section_35.pdf": {
+  "pages": 1,
+  "sha256": "720bed6bedfc5f85789e7f6afe75817be05d65bffcb602532c390fa1f5f982de"
+ },
+ "09_complainants_advocate_letter.pdf": {
+  "pages": 1,
+  "sha256": "02bf8947717bfe032db4049fbbe665133d5bf70b94e287fd266b2d80f162242d"
+ }
+}

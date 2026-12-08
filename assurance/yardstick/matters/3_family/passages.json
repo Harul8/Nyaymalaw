@@ -1,0 +1,8 @@
+{"judgments": [
+ {"case_id": "SC_2020_RAJNESH_VS_NEHA", "for": "maintenance under several laws: disclose earlier orders, adjust or set off; disclosure affidavits; from the date of application", "pattern": "set[- ]off|adjust|affidavit of disclosure|date (of|on which the) (filing|application)"},
+ {"case_id": "SC_2020_SATISH_CHANDER_AHUJA_VS_SNEHA_AHUJA", "for": "shared household includes the in-laws' house; S.R. Batra not the correct law", "pattern": "Batra"},
+ {"case_id": "SC_2006_SR_BATRA_AND_ANR_VS_SMT_TARUNA_BATRA", "for": "the overruled holding the other side cites", "pattern": "taken on rent by the husband|belongs to the husband|joint family"},
+ {"case_id": "SC_2022_KAMATCHI_VS_LAKSHMI_NARAYANA", "for": "no limitation for an application under section 12; time runs only for breach of an order", "pattern": "468|limitation"},
+ {"case_id": "SC_2022_PRABHA_TYAGI_VS_KAMLESH_DEVI", "for": "the woman need not have been living with the respondents when the complaint is made", "pattern": "not mandatory|actually lived|at the time of"},
+ {"case_id": "SC_2017_KALYAN_DEY_CHOWDHURY_VS_RITA_DEY_CHOWDHURY_NEE_NANDY", "for": "a quarter of the husband's net salary as a just amount", "pattern": "25%|25 per cent|twenty[- ]five per cent"}
+]}

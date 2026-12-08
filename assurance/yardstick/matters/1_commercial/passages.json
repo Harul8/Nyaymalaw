@@ -1,0 +1,10 @@
+{"judgments": [
+ {"case_id": "SC_2022_DASHRATHBHAI_TRIKAMBHAI_PATEL_VS_HITESH_MAHENDRABHAI_PATEL", "for": "a cheque presented for more than the debt then due after part payment: no offence; endorse under section 56", "pattern": "section 56|sum represented in the cheque|legally enforceable debt at the time of"},
+ {"case_id": "SC_2010_RANGAPPA_VS_SRI_MOHA", "for": "the section 139 presumption includes a legally enforceable debt; rebuttable on a preponderance", "pattern": "presumption .{0,80}(include|includ).{0,60}(existence|legally enforceable)"},
+ {"case_id": "SC_1999_MS_SAKETH_INDIA_LIMITED_AND_OTHERS_VS_MS_INDIA_SECURITIES_LIMITED", "for": "computing the one month for the complaint: the day the cause of action arose is excluded", "pattern": "exclud"},
+ {"case_id": "SC_2022_GUJARAT_STATE_CIVIL_SUPPLIES_VS_MAHAKALI_FOODS_PVT_LTD_UNIT_2", "for": "Chapter V of the MSMED Act overrides an arbitration agreement; the Council's reference proceeds", "pattern": "overrid.{0,120}Arbitration Act|independent arbitration agreement"},
+ {"case_id": "SC_2021_MS_SILPI_INDUSTRIES_VS_KERALA_STATE_ROAD_TRANSPORT", "for": "the Limitation Act applies to arbitration under section 18(3) of the MSMED Act", "pattern": "Limitation Act.{0,120}(applicable|appl(y|ies)).{0,120}(arbitration|Section 18)"},
+ {"case_id": "SC_2019_PERKINS_EASTMAN_ARCHITECTS_DPC_VS_HSCC_INDIA_LIMITED", "for": "a party with an interest in the outcome cannot appoint a sole arbitrator", "pattern": "interest in the outcome|exclusive right"},
+ {"case_id": "SC_2019_BHARAT_BROADBAND_NETWORK_LIMITED_VS_UNITED_TELECOMS_LIMITED", "for": "section 12(5) ineligibility is waived only by an express agreement in writing after the dispute arises", "pattern": "express agreement in writing"},
+ {"case_id": "SC_2021_SRIPATI_SINGH_SINCE_DECEASED_THROUGH_VS_THE_STATE_OF_JHARKHAND", "for": "a cheque given for a debt crystallised at presentation attracts section 138", "pattern": "crystallis|crystalliz"}
+]}

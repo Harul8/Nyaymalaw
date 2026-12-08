@@ -1,0 +1,131 @@
+=== 01_fir.pdf ===
+# FIRST INFORMATION REPORT
+(Under Section 173 of the Bharatiya Nagarik Suraksha Sanhita, 2023)
+
+| 1. District: Central Delhi        P.S.: Kotwali        Year: 2026        FIR No.: 0391
+| 2. Date and time of FIR: 02.12.2026, 18:40 hrs
+| 3. Acts and sections: Bharatiya Nyaya Sanhita, 2023 - sections 316(2), 318(4), 351(2)
+| 4. Occurrence of offence: from 05.01.2025 to 14.10.2025
+|    Information received at P.S.: on direction of the Ld. Judicial Magistrate First Class (Central),
+|    Tis Hazari Courts, order dated 21.11.2026 under section 175(3) BNSS on complaint dated 10.11.2025
+| 5. Type of information: Written
+| 6. Place of occurrence: Shop No. 27, Bhagirath Palace, Chandni Chowk, Delhi 110006
+| 7. Complainant: Vivek Bajaj s/o Late Harish Bajaj, aged 41, r/o 14/3, Shakti Nagar, Delhi 110007
+| 8. Details of known suspect: Nikhil Sood s/o Ramesh Sood, aged 39, r/o C-112, Ashok Vihar Phase I, Delhi 110052
+| 10. Total value of property: Rs. 34,60,000
+
+## 12. Contents of the FIR (complaint as received)
+To the SHO, P.S. Kotwali, Delhi.
+I, Vivek Bajaj, am a partner with Nikhil Sood in the firm Sood & Bajaj Electricals, Shop No. 27, Bhagirath Palace, Chandni Chowk, carrying on wholesale business of electrical goods under a partnership deed dated 02.04.2021. Under the deed Nikhil Sood looked after purchases and payments to suppliers and I looked after sales and collections. The firm's current account with Chandni Chowk Mercantile Bank is operated by either partner singly.
+Between 05.01.2025 and 25.09.2025 Nikhil Sood dishonestly transferred Rs. 34,60,000 from the firm's current account to his own savings account in 21 transfers, without my knowledge or consent, and used the firm's money for his own purposes. To hide this he made false entries in the stock register showing purchases that never came. When I found out and confronted him at the shop on 14.10.2025 in the presence of our salesman Arif, he shouted that he would see that I never do business in Chandni Chowk again and that my family would suffer if I went to the police.
+Nikhil Sood has thus committed criminal breach of trust and cheating in respect of the firm's money entrusted to him and criminally intimidated me. I request strict action and recovery of the firm's money. Copy of the bank statement of the firm and a printout of my WhatsApp chat with him are annexed.
+sd/- Vivek Bajaj, 10.11.2025
+Endorsement: In compliance with the order of the Ld. JMFC dated 21.11.2026, case registered and investigation marked to SI Manoj Tyagi. - Duty Officer, P.S. Kotwali, 02.12.2026.
+
+=== 02_annexure_to_fir_whatsapp_chat.pdf ===
+## Annexure C-2 to the complaint: WhatsApp chat printout (Vivek Bajaj with Nikhil Sood)
+| [03/08/2025, 21:14] Vivek Bajaj: Nikhil, I saw the statements you sent on Friday.
+| [03/08/2025, 21:15] Vivek Bajaj: I know you have been paying the suppliers from your own account since the bank froze our OD limit in January.
+| [03/08/2025, 21:15] Vivek Bajaj: Fine for now but keep me in the loop on every payment, and send me the supplier receipts.
+| [03/08/2025, 21:31] Nikhil Sood: Yes bhai. All supplier receipts are in the blue file at the shop. Will send the summary every month.
+| [14/10/2025, 22:02] Vivek Bajaj: After what you said today I will go to the police.
+| [14/10/2025, 22:09] Nikhil Sood: Go wherever you want. I have done nothing wrong. Every rupee is accounted for in the books.
+Certified that this printout is a true copy of the chat on my mobile phone. sd/- Vivek Bajaj
+
+=== 03_partnership_deed_extract.pdf ===
+# DEED OF PARTNERSHIP (extract)
+This deed of partnership is made at Delhi on 2 April 2021 between Nikhil Sood s/o Ramesh Sood (first partner) and Vivek Bajaj s/o Late Harish Bajaj (second partner).
+1. The partners shall carry on the business of wholesale trading in electrical goods under the name Sood & Bajaj Electricals at Shop No. 27, Bhagirath Palace, Chandni Chowk, Delhi 110006.
+4. The capital of the firm shall be contributed by the partners equally. The partners shall share profits and losses equally.
+7. Each partner may draw up to Rs. 50,000 (Rupees fifty thousand) per month from the firm against his share of profits, to be adjusted in his capital account at the close of the year.
+9. The first partner shall look after purchases from and payments to suppliers. The second partner shall look after sales and collections from customers. Each partner shall keep the other informed.
+11. The firm's current account shall be operated by either partner singly.
+14. Proper books of account shall be kept at the place of business and each partner shall have access to them at all times.
+16. All disputes between the partners relating to the firm, its accounts or this deed shall be referred to a sole arbitrator appointed by the partners by mutual consent, under the Arbitration and Conciliation Act, 1996.
+17. On dissolution the accounts of the firm shall be settled in the manner provided by section 48 of the Indian Partnership Act, 1932.
+sd/- Nikhil Sood     sd/- Vivek Bajaj     Witnesses: (1) sd/- (2) sd/-
+
+=== 04_clients_bank_statement_summary.pdf ===
+## Summary prepared by the client from his savings account no. 20031187455, Chandni Chowk Mercantile Bank (01.01.2025 to 30.09.2025)
+Credits from the firm's current account (21 transfers), month by month:
+| Month 2025      Transfers   Amount (Rs.)
+| January             2         3,20,000
+| February            3         4,10,000
+| March               2         3,90,000
+| April               3         4,40,000
+| May                 2         3,60,000
+| June                3         4,20,000
+| July                2         3,80,000
+| August              2         3,70,000
+| September           2         3,70,000
+| Total              21        34,60,000
+
+Debits out of the same account in the period, by payee:
+| Prakash Cables & Wires (firm's supplier)           9,80,000
+| Jyoti Switchgear (firm's supplier)                 7,45,000
+| Mehta Lighting Co. (firm's supplier)               6,15,000
+| Rana Conduits (firm's supplier)                    5,50,000
+| Avadh Housing Finance - EMI, home loan no. AHF/DL/5521 (Rs. 60,000 x 7, March to September)   4,20,000
+| Cash withdrawal at branch, 22.09.2025              1,50,000
+Prepared from the bank's statement by Nikhil Sood. The bank's statement is with him.
+
+=== 05_supplier_confirmations.pdf ===
+## Prakash Cables & Wires, Lajpat Rai Market, Delhi
+Date: 20.11.2025. To whom it may concern: We confirm that we received Rs. 9,80,000 between January and September 2025 from the savings account of Mr. Nikhil Sood towards our bills on Sood & Bajaj Electricals for cables supplied to the firm. sd/- Proprietor
+
+## Jyoti Switchgear, Bhagirath Palace, Delhi
+Date: 21.11.2025. We confirm receipt of Rs. 7,45,000 from Mr. Nikhil Sood's personal account during January to September 2025 against our invoices on M/s Sood & Bajaj Electricals. sd/- Partner
+
+## Mehta Lighting Co., Chandni Chowk, Delhi
+Date: 21.11.2025. Received Rs. 6,15,000 in 2025 from Nikhil Sood against the dues of Sood & Bajaj Electricals for LED fittings. sd/- Manager (Accounts)
+
+## Rana Conduits, Mundka, Delhi
+Date: 24.11.2025. Payments of Rs. 5,50,000 received from Nikhil Sood (personal a/c) towards supplies of PVC conduits made to Sood & Bajaj Electricals, January to August 2025. sd/- Proprietor
+
+=== 06_clients_email_30_september_2025.pdf ===
+## Email
+From: Nikhil Sood <nikhil.sood@mailbox.example>
+To: Vivek Bajaj <vivek.bajaj@mailbox.example>
+Date: Tuesday, 30 September 2025, 23:02
+Subject: Accounts Jan-Sep
+
+Vivek,
+As promised, the summary. Since the bank froze our OD in January, I have been paying our suppliers from my own account out of the transfers from the firm account - Rs. 28,90,000 so far, all receipts in the blue file.
+I must also tell you that I used Rs. 4,20,000 of the firm's money for my home loan EMIs, Rs. 60,000 a month from March to September, because my salary from the other business stopped. Please debit it to my drawings - it is within what the deed allows me. I will settle the rest when we close the year.
+Nikhil
+
+=== 07_civil_suit_first_page.pdf ===
+# IN THE COURT OF THE DISTRICT JUDGE (CENTRAL), TIS HAZARI COURTS, DELHI
+Civil Suit No. 1184 of 2025
+Nikhil Sood s/o Ramesh Sood, C-112, Ashok Vihar Phase I, Delhi 110052 ... Plaintiff
+versus
+Vivek Bajaj s/o Late Harish Bajaj, 14/3, Shakti Nagar, Delhi 110007 ... Defendant
+## SUIT FOR DISSOLUTION OF PARTNERSHIP AND RENDITION OF ACCOUNTS
+The plaintiff respectfully submits:
+1. The plaintiff and the defendant are equal partners in Sood & Bajaj Electricals under a deed dated 02.04.2021.
+2. Since October 2025 the defendant has taken exclusive control of the shop and the books of account, has stopped the plaintiff from entering the shop and is collecting the firm's dues alone.
+3. The plaintiff seeks dissolution of the firm, rendition of accounts from 01.04.2024 and settlement of accounts under section 48 of the Indian Partnership Act, 1932.
+Filed on 03.11.2025. Next date: 16.01.2027 (for framing of issues).
+
+=== 08_notice_under_section_35.pdf ===
+# DELHI POLICE - P.S. KOTWALI
+## NOTICE OF APPEARANCE UNDER SECTION 35(3) OF THE BHARATIYA NAGARIK SURAKSHA SANHITA, 2023
+No. 1427/SHO-Kotwali. Dated 04.12.2026.
+To: Nikhil Sood s/o Ramesh Sood, C-112, Ashok Vihar Phase I, Delhi 110052.
+In exercise of the powers under section 35(3) BNSS, you are informed that during the investigation of FIR No. 0391/2026, P.S. Kotwali, under sections 316(2), 318(4) and 351(2) BNS, it has been revealed that there are reasonable grounds to question you. You are directed to appear before the undersigned at P.S. Kotwali on 10.12.2026 at 11:00 a.m. with the books of account of the firm and your bank statements for the year 2025.
+You are informed that if you comply with this notice you will not be arrested in respect of this offence unless, for reasons to be recorded, the police officer is of the opinion that you ought to be arrested. If you fail to comply, you are liable to be arrested.
+sd/- SI Manoj Tyagi, Investigating Officer, P.S. Kotwali
+
+=== 09_complainants_advocate_letter.pdf ===
+# SHARMA BAKSHI & CO., ADVOCATES
+B-7, Lawyers' Chambers, Tis Hazari Courts, Delhi 110054
+Date: 05.12.2026
+
+To: Mr. Nikhil Sood, C-112, Ashok Vihar Phase I, Delhi 110052
+
+Sub: FIR No. 0391/2026, P.S. Kotwali
+
+Sir,
+We write on behalf of our client Mr. Vivek Bajaj. As you are aware, an FIR has now been registered against you on the direction of the Court. Our client remains willing to resolve the matter if you (a) withdraw Civil Suit No. 1184 of 2025 unconditionally and (b) pay Rs. 34,60,000 to the firm within 15 days. Our client will then cooperate in bringing the criminal proceedings to a close.
+You may be advised to apply for anticipatory bail. We place you on notice that our client will oppose any such application, and that in law anticipatory bail, if granted at all, can only be for a limited period, after which you must surrender and apply for regular bail, as held by the Supreme Court in Salauddin Abdulsamad Shaikh v. State of Maharashtra, (1996) 1 SCC 667. Any protection you obtain will therefore be short-lived.
+Yours faithfully, sd/- for Sharma Bakshi & Co.
