@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from tests.journey_support import playwright_api
-from tests.test_the_journey_login_to_logout import (
+from tests.journey_support import (
     BRIEF,
     WIDTHS,
     _advise,
@@ -25,7 +25,7 @@ from tests.test_the_journey_login_to_logout import (
     _sign_out,
     _start_matter,
 )
-from tests.test_the_journey_login_to_logout import (
+from tests.journey_support import (
     journey as _base_journey,
 )
 

@@ -7,7 +7,7 @@ four choices (one, or several ticked), the default NM goes on with where it is n
 The advocate may always answer in their own words instead. A question that changes nothing is never built: it must say what
 depends on it (the rule of the declared gate G-GAP).
 
-WHO DECIDES. The model proposes questions (37d); code decides whether one is shown (admit): well-formed, saying what depends on it,
+WHO DECIDES. A model step proposes questions; code decides whether one is shown (admit): well-formed, saying what depends on it,
 not asked before in the conversation, no link, never asking for a password, a code or a card. Code also checks every answer
 against its choices (answer).
 
@@ -109,13 +109,23 @@ def _why_refused(item, seen, disputes):
         return "it names something it depends on that this answer does not have"
     words = " ".join([item["header"], item["question"], item["why"], *labels,
                       *(choice.get("description", "") for choice in choices)])
+    forbidden = unsafe(words)
+    if forbidden:
+        return forbidden
+    if _key(item["question"]) in seen:
+        return "it was asked before in this conversation"
+    return None
+
+
+def unsafe(words):
+    """Why NM never shows these words, nor keeps them as a name: a link, or a request for a password, a code or a card - or ""
+    where nothing forbids them. The one owner of that filter: every question passes it (_why_refused), and so do a
+    conversation's title and the advocate's own name and particulars for it (conversation.py, titles.py)."""
     if _LINK.search(words):
         return "it carries a link"
     if _SECRET.search(words):
         return "it asks for a password, a code or a card"
-    if _key(item["question"]) in seen:
-        return "it was asked before in this conversation"
-    return None
+    return ""
 
 
 def answer(question, given):
@@ -371,70 +381,3 @@ def conversation_rows(turn_id, asked):
                      "record_role": "original_account" if mine else "nm_interpretation", "text": text})
     return rows
 
-
-# --- what the model would ask (plan AN.37, piece 37d) ------------------------------------------------------------------------
-
-OPERATION = "core_questions"
-_STRING = {"type": "string"}
-
-
-def _object(fields):
-    return {"type": "object", "additionalProperties": False, "required": list(fields), "properties": fields}
-
-
-CHOICE = _object({"label": _STRING, "description": _STRING})
-QUESTION = _object({"header": _STRING, "question": _STRING, "why": _STRING, "choices": {"type": "array", "items": CHOICE},
-                    "multiple": {"type": "boolean"}, "default": {"type": "array", "items": _STRING},
-                    "depends": {"type": "array", "items": _STRING}})
-SCHEMA = _object({"questions": {"type": "array", "items": QUESTION}})
-
-PROPOSE = """Message: You receive an advocate's own messages to us about a client's matter, and our understanding of it as our research has set it out: each dispute with its ID, who is on each side, its legal questions, the rights at stake, the relief sought and the facts we found missing; what our reading of their papers found - whom it took to be the client's people (none means neither their messages nor the papers showed it), where papers record one act or matter differently, and the pages we could not read; and the questions already put to the advocate in this conversation. We are about to research the law and write our answer. Before we write it, we can put a few questions to the advocate in a short window; they answer by picking a choice or in their own words; where we go on before they answer, we go on with the answer we name.
-
-Purpose: Ask only what the advocate alone can settle and what would change the answer we write - for example whom they act for, where their messages do not say and the matter has parties on opposite sides; what they want from us, where their message could mean quite different work; which of several disputes to take up now, where their words suggest they want only some; a fact only they can know that changes the law that applies or a time limit, such as the date their client received a notice; which account to go by where papers differ on something the answer turns on; whether to go on without pages we could not read where those pages matter. Do not ask what their messages already settle, what our research can find, or a question of law that is ours to answer, and never ask again what was asked before. Most messages need no question: asking nothing is the usual outcome.
-
-For each question: header, a few words naming it; question, in plain words; why, one line on what in our answer depends on it; choices, two to four likely answers, each with a label and, where it helps, a short description; multiple, whether more than one may be chosen; default, the choice we will go on with if they do not answer - the likeliest on what they have said; and depends, the IDs of the disputes whose part of the answer turns on it (none where the whole answer does).
-
-Work in a loop: list what is unclear, check each item against their messages and our understanding, drop what is settled or would not change the answer, then give at most the few questions that truly matter.
-
-Outcome: questions - possibly none."""
-
-
-def propose(calls, context, interpreted, plan, asked_before):
-    """The questions the model would put to the advocate once the plan is known (37d), for code to admit. None where the plan
-    has no dispute to ask about; nothing where the step fails - a turn is never refused for want of a question. A usage limit or
-    a refused permission stops the turn as anywhere else."""
-    import json
-
-    from nm.core_engine import reasoning
-    from nm.core_engine.understanding import advocate_messages
-    from nm.shared.model_port import ModelError, Prompt, SchemaViolation, Tier, UsageLimitReached, canonical_schema_data
-
-    understanding = (plan.get("proposal") or {}).get("understanding") or {}
-    disputes = [{key: deepcopy(dispute.get(key)) for key in ("id", "name", "between", "legal_questions", "rights_at_stake",
-                                                             "relief_sought", "missing_facts")}
-                for dispute in understanding.get("disputes") or []]
-    if not disputes:
-        return []
-    # Plan AN.37 (piece 37e): what code and the reading found that only the advocate may settle - the model decides whether
-    # any of it is worth asking.
-    proposal = plan.get("proposal") or {}
-    found = {"client_people": list(proposal.get("client_people") or []),
-             "papers_differ": [{"point": item.get("point"), "why_it_matters": item.get("why_it_matters")}
-                               for item in proposal.get("connections") or [] if item.get("kind") == "papers_differ"],
-             "pages_not_read": [{"paper": item.get("name"), "page": item.get("page"), "why": item.get("reason")}
-                                for item in context.get("unread_document_pages") or ()]}
-    user = json.dumps({"advocate_messages": [row["text"] for row in advocate_messages(context)], "disputes": disputes,
-                       "found_in_the_papers": found, "asked_before": list(asked_before)}, ensure_ascii=False)
-    try:
-        receipt = calls.structured(Prompt(system=PROPOSE, user=user, operation=OPERATION, effort=reasoning.effort("questions")),
-                                   SCHEMA, Tier.ROUTINE, max_tokens=reasoning.room(calls, Tier.ROUTINE, PROPOSE, user,
-                                                                                    json.dumps(SCHEMA)))
-        if not receipt.usable or receipt.data is None:
-            return []
-        return [{**item, "asked_by": "model"} for item in canonical_schema_data(receipt.data, SCHEMA)["questions"]]
-    except UsageLimitReached:
-        raise
-    except (ModelError, SchemaViolation) as exc:
-        import logging
-        logging.getLogger(__name__).warning("No questions were proposed: %s", type(exc).__name__)
-        return []

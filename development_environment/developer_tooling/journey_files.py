@@ -7,6 +7,10 @@ What a file borrows is read from its imports as Python reads them (plan AN.48, D
 was missed while the imports were matched as text, and the AI permission journey, which borrows the login journey that way, was
 left out of the job.
 
+A support module of the tests folder carries the browser as a test file does (plan R1.3, 8 Dec 2026): the journeys' harness moved
+from the archived login journey into tests/journey_support.py, and a journey that borrows it is found through it. Only test files
+are listed, since only they are run.
+
   python development_environment/developer_tooling/journey_files.py [tests folder]
 """
 from __future__ import annotations
@@ -41,7 +45,7 @@ def borrowed(text: str) -> set[str]:
 
 
 def journey_files(folder: Path) -> list[Path]:
-    sources = {path.stem: path.read_text(encoding="utf8", errors="replace") for path in sorted(folder.glob("test_*.py"))}
+    sources = {path.stem: path.read_text(encoding="utf8", errors="replace") for path in sorted(folder.glob("*.py"))}
     found = {name for name, text in sources.items() if BROWSER.search(text)}
     borrows = {name: borrowed(text) for name, text in sources.items()}
     grew = True
@@ -51,7 +55,7 @@ def journey_files(folder: Path) -> list[Path]:
             if name not in found and borrows[name] & found:
                 found.add(name)
                 grew = True
-    return [folder / f"{name}.py" for name in sorted(found)]
+    return [folder / f"{name}.py" for name in sorted(found) if name.startswith("test_")]
 
 
 if __name__ == "__main__":

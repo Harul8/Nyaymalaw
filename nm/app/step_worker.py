@@ -10,8 +10,12 @@ worker says how it was taken; the progress the page reads and NM's open question
 server stops no step; a big matter's own processing cannot slow other advocates' pages; and the web server needs no graphics card.
 Unset (or 'inside'), everything is one process, as before.
 
-The pieces on each side: the web server's SharedProgress, SharedDesk and RemoteSteps read and ask through the store; the worker's
-MirroredProgress and MirroredDesk keep the store told while they work as before; StepWorker is the worker's loop.
+The pieces on each side: the web server's SharedProgress and RemoteSteps read and ask through the store; the worker's
+MirroredProgress keeps the store told while it works as before; StepWorker is the worker's loop.
+
+Plan R1.5 (D482): while NM is being rebuilt it takes no new message. The worker keeps its process machinery - the one claim on the
+store's steps, the beat, the orderly stop - and answers any step still handed to it with that plain refusal; what was asked of a
+step at work (Stop, Steer, answers, what waits) and NM's windows of questions went with the old engine (nm/Archives/old_engine).
 """
 from __future__ import annotations
 
@@ -24,7 +28,6 @@ import time
 from pathlib import Path
 
 from nm.app.turn_progress import KEEP_SECONDS, TurnProgress
-from nm.core_engine.questions import Refused
 
 _log = logging.getLogger("nm.steps")
 
@@ -114,39 +117,6 @@ class SharedProgress:
         return None
 
     shown = saved = tentative = end = report
-
-
-class _Window:
-    def __init__(self, view):
-        self._view = view
-
-    def view(self):
-        return self._view
-
-
-class SharedDesk:
-    """NM's open questions, as the worker shows them in the shared store (the web server's QuestionDesk); answers go to the worker,
-    which takes them as its window does and says how."""
-
-    def __init__(self, share, *, wait=VERDICT_WAIT):
-        self._share, self._wait = share, wait
-
-    def window(self, advocate_id, turn_id):
-        if not alive(self._share):
-            return None
-        view = self._share.window(advocate_id, turn_id)
-        return None if view is None else _Window(view)
-
-    def answer(self, advocate_id, turn_id, given):
-        verdict = ask_worker(self._share, advocate_id, turn_id, "answers", given, wait=self._wait)
-        if verdict is None or verdict.get("state") == "closed":
-            return "closed"
-        if "refused" in verdict:
-            raise Refused(verdict["refused"])
-        return verdict.get("state", "taken")
-
-    def close(self, advocate_id, turn_id):
-        return None
 
 
 def ask_worker(share, advocate_id, turn_id, kind, asked, *, wait=VERDICT_WAIT):
@@ -257,8 +227,8 @@ class MirroredProgress(TurnProgress):
 
 
 class StepWorker:
-    """The step worker's loop: the steps the web server took, begun within the limits; what is asked of those at work, taken and
-    answered; NM's open questions shown; a beat every BEAT_EVERY seconds."""
+    """The step worker's loop: each step the web server handed it answered, and each thing asked of one at work; a beat every
+    BEAT_EVERY seconds. Plan R1.5 (D482): no step is worked while NM is being rebuilt - each is refused in plain words."""
 
     def __init__(self, app, *, name=None):
         self.app, self.share = app, app.step_share
@@ -267,7 +237,7 @@ class StepWorker:
 
     def start(self):
         """At the worker's start: its earlier run's claims released (D73), its windows closed, the progress it left said stopped,
-        and the steps it left taken up (48f3)."""
+        and the steps it left taken up (48f3) - plan R1.5 (D482): let go, none worked, while NM is being rebuilt."""
         from nm.app.main import _take_up_what_an_earlier_run_left
         self.share.close_windows()
         self.share.withdraw_all()  # 52g: what was asked of the run before this one is asked of no one now
@@ -281,33 +251,13 @@ class StepWorker:
         _take_up_what_an_earlier_run_left(self.app)
 
     def tick(self):
-        """One look: the steps taken, what is asked, the windows shown."""
+        """One look: each step handed to the worker refused as NM refuses a new message while it is rebuilt (plan R1.5, D482), and
+        each thing asked of a step at work answered as unknown - none is at work."""
         from nm.app import api
-        for number, advocate_id, turn_id, asked in self.share.take():
-            api.work_handed_step(self.app, number, advocate_id, turn_id, asked)
-        for number, advocate_id, turn_id, kind, asked in self.share.controls():
-            self.share.verdict(number, self._taken(advocate_id, turn_id, kind, asked))
-        self.app.questions.show_open()
-
-    def _taken(self, advocate_id, turn_id, kind, asked):
-        try:
-            if kind == "stop":
-                return {"stopping": bool(self.app.stop_turn(advocate_id, turn_id))}
-            if kind == "steer":
-                return {"taken": bool(self.app.steered(advocate_id, turn_id, asked))}
-            if kind == "answers":
-                return {"state": self.app.questions.answer(advocate_id, turn_id, asked)}
-            if kind == "queued":
-                self.app.save_queued(advocate_id=advocate_id, chat_id=asked["chat_id"], queued=asked["queued"])
-                return {"saved": True}
-        except Refused as exc:
-            return {"refused": str(exc)}
-        except LookupError:
-            return {"missing": True}
-        except Exception as exc:  # noqa: BLE001 - said to the web server as not done; the worker goes on
-            _log.warning("What was asked of a step could not be taken (%s).", type(exc).__name__)
-            return {"failed": type(exc).__name__}
-        return {"unknown": kind}
+        for number, _advocate_id, _turn_id, _asked in self.share.take():
+            self.share.answer(number, {"status": 503, "detail": dict(api.NOT_TAKING)})
+        for number, _advocate_id, _turn_id, kind, _asked in self.share.controls():
+            self.share.verdict(number, {"unknown": kind})
 
     def run(self):
         """Look every LOOK_EVERY seconds until stopped; beat every BEAT_EVERY seconds; let go of what was answered long ago."""

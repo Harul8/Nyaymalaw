@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.served_application import OWNER, successful
+from tests.served_application import OWNER, saved_conversation
 
 pytestmark = pytest.mark.class_a
 DAMAGE = {
@@ -26,7 +26,7 @@ SAID = "This conversation could not be read reliably."
 @pytest.fixture
 def damaged(served, request):
     """(served, the address parts of the owner's one conversation), its file then damaged as the case says."""
-    successful(served)
+    saved_conversation(served)
     (matter,) = served.store.list_for(OWNER).matters
     chat = served.client.get("/api/work").json()["chats"][0]["chat_id"]
     turn = served.client.get(f"/api/chats/{chat}").json()["turns"][0]["turn_id"]
@@ -43,15 +43,6 @@ def test_each_address_that_reads_the_conversation_says_it_could_not_be_read(dama
     served, parts = damaged
     answer = served.client.get(address.format(**parts))
     assert answer.status_code == 503 and answer.json()["detail"] == SAID
-
-
-@pytest.mark.parametrize("damaged", sorted(DAMAGE), indirect=True)
-def test_what_waits_is_said_not_to_be_saved_and_a_discard_says_it_could_not_be_read(damaged):
-    served, parts = damaged
-    queued = served.client.put(f"/api/chats/{parts['chat']}/queued", json={"queued": [{"text": "A line that waits."}]})
-    assert queued.status_code == 503 and queued.json()["detail"]["code"] == "queue_not_saved"
-    discard = served.client.post("/api/turn/discard", json={"chat_id": parts["chat"], "turn_id": parts["turn"]})
-    assert discard.status_code == 503 and discard.json()["detail"] == SAID
 
 
 @pytest.mark.parametrize("damaged", sorted(DAMAGE), indirect=True)

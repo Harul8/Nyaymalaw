@@ -17,20 +17,19 @@ import pytest
 
 from nm.app import api
 from nm.core_engine.conversation import chat_matter_id
-from tests.served_application import OTHER, OWNER, successful
-from tests.test_core_answer_sections import Scripted, scripted_answers
-from tests.test_steps_run_as_jobs import Held
+from tests.served_application import OTHER, OWNER, saved_conversation
 
 pytestmark = pytest.mark.class_a
 
 
 @pytest.fixture
 def chat(served):
-    """The owner's saved conversation, listed once in the history (so its line is kept): its chat id."""
-    reply = successful(served)
+    """The owner's saved conversation, listed once in the history (so its line is kept): its chat id. Plan R1.3 (D481): one the
+    new engine made, saved by the conversation store, since NM takes no message while it is rebuilt (R1.5)."""
+    chat_id = saved_conversation(served)
     history = served.client.get("/api/work").json()
-    assert [row["chat_id"] for row in history["chats"]] == [reply["chat_id"]]
-    return reply["chat_id"]
+    assert [row["chat_id"] for row in history["chats"]] == [chat_id]
+    return chat_id
 
 
 def _delete(client, chat_id):
@@ -88,35 +87,6 @@ def test_another_advocate_can_neither_delete_nor_see_nor_put_back_nor_erase_it(s
     assert other.post(f"/api/deleted-chats/{ref}/put-back").status_code == 404
     assert other.post(f"/api/deleted-chats/{ref}/erase").status_code == 404
     assert served.client.get("/api/deleted-chats").json()["deleted"][0]["ref"] == ref, "still the owner's to put back"
-
-
-def test_a_conversation_nm_is_working_on_is_not_deleted(served):
-    scripted_answers(served, Scripted())
-    held = Held(served)
-    served.app.step_jobs.wait_seconds = 0.2
-    reply = served.client.post("/api/turn", json={"message": "Inspect this reported account.", "turn_id": "turn-1"})
-    assert reply.status_code == 202
-    assert held.entered.wait(10)
-    chat = reply.json()["chat_id"]
-    refused = _delete(served.client, chat)
-    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "conversation_at_work"
-    held.go.set()
-    served.app.step_jobs.of(OWNER, "turn-1").exception(timeout=30)
-    for _ in range(100):
-        if not served.app.turn_running(OWNER, "turn-1"):
-            break
-        import time
-        time.sleep(0.02)
-    assert _delete(served.client, chat).status_code == 200, "once NM has finished, it can be"
-
-
-def test_a_message_sent_to_a_deleted_conversation_is_refused_before_nm_does_any_work(served, chat):
-    _delete(served.client, chat)
-    calls = len(served.model.calls)
-    reply = served.client.post("/api/turn", json={"message": "And the second notice?", "turn_id": "turn-2", "chat_id": chat})
-    assert reply.status_code == 410, reply.text
-    assert reply.json()["detail"]["code"] == "conversation_deleted"
-    assert len(served.model.calls) == calls, "no model call was made for it"
 
 
 def test_a_route_that_names_nothing_is_not_found(served):

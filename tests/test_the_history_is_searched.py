@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.served_application import OTHER, successful
+from tests.served_application import OTHER, saved_conversation
 
 pytestmark = pytest.mark.class_a
 
@@ -24,9 +24,9 @@ def searched(served, words, client=None, **page):
 @pytest.fixture
 def three(served):
     """Three conversations of the owner's, newest last: one renamed, one with particulars, one as sent."""
-    lease = successful(served, message="Inspect this reported account of the Andheri shop lease.", turn_id="turn-1")["chat_id"]
-    cheque = successful(served, message="Inspect this reported account of a dishonoured cheque.", turn_id="turn-2")["chat_id"]
-    plain = successful(served, message="Inspect this reported account of a boundary wall.", turn_id="turn-3")["chat_id"]
+    lease = saved_conversation(served, message="Inspect this reported account of the Andheri shop lease.", turn_id="turn-1")
+    cheque = saved_conversation(served, message="Inspect this reported account of a dishonoured cheque.", turn_id="turn-2")
+    plain = saved_conversation(served, message="Inspect this reported account of a boundary wall.", turn_id="turn-3")
     assert served.client.put(f"/api/chats/{lease}/name", json={"name": "Mehta lease renewal"}).status_code == 200
     assert served.client.put(f"/api/chats/{cheque}/particulars",
                              json={"client": "Asha Rao", "court": "Metropolitan Magistrate, Esplanade"}).status_code == 200

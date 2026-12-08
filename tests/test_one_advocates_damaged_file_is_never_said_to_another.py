@@ -13,7 +13,7 @@ import logging
 import pytest
 
 from nm.app import api
-from tests.served_application import OTHER, OWNER, successful
+from tests.served_application import OTHER, OWNER, saved_conversation
 
 pytestmark = pytest.mark.class_a
 
@@ -21,10 +21,9 @@ pytestmark = pytest.mark.class_a
 @pytest.fixture
 def two(served):
     """Each of two advocates with one saved conversation: (served, the other's client, the owner's matter id)."""
-    successful(served)
+    saved_conversation(served)
     other = served.login(OTHER)
-    reply = other.post("/api/turn", json={"message": "Inspect this second account.", "turn_id": "turn-other"})
-    assert reply.status_code == 200, reply.text
+    saved_conversation(served, who=OTHER, message="Inspect this second account.", turn_id="turn-other")
     (matter,) = served.store.list_for(OWNER).matters
     for client in (served.client, other):
         history = client.get("/api/work").json()

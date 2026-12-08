@@ -24,7 +24,7 @@ import re
 import threading
 from collections import OrderedDict
 
-from nm.core_engine import research
+from nm.core_engine import page_reading
 
 #: A page with fewer words says too little to be called a copy of another.
 MIN_WORDS = 40
@@ -52,7 +52,7 @@ _WORD = re.compile(r"[^\W_]+(?:[./-][^\W_]+)*")
 
 
 def _words(page):
-    return [word.casefold() for word in _WORD.findall(research._reading(page["text"]))]
+    return [word.casefold() for word in _WORD.findall(page_reading.page_words(page["text"]))]
 
 
 def _figure(word):

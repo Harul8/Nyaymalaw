@@ -15,7 +15,7 @@ import json
 import pytest
 
 from nm.app import api
-from tests.served_application import successful
+from tests.served_application import saved_conversation
 
 pytestmark = pytest.mark.class_a
 MB = 1024 * 1024
@@ -80,14 +80,15 @@ def test_the_routes_that_take_a_file_keep_their_larger_size_and_no_more(served, 
 
 
 def test_what_is_within_the_size_goes_through_as_before(served):
-    successful(served)
+    saved_conversation(served)
     assert served.client.get("/api/work").status_code == 200
     wrong = served.client.post("/api/login", json={"advocate_id": "nobody@example.test", "password": "not the password"})
     assert wrong.status_code in (401, 403, 429), "an ordinary sign-in is answered by the sign-in, not by the size"
-    # What waits to be sent may hold twenty messages of 20,000 characters: 1.2 MB in an Indian script. It is not refused.
+    # What waits to be sent may hold twenty messages of 20,000 characters: 1.2 MB in an Indian script. It is not refused for
+    # its size: it reaches the route, which takes no new messages while NM is rebuilt (plan R1.5, D482).
     chat = served.client.get("/api/work").json()["chats"][0]["chat_id"]
     waits = served.client.put(f"/api/chats/{chat}/queued", json={"queued": [{"text": "న" * 20000} for _ in range(20)]})
-    assert waits.status_code == 200, waits.text
+    assert waits.status_code == 503 and waits.json()["detail"]["code"] == "not_taking_messages", waits.text
     status, _headers, _body, _read = _ask("GET", "/api/health")
     assert status == 200
 
@@ -98,15 +99,6 @@ def test_the_size_is_the_one_the_plan_records():
 
 
 # ------------------------------------------------------------- the fields that had no length (D235) ---
-
-def test_a_message_that_opens_a_turn_may_be_long_and_not_without_end():
-    assert api.TurnRequest(message="న" * 100_000).message, "a pasted brief of a hundred thousand characters is taken"
-    with pytest.raises(ValueError):
-        api.TurnRequest(message="x" * 100_001)
-    for field in ("matter_id", "chat_id", "thread_id", "turn_id"):
-        assert getattr(api.TurnRequest(message="A question.", **{field: "i" * 200}), field)
-        with pytest.raises(ValueError):
-            api.TurnRequest(message="A question.", **{field: "i" * 201})
 
 
 def test_a_sign_in_name_longer_than_any_real_one_is_refused_as_malformed_and_not_said_back(served):

@@ -16,7 +16,7 @@ import pytest
 
 from nm.app import main
 from nm.app.composition import NOT_CHECKED, NOT_READY, READY, Application
-from tests.test_core_turn import ScriptedModel
+from tests.served_application import ScriptedModel
 
 pytestmark = pytest.mark.class_a
 

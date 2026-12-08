@@ -8,52 +8,41 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
-from nm.core_engine import questions, reasoning, steps as stepwise
+from nm.core_engine import questions, reasoning
 from nm.core_engine.documents import checked_material
 from nm.shared.model_config import DEFAULT_TURN_MODEL, KNOWN_TURN_CHOICES
 from nm.shared.store_port import StaleWrite
 from nm.work_the_file.matter_contracts import Matter
 
 CONTRACT = "core_conversation_v1"
-# The conversation header still identifies the digest chain. Each row identifies
-# the receipt format it was saved under.
-WAITING_ROW_CONTRACT = "core_conversation_v2"
 HEADER = "core_conversation"
+#: Plan R1.3 (owner decision D481, 8 Dec 2026): WHICH ENGINE MADE A CONVERSATION. The new engine sets this key of the
+#: conversation's record to NEW_ENGINE when it saves it (R8.2); a conversation without it was made by the engine that was
+#: archived. Such a conversation stays in the store untouched - never changed, never deleted - and the server neither lists nor
+#: opens it: the conversation window and the history start fresh.
+MADE_BY = "core_made_by"
+NEW_ENGINE = "new_engine_v1"
+
+
+def made_by_new_engine(conversation) -> bool:
+    """Whether the new engine made this conversation (D481): its record carries MADE_BY set to NEW_ENGINE, exactly. Anything
+    else - no mark, another value, no record - is a conversation the server keeps and does not show."""
+    answers = getattr(conversation, "intake_answers", None)
+    return isinstance(answers, dict) and answers.get(MADE_BY) == NEW_ENGINE
+
+
 #: What a turn has shown of its answer while it works, sealed with the conversation as each
 #: part passes (owner decision P27, 19 Oct 2026: each section is saved when it is shown).
-#: The turn's commit replaces it in the same write; a turn that stopped after showing part
-#: of its answer is saved later with what it showed (turn.recover). It is never a turn of
+#: The turn's commit replaces it in the same write. It is never a turn of
 #: the conversation itself; base_version is the conversation's version before the turn first
 #: saved what it showed, which the advocate's page still knows.
 SHOWN = "core_shown"
 _SHOWN_FIELDS = {"turn_id", "request", "message", "documents", "activity", "elements", "metrics", "at",
                  "base_version"}
-#: From plan AN.41 (D66-D67, 5 Nov 2026) the same record is the turn being worked on, written when Send is pressed - its message
-#: and files - before any AI work, so that the conversation is in the history from that moment; each step's result is kept in it
-#: as the step finishes (STEPS), and why it stopped where it stopped part-way (D69). Its activity is never kept beside its steps:
-#: it is derived from them (turn.activity_of), so nothing is saved twice. A record of the earlier form is read as it was saved.
-_SENT_FIELDS = (_SHOWN_FIELDS - {"activity"}) | {"steps", "stopped", "steers"}
-#: From plan AN.48 (48a2, 9 Nov 2026) a matter worked step by step also keeps its go-ahead (steps.valid): which steps the run may
-#: take, the step's number and, where it waits for the advocate, after which step. A record without it is read as before.
-_STEPPED_FIELDS = _SENT_FIELDS | {"go"}
-#: Plan AN.48 (48h, D159): with what the advocate added while the matter waited, kept as their own messages.
-_ADDED_FIELDS = _STEPPED_FIELDS | {"added"}
-#: Each step's result, as it finished: the understanding of the matter and the research plan ({"interpretation", "plan"}), the time
-#: limits, each dispute's research by its id, each dispute's case by the index of its section, and what the answer has shown - its
-#: sections done, the check across them and the overview (the answering's own state). None, or empty, until the step finishes.
-STEPS = ("understood", "limits", "parts", "cases", "answered")
-#: Plan AN.67 (23d2, D331): after them, where a draft was asked for at a stop, each dispute's drafts by its name (steps.state_of's;
-#: the whole answer's by steps.WHOLE), each version in the order written. Steps without it are read as before.
-DRAFTED_STEPS = (*STEPS, "drafts")
-#: The most versions of one dispute's draft a turn keeps (23d4: each change the advocate asks for is the next version).
-MOST_DRAFTS = 20
-#: Why a turn stopped part-way (D69), by code's own name for it; turn.STOPS owns the words said for each.
-_STOP_CODE = re.compile(r"[a-z][a-z_]{0,40}\Z")
 #: What a turn has asked the advocate while it works (plan AN.37, D37-D40), sealed with the conversation as it is asked and as
 #: each answer is taken: the turn, and its questions and answers (questions.Asking.state). Read by the page; a retry of the same
 #: message reuses it; the turn's commit replaces it, the turn keeping it as "asked". Never a turn of the conversation itself.
@@ -128,17 +117,6 @@ def _unread_pages(turn_id, documents):
             for document in documents for page in document["unread"]]
 
 
-def _row_contract_valid(row):
-    if row["contract"] == CONTRACT:
-        return "waiting_messages" not in row
-    messages = row.get("waiting_messages")
-    return (row["contract"] == WAITING_ROW_CONTRACT
-            and isinstance(messages, list) and bool(messages)
-            and all(isinstance(entry, dict) and set(entry) == {"text", "taken", "said", "at"}
-                    and all(type(value) is str for value in entry.values())
-                    and _nonempty(entry["text"]) for entry in messages))
-
-
 def checked_rows(matter, advocate_id, *, copied=True):
     """The conversation's turns, each receipt and the digest chain checked. copied=False
     (P35, 21 Oct 2026) returns the matter's own turns, for a caller that only reads them or
@@ -165,11 +143,7 @@ def checked_rows(matter, advocate_id, *, copied=True):
             documents = checked_material(row["documents"]) if "documents" in row else ()
             if "asked" in row:
                 questions.check_asked(row["asked"])
-            if "steers" in row and (not row["steers"] or not _steers_valid(row["steers"])):
-                raise ValueError("conversation steers")
-            if "added" in row and (not row["added"] or not _added_valid(row["added"])):
-                raise ValueError("conversation additions")
-            if (not _row_contract_valid(row) or type(row["sequence"]) is not int
+            if (row["contract"] != CONTRACT or type(row["sequence"]) is not int
                     or row["sequence"] != sequence
                     or row["previous"] != previous or row["digest"] != digest(body)
                     or row["matter_id"] != matter.id or row["advocate_id"] != advocate_id
@@ -218,11 +192,6 @@ class TurnContext:
     choice: tuple[tuple[str, str], ...] = ()
     #: What the turn asked the advocate and the answers as they stand (plan AN.37): questions.Asking.state(), or None.
     asked: dict | None = None
-    #: What the advocate steered the answer with while it was worked on (plan AN.42, D79), in the order it came.
-    steers: tuple[dict, ...] = ()
-    #: Plan AN.48 (48h, D159): what the advocate added while the matter waited for them - each {"text", "documents", "at"} - kept
-    #: as their own messages after the latest one, in the order it came.
-    added: tuple[dict, ...] = ()
 
     @property
     def request(self):
@@ -231,14 +200,11 @@ class TurnContext:
     def payload(self):
         conversation, pages, unread = [], [], []
         for row in self.rows:
-            steered, added = row.get("steers", ()), row.get("added", ())
-            pages += document_sources(row["turn_id"], with_steered(row.get("documents", ()), steered, added))
-            unread += _unread_pages(row["turn_id"], with_steered(row.get("documents", ()), steered, added))
+            pages += document_sources(row["turn_id"], row.get("documents", ()))
+            unread += _unread_pages(row["turn_id"], row.get("documents", ()))
             conversation.append({"source_id": row["turn_id"] + ":advocate",
                                  "turn_id": row["turn_id"], "speaker": "advocate",
-                                 "record_role": "original_account", "text": said(row["message"], steered)})
-            # Plan AN.48 (48h, D159): what the advocate added while that matter waited, as their own messages after it.
-            conversation.extend(added_messages(row["turn_id"], added))
+                                 "record_role": "original_account", "text": row["message"]})
             response = row["response"]
             text = "\n\n".join(e["text"] for e in response["elements"])
             conversation.append({"source_id": row["turn_id"] + ":nm",
@@ -253,9 +219,9 @@ class TurnContext:
             if "asked" in row:
                 conversation.extend(questions.conversation_rows(row["turn_id"], row["asked"]))
         latest = {"source_id": self.turn_id + ":advocate", "turn_id": self.turn_id,
-                  "speaker": "advocate", "record_role": "original_account", "text": said(self.message, self.steers)}
-        pages += document_sources(self.turn_id, with_steered(self.documents, self.steers, self.added))
-        unread += _unread_pages(self.turn_id, with_steered(self.documents, self.steers, self.added))
+                  "speaker": "advocate", "record_role": "original_account", "text": self.message}
+        pages += document_sources(self.turn_id, self.documents)
+        unread += _unread_pages(self.turn_id, self.documents)
         context = {"position": "follow_up" if self.rows else "first", "latest": latest,
                    "conversation": conversation,
                    "current_records": deepcopy(self.rows[-1]["records"]) if self.rows else {},
@@ -269,30 +235,7 @@ class TurnContext:
         # and the understanding were made before the asking and read none of it; the writing, the review and the case read it.
         if self.asked is not None:
             context["answers"] = questions.context_answers(self.asked["questions"], self.asked["answers"])
-        # Plan AN.48 (48h, D159): only a matter given more words while it waited carries them, after the latest message, so that
-        # every other context stays exactly as it was.
-        if self.added:
-            context["added"] = added_messages(self.turn_id, self.added)
         return context
-
-
-def said(message, steers=()):
-    """The advocate's words a turn answers: its message and, from plan AN.42 (D79), what steered it while it was worked on, each
-    after a blank line, in the order it came. A turn never steered is answered on its message alone, exactly as before."""
-    return "\n\n".join([message, *(steer["text"] for steer in steers)])
-
-
-def with_steered(documents, steers, added=()):
-    """A turn's documents and, after them, those that came with what steered it (D79) and with what the advocate added while the
-    matter waited (plan AN.48, 48h): numbered on from the message's own."""
-    return [*documents, *(document for steer in [*steers, *added] for document in steer["documents"])]
-
-
-def added_messages(turn_id, added):
-    """Plan AN.48 (48h, D159): what the advocate added while a matter waited, as their own messages - each its own source, after
-    the turn's message, labelled as their own account and quoted word for word."""
-    return [{"source_id": stepwise.added_id(turn_id, number), "turn_id": turn_id, "speaker": "advocate",
-             "record_role": "original_account", "text": entry["text"]} for number, entry in enumerate(added, 1)]
 
 
 def stored_chat(advocate_id, chat_id, turn_id):
@@ -306,92 +249,25 @@ def committed_version(rows):
 
 
 def shown_of(matter, *, copied=True):
-    """What a turn not yet committed has shown of its answer, as it was saved, or None. From plan AN.41 the turn being worked on:
-    its message and files from Send, its steps as they finished (STEPS) and why it stopped, if it did (sent). copied=False returns
-    the record itself, for a caller that only reads it."""
+    """What a turn not yet committed has shown of its answer, as it was saved, or None. copied=False returns the record itself,
+    for a caller that only reads it."""
     held = (matter.intake_answers or {}).get(SHOWN) if matter is not None else None
     if held is None:
         return None
-    if (not isinstance(held, dict) or set(held) not in (_SHOWN_FIELDS, _SENT_FIELDS, _STEPPED_FIELDS, _ADDED_FIELDS)
+    if (not isinstance(held, dict) or set(held) != _SHOWN_FIELDS
             or not _nonempty(held["turn_id"])
             or not isinstance(held["request"], dict) or not isinstance(held["elements"], list)
             or type(held["base_version"]) is not int or held["base_version"] < 0
-            or any(type(e) is not dict or type(e.get("text")) is not str for e in held["elements"])
-            or "steps" in held and not _sent_valid(held)):
+            or any(type(e) is not dict or type(e.get("text")) is not str for e in held["elements"])):
         raise ValueError("What a turn has shown could not be read reliably")
     return deepcopy(held) if copied else held
-
-
-def _sent_valid(held):
-    """The form of a turn being worked on (AN.41): each step present, empty until it finishes, and why it stopped by its code."""
-    steps, stopped = held["steps"], held["stopped"]
-    return (isinstance(steps, dict) and tuple(steps) in (STEPS, DRAFTED_STEPS)
-            and _drafts_valid(steps.get("drafts", {}))
-            and (steps["understood"] is None or isinstance(steps["understood"], dict)
-                 and set(steps["understood"]) == {"interpretation", "plan"} and isinstance(steps["understood"]["plan"], dict))
-            and (steps["limits"] is None or isinstance(steps["limits"], dict))
-            and isinstance(steps["parts"], dict) and all(isinstance(part, dict) for part in steps["parts"].values())
-            and isinstance(steps["cases"], dict) and all(key.isdigit() for key in steps["cases"])
-            and (steps["answered"] is None or isinstance(steps["answered"], dict)
-                 and set(steps["answered"]) == {"sections", "cross_check", "overview"})
-            and (steps["understood"] is not None or not steps["parts"] and steps["answered"] is None)
-            and (stopped is None or isinstance(stopped, dict) and set(stopped) == {"code", "at"}
-                 and isinstance(stopped["code"], str) and _STOP_CODE.match(stopped["code"]) is not None
-                 and _nonempty(stopped["at"]))
-            and _steers_valid(held["steers"])
-            and ("go" not in held or stepwise.valid(held["go"]))
-            and ("added" not in held or "go" in held and bool(held["added"]) and _added_valid(held["added"])))
-
-
-def _added_valid(added):
-    """Plan AN.48 (48h, 48g): the advocate's messages added while a matter waited - each as a steer is kept, and, where it corrects
-    what NM read, the item it corrects and the value it gives ({"item", "value"})."""
-    try:
-        plain = [{key: entry[key] for key in ("text", "documents", "at")} for entry in added]
-        return (_steers_valid(plain) and all(set(entry) <= {"text", "documents", "at", "corrects"} for entry in added)
-                and all("corrects" not in entry or isinstance(entry["corrects"], dict)
-                        and set(entry["corrects"]) == {"item", "value"} and _nonempty(entry["corrects"]["item"])
-                        and _nonempty(entry["corrects"]["value"]) for entry in added))
-    except (KeyError, TypeError):
-        return False
-
-
-def _drafts_valid(drafts):
-    """The form of a turn's drafts (plan AN.67, 23d2): by the name of a dispute, its versions, each a saved draft's record, which
-    drafting.validate checks again in full wherever a draft is used."""
-    return (isinstance(drafts, dict) and all(isinstance(name, str) and name.strip() for name in drafts)
-            and all(isinstance(versions, list) and 0 < len(versions) <= MOST_DRAFTS
-                    and all(isinstance(version, dict) for version in versions) for versions in drafts.values()))
-
-
-def _steers_valid(steers):
-    """What the advocate steered the answer with while it was worked on (plan AN.42, D79): each message's words, the documents
-    that came with it as they were read, and when it came."""
-    try:
-        return isinstance(steers, list) and all(
-            isinstance(steer, dict) and set(steer) == {"text", "documents", "at"} and _nonempty(steer["text"])
-            and _nonempty(steer["at"]) and isinstance(steer["documents"], list)
-            and (not steer["documents"] or checked_material(steer["documents"]) is not None) for steer in steers)
-    except (KeyError, TypeError, ValueError):
-        return False
-
-
-def sent(turn_id, request, message, documents, base_version, *, at, steps=None, steers=(), go=None, added=()):
-    """A turn being worked on as it is saved when Send is pressed (plan AN.41, D66): its message and files, nothing done yet - or,
-    where the same message continues where it stopped, the steps it had finished (D70) and what steered it (D79). go (plan AN.48,
-    48a2): the go-ahead of a matter worked step by step; None (end to end) keeps the record exactly as before."""
-    return {"turn_id": turn_id, "request": deepcopy(request), "message": message, "documents": deepcopy(list(documents)),
-            "elements": [], "metrics": {}, "at": at, "base_version": base_version,
-            "steps": deepcopy(steps) if steps is not None else {name: {} if name in ("parts", "cases") else None for name in STEPS},
-            "stopped": None, "steers": deepcopy(list(steers)), **({"go": deepcopy(go)} if go is not None else {}),
-            **({"added": deepcopy(list(added))} if added else {})}
 
 
 def hold_shown(store, context, held, *, private=False):
     """Save what this turn has shown so far beside its conversation, sealed with it, before
     the turn is committed (P27). The conversation's turns are unchanged. Returns the turn's
-    context at the version written. private: held is the caller's own copy, which nothing changes afterwards (plan AN.41: the
-    record of a turn being worked on is written often, and copying it each time is work the write does not need)."""
+    context at the version written. private: held is the caller's own copy, which nothing changes afterwards (copying it each
+    time is work the write does not need)."""
     record = held if private else deepcopy(held)
 
     def build(matter):
@@ -400,7 +276,7 @@ def hold_shown(store, context, held, *, private=False):
                                      "tail_digest": None})
         candidate = replace(matter, intake_answers=metadata, version=matter.version + 1)
         # The turns were checked when the turn opened, and this write leaves them as they were: only a conversation this write
-        # begins has its header checked here (plan AN.41: a long conversation's turns took about a second to check, on every write).
+        # begins has its header checked here (a long conversation's turns took about a second to check, on every write).
         if matter.version == 0:
             checked_rows(candidate, matter.advocate_id, copied=False)
         shown_of(candidate, copied=False)
@@ -543,14 +419,14 @@ PARTICULAR_FIELDS = (*PARTICULAR_WORDS, "next_date")
 
 def _one_line(text, most, what):
     """The advocate's words as kept - one line, the spaces evened - or why they cannot be: too long, or holding a link or a
-    request for a secret (the door every shown name passes, 51b3). "" where nothing is given."""
-    from nm.core_engine import shown_words
+    request for a secret (the door every shown name passes, 51b3; its filter is the mid-turn questions', in its one owner). ""
+    where nothing is given."""
     if not isinstance(text, str):
         return None, f"the {what} is not text"
     line = " ".join(text.split())
     if len(line) > most:
         return None, f"the {what} has {len(line)} characters; at most {most} are kept"
-    forbidden = shown_words.unsafe(line) if line else ""
+    forbidden = questions.unsafe(line) if line else ""
     if forbidden:
         return None, f"the {what} cannot be kept: {forbidden}"
     return line, None
@@ -646,36 +522,6 @@ def save_particulars(store, matter, given):
     return _written(store, candidate, matter.version)
 
 
-#: Plan AN.52 (52h, D214; the review's F-20): the steers a turn being worked on was told to take, saved beside the
-#: conversation BEFORE the advocate is told "taken" - each with the turn it is for. Until now a steer lived only in the
-#: server's memory until the turn's next step took it, so a restart in between lost the advocate's correction silently.
-STEERING = "core_steering"
-
-
-def steering_of(matter, turn_id):
-    """The steers saved for this turn before it took them, oldest first; [] where there are none or they cannot be read
-    reliably (a steer that cannot be read is not put into an answer)."""
-    saved = (matter.intake_answers or {}).get(STEERING, []) if matter is not None else []
-    if not isinstance(saved, list) or any(not isinstance(entry, dict) or set(entry) != {"turn_id", "steer"} for entry in saved):
-        return []
-    mine = [entry["steer"] for entry in saved if entry["turn_id"] == turn_id]
-    return deepcopy(mine) if _steers_valid(mine) else []
-
-
-def hold_steer(store, context, steer):
-    """Save a steer beside the conversation of the turn being worked on, on that turn's own versions, before it is said to be
-    taken (D214). Steers saved for an earlier turn, which ended without them, are dropped. Returns the turn's context at the
-    version written."""
-    if not _steers_valid([steer]):
-        raise ValueError("The steer could not be read reliably")
-
-    def build(matter):
-        kept = [{"turn_id": context.turn_id, "steer": each} for each in steering_of(matter, context.turn_id)]
-        metadata = {**(matter.intake_answers or {}), STEERING: [*kept, {"turn_id": context.turn_id, "steer": deepcopy(steer)}]}
-        return replace(matter, intake_answers=metadata, version=matter.version + 1)
-    return _beside(store, context, build, (STEERING,))
-
-
 def queued_of(matter):
     """What waits to go as the next message of the conversation, as it was saved: a list, empty where nothing waits. ValueError
     where it cannot be read reliably."""
@@ -711,30 +557,6 @@ def hold_queued(store, context, queued):
 def save_queued(store, matter, queued):
     """Save what waits to be sent beside a conversation no turn is being worked on now (D77). Returns the conversation as written."""
     return _written(store, with_queued(matter, queued), matter.version)
-
-
-def save_waiting(store, matter, held, queued=None):
-    """Plan AN.48 (48c): save the record of a matter waiting for the advocate - no step running - with what it heard since, and,
-    where given, what waits to be sent as the next message, in one write. The record is checked as it is read. Returns the
-    conversation as written."""
-    metadata = {**(matter.intake_answers or {}), SHOWN: deepcopy(held)}
-    if queued is not None:
-        metadata = {key: value for key, value in metadata.items() if key != QUEUED} | ({QUEUED: deepcopy(list(queued))}
-                                                                                     if queued else {})
-    candidate = replace(matter, intake_answers=metadata, version=matter.version + 1)
-    shown_of(candidate, copied=False)
-    queued_of(candidate)
-    return _written(store, candidate, matter.version)
-
-
-def save_asking(store, matter, turn_id, state):
-    """Plan AN.48 (48d): save the answers given to what a matter waiting for the advocate asked - no step running - in the
-    window's own sealed form (hold_asking's). Returns the conversation as written."""
-    questions.check_asked(state)
-    metadata = {**(matter.intake_answers or {}), ASKING: {"turn_id": turn_id, "state": deepcopy(state)}}
-    candidate = replace(matter, intake_answers=metadata, version=matter.version + 1)
-    asking_of(candidate)
-    return _written(store, candidate, matter.version)
 
 
 def drop_asking(store, matter):
@@ -813,10 +635,9 @@ def commit_turn(store, context, *, elements, activities, records=None, work=None
     try:
         held = shown_of(context.matter, copied=False)
         if held is not None and held["request"] != context.request:
-            raise ValueError("Waiting messages belong to another request")
+            raise ValueError("What was shown belongs to another request")
     except ValueError as exc:
         raise ConversationRefused("The pending conversation could not be read reliably.") from exc
-    waiting_messages = (held or {}).get("go", {}).get("heard", [])
     version = context.matter.version + 1
     response = {"turn_id": context.turn_id, "matter_id": None, "chat_id": context.chat_id,
                 "route": "core_engine", "mode": "conversation", "mode_statement": "",
@@ -839,22 +660,14 @@ def commit_turn(store, context, *, elements, activities, records=None, work=None
            "work": deepcopy(work if work is not None else previous.get("work", []))}
     if context.documents:
         row["documents"] = deepcopy(list(context.documents))
-    if context.steers:
-        row["steers"] = deepcopy(list(context.steers))
-    if context.added:
-        row["added"] = deepcopy(list(context.added))
-    if waiting_messages:
-        row["contract"] = WAITING_ROW_CONTRACT
-        row["waiting_messages"] = deepcopy(waiting_messages)
     if context.asked is not None:
         row["asked"] = questions.check_asked(deepcopy(context.asked))
         # The page shows what was asked, and how each answer came to stand, above the answer it shaped.
         response["questions_asked"] = deepcopy(row["asked"])
     row["digest"] = digest(row)
     # The turn's commit replaces what it showed and asked while it worked (P27; plan AN.37), in the same write.
-    # (Plan AN.52, 52h: and the steers saved for it before it took them - they are in its own record now.)
     metadata = {**{key: value for key, value in context.matter.intake_answers.items()
-                   if key not in (SHOWN, ASKING, STEERING)}, HEADER: {
+                   if key not in (SHOWN, ASKING)}, HEADER: {
         "contract": CONTRACT, "chat_id": context.chat_id,
         "turn_count": len(context.rows) + 1, "tail_digest": row["digest"]}}
     candidate = replace(context.matter, brain_chat=(*context.rows, row),

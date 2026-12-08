@@ -18,7 +18,7 @@ import pytest
 from nm.app.composition import Application, SharedSealRefused
 from nm.shared.store_file_store import FileMatterStore
 from nm.work_the_file.matter_contracts import Matter
-from tests.test_core_turn import ScriptedModel
+from tests.served_application import ScriptedModel
 
 pytestmark = pytest.mark.class_a
 

@@ -20,7 +20,6 @@ import pytest
 from nm.shared import turn_attempt_store
 from nm.shared.turn_attempt_port import AttemptRefused
 from nm.shared.turn_attempt_store import _SQL_V3, ENDED_KEPT_DAYS, VERSION, FileTurnAttempts
-from tests.served_application import successful
 
 pytestmark = pytest.mark.class_a
 
@@ -113,16 +112,3 @@ def test_the_sweep_has_a_narrow_port_of_its_own(served):
     from nm.shared.turn_attempt_port import TurnAttemptPort, TurnAttemptSweepPort
     assert port_methods(TurnAttemptSweepPort) == {"sweep"} and "sweep" not in port_methods(TurnAttemptPort)
     assert served.app.turn_attempt_sweep.inner is served.app.turn_attempts.inner, "one store, two narrow doors"
-
-
-def test_a_message_sent_again_after_its_attempt_is_gone_is_answered_from_the_conversation(served, capsys):
-    from nm.app import main
-    reply = successful(served)
-    calls = len(served.model.calls)
-    main._sweep_attempts(served.app, datetime.now(timezone.utc) + timedelta(days=ENDED_KEPT_DAYS + 1))
-    assert "1 attempt(s) of turns that ended" in capsys.readouterr().err
-    again = served.client.post("/api/turn", json={"message": "Inspect this reported account.", "turn_id": "turn-1",
-                                                  "chat_id": reply["chat_id"]})
-    assert again.status_code == 200, again.text
-    assert again.json()["elements"] == reply["elements"], "the saved answer, as it was"
-    assert len(served.model.calls) == calls, "no model was asked again"

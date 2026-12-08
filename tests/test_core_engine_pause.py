@@ -27,14 +27,13 @@ def test_a_turn_that_cannot_be_taken_is_truthful_and_performs_no_work(client, wi
     response = client.post("/api/turn", json={
         "message": "Synthetic brief for a conversation that does not exist.",
         "turn_id": "pause-check-turn", "chat_id": "pause-check-chat"})
-    assert response.status_code == 409
+    # Plan R1.5 (D482): NM takes no new message while it is rebuilt, and says so; nothing is read, worked or saved.
+    assert response.status_code == 503
     detail = response.json()["detail"]
-    assert detail["code"] == "history_unavailable"
+    assert detail["code"] == "not_taking_messages"
     assert detail["committed"] == "not_committed"
     assert detail["retryable"] is False
-    assert detail["turn_id"] == "pause-check-turn"
-    assert detail["chat_id"] == "pause-check-chat"
-    assert "could not be found" in detail["why"]
+    assert detail["why"] == "NM is being rebuilt and is not taking new messages."
     assert wired.store.list_for("adv_demo") == before
 
 
@@ -70,9 +69,10 @@ def test_an_earlier_matter_is_retained_untouched_and_neither_listed_nor_opened(c
 def test_an_earlier_engine_s_conversation_is_kept_but_not_continued(client, wired):
     earlier = replace(Matter.create("adv_demo", "Earlier engine conversation"),
                       id=chat_matter_id("adv_demo", "retained-historical-chat"))
-    wired.store.commit(earlier, expected_version=0)
+    kept = wired.store.commit(earlier, expected_version=0)
     response = client.get("/api/chats/retained-historical-chat")
-    assert response.status_code == 409
-    assert response.json()["detail"]["code"] == "historical_conversation"
-    assert "preserved but cannot be continued" in response.json()["detail"]["why"]
+    # Plan R1.3 (D481): a conversation the new engine did not make is kept, untouched, and not shown.
+    assert response.status_code == 404
+    assert response.json()["detail"] == "This conversation is kept but not shown."
+    assert wired.store.load(earlier.id) == kept
     assert client.get("/api/chats/never-existed").status_code == 404

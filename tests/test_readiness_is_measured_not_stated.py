@@ -18,7 +18,7 @@ from nm.app import composition
 from nm.app.composition import NOT_CHECKED, NOT_READY, READY, Application
 from nm.core_engine.retrieval import SearchUnavailable
 from nm.work_the_file.matter_contracts import Matter
-from tests.test_core_turn import ScriptedModel
+from tests.served_application import ScriptedModel
 
 pytestmark = pytest.mark.class_a
 

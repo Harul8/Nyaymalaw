@@ -17,7 +17,7 @@ import pytest
 
 from nm.app import api
 from nm.arrive.admin_access import Action, Level, permits
-from tests.served_application import PASSWORD
+from tests.served_application import PASSWORD, saved_conversation
 from tests.test_an_admins_change_is_made_only_with_the_level_the_password_a_reason_and_an_audit_entry import (  # noqa: F401
     ADMIN,
     ADVOCATE,
@@ -36,9 +36,8 @@ REQUEST = "Written request of 12 Nov 2026 from the advocate"
 def _used(served, who):
     """An account with a conversation and a paper, its history read once so that this process holds its line."""
     client = served.login(who)
-    reply = client.post("/api/turn", json={"message": "Is a cheque returned for insufficient funds an offence?",
-                                           "turn_id": f"turn-{who.split('@')[0]}"})
-    assert reply.status_code == 200, reply.text
+    saved_conversation(served, who=who, message="Is a cheque returned for insufficient funds an offence?",
+                       turn_id=f"turn-{who.split('@')[0]}")
     assert upload(client).status_code == 201
     assert client.get("/api/chats").status_code == 200
     return client

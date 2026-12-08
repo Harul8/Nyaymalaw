@@ -13,42 +13,13 @@ from __future__ import annotations
 import pytest
 
 from nm.app import api
-from tests.served_application import OTHER, successful
+from tests.served_application import OTHER, saved_conversation
 
 pytestmark = pytest.mark.class_a
 
 
-def answer(parties):
-    return {"activities": {"research": {"plan": {"proposal": {"understanding": {"parties": parties}}}}}}
-
-
-PARTIES = [
-    {"who": "Greenfield Builders", "role": "builder", "parts": [{"proceeding": "Consumer complaint no. 41 of 2025"}]},
-    {"who": "Asha  Rao", "role": "buyer", "client": True,
-     "parts": [{"proceeding": "Consumer complaint no. 41 of 2025"}, {"proceeding": "the notice before suit"}]},
-    {"who": "See https://example.test", "role": "a party whose words carry a link"},
-]
-
-
-def test_nm_proposes_the_client_first_then_the_other_parties_and_each_proceeding_named_with_a_number():
-    proposed = api._proposed_particulars([answer([{"who": "An earlier party"}]), {"activities": {}}, answer(PARTIES),
-                                          {"activities": {"research": {"plan": {"proposal": {"understanding": {
-                                              "parties": []}}}}}}], {})
-    assert proposed == {
-        "client": [{"value": "Asha Rao", "said": "NM took this party as your client"},
-                   {"value": "Greenfield Builders", "said": "A party in NM's understanding of the matter"}],
-        "case_number": [{"value": "Consumer complaint no. 41 of 2025", "said": "A proceeding the papers name"}]}, (
-        "the last understanding that names parties; a later answer naming none is passed over; a party whose words carry a "
-        "link is never offered; a proceeding without a number is not a case number")
-    kept = {"client": "Asha Rao", "case_number": "Consumer complaint no. 41 of 2025"}
-    assert api._proposed_particulars([answer(PARTIES)], kept) == {
-        "client": [{"value": "Greenfield Builders", "said": "A party in NM's understanding of the matter"}],
-        "case_number": []}, "what is already kept is not proposed again"
-    assert api._proposed_particulars([], {}) == {"client": [], "case_number": []}
-
-
 def test_the_particulars_are_written_shown_on_the_history_and_read_back(served):
-    chat_id = successful(served)["chat_id"]
+    chat_id = saved_conversation(served)
     calls = len(served.model.calls)
     read = served.client.get(f"/api/chats/{chat_id}/particulars")
     assert read.status_code == 200 and read.json()["particulars"] == {}
@@ -69,7 +40,7 @@ def test_the_particulars_are_written_shown_on_the_history_and_read_back(served):
 
 
 def test_particulars_that_cannot_be_kept_are_refused_with_why_and_nothing_is_written(served):
-    chat_id = successful(served)["chat_id"]
+    chat_id = saved_conversation(served)
     for given, why in [({"next_date": "next Tuesday"}, "calendar date"), ({"client": "a" * 201}, "201 characters"),
                        ({"court": "https://example.test"}, "link")]:
         reply = served.client.put(f"/api/chats/{chat_id}/particulars", json=given)
@@ -79,7 +50,7 @@ def test_particulars_that_cannot_be_kept_are_refused_with_why_and_nothing_is_wri
 
 
 def test_only_the_advocate_s_own_and_not_while_nm_works_on_it(served, monkeypatch):
-    chat_id = successful(served)["chat_id"]
+    chat_id = saved_conversation(served)
     other = served.login(OTHER)
     assert other.get(f"/api/chats/{chat_id}/particulars").status_code == 404
     assert other.put(f"/api/chats/{chat_id}/particulars", json={"client": "Not theirs"}).status_code == 404

@@ -2,8 +2,8 @@
 instead of large text", "let the model put a appropriate title based on the matter details ... I don't particularly want a tempate
 for this, but more of a crisp and appropriate title for it").
 
-The model writes the title from what is known of the matter - the advocate's message and, where NM has understood it, the parties
-(and which is the client), the disputes and the summary - in a loop of its own: think, write, check against what it was given, correct.
+The model writes the title from what is known of the matter - the advocate's own messages (plan R1.3: the old engine's understanding
+of the parties, disputes and summary is no longer passed) - in a loop of its own: think, write, check against what it was given, correct.
 Code checks only what is mechanical: one line, not empty, at most MOST_WORDS words. A title the model cannot give is no failure of the
 answer: the history then shows the first words of the message.
 """
@@ -13,9 +13,7 @@ import json
 import logging
 import re
 
-from nm.core_engine import reasoning
-from nm.core_engine.research import matter_summary
-from nm.core_engine.understanding import advocate_messages
+from nm.core_engine import questions, reasoning
 
 log = logging.getLogger(__name__)
 
@@ -36,26 +34,13 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["title"]
           "properties": {"title": {"type": "string"}}}
 
 
-def material(context, plan=None):
-    """What the title is written from: the advocate's messages, and the matter as NM understood it where it has (the plan's
-    understanding) - the parties with the one marked as the client, the disputes by name, the summary. Nothing else."""
-    understanding = ((plan or {}).get("proposal") or {}).get("understanding") or {}
-    matter = {}
-    if understanding.get("parties"):
-        matter["parties"] = [{"who": party.get("who"), "role": party.get("role"),
-                              **({"our_client": True} if party.get("client") is True else {})}
-                             for party in understanding["parties"]]
-    if understanding.get("disputes"):
-        matter["disputes"] = [dispute.get("name") for dispute in understanding["disputes"]]
-    if understanding.get("summary"):
-        matter["summary"] = matter_summary(understanding)  # D433: whose "you" the summary carries
-    return {"advocate_messages": [row["text"] for row in advocate_messages(context)], **({"matter": matter} if matter else {})}
-
-
-def understood(plan):
-    """Whether the plan carries an understanding of a matter - parties or disputes - to title it by."""
-    understanding = ((plan or {}).get("proposal") or {}).get("understanding") or {}
-    return bool(understanding.get("parties") or understanding.get("disputes"))
+def material(context):
+    """What the title is written from: the advocate's own messages in the conversation, oldest first - their earlier messages and
+    the latest one where it has words. Nothing else (plan R1.3: the understanding the old engine passed with them went with it)."""
+    context = context or {}
+    latest = context.get("latest") or {}
+    rows = [row for row in context.get("conversation", ()) if row.get("record_role") == "original_account"]
+    return {"advocate_messages": [row["text"] for row in [*rows, *([latest] if latest.get("text") else [])]]}
 
 
 def admitted(text):
@@ -67,9 +52,9 @@ def admitted(text):
         return None, "the title is empty"
     if len(title.split()) > MOST_WORDS:
         return None, f"the title has {len(title.split())} words; at most {MOST_WORDS} are shown"
-    # Plan AN.51 (51b, D196): a title is model words shown outside an answer, so it passes the same door as the others.
-    from nm.core_engine import shown_words
-    forbidden = shown_words.unsafe(title)
+    # Plan AN.51 (51b, D196): a title is model words shown outside an answer, so it passes the same door as the others - the
+    # filter whose owner is the questions module (plan R1.3).
+    forbidden = questions.unsafe(title)
     if forbidden:
         return None, forbidden
     return title, None

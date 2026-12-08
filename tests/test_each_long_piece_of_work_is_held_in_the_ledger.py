@@ -25,7 +25,7 @@ from nm.shared.store_file_store import FileMatterStore
 from nm.work_the_file.matter_contracts import Matter
 from tests.served_application import OWNER
 from tests.test_core_documents import ADVOCATE, ROOT, Checker
-from tests.test_core_voice import Hearing, wav
+from tests.served_application import Hearing, wav
 
 pytestmark = pytest.mark.class_a
 

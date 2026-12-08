@@ -33,7 +33,7 @@ from nm.arrive.store_directory import FileDirectory
 from nm.shared.store_file_store import FileMatterStore
 from nm.shared.turn_attempt_store import FileTurnAttempts
 from tests.served_application import KEY, PASSWORD
-from tests.test_core_turn import ScriptedModel, searcher
+from tests.served_application import ScriptedModel, searcher
 
 pytestmark = pytest.mark.class_a
 NOW = datetime(2026, 11, 7, 12, 0, tzinfo=timezone.utc)

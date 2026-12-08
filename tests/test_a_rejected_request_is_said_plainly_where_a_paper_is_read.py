@@ -20,7 +20,7 @@ from nm.shared.model_port import (REQUEST_REJECTED_MESSAGE, REQUEST_REJECTED_WOR
                                   RequestRejected)
 from tests.test_core_documents import ADVOCATE, desk, pdf  # noqa: F401 - desk is a fixture
 from tests.test_core_page_reading import PageModel
-from tests.test_core_voice import Hearing, wav
+from tests.served_application import Hearing, wav
 
 pytestmark = pytest.mark.class_a
 SAID_BY_THE_PROVIDER = "Error code: 404 - {'error': {'message': 'The model `page-model-9` does not exist'}}"

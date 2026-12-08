@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.served_application import OTHER, OWNER, successful
+from tests.served_application import OTHER, OWNER, saved_conversation
 
 pytestmark = pytest.mark.class_a
 ADDRESSES = ("/api/matters/{}", "/api/matters/{}/transcript")
@@ -20,7 +20,7 @@ NO_STORAGE_NAME = ("a.b", "has space", "x" * 300, "-starts-with-a-dash", "semi;c
 @pytest.fixture
 def own(served):
     """(served, the identifier of the owner's one saved matter)."""
-    successful(served)
+    saved_conversation(served)
     (matter,) = served.store.list_for(OWNER).matters
     return served, matter.id
 

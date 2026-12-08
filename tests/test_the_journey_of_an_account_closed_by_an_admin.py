@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import pytest
 
-from tests.test_the_journey_login_to_logout import journey as _journey
-from tests.test_the_journey_login_to_logout import page as _page
+from tests.journey_support import journey as _journey
+from tests.journey_support import page as _page
 
 pytestmark = pytest.mark.journey
 journey, page = _journey, _page

@@ -105,10 +105,15 @@ def test_a_copy_of_a_few_words_is_not_a_page_to_compare():
     assert differences([page("a.pdf", 1, short.format("6.06")), page("b.pdf", 1, short.format("6.16"))]) == []
 
 
-def test_a_note_the_reader_made_is_not_a_figure_of_the_page():
+def test_a_mark_the_reader_made_is_not_a_figure_of_the_page_but_handwriting_it_transcribes_is():
+    # Plan D483: the reader's own marks are set aside; the words a labelled note transcribes are the page's, so two copies whose
+    # handwriting reads 1 and 2 differ in a figure the page carries.
+    first = passage().replace("registered", "[signature] [illegible] registered")
+    assert differences([page("a.pdf", 1, first), page("b.pdf", 1, passage())]) == []
     first = passage().replace("registered", "[handwritten: 1] registered")
     second = passage().replace("registered", "[handwritten: 2] registered")
-    assert differences([page("a.pdf", 1, first), page("b.pdf", 1, second)]) == []
+    assert [(f["first"], f["second"]) for f in differences([page("a.pdf", 1, first), page("b.pdf", 1, second)])[0]["figures"]] \
+        == [("1", "2")]
 
 
 def test_a_figure_in_words_in_one_copy_and_in_numerals_in_the_other_is_not_a_different_figure():

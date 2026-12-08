@@ -29,7 +29,9 @@ NOT_CONSULTED = frozenset({
     "G-EMERGENCY", "G-CONFLICT", "G-COMPETENCE", "G-SCOPE", "G-CAPACITY", "G-UNSCREENED", "G-POSTURE", "G-LIMITATION", "G-THREAD",
     "G-DATE", "G-SPLIT", "G-INFORCE", "G-BINDING", "G-HELDNOTFOUND", "G-CORRECTION", "G-CONSERVE", "G-CASCADE", "G-CURRENCY",
     "G-SALVAGE", "G-EXPOSURE", "G-ADVERSE", "G-PROOF", "G-REMEDY", "G-NOTASSESSED", "G-NOTHELD", "G-COVERAGE", "G-INCOMPLETE",
-    "G-COMMIT", "G-STALE"})
+    "G-COMMIT", "G-STALE",
+    # Consulted only by the old engine's turn, archived with it (plan R1.3, 8 Dec 2026); the new engine's rows take them up.
+    "G-ATTRIB", "G-EDITED", "G-EFFECT", "G-FALLBACK", "G-GROUND", "G-NOTED", "G-SECTION"})
 
 
 def served_sources():

@@ -21,7 +21,7 @@ import pytest
 from nm.app import api
 from nm.core_engine.conversation import chat_matter_id
 from nm.work_the_file.matter_contracts import Matter
-from tests.served_application import OTHER, OWNER, successful
+from tests.served_application import OTHER, OWNER, saved_conversation
 
 pytestmark = pytest.mark.class_a
 
@@ -39,17 +39,15 @@ def old_matters(served, who, count, *, first=0):
 
 
 def a_chat(served, turn="turn-1", **changes):
-    return successful(served, turn_id=turn, **changes)
+    """A conversation the new engine made, saved by the store (plan R1.3, D481)."""
+    return {"chat_id": saved_conversation(served, turn_id=turn, **changes)}
 
 
 def conversations(served, count, *, who=OWNER, first=0):
     """Conversations of this advocate, each saved a minute after the one before, oldest first: their chat ids."""
-    client = served.client if who == OWNER else served.login(who)
     ids = []
     for index in range(first, first + count):
-        reply = client.post("/api/turn", json={"message": f"Conversation {index:02d}.", "turn_id": f"turn-{who}-{index}"})
-        assert reply.status_code == 200, reply.text
-        chat_id = reply.json()["chat_id"]
+        chat_id = saved_conversation(served, who=who, message=f"Conversation {index:02d}.", turn_id=f"turn-{who}-{index}")
         stamp = 1_700_000_000 + index * 60
         os.utime(served.store._path(chat_matter_id(who, chat_id)), (stamp, stamp))
         ids.append(chat_id)
@@ -203,12 +201,13 @@ def test_the_first_call_keeps_a_line_for_each_readable_file_and_a_later_start_op
     old = old_matters(served, OWNER, 4)
     served.client.get("/api/work?limit=10")
     chat_file = chat_matter_id(OWNER, chat["chat_id"])
-    assert the_lines(served) == sorted([chat_file, *old])
-    # A new process: nothing kept in memory, and no file may be opened for the history.
+    # Plan R1.3 (D481): an earlier matter's line is kept in this process only, never written beside it.
+    assert the_lines(served) == [chat_file]
+    # A new process: nothing kept in memory, and the conversation's file is not opened for the history.
     api._LISTED.clear()
     opened = watched(served, monkeypatch)
     page = served.client.get("/api/work?limit=10").json()
-    assert opened == [], "a kept line is read instead of its file - an earlier matter's too, which is not listed"
+    assert sorted(opened) == sorted(old), "a kept line is read instead of its file; an earlier matter is opened once more"
     assert listed(page) == [chat["chat_id"]]
     assert page["chats"][0]["turn_count"] == 1 and page["chats"][0]["preview"] == "Inspect this reported account."
 
@@ -217,16 +216,15 @@ def test_a_file_that_changed_is_derived_again_and_never_served_from_its_old_line
     from dataclasses import replace
     (mid,) = old_matters(served, OWNER, 1)
     served.client.get("/api/work")
-    assert served.store.kept_line(mid, served.store.signature(mid))["matter"]["matter"] == "Earlier matter 00"
+    # Plan R1.3 (D481): an earlier matter's line names its owner alone and is kept in this process only.
+    assert api._LISTED[mid][1] == {"v": api._LINE_VERSION, "owner": OWNER} and the_lines(served) == []
     matter = served.store.load(mid)
     served.store.commit(replace(matter, title="Earlier matter, retitled"), expected_version=matter.version)
-    api._LISTED.clear()
     opened = watched(served, monkeypatch)
     page = served.client.get("/api/work").json()
     assert listed(page) == [] and opened == [mid]
-    assert served.store.kept_line(mid, served.store.signature(mid))["matter"]["matter"] == "Earlier matter, retitled"
+    assert api._LISTED[mid][0] == served.store.signature(mid)
     opened.clear()
-    api._LISTED.clear()
     served.client.get("/api/work")
     assert opened == [], "the new line is kept in its turn"
 
@@ -256,7 +254,7 @@ def test_a_kept_line_that_is_not_what_a_line_should_be_is_derived_again_not_trus
     opened = watched(served, monkeypatch)
     page = served.client.get("/api/work").json()
     assert opened == [mid] and listed(page) == []
-    assert served.store.kept_line(mid, signature)["matter"]["matter"] == "Earlier matter 00"
+    assert api._LISTED[mid][1] == {"v": api._LINE_VERSION, "owner": OWNER}, "derived again: its owner alone, kept in this process (D481)"
 
 
 def test_a_file_that_cannot_be_read_is_said_and_no_line_is_kept_for_it(served):
@@ -265,7 +263,7 @@ def test_a_file_that_cannot_be_read_is_said_and_no_line_is_kept_for_it(served):
     page = served.client.get("/api/work?limit=10").json()
     assert page["state"] == "partial" and old[0] in page["unavailable"] and old[0] in page["unreadable"]
     assert listed(page) == [], "the readable one is an earlier matter, and is not listed"
-    assert the_lines(served) == [old[1]]
+    assert the_lines(served) == [], "nor is a line written beside it (D481)"
 
 
 def test_a_conversation_whose_receipts_fail_is_said_and_no_line_is_kept_for_it(served):
@@ -313,46 +311,6 @@ def test_a_second_call_in_the_same_process_reads_neither_lines_nor_files(served,
 
 # ------------------------------------------------- prepared ahead of the asking ---
 
-def test_an_answer_prepares_its_conversations_line_once_it_has_gone(served, monkeypatch):
-    chat = a_chat(served)
-    mid = chat_matter_id(OWNER, chat["chat_id"])
-    assert the_lines(served) == [mid], "no history call has been made: the answer's own aftermath kept the line"
-    second = a_chat(served, turn="turn-2", chat_id=chat["chat_id"], message="And a second message.")
-    assert served.store.kept_line(mid, served.store.signature(mid))["chat"]["turn_count"] == 2
-    api._LISTED.clear()
-    opened = watched(served, monkeypatch)
-    page = served.client.get("/api/work?limit=10").json()
-    assert opened == [] and page["chats"][0]["turn_count"] == 2
-    assert second["replayed"] is False
-
-
-def test_a_replayed_answer_derives_no_line_again(served, monkeypatch):
-    a_chat(served)
-    derived = []
-    real = api._derived_line
-    monkeypatch.setattr(api, "_derived_line", lambda store, matter_id: derived.append(matter_id) or real(store, matter_id))
-    again = successful(served, turn_id="turn-1", expected_version=0)
-    assert again["replayed"] is True and derived == []
-
-
-def test_an_answer_that_names_no_conversation_prepares_nothing(served, monkeypatch):
-    real = served.app.run_turn
-    monkeypatch.setattr(served.app, "run_turn", lambda **kwargs: {**real(**kwargs), "chat_id": None})
-    derived = []
-    real_derive = api._derived_line
-    monkeypatch.setattr(api, "_derived_line", lambda store, matter_id: derived.append(matter_id) or real_derive(store, matter_id))
-    assert successful(served)["chat_id"] is None
-    assert derived == [] and the_lines(served) == []
-
-
-def test_preparing_the_line_never_fails_the_answer(served, monkeypatch):
-    def refuse(*_args):
-        raise PermissionError("no")
-
-    monkeypatch.setattr(served.store, "keep_line", refuse)
-    reply = a_chat(served)
-    assert reply["committed"] == "committed"
-
 
 def test_preparing_the_history_keeps_every_readable_line_so_the_first_call_opens_nothing(served, monkeypatch):
     chat = a_chat(served)
@@ -362,11 +320,12 @@ def test_preparing_the_history_keeps_every_readable_line_so_the_first_call_opens
         line.unlink()
     api._LISTED.clear()
     api.prepare_history()
-    assert the_lines(served) == sorted([chat_matter_id(OWNER, chat["chat_id"]), old[1], old[2]])
+    # Plan R1.3 (D481): the earlier matters' lines are kept in this process only, never written beside them.
+    assert the_lines(served) == [chat_matter_id(OWNER, chat["chat_id"])]
     api._LISTED.clear()
     opened = watched(served, monkeypatch)
     assert api.prepare_history() is None
-    assert opened == [old[0]], "only the file that cannot be read is opened again, and it is said again"
+    assert sorted(opened) == sorted(old), "not the conversation; the earlier matters and the file that cannot be read"
 
 
 def test_preparing_the_history_is_newest_first_and_survives_what_goes_wrong(served, monkeypatch, caplog):
@@ -385,7 +344,8 @@ def test_preparing_the_history_is_newest_first_and_survives_what_goes_wrong(serv
         api.prepare_history()
     assert order == old[::-1], "newest first"
     assert "RuntimeError" in caplog.text and "Privileged" not in caplog.text
-    assert the_lines(served) == sorted([old[0], old[2]])
+    # Plan R1.3 (D481): earlier matters' lines are kept in this process only.
+    assert old[0] in api._LISTED and old[2] in api._LISTED and old[1] not in api._LISTED and the_lines(served) == []
 
 
 def test_a_history_that_cannot_even_be_listed_is_logged_and_prepares_nothing(served, monkeypatch, caplog):
@@ -421,4 +381,5 @@ def test_a_file_that_changes_while_its_line_is_derived_gets_no_line_kept_for_the
     assert served.store.kept_line(mid, before) is None and mid not in api._LISTED
     monkeypatch.setattr(served.store, "load", real)
     served.client.get("/api/work")
-    assert served.store.kept_line(mid, served.store.signature(mid))["matter"]["matter"] == "Changed while it was being listed"
+    # Plan R1.3 (D481): the line for the file as it now is - its owner alone - is kept in this process only.
+    assert api._LISTED[mid] == (served.store.signature(mid), {"v": api._LINE_VERSION, "owner": OWNER})

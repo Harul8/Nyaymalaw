@@ -297,7 +297,7 @@ def test_a_sweep_that_fails_is_said_and_the_next_one_still_runs(caplog):
 def test_the_application_writes_its_log_by_day_and_takes_the_single_file_in_whole(tmp_path):
     from nm.app.composition import Application
     from nm.arrive.mail_outbox import FileOutbox
-    from tests.test_core_turn import ScriptedModel, searcher
+    from tests.served_application import ScriptedModel, searcher
 
     key = "Synthetic-log-store-key-29"
     audit = tmp_path / "audit"

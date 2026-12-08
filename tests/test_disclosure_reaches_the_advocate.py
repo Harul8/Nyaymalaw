@@ -59,12 +59,9 @@ CARRIERS: tuple[str, ...] = (
 #: Every earlier proof drove the archived turn engine and was deleted with it on 19 Oct
 #: 2026 (P24). A core-engine test that asserts a disclosure on the served answer earns its
 #: gate a row here: the first two came with answering dispute by dispute (P25-P27).
-PROVEN: dict[str, str] = {
-    "G-FALLBACK": "test_core_answer_sections.py::test_the_served_answer_shows_the_note_in_a_section_s_place",
-    "G-EDITED": "test_core_answer_sections.py::test_the_served_answer_shows_a_corrected_section_under_its_label",
-    # Renamed on 24 Oct 2026 (AN.6 piece 8): from v8 what could be better is kept under How NM checked it.
-    "G-NOTED": "test_core_answer_sections.py::test_the_served_answer_keeps_what_could_be_better_under_how_nm_checked_it",
-}
+#: G-FALLBACK, G-EDITED and G-NOTED were proven by tests of the old engine's answer sections, archived with it on 8 Dec
+#: 2026 (plan R1.3); they are NOT_PROVEN below until the new engine's answer earns them a row again.
+PROVEN: dict[str, str] = {}
 
 _ARCHIVED_PROOF = ("its proving test drove the archived turn engine and was deleted with "
                    "it on 19 Oct 2026 (P24); no test yet asserts this disclosure on a "
@@ -77,6 +74,9 @@ NOT_PROVEN: dict[str, str] = {
         "G-CURRENCY", "G-EXPOSURE", "G-HELDNOTFOUND", "G-MODEL", "G-NOTASSESSED",
         "G-NOTHELD", "G-PREMISE", "G-PROOF", "G-READ", "G-REMEDY", "G-SALVAGE",
         "G-SPLIT", "G-UNSCREENED")},
+    **{gate: ("its proving test drove the old engine's answer sections and was archived with it on "
+              "8 Dec 2026 (plan R1.3); no test yet asserts this disclosure on the new engine's served answer")
+       for gate in ("G-FALLBACK", "G-EDITED", "G-NOTED")},
     "G-INCOMPLETE": ("declared built with the core engine; no test yet asserts on a served "
                      "core-engine answer that an incomplete answer is disclosed to the advocate"),
 }

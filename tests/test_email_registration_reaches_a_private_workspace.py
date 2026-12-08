@@ -9,7 +9,7 @@ import re
 
 import pytest
 
-from tests import test_the_journey_login_to_logout as support
+from tests import journey_support as support
 from tests.registration import CONSENT
 
 pytestmark = pytest.mark.journey

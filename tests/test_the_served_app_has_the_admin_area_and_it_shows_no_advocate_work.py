@@ -18,8 +18,8 @@ from nm.arrive.advocate_contracts import AdvocateIdentity, Enrolment, enrol
 from nm.arrive.mail_outbox import FileOutbox
 from nm.arrive.store_directory import FileDirectory
 from nm.shared.store_file_store import FileMatterStore
-from tests.served_application import KEY, PASSWORD
-from tests.test_core_turn import ScriptedModel, searcher
+from tests.served_application import KEY, PASSWORD, saved_conversation
+from tests.served_application import ScriptedModel, searcher
 
 pytestmark = pytest.mark.class_a
 ADMIN, VIEWER, ADVOCATE = "admin@example.test", "viewer@example.test", "advocate@example.test"
@@ -71,9 +71,12 @@ def test_the_admin_pages_are_in_the_served_app_and_an_advocate_who_is_not_an_adm
 
 def test_what_an_advocate_wrote_and_saved_is_in_no_admin_response(served):
     advocate = served.login(ADVOCATE)
-    sent = advocate.post("/api/turn", json={"message": WORDS, "turn_id": "turn-1"})
-    assert sent.status_code == 200, sent.text
-    reply = sent.json()
+    # Plan R1.3/R1.5 (D481, D482): NM takes no new message while it is rebuilt, so the conversation is saved as the new engine
+    # saves one, and a call of its work is kept against the account as the meter keeps each.
+    reply = {"chat_id": saved_conversation(served, who=ADVOCATE, message=WORDS, turn_id="turn-1"), "turn_id": "turn-1"}
+    served.app.usage.record(ADVOCATE, {"kind": "structured", "operation": "core_understanding", "tier": "routine",
+                                       "model": "gpt-6-luna", "outcome": "ok", "attempts": 1, "tokens_in": 1, "tokens_out": 1,
+                                       "cached_tokens": 0, "cache_write_tokens": 0, "audio_seconds": None, "micro_usd": 10})
     assert WORDS.split()[0] in json.dumps(advocate.get(f"/api/chats/{reply['chat_id']}").json()), "the conversation was saved"
     for who in (ADMIN, VIEWER):
         admin = served.login(who)

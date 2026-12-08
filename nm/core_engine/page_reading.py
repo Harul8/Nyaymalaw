@@ -50,6 +50,22 @@ ILLEGIBLE_SHARE = 0.02
 _ILLEGIBLE = re.compile(r"\[\s*illegible[^\]]*\]", re.I)
 _LEFT_OUT = re.compile(r"\[\s*(?:\.{3,}|…|[^\]]{0,60}?\b(?:omitted|not transcribed|not reproduced|continues|continued|remaining|rest of|"
                        r"truncated|and so on|etc)\b[^\]]{0,60}?)\]|^\s*(?:\.\s*){3,}$|^\s*…\s*$", re.I | re.M)
+
+#: Plan D483: the notes SYSTEM asks the reader for, as the reader can be known to have written them - a mark alone, [signature],
+#: [stamp], [seal], [handwriting], [illegible ...], or a label before what it transcribes, [stamp: Registrar, City Civil Court],
+#: [Handwritten: 812]. A page can print square brackets too, so nothing else in brackets is taken for a note.
+_LABELS = r"signature|signed|stamp|seal|handwritten|handwriting"
+_OWN_MARK = re.compile(rf"\[\s*(?:(?:{_LABELS})\s*|illegible[^\[\]]*)\]", re.I)
+_OWN_LABEL = re.compile(rf"\[\s*(?:{_LABELS})\s*:\s*([^\[\]]*?)\s*\]", re.I)
+
+
+def page_words(text):
+    """A page's words as the page gives them (plan D483): the reader's own marks taken out, the label of a note that transcribes
+    taken off what it transcribes - a stamp's or handwriting's words are the page's - and every other bracketed text kept, since
+    it may be the page's own."""
+    return " ".join(_OWN_LABEL.sub(r" \1 ", _OWN_MARK.sub(" ", text)).split())
+
+
 LOOK_AGAIN = """
 
 You read this page before. Your first reading follows the page's name, with what code found in it that may leave the page's text incomplete. Look at the image again, place by place: write what the page says where you marked it unreadable or left text out, keeping [illegible] only where the image truly cannot be made out, and leave nothing out - a long table or a repeated entry is written out in full. Compare your text with the image line by line and correct it before you answer."""

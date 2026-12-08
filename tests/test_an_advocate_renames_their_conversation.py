@@ -11,7 +11,7 @@ import pytest
 
 from nm.app import api
 from nm.shared.store_port import StaleWrite
-from tests.served_application import OTHER, successful
+from tests.served_application import OTHER, saved_conversation
 
 pytestmark = pytest.mark.class_a
 
@@ -26,7 +26,7 @@ def listed(served, chat_id, client=None):
 
 
 def test_the_name_is_shown_wherever_the_title_is_and_an_empty_name_gives_nm_s_title_back(served):
-    chat_id = successful(served)["chat_id"]
+    chat_id = saved_conversation(served)
     before = served.client.get(f"/api/chats/{chat_id}/title").json()["title"]
     reply = renamed(served, chat_id, "  Mehta  lease renewal ")
     assert reply.status_code == 200, reply.text
@@ -45,7 +45,7 @@ def test_the_name_is_shown_wherever_the_title_is_and_an_empty_name_gives_nm_s_ti
 
 
 def test_a_name_that_cannot_be_kept_is_refused_with_why_and_nothing_is_written(served):
-    chat_id = successful(served)["chat_id"]
+    chat_id = saved_conversation(served)
     version = served.client.get(f"/api/chats/{chat_id}").json()["matter_version"]
     for name, why in [("x" * 121, "121 characters"), ("see https://example.test", "link")]:
         reply = renamed(served, chat_id, name)
@@ -54,7 +54,7 @@ def test_a_name_that_cannot_be_kept_is_refused_with_why_and_nothing_is_written(s
 
 
 def test_only_the_advocate_s_own_conversation_is_renamed(served):
-    chat_id = successful(served)["chat_id"]
+    chat_id = saved_conversation(served)
     other = served.login(OTHER)
     assert renamed(served, chat_id, "Not theirs", client=other).status_code == 404
     assert renamed(served, "no-such-conversation", "Anything").status_code == 404
@@ -65,7 +65,7 @@ def test_only_the_advocate_s_own_conversation_is_renamed(served):
 
 
 def test_while_nm_works_on_the_conversation_it_is_not_renamed(served, monkeypatch):
-    chat_id = successful(served)["chat_id"]
+    chat_id = saved_conversation(served)
     working = {"now": True}
     monkeypatch.setattr(api, "_held", lambda matter: {"turn_id": "turn-at-work"})
     monkeypatch.setattr(served.app, "turn_running", lambda advocate_id, turn_id: working["now"] and turn_id == "turn-at-work")
@@ -78,7 +78,7 @@ def test_while_nm_works_on_the_conversation_it_is_not_renamed(served, monkeypatc
 
 
 def test_a_write_that_met_the_conversation_moving_is_made_again_once_then_refused(served, monkeypatch):
-    chat_id = successful(served)["chat_id"]
+    chat_id = saved_conversation(served)
     real, calls = api.save_name, []
 
     def moved(store, matter, name, times):

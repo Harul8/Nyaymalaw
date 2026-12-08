@@ -152,7 +152,7 @@ def test_the_supervisors_count_is_the_applications_ledger_total(tmp_path):
 
 def test_the_application_owns_one_ledger_and_its_steps_register_with_it_in_every_mode(tmp_path):
     from nm.app.composition import Application
-    from tests.test_core_turn import ScriptedModel
+    from tests.served_application import ScriptedModel
     code = tmp_path / "code"
     for name in ("docs/blueprint/evaluations.json", "docs/blueprint/processors.yaml", "pipeline/instrument_copies.json"):
         (code / name).parent.mkdir(parents=True, exist_ok=True)

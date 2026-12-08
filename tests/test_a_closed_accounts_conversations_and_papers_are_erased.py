@@ -16,7 +16,7 @@ import pytest
 
 from nm.arrive.admin_port import AdminChangeRefused
 from nm.arrive.advocate_contracts import utcnow
-from tests.served_application import OTHER, OWNER, successful
+from tests.served_application import OTHER, OWNER, saved_conversation
 from tests.test_core_document_routes import upload
 from tests.test_core_documents import Checker
 
@@ -36,10 +36,10 @@ def _theirs(served, who):
 def two(served):
     """Two advocates, each with a conversation and a paper; the owner's account suspended, as D246 asks first."""
     served.app.documents.checker = Checker()
-    successful(served)
+    saved_conversation(served)
     assert upload(served.client).status_code == 201
     other = served.login(OTHER)
-    assert other.post("/api/turn", json={"message": "A second account's question.", "turn_id": "turn-other"}).status_code == 200
+    saved_conversation(served, who=OTHER, message="A second account's question.", turn_id="turn-other")
     assert upload(other).status_code == 201
     served.app.admin_accounts.set_suspended(OWNER, True, utcnow())
     return served
@@ -87,7 +87,7 @@ def test_nothing_goes_while_nm_works_on_one_of_their_conversations(two, monkeypa
 
 def test_an_account_not_suspended_is_refused_before_anything_is_erased(served):
     served.app.documents.checker = Checker()
-    successful(served)
+    saved_conversation(served)
     before = _theirs(served, OWNER)
     with pytest.raises(AdminChangeRefused) as refused:
         served.app.close_account(OWNER, utcnow())

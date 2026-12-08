@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nm.app import api
-from tests.served_application import OTHER, OWNER, successful
+from tests.served_application import OTHER, OWNER, saved_conversation
 
 pytestmark = pytest.mark.class_a
 
@@ -60,9 +60,9 @@ def ask(client, method, address):
 @pytest.fixture
 def owned(served):
     """The first advocate's saved conversation, and its real identifiers."""
-    reply = successful(served)
+    chat_id = saved_conversation(served)
     matter = served.store.list_for(OWNER).matters[0]
-    return {"chat_id": reply["chat_id"], "turn_id": reply["turn_id"], "matter_id": matter.id, "element": 0, "source": 0,
+    return {"chat_id": chat_id, "turn_id": "turn-1", "matter_id": matter.id, "element": 0, "source": 0,
             "tag": "S1", "document_ref": "doc-of-the-owner", "account_id": OWNER, "batch_id": "batch-1",
             "ref": matter.id,  # plan AN.53 (D241): a deleted conversation's reference, the owner's own
             # Plan AN.67 (23d3, D331): a draft's dispute and version, in the route added after this file - found by it on 25 Nov
@@ -95,7 +95,9 @@ def test_another_signed_in_advocate_holding_the_owners_identifiers_gets_nothing_
             continue  # the Admin routes have their own test: they answer admins and nobody else
         answer = ask(other, method, filled(path, owned))
         asked += 1
-        assert answer.status_code < 500, f"{method} {path} failed for another advocate: {answer.status_code}"
+        # Plan R1.5 (D482): a route that takes a new message refuses everyone alike, reading nothing, while NM is rebuilt.
+        refused_alike = answer.status_code == 503 and answer.json()["detail"]["code"] == "not_taking_messages"
+        assert answer.status_code < 500 or refused_alike, f"{method} {path} failed for another advocate: {answer.status_code}"
         assert not 200 <= answer.status_code < 300, f"{method} {path} answered another advocate {answer.status_code}"
         assert not any(words in answer.text for words in WORDS_OF_THE_OWNER), f"{method} {path} told another advocate the owner's words"
     assert asked >= 15

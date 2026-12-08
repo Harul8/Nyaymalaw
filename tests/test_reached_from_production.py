@@ -67,6 +67,10 @@ def _sources() -> list[pathlib.Path]:
     for p in (ROOT / "nm").rglob("*.py"):
         if "__pycache__" in p.parts:
             continue
+        if p.is_relative_to(ROOT / "nm" / "Archives" / "old_engine"):
+            # Plan R1.3 (8 Dec 2026): the old engine's archive is not served code; it is neither a module to reach
+            # nor something that reaches one.
+            continue
         try:
             p.read_text(encoding="utf8")
         except OSError:
@@ -204,6 +208,17 @@ UNWIRED: dict[str, str] = {
     "nm.engine.loop":
         "the new engine's loop, built and tested standalone (plan AN.82, 82b); piece 82f "
         "wires it into nm/app/composition.py behind a switch for each conversation",
+    # Plan R1.3 (8 Dec 2026): what only the old engine called, kept by plan R1.1 (b) - not the engine - or as the registry,
+    # its callers archived with the old engine. The new engine's rows wire each or retire it, and its declaration goes then.
+    "nm.core_engine.estimates":
+        "what a model call is expected to cost, kept by plan R1.1 (b); its callers were the old "
+        "engine's calls and turn, archived 8 Dec 2026 (R1.3); the new engine's model calls wire it",
+    "nm.core_engine.tentative":
+        "tentative times for a step, kept by plan R1.1 (b); its callers were the old engine's steps "
+        "and turn, archived 8 Dec 2026 (R1.3); the new engine's rows wire it or retire it",
+    "nm.shared.gates_contracts":
+        "the registry of each gate's response, scope and recovery; the turn that consulted it was "
+        "the old engine's, archived 8 Dec 2026 (R1.3); the new engine's checks consult it",
     # Plan AN.49, piece 49d: the gathered account of the case was declared here until D291 (17 Nov 2026) wired it into the
     # writing step; served turns now use it, so its declaration is gone.
 }

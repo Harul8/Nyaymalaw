@@ -86,3 +86,72 @@ def _reach_rail(page, width):
     box = page.locator("#rail").bounding_box()
     assert box and box["x"] + box["width"] > 0 and box["x"] < width, (
         f"at {width}px the control opened a list that is not on the screen")
+
+
+# ------------------------------------------------------------- the served product and its shared steps ---
+#
+# Moved here from tests/test_the_journey_login_to_logout.py when that journey went to tests/Archives/old_engine (plan R1.3,
+# D481-D482, 8 Dec 2026): the kept journeys share the product on a port, the widths and the page's own steps, never the old
+# engine's doubles. While NM is being rebuilt (R1.5) a message sent from the page is refused in plain words, so a journey step
+# that waits for an answer (_advise) cannot pass until the new engine answers (R8).
+
+ROOT = Path(__file__).resolve().parents[1]
+
+BRIEF = ("We act for the plaintiff at Hyderabad. Goods were supplied against "
+         "invoices on 14 March 2023. Nothing has been paid.")
+
+#: The widths BK-30 names. 390 is a phone, 768 a tablet in portrait, 1280 a laptop; the product's own breakpoint is 820px.
+WIDTHS = ((390, 844), (768, 1024), (1280, 900))
+
+
+@pytest.fixture(scope="module")
+def journey(tmp_path_factory):
+    """The product on a real port, with one enrolled advocate, its model and law search the served tests' stand-ins: no call
+    leaves this machine."""
+    import sys
+
+    sys.path.insert(0, str(ROOT))
+    from assurance.journeys.served import PASSWORD, running
+    from tests.served_application import ScriptedModel, searcher
+
+    root = tmp_path_factory.mktemp("journey")
+    with running(root, model=ScriptedModel(), search=searcher()) as (box, base):
+        advocate = box.enrol()
+        yield {"box": box, "base": base, "advocate": advocate, "password": PASSWORD}
+
+
+def _start_matter(page):
+    """Start a new matter the way the page offers it: the top bar's New matter, which opens the conversation on its message
+    box."""
+    page.click("#top-new")
+    page.wait_for_selector("#message", state="visible", timeout=15000)
+
+
+def _until_idle(page):
+    """Send is drawn as an arrow, a ring while NM works (D74-D76, D173): the turn is finished when it is Send again."""
+    page.wait_for_function("() => { const send = document.getElementById('send');"
+                           " return send.dataset.state === 'send' && !send.disabled; }", timeout=90000)
+
+
+def _advise(page, message: str):
+    """Send a message and wait until its answer is drawn and Send is Send again."""
+    answers = ".turn:not(.opening-note)"
+    before = page.locator(answers).count()
+    page.fill("#message", message)
+    page.click("#send")
+    page.wait_for_function(f"() => document.querySelectorAll('{answers}').length > {before}", timeout=60000)
+    _until_idle(page)
+    assert page.get_attribute("#send", "aria-label") == "Send"
+
+
+def _open_account_menu(page):
+    """The person menu (F-A-17): the profile, signed-in devices and Sign out."""
+    if page.is_hidden("#account-panel"):
+        page.click("#account-toggle")
+        page.wait_for_selector("#account-panel:not([hidden])", timeout=10000)
+
+
+def _sign_out(page):
+    """Sign out from the person menu, where the control lives (F-A-17)."""
+    _open_account_menu(page)
+    page.click("#signout")

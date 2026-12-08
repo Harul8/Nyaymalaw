@@ -31,13 +31,23 @@ def test_a_file_that_uses_the_browser_and_those_that_borrow_from_it_are_found(tm
         "test_borrows_several.py"]
 
 
+def test_a_support_module_that_uses_the_browser_carries_it_to_the_test_files_that_borrow_it(tmp_path):
+    (tmp_path / "journey_kit.py").write_text("playwright_api = pytest.importorskip('playwright.sync_api')\n", encoding="utf8")
+    (tmp_path / "test_uses_the_kit.py").write_text("from tests import journey_kit as support\n", encoding="utf8")
+    (tmp_path / "test_borrows_the_user.py").write_text("from tests.test_uses_the_kit import page\n", encoding="utf8")
+    (tmp_path / "test_unrelated.py").write_text("import pytest\n", encoding="utf8")
+    assert [path.name for path in journey_files(tmp_path)] == ["test_borrows_the_user.py", "test_uses_the_kit.py"], (
+        "only test files are listed, each found through the support module it borrows")
+
+
 def test_the_shipped_journeys_are_found_and_the_runner_asks_the_tool():
     names = {path.name for path in journey_files(ROOT / "tests")}
-    assert {"test_the_journey_login_to_logout.py", "test_conversation_recovery_journey.py",
-            "test_required_browser_assets_are_observed.py",
-            # Both borrow the login journey as a named module, which the finder missed until D306 (plan AN.48).
+    # Plan R1.3 (8 Dec 2026): the login journey and the old engine's journeys went to tests/Archives/old_engine; the harness they
+    # shared is tests/journey_support.py, and the journeys that borrow it are found through it.
+    assert {"test_required_browser_assets_are_observed.py", "test_the_workspace_respects_its_current_context.py",
+            # Both borrow the journeys' harness as a named module, which the finder missed until D306 (plan AN.48).
             "test_openai_permission_journey.py", "test_email_registration_reaches_a_private_workspace.py"} <= names
     # Six journeys of a matter saved before conversations were retired with its screens (plan AN.57, D292).
-    assert "test_core_turn.py" not in names and len(names) >= 16
+    assert "test_core_turn.py" not in names and "journey_support.py" not in names and len(names) >= 9
     workflow = (ROOT / ".github/workflows/offline-tests.yml").read_text(encoding="utf8")
     assert "journey_files.py" in workflow and "playwright install" in workflow

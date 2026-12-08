@@ -17,7 +17,6 @@ from dataclasses import replace
 import pytest
 
 from nm.arrive.admin_port import UNWRITTEN_LOG_LINES
-from nm.core_engine.conversation import stored_chat
 from nm.shared.egress_contracts import DataClass, EgressRefused, Processor, Sink
 from nm.shared.egress_policy import (
     INDEX_PROCESSOR,
@@ -25,13 +24,10 @@ from nm.shared.egress_policy import (
     SCRIPTED_PROCESSOR,
     STORAGE_PROCESSOR,
 )
-from tests.served_application import OWNER
-from tests.test_core_answer_sections import Scripted, scripted_answers
 
 pytestmark = pytest.mark.class_a
 
 OUTSIDE = "outside-ai"
-SENT = {"message": "Inspect this reported account.", "turn_id": "turn-1"}
 
 
 class Refusing:
@@ -102,33 +98,3 @@ def test_the_same_dispatch_goes_again_once_the_log_can_be_written(served):
     served.app.egress_log = writable
     served.app._gate.permit(Sink.MODEL, OUTSIDE, (DataClass.CLIENT_MATTER,), size_bytes=10)  # returns
     assert _lost(served) == 1
-
-
-def test_a_turn_whose_model_stays_on_this_computer_is_answered_with_the_log_unwritable(served):
-    served.app.egress_log = Refusing()
-    reply = served.client.post("/api/turn", json=SENT)
-    assert reply.status_code == 200, reply.text
-    assert _lost(served) > 0, "each line lost is counted"
-
-
-def test_a_turn_whose_model_is_outside_stops_with_the_notice_and_continues_once_the_log_can_be_written(served):
-    """The whole of D236 through the served application: nothing is sent, the advocate is told in code's words, what was
-    finished is kept, and Continue finishes the answer once the log is writable."""
-    scripted = Scripted()
-    scripted_answers(served, scripted)
-    _admit_outside(served)
-    served.model.provider = OUTSIDE
-    writable, served.app.egress_log = served.app.egress_log, Refusing()
-    reply = served.client.post("/api/turn", json=SENT)
-    assert reply.status_code == 503, reply.text
-    assert reply.json()["detail"]["code"] == "sending_refused"
-    assert OUTSIDE not in reply.text, "the recipient's name is the operator's"
-    assert scripted.calls == [] if hasattr(scripted, "calls") else True
-    served.app.turn_progress.end(OWNER, "turn-1", "stopped")
-    chat_id = stored_chat(OWNER, None, "turn-1")
-    still = served.client.post("/api/turn/continue", json={"chat_id": chat_id, "turn_id": "turn-1"})
-    assert still.status_code == 503 and still.json()["detail"]["code"] == "sending_refused", "refused again while it stands"
-    served.app.turn_progress.end(OWNER, "turn-1", "stopped")
-    served.app.egress_log = writable
-    done = served.client.post("/api/turn/continue", json={"chat_id": chat_id, "turn_id": "turn-1"})
-    assert done.status_code == 200 and done.json()["committed"] == "committed", done.text

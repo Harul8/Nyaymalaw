@@ -19,7 +19,7 @@ from nm.arrive.mail_outbox import FileOutbox
 from nm.arrive.store_directory import FileDirectory
 from nm.shared.store_file_store import FileMatterStore
 from tests.served_application import KEY, PASSWORD
-from tests.test_core_turn import ScriptedModel, searcher
+from tests.served_application import ScriptedModel, searcher
 
 pytestmark = pytest.mark.class_a
 BOSS, VIEWER, ADVOCATE, GHOST = "boss@example.test", "viewer@example.test", "advocate@example.test", "ghost@example.test"

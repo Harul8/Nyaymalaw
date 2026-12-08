@@ -319,7 +319,7 @@ def served_with_gmail(tmp_path, smtp, monkeypatch):
     from nm.arrive.advocate_contracts import AdvocateIdentity, Enrolment, enrol
     from nm.arrive.store_directory import FileDirectory
     from nm.shared.store_file_store import FileMatterStore
-    from tests.test_core_turn import ScriptedModel, searcher
+    from tests.served_application import ScriptedModel, searcher
 
     secret = tmp_path / "app-password"
     secret.write_text(APP_PASSWORD, encoding="utf8")

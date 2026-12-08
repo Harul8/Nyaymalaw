@@ -186,7 +186,8 @@ def follow_code(serve_args, *, child=("-m", "nm.app.main")):
 
 def _take_up_what_an_earlier_run_left(application):
     """The turns an earlier run of this server was working on are released (D73), then the steps it left taken up again by the
-    server itself where they can be (plan AN.48, 48f3, D167) - before any page can ask to continue them."""
+    server itself where they can be (plan AN.48, 48f3, D167) - before any page can ask to continue them. Plan R1.5 (D482): while
+    NM is being rebuilt none can be, and each is let go (api.continue_interrupted_steps)."""
     from nm.shared.turn_attempt_port import AttemptRefused
     try:
         released = application.turns_of_an_earlier_run_released()

@@ -19,7 +19,7 @@ import pytest
 from nm.app import main
 from nm.core_engine.conversation import chat_matter_id
 from nm.shared.store_file_store import PUT_BACK_DAYS
-from tests.served_application import OTHER, OWNER
+from tests.served_application import OTHER, OWNER, saved_conversation
 from tests.test_erase_now_erases_the_conversations_papers_unless_another_names_them import (  # noqa: F401
     _sent,
     _upload,
@@ -76,9 +76,8 @@ def test_each_advocates_papers_go_from_their_own_space(papers):
     mine, theirs = _upload(papers.client), _upload(other, "Their own notice.")
     kept = _upload(other, "A paper of theirs no conversation has named.")
     _deleted(papers.client, _sent(papers, mine, "turn-1"))
-    their_chat = other.post("/api/turn", json={"message": "Read this notice.", "turn_id": "turn-9", "document_refs": [theirs]})
-    assert their_chat.status_code == 200, their_chat.text
-    _deleted(other, their_chat.json()["chat_id"])
+    their_chat = saved_conversation(papers, who=OTHER, message="Read this notice.", turn_id="turn-9", document_refs=(theirs,))
+    _deleted(other, their_chat)
     main._sweep_deleted(papers.app, _later())
     assert papers.client.get(f"/api/documents/{mine}").status_code == 404
     assert other.get(f"/api/documents/{theirs}").status_code == 404

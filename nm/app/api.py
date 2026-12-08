@@ -16,12 +16,10 @@ import time
 import traceback
 import unicodedata
 from collections import OrderedDict
-from contextlib import contextmanager
 from copy import deepcopy
-from datetime import date, datetime
 from math import ceil
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 from urllib.parse import quote, unquote
 
 from fastapi import (
@@ -39,49 +37,34 @@ from fastapi import (
 )
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
 from nm.app import held_pages
 from nm.app.admin_api import admin_router
 from nm.app.documents import papers_named
 from nm.app.static_assets import browser_assets_router
-from nm.app.turn_progress import STAGES as TURN_STAGES
 from nm.arrive import attempts_contracts as attempts
 from nm.arrive.advocate_contracts import (
     PASSWORD_RESET_MINUTES,
     SESSION_IDLE_MINUTES,
     csrf_token,
-    token_fingerprint,
     utcnow,
 )
 from nm.arrive.directory_port import AccountBusy, AuthenticationUnavailable
 from nm.arrive.mail_port import MailNotConfirmed
 from nm.arrive.professional_access import read_professional_status
-from nm.core_engine import (
-    answer_sections,
-    checklist,
-    drafting,
-    research,
-    research_note,
-    response_writer,
-    search_said,
-    shown_words,
-    voice,
-)
+from nm.core_engine import research_note, voice
 from nm.core_engine import documents as document_rules
-from nm.core_engine import steps as stepwise
 from nm.core_engine.conversation import CONTRACT as CONVERSATION_CONTRACT
-from nm.core_engine.conversation import said as said_with
 from nm.core_engine.conversation import (
     HEADER,
     SHOWN,
     ConversationRefused,
-    TurnContext,
     admitted_particulars,
-    asking_of,
     chat_matter_id,
     checked_rows,
+    made_by_new_engine,
     name_of,
     named,
     particulars_of,
@@ -90,25 +73,11 @@ from nm.core_engine.conversation import (
     save_particulars,
     shown_of,
     shown_title,
-    stored_chat,
     title_of,
-    with_steered,
 )
-from nm.core_engine.matter_board import board as matter_board
 from nm.core_engine.reasoning import CHOICE_WORDS as EFFORT_WORDS
 from nm.core_engine.reasoning import CHOICES as EFFORT_CHOICES
 from nm.core_engine.reasoning import DEFAULT_CHOICE as DEFAULT_EFFORT
-from nm.core_engine.response_rendering import unit_index
-from nm.core_engine.retrieval import SearchUnavailable
-from nm.core_engine.turn import AUTHORITY_CONTRACT as AUTHORITY_CORE_TURN
-from nm.core_engine.turn import CALCULATION_CONTRACT as CALCULATION_CORE_TURN
-from nm.core_engine.turn import LEGACY_CONTRACT as LEGACY_CORE_TURN
-from nm.core_engine.turn import RECORDS_CONTRACT as RECORDS_CORE_TURN
-from nm.core_engine.turn import RELEASE_CONTRACT as RELEASE_CORE_TURN
-from nm.core_engine.turn import SECTIONED as SECTIONED_CORE_TURNS
-from nm.core_engine.turn import NO_CONTINUE, STOP_NEEDS, STOPS, activity_of, saved_rows
-from nm.shared.citation_contracts import judgment_place, provision_label, statute_title
-from nm.shared.clock_contracts import FORUM
 from nm.shared.clock_contracts import today as forum_today
 from nm.shared.egress_contracts import EgressRefused
 from nm.shared.external_ai_contracts import ModelPermissionRefused
@@ -276,26 +245,14 @@ except Exception as exc:
 #: Documents one message may carry (owner decisions, 15 Oct 2026). The page holds the same number (DOCUMENTS_PER_MESSAGE in
 #: nm/app/app.js, kept equal by a test) so that it never sends what is refused here.
 TURN_DOCUMENT_LIMIT = 10
-#: Plan AN.53 (53d1, D235): the most characters a message that opens a turn may be. Five times what its follow-up fields hold,
-#: because a first message may carry a pasted brief; a count of characters must not refuse what an advocate legitimately sends.
-OPENING_MESSAGE_LIMIT = 100_000
-
-
-def _turn_not_accepted(problems):
-    """A turn that fails validation is refused before any work begins, so nothing was saved: said in the app's own refusal form
-    (as _conversation_error says the others), with a why in plain words and never the submitted material. The page then says
-    "not saved" and offers no resend that cannot succeed, where a bare list of problems left it saying "could not tell whether
-    your brief was saved" (plan AN.26)."""
-    loc, kind = (problems[0]["loc"], problems[0]["type"]) if problems else ([], "")
-    field = loc[1] if len(loc) > 1 else ""
-    if field == "document_refs" and len(loc) == 2 and kind == "too_long":
-        why = f"A message can carry at most {TURN_DOCUMENT_LIMIT} documents. Send the rest in a second message."
-    elif field == "message" and kind in ("missing", "string_too_short", "value_error"):
-        why = "The message is empty."
-    else:
-        why = "This message could not be accepted as it was sent."
-    return {"why": why, "code": "turn_not_accepted", "committed": "not_committed", "retryable": False,
-            "problems": problems}
+#: Plan R1.5 (D482, 8 Dec 2026): while NM is being rebuilt it takes no new message. Every route that would begin, continue,
+#: answer or steer a turn refuses in these words, nothing having been saved; the page says it as it says any refusal.
+NOT_TAKING_MESSAGES = 'NM is being rebuilt and is not taking new messages.'
+NOT_TAKING = {'why': NOT_TAKING_MESSAGES, 'code': 'not_taking_messages', 'committed': 'not_committed', 'retryable': False}
+#: Plan R1.3 (D481, 8 Dec 2026): the conversation window and the history start fresh. A conversation the new engine did not make
+#: (conversation.made_by_new_engine) stays in the store untouched - never modified, never deleted - and every address of one
+#: answers in these words, reading nothing more of it.
+KEPT_NOT_SHOWN = 'This conversation is kept but not shown.'
 
 
 async def invalid_request(request: Request, exc: RequestValidationError):
@@ -324,8 +281,6 @@ async def invalid_request(request: Request, exc: RequestValidationError):
                     for part in error.get("loc", ())],
             "type": kind, "msg": reason,
         })
-    if getattr(route, "name", None) == "turn":
-        return JSONResponse(status_code=422, content={"detail": _turn_not_accepted(details)})
     return JSONResponse(status_code=422, content={"detail": details})
 
 
@@ -354,50 +309,6 @@ def set_application(app_) -> None:
     with _KEPT_LOCK:  # what was read from another application's store is not this one's
         _READ.clear()
         _LISTED.clear()
-
-
-class _Released(BaseModel):
-    turn_id: str
-    matter_id: str | None
-    chat_id: str | None = None
-    route: str
-    mode: str
-    mode_statement: str
-    blocked: bool
-    blocked_reason: str | None
-    elements: list[dict]
-    material: list[dict] = []
-    material_coverage: dict = {}
-    metrics: dict
-    replayed: bool
-    # A receipt establishes a saved released response. `input_admitted`
-    # separately says whether the narrative passed admission: a safely saved
-    # blocking question must not claim the unadmitted brief was retained.
-    # Non-matter replies have no matter commitment to assert.
-    committed: str
-    input_admitted: bool
-    matter_version: int | None
-    # P24. INTAKE READINESS, distinct from the turn completing. The web reads
-    # this to show whether the file is ready for the task, which a finished turn
-    # does not by itself establish (C1 NEVER[4]).
-    briefing: dict = {}
-    # LB-90. What this message changed on the board, and what waits for the
-    # advocate -- the same note the saved receipt carries.
-    board_changes: list[dict] = []
-    # LB-83. When the answer was saved: the quiet as-at line under each reply.
-    at: str | None = None
-    # LB-76. The reply as the advocate reads it, told from `elements` and
-    # checked on its own words. Empty: the checked findings are shown as they are.
-    composed: list[dict] = []
-    continuation: dict = {}
-    service_status: str | None = None
-    # Plan AN.37: what NM asked while it worked on this message, and how each answer came to stand.
-    questions_asked: dict | None = None
-
-
-def _release(output) -> _Released:
-    """Validate the checked core's response at the HTTP byte boundary."""
-    return _Released.model_validate(output)
 
 
 def _not_blank(value: str) -> str:
@@ -547,86 +458,6 @@ def csrf_protected(request: Request,
 
 
 CsrfProtected = Depends(csrf_protected)
-
-class TurnRequest(BaseModel):
-    # NO `advocate_id`. It came from the body, which means the caller asserted
-    # who they were and the product recorded that assertion on the file. It now
-    # comes from the session, and there is no field here to override it with.
-    # Plan AN.53 (53d1, D235): a message that opens a turn may carry a pasted brief, and is not without end.
-    message: str = Field(min_length=1, max_length=OPENING_MESSAGE_LIMIT)
-
-    @field_validator("message")
-    @classmethod
-    def preserve_original_message(cls, value: str) -> str:
-        """Reject blank input without normalising the advocate's source words."""
-        _not_blank(value)
-        return value
-
-    matter_id: str | None = Field(default=None, max_length=200)
-    chat_id: str | None = Field(default=None, max_length=200)
-    thread_id: str | None = Field(default=None, max_length=200)
-    turn_id: str | None = Field(default=None, max_length=200)
-    #: The model and the effort the advocate chose for this message (plan AN.33, D23; AN.58, D288), from the server's own lists
-    #: (/api/turn-choices); 6 Luna and medium (Standard) unless chosen. A new message may name only a model offered now.
-    model: str = DEFAULT_TURN_MODEL
-    effort: str = DEFAULT_EFFORT
-
-    @field_validator("model")
-    @classmethod
-    def offered_model(cls, value: str) -> str:
-        if value not in {model for model, _, _ in TURN_CHOICES}:
-            raise ValueError("Choose a model from the list NM offers.")
-        return value
-
-    @field_validator("effort")
-    @classmethod
-    def offered_effort(cls, value: str) -> str:
-        if value not in EFFORT_CHOICES:
-            raise ValueError("Choose how thorough NM is from the list it offers.")
-        return value
-    #: Documents sent with this message, by their exact references (owner decisions,
-    #: 15 Oct 2026); each is read from the signed-in advocate's own space only.
-    document_refs: list[Annotated[str, Field(max_length=120)]] = Field(default_factory=list, max_length=TURN_DOCUMENT_LIMIT)
-    #: Plan AN.48 (48a; D134-D135): "interactive" - the message is worked step by step, stopping for the advocate's go-ahead after
-    #: each step (the page asks for it unless the advocate chose end to end); absent or "end_to_end" - end to end, as before.
-    steps: Literal['interactive', 'end_to_end'] | None = None
-    today: date | None = None
-    jurisdiction: str = FORUM
-    work_product: str = ""
-    """An explicit protective_triage request is not permission without a live declaration."""
-    # BK-36. THE VERSION THE CALLER BELIEVES IT IS WRITING ON TOP OF.
-    #
-    # The per-matter lock and the exact version check already stop two writers
-    # silently winning INSIDE the store. What was missing is the browser's
-    # half: a second tab that loaded the matter, sat for ten minutes and then
-    # sent a brief was writing on top of a file it had never seen, and the
-    # first it heard of it was a turn derived from facts it did not know
-    # about.
-    #
-    # `None` MEANS THE CALLER DID NOT CHECK, and it is accepted rather than
-    # refused: the API is used by tools and tests that legitimately do not
-    # hold a version. What it must never do is read as "I checked and it
-    # matched", so the two are different values and the mismatch is a 409 with
-    # both numbers in it.
-    expected_version: int | None = None
-
-    parties: dict[str, str] = Field(default_factory=dict)
-    """BK-34. Who is involved, given at intake: name -> side."""
-
-    release: dict[str, str] = Field(default_factory=dict)
-    """BK-34. Screens this advocate releases with this brief: kind -> why.
-
-    The signed-in advocate is the named releaser -- the identity comes from
-    the session, never from the body, so a caller cannot release a screen in
-    somebody else's name.
-    """
-
-    capacity: dict[str, str] | None = None
-    """Explicit capacity state/basis; authenticated actor and time are server-owned."""
-
-    keep_in_matter: bool = False
-    """F-C-04. The advocate chose to keep a message NM asked about in this matter."""
-
 
 def serving_state() -> dict:
     """WHAT THIS PROCESS IS RUNNING, AND WHETHER THE TREE HAS MOVED PAST IT.
@@ -1694,577 +1525,88 @@ def _session_current(request, advocate_id):
     return bool(session and session.advocate_id == advocate_id
                 and directory.identity(advocate_id) is not None)
 
-#: How often the server counts the advocate active while NM works on their message (plan AN.41, D65), in seconds: well inside
-#: the thirty idle minutes.
-_ACTIVE_EVERY = 60
+# ------------------------------------------------------------------ while NM is being rebuilt ---
+#
+# PLAN R1.5 (D482, 8 Dec 2026). The old engine went to nm/Archives/old_engine (R1.3), and until the new engine is wired (R8) NM
+# takes no new message: each route that would begin, continue, answer or steer a turn refuses in plain words, before any body
+# is read and without touching any conversation. What waits to be sent is not saved either: nothing could send it.
 
-
-@contextmanager
-def _active_while_working(request):
-    """Plan AN.41 (D65; owner, 4 Nov 2026: idle is "where user didn't do anything and NM is also not doing thing"): from Send
-    until the answer is saved or stops, the advocate counts as active on the server as on the page, so the idle sign-out's thirty
-    minutes start once NM has finished. The twelve-hour limit of a sign-in is unchanged: a session past it is not touched."""
-    token = request.cookies.get('nm_session', '')
-    device = _device(request.cookies.get('nm_device'), request.headers.get('user-agent'))
-    done = threading.Event()
-
-    def keep():
-        while not done.wait(_ACTIVE_EVERY):
-            try:
-                application().directory.touch_session(token, device, utcnow())
-            except (AccountBusy, AuthenticationUnavailable, OSError, ValueError) as exc:
-                logging.getLogger('nm.session').warning('A session could not be kept active while NM worked (%s).',
-                                                        type(exc).__name__)
-    keeper = threading.Thread(target=keep, name='turn-active', daemon=True)
-    keeper.start()
-    try:
-        yield
-    finally:
-        done.set()
-
-
-def _converted(run, req, *, signed_in, active):
-    """One step run, its answer released or its refusal said in code's own words, as a turn's request has always said them.
-    signed_in: whether the advocate's sign-in still holds; active: what counts the advocate active while the step works (D65)."""
-    try:
-        with active():
-            output = run()
-    except ConversationRefused as exc:
-        raise HTTPException(exc.status, _conversation_error(exc, req)) from exc
-    except document_rules.DocumentRefused as exc:
-        raise HTTPException(422, {'why': str(exc), 'code': 'document_refused', 'committed': 'not_committed',
-                                  'turn_id': req.turn_id, 'chat_id': req.chat_id, 'retryable': False}) from exc
-    except ModelPermissionRefused as exc:
-        if not signed_in():
-            raise HTTPException(401, {'why': 'Sign in again before continuing.', 'code': 'signed_out',
-                                      'committed': 'not_committed', 'turn_id': req.turn_id, 'chat_id': _stop_chat(exc, req),
-                                      'retryable': True, **({'kept': True} if getattr(exc, 'kept', False) else {})}) from exc
-        # No receipt lookup is implied by permission refusal: an earlier attempt
-        # with this request identity may already be saved.
-        raise HTTPException(403, {'why': str(exc), 'code': 'model_permission_required',
-            'committed': 'unconfirmed', 'turn_id': req.turn_id, 'chat_id': _stop_chat(exc, req),
-            'retryable': False, **({'kept': True} if getattr(exc, 'kept', False) else {})}) from exc
-    if not signed_in():
-        raise HTTPException(401, 'not signed in')
-    return _release(output)
-
-
-def _next_binding(choice, at):
-    """The dated stop a relative go-ahead answers, for both the request and its recovered delivery."""
-    if choice != 'next':
-        return {}
-    try:
-        dated = isinstance(at, str) and 0 < len(at) <= 64 and datetime.fromisoformat(at).utcoffset() is not None
-    except ValueError:
-        dated = False
-    if not dated:
-        raise ConversationRefused('Open the current waiting choices before using Next.', status=422, code='stop_required')
-    return {'stop_at': at}
-
-
-def _run_of(app, advocate_id, spec, signed_in):
-    """The run a step names (plan AN.48, 48f4): {"route": send | continue | go | answers | message, "given": what its request
-    gave} - the same call in the web server's own process or in the step worker's."""
-    route, given = spec['route'], spec['given']
-    if route == 'send':
-        return lambda: app.run_turn(advocate_id=advocate_id, message=given['message'], turn_id=given['turn_id'],
-                                    chat_id=given['chat_id'], matter_id=given['matter_id'],
-                                    expected_version=given['expected_version'], document_refs=given['document_refs'],
-                                    model_choice=given['model'], effort=given['effort'], steps=given['steps'],
-                                    session_current=signed_in)
-    if route == 'continue':
-        return lambda: app.continue_turn(advocate_id=advocate_id, chat_id=given['chat_id'], turn_id=given['turn_id'],
-                                         session_current=signed_in)
-    if route == 'go':
-        return lambda: app.go_turn(advocate_id=advocate_id, chat_id=given['chat_id'], turn_id=given['turn_id'],
-                                   choice=given['choice'], disputes=given['disputes'], session_current=signed_in,
-                                   **_next_binding(given['choice'], given.get('stop_at')))
-    if route == 'answers':
-        return lambda: app.answer_turn(advocate_id=advocate_id, chat_id=given['chat_id'], turn_id=given['turn_id'],
-                                       answers=given['answers'], session_current=signed_in)
-    if route == 'message':
-        return lambda: app.message_turn(advocate_id=advocate_id, chat_id=given['chat_id'], turn_id=given['turn_id'],
-                                        message=given['message'], document_refs=tuple(given['document_refs']),
-                                        session_current=signed_in)
-    raise ValueError(f'not a step: {route}')
-
-
-def _answered(spec, req, request, advocate_id, background, *, held=False):
-    """One run of a turn - sent, or continued (plan AN.41) - and its answer released, or refused in code's own words; while it
-    runs the advocate counts as active (D65). What NM finished and kept, where it stopped part-way, is said (kept).
-    Plan AN.48 (48f1, D167): the run is a step worked on the server's own step threads. The request waits for it a short while and
-    answers exactly as before where it is done by then; otherwise it answers that the step is working (202), the step goes on, and
-    what it answers - this same answer or refusal - is read from /api/turn/outcome. 48f2: a step stopped while it waits for a free
-    place is refused as such - held: the turn is already kept with its conversation (every route but a message sent). 48f3: the
-    step's content-free record - route, conversation, a go-ahead's choice and disputes, the sign-in's fingerprint - for the next
-    start, should the server stop first. 48f4: spec names the run (_run_of); a web server hands it to the step worker."""
-    app = application()
-    # Plan AN.53 (D241, 53h3a): a message to a conversation its advocate deleted, from a page left open, is refused here - before
-    # NM does any work - since nothing may be saved to it until it is put back.
-    if req.chat_id and any(said['matter_id'] == chat_matter_id(advocate_id, req.chat_id)
-                           for said in app.store.deleted_for(advocate_id)):
-        raise HTTPException(410, {'code': 'conversation_deleted',
-                                  'why': 'This conversation was deleted. Put it back to go on with it.'})
-    token = request.cookies.get('nm_session', '')
-    given = spec['given']
-    record = {'route': spec['route'], 'chat_id': req.chat_id, 'choice': given.get('choice'),
-              'disputes': list(given['disputes']) if given.get('disputes') else None,
-              'session': token_fingerprint(token) if token else None}
-    if 'stop_at' in given:
-        record['stop_at'] = given['stop_at']
-    if app.steps_mode == 'web':
-        return _handed(app, spec, req, advocate_id, held, record)
-    run = _run_of(app, advocate_id, spec, lambda: _session_current(request, advocate_id))
-
-    def step():
-        return _converted(run, req, signed_in=lambda: _session_current(request, advocate_id),
-                          active=lambda: _active_while_working(request))
-
-    jobs = app.step_jobs
-    future = jobs.start(advocate_id, req.turn_id, step, cancelled=lambda: _stopped_before_start(req, held), record=record)
-    done, released = jobs.answered(future)
-    if not done:
-        future.add_done_callback(lambda finished: _after_step(finished, advocate_id))
-        return JSONResponse(status_code=202, content=_working(advocate_id, req.turn_id, req.chat_id),
-                            headers={'Cache-Control': 'no-store'})
-    if released.chat_id:  # once the answer has gone, the history's line of this conversation is made ready (O29)
-        background.add_task(_prepare_chat_line, advocate_id, released.chat_id)
-    return released
-
-
-_steps_log = logging.getLogger('nm.steps')
-
-
-def _handed(app, spec, req, advocate_id, held, record):
-    """A web server's step (plan AN.48, 48f4): handed to the step worker and waited for as 48f1 waits - its answer or refusal as
-    its request's own, or 'working' while it goes on. A turn already at work is followed, not handed again."""
-    if app.turn_running(advocate_id, req.turn_id):
-        return JSONResponse(status_code=202, content=_working(advocate_id, req.turn_id, req.chat_id), headers={'Cache-Control': 'no-store'})
-    app.turn_progress.taken(advocate_id, req.turn_id)
-    handed = app.step_jobs.ask(advocate_id, req.turn_id, {'spec': spec, 'req': {'turn_id': req.turn_id, 'chat_id': req.chat_id},
-                                                         'held': held, 'record': record})
-    answered = app.step_jobs.wait_for(handed)
-    if answered is None:
-        return JSONResponse(status_code=202, content=_working(advocate_id, req.turn_id, req.chat_id), headers={'Cache-Control': 'no-store'})
-    return _raised(answered)
-
-
-def _raised(answered):
-    """What a step the worker worked answered, as its request says it (48f4): the answer, or the refusal raised."""
-    if answered.get('status') == 200:
-        return _Released.model_validate(answered['body'])
-    raise HTTPException(answered['status'], answered.get('detail'))
-
-
-def _outcome_of(future):
-    """What a step answered, for the web server (48f4): {"status": 200, "body"} or a refusal's {"status", "detail"}; an error nobody
-    expected is the server error a request would have had."""
-    try:
-        released = future.result()
-    except HTTPException as exc:
-        return {'status': exc.status_code, 'detail': exc.detail}
-    except BaseException:  # noqa: BLE001 - _after_step names it in the worker's log
-        return {'status': 500, 'detail': 'The server could not complete this request.'}
-    return {'status': 200, 'body': released.model_dump(mode='json')}
-
-
-def work_handed_step(app, number, advocate_id, turn_id, asked):
-    """The step worker's part of a step the web server handed it (48f4): worked as the web server's own process would have worked
-    it - on the step threads, within the limits, with its record - under the sign-in it was asked under, by its fingerprint; what
-    it answered told back."""
-    from types import SimpleNamespace
-    req, record = SimpleNamespace(**asked['req']), asked['record']
-    fingerprint = record.get('session')
-
-    def signed_in():
-        return bool(fingerprint) and _still_signed_in(advocate_id, fingerprint, app)
-    run = _run_of(app, advocate_id, asked['spec'], signed_in)
-    future = app.step_jobs.start(
-        advocate_id, turn_id,
-        lambda: _converted(run, req, signed_in=signed_in, active=lambda: _kept_working(advocate_id, fingerprint, app)),
-        cancelled=lambda: _stopped_before_start(req, asked['held']), record=record)
-
-    def told(done):
-        try:
-            app.step_share.answer(number, _outcome_of(done))
-        except Exception as exc:  # noqa: BLE001 - the web server then reads the conversation, as after a restart (D73)
-            _steps_log.warning('What a step answered could not be told to the web server (%s).', type(exc).__name__)
-        _after_step(done, advocate_id)
-    future.add_done_callback(told)
-
-
-def _stopped_before_start(req, held):
-    """A step its advocate stopped while it waited for a free place (plan AN.48, 48f2): nothing of it ran and nothing was charged.
-    A message sent was not saved; a turn already kept stays as it was, its red message or stop card read from the conversation."""
-    return HTTPException(409, {'why': 'You stopped this before NM began on it: nothing of it ran and nothing was charged.'
-                               + ('' if held else ' Sending it again is safe.'), 'code': 'stopped_before_start',
-                               'committed': 'not_committed', 'turn_id': req.turn_id, 'chat_id': req.chat_id,
-                               'retryable': True, **({'kept': True} if held else {})})
-
-
-def _working(advocate_id, turn_id, chat_id):
-    """What a request answers while its step goes on (plan AN.48, 48f1): that it is working, for which turn and conversation."""
-    return {'working': True, 'turn_id': turn_id,
-            'chat_id': chat_id or application().turn_progress.read(advocate_id, turn_id).get('chat_id')}
-
-
-def _after_step(future, advocate_id):
-    """A step that went on after its request answered, once it is done (plan AN.48, 48f1): the history's line of its conversation
-    made ready (O29), as its request would have had it; an error nobody expected logged, as the server logs one a request raises.
-    Its refusal, in code's words, is read from /api/turn/outcome."""
-    try:
-        released = future.result()
-    except HTTPException:
-        return
-    except BaseException as exc:  # noqa: BLE001 - ahead of the page's reading it, the server's log names it
-        _steps_log.error('A step ended in an error the server did not expect (%s).', type(exc).__name__, exc_info=exc)
-        return
-    if released.chat_id:
-        try:
-            _prepare_chat_line(advocate_id, released.chat_id)
-        except Exception as exc:  # noqa: BLE001 - the line is made when the history is next opened
-            _history_log.warning('A conversation line could not be prepared after its step (%s).', type(exc).__name__)
-
-
-def _still_signed_in(advocate_id, fingerprint, app=None):
-    """Whether the sign-in a step taken up again was asked under still holds (plan AN.48, 48f3): by its fingerprint, as every call
-    of the step asks, exactly as a request's own sign-in is asked. app: the application whose directory asks (48f4's worker)."""
-    try:
-        return (app or application()).directory.working_session(advocate_id, fingerprint, utcnow()) is not None
-    except (AccountBusy, AuthenticationUnavailable, OSError, ValueError):
-        return False
-
-
-@contextmanager
-def _kept_working(advocate_id, fingerprint, app=None):
-    """While a step taken up again works, NM working counts as the advocate's activity (D65), as it does for a step their own
-    request began - by the sign-in's fingerprint, every _ACTIVE_EVERY seconds."""
-    done = threading.Event()
-    directory = (app or application()).directory
-
-    def keep():
-        while fingerprint and not done.wait(_ACTIVE_EVERY):
-            try:
-                directory.keep_working_session(advocate_id, fingerprint, utcnow())
-            except (AccountBusy, AuthenticationUnavailable, OSError, ValueError) as exc:
-                logging.getLogger('nm.session').warning('A session could not be kept active while NM worked (%s).',
-                                                        type(exc).__name__)
-    threading.Thread(target=keep, name='turn-active', daemon=True).start()
-    try:
-        yield
-    finally:
-        done.set()
+def _not_taking_messages(request, advocate_id):
+    """The refusal of a route that would work on a turn (D482), or 401 where the sign-in no longer holds."""
+    if not _session_current(request, advocate_id):
+        return HTTPException(401, 'not signed in')
+    return HTTPException(503, dict(NOT_TAKING))
 
 
 def continue_interrupted_steps(app=None):
-    """At the server's start (plan AN.48, 48f3; D167, D73): each step an earlier run of the server took and did not end is taken up
-    again by the server itself, where that can be done from what was kept, without waiting for the advocate's page. A step that had
-    begun, whose turn its conversation holds as stopped by the restart, is continued as Continue continues it (D70) - the rule the
-    page's own continuing by itself follows; a go-ahead that had not begun is given again, as given. A message, answers or a message
-    while a matter waited, not yet begun, were never kept here, and are said as they always were. Only while the advocate's sign-in
-    still holds, by its fingerprint; otherwise the turn waits for them with its red message, and continues once they are back (D73).
-    A record is let go only once its step is taken up, or can never be: a step taken up keeps a record of its own. Returns how many
-    were taken up. Called once the earlier run's claims are released (composition.turns_of_an_earlier_run_released). app: the
-    application that works the steps (48f4: the worker's).
-
-    KEPT WHERE THE SIGN-IN HAS LAPSED (plan AN.52, 52c4, D209; the review's F-12). Each record was let go first and its sign-in
-    checked after, so a go-ahead given before the restart by an advocate whose sign-in lapsed meanwhile was lost - and every step
-    was, when the sign-ins could not be read at that start. Now a step that could be taken up - a go-ahead, or one that had begun -
-    is let go only after its sign-in is checked, and is kept where it has lapsed or could not be checked: the next start checks it
-    again. A message that never began kept no words and could never be taken up; it is let go, as is a record with no sign-in."""
-    from types import SimpleNamespace
+    """At the server's start (plan AN.48, 48f3): the steps an earlier run of the server took and did not end. Plan R1.5 (D482):
+    while NM is being rebuilt it works no step, so none is taken up; each record is let go, as one that could never be taken up
+    always was (each is content-free - a route, a conversation, a sign-in's fingerprint - and no conversation is touched).
+    Returns how many were taken up: none. app: the application that holds the records (the step worker's, where it has one)."""
     app = app or application()
-    taken = kept = 0
     for left in app.step_records.left():
-        advocate_id, turn_id, fingerprint = left['advocate_id'], left['turn_id'], left['session']
-        if not fingerprint or not (left['begun'] or left['route'] in ('continue', 'go')):
-            app.step_records.ended(advocate_id, turn_id)
-            continue
-        if not _still_signed_in(advocate_id, fingerprint, app):
-            kept += 1
-            continue
-        app.step_records.ended(advocate_id, turn_id)
-        chat_id = left['chat_id'] or stored_chat(advocate_id, None, turn_id)
-        signed_in = (lambda a=advocate_id, f=fingerprint: _still_signed_in(a, f, app))
-        if left['begun'] or left['route'] == 'continue':
-            stopped = _saved_state(advocate_id, chat_id, turn_id)
-            if stopped.get('state') != 'stopped' or not (stopped.get('stopped') or {}).get('by_itself'):
-                continue
-            run = (lambda a=advocate_id, c=chat_id, t=turn_id, s=signed_in:
-                   app.continue_turn(advocate_id=a, chat_id=c, turn_id=t, session_current=s))
-            record = {'route': 'continue', 'chat_id': chat_id, 'session': fingerprint}
-        elif left['route'] == 'go':
-            record = {'route': 'go', 'chat_id': chat_id, 'choice': left['choice'], 'disputes': left['disputes'],
-                      'session': fingerprint}
-            try:
-                binding = _next_binding(left['choice'], left.get('stop_at'))
-            except ConversationRefused:
-                # Older unbound Next records cannot authorise whichever step now happens to be next.
-                continue
-            record.update(binding)
-            given = {'chat_id': chat_id, 'turn_id': turn_id, 'choice': left['choice'], 'disputes': left['disputes'], **binding}
-            run = _run_of(app, advocate_id, {'route': 'go', 'given': given}, signed_in)
-        else:
-            continue
-        req = SimpleNamespace(turn_id=turn_id, chat_id=chat_id)
-        # Said at once, so that the advocate's page, back, finds the turn worked on and follows it instead of pressing Continue.
-        app.turn_progress.report(advocate_id, turn_id, 'continuing')
-        future = app.step_jobs.start(
-            advocate_id, turn_id,
-            lambda run=run, req=req, s=signed_in, a=advocate_id, f=fingerprint: _converted(
-                run, req, signed_in=s, active=lambda: _kept_working(a, f, app)),
-            cancelled=lambda req=req: _stopped_before_start(req, True), record=record)
-        future.add_done_callback(lambda finished, a=advocate_id: _after_step(finished, a))
-        taken += 1
-    if kept:
-        _steps_log.warning('%d step(s) an earlier run left are kept: the sign-in each was asked under has lapsed or could not be '
-                           'checked. Each is checked again at the next start.', kept)
-    return taken
+        app.step_records.ended(left['advocate_id'], left['turn_id'])
+    return 0
 
 
 @app.post('/api/turn', dependencies=[CsrfProtected])
-def turn(req: TurnRequest, advocate_id: Advocate, request: Request, background: BackgroundTasks) -> _Released:
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    legacy = (req.thread_id, req.today, req.work_product, req.parties,
-              req.release, req.capacity, req.keep_in_matter)
-    if any(value not in (None, '', {}, False) for value in legacy) or req.jurisdiction != FORUM:
-        raise HTTPException(422, {'why': 'These action settings are not available in this conversation. '
-            'Describe the requested work in your message instead.', 'code': 'unsupported_action_settings',
-            'committed': 'unconfirmed', 'turn_id': req.turn_id, 'chat_id': req.chat_id,
-            'retryable': False})
-    return _answered({'route': 'send', 'given': {
-            'message': req.message, 'turn_id': req.turn_id, 'chat_id': req.chat_id,
-            'matter_id': req.matter_id, 'expected_version': req.expected_version,
-            'document_refs': req.document_refs, 'model': req.model, 'effort': req.effort, 'steps': req.steps}},
-        req, request, advocate_id, background)
-
-
-class TurnOf(BaseModel):
-    """A turn of one of the advocate's own conversations (plan AN.41-AN.42)."""
-    chat_id: str = Field(min_length=1, max_length=200)
-    turn_id: str = Field(min_length=1, max_length=200)
+def turn(advocate_id: Advocate, request: Request):
+    """A new message (plan R1.5, D482): refused while NM is being rebuilt."""
+    raise _not_taking_messages(request, advocate_id)
 
 
 @app.post('/api/turn/continue', dependencies=[CsrfProtected])
-def continue_turn(req: TurnOf, advocate_id: Advocate, request: Request, background: BackgroundTasks) -> _Released:
-    """Continue (plan AN.41, D70; and D73, pressed by the page itself after a restart): the answer that stopped picks up where it
-    stopped - each step it finished kept where it still passes its check - and is saved once it is finished."""
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    return _answered({'route': 'continue', 'given': {'chat_id': req.chat_id, 'turn_id': req.turn_id}},
-                     req, request, advocate_id, background, held=True)
-
-
-class TurnGo(BaseModel):
-    """The advocate's go-ahead at a stop of a matter worked step by step (plan AN.48, 48a3, 48b): the step, and for research or
-    the analyses the disputes it is for (none: every dispute that step can now take); Search again (plan AN.52, D282) names the one
-    dispute whose failed searches are made again (none: the answer written as a whole); Draft (plan AN.67, 23d2) names the one
-    dispute whose draft the stop offers (none: the answer written as a whole). Next carries the time of the stop it answers."""
-    model_config = ConfigDict(extra='forbid')
-    chat_id: str = Field(min_length=1, max_length=200)
-    turn_id: str = Field(min_length=1, max_length=200)
-    choice: Literal['next', 'research', 'write', 'end_to_end', 'done', 'search_again', 'draft']
-    disputes: list[Annotated[str, Field(min_length=1, max_length=200)]] | None = Field(default=None, min_length=1, max_length=50)
-    at: str | None = Field(default=None, min_length=1, max_length=64)
+def continue_turn(advocate_id: Advocate, request: Request):
+    """Continue (plan AN.41): refused while NM is being rebuilt (D482)."""
+    raise _not_taking_messages(request, advocate_id)
 
 
 @app.post('/api/turn/go', dependencies=[CsrfProtected])
-def go_turn(req: TurnGo, advocate_id: Advocate, request: Request, background: BackgroundTasks) -> _Released:
-    """Go ahead, End to end or Done at a stop (plan AN.48, 48a3, 48b; D134-D135, D144, D147, D163): the matter goes on from what it
-    finished - research or the analyses for the disputes named, the next step, every remaining step, or the finish - and stops
-    again, or is saved as one answer. Done before any analysis saves it as it stands."""
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    try:
-        binding = _next_binding(req.choice, req.at)
-    except ConversationRefused as exc:
-        raise HTTPException(exc.status, _conversation_error(exc, req)) from exc
-    return _answered({'route': 'go', 'given': {'chat_id': req.chat_id, 'turn_id': req.turn_id, 'choice': req.choice,
-                                              'disputes': req.disputes, **binding}},
-                     req, request, advocate_id, background, held=True)
-
-
-class TurnGuide(BaseModel):
-    """A go-ahead that settles a stop of guided intake (plan AN.62-AN.64; D310-D312): That is right, Propose the disputes or Confirm
-    the disputes - bound to the stop answered (its 'at', as its card gave it) and, for a confirmation, to the disputes it showed."""
-    model_config = ConfigDict(extra='forbid')
-    chat_id: str = Field(min_length=1, max_length=200)
-    turn_id: str = Field(min_length=1, max_length=200)
-    choice: Literal['right', 'identify', 'confirm']
-    at: str = Field(min_length=1, max_length=64)
-    disputes: list[Annotated[str, Field(min_length=1, max_length=200)]] | None = Field(default=None, min_length=1, max_length=50)
+def go_turn(advocate_id: Advocate, request: Request):
+    """A go-ahead at a stop (plan AN.48): refused while NM is being rebuilt (D482)."""
+    raise _not_taking_messages(request, advocate_id)
 
 
 @app.post('/api/turn/guide', dependencies=[CsrfProtected])
-def guide_turn(req: TurnGuide, advocate_id: Advocate, request: Request, background: BackgroundTasks) -> _Released:
-    """A guided stop settled (AN.62-AN.64). Propose runs on the existing dated Next job and its recovery boundary."""
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    if req.choice == 'identify':
-        try:
-            binding = _next_binding('next', req.at)
-            state = _saved_state(advocate_id, req.chat_id, req.turn_id)
-            card = (state.get('stopped') or {}).get('waiting') or {}
-            if card.get('after') != stepwise.OFFER or card.get('at') != req.at:
-                code = 'not_offered' if state.get('state') == 'stopped' else 'not_waiting'
-                raise ConversationRefused('The matter is not waiting here for its disputes to be proposed.', code=code)
-        except ConversationRefused as exc:
-            raise HTTPException(exc.status, _conversation_error(exc, req)) from exc
-        return _answered({'route': 'go', 'given': {'chat_id': req.chat_id, 'turn_id': req.turn_id, 'choice': 'next',
-                                                  'disputes': req.disputes, **binding}},
-                         req, request, advocate_id, background, held=True)
-    served = application()
-    signed_in = lambda: _session_current(request, advocate_id)  # noqa: E731
-    return _converted(lambda: served.guide_turn(advocate_id=advocate_id, chat_id=req.chat_id, turn_id=req.turn_id,
-                                                choice=req.choice, at=req.at, disputes=req.disputes, session_current=signed_in),
-                      req, signed_in=signed_in, active=lambda: _active_while_working(request))
-
-
-class TurnAnswers(BaseModel):
-    """Answers to NM's questions given while a matter waits (plan AN.48, 48d): by question ID, {"chosen": [labels], "other": "own
-    words"}."""
-    model_config = ConfigDict(extra='forbid')
-    chat_id: str = Field(min_length=1, max_length=200)
-    turn_id: str = Field(min_length=1, max_length=200)
-    answers: dict[str, dict] = Field(min_length=1, max_length=10)
+def guide_turn(advocate_id: Advocate, request: Request):
+    """A guided stop settled (plan AN.62-AN.64): refused while NM is being rebuilt (D482)."""
+    raise _not_taking_messages(request, advocate_id)
 
 
 @app.post('/api/turn/answers', dependencies=[CsrfProtected])
-def answer_turn(req: TurnAnswers, advocate_id: Advocate, request: Request, background: BackgroundTasks) -> _Released:
-    """Answers given at a stop (plan AN.48, 48d; D142, D154): kept with NM's questions; a step that stopped for them resumes by
-    itself once every question is answered."""
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    return _answered({'route': 'answers', 'given': {'chat_id': req.chat_id, 'turn_id': req.turn_id, 'answers': req.answers}},
-                     req, request, advocate_id, background, held=True)
-
-
-class TurnMessage(BaseModel):
-    """A message sent while a matter waits for the advocate (plan AN.48, 48c)."""
-    model_config = ConfigDict(extra='forbid')
-    chat_id: str = Field(min_length=1, max_length=200)
-    turn_id: str = Field(min_length=1, max_length=200)
-    message: str = Field(min_length=1, max_length=20000)
-    document_refs: list[Annotated[str, Field(max_length=120)]] = Field(default_factory=list, max_length=TURN_DOCUMENT_LIMIT)
-
-    @field_validator("message")
-    @classmethod
-    def preserve_original_message(cls, value: str) -> str:
-        _not_blank(value)
-        return value
+def answer_turn(advocate_id: Advocate, request: Request):
+    """Answers given at a stop (plan AN.48, 48d): refused while NM is being rebuilt (D482)."""
+    raise _not_taking_messages(request, advocate_id)
 
 
 @app.post('/api/turn/message', dependencies=[CsrfProtected])
-def message_turn(req: TurnMessage, advocate_id: Advocate, request: Request, background: BackgroundTasks) -> _Released:
-    """A message while a matter waits (plan AN.48, 48c; D146, D158): NM takes it as part of the matter in hand - a go-ahead, added
-    information, a correction, a rethink - or as a new question that waits, or asks how it was meant; and says how it took it."""
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    return _answered({'route': 'message', 'given': {'chat_id': req.chat_id, 'turn_id': req.turn_id, 'message': req.message,
-                                                   'document_refs': list(req.document_refs)}},
-                     req, request, advocate_id, background, held=True)
+def message_turn(advocate_id: Advocate, request: Request):
+    """A message while a matter waits (plan AN.48, 48c): refused while NM is being rebuilt (D482)."""
+    raise _not_taking_messages(request, advocate_id)
 
 
 @app.post('/api/turn/discard', dependencies=[CsrfProtected])
-def discard_turn(req: TurnOf, advocate_id: Advocate, request: Request, background: BackgroundTasks) -> _Released:
-    """Discard (plan AN.41, D71): the red message and its Continue and Discard go; the answer that stopped is saved as it stopped,
-    the parts it finished below code's words on why."""
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    try:
-        output = application().discard_turn(advocate_id=advocate_id, chat_id=req.chat_id, turn_id=req.turn_id,
-                                            session_current=lambda: _session_current(request, advocate_id))
-    except ConversationRefused as exc:
-        raise HTTPException(exc.status, _conversation_error(exc, req)) from exc
-    except _UNREADABLE as exc:
-        raise HTTPException(503, 'This conversation could not be read reliably.') from exc
-    if output is None:
-        raise HTTPException(409, {'code': 'nothing_to_discard', 'why': 'There is no answer that stopped part-way here.',
-                                  'turn_id': req.turn_id, 'chat_id': req.chat_id})
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    released = _release(output)
-    background.add_task(_prepare_chat_line, advocate_id, req.chat_id)
-    return released
-
-
-class TurnStop(BaseModel):
-    turn_id: str = Field(min_length=1, max_length=200)
+def discard_turn(advocate_id: Advocate, request: Request):
+    """Discard (plan AN.41, D71): refused while NM is being rebuilt (D482); no answer is saved."""
+    raise _not_taking_messages(request, advocate_id)
 
 
 @app.post('/api/turn/stop', dependencies=[CsrfProtected])
-def stop_turn(req: TurnStop, advocate_id: Advocate, request: Request):
-    """Stop (plan AN.42, D78): the answer stops after the step in progress; every piece finished is kept, and the red message
-    with Continue and Discard follows when the turn has stopped."""
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    if not application().stop_turn(advocate_id, req.turn_id):
-        raise HTTPException(409, {'code': 'not_working', 'why': 'NM is not working on this message now.'})
-    return {'state': 'stopping'}
-
-
-class TurnSteer(BaseModel):
-    turn_id: str = Field(min_length=1, max_length=200)
-    message: str = Field(min_length=1, max_length=20000)
-    document_refs: list[str] = Field(default_factory=list, max_length=20)
-
-    @field_validator("message")
-    @classmethod
-    def preserve_original_message(cls, value: str) -> str:
-        _not_blank(value)
-        return value
+def stop_turn(advocate_id: Advocate, request: Request):
+    """Stop (plan AN.42, D78): refused while NM is being rebuilt (D482) - no turn is at work."""
+    raise _not_taking_messages(request, advocate_id)
 
 
 @app.post('/api/turn/steer', dependencies=[CsrfProtected])
-def steer_turn(req: TurnSteer, advocate_id: Advocate, request: Request):
-    """Steer (plan AN.42, D79): the message goes into the answer being worked on, which stops after the step in progress and goes
-    on with it - NM decides what it changes. Once the answer has finished it goes as the next message: the page sends it so."""
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    try:
-        taken = application().steer_turn(advocate_id=advocate_id, turn_id=req.turn_id, text=req.message,
-                                         document_refs=tuple(req.document_refs))
-    except document_rules.DocumentRefused as exc:
-        raise HTTPException(422, {'why': str(exc), 'code': 'document_refused'}) from exc
-    if not taken:
-        if application().step_jobs.waiting(advocate_id, req.turn_id):  # plan AN.48 (48f2): Steer reaches only a step at work
-            raise HTTPException(409, {'code': 'not_begun', 'why': 'NM has not begun on this message yet, so yours goes as the '
-                                      'next one.'})
-        raise HTTPException(409, {'code': 'finished', 'why': 'NM had already finished this answer, so your message goes as the '
-                                  'next one.'})
-    return {'state': 'taken'}
-
-
-class QueuedDocument(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-    document_ref: str = Field(min_length=1, max_length=200)
-    name: str = Field(max_length=300)
-
-
-class QueuedMessage(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-    text: str = Field(min_length=1, max_length=20000)
-    documents: list[QueuedDocument] = Field(default_factory=list, max_length=20)
-
-
-class Queued(BaseModel):
-    queued: list[QueuedMessage] = Field(default_factory=list, max_length=20)
+def steer_turn(advocate_id: Advocate, request: Request):
+    """Steer (plan AN.42, D79): refused while NM is being rebuilt (D482)."""
+    raise _not_taking_messages(request, advocate_id)
 
 
 @app.put('/api/chats/{chat_id}/queued', dependencies=[CsrfProtected])
-def save_queued(chat_id: str, req: Queued, advocate_id: Advocate, request: Request):
-    """What waits to be sent as the conversation's next message (plan AN.42, D77), kept with it so that a reload keeps it."""
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    try:
-        application().save_queued(advocate_id=advocate_id, chat_id=chat_id,
-                                  queued=[item.model_dump() for item in req.queued if item.text.strip()])
-    except LookupError as exc:
-        raise HTTPException(404, 'Conversation not available.') from exc
-    except _UNREADABLE as exc:
-        raise HTTPException(503, {'code': 'queue_not_saved', 'why': 'What waits could not be saved with the conversation.'}) from exc
-    return {'state': 'saved'}
+def save_queued(chat_id: str, advocate_id: Advocate, request: Request):
+    """What waits to be sent as a conversation's next message (plan AN.42, D77): not saved while NM is being rebuilt (D482)."""
+    raise _not_taking_messages(request, advocate_id)
 
 
 @app.get('/api/turn-progress')
@@ -2283,23 +1625,10 @@ def turn_progress(turn_id: str, advocate_id: Advocate, request: Request, chat_id
 
 
 def _progress_seen(advocate_id, turn_id, chat_id):
-    """What the advocate's own turn in progress is doing - what /api/turn-progress answers and /api/turn-events tells (48f5)."""
-    seen = application().turn_progress.read(advocate_id, turn_id)
-    if seen.get('state') == 'unknown':
-        seen = {**seen, **_saved_state(advocate_id, chat_id or stored_chat(advocate_id, None, turn_id), turn_id)}
-    window = application().questions.window(advocate_id, turn_id)
-    if window is None:
-        return seen
-    view = window.view()
-    # D87: how many questions the window asks, so that the page opens it again when code adds one while the turn works; the window
-    # stays open for a later or changed answer (D44) after NM has stopped waiting.
-    told = {**seen, 'asking': True, 'asked': len(view['questions'])}
-    # While NM waits for the advocate's answer, that is what it is doing, whatever its research reports beside it meanwhile - and
-    # only while it waits (plan AN.80, D350): once each question has an answer or its default stands, the turn's own stage.
-    settled = {answer['id'] for answer in view['answers']}
-    if all(question['id'] in settled for question in view['questions']):
-        return told
-    return {**told, 'stage': 'waiting_for_answer', 'label': TURN_STAGES['waiting_for_answer']}
+    """What the advocate's own turn in progress is doing - what /api/turn-progress answers and /api/turn-events tells (48f5).
+    Plan R1.5 (D482): no turn is worked while NM is being rebuilt, so this process knows none and says 'unknown', never a failure
+    claim; no saved conversation is read for it (D481). chat_id: the conversation, where the page knows it."""
+    return application().turn_progress.read(advocate_id, turn_id)
 
 
 #: Plan AN.48 (48f5, D167): how often the stream looks at the turn; how often it says the time so far (which also keeps a hosting
@@ -2345,107 +1674,45 @@ async def turn_events(turn_id: str, advocate_id: Advocate, request: Request, cha
 
 
 @app.get('/api/turn/outcome')
-def turn_outcome(turn_id: str, advocate_id: Advocate, request: Request) -> _Released:
-    """What a step that went on after its request answered has answered (plan AN.48, 48f1; D167): its answer, or its refusal with
-    the status and words its request would have had; while it works, that it is working (202). The advocate reads only their own.
-    404 where this server holds no step of that turn - it was restarted: the conversation says where the turn stands (D73)."""
+def turn_outcome(turn_id: str, advocate_id: Advocate, request: Request):
+    """What a step that went on after its request answered has answered (plan AN.48, 48f1). Plan R1.5 (D482): NM works no step
+    while it is being rebuilt, so it holds none - 404, as after a restart."""
     if not _session_current(request, advocate_id):
         raise HTTPException(401, 'not signed in')
     if not turn_id or len(turn_id) > 200:
         raise HTTPException(422, 'A turn identity is required.')
-    if application().steps_mode == 'web':  # 48f4: the step worker's word on it, kept in the shared store
-        handed = application().step_jobs.latest(advocate_id, turn_id)
-        if handed is None:
-            raise HTTPException(404, {'code': 'no_step', 'why': 'NM holds no step of this message now.'})
-        answered = handed.answered()
-        if answered is None:
-            return JSONResponse(status_code=202, content=_working(advocate_id, turn_id, None), headers={'Cache-Control': 'no-store'})
-        return _raised(answered)
-    future = application().step_jobs.of(advocate_id, turn_id)
-    if future is None:
-        raise HTTPException(404, {'code': 'no_step', 'why': 'NM holds no step of this message now.'})
-    if not future.done():
-        return JSONResponse(status_code=202, content=_working(advocate_id, turn_id, None), headers={'Cache-Control': 'no-store'})
-    return future.result()
-
-
-def _saved_state(advocate_id, chat_id, turn_id):
-    """Where a turn this process does not know stands in its saved conversation (D73): {} where it is not there."""
-    try:
-        matter = application().store.load_for(chat_matter_id(advocate_id, chat_id), advocate_id)
-    except _UNREADABLE:
-        return {}
-    if matter is None:
-        return {}
-    if any(row.get('turn_id') == turn_id for row in matter.brain_chat):
-        return {'state': 'finished', 'chat_id': chat_id}
-    held = _held(matter)
-    if held is None or held['turn_id'] != turn_id:
-        return {}
-    return {'state': 'stopped', 'chat_id': chat_id, 'stopped': _stopped_of(held, _asked(matter, held), matter)}
-
-
-class QuestionAnswers(BaseModel):
-    turn_id: str = Field(min_length=1, max_length=200)
-    #: By question ID: {"chosen": [labels], "other": "own words"}.
-    answers: dict[str, dict]
+    raise HTTPException(404, {'code': 'no_step', 'why': 'NM holds no step of this message now.'})
 
 
 @app.get('/api/turn-question')
-def turn_question(turn_id: str, advocate_id: Advocate, request: Request, response: Response):
-    """What the advocate's own turn asks them now (plan AN.37, D37): its questions, the answers taken and whether the defaults
-    stand. Only while its window is open; the advocate reads only their own."""
+def turn_question(turn_id: str, advocate_id: Advocate, request: Request):
+    """What the advocate's own turn asks them now (plan AN.37, D37). Plan R1.5 (D482): no turn is at work while NM is being rebuilt,
+    so nothing is asked - 404, as when no window is open."""
     if not _session_current(request, advocate_id):
         raise HTTPException(401, 'not signed in')
     if not turn_id or len(turn_id) > 200:
         raise HTTPException(422, 'A turn identity is required.')
-    window = application().questions.window(advocate_id, turn_id)
-    if window is None:
-        raise HTTPException(404, {'code': 'no_question', 'why': 'NM is not asking anything about this message now.'})
-    response.headers['Cache-Control'] = 'no-store'
-    return window.view()
+    raise HTTPException(404, {'code': 'no_question', 'why': 'NM is not asking anything about this message now.'})
 
 
 @app.post('/api/turn-question', dependencies=[CsrfProtected])
-def turn_question_answers(req: QuestionAnswers, advocate_id: Advocate, request: Request):
-    """The advocate's answers to what their turn asks (plan AN.37, D37-D39, D44), checked against its choices. Once the turn
-    has finished, the window is closed and the page sends them as the next message."""
-    from nm.core_engine.questions import Refused
-
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    try:
-        state = application().questions.answer(advocate_id, req.turn_id, req.answers)
-    except Refused as exc:
-        raise HTTPException(422, {'code': 'answer_refused', 'why': str(exc)}) from exc
-    if state == 'closed':
-        raise HTTPException(409, {'code': 'window_closed',
-                                  'why': 'NM has finished working on this message. Your answers can go as your next message.'})
-    return {'state': state}
+def turn_question_answers(advocate_id: Advocate, request: Request):
+    """The advocate's answers to what their turn asks (plan AN.37): refused while NM is being rebuilt (D482)."""
+    raise _not_taking_messages(request, advocate_id)
 
 
-def _conversation_error(exc, req=None):
-    """Owned service facts only; no rejected drafts or internal model feedback. A withheld
-    answer's why may say what the independent check found (17 Oct 2026), in code's words
-    or, for something missing, the check's own explanation; never the words withheld."""
-    detail = {'why': exc.why, 'code': exc.code, 'committed': exc.committed,
-              'retryable': exc.retryable}
-    if getattr(exc, 'kept', False):
-        # Plan AN.41 (D69): the answer stopped part-way and what NM finished is kept with the conversation.
-        detail['kept'] = True
-    if isinstance(getattr(exc, 'heard', None), dict):
-        # Plan AN.48 (48c): how NM took a message sent while the matter waited, where no step ran.
-        detail['heard'] = exc.heard
-    if req is not None:
-        detail.update(turn_id=req.turn_id, chat_id=_stop_chat(exc, req))
-    return detail
+def _conversation_error(exc):
+    """Owned service facts only; no rejected drafts or internal model feedback."""
+    return {'why': exc.why, 'code': exc.code, 'committed': exc.committed, 'retryable': exc.retryable}
 
 
-def _stop_chat(exc, req):
-    """The conversation a refusal concerns: the one its request named, or - where it kept what was finished, in a conversation
-    the request could not name because it was new - the one it was kept in, so the page can read its stop card (found mending
-    the browser journeys, 15 Nov 2026). A refusal that kept nothing names no conversation of its own."""
-    return req.chat_id or (getattr(exc, 'chat_id', None) if getattr(exc, 'kept', False) else None)
+def _refuse_unless_shown(matter):
+    """Plan R1.3 (D481): a conversation is shown only where the new engine made it. 404 where there is none; 404 in plain words
+    where it is one the new engine did not make - kept, untouched, and read no further."""
+    if matter is None:
+        raise HTTPException(404, 'Conversation not available.')
+    if not made_by_new_engine(matter):
+        raise HTTPException(404, KEPT_NOT_SHOWN)
 
 
 #: The conversations this process has read and checked, each kept until its saved file changes
@@ -2464,7 +1731,9 @@ _KEPT_LOCK = threading.Lock()
 #: history-line-4 (plan AN.55, 55d2; D256): a line carries the conversation's particulars, where it has any.
 #: history-line-5 (plan AN.55, 55a; D254): a line carries what the history's search reads of its conversation.
 #: history-line-6 (plan AN.55, 55e1; D257): a line carries the time limits its conversation's latest answer worked out.
-_LINE_VERSION = f'history-line-6/{CONVERSATION_CONTRACT}'
+#: history-line-7 (plan R1.3, D481): only a conversation the new engine made carries anything; the line of any other names only
+#: its owner, is kept in this process alone and never written beside it. The time limits went with the old engine.
+_LINE_VERSION = f'history-line-7/{CONVERSATION_CONTRACT}'
 #: The most a page of the history may ask for; the page asks for ten (O29, 26 Oct 2026).
 _HISTORY_PAGE_MAX = 100
 _history_log = logging.getLogger('nm.history')
@@ -2472,7 +1741,8 @@ _history_log = logging.getLogger('nm.history')
 
 def _read_chat(chat_id, advocate_id, request):
     """One account-derived lookup and the record's checks for both chat and sources (P46: what
-    is saved is shown, never rebuilt). A turn that stopped after showing part of its answer is
+    is saved is shown, never rebuilt). Plan R1.3 (D481): only a conversation the new engine made; any other is refused in
+    plain words and read no further (_refuse_unless_shown). A turn that stopped after showing part of its answer is
     saved first, with what it showed (owner decision P27, 19 Oct 2026), unless it is still being
     worked on. A conversation read and checked before is read again only when its saved file
     has changed (P35)."""
@@ -2494,12 +1764,11 @@ def _read_chat(chat_id, advocate_id, request):
         raise HTTPException(503, 'This conversation could not be read reliably.') from exc
     if not _session_current(request, advocate_id):
         raise HTTPException(401, 'not signed in')
-    if matter is None:
-        raise HTTPException(404, 'Conversation not available.')
+    _refuse_unless_shown(matter)
     try:
-        # Plan AN.41 (D69-D71): an answer that stopped part-way is no longer saved by reading the conversation; it waits, with
-        # what it finished, for Continue, Discard or the next message.
-        rows = saved_rows(matter, advocate_id)
+        # Plan AN.41 (D69-D71): an answer that stopped part-way is no longer saved by reading the conversation. Plan R1.3: the
+        # record's own checks - the seal, each receipt, the chain and the owner - as the store's conversation module makes them.
+        rows = checked_rows(matter, advocate_id, copied=False)
     except ConversationRefused as exc:
         raise HTTPException(exc.status, _conversation_error(exc)) from exc
     if not _session_current(request, advocate_id):
@@ -2514,55 +1783,44 @@ def _read_chat(chat_id, advocate_id, request):
     return matter, rows
 
 def _derived_line(store, matter_id):
-    """One saved file's line, derived by opening it: whose it is, and its conversation's first
-    message and turn count after the receipt checks, or its title as a historical matter. None when
-    there is no such file. Opening a conversation checks its record and shows its saved answers
-    (P46); the history checks the receipts of what it lists. A file that cannot be read says so."""
+    """One saved file's line, derived by opening it: whose it is and, for a conversation the new engine made (D481), its first
+    message and turn count after the receipt checks, its title and particulars, and what the history's search reads. None when
+    there is no such file. A file that cannot be read says so. Plan R1.3 (D481): the line of a conversation the new engine did
+    not make names only its owner and carries nothing of it (_keepable: never written beside it)."""
     try:
         matter = store.load(matter_id)
         if matter is None:
             return None
         if matter.id != matter_id:
             raise ValueError("the saved matter identity conflicts with its storage name")
-    except Exception as exc:  # noqa: BLE001 -- named, never swallowed: listed as unreadable
-        # Said to its owner by the history where the store has its owner's record, and here to the operator in any case.
+    except Exception as exc:  # noqa: BLE001 -- named, never swallowed: in the server's log
         _history_log.warning('A saved file could not be read for the history (%s).', type(exc).__name__)
         return {'v': _LINE_VERSION, 'owner': None}
     line = {'v': _LINE_VERSION, 'owner': matter.advocate_id}
-    if HEADER in matter.intake_answers:
+    if not made_by_new_engine(matter):
+        return line
+    try:
+        rows = checked_rows(matter, matter.advocate_id, copied=False)
+    except ConversationRefused:
+        line['unavailable'] = True
+        return line
+    line['chat'] = {'chat_id': rows[0]['chat_id'], 'preview': rows[0]['message'],
+                    'turn_count': len(rows)} if rows else _first_message(matter)
+    if line['chat'] is not None:
+        # Plan AN.43 (D81): the line is shown under its title; until there is one, the page shows the message's first words.
+        line['chat']['title'] = _title_text(matter)
+        # Plan AN.55 (55c2, D255): where that title is the advocate's own name for the conversation.
+        if _named_by_advocate(matter):
+            line['chat']['named'] = True
+        # Plan AN.55 (55d2, D256): its particulars, shown on the history row; none where they cannot be read reliably.
         try:
-            rows = checked_rows(matter, matter.advocate_id, copied=False)
-        except ConversationRefused:
-            line['unavailable'] = True
-        else:
-            line['chat'] = {'chat_id': rows[0]['chat_id'], 'preview': rows[0]['message'],
-                            'turn_count': len(rows)} if rows else _first_message(matter)
-            if line['chat'] is not None:
-                # Plan AN.43 (D81): the line is shown under its title; until there is one, the page shows the message's first words.
-                line['chat']['title'] = _title_text(matter)
-                # Plan AN.55 (55c2, D255): where that title is the advocate's own name for the conversation.
-                if _named_by_advocate(matter):
-                    line['chat']['named'] = True
-                # Plan AN.55 (55d2, D256): its particulars, shown on the history row; none where they cannot be read reliably.
-                try:
-                    particulars = particulars_of(matter)
-                except ValueError:
-                    particulars = {}
-                if particulars:
-                    line['chat']['particulars'] = particulars
-                # Plan AN.48 (D164): where the conversation waits for the advocate, and for what.
-                waiting = stepwise.waiting_said(_held(matter))
-                if waiting:
-                    line['chat']['waiting'] = waiting
-                # Plan AN.55 (55a, D254): what the history's search reads - never sent with the list.
-                line['find'] = _searched(matter, rows, particulars)
-                # Plan AN.55 (55e1, D257): the time limits its latest answer worked out, for the diary.
-                worked = _worked_limits(rows)
-                if worked is not None:
-                    line['limits'] = worked
-    else:
-        # Old records remain history; reading never upgrades their contracts.
-        line['matter'] = {'matter_id': matter.id, 'matter': matter.title, 'state': 'historical'}
+            particulars = particulars_of(matter)
+        except ValueError:
+            particulars = {}
+        if particulars:
+            line['chat']['particulars'] = particulars
+        # Plan AN.55 (55a, D254): what the history's search reads - never sent with the list.
+        line['find'] = _searched(matter, rows, particulars)
     return line
 
 
@@ -2639,12 +1897,13 @@ def _first_message(matter):
 
 def _keepable(line):
     """Only a line that was read, checked and shows something is kept on disk: one that names its
-    owner and carries a conversation or a matter. A file that could not be read (no owner), a
-    conversation whose receipts did not hold (neither) and one with no turns (no conversation) may
-    each be so for a reason that is mended without the file changing, and a kept line would go on
-    saying it was. A line read back from disk is held to the same shape."""
+    owner and carries a conversation. A file that could not be read (no owner), a conversation
+    whose receipts did not hold and one with no turns (no conversation) may each be so for a reason
+    that is mended without the file changing, and a kept line would go on saying it was. Plan R1.3
+    (D481): nor is the line of a conversation the new engine did not make - nothing is written
+    beside it. A line read back from disk is held to the same shape."""
     return (isinstance(line, dict) and line.get('v') == _LINE_VERSION and isinstance(line.get('owner'), str)
-            and (isinstance(line.get('matter'), dict) or isinstance(line.get('chat'), dict)))
+            and isinstance(line.get('chat'), dict))
 
 
 def _listed(store, matter_id, signature):
@@ -2724,7 +1983,9 @@ def _own_lines(advocate_id):
             continue
         if line['owner'] is None:
             # A file that could not be read is said to the advocate it is recorded as belonging to, and to no other: one
-            # nobody is recorded as owning is in the server's log (`_derived_line`) and the store's own list of them.
+            # nobody is recorded as owning is in the server's log (`_derived_line`) and the store's own list of them. Plan R1.3
+            # (D481): whether the new engine made it cannot be read either, so it is said as before - by its name alone,
+            # nothing of it shown - rather than a damaged conversation of the new engine's going unsaid.
             if owned:
                 unavailable.append(matter_id)
         elif line['owner'] != advocate_id:
@@ -2745,10 +2006,11 @@ def work(advocate_id: Advocate, request: Request,
     ten at a time): the count is of the whole history, and has_more and next_offset say whether, and where, the next page begins.
     Without one, all of it.
 
-    PLAN AN.48 (D307; the owner, 18 Nov 2026): CONVERSATIONS ONLY. A matter saved before conversations was listed after them for
-    screens that opened it; those screens were deleted (AN.57, D292), so it is no longer listed. Its file stays stored, untouched,
-    and its line is still kept beside it (`_listed`), so that the history never opens such a file again to find it is not a
-    conversation.
+    PLAN AN.48 (D307; the owner, 18 Nov 2026): CONVERSATIONS ONLY. A matter saved before conversations is not listed; its file
+    stays stored, untouched.
+
+    PLAN R1.3 (D481, 8 Dec 2026): THE HISTORY STARTS FRESH. Only conversations the new engine made are listed; every other stays
+    stored, untouched, and its line - its owner alone - is kept in this process only (`_derived_line`, `_keepable`).
 
     PLAN AN.55 (55a; D254, D355(e)): q, the words searched for - the conversations holding every one of them, in the titles,
     the particulars or the advocate's own messages, without regard to case, each saying where; paged and counted the same way.
@@ -2785,120 +2047,40 @@ def chats(advocate_id: Advocate, request: Request,
 # PLAN AN.55 (55e1; D257, D332, D355(f)). One view of the time limits code worked out across the advocate's conversations: for
 # each, those of its latest answer that worked any out - each last day with its conversation, those still to come soonest
 # first and those passed after them, the days from today counted by code, and how each stood on the day it was worked out.
-# Those not worked out are said, with why. Read from each conversation's line (history-line-6), never by opening it. Never a
-# model's dates: the last days are code's arithmetic on the dates given in the conversation (calculation.py, limitation.py).
+# Never a model's dates. PLAN R1.3 (D481): the old engine that worked them out went to nm/Archives/old_engine with its
+# conversations' lines; the diary keeps its shape and is empty until the new engine works them out.
 
 #: Code's own words over the diary (D257): what it is and what it is not.
 DIARY_SAID = ("These are the last days NM worked out in each conversation's latest answer that worked any out, from the dates "
               "given in that conversation. It is not a court diary: court closures are not counted (Limitation Act s.4), and "
               "NM does not know of anything done since that answer.")
-#: How a time limit stood on the day it was worked out, as code worked it out (limitation.standing; calculation._compute).
-_STOOD = {'open', 'expired', 'in_time', 'late', 'early', 'taken'}
-_NOT_WORKED_SAID = 'NM could not work this time limit out.'
-
-
-def _shown_name(text, otherwise):
-    """A model's short words outside an answer, through the door for names (51b): one line, no link, no request for a secret."""
-    line = ' '.join(text.split()) if isinstance(text, str) else ''
-    return line if line and not shown_words.unsafe(line) else otherwise
-
-
-def _worked_limits(rows):
-    """Plan AN.55 (55e1): the time limits of the conversation's latest answer that worked any out, as code saved them -
-    {"turn_id", "worked_on", "limits", "not_assessed"} - or, where no answer worked any out and the latest that tried could
-    not, {"turn_id", "unavailable": why}; None where none tried. Read as saved; an entry that does not read as one is said
-    not worked out."""
-    tried = None
-    for row in reversed(rows):
-        activities = row.get('activities') if isinstance(row, dict) else None
-        record = activities.get('calculation') if isinstance(activities, dict) else None
-        if not isinstance(record, dict):
-            continue
-        if record.get('state') == 'unavailable' and tried is None:
-            tried = {'turn_id': row.get('turn_id'), 'unavailable': _shown_name(record.get('why'), _NOT_WORKED_SAID)}
-        if record.get('state') != 'worked':
-            continue
-        limits, not_assessed = [], []
-        for entry in record.get('calculations') or ():
-            try:
-                last_day = date.fromisoformat(entry['working']['last_day']).isoformat()
-                stood = entry['standing']['state']
-                if stood == 'conditional':
-                    condition = _shown_name(entry['standing'].get('condition'), 'The other period remains unassessed.')
-                    not_assessed.append({'what': _shown_name(entry.get('what'), 'A time limit'),
-                                         'why': f'Calculated last day {last_day}. The deadline is conditional. {condition}'})
-                    continue
-                if stood not in _STOOD:
-                    raise ValueError(stood)
-            except (KeyError, TypeError, ValueError):
-                not_assessed.append({'what': _shown_name((entry or {}).get('what') if isinstance(entry, dict) else None,
-                                                         'A time limit'),
-                                     'why': "This time limit's record could not be read."})
-                continue
-            limits.append({'what': _shown_name(entry.get('what'), 'A time limit'),
-                           'provision': _shown_name(entry.get('provision_name'), ''),
-                           'act': _shown_name((entry.get('provision') or {}).get('act'), ''), 'last_day': last_day,
-                           'stood': stood, 'taken': bool(entry.get('done'))})
-        for item in record.get('not_assessed') or ():
-            if isinstance(item, dict):
-                not_assessed.append({'what': _shown_name(item.get('what'), 'A time limit'),
-                                     'why': shown_words.reading(item.get('why')) or _NOT_WORKED_SAID})
-        return {'turn_id': row.get('turn_id'), 'worked_on': record.get('today'), 'limits': limits,
-                'not_assessed': not_assessed}
-    return tried
-
-
 @app.get('/api/time-limits')
 def time_limits(advocate_id: Advocate, request: Request, response: Response):
-    """The diary of time limits across the advocate's conversations (D257): those still to come, soonest first; those whose last
-    day has passed, latest first; those not worked out; and the conversations that could not be read, as the history says them."""
-    today = forum_today()
-    coming, passed, not_worked = [], [], []
-    lines, unavailable = _own_lines(advocate_id)
-    for line, _saved_at in lines:
-        worked = line.get('limits')
-        if not isinstance(worked, dict):
-            continue
-        chat = line['chat']
-        about = {'chat_id': chat.get('chat_id'), 'title': chat.get('title'), 'preview': chat.get('preview')}
-        if 'unavailable' in worked:
-            not_worked.append({**about, 'what': None, 'why': worked['unavailable']})
-            continue
-        for entry in worked['limits']:
-            days = (date.fromisoformat(entry['last_day']) - today).days
-            (coming if days >= 0 else passed).append({**about, **entry, 'worked_on': worked['worked_on'],
-                                                      'days_from_today': days})
-        not_worked.extend({**about, **item} for item in worked['not_assessed'])
+    """The diary of time limits across the advocate's conversations (D257). Plan R1.3 (D481): the old engine that worked them out
+    went with it, and the conversations it made are kept but not shown, so the diary has none until the new engine works them
+    out; the conversations that could not be read are said, as the history says them."""
+    _lines, unavailable = _own_lines(advocate_id)
     if not _session_current(request, advocate_id):
         raise HTTPException(401, 'not signed in')
-    coming.sort(key=lambda entry: entry['last_day'])
-    passed.sort(key=lambda entry: entry['last_day'], reverse=True)
     response.headers['Cache-Control'] = 'no-store'
-    return {'state': 'partial' if unavailable else 'ok', 'today': today.isoformat(), 'said': DIARY_SAID, 'coming': coming,
-            'passed': passed, 'not_worked': not_worked, 'unavailable': unavailable}
+    return {'state': 'partial' if unavailable else 'ok', 'today': forum_today().isoformat(), 'said': DIARY_SAID, 'coming': [],
+            'passed': [], 'not_worked': [], 'unavailable': unavailable}
 
 @app.get('/api/chats/{chat_id}')
 def chat(chat_id: str, advocate_id: Advocate, request: Request, response: Response):
+    """One of the advocate's own conversations as saved (P46) - only one the new engine made (D481). Plan R1.3: the old engine's
+    account of the limits of a search and its drafts went with it, so each answer carries none."""
     matter, rows = _read_chat(chat_id, advocate_id, request)
     # The existing UI expects a boolean release projection. Do not change the
     # canonical saved receipt's string commitment or its original snapshot.
-    # Plan AN.51 (51e, D199, D253): with each answer, code's account of the limits of its search, read from the research it
-    # saved - not part of what is saved, so an answer saved before this piece carries it too.
     turns = [{**row['response'], 'message': row['message'], 'message_source': 'held',
               'committed': True, 'release_state': 'released',
               'documents': [_sent_document(document) for document in row.get('documents', ())],
-              'search_said': search_said.said(row.get('activities')),
-              # Plan AN.67 (23d3, D331): the drafts saved with the answer, shown beneath it; 23d5: with code's words on a draft
-              # the message asked for that was not written, where there are any.
-              'drafts': _drafts_view(row.get('activities')), **_drafts_said(row.get('activities'))}
+              'search_said': None, 'drafts': []}
              for row in rows]
     if not _session_current(request, advocate_id):
         raise HTTPException(401, 'not signed in')
     response.headers['Cache-Control'] = 'no-store'
-    # What the turn being worked on has shown so far (owner decisions P26-P27), saved with
-    # the conversation as each part passed; the committed answer replaces it. From plan AN.41: from Send, with the work it has
-    # finished and, where it stopped, why.
-    held = _held(matter)
     try:
         queued = queued_of(matter)
     except ValueError:
@@ -2907,7 +2089,6 @@ def chat(chat_id: str, advocate_id: Advocate, request: Request, response: Respon
             'matter_version': matter.version, 'turns': turns,
             # Plan AN.43 (D84): the title the conversation shows at its beginning; None until NM names it.
             'title': _title_text(matter),
-            **({'pending': _pending(advocate_id, held, _asked(matter, held), matter)} if held else {}),
             **({'queued': queued} if queued else {})}
 
 
@@ -2921,8 +2102,7 @@ def chat_title(chat_id: str, advocate_id: Advocate, request: Request, response: 
         raise HTTPException(503, 'This conversation could not be read reliably.') from exc
     if not _session_current(request, advocate_id):
         raise HTTPException(401, 'not signed in')
-    if matter is None:
-        raise HTTPException(404, 'Conversation not available.')
+    _refuse_unless_shown(matter)
     response.headers['Cache-Control'] = 'no-store'
     return {'chat_id': chat_id, 'title': _title_text(matter)}
 
@@ -2952,7 +2132,8 @@ def _write_own(chat_id, advocate_id, request, write, what):
             matter = store.load_for(matter_id, advocate_id)
         except _UNREADABLE as exc:
             raise HTTPException(503, 'This conversation could not be read reliably.') from exc
-        if matter is None or HEADER not in (matter.intake_answers or {}):
+        _refuse_unless_shown(matter)  # plan R1.3 (D481): never written to unless the new engine made it
+        if HEADER not in (matter.intake_answers or {}):
             raise HTTPException(404, 'Conversation not available.')
         if _at_work(matter, advocate_id):
             raise HTTPException(409, {'code': 'conversation_at_work',
@@ -2990,63 +2171,20 @@ def name_chat(chat_id: str, req: ChatName, advocate_id: Advocate, request: Reque
 
 
 # PLAN AN.55 (55d2; D256, D332, D355). The conversation's particulars - the client, the court, the case number, the next date -
-# are the advocate's, written by their hand. NM proposes some of them only from what its last understanding of the matter
-# already holds: no model call is made for them, and a proposal is filled in only when the advocate presses it. The next date
-# is the advocate's alone; the court is not proposed.
-
-#: Code's own words for where each proposal came from (D355(d)).
-_PROPOSED_SAID = {'client': 'NM took this party as your client', 'party': "A party in NM's understanding of the matter",
-                  'proceeding': 'A proceeding the papers name'}
-
-
-def _last_understanding(rows):
-    """NM's last understanding of the matter that names any party: the latest saved answer's research plan holding one, or
-    None. Read as saved; a record that does not hold one is passed over."""
-    for row in reversed(rows):
-        try:
-            understanding = row['activities']['research']['plan']['proposal']['understanding']
-        except (KeyError, TypeError):
-            continue
-        if isinstance(understanding, dict) and isinstance(understanding.get('parties'), list) and understanding['parties']:
-            return understanding
-    return None
-
-
-def _proposed_particulars(rows, kept):
-    """What NM proposes for the particulars (D355(d)): for the client, the parties of its last understanding, the one it took as
-    the client first; for the case number, each proceeding that understanding names with a number in it. Each passes the same
-    check the advocate's own words do, is not one already kept, and comes with code's words for where it came from."""
-    understanding = _last_understanding(rows) or {}
-    found = {'client': [], 'case_number': []}
-
-    def offer(field, value, said):
-        held, why = admitted_particulars({field: value if isinstance(value, str) else ''})
-        if why or field not in held or held[field] == kept.get(field):
-            return
-        if all(entry['value'] != held[field] for entry in found[field]):
-            found[field].append({'value': held[field], 'said': _PROPOSED_SAID[said]})
-
-    parties = [party for party in understanding.get('parties') or () if isinstance(party, dict)]
-    for party in sorted(parties, key=lambda party: party.get('client') is not True):
-        offer('client', party.get('who'), 'client' if party.get('client') is True else 'party')
-    for party in parties:
-        for part in party.get('parts') or ():
-            proceeding = part.get('proceeding') if isinstance(part, dict) else None
-            if isinstance(proceeding, str) and any(character.isdigit() for character in proceeding):
-                offer('case_number', proceeding, 'proceeding')
-    return found
-
+# are the advocate's, written by their hand. PLAN R1.3: what NM proposed for them was read from the old engine's understanding of
+# the matter, which went with it; nothing is proposed until the new engine has its own.
 
 @app.get('/api/chats/{chat_id}/particulars')
 def chat_particulars(chat_id: str, advocate_id: Advocate, request: Request, response: Response):
-    """The conversation's particulars as kept, and what NM proposes for them from its last understanding of the matter."""
-    matter, rows = _read_chat(chat_id, advocate_id, request)
+    """The conversation's particulars as kept, and what NM proposes for them: nothing, until the new engine understands the
+    matter (plan R1.3)."""
+    matter, _rows = _read_chat(chat_id, advocate_id, request)
     try:
         kept = particulars_of(matter)
     except ValueError as exc:
         raise HTTPException(503, "This conversation's particulars could not be read reliably.") from exc
     response.headers['Cache-Control'] = 'no-store'
-    return {'chat_id': chat_id, 'particulars': kept, 'proposed': _proposed_particulars(rows, kept)}
+    return {'chat_id': chat_id, 'particulars': kept, 'proposed': {'client': [], 'case_number': []}}
 
 
 class ChatParticulars(BaseModel):
@@ -3090,14 +2228,14 @@ def _let_go(matter_id):
 
 def _kept_chat(store, matter_id):
     """The history's line of a conversation as it was last kept, read without opening the conversation: {chat_id, preview,
-    title, turn_count}, or {} where none was kept (a deleted conversation is read by nothing - D241)."""
+    title, turn_count}, or {} where none was kept (a deleted conversation is read by nothing - D241). Plan R1.3 (D481): only a
+    line of the current shape is read, so only a conversation the new engine made has one; any other is not there."""
     try:
         signature = store.signature(matter_id)
         line = store.kept_line(matter_id, signature) if signature is not None else None
     except _UNREADABLE:
         return {}
-    chat = line.get('chat') if isinstance(line, dict) else None
-    return chat if isinstance(chat, dict) else {}
+    return line['chat'] if _keepable(line) else {}
 
 
 @app.delete('/api/chats/{chat_id}', dependencies=[CsrfProtected])
@@ -3109,11 +2247,18 @@ def delete_chat(chat_id: str, advocate_id: Advocate, request: Request):
     store, matter_id = application().store, chat_matter_id(advocate_id, chat_id)
     try:
         matter = store.load_for(matter_id, advocate_id)
-    except _UNREADABLE:
-        matter = None  # the advocate's own conversation that will not open may be deleted all the same; nothing works on it
+    except _UNREADABLE as exc:
+        # Plan R1.3 (D481): a conversation that will not open cannot be known to be one the new engine made, and no other is ever
+        # deleted - so this one is not.
+        raise HTTPException(503, {'code': 'not_deleted', 'why': 'The conversation could not be read just now, so it was not '
+                                  'deleted. Nothing was changed.'}) from exc
+    _refuse_unless_shown(matter)
     if _at_work(matter, advocate_id):
         raise HTTPException(409, {'code': 'conversation_at_work',
                                   'why': 'NM is working on this conversation. Stop it, or let it finish, and then delete it.'})
+    # Its line kept beside it first, so that Recently deleted names it (_kept_chat); a line that cannot be kept is said there
+    # without a name.
+    _prepare_line(store, matter_id)
     try:
         marked = store.mark_deleted(matter_id, advocate_id, utcnow())
     except ValueError as exc:  # one nobody is recorded as owning and that will not open: never another advocate's to delete
@@ -3141,6 +2286,8 @@ def deleted_chats(advocate_id: Advocate, request: Request, response: Response):
     rows = []
     for said in deleted:
         chat = _kept_chat(store, said['matter_id'])
+        if not chat:  # plan R1.3 (D481): only a conversation the new engine made is listed
+            continue
         rows.append({'ref': said['matter_id'], 'chat_id': chat.get('chat_id'), 'title': chat.get('title'),
                      'preview': chat.get('preview'), 'deleted_at': said['deleted_at'], 'erased_after': said['erased_after']})
     response.headers['Cache-Control'] = 'no-store'
@@ -3153,6 +2300,8 @@ def put_back_chat(ref: str, advocate_id: Advocate, request: Request):
     if not _session_current(request, advocate_id):
         raise HTTPException(401, 'not signed in')
     store = application().store
+    if not _kept_chat(store, ref):  # plan R1.3 (D481): only a conversation the new engine made is put back
+        raise HTTPException(404, 'Nothing to put back.')
     try:
         put_back = store.put_back(ref, advocate_id)
     except ValueError as exc:  # a reference that names no conversation of theirs
@@ -3175,7 +2324,10 @@ def erase_chat(ref: str, advocate_id: Advocate, request: Request):
     try:
         if not any(said['matter_id'] == ref for said in store.deleted_for(advocate_id)):
             raise HTTPException(404, 'Nothing to erase.')
-        chat_id = _kept_chat(store, ref).get('chat_id')
+        chat = _kept_chat(store, ref)
+        if not chat:  # plan R1.3 (D481): only a conversation the new engine made is erased from here
+            raise HTTPException(404, 'Nothing to erase.')
+        chat_id = chat.get('chat_id')
         receipt = store.erase(ref, advocate_id, look=lambda owner, record: named.append(papers_named(record or b'')))
     except ValueError as exc:
         raise HTTPException(404, 'Nothing to erase.') from exc
@@ -3212,180 +2364,6 @@ def erase_papers(app, advocate_id, named):
         _papers_log.warning('%d paper(s) of an erased conversation could not all be removed; each is tried again.',
                             len(said['left']))
     return {'erased': len(said['erased']), 'kept': len(said['kept']), 'left': len(said['left'])}
-
-
-def _asked(matter, held):
-    """Plan AN.48 (48d): what a waiting matter asked, as its window sealed it - its questions and the answers given - or None."""
-    try:
-        asked = asking_of(matter, held['turn_id'])
-    except ValueError:
-        return None
-    return asked['state'] if asked else None
-
-
-def _pending(advocate_id, held, asked=None, matter=None):
-    """A turn being worked on, as the page reads it (plan AN.41, D66-D69): its message and files, what its answer has shown, the
-    work it has finished (D68), whether NM is working on it now and, where it is not, why it stopped (D69) and whether NM goes on
-    by itself (D73); what steered it (AN.42, D79)."""
-    working = application().turn_running(advocate_id, held['turn_id'])
-    pending = {'turn_id': held['turn_id'], 'message': held['message'], 'elements': held['elements'], 'at': held['at'],
-               'documents': [_sent_document(document) for document in held['documents']],
-               'state': 'working' if working else 'stopped'}
-    if 'steps' in held:
-        pending['work'] = _work_of(held)
-        pending['steers'] = [steer['text'] for steer in held['steers']]
-        # Plan AN.58 (D287): a message worked straight through as it asked - code's words, said as the work began.
-        if stepwise.way_said(held):
-            pending['way'] = stepwise.way_said(held)
-    if not working:
-        pending['stopped'] = _stopped_of(held, asked, matter)
-    return pending
-
-
-def _read_back(matter, held):
-    """Plan AN.62 (D310, D327): what NM understood of a matter in guided intake, for its stop - the board's own reading of the
-    understanding (matter_board), shown in the stop while the board is not: the matter in short, its parties, each fact with where
-    its words are found, the subjects, and each paper with what NM could not read of it. A new matter's: the turn alone, with what
-    the advocate sent while it waited (AN.64, D380)."""
-    later = (*held.get('steers', ()), *held.get('added', ()))
-    try:
-        row = _held_row(matter, [], held)
-        board = matter_board([{**row, 'message': said_with(row['message'], later),
-                               'documents': with_steered(row['documents'], later)}])
-    except (KeyError, TypeError, ValueError) as exc:
-        logging.getLogger('nm.steps').warning('A guided stop\'s read-back could not be made (%s).', type(exc).__name__)
-        return {'state': 'unreadable'}
-    if board.get('state') != 'ready':
-        return {'state': 'empty'}
-    timeline = board.get('timeline') or {}
-    # Plan AN.62, step 2 (D372): the assertions each party's description and each line of the summary show, by their ids, so that the
-    # card shows each in every view as the facts do. A read-back saved before has none, and is shown as it was.
-    understanding = held['steps']['understood']['plan']['proposal']['understanding']
-    parties = [{**party, **({'facts': read['role_facts']} if 'role_facts' in read else {})}
-               for party, read in zip(board['parties'], understanding['parties'], strict=True)]
-    # D384: and what the advocate told NM not to do, which they verify with the rest (stepwise.account_items).
-    return {'state': 'ready', 'summary': board['summary'], 'asked': board['asked'], 'ruled_out': board['instructions'], 'parties': parties,
-            'facts': board['facts'], 'subjects': board['subjects'],
-            **({'summary_lines': understanding['summary_lines']} if 'summary_lines' in understanding else {}),
-            # D369: what NM's own check left out of it, in code's words - the advocate's own words and where, never what failed.
-            'withheld': research.withheld_said(held['steps']['understood']['plan']),
-            # D391: the advocate's own words that can be read more than one way, as they wrote them, neither way taken.
-            'either': research.either_way(held['steps']['understood']['plan']),
-            # D374: where in the message and the papers nothing in it rests on, for the advocate to see what was not used.
-            'unquoted': held['steps']['understood']['plan']['proposal'].get('unquoted', []),
-            'papers': timeline['documents'] if timeline.get('state') == 'ready' else []}
-
-
-def _stopped_of(held, asked=None, matter=None):
-    """Why a turn stopped part-way, in code's words (D69): what was finished and what was not, what must be put right before
-    Continue works, and whether NM continues it by itself (D73) - only after a restart, the message having been sent already."""
-    stopped = held.get('stopped') or {}
-    code = stopped.get('code') or 'interrupted'
-    work = _work_of(held) if 'steps' in held else None
-    return {'code': code, 'why': STOPS.get(code, STOPS['failed']), 'needs': STOP_NEEDS.get(code),
-            'by_itself': 'steps' in held and not stopped, 'at': stopped.get('at'),
-            # Plan AN.62 (D370): whether working on the same message again can clear it, so that Continue is offered.
-            'can_continue': code not in NO_CONTINUE,
-            'finished': _finished_said(work) if work is not None else [],
-            'unfinished': _unfinished_said(work) if work is not None else [],
-            # Plan AN.48 (48a4): a matter waiting for the advocate's go-ahead - what was done, what comes next, the go-aheads its
-            # stop offers and what NM noticed that was not asked; None for any other stop. AN.62 (D310): before the disputes are
-            # proposed, with what NM read.
-            'waiting': _waiting_of(held, asked, matter)}
-
-
-def _waiting_of(held, asked, matter):
-    card = stepwise.card(held, asked)
-    if card is not None and card['after'] in stepwise.BEFORE_PROPOSED and matter is not None:
-        card = {**card, 'read_back': _read_back(matter, held)}
-    # Plan AN.67 (23d3, D331): the disputes this stop has drafted, with how many versions of each - for the page to ask for the
-    # drafts (turn_drafts), which are checked again as they are read; nothing of a draft itself.
-    drafted = (held.get('steps') or {}).get('drafts') if card is not None else None
-    if drafted:
-        card = {**card, 'drafted': {name: len(versions) for name, versions in drafted.items()}}
-    return card
-
-
-def _work_of(held):
-    """The work a turn being worked on has finished (plan AN.41, D68), from its saved steps: the disputes and legal questions it
-    found, each dispute's law as its research chose it, the case set out, and each section of the answer - done or not yet."""
-    steps = held['steps']
-    understood = steps['understood']
-    if understood is None:
-        return {'understood': False, 'disputes': [], 'sections': [], 'checked_across': False, 'overview': False,
-                'limits': False}
-    plan = understood['plan']
-    disputes = ((plan.get('proposal') or {}).get('understanding') or {}).get('disputes') or []
-    layout = response_writer.parts({'contract': research.CONTRACT, 'plan': plan})
-    indices = list(range(1, len(layout))) if len(layout) > 1 else [0]
-    answered = steps['answered'] or {'sections': [], 'cross_check': None, 'overview': None}
-    done = {saved['part'] for saved in answered['sections']}
-    names = {dispute['id']: dispute['name'] for dispute in disputes}
-    researched = steps['parts']
-    return {'understood': True,
-            'disputes': [{'id': dispute['id'], 'name': dispute['name'],
-                          'questions': [question['question'] for question in dispute.get('legal_questions', ())],
-                          'researched': dispute['id'] in researched,
-                          'law': _law_found(researched[dispute['id']]) if dispute['id'] in researched else []}
-                         for dispute in disputes],
-            'sections': [{'part': f's{index}', 'dispute_id': layout[index]['dispute_id'],
-                          'name': names.get(layout[index]['dispute_id']), 'done': index in done,
-                          'case': str(index) in steps['cases']} for index in indices],
-            'checked_across': answered['cross_check'] is not None, 'overview': answered['overview'] is not None,
-            'limits': steps['limits'] is not None}
-
-
-def _law_found(part):
-    """The sections of the Acts and the judgments one dispute's research chose (D68), by name, from its saved research: what the
-    page lists as that dispute's research finishes. Never their text."""
-    found, seen = [], set()
-    for candidate in research.chosen_candidates(part):
-        row = candidate.get('source') or {}
-        if candidate['kind'] == 'provision':
-            item = {'kind': 'provision', 'act': row.get('act_name') or row.get('act_id') or '',
-                    'section': str(row.get('section_number') or '')}
-        else:
-            item = {'kind': 'judgment', 'title': row.get('case_name') or row.get('case_id') or ''}
-        key = tuple(sorted(item.items()))
-        if key not in seen:
-            seen.add(key)
-            # The passage it opens in the reading pane, as the board's law opens (the candidate is the passage's own id).
-            found.append({**item, 'tag': candidate['id']})
-    return found
-
-
-def _finished_said(work):
-    """What a stopped answer had finished, in code's words (D69)."""
-    if not work['understood']:
-        return []
-    said = ['the disputes and legal questions']
-    researched = sum(dispute['researched'] for dispute in work['disputes'])
-    if researched:
-        said.append(f"the research for {researched} of {len(work['disputes'])} dispute{'s' if len(work['disputes']) != 1 else ''}")
-    if work['limits']:
-        said.append('the time limits')
-    written = sum(section['done'] for section in work['sections'])
-    if written:
-        said.append(f"{written} of {len(work['sections'])} section{'s' if len(work['sections']) != 1 else ''} of the answer")
-    if work['checked_across']:
-        said.append('the check across the sections')
-    return said
-
-
-def _unfinished_said(work):
-    """What a stopped answer had not finished, in code's words (D69)."""
-    if not work['understood']:
-        return ['the whole answer']
-    said = []
-    left = [dispute['name'] for dispute in work['disputes'] if not dispute['researched']]
-    if left:
-        said.append('the research for ' + '; '.join(left))
-    unwritten = [section['name'] or 'the answer' for section in work['sections'] if not section['done']]
-    if unwritten:
-        said.append('the section' + ('s' if len(unwritten) != 1 else '') + ' on ' + '; '.join(unwritten))
-    if len(work['sections']) > 1 and not work['overview']:
-        said.append('the overview')
-    return said
 
 
 def _held(matter):
@@ -3473,9 +2451,8 @@ def _research_note(chat_id, turn_id, advocate_id, request):
 
 @app.get('/api/chats/{chat_id}/turns/{turn_id}/search-said')
 def search_said_view(chat_id: str, turn_id: str, advocate_id: Advocate, request: Request, response: Response):
-    """Code's account of the limits of one saved answer's search (plan AN.51, 51e): what the page asks for an answer it has
-    just been given, since a conversation opened from the history carries it with each turn. Nothing where the turn searched
-    nothing."""
+    """Code's account of the limits of one saved answer's search (plan AN.51, 51e). Plan R1.3: that account was the old engine's
+    and went with it; nothing until the new engine gives its own."""
     _, rows = _read_chat(chat_id, advocate_id, request)
     row = next((item for item in rows if item['turn_id'] == turn_id), None)
     if row is None:
@@ -3483,7 +2460,7 @@ def search_said_view(chat_id: str, turn_id: str, advocate_id: Advocate, request:
     if not _session_current(request, advocate_id):
         raise HTTPException(401, 'not signed in')
     response.headers['Cache-Control'] = 'no-store'
-    return {'search_said': search_said.said(row.get('activities'))}
+    return {'search_said': None}
 
 
 @app.get('/api/chats/{chat_id}/turns/{turn_id}/note')
@@ -3511,122 +2488,33 @@ def research_note_word(chat_id: str, turn_id: str, advocate_id: Advocate, reques
 
 # ------------------------------------------------------------------ a turn's drafts ---
 #
-# PLAN AN.67 (23d3, D331): A DRAFT THE ADVOCATE ASKED FOR IS SHOWN IN THE CONVERSATION, beneath the answer it was saved with or
-# the stop that drafted it - never on the board or in the reading pane (D60) - and each version of it is a Word file to download.
-# Only drafts checked again as they are read: a saved answer's as the conversation's record is checked (saved_rows), a waiting
-# turn's as its saved steps are read for the board (activity_of). Code's view of the saved draft alone; no model is asked.
-
-def _drafts_view(activity):
-    """A turn's drafts as the page shows them: for each dispute drafted, in the matter's order, its latest version as
-    drafting.shown gives it, the dispute's name where the answer is written dispute by dispute (None: written as a whole) and
-    how many versions it has, each one its own Word file, and what the Word file says at its foot. [] where the turn has none."""
-    drafts = (activity or {}).get('drafts') if isinstance(activity, dict) else None
-    if not drafts:
-        return []
-    state = stepwise.state_of({'understood': {'plan': activity['research']['plan']}})
-    # Plan AN.67 (23d4): a version that changes the one before says which parts differ from it.
-    return [{'dispute': name, 'name': None if state['whole'] else state['names'][name], 'versions': len(drafts[name]),
-             **drafting.shown(drafts[name][-1], drafts[name][-2] if len(drafts[name]) > 1 else None), 'said': drafting.DRAFTED}
-            for name in state['order'] if name in drafts]
-
-
-def _drafts_said(activity, key='drafts_said'):
-    """Plan AN.67 (23d5): code's words, saved with an answer, on a draft the advocate's message asked for that was not written -
-    {key: [its lines]} where there are any, {} otherwise."""
-    said = (activity or {}).get('drafts_said') if isinstance(activity, dict) else None
-    return {key: list(said)} if said else {}
-
-
-def _turn_drafts(chat_id, turn_id, advocate_id, request):
-    """One turn's drafts, checked, and when they were saved: a saved answer's, or those of the turn waiting at a stop."""
-    matter, rows = _read_chat(chat_id, advocate_id, request)
-    row = next((item for item in rows if item['turn_id'] == turn_id), None)
-    if row is None:
-        held = _held(matter)
-        if held is None or held['turn_id'] != turn_id or 'steps' not in held:
-            raise HTTPException(404, 'Saved answer not available.')
-        row = _held_row(matter, rows, held)
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    return row['activities'], row['response']['at']
-
+# PLAN AN.67 (23d3, D331): a draft the advocate asked for was shown beneath the answer it was saved with. PLAN R1.3: drafting
+# was the old engine's and went with it; a conversation the new engine made has none yet, and any other is kept but not shown.
 
 @app.get('/api/chats/{chat_id}/turns/{turn_id}/drafts')
 def turn_drafts(chat_id: str, turn_id: str, advocate_id: Advocate, request: Request, response: Response):
-    """The drafts of one turn (plan AN.67, 23d3): what the page asks for an answer it has just been given, and for a stop that
-    has drafted, since a conversation opened from the history carries each saved answer's drafts with it."""
-    activity, _ = _turn_drafts(chat_id, turn_id, advocate_id, request)
+    """The drafts of one turn (plan AN.67, 23d3): none, until the new engine drafts (plan R1.3)."""
+    _read_chat(chat_id, advocate_id, request)
     response.headers['Cache-Control'] = 'no-store'
-    return {'drafts': _drafts_view(activity), **_drafts_said(activity, 'said')}
+    return {'drafts': []}
 
 
 @app.get('/api/chats/{chat_id}/turns/{turn_id}/drafts/{dispute}/{version}.docx')
 def turn_draft_word(chat_id: str, turn_id: str, dispute: str, version: int,
                     advocate_id: Advocate, request: Request):
-    """One version of one dispute's draft as a Word file (plan AN.67, 23c and 23d3): drafting.word, from the draft as saved;
-    the same draft always the same bytes."""
-    activity, at = _turn_drafts(chat_id, turn_id, advocate_id, request)
-    versions = ((activity or {}).get('drafts') or {}).get(dispute) or []
-    if not 1 <= version <= len(versions):
-        raise HTTPException(404, 'Draft not available.')
-    stem, data = drafting.word(versions[version - 1], at)
-    name = stem + (f' (version {version})' if len(versions) > 1 else '') + '.docx'
-    plain = re.sub(r'[^A-Za-z0-9 ._()-]', '_', name)
-    return Response(content=data, media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                    headers={'Cache-Control': 'no-store',
-                             'Content-Disposition': f'attachment; filename="{plain}"; '
-                                                    f"filename*=UTF-8''{quote(name)}"})
+    """One version of one dispute's draft as a Word file (plan AN.67): none, until the new engine drafts (plan R1.3)."""
+    _read_chat(chat_id, advocate_id, request)
+    raise HTTPException(404, 'Draft not available.')
 
 
 @app.get('/api/chats/{chat_id}/board')
 def chat_board(chat_id: str, advocate_id: Advocate, request: Request, response: Response):
-    """The matter board from the conversation's saved understanding (15 Oct 2026). While a
-    turn is worked on, each dispute's section shown so far updates it (owner decision P26)."""
-    matter, rows = _read_chat(chat_id, advocate_id, request)
-    held = _held(matter)
-    # Plan AN.62 (D327): a matter in guided intake shows no board until NM proposes its disputes; what NM read is in the stop.
-    if (held is not None and ('steps' not in held or held['steps']['understood'] is not None)
-            and not stepwise.board_withheld(held)):
-        rows = [*rows, _held_row(matter, rows, held)]
-    board = _corrected(matter_board(rows), rows, held)
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
+    """The matter board (15 Oct 2026). Plan R1.3: the board was made from the old engine's understanding, which went with it; a
+    conversation the new engine made shows none yet ('empty', as before NM had understood a matter), and any other is kept but
+    not shown."""
+    _read_chat(chat_id, advocate_id, request)
     response.headers['Cache-Control'] = 'no-store'
-    return {'chat_id': chat_id, **board}
-
-
-def _corrected(board, rows, held):
-    """Plan AN.48 (48g, D148; its register of exceptions, item 3): the corrected value on the board item each correction of the
-    advocate's changes - a fact or an event of the papers' timeline - marked as theirs, the latest correction of an item standing.
-    No message number: the page numbers none (the M-numbers are what the models are shown, and in a later turn they count NM's own
-    notes too). The board otherwise as matter_board makes it; nothing marked where nothing was corrected."""
-    corrections = {}
-    for added in [*(row.get('added', ()) for row in rows if 'added' in row), (held or {}).get('added', ())]:
-        for entry in added:
-            if isinstance(entry.get('corrects'), dict):
-                corrections[entry['corrects']['item']] = {'value': entry['corrects']['value']}
-    if not corrections or board.get('state') != 'ready':
-        return board
-    facts = [{**fact, 'corrected': corrections[fact['id']]} if fact.get('id') in corrections else fact
-             for fact in board.get('facts', ())]
-    timeline = board.get('timeline') or {}
-    if timeline.get('state') == 'ready':
-        timeline = {**timeline, 'events': [{**event, 'corrected': corrections[event['id']]} if event.get('id') in corrections
-                                           else event for event in timeline['events']]}
-    return {**board, 'facts': facts, 'timeline': timeline}
-
-
-def _held_row(matter, rows, held):
-    """A turn still being worked on, as the board reads a saved turn: its understanding and
-    research, and the checklist of each dispute's section shown so far."""
-    context = TurnContext(matter, held['request']['chat_id'], held['turn_id'], held['message'], tuple(rows),
-                          documents=tuple(held['documents']), steers=tuple(held.get('steers', ())),
-                          added=tuple(held.get('added', ()))).payload()
-    # Plan AN.41 (D67): derived from the steps it saved; nothing to show before the matter is understood.
-    activity = {key: value for key, value in (activity_of(held, context) or {}).items() if key != 'waiting'}
-    return {'turn_id': held['turn_id'], 'message': held['message'], 'documents': held['documents'],
-            'activities': activity, 'records': checklist.records(context, activity),
-            'response': {'at': held['at']}}
+    return {'chat_id': chat_id, 'state': 'empty'}
 
 
 def _document_desk():
@@ -3976,242 +2864,30 @@ def document_summary(document_ref: str, advocate_id: Advocate, request: Request,
     return document_rules.summary(record)
 
 
-def _shown_unit(activity, elements, element):
-    """The saved paragraph a rendered element shows, and the authority checks bound to its
-    draft. From turn v6 (answered dispute by dispute, 19 Oct 2026) each paragraph names its
-    section, whose shown piece holds both."""
-    position = unit_index(elements, element)
-    if activity['contract'] not in SECTIONED_CORE_TURNS:
-        return activity['draft']['units'][position], activity.get('authority_evidence')
-    piece = answer_sections.piece_of(activity, elements[element].get('section'))
-    if piece is None:
-        raise IndexError('This rendered element shows no saved paragraph')
-    return piece['draft']['units'][position], piece['authority_evidence']
-
-
-def _source_authority_inspection(row, element, selected):
-    """Presentation of this saved unit's checks, read from the saved record (P46)."""
-    activity = row['activities']
-    unit, evidence = _shown_unit(activity, row['response']['elements'], element)
-    unit_id = unit['id']
-    view = {'contract': 'core_source_authority_view_v1',
-            'activity_contract': activity['contract'], 'unit_id': unit_id,
-            'source_id': selected['id'], 'state': 'not_assessed', 'reason': None,
-            'case_checks': [], 'provision_checks': [], 'provision_mentions': [], 'limits': []}
-    if activity['contract'] == LEGACY_CORE_TURN:
-        view['reason'] = 'Authority checks were not recorded for this earlier response.'
-        return view
-    if activity['contract'] not in (AUTHORITY_CORE_TURN, CALCULATION_CORE_TURN, RELEASE_CORE_TURN,
-                                    RECORDS_CORE_TURN, *SECTIONED_CORE_TURNS):
-        raise ValueError('Unknown saved source authority contract')
-    if selected['kind'] == 'document':
-        view['reason'] = ('A page of a document the advocate sent, shown exactly as it was read; '
-                          'citation identity checks apply to held law.')
-        return view
-    checked = next(unit for unit in evidence['units']
-                   if unit['unit_id'] == unit_id)
-    view['limits'] = deepcopy(checked['limits'])
-    view['provision_checks'] = deepcopy([check for check in checked['selected_provisions']
-                                        if check['source_id'] == selected['id']])
-    if selected['kind'] == 'provision':
-        view['provision_mentions'] = deepcopy([mention for mention in checked['prose_provisions']
-            if not mention['candidate_source_ids'] or selected['id'] in mention['candidate_source_ids']])
-    citations = {check['id']: check for check in checked['case_lookup']['citations']}
-    for association in checked['case_associations']:
-        mentions = [mention for mention in association['selected_support_mentions']
-                    if mention['source_id'] == selected['id']]
-        if selected['id'] not in association['used_judgment_source_ids'] and not mentions:
-            continue
-        citation = citations[association['citation_id']]
-        view['case_checks'].append({
-            **{key: deepcopy(citation[key]) for key in (
-                'text', 'lookup', 'name_given', 'name_check', 'legal_validity')},
-            'citation_id': citation['id'],
-            'judgments': [{key: deepcopy(judgment[key]) for key in (
-                'case_id', 'title', 'court', 'decided_on')} for judgment in citation['judgments']],
-            'quotes': [{key: deepcopy(value) for key, value in quote.items() if key != 'excerpt'}
-                       for quote in citation['quotes']],
-            'association': association['association'],
-            'matching_source_ids': deepcopy(association['matching_source_ids']),
-            'selected_support_mentions': deepcopy(mentions),
-            'association_scope': association['association_scope']})
-    if view['case_checks'] or view['provision_checks']:
-        view['state'] = 'recorded'
-    else:
-        view['reason'] = 'No recognised citation identity check was recorded for this passage in this response.'
-    return view
-
+# PLAN R1.3: the reading pane opened a saved answer's sources, their checks and the passages it read from the old engine's
+# records, which went with it. A conversation the new engine made has none of those yet, and any other is kept but not shown.
 
 @app.get('/api/chats/{chat_id}/turns/{turn_id}/brain-sources/{element}/{source}')
-def chat_source(chat_id: str, turn_id: str, element: int, source: int,
-                advocate_id: Advocate, request: Request, response: Response):
-    _, rows = _read_chat(chat_id, advocate_id, request)
-    row = next((item for item in rows if item['turn_id'] == turn_id), None)
-    if row is None or element < 0 or source < 0:
-        raise HTTPException(404, 'Saved passage not available.')
-    elements = row['response']['elements']
-    if element >= len(elements) or source >= len(elements[element]['sources']):
-        raise HTTPException(404, 'Saved passage not available.')
-    selected = elements[element]['sources'][source]
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    response.headers['Cache-Control'] = 'no-store'
-    # Keep display enrichment outside canonical saved source rows and their seals.
-    shown = {**deepcopy(selected), 'authority_inspection': _source_authority_inspection(row, element, selected)}
-    if selected['kind'] == 'document':
-        shown['qualification'] = f"{selected['qualification']} {_how_read(rows, selected['id'])}".strip()
-        # The same, for the reading pane's kind line and its badge (the design, 18 Oct 2026).
-        shown['reading'] = _page_reading(rows, selected['id'])
-    return shown
-
-
-_passage_log = logging.getLogger('nm.passages')
-#: What a passage opened by its tag may be (plan AN.39): held law, or a page of a paper the advocate sent.
-_PASSAGE_KINDS = ('provision', 'judgment', 'document')
-
-
-def _saved_passage(chat_id, turn_id, tag, advocate_id, request):
-    """One passage a saved answer read, from that answer's own record (P46), and every saved turn of the conversation. From plan
-    AN.41 (D68), also one the answer being worked on has read so far, from what it has saved."""
-    matter, rows = _read_chat(chat_id, advocate_id, request)
-    row = next((item for item in rows if item['turn_id'] == turn_id), None)
-    catalogue = (row or {}).get('activities', {}).get('sources') if isinstance((row or {}).get('activities'), dict) else None
-    if row is None:
-        catalogue = _held_sources(matter, rows, turn_id)
-    passage = catalogue.get(tag) if isinstance(catalogue, dict) else None
-    if not isinstance(passage, dict) or passage.get('id') != tag or passage.get('kind') not in _PASSAGE_KINDS:
-        raise HTTPException(404, 'Saved passage not available.')
-    if not _session_current(request, advocate_id):
-        raise HTTPException(401, 'not signed in')
-    return passage, rows
-
-
-def _held_sources(matter, rows, turn_id):
-    """The sources the turn being worked on has read so far, derived from the steps it saved (D68); None where that turn is not
-    being worked on here, or has read nothing yet."""
-    held = _held(matter)
-    if held is None or held['turn_id'] != turn_id:
-        return None
-    try:
-        context = TurnContext(matter, held['request']['chat_id'], turn_id, held['message'], tuple(rows),
-                              documents=tuple(held['documents']), steers=tuple(held.get('steers', ())),
-                          added=tuple(held.get('added', ()))).payload()
-        activity = activity_of(held, context)
-    except (KeyError, TypeError, ValueError):
-        return None
-    return activity.get('sources') if isinstance(activity, dict) else None
-
-
-def _passage_title(passage):
-    if passage['kind'] == 'provision':
-        return statute_title(passage['title'], passage['source_identity'].get('act_id', ''))
-    return passage['title']
+def chat_source(chat_id: str, turn_id: str, element: int, source: int, advocate_id: Advocate, request: Request):
+    """A source of a saved answer, opened in the reading pane: none, until the new engine saves its own (plan R1.3)."""
+    _read_chat(chat_id, advocate_id, request)
+    raise HTTPException(404, 'Saved passage not available.')
 
 
 @app.get('/api/chats/{chat_id}/turns/{turn_id}/passages/{tag}')
-def chat_passage(chat_id: str, turn_id: str, tag: str, advocate_id: Advocate, request: Request, response: Response):
-    """ANY PASSAGE A SAVED ANSWER READ (plan AN.39, D52-D55): a law that a point of the board rests on, or a page a point stands on,
-    opened in the reading pane as a passage the answer cites is - though no paragraph of the answer cites it - from the answer's own
-    saved record. It carries no check of a paragraph's use: no paragraph used it."""
-    passage, rows = _saved_passage(chat_id, turn_id, tag, advocate_id, request)
-    response.headers['Cache-Control'] = 'no-store'
-    title = _passage_title(passage)
-    shown = {'brain': True, 'id': tag, 'digest': passage['digest'], 'kind': passage['kind'], 'label': title, 'title': title,
-             'locator': passage['locator'] or 'Saved passage', 'text': passage['text'],
-             # Whether the whole Act or judgment it is part of can be asked for (D53).
-             'whole': passage['kind'] != 'document'}
-    if 'in_force' in passage:
-        shown['in_force'] = passage['in_force']
-    if passage['kind'] == 'document':
-        shown['qualification'] = _how_read(rows, tag)
-        shown['reading'] = _page_reading(rows, tag)
-    return shown
-
-
-#: The run of words that makes a place and not a phrase.
-_SAME_PLACE = 12
-
-
-def _words_stand_together(held, saved):
-    """Whether a passage held now is where the passage an answer read stands (plan AN.45, D100): the same words, the shorter inside
-    the longer, or - the passage cut since from other bounds - a run of twelve words they share. Words only, so a judgment cut
-    again is marked where the answer read it whatever the passages' identities are now."""
-    a, b = str(held or '').split(), str(saved or '').split()
-    if a == b:
-        return bool(a)
-    short, long = (a, b) if len(a) <= len(b) else (b, a)
-    if len(short) < 3:
-        return False
-    if len(short) < _SAME_PLACE:
-        return any(long[at:at + len(short)] == short for at in range(len(long) - len(short) + 1))
-    runs = {tuple(b[at:at + _SAME_PLACE]) for at in range(len(b) - _SAME_PLACE + 1)}
-    return any(tuple(a[at:at + _SAME_PLACE]) in runs for at in range(len(a) - _SAME_PLACE + 1))
+def chat_passage(chat_id: str, turn_id: str, tag: str, advocate_id: Advocate, request: Request):
+    """A passage a saved answer read (plan AN.39): none, until the new engine saves its own (plan R1.3)."""
+    _read_chat(chat_id, advocate_id, request)
+    raise HTTPException(404, 'Saved passage not available.')
 
 
 @app.get('/api/chats/{chat_id}/turns/{turn_id}/passages/{tag}/whole')
-def chat_passage_whole(chat_id: str, turn_id: str, tag: str, advocate_id: Advocate, request: Request, response: Response):
-    """THE WHOLE ACT OR JUDGMENT A PASSAGE IS PART OF (plan AN.39, D53; owner, 4 Nov 2026: "only the paragraph with reading the whole
-    doc act or judgement as optional"), read from the held law by the saved passage's own identity - never by a name or a search -
-    each part in stored order with the passage's own marked. Whether the held law has changed since the answer read it is said;
-    held law that cannot be read now is said to be unavailable, never replaced by something else."""
-    passage, _ = _saved_passage(chat_id, turn_id, tag, advocate_id, request)
-    if passage['kind'] == 'document':
-        raise HTTPException(404, 'A paper you sent opens whole from its own page.')
-    response.headers['Cache-Control'] = 'no-store'
-    identity, judgment = passage['source_identity'], passage['kind'] == 'judgment'
-    search = application().legal_search
-    what = 'judgment' if judgment else 'Act'
-    try:
-        if search is None:
-            raise SearchUnavailable('The held law is not available here')
-        read = search.read_judgment(identity['case_id']) if judgment else search.read_act(identity['act_id'])
-    except (SearchUnavailable, ValueError) as exc:
-        _passage_log.warning('The whole %s of a saved passage could not be read: %s', what, type(exc).__name__)
-        raise HTTPException(503, f'The whole {what} could not be read now. The passage itself is as the answer saved it.') from exc
-    parts = []
-    for _, held in read['paragraphs' if judgment else 'parts']:
-        if judgment:
-            where = judgment_place(held.get('locator') or held.get('paragraph_num') or held.get('para_no'), held.get('part') or 1)
-        else:
-            where = provision_label('', str(held.get('section_number') or ''))
-        # Plan AN.32 (5 Nov 2026): the passage is marked only where its own words are still held under its identity - an Act
-        # corrected since may hold other words under it (a section renumbered), which are never marked as the passage read.
-        # Plan AN.45: a judgment cut again since holds the words an answer read in a passage of its own cut, whatever its identity.
-        same = (_words_stand_together(held['full_text'], passage.get('text')) if judgment
-                else held.get('chunk_id') == identity.get('chunk_id') and held['full_text'] == passage.get('text'))
-        parts.append({'locator': where, 'heading': '' if judgment else (held.get('section_title') or ''),
-                      'text': held['full_text'], 'here': same})
-    return {'kind': passage['kind'], 'title': _passage_title(passage), 'parts': parts,
-            'changed': read['corpus_revision'] != identity.get('corpus_revision'),
-            'found': any(part['here'] for part in parts)}
+def chat_passage_whole(chat_id: str, turn_id: str, tag: str, advocate_id: Advocate, request: Request):
+    """The whole Act or judgment a saved passage is part of (plan AN.39, D53): none, until the new engine saves its own passages
+    (plan R1.3)."""
+    _read_chat(chat_id, advocate_id, request)
+    raise HTTPException(404, 'Saved passage not available.')
 
-
-def _page_reading(rows, source_id):
-    """How a cited page of a document the advocate sent was read, from the saved
-    documents: by the AI from a scan or photo (perhaps only partly legible), transcribed
-    from a recording, or from the file's own text. None when the page is not found."""
-    for row in rows:
-        for index, document in enumerate(row.get('documents', ()), 1):
-            for page in document['pages']:
-                if f"{row['turn_id']}:d{index}p{page['number']}" == source_id:
-                    return {'by': 'transcribed' if document.get('recording')
-                            else 'ai' if page['read_by'] == 'ai' else 'file',
-                            'legible': 'part' if page.get('legible') == 'part' else 'whole'}
-    return None
-
-
-def _how_read(rows, source_id):
-    """How a cited page of a document the advocate sent was read, from the saved
-    documents (open items round, 15 Oct 2026): what the AI read is marked for checking."""
-    reading = _page_reading(rows, source_id)
-    if reading is None:
-        return ''
-    if reading['by'] == 'transcribed':
-        return 'Transcribed by AI: check it against the recording.'
-    if reading['by'] == 'ai':
-        partly = ', partly legible' if reading['legible'] == 'part' else ''
-        return f'Read by AI from a scan or photo{partly}: check it against your original.'
-    return "Read from the file's own text on this computer."
 
 # PLAN AN.48 (D307; the owner, 18 Nov 2026): the address that answered a request to open a matter saved before conversations, and
 # its transcript, is removed. Only the screens deleted under D292 (AN.57) called it, and it only ever said that such a matter could

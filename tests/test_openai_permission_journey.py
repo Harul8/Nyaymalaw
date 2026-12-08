@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from tests import test_the_journey_login_to_logout as support
+from tests import journey_support as support
 from tests.test_email_registration_reaches_a_private_workspace import _registration
 
 pytestmark = pytest.mark.journey

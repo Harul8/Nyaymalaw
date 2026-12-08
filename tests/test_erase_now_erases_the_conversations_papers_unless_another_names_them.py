@@ -17,20 +17,16 @@ import logging
 import pytest
 
 from nm.app.documents import space
-from tests.served_application import OTHER, OWNER
+from tests.served_application import OTHER, OWNER, saved_conversation
 from tests.test_core_documents import Checker
-from tests.test_core_turn_documents import without_documents
 
 pytestmark = pytest.mark.class_a
 
 
 @pytest.fixture
-def papers(served, monkeypatch):
+def papers(served):
     """The served application, reading the papers it is sent as the documents tests do."""
     served.app.documents.checker = Checker()
-    scripted = served.model.structured
-    monkeypatch.setattr(served.model, "structured",
-                        lambda prompt, *args, **kwargs: scripted(without_documents(prompt), *args, **kwargs))
     return served
 
 
@@ -41,10 +37,9 @@ def _upload(client, words="The cheque was returned unpaid on 3 October 2026."):
 
 
 def _sent(served, ref, turn_id):
-    """A new conversation whose first message carries the paper: its chat id."""
-    reply = served.client.post("/api/turn", json={"message": "Read this notice.", "turn_id": turn_id, "document_refs": [ref]})
-    assert reply.status_code == 200, reply.text
-    return reply.json()["chat_id"]
+    """A new conversation whose first message carries the paper: its chat id. Plan R1.3 (D481): one the new engine made, saved
+    by the conversation store, since NM takes no message while it is rebuilt (R1.5)."""
+    return saved_conversation(served, message="Read this notice.", turn_id=turn_id, document_refs=(ref,))
 
 
 def _erased(served, chat_id):
@@ -131,6 +126,5 @@ def test_the_conversation_is_erased_whatever_becomes_of_its_papers(papers, monke
 
 def test_a_conversation_that_named_no_paper_erases_none(papers):
     ref = _upload(papers.client)
-    reply = papers.client.post("/api/turn", json={"message": "Inspect this reported account.", "turn_id": "turn-1"})
-    assert _erased(papers, reply.json()["chat_id"])["papers"] == {"erased": 0, "kept": 0, "left": 0}
+    assert _erased(papers, saved_conversation(papers))["papers"] == {"erased": 0, "kept": 0, "left": 0}
     assert papers.client.get(f"/api/documents/{ref}").status_code == 200

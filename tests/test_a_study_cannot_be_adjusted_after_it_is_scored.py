@@ -88,29 +88,3 @@ def test_the_usability_protocol_owns_the_criterion_this_packet_closes():
 
 
 # ======= 7. the control on the browser suite's phrase list ==================
-
-def test_a_screen_saying_none_of_these_is_caught():
-    """A POSITIVE CONTROL ON `MUST_BE_SAYABLE`, which lives in the browser
-    suite and is therefore not exercised by Class-A.
-
-    The list was written twice. The first version came from the criterion's
-    own vocabulary, reported two categories missing that were on the screen in
-    the product's better words, and would have been "fixed" by widening it
-    until it passed -- which is how a check stops being able to fail. This is
-    what stops the second version going the same way: a page saying none of
-    these must still be reported as saying none of them.
-    """
-    from tests.test_the_journey_of_comprehension import MUST_BE_SAYABLE
-
-    empty = "an entirely blank page with no words on it at all"
-    missing = [name for name, phrases in MUST_BE_SAYABLE
-               if not any(p in empty for p in phrases)]
-    assert len(missing) == len(MUST_BE_SAYABLE), missing
-
-    # AND EVERY CATEGORY IS SATISFIABLE. A phrase nothing could ever match
-    # would make its category permanently missing, which reads as a product
-    # defect and is a typing error.
-    for name, phrases in MUST_BE_SAYABLE:
-        assert phrases, name
-        for phrase in phrases:
-            assert phrase == phrase.lower(), (name, phrase)
