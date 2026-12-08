@@ -31,7 +31,9 @@ def read(path):
 
 
 def engine_files():
-    return sorted(path for path in (ROOT / "nm" / "core_engine").glob("*.py") if path.name not in ALLOWED_FILES)
+    # Plan AN.82 (82b, 8 Dec 2026): the new engine's own folder is read the same way (D453 (6)).
+    return sorted(path for folder in ("core_engine", "engine") for path in (ROOT / "nm" / folder).glob("*.py")
+                  if path.name not in ALLOWED_FILES)
 
 
 def hits(text):

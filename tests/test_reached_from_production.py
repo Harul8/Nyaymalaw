@@ -199,6 +199,11 @@ UNWIRED: dict[str, str] = {
     "nm.Archives.legal_brain.retrieve.hybrid_sections":
         "imported only by the Act-store corpus jobs in pipeline/ (append_bare_acts, "
         "build_acts_v4), which build the index the served search reads",
+    # Plan AN.82, piece 82b (8 Dec 2026): the new engine is built standalone in its own folder; piece 82f wires it into the
+    # server behind a switch for each conversation, and this declaration goes then.
+    "nm.engine.loop":
+        "the new engine's loop, built and tested standalone (plan AN.82, 82b); piece 82f "
+        "wires it into nm/app/composition.py behind a switch for each conversation",
     # Plan AN.49, piece 49d: the gathered account of the case was declared here until D291 (17 Nov 2026) wired it into the
     # writing step; served turns now use it, so its declaration is gone.
 }

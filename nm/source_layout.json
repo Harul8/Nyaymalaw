@@ -91,6 +91,9 @@
     "nm.core_engine.turn": "core",
     "nm.core_engine.understanding": "core",
     "nm.core_engine.voice": "core",
+    "nm.engine.held_law": "core",
+    "nm.engine.instructions": "core",
+    "nm.engine.loop": "core",
     "nm.leave": "domain",
     "nm.leave.sign_out": "core",
     "nm.open_matter": "domain",
@@ -158,7 +161,7 @@
   "expected_roles": {
     "adapters": 40,
     "bootstrap": 8,
-    "core": 50,
+    "core": 53,
     "domain": 37,
     "edge": 3,
     "infrastructure": 1,
