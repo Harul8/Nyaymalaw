@@ -366,6 +366,17 @@ def test_a_judgment_passage_carries_its_court_year_and_citation_and_a_paragraph_
         ("2", 1, JUDGMENT_ROWS[2]["full_text"]), ("2", 2, JUDGMENT_ROWS[3]["full_text"])]
 
 
+def test_a_search_page_gives_each_judgment_by_its_first_paragraph_found_and_counts_the_rest(library):
+    # D488: "delivery" is in two of the judgment's paragraphs; the page gives the first found, whole, and says one more was found.
+    (shown,) = library.words("delivery", where="judgments").shown
+    assert len({piece.place for piece in shown.pieces}) == 1 and shown.found_more == 1
+    assert {piece.place for piece in shown.pieces} <= {"1", "3"}
+    whole = library.judgment(shown.label).shown[0]
+    assert whole.label == shown.label and whole.found_more == 0 and {"1", "3"} <= {piece.place for piece in whole.pieces}
+    # A judgment the search found in one paragraph only has nothing more to count.
+    assert library.words("seller answered", where="judgments").shown[0].found_more == 0
+
+
 def test_a_judgment_is_read_whole_or_around_a_paragraph_under_its_first_label(library):
     label = library.words("seller answered", where="judgments").shown[0].label
     whole = library.judgment(label).shown[0]

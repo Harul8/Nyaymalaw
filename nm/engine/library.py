@@ -131,6 +131,9 @@ class Shown:
     characters: int = 0
     #: How many paragraphs the judgment holds, where it was read.
     paragraphs: int = 0
+    #: On a page of search results: how many more of the judgment's paragraphs the search found, not given here (D488); the agent
+    #: reads them with tool 5.
+    found_more: int = 0
 
 
 @dataclass(frozen=True)
@@ -763,25 +766,24 @@ class Library:
         return [(position, row)], True
 
     def _passages_shown(self, collection, key, hits):
-        notes, chosen, gap = [], {}, False
-        for position, row, _ in hits:
-            paragraph, missing = self._paragraph(collection, position, row)
-            gap = gap or missing
-            for at, each in paragraph:
-                chosen.setdefault(at, each)
-        rows = [chosen[at] for at in sorted(chosen)]
-        shown = self._show_judgment(collection, key[1], rows[0], [_passage(at, chosen[at]) for at in sorted(chosen)])
-        if gap:
-            notes.append(Note("parts_unread", {"label": shown.label}))
-        return shown, notes
+        """A judgment on a page of search results (D488): the first of its paragraphs the search found, whole, and how many more of
+        its paragraphs the search found; those are read with tool 5. Measured 8 Dec 2026: giving every paragraph found put about
+        42,000 characters on a page of 5 judgments, one judgment alone 6 paragraphs and 16,000 characters."""
+        position, row, _ = hits[0]
+        paragraph, gap = self._paragraph(collection, position, row)
+        first = row.get("locator") or position
+        others = {hit_row.get("locator") or at for at, hit_row, _ in hits[1:]} - {first}
+        shown = self._show_judgment(collection, key[1], row, [_passage(at, each) for at, each in paragraph], found_more=len(others))
+        return shown, ([Note("parts_unread", {"label": shown.label})] if gap else [])
 
-    def _show_judgment(self, collection, case_id, row, pieces, paragraphs=0):
+    def _show_judgment(self, collection, case_id, row, pieces, paragraphs=0, found_more=0):
         title = " ".join(str(row.get("case_name") or case_id).split())
         court, year = court_title(str(row.get("court") or "")), str(row.get("year") or "")
         citation = " ".join(str(row.get("citation") or "").split())
         facts = {"case_id": case_id, "corpus_revision": collection.revision(), "court": court, "year": year, "citation": citation}
         label = self._give(JUDGMENT, (JUDGMENT, case_id), title, "", facts, pieces)
-        return Shown(label, JUDGMENT, title, tuple(pieces), court=court, year=year, citation=citation, paragraphs=paragraphs)
+        return Shown(label, JUDGMENT, title, tuple(pieces), court=court, year=year, citation=citation, paragraphs=paragraphs,
+                     found_more=found_more)
 
     def _read_whole(self, collection, case_id):
         """Every held passage of one judgment in stored order, grouped into the court's paragraphs, within the call's snapshot."""
