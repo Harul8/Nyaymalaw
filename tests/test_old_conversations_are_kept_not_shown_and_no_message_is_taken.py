@@ -2,8 +2,9 @@
 R1.3-R1.5; owner decisions D481 and D482, 8 Dec 2026).
 
 D481: the conversation window and the history start fresh. Every conversation already in the store stays there untouched - never
-modified, never deleted - and the server lists and opens only the conversations the new engine made (conversation.NEW_ENGINE;
-R8.2 marks each it makes). Every address of an old one answers in plain words and reads nothing more of it.
+modified, and erased only by the clean-up of one its advocate deleted or by the closing of their account (D484; its own tests) -
+and the server lists and opens only the conversations the new engine made (conversation.NEW_ENGINE; R8.2 marks each it makes).
+Every address of an old one answers in plain words and reads nothing more of it.
 D482: until the new engine is wired, every route that would begin, continue or steer a turn refuses in plain words.
 
 Offline: the served application on a throwaway store with a stand-in model; the conversations are made by the conversation

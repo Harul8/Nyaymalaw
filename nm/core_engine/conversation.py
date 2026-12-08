@@ -22,7 +22,8 @@ CONTRACT = "core_conversation_v1"
 HEADER = "core_conversation"
 #: Plan R1.3 (owner decision D481, 8 Dec 2026): WHICH ENGINE MADE A CONVERSATION. The new engine sets this key of the
 #: conversation's record to NEW_ENGINE when it saves it (R8.2); a conversation without it was made by the engine that was
-#: archived. Such a conversation stays in the store untouched - never changed, never deleted - and the server neither lists nor
+#: archived. Such a conversation stays in the store untouched - never changed, and erased only by the daily clean-up of one its
+#: advocate deleted, once its put-back time is up, or by the closing of their account (D484) - and the server neither lists nor
 #: opens it: the conversation window and the history start fresh.
 MADE_BY = "core_made_by"
 NEW_ENGINE = "new_engine_v1"

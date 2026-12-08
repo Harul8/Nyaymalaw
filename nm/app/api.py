@@ -250,8 +250,9 @@ TURN_DOCUMENT_LIMIT = 10
 NOT_TAKING_MESSAGES = 'NM is being rebuilt and is not taking new messages.'
 NOT_TAKING = {'why': NOT_TAKING_MESSAGES, 'code': 'not_taking_messages', 'committed': 'not_committed', 'retryable': False}
 #: Plan R1.3 (D481, 8 Dec 2026): the conversation window and the history start fresh. A conversation the new engine did not make
-#: (conversation.made_by_new_engine) stays in the store untouched - never modified, never deleted - and every address of one
-#: answers in these words, reading nothing more of it.
+#: (conversation.made_by_new_engine) stays in the store untouched - never modified, and erased only by what its advocate asked
+#: for: the daily clean-up of one they deleted, once its put-back time is up, and the closing of their account (D484) - and
+#: every address of one answers in these words, reading nothing more of it.
 KEPT_NOT_SHOWN = 'This conversation is kept but not shown.'
 
 
