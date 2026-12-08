@@ -210,12 +210,13 @@ def turn_material(records):
         if record["check"]["state"] != "clear":
             raise DocumentRefused(f'"{record["name"]}" was not cleared by the malware check, so it is not read.')
         # A page's first reading stays with the document (piece 4a): the question carries the page's text as it was read last.
-        # Text that does not show stays with the document too, never among what the question carries (R3.6).
-        pages = [{key: value for key, value in page.items() if key not in ("state", "first_reading", "hidden", "unchecked")}
-                 for page in record["pages"] if page["state"] == "read"]
+        # Text that does not show stays with the document too, never among what the question carries; the question carries only
+        # that the page has some (R3.6, R3.1).
+        pages = [{**{key: value for key, value in page.items() if key not in ("state", "first_reading", "hidden", "unchecked")},
+                  **_hides(page)} for page in record["pages"] if page["state"] == "read"]
         total += sum(len(page["text"]) for page in pages)
         material.append({"document_ref": reference(record), "name": record["name"], "pages": pages,
-                         "unread": [{"number": page["number"], "reason": page["reason"]}
+                         "unread": [{"number": page["number"], "reason": page["reason"], **_hides(page)}
                                     for page in record["pages"] if page["state"] == "unread"],
                          # Only a recording says so: earlier saved documents keep their shape.
                          **({"recording": True} if record["format"] in AUDIO else {})})
@@ -224,6 +225,18 @@ def turn_material(records):
                               f"({total:,} characters; the limit is {MAX_TURN_CHARACTERS:,}). "
                               "Send fewer, or the relevant pages.")
     return checked_material(material)
+
+
+def _hides(page):
+    """A saved page's mark that its text layer carries text that does not show (R3.6): the mark only, never that text."""
+    return {"hidden_text": True} if page.get("hidden") else {}
+
+
+def _marked(page):
+    """A question's page without its mark of text that does not show, which may only be True; ValueError otherwise."""
+    if "hidden_text" in page and page["hidden_text"] is not True:
+        raise ValueError("A page's mark of text that does not show is True or absent")
+    return {key: value for key, value in page.items() if key != "hidden_text"}
 
 
 def checked_material(material):
@@ -240,10 +253,10 @@ def checked_material(material):
             raise ValueError("A question's document carries its reference, name, pages and unread pages")
         numbers = []
         for page in document["pages"]:
-            _page({**page, "state": "read"})
+            _page({**_marked(page), "state": "read"})
             numbers.append(page["number"])
         for page in document["unread"]:
-            if (not isinstance(page, dict) or set(page) != {"number", "reason"} or type(page["number"]) is not int
+            if (not isinstance(page, dict) or set(_marked(page)) != {"number", "reason"} or type(page["number"]) is not int
                     or page["number"] < 1 or not isinstance(page["reason"], str) or not page["reason"].strip()):
                 raise ValueError("An unread page carries its number and why")
             numbers.append(page["number"])

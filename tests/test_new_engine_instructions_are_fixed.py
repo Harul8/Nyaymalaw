@@ -15,8 +15,10 @@ from nm.engine import instructions
 
 ROOT = Path(__file__).resolve().parent.parent
 
-#: Drafted for 82b, 8 Dec 2026, and put to the owner for their yes on the exact words before any paid run.
-FINGERPRINT = "980307cecb9ee7a33717e981695cff36741df761a17b971b144056a85cb87f44"
+#: Drafted for 82b, 8 Dec 2026, and put to the owner for their yes on the exact words before any paid run. D487 (owner, 8 Dec
+#: 2026, plan row R0.46): R3.1's four words around the matter (ADVOCATE, PAGE_HEADER, RECORDING_HEADER, HIDDEN_TEXT) added as
+#: written.
+FINGERPRINT = "bc8284fcdd1de7a9823055f06dd828e942a975bd5e78c2da1bc97596017e00ee"
 
 
 def test_the_words_to_the_model_are_the_ones_agreed():

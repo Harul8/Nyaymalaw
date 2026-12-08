@@ -40,6 +40,12 @@ ANSWERED = "The advocate's answer to your question"
 UNANSWERED = ("The advocate has not answered your question yet. Go on with what you said you would assume, and list it among "
               "what you understood.")
 EARLIER_ANSWER = "NM's earlier answer in this conversation"
+#: R3.1 (D487, owner, 8 Dec 2026: added as written): who wrote a message, where a page comes from, and the
+#: mark of a page whose text layer carries text that does not show (D469). Code fills in the names and labels.
+ADVOCATE = "The advocate"
+PAGE_HEADER = "{name}, page {page}, sent with {sent_with}"
+RECORDING_HEADER = "{name}, a recording, sent with {sent_with}"
+HIDDEN_TEXT = "This page also carries text that does not show on it; that text is not given here."
 
 
 def _closed(properties, description=None):
@@ -125,4 +131,5 @@ WRITE_SCHEMA = _closed({
 
 #: Every model-facing word, in one string, for the test that fixes them.
 ALL_WORDS = "\n".join([SYSTEM, LOOK_UP, WRITE, MATTER, PAPERS, UNREADABLE, LAW, LIBRARY_SAID, ANSWERED, UNANSWERED,
-                       EARLIER_ANSWER, repr(LOOK_UP_SCHEMA), repr(WRITE_SCHEMA)])
+                       EARLIER_ANSWER, ADVOCATE, PAGE_HEADER, RECORDING_HEADER, HIDDEN_TEXT,
+                       repr(LOOK_UP_SCHEMA), repr(WRITE_SCHEMA)])
