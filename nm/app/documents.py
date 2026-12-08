@@ -58,6 +58,15 @@ def papers_named(record):
     return frozenset(_PAPER.findall(text))
 
 
+
+def _set_aside(page):
+    """What a page's text layer carries that would not show, kept beside its words and never among them (R3.6): from the
+    reader's page, or carried over from the page's first reading when the AI reads it again from its image."""
+    if isinstance(page, dict):
+        return {key: page[key] for key in ("hidden", "unchecked") if key in page}
+    kept = {"hidden": [{"why": run.why, "text": run.text} for run in page.hidden]} if page.hidden else {}
+    return {**kept, "unchecked": page.unchecked} if page.unchecked else kept
+
 class ReadingJobs:
     """What waits for the AI read as a background job the page asks after, with page-by-page progress (plan AN.25, P4): one request
     no longer holds the browser for the 80 seconds or more a long scan takes, which a proxy that cuts requests at 60 would refuse.
@@ -280,10 +289,11 @@ class DocumentDesk:
         pages = []
         for unit in result.units:
             if unit.state is TextState.EXTRACTED:
-                pages.append({"number": unit.number, "state": "read", "text": unit.text, "read_by": "local"})
+                pages.append({"number": unit.number, "state": "read", "text": unit.text, "read_by": "local",
+                              **_set_aside(unit)})
             elif unit.state is TextState.NO_TEXT_LAYER:
                 pages.append({"number": unit.number, "state": "unread", "code": "scanned",
-                              "reason": "a scanned page with no text layer"})
+                              "reason": "a scanned page with no text layer", **_set_aside(unit)})
             else:
                 pages.append({"number": unit.number, "state": "unread", "code": "unreadable",
                               "reason": unit.reason or "this page could not be read"})
@@ -340,7 +350,8 @@ class DocumentDesk:
         renewed = documents.receipt(
             document_id=record["document_id"], name=record["name"], fmt=record["format"],
             sha256=record["sha256"], size=record["size"], received_at=record["received_at"],
-            check=record["check"], pages=[read.get(page["number"], page) for page in record["pages"]],
+            check=record["check"], pages=[{**read[page["number"]], **_set_aside(page)} if page["number"] in read else page
+                                          for page in record["pages"]],
             observed_pages=record["observed_pages"], failure=record["failure"])
         body = json.dumps(renewed, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         if len(body) > MAX_DERIVATIVE_BYTES:

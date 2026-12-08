@@ -9,9 +9,11 @@ process memory containment because a compressed input bound cannot bound RAM.
 """
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import io
 import logging
+import math
 import multiprocessing
 import re
 import traceback
@@ -27,10 +29,12 @@ from nm.open_matter.document_text_port import (
     DOCUMENT_OPERATION,
     DOCUMENT_PROCESSOR,
     DOCUMENT_READER_VERSION,
+    HIDDEN_WHY,
     AdmittedDocument,
     DocumentFormat,
     ExtractionBounds,
     ExtractionResult,
+    HiddenText,
     LocatedText,
     TextState,
 )
@@ -48,6 +52,19 @@ PAGE_IMAGE_SIDE = 2000
 PAGE_IMAGE_QUALITY = 85
 #: Time allowed per page drawn, on top of the extraction deadline.
 SECONDS_PER_PAGE = 4.0
+#: Text that would not show on the page (R3.6, D469) is found from how each character is drawn, never
+#: from its words. A character box under this many points tall cannot be read on the printed page.
+TINY_POINTS = 2.0
+#: Of 255: a glyph differing from what lies under it by less than this does not show (a 20% grey watermark
+#: differs by about 21 and shows; white on white differs by 0).
+FAINTEST = 12
+#: A page is drawn for the check at twice its size, an A4 page about two million pixels; a larger page is
+#: drawn smaller, so the drawing stays within the reader's memory bound.
+CHECK_SCALE = 2.0
+CHECK_PIXELS = 2_100_000
+_NOT_PAINTED = (3, 7)   # PDF text render modes that paint nothing
+_OUTLINED = (1, 5)      # PDF text render modes that paint only the outline
+_FAINT, _TINY, _OUTSIDE, _NOT_SHOWN = HIDDEN_WHY
 
 
 class ExtractionRefused(ValueError):
@@ -198,12 +215,15 @@ def _word(document: AdmittedDocument, bounds: ExtractionBounds) -> ExtractionRes
 def _pdf(document: AdmittedDocument, bounds: ExtractionBounds) -> ExtractionResult:
     if not document.data.startswith(b"%PDF-"):
         raise _Unreadable("malformed", "the input has no PDF container signature")
-    if not library("pypdf").usable:
+    if not library("pypdf").usable or not library("pypdfium2").usable:
         raise _Unreadable("capability_unavailable", "the local PDF text reader is unavailable")
     import pypdf
+    import pypdfium2 as pdfium
     from pypdf.errors import PdfReadError
 
-    units, total = [], 0
+    # pypdf checks the container (strict parsing, encryption, the page and content-stream bounds); pdfium
+    # reads each page's words and, in the same pass, what would not show (R3.6). One reading, not two.
+    unread = {}
     try:
         reader = pypdf.PdfReader(io.BytesIO(document.data), strict=True)
     except PdfReadError as exc:
@@ -220,26 +240,190 @@ def _pdf(document: AdmittedDocument, bounds: ExtractionBounds) -> ExtractionResu
             try:
                 content = page.get_contents()
                 if content is not None and len(content.get_data()) > bounds.max_stream_bytes:
-                    units.append(LocatedText(number, "page", "pdf", TextState.UNAVAILABLE,
-                        reason="the page content stream exceeds its declared byte bound"))
-                    continue
-                text = page.extract_text()
-                if not isinstance(text, str):
-                    units.append(LocatedText(number, "page", "pdf", TextState.UNAVAILABLE,
-                        reason="the PDF reader did not return a text result"))
-                    continue
-                units.append(_located(number, "page", "pdf", text, bounds, total))
-                total += len(text)
+                    unread[number] = "the page content stream exceeds its declared byte bound"
             except PdfReadError:
-                units.append(LocatedText(number, "page", "pdf", TextState.UNAVAILABLE,
-                    reason="this PDF page could not be parsed"))
+                unread[number] = "this PDF page could not be parsed"
     finally:
         reader.close()
+    try:
+        pdf = pdfium.PdfDocument(document.data)
+    except pdfium.PdfiumError as exc:
+        raise _Unreadable("malformed", "the PDF container could not be parsed") from exc
+    units, total = [], 0
+    try:
+        if len(pdf) != count:
+            raise _Unreadable("malformed", "the PDF's pages could not be counted with certainty", count)
+        for number in range(1, count + 1):
+            if number in unread:
+                units.append(LocatedText(number, "page", "pdf", TextState.UNAVAILABLE, reason=unread[number]))
+                continue
+            try:
+                page = pdf[number - 1]
+            except pdfium.PdfiumError:
+                units.append(LocatedText(number, "page", "pdf", TextState.UNAVAILABLE,
+                    reason="this PDF page could not be parsed"))
+                continue
+            try:
+                text, hidden, unchecked = _page_words(page)
+            finally:
+                page.close()
+            units.append(replace(_located(number, "page", "pdf", text, bounds, total),
+                                 hidden=hidden, unchecked=unchecked))
+            total += len(text)
+    finally:
+        pdf.close()
     return ExtractionResult(document.source_sha256, document.admission.media_id,
         document.format, len(document.data), count, tuple(units),
         excluded=("image-only content was not read; no OCR was performed",
                   "embedded objects and external references were not followed"),
-        parser="pypdf", parser_version=pypdf.__version__)
+        parser="pypdf+pdfium",
+        parser_version=f"pypdf {pypdf.__version__}; pypdfium2 {pdfium.PYPDFIUM_INFO}")
+
+
+def _page_words(page) -> tuple[str, tuple[HiddenText, ...], str]:
+    """A page's words as they show, its runs of text that would not show, and why that check could not be
+    made, if it could not (R3.6, D469).
+
+    A character would not show if its box lies outside the page, is under TINY_POINTS tall, is set not to
+    be painted, or, on the page as drawn, is no different from what lies under it (white on white, or
+    covered over). Unpainted text over a picture is a scan's own recognised text and is read as it is."""
+    import pypdfium2.raw as raw
+
+    textpage = page.get_textpage()
+    try:
+        codes = [raw.FPDFText_GetUnicode(textpage.raw, i)
+                 for i in range(raw.FPDFText_CountChars(textpage.raw))]
+        # pdfium marks the hyphen of a word broken over a line as 2, and joins the line: the word is read whole.
+        chars = [chr(code) if 2 < code <= 0x10FFFF else "" for code in codes]
+        if any(char and not char.isspace() for char in chars):
+            hidden, unchecked = _hidden_characters(page, textpage.raw, chars)
+        else:
+            hidden, unchecked = {}, ""
+    finally:
+        textpage.close()
+    runs, covered = [], [False] * len(chars)
+    for index in sorted(hidden):
+        between = range(runs[-1][2] + 1, index) if runs else ()
+        if runs and runs[-1][0] == hidden[index] and all(not chars[j].strip() for j in between):
+            runs[-1][2] = index
+        else:
+            runs.append([hidden[index], index, index])
+    for _, first, last in runs:
+        covered[first:last + 1] = [True] * (last + 1 - first)
+    shown = _joined(char for char, out in zip(chars, covered, strict=True) if not out)
+    return shown, tuple(HiddenText(why, _joined(chars[first:last + 1])) for why, first, last in runs), unchecked
+
+
+def _joined(chars) -> str:
+    # pdfium gives characters beyond the basic plane as surrogate pairs and breaks lines as CR LF.
+    text = "".join(chars).encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _hidden_characters(page, textpage, chars) -> tuple[dict[int, str], str]:
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as raw
+
+    width, height = page.get_size()
+    scale = min(CHECK_SCALE, (CHECK_PIXELS / max(width * height, 1.0)) ** 0.5)
+    size = (math.ceil(width * scale), math.ceil(height * scale))
+    to_device = _page_to_device(raw, page, size)
+    hidden, styles, pictures, words = {}, {}, None, []
+    box = raw.FS_RECTF()
+    for index, char in enumerate(chars):
+        if not char or char.isspace():
+            continue
+        text_object = raw.FPDFText_GetTextObject(textpage, index)
+        if not text_object or not raw.FPDFText_GetLooseCharBox(textpage, index, box):
+            continue
+        x0, y0 = to_device(box.left, box.top)
+        x1, y1 = to_device(box.right, box.bottom)
+        x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
+        if not (0 <= (x0 + x1) / 2 <= size[0] and 0 <= (y0 + y1) / 2 <= size[1]):
+            hidden[index] = _OUTSIDE
+            continue
+        if max(box.top - box.bottom, box.right - box.left) < TINY_POINTS:  # either way up
+            hidden[index] = _TINY
+            continue
+        key = ctypes.cast(text_object, ctypes.c_void_p).value
+        if key not in styles:
+            styles[key] = _style(raw, text_object)
+        mode, grey = styles[key]
+        if mode in _NOT_PAINTED:
+            if pictures is None:
+                pictures = _pictures(raw, page)
+            middle = ((box.left + box.right) / 2, (box.bottom + box.top) / 2)
+            if not any(left <= middle[0] <= right and bottom <= middle[1] <= top
+                       for left, bottom, right, top in pictures):
+                hidden[index] = _NOT_SHOWN
+            continue
+        if grey is not None:
+            # Painted characters are looked at a word at a time: one run of one text object, unbroken by space.
+            word = words[-1] if words else None
+            if word and word[0] == key and word[2][-1] == index - 1:
+                word[2].append(index)
+                word[3] = (min(word[3][0], x0), min(word[3][1], y0), max(word[3][2], x1), max(word[3][3], y1))
+            else:
+                words.append([key, grey, [index], (x0, y0, x1, y1)])
+    if not words:
+        return hidden, ""
+    try:
+        drawing = page.render(scale=scale, grayscale=True)
+    except pdfium.PdfiumError:
+        return hidden, "the page could not be drawn to check its colours"
+    try:
+        image = drawing.to_pil()
+    finally:
+        drawing.close()
+    distances = {}
+    for _, grey, indexes, (x0, y0, x1, y1) in sorted(words, key=lambda word: word[1]):
+        if grey not in distances:
+            # One grey at a time is kept: each pixel's distance from the glyphs' own grey.
+            distances = {grey: image.point([abs(value - grey) for value in range(256)])}
+        left, top = max(int(x0), 0), max(int(y0), 0)
+        right, bottom = min(max(math.ceil(x1), left + 1), image.width), min(max(math.ceil(y1), top + 1), image.height)
+        if left < right and top < bottom:
+            # A glyph shows only if some pixels under it lie nearer its grey than others do.
+            nearest, farthest = distances[grey].crop((left, top, right, bottom)).getextrema()
+            if farthest - nearest < FAINTEST:
+                hidden.update(dict.fromkeys(indexes, _FAINT))
+    return hidden, ""
+
+
+def _page_to_device(raw, page, size):
+    """Page space to the drawn page's pixels, through pdfium's own mapping (crop box and rotation included)."""
+    device_x, device_y = ctypes.c_int(), ctypes.c_int()
+    points = []
+    for x, y in ((0.0, 0.0), (10_000.0, 0.0), (0.0, 10_000.0)):
+        if not raw.FPDF_PageToDevice(page.raw, 0, 0, size[0], size[1], 0, x, y, device_x, device_y):
+            raise _Unreadable("malformed", "a PDF page's geometry could not be read")
+        points.append((device_x.value, device_y.value))
+    (ox, oy), (ax, ay), (bx, by) = points
+    xx, yx, xy, yy = (ax - ox) / 10_000, (ay - oy) / 10_000, (bx - ox) / 10_000, (by - oy) / 10_000
+    return lambda x, y: (ox + xx * x + xy * y, oy + yx * x + yy * y)
+
+
+def _style(raw, text_object):
+    """A text object's render mode and the grey of the colour it paints with, as pdfium draws a page in grey,
+    or None where its colour cannot be read."""
+    mode = raw.FPDFTextObj_GetTextRenderMode(text_object)
+    red, green, blue, alpha = (ctypes.c_uint() for _ in range(4))
+    paint = raw.FPDFPageObj_GetStrokeColor if mode in _OUTLINED else raw.FPDFPageObj_GetFillColor
+    if not paint(text_object, red, green, blue, alpha):
+        return mode, None
+    return mode, (red.value * 30 + green.value * 59 + blue.value * 11) // 100
+
+
+def _pictures(raw, page) -> list[tuple[float, float, float, float]]:
+    """The bounds of the page's pictures and drawn groups, under which unpainted text is a scan's own text."""
+    found = []
+    for index in range(raw.FPDFPage_CountObjects(page.raw)):
+        page_object = raw.FPDFPage_GetObject(page.raw, index)
+        if raw.FPDFPageObj_GetType(page_object) in (raw.FPDF_PAGEOBJ_IMAGE, raw.FPDF_PAGEOBJ_FORM):
+            left, bottom, right, top = (ctypes.c_float() for _ in range(4))
+            if raw.FPDFPageObj_GetBounds(page_object, left, bottom, right, top):
+                found.append((left.value, bottom.value, right.value, top.value))
+    return found
 
 
 def _worker(document: AdmittedDocument, bounds: ExtractionBounds, connection) -> None:

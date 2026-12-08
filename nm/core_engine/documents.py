@@ -83,10 +83,29 @@ def _digest(value):
                                      separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+def _set_aside(page):
+    """A page's text that would not show, and why that check could not be made, where present (R3.6): checked here and set
+    aside, so the rest of the page is checked as before. Such text is never the page's text."""
+    if "hidden" in page and (not isinstance(page["hidden"], list) or not page["hidden"] or not all(
+            isinstance(run, dict) and set(run) == {"why", "text"}
+            and all(isinstance(run[key], str) and run[key].strip() for key in run) for run in page["hidden"])):
+        raise ValueError("A page's text that does not show is kept run by run, each with why it does not show")
+    if "unchecked" in page and (not isinstance(page["unchecked"], str) or not page["unchecked"].strip()):
+        raise ValueError("A page whose text could not be checked for what does not show says why")
+    if ("hidden" in page or "unchecked" in page) and page.get("state") == "unread" and page.get("code") != "scanned":
+        raise ValueError("Only a page whose text layer was read carries what in it does not show")
+    return {key: value for key, value in page.items() if key not in ("hidden", "unchecked")}
+
+
 def _page(page):
     if (not isinstance(page, dict) or type(page.get("number")) is not int or page["number"] < 1
             or page.get("state") not in ("read", "unread")):
         raise ValueError("A document page needs its number and whether it was read")
+    _checked_page(_set_aside(page))
+    return page
+
+
+def _checked_page(page):
     if page["state"] == "read":
         if (not isinstance(page.get("text"), str) or not page["text"].strip()
                 or page.get("read_by") not in ("local", "ai")):
@@ -107,7 +126,6 @@ def _page(page):
     elif (set(page) != {"number", "state", "code", "reason"} or not str(page["reason"]).strip()
           or page["code"] not in ("scanned", "audio", "unreadable", "not_checked")):
         raise ValueError("An unread page carries why it was not read")
-    return page
 
 
 def receipt(*, document_id, name, fmt, sha256, size, received_at, check, pages, observed_pages, failure=None):
@@ -192,7 +210,8 @@ def turn_material(records):
         if record["check"]["state"] != "clear":
             raise DocumentRefused(f'"{record["name"]}" was not cleared by the malware check, so it is not read.')
         # A page's first reading stays with the document (piece 4a): the question carries the page's text as it was read last.
-        pages = [{key: value for key, value in page.items() if key not in ("state", "first_reading")}
+        # Text that does not show stays with the document too, never among what the question carries (R3.6).
+        pages = [{key: value for key, value in page.items() if key not in ("state", "first_reading", "hidden", "unchecked")}
                  for page in record["pages"] if page["state"] == "read"]
         total += sum(len(page["text"]) for page in pages)
         material.append({"document_ref": reference(record), "name": record["name"], "pages": pages,

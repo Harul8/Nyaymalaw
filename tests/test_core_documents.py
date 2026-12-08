@@ -30,14 +30,16 @@ class Checker:
 
 
 def pdf(pages):
-    """A minimal PDF: each page carries a line of text or is blank, like a scan."""
+    """A minimal PDF: each page carries a line of text or is blank, like a scan. A page is wide enough for its
+    line: text drawn past a page's edge does not show, and is not read as the page's words (R3.6)."""
     objects = ["<< /Type /Catalog /Pages 2 0 R >>", None,
                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     kids = []
     for text in pages:
         stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET" if text else ""
+        width = max(612, 144 + 9 * len(text or ""))
         objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
-        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {len(objects)} 0 R "
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} 792] /Contents {len(objects)} 0 R "
                        f"/Resources << /Font << /F1 3 0 R >> >> >>")
         kids.append(f"{len(objects)} 0 R")
     objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"

@@ -79,6 +79,24 @@ class AdmittedDocument:
     admission: MediaAdmission
 
 
+#: Why a run of a page's text would not show on the printed page (R3.6, D469).
+HIDDEN_WHY = ("cannot be seen against what is under it", "too small to read",
+              "outside the page", "set not to show")
+
+
+@dataclass(frozen=True)
+class HiddenText:
+    """A run of a page's text that would not show where the page is seen or printed.
+
+    It is kept out of the text the models read; the advocate can still open it."""
+    why: str
+    text: str
+
+    def __post_init__(self) -> None:
+        if self.why not in HIDDEN_WHY or not isinstance(self.text, str) or not self.text.strip():
+            raise ValueError("text that does not show needs its declared kind and its words")
+
+
 @dataclass(frozen=True)
 class LocatedText:
     number: int
@@ -87,8 +105,17 @@ class LocatedText:
     state: TextState
     text: str = ""
     reason: str = ""
+    #: The page's runs of text that would not show, kept out of ``text``.
+    hidden: tuple[HiddenText, ...] = ()
+    #: Why the check for text that does not show could not be made on this page, if it could not.
+    unchecked: str = ""
 
     def __post_init__(self) -> None:
+        if not isinstance(self.hidden, tuple) or not all(isinstance(run, HiddenText) for run in self.hidden):
+            raise ValueError("text that does not show is a tuple of typed runs")
+        if (self.hidden or self.unchecked) and (self.state is TextState.UNAVAILABLE
+                                                or self.location_kind != "page"):
+            raise ValueError("only a read page carries the check for text that does not show")
         if not isinstance(self.state, TextState) or not isinstance(self.text, str):
             raise ValueError("a text unit needs a declared state and textual result")
         if isinstance(self.number, bool) or not isinstance(self.number, int) or self.number < 1:
