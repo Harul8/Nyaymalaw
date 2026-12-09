@@ -371,9 +371,144 @@ WROTE_WHILE_WORKING = "The advocate wrote while you worked:"
 NOT_YOUR_MOVE = "That move is not yours to make; use the moves your part is given."
 BOUND_REACHED = "You have made {count} moves since you last spoke to the advocate. Speak to them now with what you have."
 
+# D499 (owner, 9 Dec 2026: 'Approve as drafted'): R4.3's words - the library's eight tools and the search agent's hand-back,
+# each offered to every agent as one of the provider's own tools (D495, D496 (2)); what code says to a search agent and to
+# the lead of a hand-back; how each tool's result reads; each of the library's notes (nm/engine/library.py NOTES) in words.
+
+WHERE = ("library", "acts", "judgments")
+_WHERE = _choice(WHERE, "Where to look: library for the whole library, acts for within the Acts you name, judgments for "
+                        "judgments only.")
+_ACTS = _texts("The Acts to look within, by name, where you look within named Acts; none otherwise.")
+_PAGE = {"type": "integer", "description": "Which page of results: 1 for the first."}
+_JUDGMENT_LABEL = _text("The judgment's label, such as J2.")
+
+LIBRARY_TOOLS = {
+    "search_by_meaning": {
+        "description": "Search the library for passages near in meaning to what you describe, in the order the meaning index "
+                       "gives. Acts and judgments come back in separate lists, ten of each to a page.",
+        "parameters": _closed({"text": _text("What you are looking for, in your own words."), "where": _WHERE, "acts": _ACTS,
+                               "page": _PAGE})},
+    "search_by_words": {
+        "description": "Search the library for passages that hold every one of your words or, as a phrase, your words together "
+                       "in that order; case, spacing and punctuation are evened out. In the word index's own order; Acts and "
+                       "judgments come back in separate lists, ten of each to a page.",
+        "parameters": _closed({"words": _text("The words to find."),
+                               "phrase": {"type": "boolean", "description": "Whether the words must come together, in this order."},
+                               "where": _WHERE, "acts": _ACTS, "page": _PAGE})},
+    "read_provision": {
+        "description": "Read a provision whole, by its Act and its number. The Act is found by its exact name or a checked short "
+                       "name, never an Act of another year; where a name may be more than one held Act, the provision is read "
+                       "from each.",
+        "parameters": _closed({"act": _text("The Act's name, with its year where you know it."),
+                               "number": _text("The provision's number as the Act's contents show it, such as 73 or "
+                                               "Article 21.")})},
+    "read_act_contents": {
+        "description": "Read an Act's contents: each provision's number and heading, in the Act's order.",
+        "parameters": _closed({"act": _text("The Act's name, with its year where you know it.")})},
+    "read_judgment": {
+        "description": "Read a judgment given to you, by its label: whole, or a paragraph of it with as many paragraphs either "
+                       "side as you ask.",
+        "parameters": _closed({"label": _JUDGMENT_LABEL,
+                               "paragraph": {"type": ["string", "null"],
+                                             "description": "The paragraph as the judgment names it, such as 14; null to read "
+                                                            "the judgment whole."},
+                               "around": {"type": "integer", "description": "How many paragraphs either side of it to read; 0 "
+                                                                            "for none."}})},
+    "find_judgment": {
+        "description": "Find a held judgment by its citation, or by its name as the library records it (petitioner v "
+                       "respondent), matched exactly, never a near match. It gives the judgment's label; read_judgment reads it.",
+        "parameters": _closed({"citation": {"type": ["string", "null"],
+                                            "description": "The citation, such as (2019) 5 SCC 1; null when you look by name."},
+                               "name": {"type": ["string", "null"],
+                                        "description": "The name, petitioner v respondent; null when you look by citation."}})},
+    "read_referred_provisions": {
+        "description": "Read the provisions of its own Act that a provision given to you names in its words, each whole.",
+        "parameters": _closed({"label": _text("The provision's label, such as P3.")})},
+    "find_citing_judgments": {
+        "description": "Find the held judgments that cite a judgment given to you, latest first: each with the passage where it "
+                       "cites it and any treatment of it the library records.",
+        "parameters": _closed({"label": _JUDGMENT_LABEL, "page": _PAGE})},
+}
+
+SEARCH_AGENT_MOVES = {
+    "hand_back": {
+        "description": "Hand your findings to the lead: the passages you rely on, by label, why each matters to the question, "
+                       "and what you looked for and could not find. The lead reads each passage you name in its held words.",
+        "parameters": _closed({
+            "passages": _list(_closed({"label": _text("The passage's label, such as P3 or J2."),
+                                       "why": _text("Why it matters to the question.")}),
+                              "The passages you rely on; none where the library holds nothing that answers the question."),
+            "not_found": _text("What you looked for and could not find; empty if nothing."),
+            "not_read": _text("Where your search was cut short, what you had not yet read; empty otherwise.")})},
+}
+
+# What code says to a search agent, and to the lead of what an agent handed back.
+QUESTION_SENT = "The lead's question, on {heading}:\n{question}"
+AGENT_BOUND = ("You have searched as far as one agent may on this question. Hand back now what you have found, and what you had "
+               "not yet read; the lead can send another agent for the rest.")
+NOT_SHOWN = "These labels were not shown to you: {labels}. Hand back only passages you have read."
+NOT_READ = "What it had not yet read: {not_read}"
+
+# How a tool's result reads.
+FROM_ACTS = "From the Acts:"
+FROM_JUDGMENTS = "From the judgments:"
+MORE = "More results from the {kind} are held: ask for page {page}."
+PROVISION_HEAD = "[{label}] {title}, {locator}"
+JUDGMENT_HEAD = "[{label}] {title}, {court}, {year}, {citation}"
+MARKED = "The library marks this Act {mark}."
+PARAGRAPH = "Paragraph {place}:"
+FOUND_ONLY = "It holds {count} paragraphs; read_judgment reads them."
+FOUND_MORE = "The search found {count} more of its paragraphs, not shown here; read_judgment reads them."
+TREATMENT = "The library records a later held judgment's treatment of this one ({verb}); its own words:"
+DECIDED = "Decided on {date}."
+CITES_IT = "Where it cites [{target}]:"
+CITING_TREATMENT = "The library records its treatment of [{target}] ({verb}); its own words:"
+CONTENTS = "The contents of {title}, in its order:"
+CANNOT_RUN = "The library could not run that request as asked: {reason}."
+PAGE_FROM_ONE = "Pages are numbered from 1"
+
+# Each note the library may give (nm/engine/library.py NOTES), in one plain sentence.
+NOTE_WORDS = {
+    "nothing_found": "Nothing held was found among the {kind}.",
+    "nothing_cites": "No held judgment is recorded as citing [{label}].",
+    "nothing_more_cites": "No further held judgment is recorded as citing [{label}].",
+    "no_words": "Your words hold nothing the library can search by: {text}",
+    "act_not_held": "No held Act is named '{act}', by its exact name or a checked short name.",
+    "another_year": "The library holds an Act named '{act}' but of another year, and does not read it in its place.",
+    "act_unchecked": "The checked short names of Acts could not be read just now, so '{act}' could not be checked.",
+    "several_acts": "'{act}' may be any of {acts} held Acts; each is searched or read, under its own title.",
+    "provision_not_held": "No provision numbered '{number}' is held in '{act}'.",
+    "provision_ambiguous": "'{number}' may be any of these provisions of '{act}': {readings}. Ask for the one you mean.",
+    "provision_in_part": "[{label}] is long, {characters} characters; shown are the parts the search found, and read_provision "
+                         "reads it whole.",
+    "paragraph_in_part": "[{label}], {place}, is long, {characters} characters; shown are the parts the search found, and "
+                         "read_judgment reads it whole.",
+    "parts_unread": "Some held parts of [{label}] could not be read or joined to the rest; shown is what could be read.",
+    "record_unreadable": "What you asked for is held but could not be read just now.",
+    "passages_unread": "Passages the search found among the {kind} that could not be read, not shown: {count}.",
+    "not_given": "No passage labelled [{label}] has been given in this matter.",
+    "paragraph_not_held": "[{label}] holds no paragraph '{paragraph}'.",
+    "refers_to_none": "[{label}] names no other provision of its Act in its words.",
+    "references_unmatched": "References in the words of [{label}] that match no single provision of its Act, not shown: {count}.",
+    "citation_not_read": "No case citation could be read in '{citation}'.",
+    "case_not_held": "No held judgment carries the citation '{citation}'.",
+    "case_not_held_by_name": "No held judgment is recorded under exactly the name '{name}'.",
+    "case_unreadable": "The case index names a judgment for this that could not be read from the judgment store.",
+    "cases_unchecked": "The case index could not be read just now, so '{value}' could not be looked for.",
+    "treatment_unchecked": "Later treatment of [{label}] could not be checked just now: none shown here does not mean none is "
+                           "recorded.",
+    "citing_unchecked": "The judgments that cite [{label}] could not be looked for just now.",
+    "citing_ambiguous": "Recorded references that may be to [{label}] or to another judgment, not shown: {count}.",
+    "citing_passages_unread": "Passages citing [{label}] that could not be read, not shown: {count}.",
+    "citing_treatment_unchecked": "How [{label}] treats [{target}] could not be checked just now.",
+}
+
 #: Every model-facing word, in one string, for the test that fixes them.
 ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, SYSTEM, LOOK_UP, WRITE, MATTER, PAPERS, UNREADABLE,
                        LAW, LIBRARY_SAID, ANSWERED, UNANSWERED, EARLIER_ANSWER, ADVOCATE, PAGE_HEADER, RECORDING_HEADER,
                        HIDDEN_TEXT, repr(LOOK_UP_SCHEMA), repr(WRITE_SCHEMA), repr(LEAD_MOVES), TODAY, CASE_FILE_NOW, LABELLED,
                        SHOWN, AGENT_FOUND, WHY_IT_MATTERS, NOT_FOUND, OTHER_SIDES_CASE, WROTE_WHILE_WORKING, NOT_YOUR_MOVE,
-                       BOUND_REACHED])
+                       BOUND_REACHED, repr(LIBRARY_TOOLS), repr(SEARCH_AGENT_MOVES), QUESTION_SENT, AGENT_BOUND, NOT_SHOWN,
+                       NOT_READ, FROM_ACTS, FROM_JUDGMENTS, MORE, PROVISION_HEAD, JUDGMENT_HEAD, MARKED, PARAGRAPH, FOUND_ONLY,
+                       FOUND_MORE, TREATMENT, DECIDED, CITES_IT, CITING_TREATMENT, CONTENTS, CANNOT_RUN, PAGE_FROM_ONE,
+                       repr(NOTE_WORDS)])

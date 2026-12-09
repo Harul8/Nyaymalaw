@@ -21,16 +21,30 @@ ROOT = Path(__file__).resolve().parent.parent
 #: search agent, opposing counsel and the reviewer (SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER) added exactly as
 #: recorded on R4.1. D497 (owner, 9 Dec 2026, plan row R0.56: 'Approve as drafted'): R4.2's words - the lead's moves
 #: (LEAD_MOVES, with QUESTION, TIME_LIMIT, CASE_FILE, STATES and THEN) and what code says back to the lead - added exactly as
-#: recorded on R4.2.
-FINGERPRINT = "373813a3359302b3a711be8faac96200dd1df8170271edce877f9c9f77e44016"
+#: recorded on R4.2. D499 (owner, 9 Dec 2026, plan row R0.58: 'Approve as drafted'): R4.3's words - the library's eight tools
+#: (LIBRARY_TOOLS, with WHERE), the search agent's hand-back (SEARCH_AGENT_MOVES), what code says to a search agent and to the
+#: lead of a hand-back, how each tool's result reads, and NOTE_WORDS - added exactly as recorded on R4.3.
+FINGERPRINT = "d39b06fd67c5d33944bce6181d040b0b665fc91899d9ae92891fc630596c9d34"
 
 
-def test_each_of_the_leads_moves_is_a_tool_the_port_accepts():
-    """D496 (2): the lead's moves are offered as the provider's own tools, so each must meet the port's strict tool contract."""
+def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():
+    """D496 (2): the lead's moves, the library's tools and the search agent's hand-back are offered to every agent as the
+    provider's own tools, so each must meet the port's strict tool contract and no two may share a name."""
     from nm.shared.model_port import ToolDefinition
 
-    for name, move in instructions.LEAD_MOVES.items():
+    offered = [*instructions.LEAD_MOVES.items(), *instructions.LIBRARY_TOOLS.items(), *instructions.SEARCH_AGENT_MOVES.items()]
+    for name, move in offered:
         ToolDefinition(name, move["description"], move["parameters"])
+    assert len({name for name, _ in offered}) == len(offered) == 16
+
+
+def test_every_note_the_library_gives_has_its_words_and_searches_look_where_the_library_does():
+    """D499: each of the library's notes is put to the model in its approved sentence, and the places a search may look are the
+    library's own."""
+    from nm.engine import library
+
+    assert set(library.NOTES) <= set(instructions.NOTE_WORDS)
+    assert instructions.WHERE == library.WHERE
 
 
 def test_the_words_to_the_model_are_the_ones_agreed():

@@ -1,13 +1,13 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit d0770e12 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit e5e2f6d3 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
 Waiting for your word:
 - R4.2, the lead's move loop: built offline (nm/engine/lead.py, 21 tests). Its first live run waits for R4.3 (the search agent and the library's tool words) and your word on a paid run.
 - R4.2's gaps for your word: nothing yet bounds a lead that keeps speaking and going on (each message resets the count of 12); a refused move shows the lead the case file rather than naming the unknown dispute (R5.7 will); after a move that ends the turn, the rest of the same proposal is still carried out.
-- R4.3, the search agent: design agreed (D498); its exact words (the library's eight tools, the hand-back, how each result and note reads) are drafted on R4.3 for your yes; then the build, offline first.
+- R4.3, the search agent: design agreed (D498) and words approved (D499, held in the words file and fixed by fingerprint); the build waits for your word, offline first.
 - R4.10 must handle a pause in the middle of one of the lead's steps: today the moves left in that step have no results, and agents that had finished lose their hand-backs (found while preparing R4.3).
 - R4.4, R6.1: the words still to write for opposing counsel's hand-back and the reviewer's report, for your approval before their first paid run.
 - 6.1 Terra on the newer route: not probed (about half a cent, on your word).
@@ -37,6 +37,7 @@ Found along the way, not yet acted on:
 - R0.55 D496 The lead's moves, one list for every agent, when NM waits, the bound (R4.2) - Agreed 9 Dec 2026
 - R0.56 D497 The lead's move words approved as drafted (R4.2) - Agreed 9 Dec 2026
 - R0.57 D498 The search agent: how it works, its hand-back, the tools as the model sees them, its bound, failures (R4.3) - Agreed 9 Dec 2026
+- R0.58 D499 The search agent's and the library's words approved as drafted (R4.3) - Agreed 9 Dec 2026
 
 ## Every decision, in full
 
@@ -97,6 +98,7 @@ Found along the way, not yet acted on:
 - R0.55 D496 The lead's moves, one list for every agent, when NM waits, the bound (R4.2)
 - R0.56 D497 The lead's move words approved as drafted (R4.2)
 - R0.57 D498 The search agent: how it works, its hand-back, the tools as the model sees them, its bound, failures (R4.3)
+- R0.58 D499 The search agent's and the library's words approved as drafted (R4.3)
 
 ### R0.1 The model does the work
 
@@ -823,6 +825,20 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.58 D499 The search agent's and the library's words approved as drafted (R4.3)
+
+**What it does.** Owner, 9 Dec 2026: 'Approve as drafted', to R4.3's draft words of 9 Dec 2026 - the library's eight tools (search by meaning, search by words, read a provision, read an Act's contents, read a judgment, find a judgment, read the provisions a provision names, find the judgments that cite a judgment) with each field's description, the search agent's hand-back (the passages relied on by label with why each matters, what it could not find, what it had not yet read), what code says to a search agent (its question, its bound, labels it was never shown) and to the lead of a hand-back, how each tool's result reads, and each of the library's 26 notes in one sentence - exactly as recorded on R4.3 (notes, 9 Dec 2026). They go into nm/engine/instructions.py as written and are fixed by their fingerprint (D453 (6)). The passages an agent hands back are put before the lead in the same form, a later court's recorded treatment of a judgment included (D468). Still to come for the one list every agent is offered (D496 (2)): opposing counsel's hand-back (R4.4) and the reviewer's report (R6.1).
+
+**Rests on.** D499 (owner, 9 Dec 2026); D453 (6); D468; D496; D498; R4.3.
+
+**Depends on.** R4.3.
+
+**How we know it works.** The fingerprint test of nm/engine/instructions.py.
+
+**Status.** Agreed 9 Dec 2026
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1175,7 +1191,7 @@ Not in this draft, each with its own row: the library's eight tools' description
 
 #### R4.3 The search agent
 
-**Status.** Design agreed 9 Dec 2026 (D498); the exact words are drafted for the owner's yes (D453 (6)); then the build, offline first. The tools it uses are built (R3.3, tools 1-8).
+**Status.** Design agreed 9 Dec 2026 (D498); words approved 9 Dec 2026 (D499) and held in nm/engine/instructions.py, fixed by their fingerprint; the build waits for the owner's word, offline first. The tools it uses are built (R3.3, tools 1-8).
 
 **What it does.** Finding the held law is an agent's work. For each question the lead sends, a search agent (the same model, given the whole matter and the question) decides what to search for - phrases, words, Acts, sections - uses the eight tools (R3.3), reads what comes back, reads a whole judgment where the question needs it to find the paragraphs that answer it (whether they are the court's own reasoning, the bench, what it relied on), follows a section to the sections it names, a judgment to the judgments it cites and to the later held judgments that cite it (D468), searches again in other words where it found too little, and stops when it has the held law that answers the question or concludes the library does not hold it. It returns the passages it relies on (exact held words, labelled), why each matters, and what it could not find - never a paraphrase in place of the words. If its own reading grows past a size set after measuring, it hands back what it has found and what it has not read, and the lead may send another (D471). Several work side by side, staggered so they read the cache.
 
@@ -1353,6 +1369,7 @@ No held judgment is recorded under exactly the name 'Rao v Das'.
 
 === a request the library cannot run ===
 The library could not run that request as asked: A judgment is looked for by its citation or by its name.
+9 Dec 2026: the draft words APPROVED as D499 (owner: 'Approve as drafted').
 
 #### R4.4 Opposing counsel (on trial)
 
