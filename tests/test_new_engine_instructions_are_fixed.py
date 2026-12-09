@@ -35,7 +35,9 @@ ROOT = Path(__file__).resolve().parent.parent
 #: and the advocate-facing lines where a point is held back after two corrections.
 #: D510, D511 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, go on'; plan rows R0.69, R0.70; for the owner
 #: to read): what code's checks of names, amounts, dates and workings tell the lead (R5.3, R5.5).
-FINGERPRINT = "2a2a174aa4bc7b14e364a5e2e81809b7b997de7df88207a94adb0c08499b1eb7"
+#: D512 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, start R5.9'; plan row R0.71; for the owner to read):
+#: the full advice's part for every confirmed dispute, and code's words when one is not covered (R5.9).
+FINGERPRINT = "6d11fcc41ba33296eb9d155e61bd65276a2d23f079ef1fe97184507f58743b8c"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():

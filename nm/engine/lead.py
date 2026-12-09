@@ -143,7 +143,10 @@ class Work:
     the last review that sent a message back found, which the next review is given (D505).
 
     R5.7 (D506): checks, each round of code's checks of a message - its move, round and failures; corrections, how many times
-    code's checks or the review have sent a message back since the last message shown (two at most, D506 (3))."""
+    code's checks or the review have sent a message back since the last message shown (two at most, D506 (3)).
+
+    R5.9 (D512 (6)): coverage, each count of the confirmed disputes in a full advice - its move, round, the count
+    (checks.coverage) and whether the advice was handed back for a dispute not covered (once a turn, D512 (3))."""
 
     messages: list = field(default_factory=list)
     case_file: dict = field(default_factory=dict)
@@ -163,6 +166,7 @@ class Work:
     last_faults: list = field(default_factory=list)
     checks: list = field(default_factory=list)
     corrections: int = 0
+    coverage: list = field(default_factory=list)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
@@ -420,10 +424,27 @@ def _speak(call, arguments, labels, work, review, every, check=None):
     against the case file as it will stand with it. Where either finds faults and the lead has corrections left - two for the
     message, whichever sent it back (D506 (3)) - it is not shown, nothing of it stays and the lead is told each fault (D505
     (1), D506 (2)). Otherwise it is shown, after two corrections with each point still failing held back (D505 (3), D506 (4)),
-    and only then are its case-file entries put in place."""
+    and only then are its case-file entries put in place.
+
+    R5.9 (D512): before all that, a full advice is counted against the disputes the advocate confirmed. Where one is not
+    covered and the advice has not been handed back in this turn, it is not shown and the lead is told each dispute and what
+    it lacks (D512 (3)); otherwise each dispute still not covered is named after the advice (D512 (4)), and the review is given
+    the count (D512 (5))."""
     data = _relabelled(arguments, labels)
     held = []
     resumed = "review" in work.kept_moves.get(call.call_id, {})
+    proposed = _as_it_will_stand(work.case_file, data)
+    counted = None
+    if call.name == "full_advice":
+        counted = code_checks.coverage(data, proposed)
+        missing = [each for each in counted if each["missing"]]
+        back = bool(missing) and not any(each["handed_back"] for each in work.coverage)
+        if not resumed:
+            work.coverage.append({"call_id": call.call_id, "kind": call.name, "round": work.corrections, "counted": counted,
+                                  "handed_back": back})
+        if back:
+            return "\n".join([words.NOT_COVERED_BACK, *(words.DISPUTE_COUNTED.format(
+                dispute=each["dispute"], heading=each["heading"], what="; ".join(each["missing"])) for each in missing)]), ""
     if check is not None:
         failures = check(data)
         if not resumed:
@@ -433,10 +454,10 @@ def _speak(call, arguments, labels, work, review, every, check=None):
             return "\n".join([words.CHECKS_FOUND, *failure_lines(failures)]), ""
         if failures:
             data, held = hold_back_failures(data, failures)
+    if counted is not None:
+        data = not_covered(data, counted)
     if review is not None and needs_review(call.name, arguments):
-        proposed = json.loads(json.dumps(work.case_file))
-        proposed.update({entry["dispute"]: entry for entry in data.get("case_file", ())})
-        found = _review(call, data, proposed, work, review, every)
+        found = _review(call, data, proposed, work, review, every, coverage=_coverage_for_review(counted, work))
         if found.faults and work.corrections < MOST_CORRECTIONS:
             work.corrections += 1
             work.last_faults = [dict(fault) for fault in found.faults]
@@ -452,6 +473,27 @@ def _speak(call, arguments, labels, work, review, every, check=None):
     return "\n".join([shown, *lines]), "ends" if ends else "spoke"
 
 
+def not_covered(data, counted):
+    """D512 (4): the full advice as shown with a plain line after it for each confirmed dispute still not covered, by its
+    heading and what it lacks."""
+    after = [words.NOT_COVERED.format(heading=each["heading"], missing="; ".join(each["missing"]))
+             for each in counted if each["missing"]]
+    if not after:
+        return data
+    data = json.loads(json.dumps(data))
+    data["not_put_right"] = [*data.get("not_put_right", ()), *after]
+    return data
+
+
+def _coverage_for_review(counted, work):
+    """D512 (5): what the review of a full advice is given of code's count - each confirmed dispute counted, and the disputes
+    named when the advice was handed back in this turn. None for any other message."""
+    if counted is None:
+        return None
+    back = next((each for each in work.coverage if each["handed_back"]), None)
+    return {"counted": counted, "handed_back": [each for each in back["counted"] if each["missing"]] if back else []}
+
+
 def needs_review(kind, arguments) -> bool:
     """D504 (1): whether a message to the advocate is reviewed before it is shown - by its move, and for questions only by
     whether any question says what NM will assume; never by the words in it."""
@@ -460,15 +502,16 @@ def needs_review(kind, arguments) -> bool:
     return kind == "ask_questions" and any(question["would_assume"].strip() for question in arguments["questions"])
 
 
-def _review(call, data, case_file, work, review, every):
+def _review(call, data, case_file, work, review, every, *, coverage=None):
     """The review of one message, its calls joined to the lead's account once. Where it pauses, its work is kept with the move
-    and the turn pauses; Continue takes it up (D504 (5))."""
+    and the turn pauses; Continue takes it up (D504 (5)). coverage: code's count of the confirmed disputes, for a full advice
+    (D512 (5))."""
     part = work.kept_moves.setdefault(call.call_id, {"review": {}})["review"]
     message = {key: value for key, value in data.items() if key != "case_file"}
     try:
         found = review(kind=call.name, message=message, case_file=_entries(case_file),
                        law=[library_tools.from_json(text) for text in work.before_lead.values()], arrived=list(work.arrived),
-                       earlier=[dict(fault) for fault in work.last_faults], offered=every,
+                       earlier=[dict(fault) for fault in work.last_faults], offered=every, coverage=coverage,
                        **({"work": part["work"]} if "work" in part else {}))
     except Paused as paused:
         calls = list(paused.work.calls)
@@ -594,8 +637,24 @@ def _apply(arguments, labels, case_file):
         label = labels[entry["heading"]] if entry["dispute"] == NEW else entry["dispute"]
         if entry["dispute"] == NEW:
             fresh.append(f"{label} = {entry['heading']}")
-        case_file[label] = {**entry, "dispute": label}
+        _put(case_file, label, entry)
     return [words.LABELLED.format(labels="; ".join(fresh))] if fresh else []
+
+
+def _put(case_file, label, entry):
+    """One entry put into the case file under its label. D512 (1): once the advocate has confirmed a dispute its entry stays
+    confirmed; a dispute they drop is set aside, saying why."""
+    confirmed = entry.get("confirmed") is True or case_file.get(label, {}).get("confirmed") is True
+    case_file[label] = {**entry, "dispute": label, "confirmed": confirmed}
+
+
+def _as_it_will_stand(case_file, data):
+    """The case file as it will stand with a message's entries (relabelled), put as _apply will put them; case_file itself is
+    not changed."""
+    proposed = json.loads(json.dumps(case_file))
+    for entry in data.get("case_file", ()):
+        _put(proposed, entry["dispute"], entry)
+    return proposed
 
 
 def _relabelled(arguments, labels):

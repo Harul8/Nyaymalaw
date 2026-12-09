@@ -17,6 +17,8 @@ Before a message is reviewed or shown, code checks what code can check exactly, 
   of a provision it cites - by the shared exact keys only.
 - R5.5, figures and dates (D511): an amount or date in a sentence that cites a source is on a source it cites, by value, unless
   NM worked it out and showed the working, or a time limit in the message comes to it; each working is worked again.
+- R5.9, every confirmed dispute covered (D512): before the full advice is shown, each dispute the advocate confirmed has
+  findings in its case-file entry or a stated reason it has none, and its own part in the advice (coverage).
 
 Each failure names the words it lies in (or, for a time limit, where the limit is) and what failed, in the words file. The lead
 corrects the points named (lead._speak, D506 (2)-(4)). The date and amount readings (dates_in, amounts_in) are D472's.
@@ -786,3 +788,57 @@ def _figures(text, given, worked, counted):
                 continue
             written = text[start + day_start:start + day_end]
             yield {"check": "date", "words": written, "fault": words.DATE_NOT_IN.format(date=written, labels=", ".join(labels))}
+
+
+# ---------------------------------------------------------------------------------------------- R5.9, every dispute covered
+
+#: D512 (2): the states that say why a dispute has no findings (D478 (2)), and of them the one that must name another dispute.
+REASONS = ("set aside by the advocate", "taken with another dispute", "waiting for the advocate's answer")
+TAKEN_WITH = REASONS[1]
+
+
+def coverage(advice, case_file) -> list[dict]:
+    """R5.9 (D512 (2)): each dispute the advocate confirmed, as the case file will stand with the full advice, counted - its
+    label and heading; findings, whether its entry holds at least one point of what the law requires; reason, the state saying
+    why it has none, where it says so and says why; part, whether the advice has its own part on it, by label; and missing,
+    what it lacks in the words file's words, empty where it is covered. Counting only: whether findings are sound, a reason
+    holds or a part answers the dispute is the review's (D478 (6), (7))."""
+    parts = {item.get("dispute") for item in advice.get("disputes") or () if _said(item.get("advice"))}
+    worked = {label for label, entry in case_file.items() if _findings(entry)}
+    counted = []
+    for label in sorted((label for label, entry in case_file.items() if entry.get("confirmed") is True),
+                        key=lambda label: (len(label), label)):
+        entry = case_file[label]
+        why = (entry.get("why_no_findings") or "").strip()
+        reason = entry.get("state") if label not in worked and entry.get("state") in REASONS and why else ""
+        missing = []
+        if label not in worked and not reason:
+            missing.append(words.NO_FINDINGS)
+        elif reason == TAKEN_WITH:
+            named = [other for other in case_file if other != label and _names_dispute(why, other, case_file[other])]
+            if not named:
+                missing.append(words.TAKEN_WITH_NONE)
+            elif not any(other in worked for other in named):
+                missing.append(words.TAKEN_WITH_UNWORKED.format(other=case_file[named[0]].get("heading", named[0])))
+        if label not in parts:
+            missing.append(words.NO_PART)
+        counted.append({"dispute": label, "heading": entry.get("heading", ""), "findings": label in worked, "reason": reason,
+                        "why": why if reason else "", "part": label in parts, "missing": missing})
+    return counted
+
+
+def _findings(entry) -> bool:
+    """Whether a case-file entry holds findings: at least one point of what the law requires (D512 (2))."""
+    return any(_said(point.get("requirement")) for point in entry.get("requirements") or () if isinstance(point, dict))
+
+
+def _said(text) -> bool:
+    return isinstance(text, str) and bool(text.strip())
+
+
+def _names_dispute(text, label, entry) -> bool:
+    """Whether a reason names a dispute: by its label as a whole word, or by its heading, case and spacing evened."""
+    if re.search(r"(?<![\w])" + re.escape(label) + r"(?![\w])", text):
+        return True
+    heading = " ".join((entry.get("heading") or "").split()).casefold()
+    return bool(heading) and heading in " ".join(text.split()).casefold()

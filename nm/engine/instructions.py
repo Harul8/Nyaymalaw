@@ -242,9 +242,11 @@ CASE_FILE = _list(_closed({
     "question": _text("The legal question it turns on."),
     "worked_with": _texts("Other disputes that share its facts or law and are best worked with it, by label or heading; none if "
                           "none."),
-    "confirmed": {"type": "boolean", "description": "Whether the advocate has confirmed this dispute."},
+    "confirmed": {"type": "boolean", "description": "Whether the advocate has confirmed this dispute; once confirmed it stays "
+                                                   "so - one they later drop is set aside, saying why."},
     "state": _choice(STATES, "Where it stands."),
-    "why_no_findings": _text("Where it has no findings yet, why; empty where it has them."),
+    "why_no_findings": _text("Where it has no findings yet, why - naming the dispute it is taken with, where it is taken "
+                             "with another; empty where it has them."),
     "requirements": _list(_closed({
         "requirement": _text("The point, in short, citing its passage."),
         "where_it_stands": _text("Where the case stands on it, citing the page or message."),
@@ -331,7 +333,8 @@ LEAD_MOVES = {
                 "could_go_wrong": _text("What could still go wrong."),
                 "next_steps": _texts("The next steps, in order."),
                 "time_limits": _list(TIME_LIMIT),
-            }), "For each dispute."),
+            }), "For each dispute - every one the advocate confirmed among them, its part saying why where it has no "
+                "findings."),
             "need_from_you": _list(QUESTION, "Only what the advocate alone can give: facts, and the decisions that are theirs."),
             "case_file": CASE_FILE,
         }),
@@ -557,6 +560,22 @@ AMOUNT_NOT_IN = ("{amount} is not on {labels}; a figure NM works out shows its w
                  "Rs. 3,00,000.")
 DATE_NOT_IN = "{date} is not on {labels}."
 WORKING_WRONG = "This comes to {right}, not {written}."
+# D512 (taken by Claude on the owner's instructions, 9 Dec 2026; 'Yes, start R5.9'; for the owner to read): every dispute the
+# advocate confirmed is covered by the full advice (R5.9) - what code tells the lead, the advocate and the review.
+NOT_COVERED_BACK = ("Not shown: each dispute the advocate confirmed needs findings in its case file, or the reason it has none, "
+                    "and its own part in the full advice. Work each dispute named here, or say in its case file why it has "
+                    "none, then give the full advice again.")
+DISPUTE_COUNTED = "{dispute} ({heading}): {what}."
+NO_FINDINGS = "it has no findings, and no reason is given why"
+TAKEN_WITH_NONE = "it is taken with another dispute, but its reason names none"
+TAKEN_WITH_UNWORKED = "it is taken with {other}, which has no findings of its own"
+NO_PART = "the advice has no part on it"
+NOT_COVERED = "[Not covered: {heading}, a dispute you confirmed - {missing}.]"
+COVERAGE_FOR_REVIEW = "The disputes the advocate confirmed, as code counted them in this advice:\n{lines}"
+COUNTED_FINDINGS = "findings in its case file"
+COUNTED_REASON = "no findings - {reason}: {why}"
+COUNTED_PART = "a part in the advice"
+HANDED_BACK_FOR_REVIEW = "Code gave the lead its full advice back once, for these disputes not covered then: {disputes}."
 
 # What code says to a search agent, and to the lead of what an agent handed back.
 QUESTION_SENT = "The lead's question, on {heading}:\n{question}"
@@ -636,4 +655,7 @@ ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, S
                        CHECK_IN_LIMIT, LABEL_NOT_GIVEN, LABEL_NOT_HELD, PAGE_NOT_READ, QUOTE_NOT_IN, QUOTE_NOT_FOUND, NO_WORKING,
                        NOT_A_DATE, STEP_DOES_NOT_COME_OUT, STEP_NOT_FOLLOWING, LAST_DAY_NOT_LAST_STEP, DAYS_LEFT_WRONG,
                        LIMIT_PROVISION_NOT_GIVEN, START_NOT_ON_PAGE, CODE_WORD, EFFECT_CLAIM, CHECK_HELD_BACK, LIMIT_HELD_BACK,
-                       CASE_NOT_GIVEN, CASE_NOT_CITED, ACT_NOT_CITED, AMOUNT_NOT_IN, DATE_NOT_IN, WORKING_WRONG])
+                       CASE_NOT_GIVEN, CASE_NOT_CITED, ACT_NOT_CITED, AMOUNT_NOT_IN, DATE_NOT_IN, WORKING_WRONG,
+                       NOT_COVERED_BACK, DISPUTE_COUNTED, NO_FINDINGS, TAKEN_WITH_NONE, TAKEN_WITH_UNWORKED, NO_PART,
+                       NOT_COVERED, COVERAGE_FOR_REVIEW, COUNTED_FINDINGS, COUNTED_REASON, COUNTED_PART,
+                       HANDED_BACK_FOR_REVIEW])

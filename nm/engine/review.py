@@ -64,18 +64,20 @@ class ReviewWork:
         return cls(**data)
 
 
-def run(model, matter, *, kind, message, case_file, law, arrived=(), earlier=(), offered, effort=None,
+def run(model, matter, *, kind, message, case_file, law, arrived=(), earlier=(), offered, coverage=None, effort=None,
         tier: Tier = Tier.HARD, today: date | None = None, work: ReviewWork | str | None = None, stopping=None) -> Review:
     """Review one message before it goes to the advocate. kind: the lead's move (read_back, dispute_findings, ask_questions,
     short_answer, full_advice). message: the message as the lead wrote it, its disputes by label, without its case-file
     entries. case_file: every dispute's entry as the case file will stand with the message. law: each provision and judgment
     before the lead (library Shown items). arrived: the advocate's messages sent while NM worked, each {label, text}. earlier:
     the faults of the review of the lead's earlier draft, where the lead has corrected it (R6.2). offered: the one list of moves,
-    the reviewer's report among them. work: its work so far, or as the lead kept it (ReviewWork.to_json) on Continue."""
+    the reviewer's report among them. coverage: for a full advice, code's count of the disputes the advocate confirmed and
+    those handed back (lead._coverage_for_review, D512 (5)). work: its work so far, or as the lead kept it
+    (ReviewWork.to_json) on Continue."""
     today = today or date.today()
     work = ReviewWork.from_json(work) if isinstance(work, str) else work
     if work is None:
-        work = ReviewWork(_sent(kind, message, case_file, law, arrived, earlier))
+        work = ReviewWork(_sent(kind, message, case_file, law, arrived, earlier, coverage))
     own = moves()
     if not {definition.name for definition in own} <= {definition.name for definition in offered}:
         raise ValueError("The reviewer is offered the one list of moves, its report among them")
@@ -107,8 +109,9 @@ def run(model, matter, *, kind, message, case_file, law, arrived=(), earlier=(),
             return review
 
 
-def _sent(kind, message, case_file, law, arrived, earlier):
-    """What the reviewer is sent after its own words and today's date (D504 (2))."""
+def _sent(kind, message, case_file, law, arrived, earlier, coverage=None):
+    """What the reviewer is sent after its own words and today's date (D504 (2)); for a full advice, code's count of the
+    confirmed disputes before the message (D512 (5))."""
     sent = []
     if arrived:
         sent.append("\n".join([words.ARRIVED_FOR_REVIEW,
@@ -118,9 +121,27 @@ def _sent(kind, message, case_file, law, arrived, earlier):
     sent.append(words.CASE_FILE_FOR_REVIEW.format(case_file=json.dumps(list(case_file), ensure_ascii=False, indent=1)))
     if earlier:
         sent.append(words.EARLIER_REVIEW.format(faults="\n".join(fault_lines(earlier))))
+    if coverage and coverage["counted"]:
+        sent.append(_counted(coverage))
     sent.append(words.MESSAGE_FOR_REVIEW.format(kind=words.MESSAGE_KINDS[kind],
                                                 message=json.dumps(message, ensure_ascii=False, indent=1)))
     return "\n\n".join(sent)
+
+
+def _counted(coverage):
+    """D512 (5): code's count of the confirmed disputes in the words the reviewer is given."""
+    lines = []
+    for each in coverage["counted"]:
+        what = ([words.COUNTED_FINDINGS] if each["findings"] else
+                [words.COUNTED_REASON.format(reason=each["reason"], why=each["why"].rstrip(". "))] if each["reason"] else [])
+        what += [words.COUNTED_PART] if each["part"] else []
+        lines.append(words.DISPUTE_COUNTED.format(dispute=each["dispute"], heading=each["heading"],
+                                                  what="; ".join([*what, *each["missing"]])))
+    text = words.COVERAGE_FOR_REVIEW.format(lines="\n".join(lines))
+    if coverage["handed_back"]:
+        text += "\n" + words.HANDED_BACK_FOR_REVIEW.format(disputes="; ".join(
+            f"{each['dispute']} ({each['heading']})" for each in coverage["handed_back"]))
+    return text
 
 
 def _report(call, work, written, given):

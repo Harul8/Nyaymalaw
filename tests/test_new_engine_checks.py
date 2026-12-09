@@ -3,7 +3,8 @@ R5.7; D506-D509; 9 Dec 2026), offline.
 
 Phase 1: the checks alone - each fault planted and good work passed. Phase 2: the checks in the lead - on by default, a message
 sent back with nothing kept, one count of corrections shared with the review, points still failing held back with the review
-reading the message as it will be shown, and Continue recording the checks once."""
+reading the message as it will be shown, and Continue recording the checks once. Slice 2 (R5.3, R5.5): names, amounts, dates and
+workings. R5.9 (D512): every dispute the advocate confirmed covered by the full advice - counted, handed back once, then named."""
 from datetime import date
 
 import pytest
@@ -15,7 +16,16 @@ from nm.engine.lead import Paused, Review, Work
 from nm.engine.library import Result, Shown
 from nm.engine.library_tools import LibraryTools, to_json
 from nm.engine.matter import Place
-from tests.test_new_engine_lead import MATTER, TODAY, Library, Scripted, entry, findings, question
+from tests.test_new_engine_lead import (
+    MATTER,
+    TODAY,
+    Library,
+    Scripted,
+    advice,
+    entry,
+    findings,
+    question,
+)
 from tests.test_new_engine_review import report
 from tests.test_new_engine_search_agent import J1_PAGE, P1, Held, piece
 
@@ -192,9 +202,9 @@ def says(text, **change):
 def lead(model, *, reviewer=None, work=None, **given):
     saved = []
 
-    def send(*, kind, message, case_file, law, arrived, earlier, offered, work=None):
+    def send(*, kind, message, case_file, law, arrived, earlier, offered, coverage=None, work=None):
         return review.run(reviewer, MATTER, kind=kind, message=message, case_file=case_file, law=law, arrived=arrived,
-                          earlier=earlier, offered=offered, today=TODAY, work=work)
+                          earlier=earlier, offered=offered, coverage=coverage, today=TODAY, work=work)
 
     tools = LibraryTools(Held(provision=[Result("provision", shown=(P1,))]))
     done = lead_engine.run(model, MATTER, work or Work(case_file={"X1": entry("X1")}), library=Library(), reader=tools,
@@ -434,3 +444,166 @@ def test_an_amount_in_words_is_read_by_its_value_and_signs_are_worked_in_their_o
     assert named("So 10 + 2 \u00d7 3 = 16 days.") == []
     assert named("So Rs. 1,000 + Rs. 500 \u00d7 2 = Rs. 3,000.") == [
         ("Rs. 1,000 + Rs. 500 \u00d7 2 = Rs. 3,000", words.WORKING_WRONG.format(right="Rs. 2,000", written="Rs. 3,000"))]
+
+
+# ---------------------------------------------------------------------------------------------------------------- R5.9, phase 1
+
+HEADINGS = {"X1": "Rent arrears", "X2": "Subletting", "X3": "Repairs", "X4": "Deposit", "X5": "Eviction"}
+POINT = {"requirement": "A month's notice is needed.", "where_it_stands": "None was given.", "who_must_prove": ""}
+
+
+def worked(dispute, **change):
+    return entry(dispute, HEADINGS[dispute], **{"confirmed": True, "state": "findings shown", "why_no_findings": "",
+                                                 "requirements": [POINT], **change})
+
+
+def confirmed(dispute, **change):
+    return entry(dispute, HEADINGS[dispute], **{"confirmed": True, **change})
+
+
+def count(case_file, *parts):
+    return {each["dispute"]: each["missing"] for each in checks.coverage(advice(*parts)[1], case_file)}
+
+
+def test_each_confirmed_dispute_needs_findings_or_a_reason_and_its_own_part_and_others_are_not_counted():
+    case_file = {"X1": worked("X1"), "X2": confirmed("X2"), "X3": entry("X3", "Repairs")}
+    assert count(case_file, "X1") == {"X1": [], "X2": [words.NO_FINDINGS, words.NO_PART]}
+    assert count(case_file, "X1", "X2", "X3") == {"X1": [], "X2": [words.NO_FINDINGS]}
+    assert count({"X3": entry("X3", "Repairs")}) == {}, "where the advocate confirmed nothing there is nothing to count"
+
+
+@pytest.mark.parametrize("change, missing", [
+    ({"state": "set aside by the advocate", "why_no_findings": "The advocate set it aside [M1]."}, []),
+    ({"state": "waiting for the advocate's answer", "why_no_findings": "It turns on when the notice was served."}, []),
+    ({"state": "set aside by the advocate", "why_no_findings": "  "}, [words.NO_FINDINGS]),
+    ({"state": "being researched", "why_no_findings": "Still being researched."}, [words.NO_FINDINGS]),
+    ({"state": "findings shown", "why_no_findings": ""}, [words.NO_FINDINGS]),
+    ({"state": "findings shown", "requirements": [{**POINT, "requirement": " "}]}, [words.NO_FINDINGS]),
+    ({"state": "being researched", "requirements": [POINT]}, []),
+])
+def test_findings_are_a_point_of_what_the_law_requires_and_a_reason_is_a_state_saying_why(change, missing):
+    assert count({"X2": confirmed("X2", **change)}, "X2") == {"X2": missing}
+
+
+@pytest.mark.parametrize("why, missing", [
+    ("Taken with X1, the same notice decides it.", []),
+    ("Taken with the rent  arrears claim, on the same notice.", []),
+    ("Taken with X12.", [words.TAKEN_WITH_NONE]),
+    ("Taken with the other one.", [words.TAKEN_WITH_NONE]),
+    ("Taken with X3.", [words.TAKEN_WITH_UNWORKED.format(other="Repairs")]),
+])
+def test_a_dispute_taken_with_another_names_one_that_has_findings_of_its_own(why, missing):
+    case_file = {"X1": worked("X1"), "X2": confirmed("X2", state="taken with another dispute", why_no_findings=why),
+                 "X3": entry("X3", "Repairs")}
+    assert count(case_file, "X1", "X2")["X2"] == missing
+
+
+def test_two_disputes_taken_each_with_the_other_are_neither_covered_and_a_group_needs_findings_for_each():
+    taken = {"state": "taken with another dispute"}
+    case_file = {"X1": confirmed("X1", **taken, why_no_findings="Taken with X2."),
+                 "X2": confirmed("X2", **taken, why_no_findings="Taken with X1.")}
+    assert count(case_file, "X1", "X2") == {"X1": [words.TAKEN_WITH_UNWORKED.format(other="Subletting")],
+                                            "X2": [words.TAKEN_WITH_UNWORKED.format(other="Rent arrears")]}
+    group = {"X1": worked("X1", worked_with=["X2"]), "X2": confirmed("X2", worked_with=["X1"], state="being researched")}
+    assert count(group, "X1", "X2") == {"X1": [], "X2": [words.NO_FINDINGS]}
+
+
+def test_a_part_in_the_advice_has_advice_written_in_it_and_the_reasons_are_the_case_files_own_states():
+    name, data = advice("X1")
+    data["disputes"][0]["advice"] = " "
+    assert [each["missing"] for each in checks.coverage(data, {"X1": worked("X1")})] == [[words.NO_PART]]
+    assert set(checks.REASONS) <= set(words.STATES)
+
+
+# ---------------------------------------------------------------------------------------------------------------- R5.9, phase 2
+
+
+def covered(model, case_file, **given):
+    given.setdefault("checked", False)
+    return lead(model, work=Work(case_file=case_file), **given)
+
+
+def test_five_confirmed_and_four_in_the_advice_goes_back_once_naming_the_fifth_and_then_is_shown():
+    case_file = {label: worked(label) for label in HEADINGS}
+    model = Scripted([advice("X1", "X2", "X3", "X4")], [advice("X1", "X2", "X3", "X4", "X5")])
+    work, saved = covered(model, case_file)
+    assert work.messages[1].text == "\n".join([words.NOT_COVERED_BACK, words.DISPUTE_COUNTED.format(
+        dispute="X5", heading="Eviction", what=words.NO_PART)])
+    assert Work.from_json(saved[0]).spoken == [] and work.messages[3].text == words.SHOWN and work.waiting
+    assert len(work.spoken) == 1 and "not_put_right" not in work.spoken[0]["data"]
+    assert [each["handed_back"] for each in work.coverage] == [True, False] and work.corrections == 0
+
+
+def test_still_not_covered_it_is_shown_with_a_plain_line_naming_the_dispute_by_its_heading():
+    model = Scripted([advice("X1")], [advice("X1")])
+    work, _ = covered(model, {"X1": worked("X1"), "X2": confirmed("X2")})
+    assert work.messages[3].text == words.SHOWN and len(work.spoken) == 1
+    assert work.spoken[0]["data"]["not_put_right"] == [words.NOT_COVERED.format(
+        heading="Subletting", missing="; ".join([words.NO_FINDINGS, words.NO_PART]))]
+    assert [each["handed_back"] for each in work.coverage] == [True, False]
+
+
+def test_a_dispute_set_aside_with_its_reason_passes_and_a_group_with_findings_for_one_goes_back():
+    set_aside = confirmed("X2", state="set aside by the advocate", why_no_findings="The advocate set it aside [M1].")
+    work, _ = covered(Scripted([advice("X1", "X2")]), {"X1": worked("X1"), "X2": set_aside})
+    assert work.messages[1].text == words.SHOWN and [each["handed_back"] for each in work.coverage] == [False]
+    group = {"X1": worked("X1", worked_with=["X2"]), "X2": confirmed("X2", worked_with=["X1"], state="being researched")}
+    work, _ = covered(Scripted([advice("X1", "X2")], [advice("X1", "X2")]), group)
+    assert work.messages[1].text.endswith(words.DISPUTE_COUNTED.format(dispute="X2", heading="Subletting",
+                                                                       what=words.NO_FINDINGS))
+
+
+def test_a_confirmed_dispute_stays_confirmed_whatever_a_later_entry_says():
+    name, data = advice("X1")
+    data["case_file"] = [entry("X2", "Subletting", confirmed=False)]
+    work, _ = covered(Scripted([(name, data)], [(name, data)]), {"X1": worked("X1"), "X2": confirmed("X2")})
+    assert work.messages[1].text.startswith(words.NOT_COVERED_BACK) and "X2 (Subletting)" in work.messages[1].text
+    assert work.case_file["X2"]["confirmed"] is True and work.spoken[0]["data"]["not_put_right"]
+
+
+def test_the_review_is_given_codes_count_and_what_was_handed_back_and_never_reviews_an_advice_handed_back():
+    set_aside = confirmed("X2", state="set aside by the advocate", why_no_findings="The advocate set it aside [M1].")
+    reviewer = Scripted(report())
+    work, _ = covered(Scripted([advice("X1")], [advice("X1", "X2")]), {"X1": worked("X1"), "X2": set_aside},
+                      reviewer=reviewer)
+    assert len(reviewer.seen) == 1 and work.messages[3].text == words.SHOWN
+    sent = reviewer.seen[0]["prompt"].user
+    assert words.COVERAGE_FOR_REVIEW.format(lines="\n".join([
+        words.DISPUTE_COUNTED.format(dispute="X1", heading="Rent arrears",
+                                     what="; ".join([words.COUNTED_FINDINGS, words.COUNTED_PART])),
+        words.DISPUTE_COUNTED.format(dispute="X2", heading="Subletting", what="; ".join([
+            words.COUNTED_REASON.format(reason="set aside by the advocate", why="The advocate set it aside [M1]"),
+            words.COUNTED_PART]))])) in sent
+    assert words.HANDED_BACK_FOR_REVIEW.format(disputes="X2 (Subletting)") in sent
+    assert sent.index(words.COVERAGE_FOR_REVIEW[:40]) < sent.index("The lead's full advice")
+
+
+def test_the_count_comes_before_codes_other_checks_so_neither_is_spent_on_an_advice_handed_back():
+    def bad(*disputes):
+        name, data = advice(*disputes)
+        data["disputes"][0]["advice"] = "Notice is needed [P9]."
+        return name, data
+
+    model = Scripted([bad("X1")], [bad("X1", "X2")], [advice("X1", "X2")])
+    work, _ = covered(model, {"X1": worked("X1"), "X2": worked("X2")}, checked=True)
+    assert work.messages[1].text.startswith(words.NOT_COVERED_BACK) and work.messages[3].text.startswith(words.CHECKS_FOUND)
+    assert work.messages[5].text == words.SHOWN and [each["round"] for each in work.checks] == [0, 1]
+    assert [(each["round"], each["handed_back"]) for each in work.coverage] == [(0, True), (0, False), (1, False)]
+
+
+def test_continue_after_a_paused_review_of_the_full_advice_does_not_count_it_twice():
+    asked = []
+
+    def send(*, work=None, **given):
+        asked.append(given["coverage"])
+        if work is None:
+            raise Paused("model_failed", type("Kept", (), {"calls": [], "to_json": lambda self: "{}"})())
+        return Review()
+
+    model = Scripted([advice("X1")])
+    start = Work(case_file={"X1": worked("X1")})
+    with pytest.raises(Paused) as paused:
+        lead_engine.run(model, MATTER, start, library=Library(), review=send, others=OTHERS, today=TODAY, checked=False)
+    kept = Work.from_json(paused.value.work.to_json())
+    done = lead_engine.run(model, MATTER, kept, library=Library(), review=send, others=OTHERS, today=TODAY, checked=False)
+    assert len(done.coverage) == 1 and len(done.spoken) == 1 and asked[0] == asked[1] and asked[0]["handed_back"] == []

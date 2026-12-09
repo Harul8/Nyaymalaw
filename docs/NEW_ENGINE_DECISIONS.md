@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 3176aa2a on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit b65554a1 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -11,7 +11,7 @@ Waiting for your word:
 - R4.10's engine side is built (Continue from saved work, labels kept, D476's wait). Its server side - a turn run as a step, Stop, a restart mid-turn kept and continued - reuses today's step machinery (D501) and is built with R8.1, which waits for R4-R7; your yes on connecting composition.py and api.py is still to ask. The words for each pause are R7.6's.
 - R4.4, opposing counsel: built offline 9 Dec 2026 (D502, D503), switched by NM_OPPOSING_COUNSEL; not yet run with a model; R10.1 decides whether it stays.
 - R6.1 and R6.2, the review and corrections after it: built offline 9 Dec 2026 on decisions I took at your instruction (D504, D505); their words are in and fingerprinted but not yet approved word for word - for you to read; not yet run with a model.
-- R5, code's checks of each message: the first slice (citations, quotations, time-limit workings, code words and effect claims, and corrections shared with the review) built offline 9 Dec 2026 on decisions I took at your instruction (D506-D509); the second (case and Act names against the passages cited, amounts and dates against the papers in Indian forms, workings worked again) built offline the same day (D510, D511); the words of both are for you to read. Next: R5.9 (every confirmed dispute covered) and R5.8 (the check as saved, with R7).
+- R5, code's checks of each message: the first slice (citations, quotations, time-limit workings, code words and effect claims, and corrections shared with the review) built offline 9 Dec 2026 on decisions I took at your instruction (D506-D509); the second (case and Act names against the passages cited, amounts and dates against the papers in Indian forms, workings worked again) built offline the same day (D510, D511); R5.9 too (D512: every dispute you confirmed has findings or a stated reason and its part in the full advice - back to the lead once, then named to you); the words of all three are for you to read. Next in R5: R5.8 (the check as saved), with R7.
 - 6.1 Terra on the newer route: not probed (about half a cent, on your word).
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
 - R2.2 and R2.3: for you to read.
@@ -53,6 +53,7 @@ Found along the way, not yet acted on:
 - R0.68 D509 No code words; no effect only code may claim (R5.6) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
 - R0.69 D510 Names match the passage cited; a later court's judgment under its own label (R5.3) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.3); for the owner to read
 - R0.70 D511 Amounts and dates against the papers; workings worked again (R5.5) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.3); for the owner to read
+- R0.71 D512 Every confirmed dispute covered: what code counts, and back once (R5.9) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.9); for the owner to read
 
 ## Every decision, in full
 
@@ -126,6 +127,7 @@ Found along the way, not yet acted on:
 - R0.68 D509 No code words; no effect only code may claim (R5.6)
 - R0.69 D510 Names match the passage cited; a later court's judgment under its own label (R5.3)
 - R0.70 D511 Amounts and dates against the papers; workings worked again (R5.5)
+- R0.71 D512 Every confirmed dispute covered: what code counts, and back once (R5.9)
 
 ### R0.1 The model does the work
 
@@ -1034,6 +1036,20 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.71 D512 Every confirmed dispute covered: what code counts, and back once (R5.9)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; 'Yes, start R5.9'). Recorded for the owner to read; any part changes on their word. R5.9: EVERY CONFIRMED DISPUTE COVERED, worked from D478. (1) WHAT IS CONFIRMED: the case file's own flag. The lead marks a dispute's entry confirmed when the advocate confirms it - at the read-back, or adding or correcting it later - since whether the advocate's words confirm it is the model's reading, not code's. Once an entry is confirmed, code keeps it so: a later entry for that dispute cannot take the flag back, and a dispute the advocate drops is set aside, saying why. These are 'the confirmed disputes' of D478 (1); the case file carries them from turn to turn. (2) COVERED, BY COUNTING (D478 (2)): when the lead gives the full advice, each confirmed dispute, as the case file will stand with the advice's own entries, needs (a) FINDINGS in its entry - at least one point of what the law requires (its requirements), which code's checks checked as the entry was saved (R5.1-R5.6) - or A STATED REASON it has none: its state is set aside by the advocate, taken with another dispute, or waiting for the advocate's answer, and its entry says why; and (b) ITS OWN PART in the advice, by its label, with advice written in it. A dispute taken with another must name that dispute in its reason (by label or heading), and the dispute named must have findings of its own - so that two disputes can never each be taken with the other and neither be worked. Disputes worked as a group (worked_with, D471) each still need their own findings (D478 (5)); being grouped is not a reason. (3) BACK ONCE (D478 (3)): where a confirmed dispute is not covered, the full advice is not shown, nothing of it is kept, and the lead is told each dispute not covered and what is missing, to work it or say why not - one more lead move, more if it researches. Once in a turn. It is not one of the two corrections of D506 (3), which are for faults in what is written, not for work not done. Coverage is counted before code's other checks and the review, so that neither is spent on an advice that will be reworked. (4) STILL NOT COVERED (D478 (4)): the advice goes through code's checks and the review as any message, and is shown with a plain line from code after it for each dispute still not covered, naming it by its heading (labels are never shown to the advocate) and what is missing - among the plain lines after a message that D505 and D506 already use. Never dropped silently. (5) TO THE REVIEW (D478 (7)): the review of the full advice is given code's count - each confirmed dispute with its findings or its reason, whether the advice has its part, what is missing - and, where the lead was given the advice back, the disputes named then. The review judges what code cannot: whether each reason holds, whether each part answers its dispute, and whether a dispute the matter raises was never read back or confirmed. (6) SAVED: each count in the turn's work (coverage): the message, the confirmed disputes, those not covered and what is missing, and whether it was handed back; recorded once across a Continue, as code's checks are (D506 (5)). (7) NOT CODE'S: whether findings are sound, a reason holds or a part answers the dispute (the review's, D478 (6), (7)). Where the advocate confirmed nothing - everything asked for in one go, with no read-back (R4.5) - code has nothing to count and the review alone judges whether a dispute was left out. Coverage runs on every full advice, not switched off with code's other checks for tests of other pieces: it costs nothing unless a dispute is missing. (8) WORDS for the model, for the owner to read: the full advice's list of disputes says every one the advocate confirmed has its part, saying why where it has no findings; the case file's confirmed flag says it stays once given and a dropped dispute is set aside; its why-no-findings field asks for the dispute a dispute is taken with; code's words handing the advice back, the plain line to the advocate and the count given to the review.
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D478; D471; D506; D505; D453 (3).
+
+**Depends on.** R4.2, R5.7, R6.1.
+
+**How we know it works.** R5.9's offline tests.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.9); for the owner to read
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1257,7 +1273,8 @@ With the draft, for the owner: (1) one cache for every agent needs one instructi
 
 #### R4.2 The lead and its moves
 
-**Status.** Phase 1 built 9 Dec 2026 on the owner's word ('Build it'), offline: nm/engine/lead.py, the lead's move loop as D496 and D497 set, 21 offline tests with a scripted model. Not yet: a live run (paid, on the owner's word; it needs R4.3's search agent and the library's tool words first), R5.9's check before the full advice, D476's waits, R4.13's cache mark on the latest move.
+**Status.** Phase 1 built 9 Dec 2026 on the owner's word ('Build it'), offline: nm/engine/lead.py, the lead's move loop as D496 and D497 set, 21 offline tests with a scripted model. Not yet: a live run (paid, on the owner's word; it needs R4.3's search agent and the library's tool words first), D476's waits, R4.13's cache mark on the latest move.
+R5.9's check before the full advice built 9 Dec 2026 (D512).
 
 **What it does.** At each step the lead reads the whole matter, the law given, its case file and the result of its last move, and chooses the next: speak to the advocate and wait (a read-back, a dispute's findings, questions only, a short answer); send search agents with questions of law; send opposing counsel on a dispute (while it is on trial, D466); bring the disputes together and give the full advice (D471: it reads every dispute's findings and every passage relied on against the whole matter and looks across them - a position in one that hurts another, a fact conceded in one that undercuts another, competing remedies or forums, time limits that run together, anything missed - before advising); draft a document when asked (R9). It works on its own until it needs the advocate or has answered. Bounded only against runaway: about a dozen moves before it must speak to the advocate. Only the lead sends agents; agents report to the lead and never to each other.
 
@@ -1725,7 +1742,12 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R5.9 Every confirmed dispute covered (D478)
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (D512); words for the owner to read; no paid run
+
+**What it does.** Before the full advice goes out: each dispute the advocate confirmed (at the read-back, or added or corrected later) has checked findings in its case file or a stated reason it has none (set aside by the advocate, taken with another, waiting for the advocate's answer), and the advice speaks to it. One with neither goes back to the lead once, named; still not covered, the advice is released with a plain line from code naming it. Disputes worked as a group each need their own findings. D478 (7): the result goes on to the review (R6.1), which judges whether each reason holds and each dispute is really answered.
+
+**Notes and evidence.** 9 Dec 2026: D512 (R0.71) sets what code counts: the case file's confirmed flag, kept once given; findings = at least one requirement in the entry, or a reason state with why; the advice's own part by label; a dispute taken with another names it and that one has findings. Back once per turn, outside the two corrections, counted before the other checks; then a plain line by heading. The count goes to the review. R4.5 and R4.6 are not built as pieces, but what R5.9 needs of them is in the lead's case file today (confirmed, state, why_no_findings, worked_with, requirements).
+9 Dec 2026, R5.9 BUILT (D512, taken on the owner's instruction 'Yes, start R5.9'), offline only, no paid call. CODE: checks.coverage counts each confirmed dispute in the case file as it will stand with the full advice - findings (a requirement written), or a reason (set aside by the advocate, taken with another dispute, waiting for the advocate's answer, with why); its own part in the advice with advice written; a dispute taken with another names it by label or heading and that one has findings. lead._speak counts every full advice first, before code's other checks and the review: one not covered goes back once a turn with each dispute and what it lacks (NOT_COVERED_BACK), outside the two corrections; after that, a plain line by heading after the advice for each still not covered (not_put_right). lead._put keeps a confirmed entry confirmed; the review's case file is put the same way (_as_it_will_stand). The review is given the count and the disputes handed back (review.run coverage=, before the message). Each count is saved in Work.coverage, once across a Continue. Coverage runs with code's other checks switched off too. WORDS (instructions.py, fingerprinted; for the owner to read): the case file's confirmed and why-no-findings fields, the full advice's list of disputes, and twelve lines for the lead, the advocate and the review. CHECKS RUN: ruff clean on the files changed; 22 new tests (phase 1, the count: findings, the reason states, taken with, a group, an empty part, nothing confirmed; phase 2, in the lead: five confirmed and four in the advice handed back naming the fifth then shown, still not covered shown with the plain line, set aside with its reason passing, a group with findings for one handed back, confirmed kept, the review given the count and never reviewing an advice handed back, the count before the other checks, Continue counting once); 18 deliberate breaks of the code in a scratch copy, all caught; all 352 tests of the new engine, the layout and the reach checks pass; 3.4 ms to count 60 confirmed disputes. LIMITS: where the advocate confirmed nothing (everything in one go) there is nothing to count and the review alone judges; a heading named inside other words counts as naming that dispute (the review judges whether the reason holds); the lead may need more than one move after a hand-back (research, findings), each within the bound. Not yet: R5.8 (the check as saved), which waits for R7.
 
 ### R6 A second model pass that reads the whole work against the sources, for what code cannot see.
 

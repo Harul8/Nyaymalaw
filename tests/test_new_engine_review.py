@@ -137,9 +137,9 @@ def test_which_messages_are_reviewed(kind, arguments, reviewed):
 def lead(model, work, reviewer, **given):
     saved = []
 
-    def send(*, kind, message, case_file, law, arrived, earlier, offered, work=None):
+    def send(*, kind, message, case_file, law, arrived, earlier, offered, coverage=None, work=None):
         return review.run(reviewer, MATTER, kind=kind, message=message, case_file=case_file, law=law, arrived=arrived,
-                          earlier=earlier, offered=offered, today=TODAY, work=work)
+                          earlier=earlier, offered=offered, coverage=coverage, today=TODAY, work=work)
 
     given.setdefault("library", Library())
     given.setdefault("checked", False)
