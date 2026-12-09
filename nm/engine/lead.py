@@ -348,6 +348,7 @@ def _record(work, agent, usage, result, started, failed):
     extra = dict(getattr(usage, "provider_extra", {}) or {})
     work.calls.append({"agent": agent, "model": getattr(result, "model", None), "failed": failed,
                        "tokens_in": getattr(usage, "tokens_in", None), "cached": getattr(usage, "cached_tokens", None),
+                       "written": extra.get("cache_write_tokens"),
                        "tokens_out": getattr(usage, "tokens_out", None), "reasoning": extra.get("reasoning_tokens"),
                        "cost_usd": getattr(usage, "cost_usd", None), "retries": getattr(result, "retries", None),
                        "ms": int((time.perf_counter() - started) * 1000)})

@@ -70,6 +70,35 @@ def test_every_release_proposes_tools_on_the_newer_route_with_reasoning_on_and_i
     assert result.usage.cached_tokens == 600 and result.usage.provider_extra["reasoning_tokens"] == 40
 
 
+def test_an_agents_call_asks_for_the_providers_implicit_mode_beside_its_explicit_marks():
+    """D513 (R4.13): the provider marks the end of the agent's latest move and looks back over earlier ones; the instruction
+    and the matter keep their explicit marks; the agent's own conversation carries no mark of NM's."""
+    port, client = agent()
+    first = port.tool_call(OPENING, (PROVISION,), Tier.ROUTINE)
+    history = (ToolMessage("assistant", calls=first.calls, carried=first.carried),
+               ToolMessage("tool", "[P1] The held words of section 106.", call_id="c1"))
+    client.result = proposal(call("c2", "111"))
+    port.tool_call(OPENING, (PROVISION,), Tier.ROUTINE, messages=history)
+    for sent in client.calls:
+        assert sent["prompt_cache_options"] == {"mode": "implicit"}
+        marked = [part for item in sent["input"] for part in (item.get("content") if isinstance(item.get("content"), list)
+                                                              else ()) if "prompt_cache_breakpoint" in part]
+        assert [part["text"] for part in marked] == ["The shared opening.", OPENING.user[:11]]
+        assert all("prompt_cache_breakpoint" not in json.dumps(item) for item in sent["input"][2:])
+
+
+def test_the_leads_record_of_a_call_keeps_the_tokens_read_from_and_written_to_the_cache():
+    from nm.engine import lead
+
+    result = proposal(thought(), call())
+    result.usage.input_tokens_details = N(cached_tokens=600, cache_write_tokens=300)
+    port, _ = agent(result=result)
+    answer = port.tool_call(OPENING, (PROVISION,), Tier.ROUTINE)
+    work = lead.Work()
+    lead._record(work, "search_agent", answer.usage, answer, 0.0, None)
+    assert (work.calls[0]["cached"], work.calls[0]["written"], work.calls[0]["agent"]) == (600, 300, "search_agent")
+
+
 def test_what_a_proposal_carries_goes_back_unchanged_after_the_same_opening():
     port, client = agent()
     first = port.tool_call(OPENING, (PROVISION,), Tier.ROUTINE)

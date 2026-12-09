@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit b65554a1 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 69fd4075 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -12,6 +12,7 @@ Waiting for your word:
 - R4.4, opposing counsel: built offline 9 Dec 2026 (D502, D503), switched by NM_OPPOSING_COUNSEL; not yet run with a model; R10.1 decides whether it stays.
 - R6.1 and R6.2, the review and corrections after it: built offline 9 Dec 2026 on decisions I took at your instruction (D504, D505); their words are in and fingerprinted but not yet approved word for word - for you to read; not yet run with a model.
 - R5, code's checks of each message: the first slice (citations, quotations, time-limit workings, code words and effect claims, and corrections shared with the review) built offline 9 Dec 2026 on decisions I took at your instruction (D506-D509); the second (case and Act names against the passages cited, amounts and dates against the papers in Indian forms, workings worked again) built offline the same day (D510, D511); R5.9 too (D512: every dispute you confirmed has findings or a stated reason and its part in the full advice - back to the lead once, then named to you); the words of all three are for you to read. Next in R5: R5.8 (the check as saved), with R7.
+- R4.13, one cached opening: built offline 9 Dec 2026 on a decision I took at your instruction (D513) - every role already opened the same way; now each agent's own moves are cached as they grow, by the provider's implicit mode, and each call records the tokens written to the cache as well as read. Whether Luna takes that mode, and how much it saves, shows in the first paid run.
 - 6.1 Terra on the newer route: not probed (about half a cent, on your word).
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
 - R2.2 and R2.3: for you to read.
@@ -54,6 +55,7 @@ Found along the way, not yet acted on:
 - R0.69 D510 Names match the passage cited; a later court's judgment under its own label (R5.3) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.3); for the owner to read
 - R0.70 D511 Amounts and dates against the papers; workings worked again (R5.5) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.3); for the owner to read
 - R0.71 D512 Every confirmed dispute covered: what code counts, and back once (R5.9) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.9); for the owner to read
+- R0.72 D513 One cached opening: the latest move cached by the provider's implicit mode (R4.13) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R4.13); for the owner to read
 
 ## Every decision, in full
 
@@ -128,6 +130,7 @@ Found along the way, not yet acted on:
 - R0.69 D510 Names match the passage cited; a later court's judgment under its own label (R5.3)
 - R0.70 D511 Amounts and dates against the papers; workings worked again (R5.5)
 - R0.71 D512 Every confirmed dispute covered: what code counts, and back once (R5.9)
+- R0.72 D513 One cached opening: the latest move cached by the provider's implicit mode (R4.13)
 
 ### R0.1 The model does the work
 
@@ -1050,6 +1053,20 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.72 D513 One cached opening: the latest move cached by the provider's implicit mode (R4.13)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; 'Yes, start R4.13'). Recorded for the owner to read; any part changes on their word. R4.13: ONE CACHED OPENING FOR EVERY CALL, worked from D459. (1) WHAT IS ALREADY SO (read in the code, 9 Dec 2026): every call of the new engine - the lead's moves, each search agent, opposing counsel and the review - opens the same way: the shared words as the instruction (marked), then the whole matter, papers and conversation (marked, Prompt.cache_through), then the role's own words, today's date and what changes. Every agent is offered the one list of moves (D495, D496 (2)) at the turn's one effort (D479 until measured), so each reads the opening another wrote. Calls started together (search agents, counsel side by side) are staggered by the model adapter's head start of 2 seconds (AN.34 34d), so the followers read the first's cache. Each call's record keeps the tokens read from the cache. (2) WHAT IS MISSING: each agent's own conversation - its moves and their results (library reads, agents' hand-backs, corrections) - grows with every move and is sent whole each time, but nothing after the matter is marked, so every move pays full price again for all the moves before it. (3) THE LATEST MOVE, BY THE PROVIDER'S OWN WAY: an agent's calls ask the provider for implicit caching on top of the two explicit marks. OpenAI's prompt-caching guide (read 9 Dec 2026) says implicit mode is 'convenient for multi-turn threads that append to existing context': it places a breakpoint at the end of the latest eligible message - the last of a group of tool results, or a user message - and checks up to 20 earlier such endings, so each move reads every earlier move at a tenth of the price; explicit marks still count beside it (one of the four writes a request may make is the implicit one, the two explicit marks take two more). The guide's own agent example uses implicit mode. Only the agents' calls change (tool calls); every other call keeps its explicit marks only. The conversation is only ever added to (corrections and hand-backs add messages; nothing is rewritten), which the guide says reuse needs. Cost: each move's new part is written once at 1.25x and then read at 0.1x by every later move, where now every later move pays it in full; the last move of a turn pays 0.25x extra on its own new part. (4) RECORDED: each call's record also keeps the tokens written to the cache, beside those read, for R10.1. (5) NOT NOW: an explicit mark on each tool result (the guide's example adds one; needless here, since the implicit mark falls on each move's last result and the lookup reaches 20 back, while the lead speaks within 12 moves and an agent stops at 20); the 12-hour cache life (decided on R10.1's measurement); a separate opening for search agents at a lower effort (D479). (6) UNVERIFIED UNTIL A PAID RUN: the guide says 'GPT-5.6 and later: both implicit and explicit caching are supported' but does not name GPT-6 Luna; it is silent on stateless loops with encrypted reasoning passed back. The first paid run of the lead (on the owner's word) shows the tokens read and written per move; a provider refusing the mode would fail at that first call, visibly, before any advice is written.
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D459; D495; D496; AN.34; OpenAI prompt-caching guide, read 9 Dec 2026.
+
+**Depends on.** R4.2.
+
+**How we know it works.** R4.13's offline tests; the tokens read and written per call in the first paid run and R10.1.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R4.13); for the owner to read
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1273,8 +1290,9 @@ With the draft, for the owner: (1) one cache for every agent needs one instructi
 
 #### R4.2 The lead and its moves
 
-**Status.** Phase 1 built 9 Dec 2026 on the owner's word ('Build it'), offline: nm/engine/lead.py, the lead's move loop as D496 and D497 set, 21 offline tests with a scripted model. Not yet: a live run (paid, on the owner's word; it needs R4.3's search agent and the library's tool words first), D476's waits, R4.13's cache mark on the latest move.
+**Status.** Phase 1 built 9 Dec 2026 on the owner's word ('Build it'), offline: nm/engine/lead.py, the lead's move loop as D496 and D497 set, 21 offline tests with a scripted model. Not yet: a live run (paid, on the owner's word; it needs R4.3's search agent and the library's tool words first), D476's waits.
 R5.9's check before the full advice built 9 Dec 2026 (D512).
+R4.13's cache mark on the latest move built 9 Dec 2026 (D513: the provider's implicit mode).
 
 **What it does.** At each step the lead reads the whole matter, the law given, its case file and the result of its last move, and chooses the next: speak to the advocate and wait (a read-back, a dispute's findings, questions only, a short answer); send search agents with questions of law; send opposing counsel on a dispute (while it is on trial, D466); bring the disputes together and give the full advice (D471: it reads every dispute's findings and every passage relied on against the whole matter and looks across them - a position in one that hurts another, a fact conceded in one that undercuts another, competing remedies or forums, time limits that run together, anything missed - before advising); draft a document when asked (R9). It works on its own until it needs the advocate or has answered. Bounded only against runaway: about a dozen moves before it must speak to the advocate. Only the lead sends agents; agents report to the lead and never to each other.
 
@@ -1643,11 +1661,13 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R4.13 One cached opening for every call
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (D513); cache reads and writes per call to be seen in the first paid run and R10.1
 
 **What it does.** Every call of a conversation - the lead's moves, search agents, opposing counsel, corrections and the review - opens the same way: the same instruction, the same reply shape and the same effort, then the papers, the conversation and the law given in an order that only grows, with what changes (the case file, the move at hand) last; the openings are marked so the provider reads them from its cache at a tenth of the price. Calls started together are staggered by a moment so they read it too.
 
 **Notes and evidence.** The provider keeps a cache 30 minutes, or 12 hours at twice the writing price; a reply after a long gap writes it once more. Which life to use: decided on R10.1's measurement. D479: were the search agents to run at a lower effort, they would share one cached opening among themselves, apart from the lead's; R10.1 measures the cost of that.
+9 Dec 2026: D513 (R0.72). The opening is already shared by every role (instruction and matter marked, one list of moves, one effort, the adapter's head start for calls started together); what is missing is a mark on each agent's growing conversation. Agents' calls ask for the provider's implicit caching on top of the explicit marks, which marks the latest move's results and checks 20 earlier; each call's record keeps the tokens written as well as read.
+9 Dec 2026, R4.13 BUILT (D513, taken on the owner's instruction 'Yes, start R4.13'), offline only, no paid call. CODE: the model adapter (nm/shared/model_openai_adapter.py, _responses_send) asks for the provider's implicit caching on an agent's call - one with tools, which only the new engine makes - and explicit only on every other call; the instruction and the matter keep their explicit marks. lead._record keeps the tokens written to the cache (written) beside those read (cached) for every call of the lead, the search agents, counsel and the review. CHECKED IN THE CODE, unchanged: every role opens with the shared instruction and the whole matter, marked; one list of moves; the turn's one effort; the adapter's 2-second head start for calls started together; each agent's conversation only ever added to. CHECKS RUN: ruff clean on the lines changed (the adapter's two older lint findings, an import order and a zip without strict=, were there before and are left alone); 2 new tests (an agent's call asks for implicit mode with the two explicit marks and no mark of NM's in its conversation, across two moves; the lead's record keeps the tokens read and written, from the adapter's own result); the existing test that every other call stays explicit; 3 deliberate breaks, all caught; 520 tests of the new engine, the layout, the reach checks and the model adapter pass. NOT VERIFIED: that GPT-6 Luna accepts implicit mode on a stateless call with encrypted reasoning passed back, and how much each move then reads from the cache - the first paid run of the lead (owner's word) shows it per call; a refusal would fail the first call, visibly.
 
 #### R4.14 How the agents call the model
 

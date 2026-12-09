@@ -683,7 +683,8 @@ class OpenAIModelAdapter:
         model reasons at the call's effort; its reasoning comes back encrypted with its proposal (ToolCallResult.carried) and goes
         back to it unchanged on the assistant message that holds the proposal, so it goes on from its own reasoning while the
         provider stores nothing. The opening is marked for the cache as for every Responses call (system; prompt.cache_through and
-        cache_also), so an agent's rounds read it at a tenth of the price."""
+        cache_also), so an agent's rounds read it at a tenth of the price; and the call asks for the provider's implicit mode
+        (D513, R4.13), which marks its latest move, so each round reads the rounds before it too."""
         started = time.perf_counter()
         wire: list[dict[str, Any]] = []
         if prompt.system:
@@ -1022,7 +1023,10 @@ class OpenAIModelAdapter:
                 cfg.model, max_tokens, input_upper_bound=incoming)
         # This transport policy changes cache placement, not counted content.
         # The count endpoint accepts marked input but has no cache-policy arg.
-        kwargs["prompt_cache_options"] = {"mode": "explicit"}
+        # D513 (R4.13): an agent's call (tools given) also asks for the provider's implicit mode, which marks the end of its
+        # latest move's results and looks back over 20 earlier ends, so each move reads every move before it from the cache;
+        # the explicit marks (the instruction, the matter) count beside it. Every other call keeps its explicit marks only.
+        kwargs["prompt_cache_options"] = {"mode": "implicit" if tools is not None else "explicit"}
         if max_tokens is not None:
             kwargs["max_output_tokens"] = max_tokens
         opening = _opening(kwargs)
