@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit c2f2fc49 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 457c8296 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -56,6 +56,7 @@ Found along the way, not yet acted on:
 - R0.70 D511 Amounts and dates against the papers; workings worked again (R5.5) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.3); for the owner to read
 - R0.71 D512 Every confirmed dispute covered: what code counts, and back once (R5.9) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.9); for the owner to read
 - R0.72 D513 One cached opening: the latest move cached by the provider's implicit mode (R4.13) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R4.13); for the owner to read
+- R0.73 D514 Each agent accounted for: which agent each call was, and the figures (R4.15) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
 
 ## Every decision, in full
 
@@ -131,6 +132,7 @@ Found along the way, not yet acted on:
 - R0.70 D511 Amounts and dates against the papers; workings worked again (R5.5)
 - R0.71 D512 Every confirmed dispute covered: what code counts, and back once (R5.9)
 - R0.72 D513 One cached opening: the latest move cached by the provider's implicit mode (R4.13)
+- R0.73 D514 Each agent accounted for: which agent each call was, and the figures (R4.15)
 
 ### R0.1 The model does the work
 
@@ -1069,6 +1071,20 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.73 D514 Each agent accounted for: which agent each call was, and the figures (R4.15)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; 'Yes, start R4.15'). Recorded for the owner to read; any part changes on their word. R4.15: EACH AGENT ACCOUNTED FOR, worked from D466. (1) WHAT A TURN ALREADY RECORDS (read in the code, 9 Dec 2026): every call of the lead and of each agent it sends - search agents, opposing counsel, the review - is one record in the turn's work: the kind of agent, model, whether it failed and how, tokens in, read from the cache, written to the cache (D513), out, reasoning, cost, retries and time. Each agent's calls join the lead's account once, a Continue included. (2) WHICH AGENT (new): each record joined from an agent also says which one of its kind it was - the lead's move that sent it (its call id) and, for a search agent, its place among the agents that move sent, its dispute and its question; for counsel, its dispute; for the review, the message it reviewed (the move's kind) and the round. (3) THE FIGURES (new): one function works out, from the records, a row for each agent of the turn - the lead; each search agent; each counsel; the review of each message - with its calls, failed calls, tokens in, read, written, out, reasoning, cost and time in calls; the same summed for each kind of agent and for the turn. They are worked from the records whenever read and never saved a second time: the records are what the turn saves. Time is the time spent in calls; agents working side by side overlap, so it is not the turn's length. (4) THE READER: reading scanned pages, photographs and voice notes is not part of a turn; its calls are recorded by NM's usage record as each paper is read, as today, and R10.1 adds them per matter. (5) NOT CODE'S: whether an agent earns its cost - R10.1 weighs each agent's figures against what it caught (D466). (6) A turn saved before this, whose records lack the new fields, still counts: its agents are summed by kind only.
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D466; D513; CLAUDE.md (record calls).
+
+**Depends on.** R4.2, R4.3, R4.4, R6.1.
+
+**How we know it works.** R4.15's offline tests; R10.1 reports per agent.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; for the owner to read
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1685,7 +1701,12 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R4.15 Each agent accounted for
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (D514; owner: 'Yes, start R4.15'): each call joined from an agent names which agent it was; lead.accounts works out each agent's, each kind's and the turn's figures from the records. Not yet: R10.1's report per agent, and showing the figures anywhere (R8.1 wiring).
+
+**What it does.** Every call is recorded with the agent that made it (lead, search agent, opposing counsel, reviewer, reader), its model, tokens, cache reads, reasoning tokens, time and cost, so that each agent's worth can be weighed against what it costs (D466) and an agent that does not earn its place can be removed.
+
+**Notes and evidence.** 9 Dec 2026: D514 (R0.73). Each call is already recorded by kind of agent; each record joined from an agent now also names which one (the move, its place, its dispute and question, or the message and round), and one function works out each agent's figures, each kind's and the turn's from the records. The reader's calls stay in NM's usage record, outside the turn.
+9 Dec 2026, BUILT (D514), offline. nm/engine/lead.py: one place (_joined) joins every agent's calls to the lead's account - search agents, opposing counsel, the review, paused or finished, once across a Continue - adding to each record which agent it was: the move that sent it; a search agent's place among those the move sent, its dispute and its question; counsel's dispute; the review's message kind and round. accounts(calls) gives a row for each agent in the order each first called (calls, failed calls, tokens in, read, written, out, reasoning, cost to the millionth of a dollar, time in calls), the same for each kind with how many agents of it, and the turn; records saved before the names are summed by kind; a figure missing from a record counts nothing. Nothing new is saved: the figures are worked from the records the turn already saves. TESTS: three new (each agent named and its figures; old records and missing figures; a review paused and continued is one agent, its calls joined once); two older tests now expect the agent's record with its name. All 523 of the engine's and the adapter's tests pass. MUTATION: ten deliberate breaks, all caught (the tenth, costs not rounded, after a test was added for it). No model call, no paid run. NOT DONE: R10.1's report; the reader's calls stay in NM's usage record outside the turn (D514 (4)).
 
 #### R4.16 A large matter (D471)
 

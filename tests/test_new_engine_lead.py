@@ -8,7 +8,17 @@ from datetime import date
 import pytest
 
 from nm.engine import instructions as words
-from nm.engine.lead import MOST_MOVES, Handback, OtherSidesCase, Paused, Work, offered, run
+from nm.engine.lead import (
+    MOST_MOVES,
+    Handback,
+    OtherSidesCase,
+    Paused,
+    Review,
+    Work,
+    accounts,
+    offered,
+    run,
+)
 from nm.engine.library import LawUnavailable
 from nm.engine.library_tools import Read
 from nm.engine.matter import MatterView, Place
@@ -161,7 +171,8 @@ def test_search_agents_hand_back_and_the_lead_reads_the_held_words_they_were_sho
                                  words.NOT_FOUND.format(not_found="No judgment on shops."),
                                  words.NOT_READ.format(not_read="The second page of judgments.")])
     assert work.dropped == [{"dispute": "X1", "label": "P9"}, {"dispute": "X1", "label": "J4", "paragraph": "40"}]
-    assert call in work.calls
+    assert {**call, "move": "c0.1.1", "sent": 1, "dispute": "X1", "question": "What notice ends a monthly tenancy?"} in work.calls, (
+        "the agent's call joins the lead's account, naming the agent (D514)")
     second = model.seen[1]["messages"]
     assert second[0].carried == (json.dumps({"type": "reasoning", "encrypted_content": "r1"}),)
     assert work.waiting and work.spoken[0]["kind"] == "dispute_findings" and len(saved) == 2
@@ -188,7 +199,8 @@ def test_where_one_search_agent_pauses_every_agent_finishes_and_each_ones_work_i
     assert kept[0]["handback"]["passages"] == (("P1", "It sets the notice.", "[P1] held"),)
     assert kept[1] == {"dispute": "X1", "heading": "Rent arrears", "question": "Second?", "paused": "law_unreachable",
                        "work": '{"kept": true}', "counted": 1}
-    assert paused.value.work.calls[-1] == {"agent": "search_agent", "failed": None}, "a paused agent's calls are counted"
+    assert paused.value.work.calls[-1] == {"agent": "search_agent", "failed": None, "move": "c0.1.1", "sent": 2, "dispute": "X1",
+                                           "question": "Second?"}, "a paused agent's calls are counted, naming it (D514)"
     assert Work.from_json(paused.value.work.to_json()).kept_moves == json.loads(json.dumps(paused.value.work.kept_moves))
 
 
@@ -337,3 +349,70 @@ def test_the_lead_is_called_at_the_turns_model_tier():
     model = Scripted([read_back(entry())])
     lead(model, tier=Tier.ROUTINE, effort="medium")
     assert model.seen[0]["prompt"].effort == "medium"
+
+
+# ---------------------------------------------------------------------------------------------------------------- R4.15 (D514)
+
+
+def spent(agent, cost, failed=None):
+    return {"agent": agent, "model": "gpt-6-luna", "failed": failed, "tokens_in": 100, "cached": 40, "written": 10,
+            "tokens_out": 5, "reasoning": 2, "cost_usd": cost, "retries": 0, "ms": 300}
+
+
+def test_each_agents_calls_name_which_agent_it_was_and_its_figures_are_worked_from_them():
+    def agent(*, question, **asked):
+        return Handback(calls=(spent("search_agent", 0.001), spent("search_agent", 0.002, failed="SchemaViolation"))
+                        if question == "Q one?" else (spent("search_agent", 0.004),))
+
+    model = Scripted([search(("X1", "Q one?"), ("X1", "Q two?")), ("send_opposing_counsel", {"dispute": "X1", "case_file": []})],
+                     [findings()])
+    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), search=agent,
+                   opposing=lambda **asked: OtherSidesCase(calls=(spent("opposing_counsel", 0.003),)),
+                   review=lambda **asked: Review(calls=(spent("reviewer", 0.005),)))
+    figures = accounts(work.calls)
+    which = [(row["agent"], *(row.get(name) for name in ("move", "sent", "dispute", "question", "kind", "round")),
+              row["calls"], row["failed"], row["cost_usd"]) for row in figures["agents"]]
+    assert which == [("lead", None, None, None, None, None, None, 2, 0, 0.0004),
+                     ("search_agent", "c0.1.1", 1, "X1", "Q one?", None, None, 2, 1, 0.003),
+                     ("search_agent", "c0.1.1", 2, "X1", "Q two?", None, None, 1, 0, 0.004),
+                     ("opposing_counsel", "c0.1.2", None, "X1", None, None, None, 1, 0, 0.003),
+                     ("reviewer", "c3.2.1", None, None, None, "dispute_findings", 0, 1, 0, 0.005)]
+    assert [(row["agent"], row["agents"], row["calls"]) for row in figures["kinds"]] == [
+        ("lead", 1, 2), ("search_agent", 2, 3), ("opposing_counsel", 1, 1), ("reviewer", 1, 1)]
+    turn = figures["turn"]
+    assert (turn["calls"], turn["failed"], turn["cost_usd"], turn["tokens_in"], turn["cached"], turn["written"],
+            turn["reasoning"]) == (7, 1, 0.0154, 2500, 1400, 50, 50)
+    assert figures["agents"][1]["ms"] == 600 and turn["ms"] >= 1500
+
+
+def test_records_saved_before_the_names_are_summed_by_kind_and_a_missing_figure_counts_nothing():
+    old = [spent("search_agent", 0.001), spent("search_agent", 0.002),
+           {"agent": "lead", "failed": "ModelError", "tokens_in": None, "cost_usd": None, "ms": 12}]
+    figures = accounts(old)
+    assert [(row["agent"], row["calls"], row["failed"], row["cost_usd"], row["tokens_in"]) for row in figures["agents"]] == [
+        ("search_agent", 2, 0, 0.003, 200), ("lead", 1, 1, 0.0, 0)]
+    assert accounts([spent("lead", 0.1), spent("lead", 0.2)])["turn"]["cost_usd"] == 0.3, "costs summed to the millionth"
+    assert accounts([]) == {"agents": [], "kinds": [], "turn": {"calls": 0, "failed": 0, "tokens_in": 0, "cached": 0,
+                                                                "written": 0, "tokens_out": 0, "reasoning": 0,
+                                                                "cost_usd": 0.0, "ms": 0}}
+
+
+def test_a_review_paused_and_continued_is_one_agent_its_calls_named_and_joined_once():
+    asked = []
+
+    def review(*, work=None, **given):
+        asked.append(work)
+        if work is None:
+            raise Paused("model_failed", type("Kept", (), {"calls": [spent("reviewer", 0.001, failed="ModelError")],
+                                                           "to_json": lambda self: "{}"})())
+        return Review(calls=(spent("reviewer", 0.001, failed="ModelError"), spent("reviewer", 0.002)))
+
+    model = Scripted([findings()])
+    with pytest.raises(Paused) as paused:
+        lead(model, Work(case_file={"X1": entry("X1")}), review=review)
+    kept = Work.from_json(paused.value.work.to_json())
+    done, _ = lead(model, kept, review=review)
+    reviewer = [row for row in accounts(done.calls)["agents"] if row["agent"] == "reviewer"]
+    assert asked == [None, "{}"] and len(reviewer) == 1
+    assert (reviewer[0]["move"], reviewer[0]["kind"], reviewer[0]["calls"], reviewer[0]["failed"], reviewer[0]["cost_usd"]) == (
+        "c0.1.1", "dispute_findings", 2, 1, 0.003)

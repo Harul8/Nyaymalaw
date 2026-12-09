@@ -146,7 +146,10 @@ class Work:
     code's checks or the review have sent a message back since the last message shown (two at most, D506 (3)).
 
     R5.9 (D512 (6)): coverage, each count of the confirmed disputes in a full advice - its move, round, the count
-    (checks.coverage) and whether the advice was handed back for a dispute not covered (once a turn, D512 (3))."""
+    (checks.coverage) and whether the advice was handed back for a dispute not covered (once a turn, D512 (3)).
+
+    R4.15 (D514): each record in calls joined from an agent also names which one of its kind it was (WHICH); accounts(calls)
+    works out each agent's figures from them."""
 
     messages: list = field(default_factory=list)
     case_file: dict = field(default_factory=dict)
@@ -354,6 +357,56 @@ def _record(work, agent, usage, result, started, failed):
                        "ms": int((time.perf_counter() - started) * 1000)})
 
 
+#: D514 (2): what names one agent of its kind in the records joined from it - the lead's move that sent it (its call id); a
+#: search agent's place among those the move sent, its dispute and question; counsel's dispute; the review's message and round.
+WHICH = ("move", "sent", "dispute", "question", "kind", "round")
+#: D514 (3): the figures summed for each agent, each kind of agent and the turn.
+FIGURES = ("tokens_in", "cached", "written", "tokens_out", "reasoning", "cost_usd", "ms")
+
+
+def _joined(work, calls, **which):
+    """An agent's calls joined to the lead's account, each naming which agent it was (D514 (2))."""
+    work.calls += [{**record, **which} for record in calls]
+
+
+def accounts(calls) -> dict:
+    """R4.15 (D514 (3)): each agent's figures for the turn, worked from its records (Work.calls) whenever read, never saved a
+    second time. agents: a row for the lead, each search agent, each counsel and the review of each message, in the order each
+    first called; kinds: the same summed by kind of agent, with how many agents of the kind; turn: every call summed. Each row
+    has its calls, the calls that failed, and the sum of each figure (FIGURES). A record without the names of D514 (2) - a turn
+    saved before them - is summed with the others of its kind alone (D514 (6)). ms is the time spent in calls: agents working
+    side by side overlap, so it is not the turn's length."""
+    agents, kinds, turn = {}, {}, _tally({})
+    for record in calls:
+        kind = record.get("agent")
+        key = (kind, record.get("move"), record.get("sent"))
+        if key not in agents:
+            agents[key] = _tally({"agent": kind, **{name: record[name] for name in WHICH if name in record}})
+        if kind not in kinds:
+            kinds[kind] = _tally({"agent": kind, "agents": 0})
+        kinds[kind]["agents"] += agents[key]["calls"] == 0
+        for row in (agents[key], kinds[kind], turn):
+            _add(row, record)
+    return {"agents": [_rounded(row) for row in agents.values()], "kinds": [_rounded(row) for row in kinds.values()],
+            "turn": _rounded(turn)}
+
+
+def _tally(row):
+    return {**row, "calls": 0, "failed": 0, **dict.fromkeys(FIGURES, 0)}
+
+
+def _add(row, record):
+    row["calls"] += 1
+    row["failed"] += record.get("failed") is not None
+    for name in FIGURES:
+        value = record.get(name)
+        row[name] += value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+
+
+def _rounded(row):
+    return {**row, "cost_usd": round(row["cost_usd"], 6)}
+
+
 def _carry_out(call, work, *, reader, search, opposing, review, allowed, every, check=None):
     """One proposed move, carried out: its result for the lead and what it did - "spoke" (NM goes on), "ends" (NM waits),
     or "" (a move that did not speak). Counsel's result is None here: its case-file entries are put in place and counsel works
@@ -386,7 +439,7 @@ def _carry_out(call, work, *, reader, search, opposing, review, allowed, every, 
     if call.name == "send_search_agents":
         asked = [(labels[item["dispute"]], work.case_file[labels[item["dispute"]]]["heading"], item["question"])
                  for item in arguments["questions"]]
-        found = _search(asked, work, search, every, part=part)
+        found = _search(asked, work, search, every, part=part, move=call.call_id)
         del work.kept_moves[call.call_id]
         return "\n\n".join([*lines, *found]).strip(), ""
     part.setdefault("dispute", labels[arguments["dispute"]])
@@ -504,9 +557,9 @@ def needs_review(kind, arguments) -> bool:
 
 
 def _review(call, data, case_file, work, review, every, *, coverage=None):
-    """The review of one message, its calls joined to the lead's account once. Where it pauses, its work is kept with the move
-    and the turn pauses; Continue takes it up (D504 (5)). coverage: code's count of the confirmed disputes, for a full advice
-    (D512 (5))."""
+    """The review of one message, its calls joined to the lead's account once, naming the message's move, its kind and the round
+    (D514 (2)). Where it pauses, its work is kept with the move and the turn pauses; Continue takes it up (D504 (5)). coverage:
+    code's count of the confirmed disputes, for a full advice (D512 (5))."""
     part = work.kept_moves.setdefault(call.call_id, {"review": {}})["review"]
     message = {key: value for key, value in data.items() if key != "case_file"}
     try:
@@ -516,10 +569,10 @@ def _review(call, data, case_file, work, review, every, *, coverage=None):
                        **({"work": part["work"]} if "work" in part else {}))
     except Paused as paused:
         calls = list(paused.work.calls)
-        work.calls += calls[part.get("counted", 0):]
+        _joined(work, calls[part.get("counted", 0):], move=call.call_id, kind=call.name, round=work.corrections)
         part.update(counted=len(calls), paused=paused.why, work=paused.work.to_json())
         raise Paused(paused.why, work) from paused
-    work.calls += list(found.calls)[part.get("counted", 0):]
+    _joined(work, list(found.calls)[part.get("counted", 0):], move=call.call_id, kind=call.name, round=work.corrections)
     del work.kept_moves[call.call_id]
     work.reviews.append({"call_id": call.call_id, "kind": call.name, "round": work.corrections,
                          "faults": [dict(fault) for fault in found.faults], "dropped": [dict(each) for each in found.dropped]})
@@ -671,13 +724,14 @@ def _relabelled(arguments, labels):
     return data
 
 
-def _search(asked, work, search, every, *, part):
+def _search(asked, work, search, every, *, part, move):
     """The search agents, side by side (the model adapter gives the first a head start so that the others read its cache), and
     what each found: each passage it relies on in the held words it was shown, under its label, why it matters, what it could
     not find and what it had not read (D496 (4), D498). Every agent finishes; where any paused, each agent's hand-back or work is
     kept with the move (part["agents"]) and the turn pauses (D498 (5)). On Continue (R4.10), those agents as kept - a finished
     agent's hand-back is used as it stands, a paused agent goes on from its saved work (search(..., work=) takes it as saved) and
-    no agent starts again. Each agent's calls join the lead's account as they are made, once."""
+    no agent starts again. Each agent's calls join the lead's account as they are made, once, naming the agent (D514 (2)): the
+    move that sent it, its place among them, its dispute and its question."""
     if search is None or not asked:
         return []
     kept = part.get("agents")
@@ -699,9 +753,9 @@ def _search(asked, work, search, every, *, part):
             except Paused as paused:
                 outcomes.append(paused)
     agents = []
-    for (dispute, heading, question), outcome, before in zip(asked, outcomes, previous, strict=True):
+    for place, ((dispute, heading, question), outcome, before) in enumerate(zip(asked, outcomes, previous, strict=True), 1):
         calls = list(outcome.work.calls) if isinstance(outcome, Paused) else list(outcome.calls)
-        work.calls += calls[before.get("counted", 0):]
+        _joined(work, calls[before.get("counted", 0):], move=move, sent=place, dispute=dispute, question=question)
         agents.append({"dispute": dispute, "heading": heading, "question": question, "counted": len(calls),
                        **({"paused": outcome.why, "work": outcome.work.to_json()} if isinstance(outcome, Paused)
                           else {"handback": asdict(outcome)})})
@@ -733,7 +787,8 @@ def _counsel(sent, work, opposing, every):
     them, each place in the advocate's own papers by its label with how it undercuts the advocate (D502 (2)). Each counsel is
     given its dispute's case-file entry and the law before the lead as the proposal left them. Every counsel finishes; where any
     paused, each one's case or work is kept with its move and the turn pauses (D502 (3)); on Continue a finished counsel's case
-    is used as it stands and a paused one goes on from its saved work. Each counsel's calls join the lead's account once."""
+    is used as it stands and a paused one goes on from its saved work. Each counsel's calls join the lead's account once, naming
+    the move that sent it and its dispute (D514 (2))."""
     if not sent:
         return []
     parts = [work.kept_moves[call.call_id] for call in sent]
@@ -754,11 +809,11 @@ def _counsel(sent, work, opposing, every):
                 outcomes.append(None if future is None else future.result())
             except Paused as paused:
                 outcomes.append(paused)
-    for part, outcome in zip(parts, outcomes, strict=True):
+    for call, part, outcome in zip(sent, parts, outcomes, strict=True):
         if outcome is None:
             continue
         calls = list(outcome.work.calls) if isinstance(outcome, Paused) else list(outcome.calls)
-        work.calls += calls[part.get("counted", 0):]
+        _joined(work, calls[part.get("counted", 0):], move=call.call_id, dispute=part["dispute"])
         part["counted"] = len(calls)
         if isinstance(outcome, Paused):
             part.update(paused=outcome.why, work=outcome.work.to_json())
