@@ -64,7 +64,10 @@ PAGE = 10
 MOST = 50
 #: A provision a search finds is given whole when it is no longer than this (P32's line, about 8,000 tokens; measured 8 Dec 2026,
 #: 32 of the 66,327 held provisions are longer, the median is 685 characters); for a longer one the search gives the parts it found
-#: and the provision's length, and asking for it by its Act and number (tool 3) gives it whole.
+#: and the provision's length, and asking for it by its Act and number (tool 3) gives it whole. A judgment's paragraph a search finds
+#: is given whole under the same line (D489): a longer one, such as the text before a judgment's first numbered paragraph stored as
+#: one passage of up to 90 parts (125,677 characters measured 9 Dec 2026), is given as the parts found with its length, and reading
+#: the judgment around it (tool 5) gives it whole.
 WHOLE = WHOLE_SECTION_CHARACTERS
 #: Stored passages read at a time while a search's results are gathered into provisions and judgments.
 BATCH = 64
@@ -78,7 +81,9 @@ NOTES = (
     "several_acts",           # the name may be more than one held Act; each is searched or read (facts: act, acts)
     "provision_not_held",     # the Act holds no provision of this number (facts: act, number)
     "provision_ambiguous",    # the number may be more than one provision of the Act (facts: act, number, readings)
-    "provision_in_part",      # a long provision shown as the parts found with its opening (facts: label, characters)
+    "provision_in_part",      # a long provision shown as the parts the search found (facts: label, characters)
+    "paragraph_in_part",      # a long paragraph of a judgment shown as the parts the search found (facts: label, paragraph,
+                              # characters)
     "parts_unread",           # some held parts or paragraphs could not be read or tied to the rest (facts: label)
     "not_searched",           # a store could not be searched or read just now (facts: kind)
     "passages_unread",        # some passages a search found could not be read (facts: kind, count)
@@ -126,7 +131,8 @@ class Shown:
     court: str = ""
     year: str = ""
     citation: str = ""
-    #: False where a long provision is shown as the parts found with its opening; characters is then its whole length.
+    #: False where a long provision, or a long paragraph of a judgment, is shown as the parts the search found (D489); characters is
+    #: then its whole length.
     whole: bool = True
     characters: int = 0
     #: How many paragraphs the judgment holds, where it was read.
@@ -773,17 +779,25 @@ class Library:
         paragraph, gap = self._paragraph(collection, position, row)
         first = row.get("locator") or position
         others = {hit_row.get("locator") or at for at, hit_row, _ in hits[1:]} - {first}
-        shown = self._show_judgment(collection, key[1], row, [_passage(at, each) for at, each in paragraph], found_more=len(others))
-        return shown, ([Note("parts_unread", {"label": shown.label})] if gap else [])
+        size = sum(len(each.get("full_text") or "") for _, each in paragraph)
+        if gap or size <= WHOLE or len(paragraph) == 1:
+            shown = self._show_judgment(collection, key[1], row, [_passage(at, each) for at, each in paragraph],
+                                        found_more=len(others))
+            return shown, ([Note("parts_unread", {"label": shown.label})] if gap else [])
+        # Longer than a provision is given whole under (D489): the parts of it the search found, in stored order, with its length.
+        found = {at for at, _, _ in hits}
+        pieces = [_passage(at, each) for at, each in paragraph if at in found]
+        shown = self._show_judgment(collection, key[1], row, pieces, found_more=len(others), whole=False, characters=size)
+        return shown, [Note("paragraph_in_part", {"label": shown.label, "paragraph": pieces[0].place, "characters": size})]
 
-    def _show_judgment(self, collection, case_id, row, pieces, paragraphs=0, found_more=0):
+    def _show_judgment(self, collection, case_id, row, pieces, paragraphs=0, found_more=0, whole=True, characters=0):
         title = " ".join(str(row.get("case_name") or case_id).split())
         court, year = court_title(str(row.get("court") or "")), str(row.get("year") or "")
         citation = " ".join(str(row.get("citation") or "").split())
         facts = {"case_id": case_id, "corpus_revision": collection.revision(), "court": court, "year": year, "citation": citation}
         label = self._give(JUDGMENT, (JUDGMENT, case_id), title, "", facts, pieces)
-        return Shown(label, JUDGMENT, title, tuple(pieces), court=court, year=year, citation=citation, paragraphs=paragraphs,
-                     found_more=found_more)
+        return Shown(label, JUDGMENT, title, tuple(pieces), court=court, year=year, citation=citation, whole=whole,
+                     characters=characters, paragraphs=paragraphs, found_more=found_more)
 
     def _read_whole(self, collection, case_id):
         """Every held passage of one judgment in stored order, grouped into the court's paragraphs, within the call's snapshot."""

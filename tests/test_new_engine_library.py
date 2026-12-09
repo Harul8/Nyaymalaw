@@ -377,6 +377,28 @@ def test_a_search_page_gives_each_judgment_by_its_first_paragraph_found_and_coun
     assert library.words("seller answered", where="judgments").shown[0].found_more == 0
 
 
+def test_a_paragraph_longer_than_a_provision_is_given_whole_comes_as_the_parts_found_with_its_length(library, monkeypatch):
+    # D489: the line a provision is given whole under is the judgment's paragraph's too; here lowered below paragraph 2's length.
+    import nm.engine.library as module
+
+    size = len(JUDGMENT_ROWS[2]["full_text"]) + len(JUDGMENT_ROWS[3]["full_text"])
+    monkeypatch.setattr(module, "WHOLE", size - 1)
+    result = library.words("seller answered", where="judgments")
+    (shown,) = result.shown
+    assert not shown.whole and shown.characters == size
+    assert [(piece.place, piece.part, piece.text) for piece in shown.pieces] == [("2", 2, JUDGMENT_ROWS[3]["full_text"])]
+    assert [(note.code, note.facts) for note in result.notes] == [
+        ("paragraph_in_part", {"label": shown.label, "paragraph": "2", "characters": size})]
+    # Read around it, the paragraph comes whole, under the same label.
+    around = library.judgment(shown.label, paragraph="2").shown[0]
+    assert around.label == shown.label and around.whole
+    assert [piece.text for piece in around.pieces if piece.place == "2"] == [JUDGMENT_ROWS[2]["full_text"], JUDGMENT_ROWS[3]["full_text"]]
+    # A paragraph held as one stored passage is given whole however long: it has no smaller parts to give.
+    monkeypatch.setattr(module, "WHOLE", 10)
+    (alone,) = library.words("reasonable time", where="judgments").shown
+    assert alone.whole and [piece.text for piece in alone.pieces] == [JUDGMENT_ROWS[4]["full_text"]]
+
+
 def test_a_judgment_is_read_whole_or_around_a_paragraph_under_its_first_label(library):
     label = library.words("seller answered", where="judgments").shown[0].label
     whole = library.judgment(label).shown[0]
