@@ -33,7 +33,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from nm.shared.citation_contracts import CASE, READ_FORMATS, court_title, find_reporter_citations
@@ -140,31 +140,45 @@ class CaseIdentityIndex:
             con.close()
         return found
 
-    def adverse_treatments(self, case_ids: tuple[str, ...], held_case_ids: frozenset[str]):
-        """The index's leads by exact case ID, with the fingerprint of the index read.
-
-        The case numbers and leads are read in one snapshot. A lead still needs
-        to be placed in the later judgment before it can support a citation.
-        """
+    @contextmanager
+    def _case_snapshot(self, held_case_ids: frozenset[str]):
+        """One read-only snapshot of the case index corresponding to the held store."""
         try:
             with closing(self._connect()) as con:
                 con.execute("begin")
                 identity = dict(con.execute("select key, value from identity"))
                 indexed = frozenset(case_id for (case_id,) in con.execute("select case_id from cases"))
                 if (identity.get("partial") != "no" or identity.get("cases") != str(len(indexed))
-                        or not indexed or indexed != held_case_ids or not indexed.issuperset(case_ids)):
-                    raise IndexUnavailable("The treatment index does not match the held judgments")
-                records = {
-                    case_id: con.execute(
-                        "select distinct treating_case_id, verb, span from treatment "
-                        "where target_case_id = ? and grade = 'adverse' "
-                        "order by treating_case_id, verb, span", (case_id,),
-                    ).fetchall()
-                    for case_id in case_ids
-                }
+                        or not indexed or indexed != held_case_ids):
+                    raise IndexUnavailable("The case index does not match the held judgments")
+                yield con, hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         except sqlite3.Error as exc:
-            raise IndexUnavailable("The treatment records could not be read") from exc
-        return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest(), records
+            raise IndexUnavailable("The case index records could not be read") from exc
+
+    def recorded_treatments(self, case_ids: tuple[str, ...], held_case_ids: frozenset[str], *, adverse_only=False):
+        """Exact indexed leads. Each still needs to be placed in its held judgment."""
+        if not held_case_ids.issuperset(case_ids):
+            raise IndexUnavailable("A treatment target is outside the held judgments")
+        with self._case_snapshot(held_case_ids) as (con, fingerprint):
+            records = {
+                case_id: con.execute(
+                    "select distinct treating_case_id, verb, span from treatment "
+                    "where target_case_id = ? and (not ? or grade = 'adverse') "
+                    "order by treating_case_id, verb, span", (case_id, adverse_only),
+                ).fetchall()
+                for case_id in case_ids
+            }
+        return fingerprint, records
+
+    def adverse_treatments(self, case_ids: tuple[str, ...], held_case_ids: frozenset[str]):
+        """The adverse subset used by the marks on judgment passages."""
+        return self.recorded_treatments(case_ids, held_case_ids, adverse_only=True)
+
+    def decision_dates(self, held_case_ids: frozenset[str]):
+        """The indexed decision dates and their source fingerprint, by exact case ID."""
+        with self._case_snapshot(held_case_ids) as (con, fingerprint):
+            dates = dict(con.execute("select case_id, decided_on from cases"))
+        return fingerprint, dates
 
     def judgments_in_years(self, years: tuple[int, ...]) -> list[dict]:
         """Every held judgment decided in these years, for name-and-year suggestions."""

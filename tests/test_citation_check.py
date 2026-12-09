@@ -82,6 +82,11 @@ def test_adverse_treatment_is_selected_by_the_exact_held_case_id(index):
         ))
     fingerprint, records = index.adverse_treatments((target, neighbor), held)
     assert records == {target: [("SYN_2006_ACRONYM", "overruled", "the original case was overruled")], neighbor: []}
+    treatment_fingerprint, recorded = index.recorded_treatments((target, neighbor), held)
+    assert treatment_fingerprint == fingerprint
+    assert recorded[neighbor] == [("SYN_2006_ACRONYM", "followed", "the other case was followed")]
+    date_fingerprint, dates = index.decision_dates(held)
+    assert date_fingerprint == fingerprint and dates[target] == "1 July, 1985"
     assert len(fingerprint) == 64
     with sqlite3.connect(index.database) as con:
         con.execute("update identity set value='next build' where key='built_at'")
