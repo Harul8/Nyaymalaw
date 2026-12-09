@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit d5fdddde on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit c8953f41 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -10,7 +10,7 @@ Waiting for your word:
 - R4.3, the search agent: built offline (nm/engine/search_agent.py, nm/engine/library_tools.py; 58 tests) and every tool run free against the real library. Its first live run waits for your word on a paid run.
 - R4.10's engine side is built (Continue from saved work, labels kept, D476's wait). Its server side - a turn run as a step, Stop, a restart mid-turn kept and continued - reuses today's step machinery (D501) and is built with R8.1, which waits for R4-R7; your yes on connecting composition.py and api.py is still to ask. The words for each pause are R7.6's.
 - R4.4, opposing counsel: built offline 9 Dec 2026 (D502, D503), switched by NM_OPPOSING_COUNSEL; not yet run with a model; R10.1 decides whether it stays.
-- R6.1: the words still to write for the reviewer's report, for your approval before its first paid run.
+- R6.1 and R6.2, the review and corrections after it: built offline 9 Dec 2026 on decisions I took at your instruction (D504, D505); their words are in and fingerprinted but not yet approved word for word - for you to read; not yet run with a model.
 - 6.1 Terra on the newer route: not probed (about half a cent, on your word).
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
 - R2.2 and R2.3: for you to read.
@@ -44,6 +44,8 @@ Found along the way, not yet acted on:
 - R0.60 D501 Today's step machinery reused for the new engine (R4.10, R8.1) - Agreed 9 Dec 2026; built with R8.1
 - R0.61 D502 Opposing counsel: how it works, its hand-back, bound, switch, judged (R4.4) - Agreed 9 Dec 2026; built 9 Dec 2026 (see R4.4)
 - R0.62 D503 Opposing counsel's words approved as drafted (R4.4) - Agreed 9 Dec 2026; built 9 Dec 2026 (see R4.4)
+- R0.63 D504 The review: which messages, what it reads, one report, code's checks, failure (R6.1) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R6.1); for the owner to read
+- R0.64 D505 Corrections after review: not shown, reviewed again, two rounds, held back (R6.2) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R6.1); for the owner to read
 
 ## Every decision, in full
 
@@ -109,6 +111,8 @@ Found along the way, not yet acted on:
 - R0.60 D501 Today's step machinery reused for the new engine (R4.10, R8.1)
 - R0.61 D502 Opposing counsel: how it works, its hand-back, bound, switch, judged (R4.4)
 - R0.62 D503 Opposing counsel's words approved as drafted (R4.4)
+- R0.63 D504 The review: which messages, what it reads, one report, code's checks, failure (R6.1)
+- R0.64 D505 Corrections after review: not shown, reviewed again, two rounds, held back (R6.2)
 
 ### R0.1 The model does the work
 
@@ -905,6 +909,34 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.63 D504 The review: which messages, what it reads, one report, code's checks, failure (R6.1)
+
+**What it does.** Taken by Claude on the owner's instruction of 9 Dec 2026, given while R6.1's proposals were being drafted: 'take your decisions and continue with the build, don't wait for me'. Recorded for the owner to read; any part changes on their word. R6.1, THE REVIEW. (1) WHICH MESSAGES (settles D483 (a)'s sorting): a dispute's findings, a short answer and the full advice always (D464); every read-back, since it sets out the facts as NM understood them, which is where an allegation becomes a fact; a questions-only message when any of its questions says what NM will assume if no answer comes, a premise NM will act on; any other questions-only message keeps code's checks alone. Sorted by the move and that field, never by words in the message (R0.5). The case-file entries a message carries, which the board shows, are reviewed with it. (2) WHAT THE REVIEWER READS: the same opening as every agent (the shared words, the whole matter marked for the cache, the one list of moves); its approved words (D494); today's date; the advocate's messages sent while NM worked; the held law before the lead in held words (as counsel is given it, D502); the case file as it will stand with the message; the message as the lead wrote it; on a correction, its own earlier report. Not the lead's working, the agents' reasoning or counsel's case, so that the review stays independent and R10.1 can tell what counsel adds beyond the lead and the reviewer (D466). R5.9's result joins for the full advice when R5.9 is built (D478 (7)). (3) ONE REPORT: the reviewer answers with one move, report_faults - for each fault, the words of the message or case file it lies in, exactly (empty for something missing), what is wrong and how it would mislead or fail the advocate, and the sources that show it by label. No grade of seriousness: its approved words already confine it to faults that would mislead or fail the advocate, nothing for style, and a grade invites minor findings. It does not search: it is offered the one list for the shared cache, and another move is refused once in the approved words (NOT_YOUR_MOVE) and it is then offered only its report; a missing authority is reported as a missing point for the lead to find. (4) CODE'S CHECKS ON THE REPORT: each fault's words must be in the message or the case file (spacing evened out), and each source a page, message or passage the reviewer was given; anything else is named back once, then the fault is kept with what checks out and the rest recorded - never a fault dropped for a bad label, since it may be real. (5) FAILURE, RECORD, CONTINUE: on the turn's model and effort (D294, D470, D479); cut off or out of shape asked once more, any other failure pauses the turn, Stop pauses it, and a message is never shown unreviewed (D454 (4)); more than three calls without a report is out of shape; each review is saved with the turn (its round, faults and what was dropped) and its calls recorded under 'reviewer'; a review paused mid-way is kept with the move and taken up on Continue.
+
+**Rests on.** Owner's instruction, 9 Dec 2026; D464; D483 (a); D466; D478 (7); D494; D294; D470; D454 (4).
+
+**Depends on.** R4.2, R6.1, R6.2.
+
+**How we know it works.** R6.1 and R6.2's offline tests; R10.1 live.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R6.1); for the owner to read
+
+**Imports from old engine.** None.
+
+### R0.64 D505 Corrections after review: not shown, reviewed again, two rounds, held back (R6.2)
+
+**What it does.** Taken by Claude on the owner's instruction of 9 Dec 2026, given while R6.1's proposals were being drafted: 'take your decisions and continue with the build, don't wait for me'. Recorded for the owner to read; any part changes on their word. R6.2, CORRECTIONS AFTER REVIEW (D454 (6)). (1) Where the review finds faults the message is not shown and nothing of it stays: its case-file entries are put in place only when a message is shown, so a corrected read-back gives its new disputes the same labels. The lead is told each fault - its words, what is wrong, its sources - to correct the points named, leave the rest as it was, and give the message again; it may read or search first. (2) The corrected message is reviewed again, the reviewer given its earlier report to check each point was put right and nothing new is wrong. (3) At most two corrections: where the third review still finds faults, the message is shown with each faulty point held back - code takes out the sentences holding the fault's words and puts a plain line in their place; a fault for something missing, or whose words are not in the message, is named in a plain line after the message - and the lead is told how many points were held back. Rounds are counted from the last message shown and start again after it. (4) The plain lines are advocate-facing words in the words file, for R7.6 to show; R5.7 (code's checks) is to reuse the same holding back. (5) The board is drawn from what was shown (R7.4): a message's entries go into the case file as the lead wrote them, the message as shown carries them as shown.
+
+**Rests on.** Owner's instruction, 9 Dec 2026; D454 (6); D464; R7.6.
+
+**Depends on.** R4.2, R6.1, R6.2.
+
+**How we know it works.** R6.1 and R6.2's offline tests; R10.1 live.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R6.1); for the owner to read
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1568,11 +1600,21 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R6.1 The review
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026 with R6.2, offline (D504, D505; taken on the owner's instruction); words for the owner to read; 237 engine tests pass; R5 before it and R5.9's input to come; no paid run
+
+**What it does.** On every message that advises or presents law - a dispute's findings, a short answer to a small request, the full advice (D464) - a separate call reads the whole conversation, every paper, every passage given and the complete checked message, as the other side's counsel and as a senior checking the work, and reports, each with where it is and the source: a cited passage that does not say what it is cited for; a fact misstated, or one person's account put as another's or as settled; a dispute or point a good advocate would raise that is missing; a contradiction; a time limit resting on the wrong provision or event; an adverse treatment record given and left unaddressed (D468); a conclusion that follows a paper's instruction rather than the law and the facts (D469); anything D450 says is not shown. D478 (7): given the code check's result on the confirmed disputes, the review also judges whether each stated reason for a dispute without findings holds, whether the advice's part on each dispute really answers it, and whether a dispute the matter raises was never read back or confirmed. D483 (a): the review also reads a read-back or a question that brings in a material factual interpretation or premise (an allegation put as a fact, one person's account as settled); a question that only asks for something missing, such as a date, keeps code's checks alone. How a message is sorted is settled with the owner when this row is built.
+
+**Notes and evidence.** 9 Dec 2026: design taken as D504 on the owner's instruction ('take your decisions and continue with the build, don't wait for me'); built with R6.1 and R6.2 together, since a review without its corrections can release nothing (D454 (6)).
+9 Dec 2026, R6.1 AND R6.2 BUILT together (D504, D505; owner: 'take your decisions and continue with the build, don't wait for me'), offline only, no paid call. WORDS (nm/engine/instructions.py, fingerprinted; written by Claude under that instruction, not yet approved word for word - for the owner to read, any changed on their word): the reviewer's report move report_faults (each fault's words, what is wrong and how it would mislead or fail the advocate, its sources); what the reviewer is sent (the advocate's messages sent while NM worked, the case file as it will stand on the board, its earlier report, the message); what it is told when its words or labels do not check out; what the lead is told of a review (not shown, each fault in a line); and the advocate-facing lines where a point is held back. THE REVIEWER: nm/engine/review.py (declared in the layout and as unwired until R8.1) - opens as every agent does, then its approved words (D494), today's date and what it is sent; one report; another move refused once, then offered only its report; words and labels named back once, then each fault kept with what checks out and the rest recorded; out of shape past three calls; Stop, failures and Continue as every agent. THE LEAD (nm/engine/lead.py): needs_review sorts by move and, for questions only, by whether a question says what NM will assume; a message is reviewed against the case file as it will stand with it; with faults and corrections left it is not shown and nothing of it stays (its case-file entries go in only when a message is shown, so a corrected read-back gives its new disputes the same labels), and the lead is told each fault; the next review is given the earlier report; after two corrections a point still faulty is held back - the sentences holding its words replaced by the plain line, a missing point named after the message - and the lead told how many; each review saved with the turn and its calls recorded once under 'reviewer'; a paused review kept with the message and taken up on Continue. CHECKS RUN: ruff clean on the engine's changed files; 21 new tests (phase 1, the reviewer alone: its opening, a fault kept with spacing evened, words and labels named back then kept with what checks out, a message sent while NM worked cited, another move refused, out of shape, a failure and Continue, Stop and the one list; phase 2, in the lead: which messages are reviewed (6 cases), a clean message shown and the review saved, faults sending a read-back back with nothing kept and its correction reviewed with the earlier report and labelled once, a point held back after two corrections with the other sentences kept, questions with and without an assumption, a paused review taken up with nothing put in twice, holding back across two sentences, the review reading the law the lead read); eight deliberate breaks of the code, made in a scratch copy, each caught by these tests; then all 237 tests of the new engine, the layout and the reach checks pass. TIMED (D486): holding back four faults in a full advice of 305,868 characters took 26 s at first, because each sentence run was joined again; rewritten to find the words once and map them to sentences, 3.7 ms. LIMITS: the reviewer has not run with a model; the advocate-facing held-back lines wait for R7.6's rendering; R5's code checks (which run before the review) and R5.9's input for the full advice are not built yet; the lead's working case file keeps a held-back message's entries as the lead wrote them, while the message as shown carries them with the point held back (R7.4 draws the board from what was shown).
 
 #### R6.2 Corrections after review
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026 with R6.1, offline (D505); held-back lines shown by R7.6; no paid run
+
+**What it does.** The model corrects only the points the review names; code checks them again (R5); the review reads the corrected points again. At most two rounds; a serious fault still there is held back with a plain note and the rest released.
+
+**Notes and evidence.** 9 Dec 2026: design taken as D505 on the owner's instruction ('take your decisions and continue with the build, don't wait for me'); built with R6.1 and R6.2 together, since a review without its corrections can release nothing (D454 (6)).
+9 Dec 2026: BUILT with R6.1 - see R6.1's notes of the same day.
 
 #### R6.3 Which model reviews
 

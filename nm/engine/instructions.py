@@ -487,6 +487,44 @@ NO_POINTS = "Their counsel found no point for them on this dispute."
 COUNSEL_NOT_FOUND = "What their counsel looked for and could not find: {not_found}"
 COUNSEL_NOT_READ = "What their counsel had not yet read: {not_read}"
 
+# D504, D505 (taken by Claude on the owner's instruction, 9 Dec 2026: 'take your decisions and continue with the build, don't
+# wait for me'; for the owner to read): R6.1's and R6.2's words - the reviewer's report, offered to every agent as one of the
+# provider's own tools (D496 (2)); what code says to the reviewer; what code says to the lead of a review; and the plain lines
+# the advocate sees where a point is held back after two corrections (D454 (6)).
+REVIEWER_MOVES = {
+    "report_faults": {
+        "description": "Report to the lead the faults you find in the message: for each, where it is, what is wrong, and the "
+                       "sources that show it. None where you find none.",
+        "parameters": _closed({
+            "faults": _list(_closed({
+                "words": _text("The words of the message or the case file the fault lies in, exactly as written; empty for "
+                               "something missing."),
+                "fault": _text("What is wrong, and how it would mislead or fail the advocate."),
+                "sources": _texts("The labels of the pages, messages and passages that show it, such as D4, M2 or P3.")}),
+                "The faults you find; none where you find none.")})},
+}
+#: The kinds of message as the reviewer is told them.
+MESSAGE_KINDS = {"read_back": "read-back", "dispute_findings": "findings on a dispute", "ask_questions": "questions",
+                 "short_answer": "short answer", "full_advice": "full advice"}
+ARRIVED_FOR_REVIEW = "The advocate wrote while NM worked on this turn:"
+CASE_FILE_FOR_REVIEW = "The case file as it will stand with this message, shown to the advocate on the board:\n{case_file}"
+EARLIER_REVIEW = ("Your report on the lead's earlier draft of this message, which the lead has corrected; check that each point "
+                  "was put right and that nothing new is wrong:\n{faults}")
+MESSAGE_FOR_REVIEW = "The lead's {kind}, before it goes to the advocate:\n{message}"
+NOT_IN_MESSAGE = "These words are not in the message or the case file as written: {words}."
+NO_SUCH_SOURCE = "No page, message or passage you were given is labelled: {labels}."
+REPORT_AGAIN = "Report again, with the words exactly as written and only the labels you were given."
+#: What code says to the lead of a review (R6.2).
+REVIEW_FOUND = ("Not shown: the review found faults in this message. Correct the points named, leave the rest as it was, and "
+                "give the message again.")
+FAULT_IN = 'In "{words}": {fault}'
+FAULT_MISSING = "Missing: {fault}"
+FAULT_SOURCES = "Sources: {sources}."
+SHOWN_HELD_BACK = "Shown to the advocate, with {count} points held back after two corrections."
+#: The plain lines the advocate sees where a point is held back (D454 (6); R7.6 shows them).
+HELD_BACK = "[Held back: the review found a fault here that two corrections did not put right - {fault}]"
+NOT_PUT_RIGHT = "[The review found a fault that two corrections did not put right - {fault}]"
+
 # What code says to a search agent, and to the lead of what an agent handed back.
 QUESTION_SENT = "The lead's question, on {heading}:\n{question}"
 AGENT_BOUND = ("You have searched as far as one agent may on this question. Hand back now what you have found, and what you had "
@@ -559,4 +597,6 @@ ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, S
                        FOUND_MORE, TREATMENT, DECIDED, CITES_IT, CITING_TREATMENT, CONTENTS, CANNOT_RUN, PAGE_FROM_ONE,
                        repr(NOTE_WORDS), PARAGRAPHS_NOT_SHOWN, repr(COUNSEL_MOVES), DISPUTE_SENT, LAW_BEFORE_LEAD,
                        NO_LAW_YET, COUNSEL_BOUND, PLACES_NOT_HELD, THEIR_POINT, HELPS_THEM, UNDERCUTS, NO_POINTS,
-                       COUNSEL_NOT_FOUND, COUNSEL_NOT_READ])
+                       COUNSEL_NOT_FOUND, COUNSEL_NOT_READ, repr(REVIEWER_MOVES), repr(MESSAGE_KINDS), ARRIVED_FOR_REVIEW,
+                       CASE_FILE_FOR_REVIEW, EARLIER_REVIEW, MESSAGE_FOR_REVIEW, NOT_IN_MESSAGE, NO_SUCH_SOURCE, REPORT_AGAIN,
+                       REVIEW_FOUND, FAULT_IN, FAULT_MISSING, FAULT_SOURCES, SHOWN_HELD_BACK, HELD_BACK, NOT_PUT_RIGHT])

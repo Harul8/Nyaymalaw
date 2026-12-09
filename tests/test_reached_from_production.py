@@ -215,6 +215,9 @@ UNWIRED: dict[str, str] = {
     "nm.engine.matter":
         "the matter as the new engine's models read it (R3.1), built and tested standalone; "
         "R8.1 wires it into the server with the new engine",
+    "nm.engine.review":
+        "the new engine's independent review (R6.1, D504), built and tested standalone; R8.1 wires "
+        "it into the server with the new engine",
     "nm.engine.counsel":
         "the new engine's opposing counsel (R4.4, switchable, on trial), with the search agent (R4.3), "
         "the lead (R4.2) and the library's tools it imports, built and tested standalone; R8.1 wires "

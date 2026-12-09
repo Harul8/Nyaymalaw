@@ -27,19 +27,22 @@ ROOT = Path(__file__).resolve().parent.parent
 #: 2026, plan row R0.59: 'Yes, with these words'): the hand-back's paragraphs field and PARAGRAPHS_NOT_SHOWN, as recorded there.
 #: D503 (owner, 9 Dec 2026, plan row R0.62: 'Approve as drafted'): R4.4's words - opposing counsel's hand-over (COUNSEL_MOVES),
 #: what code says to counsel and what it puts before the lead of counsel's case - added exactly as recorded on R4.4.
-FINGERPRINT = "75863b95e08bd2cfdb3f4df6c963a61fd5c7875fcdcbe51951961e5299fd1540"
+#: D504, D505 (taken by Claude on the owner's instruction of 9 Dec 2026, 'take your decisions and continue with the build,
+#: don't wait for me'; plan rows R0.63, R0.64; for the owner to read): R6.1's and R6.2's words - the reviewer's report
+#: (REVIEWER_MOVES), what code says to the reviewer and to the lead of a review, and the held-back lines.
+FINGERPRINT = "f27afc2773ed6bdc5f465ef0fb61c1dec33d95e726e6b6ec9930e9f7982a2c1e"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():
-    """D496 (2): the lead's moves, the library's tools, the search agent's hand-back and counsel's hand-over (D503) are offered
-    to every agent as the provider's own tools, so each must meet the port's strict tool contract and no two may share a name."""
+    """D496 (2): the lead's moves, the library's tools, the search agent's hand-back and counsel's hand-over (D503) and the
+    reviewer's report (D504) are offered to every agent as the provider's own tools, so each must meet the port's strict tool contract and no two may share a name."""
     from nm.shared.model_port import ToolDefinition
 
     offered = [*instructions.LEAD_MOVES.items(), *instructions.LIBRARY_TOOLS.items(), *instructions.SEARCH_AGENT_MOVES.items(),
-               *instructions.COUNSEL_MOVES.items()]
+               *instructions.COUNSEL_MOVES.items(), *instructions.REVIEWER_MOVES.items()]
     for name, move in offered:
         ToolDefinition(name, move["description"], move["parameters"])
-    assert len({name for name, _ in offered}) == len(offered) == 17
+    assert len({name for name, _ in offered}) == len(offered) == 18
 
 
 def test_every_note_the_library_gives_has_its_words_and_searches_look_where_the_library_does():
