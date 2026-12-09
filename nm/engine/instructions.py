@@ -446,6 +446,47 @@ SEARCH_AGENT_MOVES = {
             "not_read": _text("Where your search was cut short, what you had not yet read; empty otherwise.")})},
 }
 
+# D503 (owner, 9 Dec 2026: 'Approve as drafted'): R4.4's words - opposing counsel's hand-over, offered to every agent as one
+# of the provider's own tools when counsel is switched on (D496 (2), D502 (4)); what code says to counsel; what code puts before
+# the lead of counsel's case, under OTHER_SIDES_CASE. Labels and paragraphs counsel was never shown are named back in NOT_SHOWN
+# and PARAGRAPHS_NOT_SHOWN.
+COUNSEL_MOVES = {
+    "hand_over_case": {
+        "description": "Hand the other side's case to the lead: each point they will make, the passages it rests on by label, "
+                       "and the places in the advocate's own papers that undercut the advocate. The lead reads each passage "
+                       "you name in its held words.",
+        "parameters": _closed({
+            "points": _list(_closed({
+                "point": _text("The other side's point, as their counsel would put it."),
+                "passages": _list(_closed({
+                    "label": _text("The passage's label, such as P3 or J2."),
+                    "paragraphs": _texts("For a judgment, the paragraphs you rely on, as the judgment names them, such as 14; "
+                                         "none for a provision, or to pass on all you were shown of the judgment."),
+                    "why": _text("How it helps the other side.")}),
+                    "The passages the point rests on; none where it rests on the facts alone."),
+                "places": _list(_closed({
+                    "place": _text("The page's or message's label, such as D4 or M2."),
+                    "why": _text("How it undercuts the advocate's case.")}),
+                    "The places in the advocate's own papers or messages that undercut the advocate on this point; none if "
+                    "none.")}),
+                "The other side's points; none where the papers and the held law give them nothing on this dispute."),
+            "not_found": _text("What you looked for to help their case and could not find; empty if nothing."),
+            "not_read": _text("Where your work was cut short, what you had not yet read; empty otherwise.")})},
+}
+DISPUTE_SENT = "The dispute you argue for the other side, {heading}, as the lead's case file holds it now:\n{entry}"
+LAW_BEFORE_LEAD = "The held law already before the lead on this matter:\n{passages}"
+NO_LAW_YET = "No held law is before the lead on this matter yet."
+COUNSEL_BOUND = ("You have worked as far as counsel may on this dispute. Hand over the other side's case now, with what you had "
+                 "not yet read.")
+PLACES_NOT_HELD = ("These places are not in this matter's papers or messages: {places}. Cite only the pages and messages the "
+                   "matter holds.")
+THEIR_POINT = "Their point: {point}"
+HELPS_THEM = "How it helps them: {why}"
+UNDERCUTS = "In the advocate's own papers, [{place}]: {why}"
+NO_POINTS = "Their counsel found no point for them on this dispute."
+COUNSEL_NOT_FOUND = "What their counsel looked for and could not find: {not_found}"
+COUNSEL_NOT_READ = "What their counsel had not yet read: {not_read}"
+
 # What code says to a search agent, and to the lead of what an agent handed back.
 QUESTION_SENT = "The lead's question, on {heading}:\n{question}"
 AGENT_BOUND = ("You have searched as far as one agent may on this question. Hand back now what you have found, and what you had "
@@ -516,4 +557,6 @@ ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, S
                        BOUND_REACHED, repr(LIBRARY_TOOLS), repr(SEARCH_AGENT_MOVES), QUESTION_SENT, AGENT_BOUND, NOT_SHOWN,
                        NOT_READ, FROM_ACTS, FROM_JUDGMENTS, MORE, PROVISION_HEAD, JUDGMENT_HEAD, MARKED, PARAGRAPH, FOUND_ONLY,
                        FOUND_MORE, TREATMENT, DECIDED, CITES_IT, CITING_TREATMENT, CONTENTS, CANNOT_RUN, PAGE_FROM_ONE,
-                       repr(NOTE_WORDS), PARAGRAPHS_NOT_SHOWN])
+                       repr(NOTE_WORDS), PARAGRAPHS_NOT_SHOWN, repr(COUNSEL_MOVES), DISPUTE_SENT, LAW_BEFORE_LEAD,
+                       NO_LAW_YET, COUNSEL_BOUND, PLACES_NOT_HELD, THEIR_POINT, HELPS_THEM, UNDERCUTS, NO_POINTS,
+                       COUNSEL_NOT_FOUND, COUNSEL_NOT_READ])

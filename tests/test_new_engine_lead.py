@@ -8,8 +8,9 @@ from datetime import date
 import pytest
 
 from nm.engine import instructions as words
-from nm.engine.lead import MOST_MOVES, Handback, Paused, Work, offered, run
+from nm.engine.lead import MOST_MOVES, Handback, OtherSidesCase, Paused, Work, offered, run
 from nm.engine.library import LawUnavailable
+from nm.engine.library_tools import Read
 from nm.engine.matter import MatterView, Place
 from nm.shared.budget_contracts import Completion
 from nm.shared.model_port import (
@@ -112,9 +113,9 @@ class Reader:
     def __init__(self):
         self.asked = []
 
-    def run(self, name, arguments):
+    def read(self, name, arguments):
         self.asked.append((name, arguments))
-        return "[P1] The Test Act, 1900, s.5\nA monthly tenancy ends on fifteen days' notice."
+        return Read("[P1] The Test Act, 1900, s.5\nA monthly tenancy ends on fifteen days' notice.")
 
 
 def lead(model, work=None, **given):
@@ -180,13 +181,14 @@ def test_where_one_search_agent_pauses_every_agent_finishes_and_each_ones_work_i
     model = Scripted([search(("X1", "First?"), ("X1", "Second?"))])
     with pytest.raises(Paused) as paused:
         lead(model, Work(case_file={"X1": entry("X1")}), search=agent)
-    kept = paused.value.work.kept_move["agents"]
+    [part] = paused.value.work.kept_moves.values()
+    kept = part["agents"]
     assert paused.value.why == "law_unreachable" and [each["question"] for each in kept] == ["First?", "Second?"]
     assert kept[0]["handback"]["passages"] == (("P1", "It sets the notice.", "[P1] held"),)
     assert kept[1] == {"dispute": "X1", "heading": "Rent arrears", "question": "Second?", "paused": "law_unreachable",
                        "work": '{"kept": true}', "counted": 1}
     assert paused.value.work.calls[-1] == {"agent": "search_agent", "failed": None}, "a paused agent's calls are counted"
-    assert Work.from_json(paused.value.work.to_json()).kept_move == json.loads(json.dumps(paused.value.work.kept_move))
+    assert Work.from_json(paused.value.work.to_json()).kept_moves == json.loads(json.dumps(paused.value.work.kept_moves))
 
 
 def test_a_dispute_added_in_the_same_move_can_be_searched_by_its_heading():
@@ -245,10 +247,19 @@ def test_another_roles_move_is_refused_and_the_lead_told_so():
 
 def test_opposing_counsel_is_offered_only_when_switched_on_and_its_case_comes_back_under_the_dispute():
     model = Scripted([("send_opposing_counsel", {"dispute": "X1", "case_file": []})], [findings()])
-    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), opposing=lambda d, e: f"The tenant says {d} is time-barred.")
+    sent = []
+
+    def counsel(**given):
+        sent.append(given)
+        return OtherSidesCase(((f"{given['dispute']} is time-barred.", (), (("M1", "The advocate says rent is unpaid."),)),))
+
+    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), opposing=counsel)
     assert "send_opposing_counsel" in model.seen[0]["tools"]
-    assert work.messages[1].text == (words.OTHER_SIDES_CASE.format(dispute="Rent arrears") +
-                                      "\nThe tenant says X1 is time-barred.")
+    assert sent[0]["entry"] == entry("X1") and sent[0]["heading"] == "Rent arrears" and sent[0]["law"] == []
+    assert work.messages[1].text == "\n".join([words.OTHER_SIDES_CASE.format(dispute="Rent arrears"),
+                                               words.THEIR_POINT.format(point="X1 is time-barred."),
+                                               words.UNDERCUTS.format(place="M1", why="The advocate says rent is unpaid.")])
+    assert not work.kept_moves
 
 
 def test_several_moves_in_one_proposal_are_carried_out_in_order_each_with_its_result():

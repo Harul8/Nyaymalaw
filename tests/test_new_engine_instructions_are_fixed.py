@@ -25,18 +25,21 @@ ROOT = Path(__file__).resolve().parent.parent
 #: (LIBRARY_TOOLS, with WHERE), the search agent's hand-back (SEARCH_AGENT_MOVES), what code says to a search agent and to the
 #: lead of a hand-back, how each tool's result reads, and NOTE_WORDS - added exactly as recorded on R4.3. D500 (owner, 9 Dec
 #: 2026, plan row R0.59: 'Yes, with these words'): the hand-back's paragraphs field and PARAGRAPHS_NOT_SHOWN, as recorded there.
-FINGERPRINT = "705d5bdd7e51d2efffe61d49467fac35df0158805c268a5a21b33fcd561de253"
+#: D503 (owner, 9 Dec 2026, plan row R0.62: 'Approve as drafted'): R4.4's words - opposing counsel's hand-over (COUNSEL_MOVES),
+#: what code says to counsel and what it puts before the lead of counsel's case - added exactly as recorded on R4.4.
+FINGERPRINT = "75863b95e08bd2cfdb3f4df6c963a61fd5c7875fcdcbe51951961e5299fd1540"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():
-    """D496 (2): the lead's moves, the library's tools and the search agent's hand-back are offered to every agent as the
-    provider's own tools, so each must meet the port's strict tool contract and no two may share a name."""
+    """D496 (2): the lead's moves, the library's tools, the search agent's hand-back and counsel's hand-over (D503) are offered
+    to every agent as the provider's own tools, so each must meet the port's strict tool contract and no two may share a name."""
     from nm.shared.model_port import ToolDefinition
 
-    offered = [*instructions.LEAD_MOVES.items(), *instructions.LIBRARY_TOOLS.items(), *instructions.SEARCH_AGENT_MOVES.items()]
+    offered = [*instructions.LEAD_MOVES.items(), *instructions.LIBRARY_TOOLS.items(), *instructions.SEARCH_AGENT_MOVES.items(),
+               *instructions.COUNSEL_MOVES.items()]
     for name, move in offered:
         ToolDefinition(name, move["description"], move["parameters"])
-    assert len({name for name, _ in offered}) == len(offered) == 16
+    assert len({name for name, _ in offered}) == len(offered) == 17
 
 
 def test_every_note_the_library_gives_has_its_words_and_searches_look_where_the_library_does():

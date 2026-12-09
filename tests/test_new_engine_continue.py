@@ -108,7 +108,7 @@ def test_stop_pauses_with_the_work_saved_and_continue_goes_on_from_it():
 
 def test_a_move_left_without_its_result_is_carried_out_on_continue_and_the_lead_is_not_asked_again():
     class Unreachable(Reader):
-        def run(self, name, arguments):
+        def read(self, name, arguments):
             raise LawUnavailable("down", stores=("acts",), tool="provision", asked=arguments)
 
     model = Scripted([("provision", {"act": "The Test Act, 1900", "number": "5"}), findings()])
@@ -141,11 +141,12 @@ def test_agents_paused_mid_move_are_taken_up_where_they_stood_and_the_dispute_is
     why, saved = lead(lead_model, Work(), **given)
     paused = Work.from_json(saved[-1])
     assert why == "law_unreachable" and list(paused.case_file) == ["X1"]
-    assert [("handback" in agent, agent.get("paused")) for agent in paused.kept_move["agents"]] == [
+    [part] = paused.kept_moves.values()
+    assert [("handback" in agent, agent.get("paused")) for agent in part["agents"]] == [
         (True, None), (False, "law_unreachable")]
     why, saved = lead(lead_model, paused, **given)
     done = Work.from_json(saved[-1])
-    assert why is None and list(done.case_file) == ["X1"] and done.kept_move is None
+    assert why is None and list(done.case_file) == ["X1"] and done.kept_moves == {}
     receipt = done.messages[1].text
     assert receipt.count(words.LABELLED.format(labels="X1 = Rent arrears")) == 1
     assert words.AGENT_FOUND.format(question="First?") in receipt and words.AGENT_FOUND.format(question="Second?") in receipt
@@ -193,7 +194,7 @@ def test_while_nm_waits_nothing_is_held_open_and_the_saved_work_is_the_whole_wor
     model = Scripted([findings()])
     why, saved = lead(model, Work(case_file={"X1": entry("X1")}))
     waiting = Work.from_json(saved[-1])
-    assert why is None and waiting.waiting and waiting.proposal is None and waiting.kept_move is None
+    assert why is None and waiting.waiting and waiting.proposal is None and waiting.kept_moves == {}
     assert Work.from_json(waiting.to_json()) == waiting
 
 
