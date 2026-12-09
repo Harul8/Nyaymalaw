@@ -1,13 +1,15 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 7e9b66bc on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit d0770e12 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
 Waiting for your word:
 - R4.2, the lead's move loop: built offline (nm/engine/lead.py, 21 tests). Its first live run waits for R4.3 (the search agent and the library's tool words) and your word on a paid run.
 - R4.2's gaps for your word: nothing yet bounds a lead that keeps speaking and going on (each message resets the count of 12); a refused move shows the lead the case file rather than naming the unknown dispute (R5.7 will); after a move that ends the turn, the rest of the same proposal is still carried out.
-- R4.3, R4.4, R6.1: the words still to write for the one list of moves every agent is offered - the library's eight tools and the search agent's hand-back, opposing counsel's hand-back, the reviewer's report. They come to you for approval before the first paid run.
+- R4.3, the search agent: design agreed (D498); its exact words (the library's eight tools, the hand-back, how each result and note reads) are drafted on R4.3 for your yes; then the build, offline first.
+- R4.10 must handle a pause in the middle of one of the lead's steps: today the moves left in that step have no results, and agents that had finished lose their hand-backs (found while preparing R4.3).
+- R4.4, R6.1: the words still to write for opposing counsel's hand-back and the reviewer's report, for your approval before their first paid run.
 - 6.1 Terra on the newer route: not probed (about half a cent, on your word).
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
 - R2.2 and R2.3: for you to read.
@@ -34,6 +36,7 @@ Found along the way, not yet acted on:
 - R0.54 D495 The agents call the model on the newer route (R4.14) - Agreed 9 Dec 2026
 - R0.55 D496 The lead's moves, one list for every agent, when NM waits, the bound (R4.2) - Agreed 9 Dec 2026
 - R0.56 D497 The lead's move words approved as drafted (R4.2) - Agreed 9 Dec 2026
+- R0.57 D498 The search agent: how it works, its hand-back, the tools as the model sees them, its bound, failures (R4.3) - Agreed 9 Dec 2026
 
 ## Every decision, in full
 
@@ -93,6 +96,7 @@ Found along the way, not yet acted on:
 - R0.54 D495 The agents call the model on the newer route (R4.14)
 - R0.55 D496 The lead's moves, one list for every agent, when NM waits, the bound (R4.2)
 - R0.56 D497 The lead's move words approved as drafted (R4.2)
+- R0.57 D498 The search agent: how it works, its hand-back, the tools as the model sees them, its bound, failures (R4.3)
 
 ### R0.1 The model does the work
 
@@ -805,6 +809,20 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.57 D498 The search agent: how it works, its hand-back, the tools as the model sees them, its bound, failures (R4.3)
+
+**What it does.** Owner, 9 Dec 2026: 'Yes, all five', to R4.3's five proposals of 9 Dec 2026. (1) HOW A SEARCH AGENT WORKS: one agent for each question the lead sends - the same model at the turn's effort (D479 until measured), opening exactly as the lead's calls open (the shared words, the whole matter, the same list of moves, built once for the turn), then the search agent's approved words (D494), today's date and the lead's question with its dispute's heading. It sees the matter and its question, not the lead's working. It searches with the eight tools, each result given back as the library gives it, its reasoning carried from call to call, until it hands back. Several run side by side; the adapter's 2-second head start lets the others read the first one's cache (AN.34). (2) THE HAND-BACK: one move - the passages it relies on, each by label with why it matters, and what it looked for and could not find. Code checks each label was shown to this agent; one it was never shown is named back to it once so it can correct its hand-back, and if still unknown is dropped and recorded. A hand-back with no passages is an answer: the library does not hold it (D454 (2)). The lead reads the exact held words. (3) THE TOOLS AS THE MODEL SEES THEM: eight plain names; searches take where to look (the whole library, named Acts, judgments only) and a page number - a page stays 10 (D489), the agent turns pages. Each result comes back as text: each passage under its label with its title, number or paragraph, court, year, citation and the library's not-in-force mark, then its held words; a later court's words about a judgment under their own label (D468); each of the library's notes in one plain sentence; whether more results remain. A request the library cannot run as asked is told back in one plain sentence so the agent can ask again; it never stops the turn. The lead reads the library through the same tools (D496 (1)). (4) THE BOUND (R0.6, D471): at 20 moves of its own, or its own reading past 150,000 tokens, it is told and offered only the hand-back, and hands back what it found and what it had not yet read; the lead may send another. Both figures provisional until R10.1 measures. (5) WHEN AN AGENT FAILS: cut off or out of shape, asked once more; then, or on any other failure, or the held law out of reach (D490), the turn pauses with every agent's work kept - the other agents finish and their hand-backs are kept, so Continue (R4.10) runs again only the failed request or agent and no model call is repeated. NEXT: the exact words for the owner's yes (D453 (6)), then the build, offline first.
+
+**Rests on.** D498 (owner, 9 Dec 2026); D461; D462; D466; D468; D471; D479; D489; D490; D494; D495; D496; R0.6.
+
+**Depends on.** R3.3; R4.1; R4.2; R4.14.
+
+**How we know it works.** R4.3's offline tests with a scripted model and a stand-in library; free runs of the tools against the real library; R10.1.
+
+**Status.** Agreed 9 Dec 2026
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1157,7 +1175,184 @@ Not in this draft, each with its own row: the library's eight tools' description
 
 #### R4.3 The search agent
 
-**Status.** Not started; the tools it uses are built (R3.3, tools 1-7), their words for the model wait on R4.1
+**Status.** Design agreed 9 Dec 2026 (D498); the exact words are drafted for the owner's yes (D453 (6)); then the build, offline first. The tools it uses are built (R3.3, tools 1-8).
+
+**What it does.** Finding the held law is an agent's work. For each question the lead sends, a search agent (the same model, given the whole matter and the question) decides what to search for - phrases, words, Acts, sections - uses the eight tools (R3.3), reads what comes back, reads a whole judgment where the question needs it to find the paragraphs that answer it (whether they are the court's own reasoning, the bench, what it relied on), follows a section to the sections it names, a judgment to the judgments it cites and to the later held judgments that cite it (D468), searches again in other words where it found too little, and stops when it has the held law that answers the question or concludes the library does not hold it. It returns the passages it relies on (exact held words, labelled), why each matters, and what it could not find - never a paraphrase in place of the words. If its own reading grows past a size set after measuring, it hands back what it has found and what it has not read, and the lead may send another (D471). Several work side by side, staggered so they read the cache.
+
+**Notes and evidence.** 9 Dec 2026, PROPOSED to the owner ('Start R4.3'), not yet agreed. (1) HOW A SEARCH AGENT WORKS: one agent for each question the lead sends - the same model at the turn's effort (D479 until measured), opening exactly as the lead's calls open (the shared words, the whole matter, the same list of moves, built once for the turn), then the search agent's approved words (D494), today's date and the lead's question with its dispute's heading. It sees the matter and its question, not the lead's working. It searches with the eight tools, each result given back as the library gives it, its reasoning carried from call to call, until it hands back. Several run side by side; the adapter already gives the first a 2-second head start so the others read its cache (AN.34, keyed on the opening and the tools). (2) THE HAND-BACK: one move - the passages it relies on, each by label with why it matters, and what it looked for and could not find. Code checks each label was shown to this agent; one it was never shown is named back to it once so it can correct its hand-back, and if still unknown is dropped and recorded. A hand-back with no passages is an answer: the library does not hold it (D454 (2)). The lead reads the exact held words (built in R4.2). (3) THE TOOLS AS THE MODEL SEES THEM: eight plain names (search by meaning, search by words, read a provision, read an Act's contents, read a judgment, find a judgment, read the provisions a provision names, find the judgments that cite a judgment); searches take where to look (the whole library, named Acts, judgments only) and a page number - a page stays 10 (D489), the agent turns pages rather than choosing a size. Each result comes back as text: each passage under its label with its title, number or paragraph, court, year, citation and the library's not-in-force mark, then its held words; a later court's words about a judgment under their own label (D468); each of the library's 26 notes in one plain sentence; whether more results remain. A request the library cannot run as asked is told back in one plain sentence so the agent can ask again; it never stops the turn. The lead reads the library through the same tools (D496 (1)). (4) THE BOUND (R0.6, D471): at 20 moves of its own, or its own reading past 150,000 tokens (about 25 pages of judgment results at the median of 9 Dec), it is told and offered only the hand-back, and hands back what it found and what it had not yet read; the lead may send another. Both figures provisional until R10.1 measures. (5) WHEN AN AGENT FAILS: cut off or out of shape, asked once more; then, or on any other failure, or the held law out of reach (D490), the turn pauses with every agent's work kept - the other agents finish and their hand-backs are kept, so Continue (R4.10) runs again only the failed request or agent and no model call is repeated. FOUND while preparing this, for R4.10: today a pause in the middle of a proposal of the lead's (a library read or an agent failing) leaves moves without results, and the agents that finished lose their hand-backs; R4.10's Continue must carry out the remaining moves before the lead is called again. NEXT, on the owner's yes: the exact words - the eight tools' descriptions and fields, the hand-back, how each result and note reads, the question line, the bound line - for approval (D453 (6)); then the build, offline with a scripted model and a stand-in library, then free runs of the tools against the real library; no paid run without the owner's word.
+9 Dec 2026: the five proposals AGREED as D498 (owner: 'Yes, all five').
+9 Dec 2026, DRAFT WORDS for the owner's yes (D453 (6)), checked offline: each of the eight tools and the hand-back is a tool the model port accepts and puts on the wire, sample calls pass and malformed ones are refused; every one of the library's 26 notes has its sentence (three in two forms). Drafted in the scratchpad as code (r43_words.py) and written out from it, so the text below is the code:
+R4.3 DRAFT WORDS, 9 Dec 2026 (D498). Each tool: its name, its description, then each field and its description.
+
+=== THE LIBRARY'S EIGHT TOOLS (offered to every agent, the lead included) ===
+
+search_by_meaning
+Search the library for passages near in meaning to what you describe, in the order the meaning index gives. Acts and judgments come back in separate lists, ten of each to a page.
+- text: What you are looking for, in your own words.
+- where: Where to look: library for the whole library, acts for within the Acts you name, judgments for judgments only. [one of: library, acts, judgments]
+- acts: The Acts to look within, by name, where you look within named Acts; none otherwise.
+- page: Which page of results: 1 for the first.
+
+search_by_words
+Search the library for passages that hold every one of your words or, as a phrase, your words together in that order; case, spacing and punctuation are evened out. In the word index's own order; Acts and judgments come back in separate lists, ten of each to a page.
+- words: The words to find.
+- phrase: Whether the words must come together, in this order.
+- where: Where to look: library for the whole library, acts for within the Acts you name, judgments for judgments only. [one of: library, acts, judgments]
+- acts: The Acts to look within, by name, where you look within named Acts; none otherwise.
+- page: Which page of results: 1 for the first.
+
+read_provision
+Read a provision whole, by its Act and its number. The Act is found by its exact name or a checked short name, never an Act of another year; where a name may be more than one held Act, the provision is read from each.
+- act: The Act's name, with its year where you know it.
+- number: The provision's number as the Act's contents show it, such as 73 or Article 21.
+
+read_act_contents
+Read an Act's contents: each provision's number and heading, in the Act's order.
+- act: The Act's name, with its year where you know it.
+
+read_judgment
+Read a judgment given to you, by its label: whole, or a paragraph of it with as many paragraphs either side as you ask.
+- label: The judgment's label, such as J2.
+- paragraph: The paragraph as the judgment names it, such as 14; null to read the judgment whole. [or null]
+- around: How many paragraphs either side of it to read; 0 for none.
+
+find_judgment
+Find a held judgment by its citation, or by its name as the library records it (petitioner v respondent), matched exactly, never a near match. It gives the judgment's label; read_judgment reads it.
+- citation: The citation, such as (2019) 5 SCC 1; null when you look by name. [or null]
+- name: The name, petitioner v respondent; null when you look by citation. [or null]
+
+read_referred_provisions
+Read the provisions of its own Act that a provision given to you names in its words, each whole.
+- label: The provision's label, such as P3.
+
+find_citing_judgments
+Find the held judgments that cite a judgment given to you, latest first: each with the passage where it cites it and any treatment of it the library records.
+- label: The judgment's label, such as J2.
+- page: Which page of results: 1 for the first.
+
+=== THE SEARCH AGENT'S MOVE ===
+
+hand_back
+Hand your findings to the lead: the passages you rely on, by label, why each matters to the question, and what you looked for and could not find. The lead reads each passage you name in its held words.
+- passages: The passages you rely on; none where the library holds nothing that answers the question.
+    - label: The passage's label, such as P3 or J2.
+    - why: Why it matters to the question.
+- not_found: What you looked for and could not find; empty if nothing.
+- not_read: Where your search was cut short, what you had not yet read; empty otherwise.
+
+=== WHAT CODE SAYS TO A SEARCH AGENT, AND TO THE LEAD OF A HAND-BACK ===
+
+- The question, after the agent's own words: "The lead's question, on {heading}:\n{question}"
+- At its bound: You have searched as far as one agent may on this question. Hand back now what you have found, and what you had not yet read; the lead can send another agent for the rest.
+- A hand-back naming labels it was never shown: These labels were not shown to you: {labels}. Hand back only passages you have read.
+- To the lead, after what an agent found: What it had not yet read: {not_read}
+
+=== HOW A TOOL'S RESULT READS ===
+
+- FROM_ACTS: From the Acts:
+- FROM_JUDGMENTS: From the judgments:
+- MORE: More results from the {kind} are held: ask for page {page}.
+- PROVISION_HEAD: [{label}] {title}, {locator}
+- JUDGMENT_HEAD: [{label}] {title}, {court}, {year}, {citation}
+- MARKED: The library marks this Act {mark}.
+- PARAGRAPH: Paragraph {place}:
+- FOUND_ONLY: It holds {count} paragraphs; read_judgment reads them.
+- FOUND_MORE: The search found {count} more of its paragraphs, not shown here; read_judgment reads them.
+- TREATMENT: The library records a later held judgment's treatment of this one ({verb}); its own words:
+- DECIDED: Decided on {date}.
+- CITES_IT: Where it cites [{target}]:
+- CITING_TREATMENT: The library records its treatment of [{target}] ({verb}); its own words:
+- CONTENTS: The contents of {title}, in its order:
+- CANNOT_RUN: The library could not run that request as asked: {reason}.
+- PAGE_FROM_ONE: Pages are numbered from 1
+
+=== EACH NOTE THE LIBRARY MAY GIVE ===
+
+- nothing_found: Nothing held was found among the {kind}.
+- nothing_cites: No held judgment is recorded as citing [{label}].
+- nothing_more_cites: No further held judgment is recorded as citing [{label}].
+- no_words: Your words hold nothing the library can search by: {text}
+- act_not_held: No held Act is named '{act}', by its exact name or a checked short name.
+- another_year: The library holds an Act named '{act}' but of another year, and does not read it in its place.
+- act_unchecked: The checked short names of Acts could not be read just now, so '{act}' could not be checked.
+- several_acts: '{act}' may be any of {acts} held Acts; each is searched or read, under its own title.
+- provision_not_held: No provision numbered '{number}' is held in '{act}'.
+- provision_ambiguous: '{number}' may be any of these provisions of '{act}': {readings}. Ask for the one you mean.
+- provision_in_part: [{label}] is long, {characters} characters; shown are the parts the search found, and read_provision reads it whole.
+- paragraph_in_part: [{label}], {place}, is long, {characters} characters; shown are the parts the search found, and read_judgment reads it whole.
+- parts_unread: Some held parts of [{label}] could not be read or joined to the rest; shown is what could be read.
+- record_unreadable: What you asked for is held but could not be read just now.
+- passages_unread: Passages the search found among the {kind} that could not be read, not shown: {count}.
+- not_given: No passage labelled [{label}] has been given in this matter.
+- paragraph_not_held: [{label}] holds no paragraph '{paragraph}'.
+- refers_to_none: [{label}] names no other provision of its Act in its words.
+- references_unmatched: References in the words of [{label}] that match no single provision of its Act, not shown: {count}.
+- citation_not_read: No case citation could be read in '{citation}'.
+- case_not_held: No held judgment carries the citation '{citation}'.
+- case_not_held_by_name: No held judgment is recorded under exactly the name '{name}'.
+- case_unreadable: The case index names a judgment for this that could not be read from the judgment store.
+- cases_unchecked: The case index could not be read just now, so '{value}' could not be looked for.
+- treatment_unchecked: Later treatment of [{label}] could not be checked just now: none shown here does not mean none is recorded.
+- citing_unchecked: The judgments that cite [{label}] could not be looked for just now.
+- citing_ambiguous: Recorded references that may be to [{label}] or to another judgment, not shown: {count}.
+- citing_passages_unread: Passages citing [{label}] that could not be read, not shown: {count}.
+- citing_treatment_unchecked: How [{label}] treats [{target}] could not be checked just now.
+
+=== A SAMPLE, WITH INVENTED LAW: WHAT AN AGENT IS SHOWN ===
+
+=== search_by_words, page 1 ===
+From the Acts:
+
+[P1] The Example Tenancy Act, 1999, s.106
+106. A monthly tenancy ends on fifteen days' notice in writing, expiring with the end of a month of the tenancy.
+
+[P2] The Example Rent Control Act, 1950, s.12
+The library marks this Act not in force according to India Code.
+12. No tenant shall be evicted save on the grounds below.
+
+From the judgments:
+
+[J1] Asha Rao v Vikram Das, High Court of Example, 2004, (2004) 3 EXL 210
+Paragraph 12:
+A notice that names the wrong month is no notice at all.
+The search found 2 more of its paragraphs, not shown here; read_judgment reads them.
+The library records a later held judgment's treatment of this one (overruled); its own words:
+[J2] Meera Iyer v State of Example, High Court of Example, 2011, (2011) 4 EXL 77
+Paragraph 31:
+We are unable to agree with Asha Rao; it no longer states the law on notice.
+
+More results from the judgments are held: ask for page 2.
+
+'Rent Act' may be any of 2 held Acts; each is searched or read, under its own title.
+
+=== find_judgment ===
+[J3] Ravi Nair v Lata Nair, Supreme Court of India, 2016, (2016) 9 EXL 1
+It holds 42 paragraphs; read_judgment reads them.
+
+=== read_act_contents ===
+The contents of The Example Tenancy Act, 1999, in its order:
+s.105: Lease defined
+s.106: Duration of certain leases
+s.107: Leases how made
+
+=== find_citing_judgments ===
+[J4] Prakash v Union of Example, High Court of Example, 2009, (2009) 2 EXL 15
+Decided on 2009-03-14.
+Where it cites [J1]:
+Paragraph 8:
+As held in Asha Rao, the notice must name the right month.
+The library records its treatment of [J1] (followed); its own words:
+[J4] Prakash v Union of Example, High Court of Example, 2009, (2009) 2 EXL 15
+Paragraph 9:
+We follow Asha Rao.
+
+=== notes ===
+No provision numbered '106A' is held in 'The Example Tenancy Act, 1999'.
+
+No held judgment is recorded under exactly the name 'Rao v Das'.
+
+=== a request the library cannot run ===
+The library could not run that request as asked: A judgment is looked for by its citation or by its name.
 
 #### R4.4 Opposing counsel (on trial)
 
