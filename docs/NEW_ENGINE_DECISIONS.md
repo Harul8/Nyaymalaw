@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit d57bab6d on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 8507af63 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -8,7 +8,7 @@ Waiting for your word:
 - R4.2, the lead's move loop: built offline (nm/engine/lead.py, 21 tests). Its first live run waits for R4.3 (the search agent and the library's tool words) and your word on a paid run.
 - R4.2's gaps for your word: nothing yet bounds a lead that keeps speaking and going on (each message resets the count of 12); a refused move shows the lead the case file rather than naming the unknown dispute (R5.7 will); after a move that ends the turn, the rest of the same proposal is still carried out.
 - R4.3, the search agent: built offline (nm/engine/search_agent.py, nm/engine/library_tools.py; 58 tests) and every tool run free against the real library. Its first live run waits for your word on a paid run.
-- R4.10's engine side is built (Continue from saved work, labels kept, D476's wait). Left for R8.1, with your yes on reusing today's step_jobs.py, step_worker.py and activity.py: the server taking a turn up after a restart, and Stop and Continue on the page. The words for each pause are R7.6's.
+- R4.10's engine side is built (Continue from saved work, labels kept, D476's wait). Its server side - a turn run as a step, Stop, a restart mid-turn kept and continued - reuses today's step machinery (D501) and is built with R8.1, which waits for R4-R7; your yes on connecting composition.py and api.py is still to ask. The words for each pause are R7.6's.
 - R4.4, R6.1: the words still to write for opposing counsel's hand-back and the reviewer's report, for your approval before their first paid run.
 - 6.1 Terra on the newer route: not probed (about half a cent, on your word).
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
@@ -40,6 +40,7 @@ Found along the way, not yet acted on:
 - R0.57 D498 The search agent: how it works, its hand-back, the tools as the model sees them, its bound, failures (R4.3) - Agreed 9 Dec 2026
 - R0.58 D499 The search agent's and the library's words approved as drafted (R4.3) - Agreed 9 Dec 2026
 - R0.59 D500 A judgment handed back by the paragraphs relied on (R4.3) - Agreed 9 Dec 2026; built 9 Dec 2026 (see R4.3)
+- R0.60 D501 Today's step machinery reused for the new engine (R4.10, R8.1) - Agreed 9 Dec 2026; built with R8.1
 
 ## Every decision, in full
 
@@ -102,6 +103,7 @@ Found along the way, not yet acted on:
 - R0.57 D498 The search agent: how it works, its hand-back, the tools as the model sees them, its bound, failures (R4.3)
 - R0.58 D499 The search agent's and the library's words approved as drafted (R4.3)
 - R0.59 D500 A judgment handed back by the paragraphs relied on (R4.3)
+- R0.60 D501 Today's step machinery reused for the new engine (R4.10, R8.1)
 
 ### R0.1 The model does the work
 
@@ -856,6 +858,20 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.60 D501 Today's step machinery reused for the new engine (R4.10, R8.1)
+
+**What it does.** Owner, 9 Dec 2026: 'Yes, reuse them', to 'Reuse step_jobs, step_worker and activity for R8.1?'. REUSED AS KEPT SERVER PARTS (today's app, not the old engine), for R4.10's server side and R8.1: (1) nm/app/step_jobs.py - each turn worked on the server's own step threads, never inside the request (the request waits up to 20 s, then says the step is working); the fair limits (3 at once, 2 for one advocate); a waiting step stopped with nothing run or charged; Stop asked of a step at work (ask_stop, stop_asked), which the new engine reads as its stopping(); the content-free record of each step - taken, begun, ended - so the next start knows what an earlier run left (48f3). (2) nm/app/step_worker.py - the step worker in a process of its own (NM_STEP_WORKER=separate): the one claim on the store's steps, the beat, the orderly stop, the progress the page reads, and at its start the steps an earlier run left taken up. (3) nm/app/activity.py - the one ledger, so that a restart or stop waits for a turn at work and the idle timer reads quiet correctly. LEFT BEHIND (D486): R1.5's plain refusal of every step (it goes when R8.1 connects the engine); nothing of the old engine's step bodies, Steer or windows of questions (already archived); no limit changed. WHAT CHANGES, with R8.1: the step's work becomes the new engine's turn (lead.run, saving its work after every move and on every pause, through R8.2's sealed store); after a restart a turn whose saved work is unfinished is kept, NM says so and the advocate continues it (D454 (8)) - Continue runs the engine again from the saved work (R4.10, built). BUILT WITH R8.1, which depends on R4-R7.
+
+**Rests on.** D501 (owner, 9 Dec 2026); D454 (8); D465; D167; D486; D482.
+
+**Depends on.** R4.10, R8.1.
+
+**How we know it works.** R8.1's tests: a turn run as a step; Stop; a restart mid-turn kept and continued; the browser.
+
+**Status.** Agreed 9 Dec 2026; built with R8.1
+
+**Imports from old engine.** nm/app/step_jobs.py, step_worker.py, activity.py (kept server parts).
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1569,6 +1585,7 @@ The library could not run that request as asked: A judgment is looked for by its
 **What it does.** The server runs every new message through the new engine (in the step worker as today), under the advocate's permission and the model they chose. The 'NM is being rebuilt' status (R1.5) goes.
 
 **Notes and evidence.** 9 Dec 2026 (R3.5, D493): the library takes the citing index as citing_index=CitingIndex(<build copy>/.nm/retrieval/citing-judgments.sqlite3); the server must pass it, and a folder the work is applied to needs its own build of the index (the index is bound to its judgment store's revision and is not tracked by git).
+9 Dec 2026, D501: the owner's yes on reusing nm/app/step_jobs.py, step_worker.py and activity.py for the new engine's turns (R4.10's server side: Stop, a restart mid-turn kept and continued). The yes on connecting composition.py and api.py is still to ask.
 
 #### R8.2 Saving and reopening
 
