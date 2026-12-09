@@ -715,6 +715,11 @@ class Library:
             keys.update(readable)
         return (collection.instrument_positions(keys) if keys else frozenset()), notes
 
+    def short_names(self):
+        """The owner's checked short names of Acts (D129-D131) as the search holds them, for code's check that an Act named is the
+        Act cited (D510 (2)); empty where none are read."""
+        return self._aliases()
+
     def _aliases(self):
         # Kept as it is even when empty: an unread list (retrieval.UnreadAliases) is empty and says why.
         aliases = getattr(self.search, "aliases", None)

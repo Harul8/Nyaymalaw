@@ -250,8 +250,11 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
         every = offered(reader=reader, opposing_on=opposing is not None, others=others)
         check = None
         if checked:
+            short_names = library.short_names() if callable(getattr(library, "short_names", None)) else {}
+
             def check(data):
-                return code_checks.run(data, places=matter.places, arrived=work.arrived, law=work.before_lead, today=today)
+                return code_checks.run(data, places=matter.places, arrived=work.arrived, law=work.before_lead, today=today,
+                                       aliases=short_names)
         while True:
             if stopping is not None and stopping():
                 raise Paused("stopped", work)
@@ -734,10 +737,12 @@ def _counsel(sent, work, opposing, every):
 
 
 def _put_before_lead(work, item):
-    """A provision or judgment as put before the lead, joined to what the lead was already given under its label (R4.4)."""
-    before = work.before_lead.get(item.label)
-    merged = library_tools.merge(library_tools.from_json(before) if before is not None else None, item)
-    work.before_lead[item.label] = library_tools.to_json(merged)
+    """A provision or judgment as put before the lead, joined to what the lead was already given under its label (R4.4); a later
+    court's judgment shown with it is put before the lead under its own label too (D510 (3))."""
+    for each in library_tools.under_labels(item):
+        before = work.before_lead.get(each.label)
+        merged = library_tools.merge(library_tools.from_json(before) if before is not None else None, each)
+        work.before_lead[each.label] = library_tools.to_json(merged)
 
 
 def _entries(case_file):

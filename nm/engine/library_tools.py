@@ -98,10 +98,7 @@ def _given(value):
 
 def _every(shown):
     for item in shown:
-        yield item
-        yield from (treatment.source for treatment in item.adverse_treatments)
-        if item.citing is not None:
-            yield from (treatment.source for treatment in item.citing.treatments)
+        yield from under_labels(item)
 
 
 # ---------------------------------------------------------------------------------------------------------------- the words
@@ -185,6 +182,17 @@ def note(code, facts) -> str:
 
 
 # ---------------------------------------------------------------------------------------------------------------- what an agent saw
+
+
+def under_labels(item: Shown):
+    """Each provision or judgment an item puts before an agent under its own label - the item, and each later court's judgment
+    shown with it, which show() gives under its own label with its treating words. One walk for what a read shows (Read.shown)
+    and for what a hand-back puts before the lead (D510 (3))."""
+    yield item
+    for treatment in item.adverse_treatments:
+        yield from under_labels(treatment.source)
+    for treatment in (item.citing.treatments if item.citing is not None else ()):
+        yield from under_labels(treatment.source)
 
 
 def merge(seen: Shown | None, item: Shown) -> Shown:

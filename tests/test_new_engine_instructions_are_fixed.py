@@ -33,7 +33,9 @@ ROOT = Path(__file__).resolve().parent.parent
 #: D506-D509 (taken by Claude on the owner's instructions of 9 Dec 2026, 'take your decisions and continue with the build'
 #: and 'Yes, start R5'; plan rows R0.65-R0.68; for the owner to read): what code's checks (R5) tell the lead of each failure,
 #: and the advocate-facing lines where a point is held back after two corrections.
-FINGERPRINT = "2920a0d48fe04d35296cb9249e78be984ba73296147a353ccd2ac448b6bdca6c"
+#: D510, D511 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, go on'; plan rows R0.69, R0.70; for the owner
+#: to read): what code's checks of names, amounts, dates and workings tell the lead (R5.3, R5.5).
+FINGERPRINT = "2a2a174aa4bc7b14e364a5e2e81809b7b997de7df88207a94adb0c08499b1eb7"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():

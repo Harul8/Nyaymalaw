@@ -548,6 +548,15 @@ EFFECT_CLAIM = "Only code may say that something was {verb}; NM does nothing out
 CHECK_HELD_BACK = ("[Held back: this could not be confirmed against the papers and the law NM read after two corrections - "
                    "{fault}]")
 LIMIT_HELD_BACK = "[Held back: the time limit for {step} did not come out after two corrections - {fault}]"
+# D510, D511 (taken by Claude on the owner's instructions, 9 Dec 2026; 'Yes, go on'; for the owner to read): names and figures.
+CASE_NOT_GIVEN = ("{name} is not among the judgments put before NM in this turn, nor named on a page or message this sentence "
+                  "cites.")
+CASE_NOT_CITED = "{name} is {labels}, which this sentence does not cite."
+ACT_NOT_CITED = "{name} is not the Act of the provisions this sentence cites ({labels})."
+AMOUNT_NOT_IN = ("{amount} is not on {labels}; a figure NM works out shows its working, such as 6 × Rs. 50,000 = "
+                 "Rs. 3,00,000.")
+DATE_NOT_IN = "{date} is not on {labels}."
+WORKING_WRONG = "This comes to {right}, not {written}."
 
 # What code says to a search agent, and to the lead of what an agent handed back.
 QUESTION_SENT = "The lead's question, on {heading}:\n{question}"
@@ -626,4 +635,5 @@ ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, S
                        REVIEW_FOUND, FAULT_IN, FAULT_MISSING, FAULT_SOURCES, SHOWN_HELD_BACK, HELD_BACK, NOT_PUT_RIGHT, CHECKS_FOUND,
                        CHECK_IN_LIMIT, LABEL_NOT_GIVEN, LABEL_NOT_HELD, PAGE_NOT_READ, QUOTE_NOT_IN, QUOTE_NOT_FOUND, NO_WORKING,
                        NOT_A_DATE, STEP_DOES_NOT_COME_OUT, STEP_NOT_FOLLOWING, LAST_DAY_NOT_LAST_STEP, DAYS_LEFT_WRONG,
-                       LIMIT_PROVISION_NOT_GIVEN, START_NOT_ON_PAGE, CODE_WORD, EFFECT_CLAIM, CHECK_HELD_BACK, LIMIT_HELD_BACK])
+                       LIMIT_PROVISION_NOT_GIVEN, START_NOT_ON_PAGE, CODE_WORD, EFFECT_CLAIM, CHECK_HELD_BACK, LIMIT_HELD_BACK,
+                       CASE_NOT_GIVEN, CASE_NOT_CITED, ACT_NOT_CITED, AMOUNT_NOT_IN, DATE_NOT_IN, WORKING_WRONG])

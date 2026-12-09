@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit d650c3eb on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 3176aa2a on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -11,7 +11,7 @@ Waiting for your word:
 - R4.10's engine side is built (Continue from saved work, labels kept, D476's wait). Its server side - a turn run as a step, Stop, a restart mid-turn kept and continued - reuses today's step machinery (D501) and is built with R8.1, which waits for R4-R7; your yes on connecting composition.py and api.py is still to ask. The words for each pause are R7.6's.
 - R4.4, opposing counsel: built offline 9 Dec 2026 (D502, D503), switched by NM_OPPOSING_COUNSEL; not yet run with a model; R10.1 decides whether it stays.
 - R6.1 and R6.2, the review and corrections after it: built offline 9 Dec 2026 on decisions I took at your instruction (D504, D505); their words are in and fingerprinted but not yet approved word for word - for you to read; not yet run with a model.
-- R5, code's checks of each message: the first slice (citations, quotations, time-limit workings, code words and effect claims, and corrections shared with the review) built offline 9 Dec 2026 on decisions I took at your instruction (D506-D509); its words are for you to read. Next: R5.3 (names match the passage cited) and R5.5 (figures and dates), then R5.9 and R5.8.
+- R5, code's checks of each message: the first slice (citations, quotations, time-limit workings, code words and effect claims, and corrections shared with the review) built offline 9 Dec 2026 on decisions I took at your instruction (D506-D509); the second (case and Act names against the passages cited, amounts and dates against the papers in Indian forms, workings worked again) built offline the same day (D510, D511); the words of both are for you to read. Next: R5.9 (every confirmed dispute covered) and R5.8 (the check as saved, with R7).
 - 6.1 Terra on the newer route: not probed (about half a cent, on your word).
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
 - R2.2 and R2.3: for you to read.
@@ -51,6 +51,8 @@ Found along the way, not yet acted on:
 - R0.66 D507 Citations: labels given; quotations word for word (R5.1, R5.2) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
 - R0.67 D508 Time-limit workings worked again by the calendar (R5.4) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
 - R0.68 D509 No code words; no effect only code may claim (R5.6) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
+- R0.69 D510 Names match the passage cited; a later court's judgment under its own label (R5.3) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.3); for the owner to read
+- R0.70 D511 Amounts and dates against the papers; workings worked again (R5.5) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.3); for the owner to read
 
 ## Every decision, in full
 
@@ -122,6 +124,8 @@ Found along the way, not yet acted on:
 - R0.66 D507 Citations: labels given; quotations word for word (R5.1, R5.2)
 - R0.67 D508 Time-limit workings worked again by the calendar (R5.4)
 - R0.68 D509 No code words; no effect only code may claim (R5.6)
+- R0.69 D510 Names match the passage cited; a later court's judgment under its own label (R5.3)
+- R0.70 D511 Amounts and dates against the papers; workings worked again (R5.5)
 
 ### R0.1 The model does the work
 
@@ -1002,6 +1006,34 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.69 D510 Names match the passage cited; a later court's judgment under its own label (R5.3)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; 'Yes, start R5'; 'Yes, go on' to the second slice). Recorded for the owner to read; any part changes on their word. R5.3: NAMES MATCH THE PASSAGE CITED (D453 (1)-(2)). (1) CASES: a case named outside quotation marks - as 'A v B' (v, v., vs, vs., versus) or by a reporter citation - must be a judgment put before the lead in this turn, and its sentence must cite that judgment's label. Matched by exact keys from the shared citation contracts only: the parties' names as whole words at the pivot, as the stored title gives them (case_short_names; case and punctuation evened, the words exact), or the reporter citation's key (reporter_key). A case named that is not among the judgments given is law from memory, unless a page or message its sentence cites names it (the papers name it; NM reports what they say). (2) ACTS: in a sentence that cites a provision, an Act named with its year (the Transfer of Property Act, 1882) or by one of the owner's checked short names (D129-D131) must be the Act of a provision that sentence cites, matched by the shared instrument key (instrument_candidates). An Act named without its year or a checked short name, or in a sentence that cites no provision, is not checked by code: 'the Act' refers back, and Acts are named in facts and in what was not found, which code cannot tell from law; there the review judges law from memory (R6.1). This narrows the row's 'an Act named with no citation is a fault' to what code can tell exactly. (3) A LATER COURT'S JUDGMENT shown with a passage (its treating words, under its own label) is put before the lead under its own label as well. What a library read shows already listed it so (library_tools), but a passage a search agent or counsel handed back was put before the lead without it, so a citation of it would have failed R5.1; both now use one walk (library_tools.under_labels). [Corrected 9 Dec 2026 while building: the first wording said the search agent and counsel recorded it wrongly too; they did not.] (4) The old engine's citations.py is not reused (D486): the shared contracts already hold the exact keys.
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D453 (1)-(2); D129-D131.
+
+**Depends on.** R4.9, R5.1.
+
+**How we know it works.** R5's offline tests.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.3); for the owner to read
+
+**Imports from old engine.** None.
+
+### R0.70 D511 Amounts and dates against the papers; workings worked again (R5.5)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; 'Yes, start R5'; 'Yes, go on' to the second slice). Recorded for the owner to read; any part changes on their word. R5.5: FIGURES AND DATES AGAINST THE PAPERS (D458, D472). (1) AN AMOUNT is a figure marked as rupees (Rs., Rs, INR, the rupee sign, Rupees) or written in lakh or crore, read in the forms D472 names: the Indian grouping and the western, '/-', decimals, lakh(s), lac(s) and crore(s) after a figure, and amounts in words (Rupees Two Lakhs Fifty Thousand only). A plain number with no rupee mark (days, months, section numbers, years) is not an amount. (2) An amount or a date in a sentence that cites a source must be on one of the sources it cites, by value (Rs. 5,00,000/- on the page answers to 5 lakhs in the message; a bare 5,00,000 on the page counts), unless it is the result of a working shown in the same message, a date a time limit's working in the message counts from or comes to, or today. Dates are read as D508 (4). Words in quotation marks are left to R5.2. (3) A FIGURE NM WORKS OUT is shown as a working: amounts and plain numbers joined by +, -, x, the multiplication and division signs, * or /, with percentages, then = and the result (6 months x Rs. 50,000 = Rs. 3,00,000; Rs. 5,00,000 x 18% x 2 = Rs. 1,80,000); a unit word may follow a number. Code works each again, multiplying and dividing before adding and taking away, and the result must agree to the last figure written (Rs. 24,657.53 to the paisa, Rs. 24,658 to the rupee, Rs. 1.8 lakh to the tenth of a lakh). Code puts in no figure of its own: what does not come out goes back to the model. (4) An amount or date in a sentence citing nothing is not checked against the papers (the review asks whether a fact is grounded); a working is checked wherever it is. (5) The archived figures code is not reused (D486): the reading of lakh, crore and amounts in words is written fresh beside the date reading.
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D453 (3); D458; D472; D451.
+
+**Depends on.** R4.9, R5.4.
+
+**How we know it works.** R5's offline tests.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.3); for the owner to read
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1643,7 +1675,12 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R5.3 Names match the passage cited
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (R5's second slice, D510, D511); words for the owner to read; no paid run
+
+**What it does.** A case or Act named in a sentence is the one its citation points to (by case name, reporter citation or Act title); a case or Act named with no citation, or one not among the passages given, is law from memory and a fault.
+
+**Notes and evidence.** 9 Dec 2026: design taken as D510 on the owner's instruction ('Yes, go on'); built in R5's second slice (D506 (7)).
+9 Dec 2026, R5 SECOND SLICE BUILT (R5.3 names, R5.5 figures and dates; D510, D511, taken on the owner's instruction 'Yes, go on'), offline only, no paid call. CODE (nm/engine/checks.py): a case named ('A v B' by the shared pattern, or a reporter citation) is a judgment given where that judgment's own short name (case_short_names) or citation key (reporter_key) is written over the same words, and its sentence must cite it; a case not given passes only where a page or message its sentence cites names it. In a sentence citing a provision, an Act named with its year (or 'Code of ... , 1908') or by a checked short name must be the Act of a provision cited (instrument_key; a year written must agree). Amounts read in the Indian forms (Rs., INR, the rupee sign, Rupees; Indian and western grouping; '/-'; lakh, lac, crore; amounts in words with 'only'); an amount or date in a sentence citing a source must be on a source it cites, by value, unless a working in the message comes to it, a time limit's working counts from or comes to it, or it is today; each working (values joined by + - x / and their signs, percentages, a unit word or two, then = and a result) is worked again, multiplying and dividing first, to the last figure written. The lead gives the checks the owner's checked short names (Library.short_names, new). library_tools.under_labels is the one walk for a later court's judgment under its own label; the lead now puts a hand-back's later judgments before itself by it (D510 (3)). WORDS (instructions.py, fingerprinted; for the owner to read): six failure lines for names, amounts, dates and workings. FOUND WHILE BUILDING: the shared case pattern stops at a lowercase 'of', reading 'X v State of Y' and 'X v Union of India' as 'X v State' and 'X v Union' - matching each given judgment's own short names where written fixes it without changing the shared pattern; an Act pattern could start inside '65B' ('B of the Evidence Act, 1872') - it now needs a word's start. CHECKS RUN: ruff clean; 38 new tests (68 test functions in the file, 93 cases with parameters): 11 case-name cases, 7 Act cases, checked short names with and without a year, a later court's judgment under its own label, names with 'of' in a party, 7 amount cases, workings (right, wrong, to the paisa, to the rupee, in lakh, x before +), amounts in words, 5 date cases, dates a time limit comes to, quoted amounts left to R5.2, and the lead handing the checks the short names; 18 deliberate breaks of the code in a scratch copy - 15 caught at first, the 3 missed (short name with a year, a wrong amount in words, x before +) each given a test and then caught; all 330 tests of the new engine, the layout and the reach checks pass (one counsel test now expects the later judgment before the lead, as D510 (3) decides). TIMED (D486): first 1.5 s on a 145,000-character advice against 300 pages, 40 provisions and 20 judgments (name patterns rebuilt per sentence, every text broken into tokens twice); after building the patterns once, tokenising only where '=' is written and cutting each text once, 27 ms for a dispute's findings and 267 ms for a 136,000-character full advice. LIMITS: a case written 'X versus Y' in capitals on a page (VERSUS) is not read there, so the lead must cite it otherwise; an Act named without its year is left to the review; a figure worked out in words without '=' fails as not on the page until shown as a working; a correction round spent on a false failure costs one lead call. Next: R5.9 (every confirmed dispute covered) and R5.8 (the check as saved, with R7).
 
 #### R5.4 Time-limit workings come out
 
@@ -1656,11 +1693,13 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R5.5 Figures and dates against the papers
 
-**Status.** Agreed (D458); not started
+**Status.** Built 9 Dec 2026, offline (R5's second slice, D510, D511); words for the owner to read; no paid run
 
 **What it does.** An amount or a date stated with a page or message citation appears there (in any common written form); a figure NM works out (a total, interest, a balance) shows its working, and code works it again, as for time limits. D472: the forms English papers in India use are read - Rs. 5,00,000/-, INR and the rupee sign, the Indian grouping (1,00,000), lakh and crore in figures and words, amounts in words; dates day first (03/04/2024 is 3 April), a date that could be read either way read day first.
 
 **Notes and evidence.** 9 Dec 2026: the date reading D472 asks for is built in nm/engine/checks.py (dates_in) for R5.4 and is to be reused here; amounts are still to build.
+9 Dec 2026: design taken as D511 on the owner's instruction ('Yes, go on'); built in R5's second slice (D506 (7)).
+9 Dec 2026: BUILT in R5's second slice - see R5.3's notes of the same day.
 
 #### R5.6 What only code may say; what is not shown
 

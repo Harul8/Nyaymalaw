@@ -267,4 +267,5 @@ def test_what_counsel_hands_over_joins_the_law_before_the_lead():
 
     model = Scripted([("send_opposing_counsel", {"dispute": "X1", "case_file": []})], [findings()])
     work, _ = lead(model, Work(case_file={"X1": entry("X1")}), opposing=send)
-    assert list(work.before_lead) == ["J1"] and "A wrong month is no notice." in work.messages[1].text
+    # D510 (3): the later court's judgment shown with J1 is put before the lead under its own label too.
+    assert sorted(work.before_lead) == ["J1", "J2"] and "A wrong month is no notice." in work.messages[1].text
