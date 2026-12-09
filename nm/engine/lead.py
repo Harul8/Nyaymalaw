@@ -237,6 +237,10 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
     Counsel sent in a proposal works after the proposal's other moves are carried out, each counsel side by side (D502 (1)), so
     that the case file and the law it is given are as the whole proposal left them.
 
+    R4.5 (D516 (2)): once a message on which NM waits has been shown, nothing more of its proposal is carried out - no read,
+    search agent or counsel; each move left is answered words.AFTER_WAITING in the lead's record. A message sent back by code's
+    checks or the review was not shown, and the rest of its proposal is carried out.
+
     R4.10, Continue: run() again with the work as it was saved, in this process or another; the library's labels are taken back
     first, then every move of the last proposal left without a result is carried out - a move that had put its case-file entries
     in place goes on from its kept part, its agents' work taken up (D498 (5)) - and only then is the lead called again."""
@@ -282,6 +286,9 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
                 calls = list(result.calls)
             work.proposal = work.proposal or {"spoke": False, "ends": False}
             for call in calls:
+                if work.proposal["ends"]:
+                    work.messages.append(ToolMessage("tool", words.AFTER_WAITING, call_id=call.call_id))
+                    continue
                 receipt, kind = _carry_out(call, work, reader=reader, search=search, opposing=opposing, review=review,
                                            check=check, allowed=allowed, every=every)
                 if receipt is not None:
@@ -289,6 +296,11 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
                 work.proposal["spoke"] |= kind in ("spoke", "ends")
                 work.proposal["ends"] |= kind == "ends"
             sent = [call for call in calls if call.name == COUNSEL and call.call_id in work.kept_moves]
+            if work.proposal["ends"]:
+                for call in sent:
+                    del work.kept_moves[call.call_id]
+                    work.messages.append(ToolMessage("tool", words.AFTER_WAITING, call_id=call.call_id))
+                sent = []
             for call, receipt in zip(sent, _counsel(sent, work, opposing, every), strict=True):
                 work.messages.append(ToolMessage("tool", receipt, call_id=call.call_id))
             spoke, ends = work.proposal["spoke"], work.proposal["ends"]

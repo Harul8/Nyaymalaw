@@ -1,12 +1,12 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit d584d48a on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit fced9a06 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
 Waiting for your word:
 - R4.2, the lead's move loop: built offline (nm/engine/lead.py, 21 tests). Its first live run waits for R4.3 (the search agent and the library's tool words) and your word on a paid run.
-- R4.2's gaps for your word: nothing yet bounds a lead that keeps speaking and going on (each message resets the count of 12); a refused move shows the lead the case file rather than naming the unknown dispute (R5.7 will); after a move that ends the turn, the rest of the same proposal is still carried out.
+- R4.2's gaps for your word: nothing yet bounds a lead that keeps speaking and going on (each message resets the count of 12) - D516 leaves it to R10.1's measure of one go, a bound then on your word; a refused move shows the lead the case file rather than naming the unknown dispute (R5.7 will). The third gap - the rest of a proposal carried out after NM says it waits - is closed by D516.
 - R4.3, the search agent: built offline (nm/engine/search_agent.py, nm/engine/library_tools.py; 58 tests) and every tool run free against the real library. Its first live run waits for your word on a paid run.
 - R4.10's engine side is built (Continue from saved work, labels kept, D476's wait). Its server side - a turn run as a step, Stop, a restart mid-turn kept and continued - reuses today's step machinery (D501) and is built with R8.1, which waits for R4-R7; your yes on connecting composition.py and api.py is still to ask. The words for each pause are R7.6's.
 - R4.4, opposing counsel: built offline 9 Dec 2026 (D502, D503), switched by NM_OPPOSING_COUNSEL; not yet run with a model; R10.1 decides whether it stays.
@@ -15,6 +15,7 @@ Waiting for your word:
 - R4.13, one cached opening: built offline 9 Dec 2026 on a decision I took at your instruction (D513) - every role already opened the same way; now each agent's own moves are cached as they grow, by the provider's implicit mode, and each call records the tokens written to the cache as well as read. Probed at your word through the built code (at most US$0.0037): Luna takes the mode, and each move read every earlier move from the cache; time and the share at the lead's real size are R10.1's.
 - 6.1 Terra on the newer route: probed at your word 9 Dec 2026 through the built code (US$0.0037): tool calls, reasoning carried and each move read from the cache, as on Luna.
 - R4.15 and R4.9, built offline 9 Dec 2026 on decisions I took at your instruction: each agent's calls name which agent made them and each agent's figures are worked from them (D514); each message is saved as written and as released, the full advice's 'What I understood' marks assumptions, and a test holds each kind's parts to D463 and D450 (D515). D515's one changed sentence to the model is for you to read.
+- R4.5, the pace, built offline 9 Dec 2026 on a decision I took at your instruction (D516): once NM has shown a message on which it waits, nothing more of that proposal is carried out (no research or counsel before the advocate answers); and when the advocate asks for everything in one go, their request confirms each dispute the lead finds, so the check that every dispute is covered works in both paces. The changed words to the model are for you to read.
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
 - R2.2 and R2.3: for you to read.
 - Applying anything to the main folder or the live site: nothing is applied; D482 holds until the new engine passes.
@@ -59,6 +60,7 @@ Found along the way, not yet acted on:
 - R0.72 D513 One cached opening: the latest move cached by the provider's implicit mode (R4.13) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R4.13); for the owner to read
 - R0.73 D514 Each agent accounted for: which agent each call was, and the figures (R4.15) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
 - R0.74 D515 Writing each message: saved as written and as released; the full advice marks assumptions; each kind's shape held (R4.9) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
+- R0.75 D516 Pace: nothing more once NM waits; one go counts its disputes (R4.5) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
 
 ## Every decision, in full
 
@@ -136,6 +138,7 @@ Found along the way, not yet acted on:
 - R0.72 D513 One cached opening: the latest move cached by the provider's implicit mode (R4.13)
 - R0.73 D514 Each agent accounted for: which agent each call was, and the figures (R4.15)
 - R0.74 D515 Writing each message: saved as written and as released; the full advice marks assumptions; each kind's shape held (R4.9)
+- R0.75 D516 Pace: nothing more once NM waits; one go counts its disputes (R4.5)
 
 ### R0.1 The model does the work
 
@@ -1102,6 +1105,20 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.75 D516 Pace: nothing more once NM waits; one go counts its disputes (R4.5)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; 'Yes, start R4.5'). Recorded for the owner to read; any part changes on their word. R4.5: PACE, worked from D460, D471 and D478. (1) WHAT IS ALREADY BUILT AND SERVES R4.5 (read in the code, 9 Dec 2026): the lead judges the pace from the advocate's own words (its words, D494: read back first unless they ask for the whole work at once or for something small); the read-back, a short answer and the full advice always end with NM waiting; a dispute's findings and questions say whether NM waits or goes on; at the read-back the lead groups disputes worked together (worked_with, D471 (1)); in one go each dispute's findings are checked, reviewed and shown as each finishes and NM goes on (D471 (4)); the lead looks across every dispute before the full advice (its words, D471 (5)); a confirmed dispute stays confirmed (D512 (1)). (2) NOTHING MORE ONCE NM WAITS (new, code): once a message on which NM waits has been shown, nothing more of the same proposal is carried out - no read of the library, no search agent, no counsel - since NM has told the advocate it waits for them (D460: confirm before research) and nothing done after it would be read in this turn. Each move left gets a plain result in the lead's record, so that its conversation stays whole: 'Not carried out: NM is waiting for the advocate after your message.' Counsel sent in that proposal does not work either (it works only after the proposal's other moves, D502 (1), so after NM waits); its case-file entries stay as put. A message sent back by code's checks or the review was not shown, so the rest of its proposal is carried out as now. (3) ONE GO COUNTS ITS DISPUTES (new words for the model, for the owner to read): where the advocate asks for the whole work at once there is no read-back to confirm, so no dispute was confirmed and code's count of D478 counted none. The advocate's request for the whole work takes in each dispute the lead finds; the case file's 'confirmed' now says so: 'Whether the advocate has confirmed this dispute - by confirming or correcting your read-back, or by asking for the whole work at once, which takes in each dispute you find; once confirmed it stays so - one they later drop is set aside, saying why.' Code's count, the hand-back and the plain line (D512) then work in both paces. (4) STAYS THE MODEL'S: which pace the advocate asked for, a change of pace they ask for later, and which disputes go together. (5) MEASURED, NOT BOUNDED: research sent in the same proposal as a message on which NM waits, before it, is carried out but not read in this turn; R10.1 counts how often from each call's move (D514). R4.2's open gap - nothing bounds a lead that keeps speaking and going on in one turn - is left without a fixed bound: one go is long by design (each dispute shown as it finishes) and a number would cut a large matter short; R10.1 measures messages per dispute in one go, and a bound is set from that, on the owner's word.
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D460; D471; D478; D502 (1); D512.
+
+**Depends on.** R4.2, R4.4, R5.9.
+
+**How we know it works.** R4.5's offline tests; test matters both ways in R10.1; browser check.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; for the owner to read
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1657,7 +1674,12 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R4.5 Pace: read back first, then as the advocate asks
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (D516; owner: 'Yes, start R4.5'): the pace is the lead's (R4.2); now nothing more of a proposal is carried out once NM waits, and in one go the advocate's request confirms each dispute the lead finds (words for the owner to read). Not yet: test matters both ways (R10.1); a browser check; a bound on a long one-go turn, set from R10.1's measure.
+
+**What it does.** By default NM first reads back its understanding and the disputes as it sees them and waits for the advocate to confirm or correct; then it works dispute by dispute - research, the gaps asked about and settled - and gives the full advice at the end. When the advocate asks for everything in one go, it works straight through; when they ask for something small, it answers just that. The advocate can change the pace at any time by saying so; the lead judges it from their words. D471: at the read-back the lead groups disputes that share facts or law, to be worked together; when the advocate asks for everything in one go, each dispute's findings are checked, reviewed and shown as each finishes (independent disputes may run side by side), and the full advice comes after the bring-together step.
+
+**Notes and evidence.** 9 Dec 2026: D516 (R0.75). The pace itself is the lead's and was built with R4.2. New: once a message on which NM waits is shown, nothing more of its proposal is carried out (counsel included); in one go the advocate's request takes in each dispute the lead finds, so code's count of D478 works in both paces. A bound on a long one-go turn is left to R10.1's measure.
+9 Dec 2026, BUILT (D516), offline. nm/engine/lead.py: in the move loop, once a message on which NM waits has been shown, each move left in the proposal is answered AFTER_WAITING in the lead's record and not carried out - no read, search agent or counsel; counsel sent earlier in the same proposal is let go (taken off the kept moves, answered the same way), its case-file entries kept. A message sent back by checks or review, or one after which NM goes on, leaves the rest of the proposal to be carried out as before. nm/engine/instructions.py: AFTER_WAITING ('Not carried out: NM is waiting for the advocate after your message.') and the case file's 'confirmed' now names the advocate's request for the whole work at once as confirming each dispute the lead finds; fingerprint changed naming D516. TESTS: three new (nothing more once NM waits, counsel included, each move answered; a message sent back or going on leaves the rest carried out; continued after a pause in the waiting message's review, the rest still not carried out) and the shape test checks the 'confirmed' words. All 527 engine and adapter tests pass. MUTATION: seven deliberate breaks, all caught. No model call, no paid run.
 
 #### R4.6 The case file
 

@@ -39,7 +39,9 @@ ROOT = Path(__file__).resolve().parent.parent
 #: the full advice's part for every confirmed dispute, and code's words when one is not covered (R5.9).
 #: D515 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, start R4.9'; plan row R0.74; for the owner to read):
 #: the full advice's 'What I understood' marks anything assumed as an assumption (D450 (1)).
-FINGERPRINT = "969c8ed1ff577b93a1ba38ff80fd47c92e29a7bfbe11489da2e30097e430621d"
+#: D516 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, start R4.5'; plan row R0.75; for the owner to read):
+#: a dispute is confirmed by the advocate's request for the whole work at once as well (D516 (3)), and AFTER_WAITING.
+FINGERPRINT = "cbc363aece9a4ffec225d229bdfa51f823a2df97070d4729f796150d4bf63a77"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():
@@ -128,3 +130,5 @@ def test_each_kind_of_message_has_the_parts_d463_and_d450_give_it_each_required(
     understood = [instructions.LEAD_MOVES[kind]["parameters"]["properties"]["understood"]["description"]
                   for kind in ("read_back", "full_advice")]
     assert all("mark anything you assume as an assumption" in each for each in understood), "D450 (1), D463 (1)"
+    confirmed = instructions.CASE_FILE["items"]["properties"]["confirmed"]["description"]
+    assert "asking for the whole work at once" in confirmed, "one go confirms each dispute the lead finds (D516 (3))"

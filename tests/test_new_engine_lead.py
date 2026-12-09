@@ -417,3 +417,62 @@ def test_a_review_paused_and_continued_is_one_agent_its_calls_named_and_joined_o
     assert asked == [None, "{}"] and len(reviewer) == 1
     assert (reviewer[0]["move"], reviewer[0]["kind"], reviewer[0]["calls"], reviewer[0]["failed"], reviewer[0]["cost_usd"]) == (
         "c0.1.1", "dispute_findings", 2, 1, 0.003)
+
+
+# ---------------------------------------------------------------------------------------------------------------- R4.5 (D516)
+
+
+def test_once_nm_waits_nothing_more_of_the_proposal_is_carried_out_no_read_search_or_counsel():
+    sent, reader = [], Reader()
+
+    def agent(**asked):
+        sent.append(asked)
+        return Handback()
+
+    model = Scripted([("send_opposing_counsel", {"dispute": "X1", "case_file": []}), read_back(entry("X1")),
+                      search(("X1", "What notice?")), ("provision", {"act": "The Test Act, 1900", "number": "5"})])
+    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), reader=reader, search=agent,
+                   opposing=lambda **asked: sent.append(asked) or OtherSidesCase())
+    assert work.waiting and work.spoken[0]["kind"] == "read_back" and sent == [] and reader.asked == []
+    results = {message.call_id: message.text for message in work.messages if message.role == "tool"}
+    assert results == {"c0.1.1": words.AFTER_WAITING, "c0.1.2": words.SHOWN, "c0.1.3": words.AFTER_WAITING,
+                       "c0.1.4": words.AFTER_WAITING}, "each move left answered, the conversation whole"
+    assert work.kept_moves == {} and [call["agent"] for call in work.calls] == ["lead"]
+
+
+def test_a_message_sent_back_or_going_on_does_not_stop_the_rest_of_its_proposal():
+    rounds, found = [], []
+
+    def review(**asked):
+        rounds.append(asked["kind"])
+        return Review(faults=({"words": "", "fault": "Part payment is not addressed.", "sources": []},)
+                      if len(rounds) == 1 else ())
+
+    def agent(*, question, **asked):
+        found.append(question)
+        return Handback()
+
+    model = Scripted([findings(), search(("X1", "Sent back?"))], [findings(then="go on"), search(("X1", "Going on?"))],
+                     [advice("X1")])
+    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), search=agent, review=review)
+    assert found == ["Sent back?", "Going on?"] and rounds == ["dispute_findings", "dispute_findings", "full_advice"]
+    assert [spoken["kind"] for spoken in work.spoken] == ["dispute_findings", "full_advice"] and work.waiting
+    assert words.AFTER_WAITING not in [message.text for message in work.messages]
+
+
+def test_continued_after_a_pause_in_the_waiting_messages_review_the_rest_is_still_not_carried_out():
+    asked, sent = [], []
+
+    def review(*, work=None, **given):
+        asked.append(work)
+        if work is None:
+            raise Paused("model_failed", type("Kept", (), {"calls": [], "to_json": lambda self: "{}"})())
+        return Review()
+
+    model = Scripted([read_back(entry("X1")), search(("X1", "What notice?"))])
+    with pytest.raises(Paused) as paused:
+        lead(model, Work(case_file={"X1": entry("X1")}), review=review, search=lambda **given: sent.append(given))
+    kept = Work.from_json(paused.value.work.to_json())
+    done, _ = lead(model, kept, review=review, search=lambda **given: sent.append(given))
+    assert asked == [None, "{}"] and sent == [] and done.waiting and len(model.seen) == 1
+    assert [message.text for message in done.messages if message.role == "tool"] == [words.SHOWN, words.AFTER_WAITING]

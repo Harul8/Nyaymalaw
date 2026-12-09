@@ -242,8 +242,10 @@ CASE_FILE = _list(_closed({
     "question": _text("The legal question it turns on."),
     "worked_with": _texts("Other disputes that share its facts or law and are best worked with it, by label or heading; none if "
                           "none."),
-    "confirmed": {"type": "boolean", "description": "Whether the advocate has confirmed this dispute; once confirmed it stays "
-                                                   "so - one they later drop is set aside, saying why."},
+    "confirmed": {"type": "boolean", "description": "Whether the advocate has confirmed this dispute - by confirming or "
+                                                   "correcting your read-back, or by asking for the whole work at once, which "
+                                                   "takes in each dispute you find; once confirmed it stays so - one they later "
+                                                   "drop is set aside, saying why."},
     "state": _choice(STATES, "Where it stands."),
     "why_no_findings": _text("Where it has no findings yet, why - naming the dispute it is taken with, where it is taken "
                              "with another; empty where it has them."),
@@ -373,6 +375,8 @@ OTHER_SIDES_CASE = "The other side's case on {dispute}, as their counsel built i
 WROTE_WHILE_WORKING = "The advocate wrote while you worked:"
 NOT_YOUR_MOVE = "That move is not yours to make; use the moves your part is given."
 BOUND_REACHED = "You have made {count} moves since you last spoke to the advocate. Speak to them now with what you have."
+#: D516 (2): the result of each move of a proposal left after a message on which NM waits was shown.
+AFTER_WAITING = "Not carried out: NM is waiting for the advocate after your message."
 
 # D499 (owner, 9 Dec 2026: 'Approve as drafted'): R4.3's words - the library's eight tools and the search agent's hand-back,
 # each offered to every agent as one of the provider's own tools (D495, D496 (2)); what code says to a search agent and to
@@ -658,4 +662,4 @@ ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, S
                        CASE_NOT_GIVEN, CASE_NOT_CITED, ACT_NOT_CITED, AMOUNT_NOT_IN, DATE_NOT_IN, WORKING_WRONG,
                        NOT_COVERED_BACK, DISPUTE_COUNTED, NO_FINDINGS, TAKEN_WITH_NONE, TAKEN_WITH_UNWORKED, NO_PART,
                        NOT_COVERED, COVERAGE_FOR_REVIEW, COUNTED_FINDINGS, COUNTED_REASON, COUNTED_PART,
-                       HANDED_BACK_FOR_REVIEW])
+                       HANDED_BACK_FOR_REVIEW, AFTER_WAITING])
