@@ -406,6 +406,9 @@ class ToolMessage:
     text: str = ""
     calls: tuple[ToolCall, ...] = ()
     call_id: str | None = None
+    carried: tuple[str, ...] = ()
+    """An assistant message's ToolCallResult.carried, passed back unchanged so that the model goes on from its own reasoning
+    (D495); never read by the core."""
 
     def __post_init__(self) -> None:
         if self.role not in {"user", "assistant", "tool"}:
@@ -414,6 +417,10 @@ class ToolMessage:
             raise ValueError("Tool conversations carry text only")
         if self.calls and self.role != "assistant":
             raise ValueError("Only the assistant can propose tool calls")
+        if not isinstance(self.carried, tuple) or any(not isinstance(item, str) or not item for item in self.carried):
+            raise ValueError("What a proposal carries is the provider's own items, each as text")
+        if self.carried and self.role != "assistant":
+            raise ValueError("Only the assistant's proposal carries the provider's items")
         if self.role == "tool":
             if not self.call_id or not self.call_id.strip() or not self.text.strip():
                 raise ValueError("A tool result needs its call id and receipt")
@@ -436,10 +443,17 @@ class ToolCallResult:
     latency_ms: int
     retries: int = 0
     completion: Completion = Completion.NOT_ESTABLISHED
+    carried: tuple[str, ...] = ()
+    """The provider's own record of this proposal - the model's reasoning, encrypted, with the proposal as the provider gave it -
+    each item as JSON text, where the provider gives one (D495, 9 Dec 2026). Opaque: the core never reads it; it saves it with the
+    work and passes it back on the assistant message (ToolMessage.carried), so the next call goes on from the model's own reasoning
+    while the provider stores nothing. () where the provider gives none."""
 
     def __post_init__(self) -> None:
         if not self.calls and not (self.text or "").strip():
             raise SchemaViolation("The model proposed neither a tool nor text")
+        if not isinstance(self.carried, tuple) or any(not isinstance(item, str) or not item for item in self.carried):
+            raise SchemaViolation("What a proposal carries is the provider's own items, each as text")
 
     @property
     def usable(self) -> bool:
@@ -456,7 +470,8 @@ def tool_request_text(prompt: Prompt, tools: tuple[ToolDefinition, ...],
                    "parameters": on_the_wire(t.parameters)} for t in tools],
         "messages": [{"role": m.role, "text": m.text, "call_id": m.call_id,
                       "calls": [{"call_id": c.call_id, "name": c.name,
-                                 "arguments": dict(c.arguments)} for c in m.calls]}
+                                 "arguments": dict(c.arguments)} for c in m.calls],
+                      **({"carried": list(m.carried)} if m.carried else {})}
                      for m in messages],
     }, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 

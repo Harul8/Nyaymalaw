@@ -7,7 +7,7 @@ import pytest
 from nm.shared.model_call_budget import SessionCallBudget
 from nm.shared.model_config import ModelConfig, TierConfig
 from nm.shared.model_port import (ConfigurationError, ContentRefused, OutputTruncated,
-    Prompt, ProviderUnavailable, SchemaViolation, Tier, ToolDefinition)
+    Prompt, ProviderUnavailable, SchemaViolation, Tier)
 
 from nm.shared.model_openai_adapter import OpenAIModelAdapter as Adapter
 
@@ -167,14 +167,6 @@ def test_plain_multiple_text_parts_preserve_every_exact_character():
     port,_=adapter(result=result)
     assert port.complete(Prompt("Exact text"),Tier.ROUTINE,max_tokens=200).text=="First second."
 
-def test_sol_chat_tools_fail_before_dispatch_or_reservation():
-    session=FakeSession()
-    port,client=adapter(budget=session)
-    tool=ToolDefinition("read","Read",SCHEMA)
-    with pytest.raises(ConfigurationError,match="tool calling"):
-        port.tool_call(Prompt("Exact text"),(tool,),Tier.ROUTINE,max_tokens=200)
-    assert not client.calls and not client.counts and not session.requests
-
 def test_legacy_chat_shape_and_cached_read_cost_remain_supported():
     port,client=adapter(model="gpt-4.1-mini-2025-04-14")
     result=port.structured(Prompt("Exact text","Stable"),SCHEMA,Tier.ROUTINE,max_tokens=200)
@@ -182,13 +174,6 @@ def test_legacy_chat_shape_and_cached_read_cost_remain_supported():
     assert not client.counts
     assert result.usage.cost_usd==port._config.for_tier(Tier.ROUTINE).cost(100,10,cached_tokens=30)
 
-
-def test_terra_chat_tools_fail_before_dispatch_or_reservation():
-    session = FakeSession()
-    port, client = adapter(model="gpt-6.1-terra", budget=session)
-    with pytest.raises(ConfigurationError, match="tool calling"):
-        port.tool_call(Prompt("Exact text"), (ToolDefinition("read", "Read", SCHEMA),), Tier.ROUTINE, max_tokens=200)
-    assert not client.calls and not client.counts and not session.requests
 
 
 @pytest.mark.parametrize("model", ["gpt-6.1-terra", "gpt-6-luna", "gpt-6.1-sol"])

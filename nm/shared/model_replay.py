@@ -75,6 +75,7 @@ def _decode(record):
     data["completion"] = Completion(data["completion"])
     if kind == "ToolCallResult":
         data["calls"] = tuple(port.ToolCall(**c) for c in data["calls"])
+        data["carried"] = tuple(data.get("carried", ()))
         return port.ToolCallResult(**data)
     if kind == "ModelResult":
         if data.get("downgraded_from"):
@@ -85,7 +86,8 @@ def _decode(record):
 
 def _messages_from_wire(rows):
     return tuple(
-        port.ToolMessage(**{**row, "calls": tuple(port.ToolCall(**call) for call in row["calls"])})
+        port.ToolMessage(**{**row, "calls": tuple(port.ToolCall(**call) for call in row["calls"]),
+                            "carried": tuple(row.get("carried", ()))})
         for row in rows
     )
 

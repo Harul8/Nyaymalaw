@@ -282,12 +282,13 @@ def _opening(kwargs: dict[str, Any]) -> str | None:
     """What names the opening a Responses request asks the cache to keep beyond its instructions (plan AN.34): its model, its effort,
     its answer's format, its instructions and the first marked part of what it sends - all that a call reading it must share;
     None where it marks no such part."""
-    system = next((message["content"][0]["text"] for message in kwargs["input"] if message["role"] == "system"), "")
+    system = next((message["content"][0]["text"] for message in kwargs["input"] if message.get("role") == "system"), "")
     for message in kwargs["input"]:
-        if message["role"] != "system" and isinstance(message["content"], list):
+        if message.get("role") not in (None, "system") and isinstance(message.get("content"), list):
             marked = next((part["text"] for part in message["content"] if "prompt_cache_breakpoint" in part), None)
             if marked is not None:
-                shaped = [kwargs["model"], kwargs.get("reasoning"), kwargs.get("text"), system, marked]
+                # D495: the tools an agent is offered are part of what a call reading the cache must share.
+                shaped = [kwargs["model"], kwargs.get("reasoning"), kwargs.get("text"), kwargs.get("tools"), system, marked]
                 return hashlib.sha256(json.dumps(shaped, sort_keys=True, default=str).encode("utf-8")).hexdigest()
     return None
 
@@ -315,6 +316,115 @@ def _within(model: str, max_tokens: int | None) -> int | None:
     """What a call asks its model to write (D27, plan AN.33): never more than that model writes (MAX_OUTPUT), so that a bounded
     session reserves, and the provider is asked for, what the model can give."""
     return max_tokens if max_tokens is None else min(max_tokens, MAX_OUTPUT.get(model, max_tokens))
+
+
+#: D495: what a proposal on the newer route may carry back - the model's reasoning, any words it wrote, and its tool calls.
+_CARRIED_KINDS = frozenset({"reasoning", "message", "function_call"})
+
+
+def _plain(value):
+    """A provider output item as plain JSON data, exactly as the provider gave it (None fields left out)."""
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json", exclude_none=True)
+    if isinstance(value, SimpleNamespace):
+        return {key: _plain(item) for key, item in vars(value).items() if item is not None}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value
+
+
+def _arguments(text):
+    try:
+        return json.loads(text, object_pairs_hook=_json_object, parse_constant=_invalid_json_constant)
+    except (TypeError, ValueError) as exc:
+        raise SchemaViolation("Tool arguments were not valid JSON") from exc
+
+
+def _message_text(item) -> str:
+    """An assistant message item's words; a refusal is refused, anything else unclear is out of shape."""
+    content = item.get("content") if isinstance(item, dict) else getattr(item, "content", None)
+    role = item.get("role") if isinstance(item, dict) else getattr(item, "role", None)
+    status = item.get("status") if isinstance(item, dict) else getattr(item, "status", None)
+    parts = [_plain(part) for part in content] if isinstance(content, list) else None
+    if role != "assistant" or status not in (None, "completed") or not parts:
+        raise SchemaViolation("The provider's message in a tool proposal is unclear")
+    if any(part.get("type") == "refusal" for part in parts):
+        raise ContentRefused("The provider refused this tool proposal")
+    if any(part.get("type") != "output_text" or not isinstance(part.get("text"), str) for part in parts):
+        raise SchemaViolation("The provider's message in a tool proposal is not text")
+    return "".join(part["text"] for part in parts)
+
+
+def _responses_proposal(response) -> tuple[str | None, tuple[ToolCall, ...], tuple[str, ...]]:
+    """A Responses answer to a tool call (D495) as its words, its tool calls and what it carries back, or why it is not one."""
+    status = getattr(response, "status", None)
+    incomplete = getattr(response, "incomplete_details", None)
+    reason = getattr(incomplete, "reason", None)
+    if status == "incomplete" and reason == "max_output_tokens":
+        raise OutputTruncated("Tool proposal stopped at the output ceiling")
+    if status == "incomplete" and reason == "content_filter":
+        raise ContentRefused("The provider refused this tool proposal")
+    if status == "failed" or getattr(response, "error", None) is not None:
+        raise ProviderUnavailable("The provider response failed")
+    output = getattr(response, "output", None)
+    if status != "completed" or incomplete is not None or not isinstance(output, list) or not output:
+        raise SchemaViolation("The provider did not establish a completed tool proposal")
+    words, calls, carried = [], [], []
+    for item in output:
+        kind = getattr(item, "type", None)
+        if kind not in _CARRIED_KINDS:
+            raise SchemaViolation("The provider returned an unsupported item in a tool proposal")
+        if kind == "function_call":
+            if getattr(item, "status", None) not in (None, "completed"):
+                raise SchemaViolation("The provider did not complete a tool proposal")
+            calls.append(ToolCall(getattr(item, "call_id", None), getattr(item, "name", None),
+                                  _arguments(getattr(item, "arguments", None))))
+        elif kind == "message":
+            words.append(_message_text(item))
+        carried.append(json.dumps(_plain(item), ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")))
+    return "".join(words) or None, tuple(calls), tuple(carried)
+
+
+def _carried_items(message: ToolMessage) -> list[dict[str, Any]]:
+    """The provider's items an assistant message carries, sent back as they came - once they are shown to be that message's own
+    proposal: the same tool calls in the same order with the same arguments, and the same words."""
+    items = []
+    for text in message.carried:
+        try:
+            item = json.loads(text, parse_constant=_invalid_json_constant)
+        except ValueError as exc:
+            raise ValueError("What a proposal carries is not the provider's items") from exc
+        if not isinstance(item, dict) or item.get("type") not in _CARRIED_KINDS:
+            raise ValueError("What a proposal carries is not the provider's items")
+        items.append(item)
+    try:
+        proposed = [(item.get("call_id"), item.get("name"), _arguments(item.get("arguments")))
+                    for item in items if item["type"] == "function_call"]
+        words = "".join(_message_text(item) for item in items if item["type"] == "message")
+    except ModelError as exc:
+        raise ValueError("What a proposal carries is not the provider's items") from exc
+    if proposed != [(call.call_id, call.name, dict(call.arguments)) for call in message.calls] or words != message.text:
+        raise ValueError("What a proposal carries is not the proposal it came with")
+    return items
+
+
+def _responses_history(messages: tuple[ToolMessage, ...]) -> list[dict[str, Any]]:
+    """An agent's conversation after its opening, as Responses input items (D495): the advocate's or the harness's words, each
+    proposal (with what it carries, where it carries anything) and each tool's result under its call."""
+    items: list[dict[str, Any]] = []
+    for message in messages:
+        if message.role == "user":
+            items.append({"role": "user", "content": message.text})
+        elif message.role == "tool":
+            items.append({"type": "function_call_output", "call_id": message.call_id, "output": message.text})
+        elif message.carried:
+            items += _carried_items(message)
+        else:
+            if message.text.strip():
+                items.append({"role": "assistant", "content": message.text})
+            items += [{"type": "function_call", "call_id": call.call_id, "name": call.name,
+                       "arguments": json.dumps(call.arguments, allow_nan=False)} for call in message.calls]
+    return items
 
 
 class OpenAIModelAdapter:
@@ -503,8 +613,9 @@ class OpenAIModelAdapter:
         guard_tool_budget(prompt, tools, tier, messages, max_tokens)
         cfg = self._cfg(tier)
         max_tokens = _within(cfg.model, max_tokens)
-        if cfg.model in ("gpt-6.1-sol", "gpt-6.1-terra"):
-            raise ConfigurationError("This model does not support Chat Completions tool calling")
+        if cfg.model in _RESPONSES_EFFORT:
+            return self._responses_tool_call(prompt, tools, tier, messages, max_tokens, cfg)
+        # Chat Completions: only releases outside the newer route (D495), which reason not at all.
         request_budget, max_tokens = self._budget_for(cfg.model, max_tokens)
         started = time.perf_counter()
         wire = []
@@ -532,8 +643,6 @@ class OpenAIModelAdapter:
                   "tool_choice": "required", "parallel_tool_calls": False}
         if max_tokens is not None:
             kwargs["max_completion_tokens"] = max_tokens
-        if cfg.model == "gpt-6-luna":
-            kwargs["reasoning_effort"] = "none"
         response, retries = self._retrying_counted(
             lambda: self._client.chat.completions.create(**kwargs), model=cfg.model,
             call_budget=request_budget)
@@ -565,6 +674,34 @@ class OpenAIModelAdapter:
                 text=getattr(choice.message, "content", None), calls=tuple(calls),
                 tier=tier, provider=self.provider, model=cfg.model, usage=usage,
                 latency_ms=elapsed, retries=retries, completion=completion)
+        except ModelError as exc:
+            exc.usage, exc.latency_ms, exc.retries = usage, elapsed, retries
+            raise
+
+    def _responses_tool_call(self, prompt, tools, tier, messages, max_tokens, cfg) -> ToolCallResult:
+        """D495 (owner, 9 Dec 2026): an agent's call on the newer route. The library's tools are the provider's own tool calls; the
+        model reasons at the call's effort; its reasoning comes back encrypted with its proposal (ToolCallResult.carried) and goes
+        back to it unchanged on the assistant message that holds the proposal, so it goes on from its own reasoning while the
+        provider stores nothing. The opening is marked for the cache as for every Responses call (system; prompt.cache_through and
+        cache_also), so an agent's rounds read it at a tenth of the price."""
+        started = time.perf_counter()
+        wire: list[dict[str, Any]] = []
+        if prompt.system:
+            wire.append({"role": "system", "content": prompt.system})
+        wire.append({"role": "user", "content": _user_content(prompt, responses=True)})
+        wire += _responses_history(messages)
+        fields = {"tools": [{"type": "function", "name": tool.name, "description": tool.description,
+                             "parameters": on_the_wire(tool.parameters), "strict": True} for tool in tools],
+                  # This port requests a typed next action, not optional prose; the model may propose several at once.
+                  "tool_choice": "required", "parallel_tool_calls": True, "include": ["reasoning.encrypted_content"]}
+        response, retries = self._responses_send(wire, cfg, None, max_tokens, effort=prompt.effort, tools=fields)
+        usage = self._usage(self._responses_receipt(response), cfg)
+        elapsed = int((time.perf_counter() - started) * 1000)
+        try:
+            text, calls, carried = _responses_proposal(response)
+            require_tool_calls(calls, tools, messages)
+            return ToolCallResult(text=text, calls=calls, tier=tier, provider=self.provider, model=cfg.model, usage=usage,
+                                  latency_ms=elapsed, retries=retries, completion=Completion.COMPLETE, carried=carried)
         except ModelError as exc:
             exc.usage, exc.latency_ms, exc.retries = usage, elapsed, retries
             raise
@@ -839,17 +976,22 @@ class OpenAIModelAdapter:
         return receipt
 
     def _responses_request(self, messages, cfg, schema, max_tokens, effort=None):
+        response, retries = self._responses_send(messages, cfg, schema, max_tokens, effort=effort)
+        return self._responses_as_chat(response), retries
+
+    def _responses_send(self, messages, cfg, schema, max_tokens, effort=None, tools=None):
+        """One Responses request as sent and settled, with its retries. tools: the request's own tool fields (D495), else None."""
         # A changing user suffix must not replace the reusable instruction
         # boundary. Mark its exact words without elevating any matter content.
         inputs = [{**message, "content": [{"type": "input_text",
                     "text": message["content"],
                     "prompt_cache_breakpoint": {"mode": "explicit"}}]}
-                  if message["role"] == "system" else dict(message)
+                  if message.get("role") == "system" else dict(message)
                   for message in messages]
         kwargs = {"model": cfg.model, "input": inputs, "store": False,
                   # A call's own effort where the product asks one (plan AN.28, D4), else the release's own.
                   "reasoning": {"effort": effort or _RESPONSES_EFFORT[cfg.model]},
-                  "truncation": "disabled"}
+                  "truncation": "disabled", **(tools or {})}
         if schema is not None:
             kwargs["text"] = {"format": {"type": "json_schema", "name": "nm_result",
                                          "strict": True, "schema": on_the_wire(schema)}}
@@ -861,7 +1003,8 @@ class OpenAIModelAdapter:
             # This is a non-generative provider request, with the identical
             # model input/format. It transmits matter text, so permission is
             # checked before counting and again before every generation attempt.
-            count_payload = {key: value for key, value in kwargs.items() if key != "store"}
+            # What the answer includes (D495: the encrypted reasoning) changes what comes back, not what is counted.
+            count_payload = {key: value for key, value in kwargs.items() if key not in ("store", "include")}
             if self._before_dispatch is not None:
                 self._before_dispatch()
             try:
@@ -891,7 +1034,7 @@ class OpenAIModelAdapter:
         finally:
             if first is not None:
                 first.set()
-        return self._responses_as_chat(response), retries
+        return response, retries
 
     def _retrying(self, fn):
         return self._retrying_counted(fn)[0]
