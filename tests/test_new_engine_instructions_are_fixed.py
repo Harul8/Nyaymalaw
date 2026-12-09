@@ -17,8 +17,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 #: Drafted for 82b, 8 Dec 2026, and put to the owner for their yes on the exact words before any paid run. D487 (owner, 8 Dec
 #: 2026, plan row R0.46): R3.1's four words around the matter (ADVOCATE, PAGE_HEADER, RECORDING_HEADER, HIDDEN_TEXT) added as
-#: written.
-FINGERPRINT = "bc8284fcdd1de7a9823055f06dd828e942a975bd5e78c2da1bc97596017e00ee"
+#: written. D494 (owner, 9 Dec 2026, plan row R0.53: 'Approve as drafted'): R4.1's shared opening and the words for the lead, a
+#: search agent, opposing counsel and the reviewer (SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER) added exactly as
+#: recorded on R4.1.
+FINGERPRINT = "a042ba2e4f45a15dc61a494b773fbf5a4c76aa55f7ffe5df1872870d6793298f"
 
 
 def test_the_words_to_the_model_are_the_ones_agreed():
