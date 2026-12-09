@@ -17,15 +17,15 @@ from nm.core_engine.retrieval import HybridSearcher, SearchUnavailable
 
 FORMAT = "nm_citing_judgments_v1"
 BATCH = 500
-SCHEMA = """
-    create table manifest (key text primary key, value text not null);
-    create table links (
-        target text not null, position integer not null, citing text not null, chunk_id text not null,
-        year integer not null, decided_on text not null, primary key (target, position)
-    );
-    create index citing_order on links (target, year desc, decided_on desc, citing, position);
-    create table ambiguous (target text not null, position integer not null, primary key (target, position));
-"""
+SCHEMA = (
+    "create table manifest (key text primary key, value text not null);",
+    "create table links (",
+    "    target text not null, position integer not null, citing text not null, chunk_id text not null,",
+    "    year integer not null, decided_on text not null, primary key (target, position)",
+    ");",
+    "create index citing_order on links (target, year desc, decided_on desc, citing, position);",
+    "create table ambiguous (target text not null, position integer not null, primary key (target, position));",
+)
 
 
 class CitingIndexUnavailable(RuntimeError):
@@ -124,7 +124,7 @@ class CitingIndex:
                 held_case_ids = judgments.judgment_case_ids()
                 case_fingerprint, dates = cases.decision_dates(held_case_ids)
                 date_keys = {}
-                con.executescript(SCHEMA)
+                con.executescript("\n".join(SCHEMA))
                 for start in range(0, size, BATCH):
                     positions = list(range(start, min(start + BATCH, size)))
                     rows = judgments.read(positions)
