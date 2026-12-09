@@ -26,6 +26,8 @@ from nm.shared.model_port import (
 )
 
 TODAY = date(2026, 12, 9)
+HAND_BACK = ToolDefinition("hand_back", words.SEARCH_AGENT_MOVES["hand_back"]["description"],
+                           words.SEARCH_AGENT_MOVES["hand_back"]["parameters"])
 MATTER = MatterView("## The conversation so far\n[M1] The advocate:\nMy client's tenant has not paid rent.",
                     {"M1": Place("M1", "message", "t1", "My client's tenant has not paid rent.")})
 READ = ToolDefinition("provision", "A provision by its Act and number.", {
@@ -130,32 +132,58 @@ def test_the_lead_reads_back_first_and_nm_waits_with_each_new_dispute_labelled()
     assert len(saved) == 1 and work.calls[0]["agent"] == "lead" and work.calls[0]["cached"] == 600
 
 
-def test_search_agents_hand_back_labels_and_the_lead_reads_the_held_words_never_theirs():
+def test_search_agents_hand_back_and_the_lead_reads_the_held_words_they_were_shown_never_theirs():
     asked = []
+    held = "[P1] The Test Act, 1900, s.5\nA monthly tenancy ends on fifteen days' notice."
+    call = {"agent": "search_agent", "model": "gpt-6-luna", "failed": None}
 
-    def agent(dispute, q):
-        asked.append((dispute, q))
-        return Handback((("P1", "It sets the notice."), ("P9", "Never given.")), "No judgment on shops.")
+    def agent(**given):
+        asked.append(given)
+        return Handback((("P1", "It sets the notice.", held),), "No judgment on shops.", "The second page of judgments.",
+                        ("P9",), (call,))
 
     model = Scripted([search(("X1", "What notice ends a monthly tenancy?"))], [findings()])
-    work, saved = lead(model, Work(case_file={"X1": entry("X1")}), search=agent)
+    work, saved = lead(model, Work(case_file={"X1": entry("X1")}), reader=Reader(), search=agent, others=(HAND_BACK,))
     receipt = work.messages[1].text
-    assert asked == [("X1", "What notice ends a monthly tenancy?")]
-    assert receipt.startswith(words.AGENT_FOUND.format(question="What notice ends a monthly tenancy?"))
-    assert "[P1] The Test Act, 1900, s.5\nA monthly tenancy ends on fifteen days' notice." in receipt
-    assert words.WHY_IT_MATTERS.format(why="It sets the notice.") in receipt and "P9" not in receipt
-    assert words.NOT_FOUND.format(not_found="No judgment on shops.") in receipt
-    assert work.dropped == [{"dispute": "X1", "label": "P9"}]
+    assert [(each["dispute"], each["heading"], each["question"]) for each in asked] == [
+        ("X1", "Rent arrears", "What notice ends a monthly tenancy?")]
+    assert [tool.name for tool in asked[0]["offered"]] == model.seen[0]["tools"], "the agent is offered the lead's one list"
+    assert receipt == "\n".join([words.AGENT_FOUND.format(question="What notice ends a monthly tenancy?"), held,
+                                 words.WHY_IT_MATTERS.format(why="It sets the notice."),
+                                 words.NOT_FOUND.format(not_found="No judgment on shops."),
+                                 words.NOT_READ.format(not_read="The second page of judgments.")])
+    assert work.dropped == [{"dispute": "X1", "label": "P9"}] and call in work.calls
     second = model.seen[1]["messages"]
     assert second[0].carried == (json.dumps({"type": "reasoning", "encrypted_content": "r1"}),)
     assert work.waiting and work.spoken[0]["kind"] == "dispute_findings" and len(saved) == 2
+
+
+def test_where_one_search_agent_pauses_every_agent_finishes_and_each_ones_work_is_kept():
+    class AgentWork:
+        def to_json(self):
+            return '{"kept": true}'
+
+    def agent(**given):
+        if given["question"] == "Second?":
+            raise Paused("law_unreachable", AgentWork())
+        return Handback((("P1", "It sets the notice.", "[P1] held"),))
+
+    model = Scripted([search(("X1", "First?"), ("X1", "Second?"))])
+    with pytest.raises(Paused) as paused:
+        lead(model, Work(case_file={"X1": entry("X1")}), search=agent)
+    kept = paused.value.work.kept_agents
+    assert paused.value.why == "law_unreachable" and [each["question"] for each in kept] == ["First?", "Second?"]
+    assert kept[0]["handback"]["passages"] == (("P1", "It sets the notice.", "[P1] held"),)
+    assert kept[1] == {"dispute": "X1", "heading": "Rent arrears", "question": "Second?", "paused": "law_unreachable",
+                       "work": '{"kept": true}'}
+    assert Work.from_json(paused.value.work.to_json()).kept_agents == json.loads(json.dumps(kept))
 
 
 def test_a_dispute_added_in_the_same_move_can_be_searched_by_its_heading():
     asked = []
     model = Scripted([search(("Subletting", "Is subletting a breach?"), case_file=[entry(heading="Subletting")])],
                      [findings("X2")])
-    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), search=lambda d, q: asked.append(d) or Handback())
+    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), search=lambda **given: asked.append(given["dispute"]) or Handback())
     assert asked == ["X2"] and "X2 = Subletting" in work.messages[1].text
 
 
@@ -190,7 +218,7 @@ def test_at_the_bound_the_lead_is_told_and_offered_only_the_speaking_moves():
                                   read_back(entry("X7"))])
 def test_a_move_naming_a_dispute_the_case_file_does_not_hold_is_not_carried_out(move):
     model = Scripted([move], [findings()])
-    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), search=lambda d, q: Handback())
+    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), search=lambda **given: Handback())
     assert work.messages[1].text.startswith(words.CASE_FILE_NOW) and '"dispute": "X1"' in work.messages[1].text
     assert [spoken["kind"] for spoken in work.spoken] == ["dispute_findings"] and "X7" not in work.case_file
 

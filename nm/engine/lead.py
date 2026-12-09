@@ -48,11 +48,16 @@ NEW, DISPUTE = "new", "X"
 
 @dataclass(frozen=True)
 class Handback:
-    """What a search agent hands back for one question (R4.3): the labels of the passages it relies on, each with why it matters,
-    and what it looked for and could not find."""
+    """What a search agent hands back for one question (R4.3; D498 (2)): each passage it relies on - its label, why it matters,
+    and its held words as code put them before the agent (never the agent's own wording, D496 (4)) - what it looked for and could
+    not find, what it had not yet read where its search was cut short, the labels it named but was never shown (dropped), and
+    one record for each of its model calls."""
 
-    passages: tuple[tuple[str, str], ...] = ()
+    passages: tuple[tuple[str, str, str], ...] = ()
     not_found: str = ""
+    not_read: str = ""
+    dropped: tuple[str, ...] = ()
+    calls: tuple[dict, ...] = ()
 
 
 @dataclass
@@ -60,8 +65,10 @@ class Work:
     """The lead's work in one turn, saved after every move. messages: the lead's conversation after its opening (its proposals,
     with what each carries, and each move's result). case_file: each dispute's entry by label. spoken: each message to the
     advocate, as the lead wrote it, in order. opening_case_file: the case file as the turn began ("" for none) - part of the
-    opening, so fixed for the turn, a Continue included. arrived: the advocate's messages that came while NM worked, each with its label. calls: one record per model
-    call. dropped: labels an agent named that the library never gave."""
+    opening, so fixed for the turn, a Continue included. arrived: the advocate's messages that came while NM worked, each with
+    its label. calls: one record per model call, the search agents' included. dropped: labels an agent named but was never shown.
+    kept_agents: where search agents were working when the turn paused, each agent's question and its hand-back, or why it
+    paused and its work, so that Continue (R4.10) runs again only what failed (D498 (5))."""
 
     messages: list = field(default_factory=list)
     case_file: dict = field(default_factory=dict)
@@ -73,6 +80,7 @@ class Work:
     waiting: bool = False
     calls: list = field(default_factory=list)
     dropped: list = field(default_factory=list)
+    kept_agents: list = field(default_factory=list)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
@@ -80,15 +88,21 @@ class Work:
     @classmethod
     def from_json(cls, text: str) -> Work:
         data = json.loads(text)
-        data["messages"] = [ToolMessage(row["role"], row["text"], tuple(ToolCall(**call) for call in row["calls"]),
-                                        row["call_id"], tuple(row["carried"])) for row in data["messages"]]
+        data["messages"] = messages_from_rows(data["messages"])
         return cls(**data)
 
 
-class Paused(Exception):
-    """The turn paused with its work kept: why (stopped, law_unreachable, cut_off, out_of_shape, model_failed) and the work."""
+def messages_from_rows(rows) -> list:
+    """An agent's saved conversation (each ToolMessage as asdict gives it) as the model port takes it."""
+    return [ToolMessage(row["role"], row["text"], tuple(ToolCall(**call) for call in row["calls"]), row["call_id"],
+                        tuple(row["carried"])) for row in rows]
 
-    def __init__(self, why: str, work: Work):
+
+class Paused(Exception):
+    """The turn paused with its work kept: why (stopped, law_unreachable, cut_off, out_of_shape, model_failed) and the work - the
+    lead's, or a search agent's where it was the agent that paused."""
+
+    def __init__(self, why: str, work):
         super().__init__(why)
         self.why, self.work = why, work
 
@@ -108,7 +122,8 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
         tier: Tier = Tier.HARD, today: date | None = None, arriving=None, stopping=None, save=None) -> Work:
     """Run the lead from where its work stands until it has spoken and NM waits; returns the work, saved. matter: the MatterView
     (R3.1). library: the turn's Library (R3.3). reader: the library's tools as the lead reads them - .definitions and
-    .run(name, arguments) -> text (R4.3). search(dispute, question) -> Handback runs one search agent (R4.3). opposing(dispute,
+    .run(name, arguments) -> text (R4.3). search(dispute=, heading=, question=, offered=) -> Handback runs one search agent with
+    the one list of moves the lead is offered (R4.3, D498 (1)); it raises Paused where the agent paused. opposing(dispute,
     entry) -> text runs opposing counsel (R4.4); without it the move is not offered. others: the other roles' moves, offered but
     not the lead's. arriving() -> the advocate's messages sent while NM works. stopping() -> True when the advocate pressed Stop.
     save(work) is called after every move."""
@@ -123,6 +138,7 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
     work.waiting = False
     prompt = _prompt(matter, work, effort, today)
     allowed = {*words.LEAD_MOVES, *(definition.name for definition in (reader.definitions if reader is not None else ()))}
+    every = offered(reader=reader, opposing_on=opposing is not None, others=others)
     while True:
         if stopping is not None and stopping():
             raise Paused("stopped", work)
@@ -135,12 +151,12 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
             work.bound_reached = True
             work.messages.append(ToolMessage("user", words.BOUND_REACHED.format(count=work.since_spoke)))
         tools = offered(reader=reader, opposing_on=opposing is not None, others=others, speaking_only=at_bound)
-        result = _call(model, prompt, tools, tier, work)
+        result = call_model(model, prompt, tools, tier, work)
         work.messages.append(ToolMessage("assistant", result.text or "", calls=result.calls, carried=result.carried))
         ends = spoke = False
         for call in result.calls:
-            receipt, kind = _carry_out(call, work, library=library, reader=reader, search=search, opposing=opposing,
-                                       allowed=allowed)
+            receipt, kind = _carry_out(call, work, reader=reader, search=search, opposing=opposing, allowed=allowed,
+                                       every=every)
             work.messages.append(ToolMessage("tool", receipt, call_id=call.call_id))
             spoke |= kind in ("spoke", "ends")
             ends |= kind == "ends"
@@ -165,36 +181,36 @@ def _prompt(matter, work, effort, today):
                   cache_through=len(head))
 
 
-def _call(model, prompt, tools, tier, work):
-    """One move of the lead. Cut off or out of shape: asked once more, then the turn pauses (D454 (4)); any other failure of the
-    call pauses it at once. Every attempt is recorded."""
+def call_model(model, prompt, tools, tier, work, *, agent="lead"):
+    """One move of an agent (the lead's, or a search agent's with its own work). Cut off or out of shape: asked once more, then
+    the agent pauses (D454 (4)); any other failure of the call pauses it at once. Every attempt is recorded under the agent."""
     for attempt in (1, 2):
         started = time.perf_counter()
         try:
             result = model.tool_call(prompt, tools, tier, messages=tuple(work.messages))
         except (OutputTruncated, SchemaViolation) as exc:
-            _record(work, getattr(exc, "usage", None), None, started, type(exc).__name__)
+            _record(work, agent, getattr(exc, "usage", None), None, started, type(exc).__name__)
             if attempt == 2:
                 raise Paused("cut_off" if isinstance(exc, OutputTruncated) else "out_of_shape", work) from exc
             continue
         except ModelError as exc:
-            _record(work, getattr(exc, "usage", None), None, started, type(exc).__name__)
+            _record(work, agent, getattr(exc, "usage", None), None, started, type(exc).__name__)
             raise Paused("model_failed", work) from exc
-        _record(work, result.usage, result, started, None)
+        _record(work, agent, result.usage, result, started, None)
         return result
     raise AssertionError("unreachable")
 
 
-def _record(work, usage, result, started, failed):
+def _record(work, agent, usage, result, started, failed):
     extra = dict(getattr(usage, "provider_extra", {}) or {})
-    work.calls.append({"agent": "lead", "model": getattr(result, "model", None), "failed": failed,
+    work.calls.append({"agent": agent, "model": getattr(result, "model", None), "failed": failed,
                        "tokens_in": getattr(usage, "tokens_in", None), "cached": getattr(usage, "cached_tokens", None),
                        "tokens_out": getattr(usage, "tokens_out", None), "reasoning": extra.get("reasoning_tokens"),
                        "cost_usd": getattr(usage, "cost_usd", None), "retries": getattr(result, "retries", None),
                        "ms": int((time.perf_counter() - started) * 1000)})
 
 
-def _carry_out(call, work, *, library, reader, search, opposing, allowed):
+def _carry_out(call, work, *, reader, search, opposing, allowed, every):
     """One proposed move, carried out: its result for the lead and what it did - "spoke" (NM goes on), "ends" (NM waits),
     or "" (a move that did not speak)."""
     if call.name not in allowed or (call.name == "send_opposing_counsel" and opposing is None):
@@ -215,8 +231,9 @@ def _carry_out(call, work, *, library, reader, search, opposing, allowed):
         ends = call.name in ALWAYS_WAITS or arguments.get("then") == "wait"
         return "\n".join([words.SHOWN, *lines]), "ends" if ends else "spoke"
     if call.name == "send_search_agents":
-        asked = [(labels[item["dispute"]], item["question"]) for item in arguments["questions"]]
-        return "\n\n".join([*lines, *_search(asked, work, library, search)]).strip(), ""
+        asked = [(labels[item["dispute"]], work.case_file[labels[item["dispute"]]]["heading"], item["question"])
+                 for item in arguments["questions"]]
+        return "\n\n".join([*lines, *_search(asked, work, search, every)]).strip(), ""
     dispute = labels[arguments["dispute"]]
     entry = work.case_file.get(dispute, {})
     try:
@@ -279,39 +296,42 @@ def _relabelled(arguments, labels):
     return data
 
 
-def _search(asked, work, library, search):
-    """The search agents, side by side (the model adapter staggers calls that open alike, so that each reads the cache), and what
-    each found: each passage it relies on in its exact held words under its label, why it matters, and what it could not find
-    (D496 (4)). A label the library never gave is not passed on, and is kept in work.dropped."""
+def _search(asked, work, search, every):
+    """The search agents, side by side (the model adapter gives the first a head start so that the others read its cache), and
+    what each found: each passage it relies on in the held words it was shown, under its label, why it matters, what it could
+    not find and what it had not read (D496 (4), D498). Every agent finishes; where any paused, each agent's hand-back or work is
+    kept and the turn pauses (D498 (5))."""
     if search is None or not asked:
         return []
     with ThreadPoolExecutor(max_workers=len(asked)) as pool:
-        futures = [pool.submit(search, dispute, question) for dispute, question in asked]
-        try:
-            handbacks = [future.result() for future in futures]
-        except LawUnavailable as exc:
-            raise Paused("law_unreachable", work) from exc
-        except ModelError as exc:
-            raise Paused("model_failed", work) from exc
-    given = library.passages()
+        futures = [pool.submit(search, dispute=dispute, heading=heading, question=question, offered=every)
+                   for dispute, heading, question in asked]
+        outcomes = []
+        for future in futures:
+            try:
+                outcomes.append(future.result())
+            except Paused as paused:
+                outcomes.append(paused)
+    if any(isinstance(outcome, Paused) for outcome in outcomes):
+        work.kept_agents = [{"dispute": dispute, "heading": heading, "question": question,
+                             **({"paused": outcome.why, "work": outcome.work.to_json()} if isinstance(outcome, Paused)
+                                else {"handback": asdict(outcome)})}
+                            for (dispute, heading, question), outcome in zip(asked, outcomes, strict=True)]
+        first = next(outcome for outcome in outcomes if isinstance(outcome, Paused))
+        raise Paused(first.why, work) from first
     parts = []
-    for (dispute, question), handback in zip(asked, handbacks, strict=True):
+    for (dispute, _, question), handback in zip(asked, outcomes, strict=True):
+        work.calls += handback.calls
+        work.dropped += [{"dispute": dispute, "label": label} for label in handback.dropped]
         lines = [words.AGENT_FOUND.format(question=question)]
-        for label, why in handback.passages:
-            if label not in given:
-                work.dropped.append({"dispute": dispute, "label": label})
-                continue
-            lines += [_held(label, given[label]), words.WHY_IT_MATTERS.format(why=why)]
+        for _, why, held in handback.passages:
+            lines += [held, words.WHY_IT_MATTERS.format(why=why)]
         if handback.not_found.strip():
             lines.append(words.NOT_FOUND.format(not_found=handback.not_found.strip()))
+        if handback.not_read.strip():
+            lines.append(words.NOT_READ.format(not_read=handback.not_read.strip()))
         parts.append("\n".join(lines))
     return parts
-
-
-def _held(label, unit):
-    """One passage as the library gave it: its label, what it is, and every piece given under it in its held words."""
-    named = ", ".join(str(unit.get(key)) for key in ("title", "locator", "court", "year", "citation") if unit.get(key))
-    return f"[{label}] {named}\n" + "\n\n".join(piece["text"] for piece in unit["pieces"])
 
 
 def _entries(case_file):

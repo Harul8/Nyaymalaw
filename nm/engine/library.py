@@ -115,6 +115,12 @@ NOTES = (
 )
 
 
+class Refused(ValueError):
+    """A request the library cannot run as asked (D499): its message says why in the library's own sentence; the agent that asked
+    is told it in words and may ask again (nm/engine/library_tools.py). Never a failure of the turn, and never raised for a fault
+    of the library's own."""
+
+
 class LawUnavailable(RuntimeError):
     """A store of law could not be searched or read (D454 (1); D490): the request stops and the turn pauses with its work kept
     (R4.10). stores: the stores out of reach ("acts", "judgments"); tool and asked: the request as it was asked, so that Continue
@@ -251,14 +257,15 @@ def _distinct(segments):
     measured 8 Dec 2026 on 252 Acts, every one of 6,863 provisions held in several parts had every part inside its opening part, and
     giving them all came to three quarters again as many characters. A part the opening does not hold is still given."""
     kept = []
-    for segment in sorted(segments, key=lambda each: (-len(_held_words(each["row"])), _order(each["position"]))):
+    for segment in sorted(segments, key=lambda each: (-len(_held_words(each["row"])), position_order(each["position"]))):
         text = " ".join(_held_words(segment["row"]).split())
         if not any(text in other for _, other in kept):
             kept.append((segment, text))
-    return sorted((segment for segment, _ in kept), key=lambda each: _order(each["position"]))
+    return sorted((segment for segment, _ in kept), key=lambda each: position_order(each["position"]))
 
 
-def _order(position):
+def position_order(position):
+    """Where a stored piece stands among its passage's pieces: the order every piece given under a label is shown in."""
     return (0, position) if type(position) is int else (1, str(position))
 
 
@@ -414,14 +421,14 @@ class Library:
         if paragraph is not None:
             paragraph = self._text(paragraph, "A paragraph")
         if type(around) is not int or around < 0:
-            raise ValueError("Paragraphs either side are a whole number, none or more")
+            raise Refused("Paragraphs either side are a whole number, none or more")
         asked = {"label": label, "paragraph": paragraph, "around": around}
         return self._call("judgment", asked, (JUDGMENT,), lambda: self._judgment(label, paragraph, around))
 
     def find_judgment(self, *, citation=None, name=None):
         """Tool 6: a held judgment by its citation or its name, by exact keys only. Its paragraphs are read with tool 5."""
         if (citation is None) == (name is None):
-            raise ValueError("A judgment is looked for by its citation or by its name")
+            raise Refused("A judgment is looked for by its citation or by its name")
         value = self._text(citation if citation is not None else name, "A citation or a name")
         asked = {"citation": value} if citation is not None else {"name": value}
         return self._call("find_judgment", asked, (JUDGMENT,), lambda: self._find(asked))
@@ -463,7 +470,7 @@ class Library:
             return {label: {"kind": unit.kind, "title": unit.title, "locator": unit.locator, **unit.facts,
                             "pieces": [{"position": piece.position, "chunk_id": piece.chunk_id, "place": piece.place,
                                         "part": piece.part, "text": piece.text, "digest": piece.digest}
-                                       for piece in sorted(unit.given.values(), key=lambda each: _order(each.position))]}
+                                       for piece in sorted(unit.given.values(), key=lambda each: position_order(each.position))]}
                     for label, unit in self._units.items()}
 
     def stores(self):
@@ -491,13 +498,13 @@ class Library:
     @staticmethod
     def _text(value, what):
         if not isinstance(value, str) or not value.strip():
-            raise ValueError(f"{what} is nonblank text")
+            raise Refused(f"{what} is nonblank text")
         return value.strip()
 
     @staticmethod
     def _check_page(count, skip):
         if type(count) is not int or not 1 <= count <= MOST or type(skip) is not int or skip < 0:
-            raise ValueError(f"A page holds 1 to {MOST} results, after none or more skipped")
+            raise Refused(f"A page holds 1 to {MOST} results, after none or more skipped")
 
     def _call(self, tool, asked, kinds, work):
         started = time.perf_counter()
@@ -604,13 +611,13 @@ class Library:
     def _search(self, tool, text, where, acts, count, skip, phrase):
         text = self._text(text, "A search")
         if where not in WHERE:
-            raise ValueError(f"A search looks in one of {', '.join(WHERE)}")
+            raise Refused(f"A search looks in one of {', '.join(WHERE)}")
         if (not isinstance(acts, (list, tuple)) or any(not isinstance(name, str) or not name.strip() for name in acts)
                 or len({name.strip() for name in acts}) != len(acts)):
-            raise ValueError("Named Acts are distinct nonblank names")
+            raise Refused("Named Acts are distinct nonblank names")
         acts = tuple(name.strip() for name in acts)
         if bool(acts) != (where == "acts"):
-            raise ValueError("Acts are named exactly when a search looks within named Acts")
+            raise Refused("Acts are named exactly when a search looks within named Acts")
         self._check_page(count, skip)
         kinds = {"library": (PROVISION, JUDGMENT), "acts": (PROVISION,), "judgments": (JUDGMENT,)}[where]
         asked = {"text": text, "where": where, "acts": list(acts), "count": count, "skip": skip,
