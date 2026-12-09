@@ -18,7 +18,7 @@ np = pytest.importorskip("numpy")
 faiss = pytest.importorskip("faiss")
 bm25s = pytest.importorskip("bm25s")
 
-from nm.core_engine.citations import CaseIdentityIndex  # noqa: E402
+from nm.core_engine.citations import CaseIdentityIndex, IndexUnavailable  # noqa: E402
 from nm.core_engine.retrieval import (  # noqa: E402
     DIMENSIONS,
     EMBED_MODEL,
@@ -164,13 +164,12 @@ def cases(folder):
     con = sqlite3.connect(database)
     con.executescript(IDENTITY_SCHEMA)
     for case_id, title, court, year, citation, petitioner, respondent in (
-            (*X, "WIDGETCO LTD", "GADGETCO LTD"), (*Y, None, None),
-            (Z_ID, "Absent vs Nobody", "Supreme Court of India", 2016, "(2016) 4 SCC 20", None, None)):
+            (*X, "WIDGETCO LTD", "GADGETCO LTD"), (*Y, None, None)):
         con.execute("insert into cases (case_id, source_file, court, year, title, petitioner, respondent) values (?,?,?,?,?,?,?)",
                     (case_id, f"Synthetic\\{case_id}.txt", court, year, title, petitioner, respondent))
         con.executemany("insert into citations values (?,?)",
                         [(key, case_id) for found in find_reporter_citations(citation) for key in found.keys])
-    con.executemany("insert into identity values (?,?)", [("built_at", "2026-12-08T00:00:00"), ("partial", "no"), ("cases", "3")])
+    con.executemany("insert into identity values (?,?)", [("built_at", "2026-12-08T00:00:00"), ("partial", "no"), ("cases", "2")])
     con.commit()
     con.close()
     return CaseIdentityIndex(database, folder / "CaseLaws")
@@ -219,6 +218,108 @@ def test_held_case_ids_come_from_the_checked_judgment_store_revision(parts):
         judgments.judgment_case_ids()
     with pytest.raises(ValueError, match="judgment store"):
         search.collections[held.PROVISION].judgment_case_ids()
+
+
+# ------------------------------------------------------------------------------------------------ later treatment
+
+
+LATER_WORDS = ("1. On the narrow point, the earlier\nproposition was",
+               "Overruled on the question of timing. The other propositions remain separate.")
+LATER_EXCERPT = "the earlier proposition was Overruled on the question of timing."
+
+
+@pytest.fixture
+def treated_library(parts):
+    search, cases_index = parts
+    store = search.collections[held.JUDGMENT]
+    with sqlite3.connect(store.corpus_dir / "chunks.db") as db:
+        for row, text in zip(JUDGMENT_ROWS[-2:], LATER_WORDS, strict=True):
+            db.execute("update chunks set blob=? where chunk_id=?",
+                       (json.dumps({**row, "full_text": text}), row["chunk_id"]))
+    with sqlite3.connect(cases_index.database) as db:
+        db.execute("insert into treatment values (?,?,?,?,?,?)",
+                   (X_ID, Y_ID, 2015, "overruled", "adverse", LATER_EXCERPT))
+    return Library(search, cases_index)
+
+
+def test_all_tools_giving_judgment_passages_keep_the_exact_later_source(treated_library):
+    found = treated_library.find_judgment(citation=X[4])
+    (target,) = found.shown
+    assert not target.pieces and target.treatment_checked is None
+    results = (treated_library.words("seller answered", where="judgments"),
+               treated_library.meaning("the buyer said time is of the essence of the contract", where="judgments", count=1),
+               treated_library.judgment(target.label, paragraph="2"))
+    for result in results:
+        (judgment,) = result.shown
+        assert judgment.label == target.label and judgment.treatment_checked
+        (record,) = judgment.adverse_treatments
+        assert record.verb == "overruled"
+        assert (record.source.citation, record.source.year) == (Y[4], str(Y[3]))
+        assert tuple(piece.text for piece in record.source.pieces) == LATER_WORDS
+        assert record.source.label == "J2"
+        assert record.source.treatment_checked is None
+        assert result.treatment_index
+    kept = treated_library.passages()["J2"]
+    assert kept["case_id"] == Y_ID and kept["corpus_revision"] and len(kept["pieces"]) == 2
+    assert tuple(piece["text"] for piece in kept["pieces"]) == LATER_WORDS
+    assert all(piece["digest"] and piece["chunk_id"] for piece in kept["pieces"])
+    for call, result in zip(treated_library.calls[1:], results, strict=True):
+        assert call["treatment_index"] == result.treatment_index
+        assert call["treatment"][target.label] == {"checked": True, "records": [
+            {"verb": "overruled", "label": "J2", "positions": [piece["position"] for piece in kept["pieces"]]},
+        ]}
+    (reading,) = treated_library.judgment("J2").shown
+    assert reading.label == "J2" and reading.treatment_checked is True and reading.adverse_treatments == ()
+
+
+@pytest.mark.parametrize("shape", ["missing_table", "mismatched_cases"])
+def test_treatment_index_failure_keeps_the_primary_passage_and_marks_the_gap(treated_library, shape):
+    with sqlite3.connect(treated_library.cases.database) as db:
+        if shape == "missing_table":
+            db.execute("drop table treatment")
+        else:
+            db.execute("update cases set case_id=? where case_id=?", ("UNRELATED", Y_ID))
+    result = treated_library.words("seller answered", where="judgments")
+    (judgment,) = result.shown
+    assert judgment.pieces and judgment.adverse_treatments == () and judgment.treatment_checked is False
+    assert result.notes == (held.Note("treatment_unchecked", {"label": judgment.label}),)
+    assert result.treatment_index is None
+
+
+def test_ambiguous_treatment_does_not_erase_independently_located_treatment(treated_library):
+    store = treated_library.search.collections[held.JUDGMENT]
+    source = "Counsel\'s argument was doubted. Counsel\'s argument was doubted."
+    with sqlite3.connect(store.corpus_dir / "chunks.db") as db:
+        db.execute("update chunks set blob=? where chunk_id=?",
+                   (json.dumps({**JUDGMENT_ROWS[-1], "full_text": LATER_WORDS[-1] + " " + source}), JUDGMENT_ROWS[-1]["chunk_id"]))
+    with sqlite3.connect(treated_library.cases.database) as db:
+        db.execute("insert into treatment values (?,?,?,?,?,?)",
+                   (X_ID, Y_ID, 2015, "doubted", "adverse", "Counsel\'s argument was doubted."))
+    result = treated_library.words("seller answered", where="judgments")
+    (judgment,) = result.shown
+    assert judgment.treatment_checked is False and result.treatment_index
+    assert [record.verb for record in judgment.adverse_treatments] == ["overruled"]
+    assert result.notes == (held.Note("treatment_unchecked", {"label": judgment.label}),)
+
+
+@pytest.mark.parametrize("index_fails", [False, True])
+def test_a_judgment_store_outage_during_treatment_still_fails_the_search(treated_library, monkeypatch, index_fails):
+    collection = treated_library.search.collections[held.JUDGMENT]
+    lookup = treated_library.cases.adverse_treatments
+
+    def unavailable(*args):
+        records = lookup(*args)
+        collection.lineage.unlink()
+        if index_fails:
+            raise IndexUnavailable("The treatment index is also out of reach")
+        return records
+
+    monkeypatch.setattr(treated_library.cases, "adverse_treatments", unavailable)
+    with pytest.raises(LawUnavailable) as stopped:
+        treated_library.words("seller answered", where="judgments")
+    assert stopped.value.stores == ("judgments",)
+    assert treated_library.calls[-1]["failed"] == ["judgments"]
+    assert "J2" not in treated_library.passages()
 
 
 # ------------------------------------------------------------------------------------------------ searches
@@ -440,6 +541,12 @@ def test_a_judgment_is_found_by_its_citation_or_exact_name_and_read_after(librar
     ({"citation": "(2016) 4 SCC 20"}, "case_unreadable"),
 ])
 def test_what_finds_no_held_judgment_is_said_and_no_near_match_is_given(library, asked, code):
+    if code == "case_unreadable":
+        with sqlite3.connect(library.cases.database) as db:
+            db.execute("insert into cases (case_id, title) values (?, 'Absent vs Nobody')", (Z_ID,))
+            db.executemany("insert into citations values (?,?)",
+                           [(key, Z_ID) for found in find_reporter_citations(asked["citation"]) for key in found.keys])
+            db.execute("update identity set value='3' where key='cases'")
     result = library.find_judgment(**asked)
     assert result.shown == () and [note.code for note in result.notes] == [code]
 
@@ -566,7 +673,7 @@ def test_the_stores_read_are_recorded_with_their_manifests_fingerprints(library,
     assert record["acts"]["manifest"] == hashlib.sha256(search.collections["provision"].lineage.read_bytes()).hexdigest()
     assert record["judgments"]["revision"] == search.collections["judgment"].revision()
     assert record["acts"]["copies"] and record["acts"]["short_names"] and record["case_index"]["manifest"]
-    assert record["meaning_model"] == EMBED_MODEL and record["searched"] == ["acts", "judgments"]
+    assert record["meaning_model"] == EMBED_MODEL and record["searched"] == ["acts", "case_index", "judgments"]
 
 
 def test_the_held_words_line_is_taken_off_only_when_it_is_the_stores_own():

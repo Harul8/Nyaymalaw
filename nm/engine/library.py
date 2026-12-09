@@ -8,7 +8,8 @@ model cites one label for one authority and code checks every citation and quota
 Seven tools are here: (1) search by meaning and (2) by exact words or a phrase, each over the whole library, within named Acts or
 over judgments only; (3) a provision by its Act and number; (4) an Act's contents; (5) a judgment read whole or around a paragraph;
 (6) a held judgment found by its citation or its name, by exact keys only; (7) the provisions a provision refers to. The eighth (the
-held judgments that cite a judgment) and the adverse treatment marks on judgment passages are R3.5's.
+held judgments that cite a judgment) is a separate part of R3.5. Judgment passages include checked sources for the case index's
+adverse-treatment records (D468, D491).
 
 What code does not do (D486). It never ranks for meaning or blends orders: each search gives its own index's order (nearness of
 meaning for (1), the word index's own weighing for (2)), Acts and judgments each in their own list. It never fills a gap - no other
@@ -31,12 +32,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 import string
 import threading
 import time
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 
 from nm.core_engine.citations import IndexUnavailable, held_judgments
@@ -104,6 +106,7 @@ NOTES = (
     "case_not_held",          # no held judgment carries this citation or name (facts: citation or name)
     "case_unreadable",        # the case index names a judgment the judgment store could not read (facts: case)
     "cases_unchecked",        # the case index could not be read, so the judgment could not be looked for (facts: citation or name)
+    "treatment_unchecked",    # some or all indexed treatment could not be checked (facts: label)
 )
 
 
@@ -155,6 +158,17 @@ class Shown:
     #: On a page of search results: how many more of the judgment's paragraphs the search found, not given here (D488); the agent
     #: reads them with tool 5.
     found_more: int = 0
+    #: None when this result gives no judgment passage. False can accompany independently verified records.
+    treatment_checked: bool | None = None
+    adverse_treatments: tuple[Treatment, ...] = ()
+
+
+@dataclass(frozen=True)
+class Treatment:
+    """An indexed verb and the later judgment's exact held words under their own label."""
+
+    verb: str
+    source: Shown
 
 
 @dataclass(frozen=True)
@@ -184,6 +198,7 @@ class Result:
     contents: tuple[Contents, ...] = ()
     #: The kinds with more results beyond this page.
     more: tuple[str, ...] = ()
+    treatment_index: str | None = None
 
 
 @dataclass
@@ -239,6 +254,23 @@ def _passage(position, row):
     locator = " ".join(str(row.get("locator") or row.get("paragraph_num") or "").split())
     part = row.get("part")
     return Piece(position, row["chunk_id"], row["full_text"], locator, part if type(part) is int and part > 0 else 1, _digest(row))
+
+
+def _treatment_passages(rows, excerpt):
+    """Find one exact span across consecutive held pieces, ignoring differences in whitespace."""
+    text, ranges, offset = [], [], 0
+    for position, row in rows:
+        part = " ".join(row["full_text"].split())
+        if part:
+            text.append(part)
+            ranges.append((offset, offset + len(part), position, row))
+            offset += len(part) + 1
+    combined = " ".join(text)
+    start = combined.find(excerpt)
+    if start < 0 or combined.find(excerpt, start + 1) >= 0:
+        return ()
+    end = start + len(excerpt)
+    return tuple((position, row) for left, right, position, row in ranges if left < end and start < right)
 
 
 def _paragraph_key(value):
@@ -433,7 +465,7 @@ class Library:
     def _call(self, tool, asked, kinds, work):
         started = time.perf_counter()
         try:
-            result = work()
+            result = self._with_treatment(work())
         except LawUnavailable as exc:
             stores = exc.stores or self._unreachable(kinds) or tuple(STORE[kind] for kind in kinds)
             raise self._failed(tool, asked, stores, started) from exc
@@ -443,13 +475,23 @@ class Library:
                 raise self._failed(tool, asked, stores or tuple(STORE[kind] for kind in kinds), started) from exc
             # D490 (1): the store answers, so the one record asked for could not be read; said of it, and the turn goes on.
             result = Result(tool, notes=(Note("record_unreadable", {"tool": tool, **asked}),))
+        receipt = {"tool": tool, "asked": asked, "labels": [shown.label for shown in result.shown],
+                   "notes": [note.code for note in result.notes], "more": list(result.more),
+                   "seconds": round(time.perf_counter() - started, 3)}
+        treatment = {
+            shown.label: {"checked": shown.treatment_checked, "records": [
+                {"verb": record.verb, "label": record.source.label,
+                 "positions": [piece.position for piece in record.source.pieces]}
+                for record in shown.adverse_treatments]}
+            for shown in result.shown if shown.treatment_checked is not None
+        }
+        if treatment:
+            receipt.update(treatment=treatment, treatment_index=result.treatment_index)
         with self._lock:
             self._used.update(STORE[kind] for kind in kinds)
-            if tool == "find_judgment":
+            if tool == "find_judgment" or result.treatment_index is not None:
                 self._used.add("case_index")
-            self.calls.append({"tool": tool, "asked": asked, "labels": [shown.label for shown in result.shown],
-                               "notes": [note.code for note in result.notes], "more": list(result.more),
-                               "seconds": round(time.perf_counter() - started, 3)})
+            self.calls.append(receipt)
         return result
 
     def _failed(self, tool, asked, stores, started):
@@ -853,11 +895,12 @@ class Library:
         shown = self._show_judgment(collection, key[1], row, pieces, found_more=len(others), whole=False, characters=size)
         return shown, [Note("paragraph_in_part", {"label": shown.label, "paragraph": pieces[0].place, "characters": size})]
 
-    def _show_judgment(self, collection, case_id, row, pieces, paragraphs=0, found_more=0, whole=True, characters=0):
+    def _show_judgment(self, collection, case_id, row, pieces, paragraphs=0, found_more=0, whole=True, characters=0, *, revision=None):
         title = " ".join(str(row.get("case_name") or case_id).split())
         court, year = court_title(str(row.get("court") or "")), str(row.get("year") or "")
         citation = " ".join(str(row.get("citation") or "").split())
-        facts = {"case_id": case_id, "corpus_revision": collection.revision(), "court": court, "year": year, "citation": citation}
+        facts = {"case_id": case_id, "corpus_revision": revision if revision is not None else collection.revision(),
+                 "court": court, "year": year, "citation": citation}
         label = self._give(JUDGMENT, (JUDGMENT, case_id), title, "", facts, pieces)
         return Shown(label, JUDGMENT, title, tuple(pieces), court=court, year=year, citation=citation, whole=whole,
                      characters=characters, paragraphs=paragraphs, found_more=found_more)
@@ -880,6 +923,7 @@ class Library:
         collection = self._collection(JUDGMENT)
         with self._snapshot(collection):
             paragraphs = self._read_whole(collection, unit.facts["case_id"])
+            revision = collection.revision()
         chosen = paragraphs
         if paragraph is not None:
             wanted = _paragraph_key(paragraph)
@@ -890,8 +934,75 @@ class Library:
                 return Result("judgment", notes=(Note("paragraph_not_held", {"label": unit.label, "paragraph": paragraph}),))
             chosen = paragraphs[max(0, at - around):at + around + 1]
         pieces = [_passage(position, row) for group in chosen for position, row in group]
-        shown = self._show_judgment(collection, unit.facts["case_id"], paragraphs[0][0][1], pieces, len(paragraphs))
+        shown = self._show_judgment(collection, unit.facts["case_id"], paragraphs[0][0][1], pieces, len(paragraphs), revision=revision)
         return Result("judgment", (shown,))
+
+    def _with_treatment(self, result):
+        """Attach verified later sources to primary judgment passages (D491)."""
+        targets = {shown.label: self._unit(shown.label, JUDGMENT).facts
+                   for shown in result.shown if shown.kind == JUDGMENT and shown.pieces}
+        if not targets:
+            return result
+        collection = self._collection(JUDGMENT)
+        manifest, revision, resolved = None, None, {}
+        if self.cases is not None:
+            try:
+                with self._snapshot(collection):
+                    revision = collection.revision()
+                    if not revision or any(facts["corpus_revision"] != revision for facts in targets.values()):
+                        raise LawUnavailable("The judgment store changed during the request", stores=(STORE[JUDGMENT],))
+                    case_ids = tuple(dict.fromkeys(facts["case_id"] for facts in targets.values()))
+                    try:
+                        manifest, indexed = self.cases.adverse_treatments(case_ids, collection.judgment_case_ids())
+                    except IndexUnavailable:
+                        indexed = {}
+                    later_rows = {}
+                    for label, facts in targets.items():
+                        records = indexed.get(facts["case_id"])
+                        if records is None:
+                            continue
+                        sources = [self._treatment_source(collection, later_rows, facts, *record) for record in records]
+                        resolved[label] = [source for source in sources if source is not None], len(records)
+            except SearchUnavailable as exc:
+                if not self._reachable(JUDGMENT):
+                    raise LawUnavailable("The held judgments could not be read", stores=(STORE[JUDGMENT],)) from exc
+                manifest, resolved = None, {}
+        shown, notes = [], list(result.notes)
+        for item in result.shown:
+            if item.label not in targets:
+                shown.append(item)
+                continue
+            sources, expected = resolved.get(item.label, ((), None))
+            checked = len(sources) == expected
+            if not checked:
+                notes.append(Note("treatment_unchecked", {"label": item.label}))
+            treatments = tuple(Treatment(verb, self._show_judgment(collection, source_id, passages[0][1],
+                                         [_passage(at, row) for at, row in passages], revision=revision))
+                               for source_id, verb, passages in sources)
+            shown.append(replace(item, treatment_checked=checked, adverse_treatments=treatments))
+        return replace(result, shown=tuple(shown), notes=tuple(notes), treatment_index=manifest)
+
+    def _treatment_source(self, collection, later_rows, target, source_id, verb, span):
+        if (source_id == target["case_id"]
+                or not all(isinstance(value, str) and value.strip() for value in (source_id, verb, span))):
+            return None
+        excerpt = " ".join(span.split())
+        if not re.search(rf"(?<!\w){re.escape(verb)}(?!\w)", excerpt, re.IGNORECASE):
+            return None
+        if source_id not in later_rows:
+            try:
+                later_rows[source_id] = collection.judgment_paragraphs(source_id)
+            except SearchUnavailable:
+                if not self._reachable(JUDGMENT):
+                    raise
+                later_rows[source_id] = []
+        passages = _treatment_passages(later_rows[source_id], excerpt)
+        if passages:
+            year, later_year = target["year"], str(passages[0][1].get("year") or "")
+            if year.isdecimal() and later_year.isdecimal() and int(later_year) < int(year):
+                return None
+            return source_id, verb, passages
+        return None
 
     def _find(self, asked):
         what = next(iter(asked))
