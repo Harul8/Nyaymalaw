@@ -17,8 +17,12 @@ reranker, no ordering of judgments by citation counts, no provisions added becau
 a judgment's paragraphs put before the model. The only number it sets is the size of one page of results, which the agent may change
 and turn. Nothing here judges relevance, governing law or binding force.
 
-What a tool could not do is said in a note: nothing found, not held, more than one reading, part of the library not searched. Where
-none of what was asked could be searched or read, LawUnavailable stops the work (D454 (1); R3.4 decides what the turn does).
+What a tool could not do is said in a note: nothing found, not held, more than one reading, one record that could not be read.
+Where a store of law - the held Acts or the held judgments - cannot be searched or read, LawUnavailable stops the request and the
+turn pauses (D454 (1); D490; R3.4): never an answer from one store without the other. Which of the two a failure is - the store out
+of reach, or one record of a store that answers - code asks the store itself (_reachable). The request that failed is kept as it was
+asked, with the stores out of reach, so that Continue runs it again (run) and no model call is repeated; check() asks both stores
+before a turn's first model call. The case index is not a store of law: what it cannot show is said to be 'could not be checked'.
 
 The words in which the results and the notes are put to the model are R4.3's, with the tools' descriptions, for the owner's yes
 (D453 (6)); here they are data.
@@ -33,6 +37,7 @@ import threading
 import time
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from nm.core_engine.citations import IndexUnavailable, held_judgments
 from nm.core_engine.retrieval import (
@@ -55,6 +60,10 @@ from nm.shared.text_contracts import fold, words
 PROVISION, JUDGMENT = "provision", "judgment"
 #: The stores by the names D477 records them under.
 STORE = {PROVISION: "acts", JUDGMENT: "judgments"}
+#: The tools by name, as a request is recorded and run again (run); "check" is code's own question before a turn's first model call.
+TOOLS = ("meaning", "words", "provision", "contents", "judgment", "find_judgment", "referred", "check")
+#: The tools that search a store: where one cannot run, the store could not be searched, whatever a read of it says.
+SEARCHES = ("meaning", "words")
 #: Where a search looks: the whole library (the Acts and the judgments, each in its own list, never merged into one order), within
 #: the Acts the agent names, or over judgments only (D462).
 WHERE = ("library", "acts", "judgments")
@@ -85,7 +94,7 @@ NOTES = (
     "paragraph_in_part",      # a long paragraph of a judgment shown as the parts the search found (facts: label, paragraph,
                               # characters)
     "parts_unread",           # some held parts or paragraphs could not be read or tied to the rest (facts: label)
-    "not_searched",           # a store could not be searched or read just now (facts: kind)
+    "record_unreadable",      # a held record asked for could not be read while its store answers (facts: the request as asked)
     "passages_unread",        # some passages a search found could not be read (facts: kind, count)
     "not_given",              # no passage of this label was given in this matter (facts: label)
     "paragraph_not_held",     # the judgment holds no paragraph by this name (facts: label, paragraph)
@@ -99,7 +108,13 @@ NOTES = (
 
 
 class LawUnavailable(RuntimeError):
-    """None of what was asked could be searched or read in the held library (D454 (1); R3.4)."""
+    """A store of law could not be searched or read (D454 (1); D490): the request stops and the turn pauses with its work kept
+    (R4.10). stores: the stores out of reach ("acts", "judgments"); tool and asked: the request as it was asked, so that Continue
+    runs it again (Library.run) and gives its result to the agent that asked."""
+
+    def __init__(self, message, *, stores=(), tool="", asked=None):
+        super().__init__(message)
+        self.stores, self.tool, self.asked = tuple(stores), tool, dict(asked or {})
 
 
 @dataclass(frozen=True)
@@ -359,6 +374,22 @@ class Library:
         label = self._text(label, "A provision's label")
         return self._call("referred", {"label": label}, (PROVISION,), lambda: self._referred(label))
 
+    def check(self):
+        """D490 (2): before a turn's first model call, whether both stores of law open, are unchanged and answer a read; no model
+        call, milliseconds once they are open. Raises LawUnavailable naming each store out of reach, kept as a failed request."""
+        started = time.perf_counter()
+        failed = self._unreachable((PROVISION, JUDGMENT))
+        if failed:
+            raise self._failed("check", {}, failed, started)
+        return Result("check")
+
+    def run(self, tool, asked):
+        """A request by its tool's name and what was asked, as kept (calls; LawUnavailable.tool and .asked). D490 (3): Continue runs
+        the request that failed again and gives its result to the agent that asked, so that no model call is repeated."""
+        if tool not in TOOLS or not isinstance(asked, dict):
+            raise ValueError(f"A request is one of {', '.join(TOOLS)}, with what was asked")
+        return getattr(self, tool)(**asked)
+
     # ------------------------------------------------------------------------------------------------ what is kept
 
     def passages(self):
@@ -403,9 +434,15 @@ class Library:
         started = time.perf_counter()
         try:
             result = work()
+        except LawUnavailable as exc:
+            stores = exc.stores or self._unreachable(kinds) or tuple(STORE[kind] for kind in kinds)
+            raise self._failed(tool, asked, stores, started) from exc
         except SearchUnavailable as exc:
-            # A store that fails a tool reading it alone: none of what was asked could be read.
-            raise LawUnavailable("The held law could not be read") from exc
+            stores = self._unreachable(kinds)
+            if stores or tool in SEARCHES:
+                raise self._failed(tool, asked, stores or tuple(STORE[kind] for kind in kinds), started) from exc
+            # D490 (1): the store answers, so the one record asked for could not be read; said of it, and the turn goes on.
+            result = Result(tool, notes=(Note("record_unreadable", {"tool": tool, **asked}),))
         with self._lock:
             self._used.update(STORE[kind] for kind in kinds)
             if tool == "find_judgment":
@@ -415,10 +452,35 @@ class Library:
                                "seconds": round(time.perf_counter() - started, 3)})
         return result
 
+    def _failed(self, tool, asked, stores, started):
+        """D490 (3): the request that failed, kept as it was asked with the stores out of reach and when; the error to raise."""
+        stores = tuple(stores)
+        with self._lock:
+            self.calls.append({"tool": tool, "asked": asked, "failed": list(stores),
+                               "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                               "seconds": round(time.perf_counter() - started, 3)})
+        names = " and ".join("Acts" if store == "acts" else "judgments" for store in stores)
+        return LawUnavailable(f"The held {names} could not be searched or read", stores=stores, tool=tool, asked=asked)
+
+    def _reachable(self, kind):
+        """Whether a store of law opens, is unchanged since it was loaded and answers a read (D490): what tells a store out of reach
+        from one record of it that cannot be read."""
+        collection = self.search.collections.get(kind)
+        if collection is None or not collection.revision():
+            return False
+        try:
+            collection.read([0])
+        except SearchUnavailable:
+            return False
+        return True
+
+    def _unreachable(self, kinds):
+        return tuple(STORE[kind] for kind in kinds if not self._reachable(kind))
+
     def _collection(self, kind):
         collection = self.search.collections.get(kind)
         if collection is None or not collection.revision():
-            raise LawUnavailable(f"The held {'Acts' if kind == PROVISION else 'judgments'} cannot be reached")
+            raise LawUnavailable(f"The held {'Acts' if kind == PROVISION else 'judgments'} cannot be reached", stores=(STORE[kind],))
         return collection
 
     @contextmanager
@@ -470,21 +532,19 @@ class Library:
                  **({"phrase": phrase} if tool == "words" else {})}
 
         def work():
-            shown, notes, more, failed = [], [], [], []
+            # D490 (1): a store that cannot be searched stops the whole search; nothing from the other store is given without it.
+            shown, notes, more = [], [], []
             for kind in kinds:
+                collection = self._collection(kind)
                 try:
-                    collection = self._collection(kind)
                     with self._snapshot(collection):
                         found, said, further = self._search_one(tool, collection, kind, text, acts, count, skip, phrase)
-                    shown += found
-                    notes += said
-                    if further:
-                        more.append(kind)
-                except (SearchUnavailable, LawUnavailable):
-                    failed.append(kind)
-                    notes.append(Note("not_searched", {"kind": kind}))
-            if len(failed) == len(kinds):
-                raise LawUnavailable("The held law could not be searched")
+                except SearchUnavailable as exc:
+                    raise LawUnavailable("The held law could not be searched", stores=(STORE[kind],)) from exc
+                shown += found
+                notes += said
+                if further:
+                    more.append(kind)
             return Result(tool, tuple(shown), tuple(notes), more=tuple(more))
 
         return self._call(tool, asked, kinds, work)
@@ -624,11 +684,10 @@ class Library:
                 take(batch)
         return list(units.items()), unread
 
-    @staticmethod
-    def _key(collection, kind, position, row):
+    def _key(self, collection, kind, position, row):
         if kind == JUDGMENT:
             return (JUDGMENT, row["case_id"]), None
-        ancestry = Library._ancestry(collection, position, row)
+        ancestry = self._ancestry(collection, position, row)
         if ancestry is None:
             return (PROVISION, row["act_id"], ("alone", position)), None
         return (PROVISION, row["act_id"], ancestry["segments"][0]["position"]), ancestry
@@ -667,11 +726,14 @@ class Library:
         label = self._give(PROVISION, (PROVISION, row["act_id"], root["position"]), title, locator, facts, pieces)
         return Shown(label, PROVISION, title, pieces, locator, mark, whole=whole, characters=0 if whole else size)
 
-    @staticmethod
-    def _ancestry(collection, position, row):
+    def _ancestry(self, collection, position, row):
+        """The provision a stored part belongs to; None where its parts cannot be tied while the Acts store answers (the part is
+        then given alone and said to be so); the store out of reach stops the request (D490 (1))."""
         try:
             return collection.rank_context(position, row)
         except SearchUnavailable:
+            if not self._reachable(PROVISION):
+                raise
             return None
 
     def _acts(self, collection, act):
@@ -708,9 +770,10 @@ class Library:
         if not shown and all(read["state"] == "not_held" for read in reads):
             notes.append(Note("provision_not_held", {"act": act, "number": number}))
         if any(read["state"] == "unavailable" for read in reads):
-            if all(read["state"] == "unavailable" for read in reads):
-                raise LawUnavailable("The held Acts could not be read")
-            notes.append(Note("not_searched", {"kind": PROVISION}))
+            if not self._reachable(PROVISION):
+                raise LawUnavailable("The held Acts could not be read", stores=(STORE[PROVISION],))
+            # D490 (1): the store answers, so it is this provision of one of the Acts that could not be read; said of it.
+            notes.append(Note("record_unreadable", {"tool": "provision", "act": act, "number": number}))
         return Result("provision", tuple(shown), tuple(notes))
 
     def _contents(self, act):
@@ -855,6 +918,8 @@ class Library:
                 try:
                     paragraphs = self._read_whole(collection, case_id)
                 except SearchUnavailable:
+                    if not self._reachable(JUDGMENT):
+                        raise
                     notes.append(Note("case_unreadable", {"case": case_id}))
                     continue
                 shown.append(self._show_judgment(collection, case_id, paragraphs[0][0][1], [], len(paragraphs)))

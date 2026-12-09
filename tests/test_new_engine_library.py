@@ -8,6 +8,7 @@ a meaning search. Nothing here is Indian law.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import zlib
 
@@ -440,18 +441,94 @@ def test_an_unreadable_case_index_is_could_not_be_checked(parts, tmp_path):
 # ------------------------------------------------------------------------------------------------ the library unreachable
 
 
-def test_a_store_that_cannot_be_reached_stops_what_needs_only_it_and_is_said_beside_the_other(parts):
-    search, index = parts
-    search.collections["judgment"].lineage.write_text("{", encoding="utf-8")
-    search.collections["judgment"]._revision = "a revision the store no longer has"
-    library = Library(search, index)
-    with pytest.raises(LawUnavailable):
-        library.meaning("widgets", where="judgments")
-    with pytest.raises(LawUnavailable):
-        library.find_judgment(citation="AIR 2010 AP 100")
-    both = library.words("widgets")
-    assert {shown.kind for shown in both.shown} == {"provision"}
-    assert ("not_searched", {"kind": "judgment"}) in [(note.code, note.facts) for note in both.notes]
+def out_of_reach(collection):
+    """The store's manifest made unreadable after it was loaded; returns what puts it back as it was, to the file's own time (a
+    store whose files changed is another store, and is reloaded before it is searched)."""
+    manifest, revision, stamp = collection.lineage.read_bytes(), collection._revision, collection.lineage.stat()
+    collection.lineage.write_text("{", encoding="utf-8")
+
+    def back():
+        collection.lineage.write_bytes(manifest)
+        os.utime(collection.lineage, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        collection._revision = revision
+
+    return back
+
+
+def test_one_store_out_of_reach_stops_every_request_that_reads_it_and_names_it(library, parts):
+    # D490 (1): never the Acts without the judgments; the request stops, naming the store, with nothing given from the other.
+    search, _ = parts
+    library.meaning("widgets")
+    out_of_reach(search.collections["judgment"])
+    for request in (lambda: library.meaning("widgets", where="judgments"), lambda: library.words("widgets"),
+                    lambda: library.find_judgment(citation="AIR 2010 AP 100"), lambda: library.judgment("J1")):
+        with pytest.raises(LawUnavailable) as caught:
+            request()
+        assert caught.value.stores == ("judgments",)
+    # A request that reads only the Acts is answered.
+    assert library.provision("Sale of Widgets Act, 2001", "1").shown
+
+
+def test_before_the_first_model_call_both_stores_are_checked(library, parts):
+    # D490 (2): no model call; a store out of reach is named, and kept as a failed request.
+    search, _ = parts
+    assert library.check().tool == "check" and library.calls == []
+    out_of_reach(search.collections["provision"])
+    with pytest.raises(LawUnavailable) as caught:
+        library.check()
+    assert caught.value.stores == ("acts",) and caught.value.tool == "check"
+    assert [(call["tool"], call["failed"]) for call in library.calls] == [("check", ["acts"])]
+
+
+def test_the_request_that_failed_is_kept_as_asked_and_continue_runs_it_again(library, parts):
+    # D490 (3): kept with the store out of reach and when; run again as asked, it gives what it would have given, labels kept.
+    search, _ = parts
+    first = library.meaning("delivery of widgets", where="judgments", count=2)
+    back = out_of_reach(search.collections["judgment"])
+    with pytest.raises(LawUnavailable) as caught:
+        library.meaning("delivery of widgets", where="judgments", count=2)
+    failed = library.calls[-1]
+    assert (failed["tool"], failed["failed"], failed["asked"]) == (
+        "meaning", ["judgments"], {"text": "delivery of widgets", "where": "judgments", "acts": [], "count": 2, "skip": 0})
+    assert failed["at"] and (caught.value.tool, caught.value.asked) == (failed["tool"], failed["asked"])
+    back()
+    again = library.run(caught.value.tool, caught.value.asked)
+    assert [shown.label for shown in again.shown] == [shown.label for shown in first.shown]
+    assert library.calls[-1]["tool"] == "meaning" and "failed" not in library.calls[-1]
+    with pytest.raises(ValueError):
+        library.run("rerank", {})
+
+
+def test_one_record_that_cannot_be_read_while_its_store_answers_is_said_of_it(library, parts, monkeypatch):
+    # D490 (1): which it is, code asks the store; the record is said to be unreadable and the turn goes on.
+    search, _ = parts
+    judgments, acts = search.collections["judgment"], search.collections["provision"]
+    label = library.words("seller answered", where="judgments").shown[0].label
+
+    def unreadable(*_args, **_kwargs):
+        raise held.SearchUnavailable("this record cannot be read")
+
+    monkeypatch.setattr(judgments, "judgment_paragraphs", unreadable)
+    result = library.judgment(label)
+    assert result.shown == () and [(note.code, note.facts) for note in result.notes] == [
+        ("record_unreadable", {"tool": "judgment", "label": label, "paragraph": None, "around": 0})]
+    assert [note.code for note in library.find_judgment(citation="AIR 2010 AP 100").notes] == ["case_unreadable"]
+    monkeypatch.setattr(acts, "read_provision", lambda act_id, number: {"state": "unavailable", "act_id": act_id,
+                                                                        "reference": number, "sources": []})
+    assert ("record_unreadable", {"tool": "provision", "act": "Sale of Widgets Act, 2001", "number": "1"}) in [
+        (note.code, note.facts) for note in library.provision("Sale of Widgets Act, 2001", "1").notes]
+    monkeypatch.setattr(acts, "rank_context", unreadable)
+    (alone,) = library.words("Short title", where="acts", acts=["Sale of Widgets Act, 2001"], count=1).shown
+    assert len(alone.pieces) == 1
+    # The same failures with the store out of reach stop the request.
+    out_of_reach(judgments)
+    out_of_reach(acts)
+    for request, store in ((lambda: library.judgment(label), "judgments"),
+                           (lambda: library.find_judgment(citation="AIR 2010 AP 100"), "judgments"),
+                           (lambda: library.provision("Sale of Widgets Act, 2001", "1"), "acts")):
+        with pytest.raises(LawUnavailable) as caught:
+            request()
+        assert caught.value.stores == (store,)
 
 
 # ------------------------------------------------------------------------------------------------ what is kept
