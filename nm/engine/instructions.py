@@ -201,7 +201,179 @@ WRITE_SCHEMA = _closed({
     "need_from_you": _texts("Only what the advocate alone can give: facts, and the decisions that are theirs."),
 })
 
+
+# D497 (owner, 9 Dec 2026: 'Approve as drafted'): R4.2's words - the lead's moves, each offered to every agent as one of the
+# provider's own tools (D495, D496 (2)), with the pieces several moves share and what code says back to the lead.
+
+def _list(items, description=None):
+    schema = {"type": "array", "items": items}
+    if description:
+        schema["description"] = description
+    return schema
+
+
+def _choice(values, description):
+    return {"type": "string", "enum": list(values), "description": description}
+
+
+QUESTION = _closed({
+    "question": _text("The question, as you would put it to the advocate."),
+    "why": _text("Why the answer matters to the advice."),
+    "choices": _texts("Likely answers the advocate can pick, where they help; none where they do not."),
+    "would_assume": _text("What you would assume if they agreed, offered to them as one more choice; empty if you would assume "
+                          "nothing."),
+})
+
+TIME_LIMIT = _closed({
+    "step": _text("What must be done in time."),
+    "provision": _text("The label of the passage that sets the limit."),
+    "working": _list(_WORKING_STEP, "Each step of the working, in order."),
+    "last_day": _text("The last day, as YYYY-MM-DD."),
+    "days_left": {"type": "integer", "description": "Days left from today to the last day; negative if it has passed."},
+})
+
+#: A dispute's states, as the case file names them (D478: why a dispute has no findings).
+STATES = ("not yet researched", "being researched", "findings shown", "set aside by the advocate", "taken with another dispute",
+          "waiting for the advocate's answer")
+
+CASE_FILE = _list(_closed({
+    "dispute": _text('The dispute\'s label, or "new" for a dispute that has none yet.'),
+    "heading": _text("The dispute in a few words."),
+    "question": _text("The legal question it turns on."),
+    "worked_with": _texts("Other disputes that share its facts or law and are best worked with it, by label or heading; none if "
+                          "none."),
+    "confirmed": {"type": "boolean", "description": "Whether the advocate has confirmed this dispute."},
+    "state": _choice(STATES, "Where it stands."),
+    "why_no_findings": _text("Where it has no findings yet, why; empty where it has them."),
+    "requirements": _list(_closed({
+        "requirement": _text("The point, in short, citing its passage."),
+        "where_it_stands": _text("Where the case stands on it, citing the page or message."),
+        "who_must_prove": _text("Who must prove it, where that matters; empty where it does not."),
+    }), "What the law requires, point by point."),
+    "strong": _text("What makes the case stronger on this dispute."),
+    "weak": _text("What weakens it, and what can still go wrong."),
+    "other_side": _list(_closed({
+        "point": _text("A point the other side makes or can make."),
+        "answer": _text("The answer to it."),
+    }), "The other side's points."),
+    "what_will_decide_it": _text("What will decide this dispute."),
+    "to_get": _list(_closed({
+        "what": _text("What to get."),
+        "from_whom": _text("From whom."),
+        "why": _text("Why it is needed."),
+    }), "What the advocate should get."),
+}), "Your case file entry for each dispute this move touched, as it now stands; leave out the disputes it did not touch. The "
+    "board shows it to the advocate.")
+
+THEN = ("wait", "go on")
+
+#: The lead's moves (D496 (1)), by the name each is offered under: its description and its fields.
+LEAD_MOVES = {
+    "read_back": {
+        "description": "Read your understanding of the matter back to the advocate, with the disputes as you see them in your case "
+                       "file and any questions only they can answer before you research. NM then waits for them to confirm or "
+                       "correct it.",
+        "parameters": _closed({
+            "understood": _texts("What you understood of the matter, in five to ten plain lines, each citing its page or "
+                                 "message; mark anything you assume as an assumption."),
+            "questions": _list(QUESTION, "Only what the advocate alone can answer before you research; none if nothing."),
+            "case_file": CASE_FILE,
+        }),
+    },
+    "dispute_findings": {
+        "description": "Report your findings on one dispute to the advocate once its research is done.",
+        "parameters": _closed({
+            "dispute": _text("The dispute's label."),
+            "law_and_facts": _text("What the law requires and where the case stands on each point, each point of law citing its "
+                                   "passage and each fact its page or message."),
+            "strong_and_weak": _text("What is strong, what is weak, and what can still go wrong."),
+            "other_side": _text("What the other side will say, and the answer to each point."),
+            "time_limits": _list(TIME_LIMIT, "Each time limit that applies to this dispute; none if none."),
+            "need_from_you": _list(QUESTION, "Only what the advocate alone can give for this dispute; none if nothing."),
+            "next": _text("What comes next: the next dispute, or the full advice."),
+            "then": _choice(THEN, "Whether NM now waits for the advocate or goes on with the work; it waits where the next work "
+                                  "depends on their answer."),
+            "case_file": CASE_FILE,
+        }),
+    },
+    "ask_questions": {
+        "description": "Ask the advocate what only they can give - a fact, a paper, a decision that is theirs - when you need it "
+                       "before you can go on.",
+        "parameters": _closed({
+            "questions": _list(QUESTION),
+            "then": _choice(THEN, "Whether NM now waits for the advocate or goes on with the work that does not depend on their "
+                                  "answer."),
+            "case_file": CASE_FILE,
+        }),
+    },
+    "short_answer": {
+        "description": "Answer a small request - a section, a passage, a couple of judgments - with just what was asked. NM then "
+                       "waits.",
+        "parameters": _closed({
+            "passages": _list(_closed({
+                "label": _text("Its label."),
+                "says": _text("A few lines on what it says and how it bears on the matter."),
+            }), "Each passage asked for."),
+            "case_file": CASE_FILE,
+        }),
+    },
+    "full_advice": {
+        "description": "Give your full advice once every dispute is done and you have looked across them all. NM then waits.",
+        "parameters": _closed({
+            "understood": _texts("What you understood of the matter and of what the advocate wants, in five to ten plain "
+                                 "lines."),
+            "first_thing": _text("The first thing the advocate should do."),
+            "disputes": _list(_closed({
+                "dispute": _text("Its label."),
+                "to_do": _text("In short: what to do about it."),
+                "have_ready": _text("In short: what to have ready."),
+                "advice": _text("The advice on this dispute."),
+                "could_go_wrong": _text("What could still go wrong."),
+                "next_steps": _texts("The next steps, in order."),
+                "time_limits": _list(TIME_LIMIT),
+            }), "For each dispute."),
+            "need_from_you": _list(QUESTION, "Only what the advocate alone can give: facts, and the decisions that are theirs."),
+            "case_file": CASE_FILE,
+        }),
+    },
+    "send_search_agents": {
+        "description": "Send search agents to find the held law: one for each question of law, each tied to the dispute it "
+                       "serves. They work side by side; you then read each passage they rely on in its held words.",
+        "parameters": _closed({
+            "questions": _list(_closed({
+                "dispute": _text("The label of the dispute it serves."),
+                "question": _text("The question of law, in plain words, with what the agent needs to know to find the "
+                                  "answer."),
+            }), "For each agent."),
+            "case_file": CASE_FILE,
+        }),
+    },
+    "send_opposing_counsel": {
+        "description": "Send counsel for the other side to build their best case on one dispute from the papers and the held law; "
+                       "you then answer each point.",
+        "parameters": _closed({
+            "dispute": _text("The dispute's label."),
+            "case_file": CASE_FILE,
+        }),
+    },
+}
+
+#: What code says back to the lead after its moves (D497). Code fills in what is in braces.
+TODAY = "Today is {today}."
+CASE_FILE_NOW = "The case file as it stands:"
+LABELLED = "Each new dispute now has its label: {labels}. Refer to a dispute by its label."
+SHOWN = "Shown to the advocate."
+AGENT_FOUND = "What the search agent found for: {question}"
+WHY_IT_MATTERS = "Why it matters: {why}"
+NOT_FOUND = "What it looked for and could not find: {not_found}"
+OTHER_SIDES_CASE = "The other side's case on {dispute}, as their counsel built it:"
+WROTE_WHILE_WORKING = "The advocate wrote while you worked:"
+NOT_YOUR_MOVE = "That move is not yours to make; use the moves your part is given."
+BOUND_REACHED = "You have made {count} moves since you last spoke to the advocate. Speak to them now with what you have."
+
 #: Every model-facing word, in one string, for the test that fixes them.
-ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, SYSTEM,LOOK_UP, WRITE, MATTER, PAPERS, UNREADABLE, LAW, LIBRARY_SAID, ANSWERED, UNANSWERED,
-                       EARLIER_ANSWER, ADVOCATE, PAGE_HEADER, RECORDING_HEADER, HIDDEN_TEXT,
-                       repr(LOOK_UP_SCHEMA), repr(WRITE_SCHEMA)])
+ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, SYSTEM, LOOK_UP, WRITE, MATTER, PAPERS, UNREADABLE,
+                       LAW, LIBRARY_SAID, ANSWERED, UNANSWERED, EARLIER_ANSWER, ADVOCATE, PAGE_HEADER, RECORDING_HEADER,
+                       HIDDEN_TEXT, repr(LOOK_UP_SCHEMA), repr(WRITE_SCHEMA), repr(LEAD_MOVES), TODAY, CASE_FILE_NOW, LABELLED,
+                       SHOWN, AGENT_FOUND, WHY_IT_MATTERS, NOT_FOUND, OTHER_SIDES_CASE, WROTE_WHILE_WORKING, NOT_YOUR_MOVE,
+                       BOUND_REACHED])

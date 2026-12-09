@@ -19,8 +19,18 @@ ROOT = Path(__file__).resolve().parent.parent
 #: 2026, plan row R0.46): R3.1's four words around the matter (ADVOCATE, PAGE_HEADER, RECORDING_HEADER, HIDDEN_TEXT) added as
 #: written. D494 (owner, 9 Dec 2026, plan row R0.53: 'Approve as drafted'): R4.1's shared opening and the words for the lead, a
 #: search agent, opposing counsel and the reviewer (SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER) added exactly as
-#: recorded on R4.1.
-FINGERPRINT = "a042ba2e4f45a15dc61a494b773fbf5a4c76aa55f7ffe5df1872870d6793298f"
+#: recorded on R4.1. D497 (owner, 9 Dec 2026, plan row R0.56: 'Approve as drafted'): R4.2's words - the lead's moves
+#: (LEAD_MOVES, with QUESTION, TIME_LIMIT, CASE_FILE, STATES and THEN) and what code says back to the lead - added exactly as
+#: recorded on R4.2.
+FINGERPRINT = "373813a3359302b3a711be8faac96200dd1df8170271edce877f9c9f77e44016"
+
+
+def test_each_of_the_leads_moves_is_a_tool_the_port_accepts():
+    """D496 (2): the lead's moves are offered as the provider's own tools, so each must meet the port's strict tool contract."""
+    from nm.shared.model_port import ToolDefinition
+
+    for name, move in instructions.LEAD_MOVES.items():
+        ToolDefinition(name, move["description"], move["parameters"])
 
 
 def test_the_words_to_the_model_are_the_ones_agreed():
