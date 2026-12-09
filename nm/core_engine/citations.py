@@ -29,8 +29,11 @@ and returned to its caller.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from nm.shared.citation_contracts import CASE, READ_FORMATS, court_title, find_reporter_citations
@@ -136,6 +139,32 @@ class CaseIdentityIndex:
         finally:
             con.close()
         return found
+
+    def adverse_treatments(self, case_ids: tuple[str, ...], held_case_ids: frozenset[str]):
+        """The index's leads by exact case ID, with the fingerprint of the index read.
+
+        The case numbers and leads are read in one snapshot. A lead still needs
+        to be placed in the later judgment before it can support a citation.
+        """
+        try:
+            with closing(self._connect()) as con:
+                con.execute("begin")
+                identity = dict(con.execute("select key, value from identity"))
+                indexed = frozenset(case_id for (case_id,) in con.execute("select case_id from cases"))
+                if (identity.get("partial") != "no" or identity.get("cases") != str(len(indexed))
+                        or not indexed or indexed != held_case_ids or not indexed.issuperset(case_ids)):
+                    raise IndexUnavailable("The treatment index does not match the held judgments")
+                records = {
+                    case_id: con.execute(
+                        "select distinct treating_case_id, verb, span from treatment "
+                        "where target_case_id = ? and grade = 'adverse' "
+                        "order by treating_case_id, verb, span", (case_id,),
+                    ).fetchall()
+                    for case_id in case_ids
+                }
+        except sqlite3.Error as exc:
+            raise IndexUnavailable("The treatment records could not be read") from exc
+        return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest(), records
 
     def judgments_in_years(self, years: tuple[int, ...]) -> list[dict]:
         """Every held judgment decided in these years, for name-and-year suggestions."""

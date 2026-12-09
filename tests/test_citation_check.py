@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from nm.core_engine.citations import CONTRACT, CaseIdentityIndex, check_citations
+from nm.core_engine.citations import CONTRACT, CaseIdentityIndex, IndexUnavailable, check_citations
 from tests.synthetic_index import IDENTITY_SCHEMA
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,6 +70,35 @@ def index(tmp_path):
 def _only(result):
     (row,) = result["citations"]
     return row
+
+
+def test_adverse_treatment_is_selected_by_the_exact_held_case_id(index):
+    target, neighbor = "SYN_1985_DELTA_A", "SYN_1985_DELTA_B"
+    held = frozenset(JUDGMENTS)
+    with sqlite3.connect(index.database) as con:
+        con.executemany("insert into treatment values (?,?,?,?,?,?)", (
+            (target, "SYN_2006_ACRONYM", 2006, "overruled", "adverse", "the original case was overruled"),
+            (neighbor, "SYN_2006_ACRONYM", 2006, "followed", "positive", "the other case was followed"),
+        ))
+    fingerprint, records = index.adverse_treatments((target, neighbor), held)
+    assert records == {target: [("SYN_2006_ACRONYM", "overruled", "the original case was overruled")], neighbor: []}
+    assert len(fingerprint) == 64
+    with sqlite3.connect(index.database) as con:
+        con.execute("update identity set value='next build' where key='built_at'")
+    replacement, same_records = index.adverse_treatments((target, neighbor), held)
+    assert replacement != fingerprint and same_records == records
+
+
+def test_adverse_treatment_does_not_report_an_empty_lookup_from_an_unchecked_index(index):
+    target = "SYN_1985_DELTA_A"
+    held = frozenset(JUDGMENTS)
+    assert index.adverse_treatments((target,), held)[1] == {target: []}
+    with pytest.raises(IndexUnavailable, match="does not match"):
+        index.adverse_treatments((target,), (held - {"SYN_1985_DELTA_B"}) | {"UNRELATED"})
+    with sqlite3.connect(index.database) as con:
+        con.execute("drop table treatment")
+    with pytest.raises(IndexUnavailable, match="could not be read"):
+        index.adverse_treatments((target,), held)
 
 
 def test_a_citation_not_held_is_reported_as_not_held_and_never_as_wrong(index):
