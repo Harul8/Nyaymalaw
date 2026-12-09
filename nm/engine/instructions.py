@@ -323,7 +323,7 @@ LEAD_MOVES = {
         "description": "Give your full advice once every dispute is done and you have looked across them all. NM then waits.",
         "parameters": _closed({
             "understood": _texts("What you understood of the matter and of what the advocate wants, in five to ten plain "
-                                 "lines."),
+                                 "lines; mark anything you assume as an assumption."),
             "first_thing": _text("The first thing the advocate should do."),
             "disputes": _list(_closed({
                 "dispute": _text("Its label."),

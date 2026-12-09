@@ -146,6 +146,7 @@ def test_the_lead_reads_back_first_and_nm_waits_with_each_new_dispute_labelled()
     assert work.waiting and list(work.case_file) == ["X1", "X2"] and work.case_file["X2"]["heading"] == "Subletting"
     assert work.spoken[0]["kind"] == "read_back"
     assert work.spoken[0]["data"]["case_file"][0]["dispute"] == "X1"
+    assert work.spoken[0]["written"] == work.spoken[0]["data"], "nothing held back: as written is as released (D515 (2))"
     assert work.messages[-1].text == words.SHOWN + "\n" + words.LABELLED.format(labels="X1 = Rent arrears; X2 = Subletting")
     assert len(saved) == 1 and work.calls[0]["agent"] == "lead" and work.calls[0]["cached"] == 600
 

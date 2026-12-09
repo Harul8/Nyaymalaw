@@ -124,7 +124,7 @@ class Review:
 class Work:
     """The lead's work in one turn, saved after every move. messages: the lead's conversation after its opening (its proposals,
     with what each carries, and each move's result). case_file: each dispute's entry by label. spoken: each message to the
-    advocate, as the lead wrote it, in order. opening_case_file: the case file as the turn began ("" for none) - part of the
+    advocate, in order - as released to them (data) and as the lead wrote it (written, with code's labels; D515 (2)). opening_case_file: the case file as the turn began ("" for none) - part of the
     opening, so fixed for the turn, a Continue included. arrived: the advocate's messages that came while NM worked, each with
     its label. calls: one record per model call, the search agents' included. dropped: labels, and paragraphs of a judgment
     (D500), an agent named but was never shown.
@@ -478,7 +478,7 @@ def _speak(call, arguments, labels, work, review, every, check=None):
     against the case file as it will stand with it. Where either finds faults and the lead has corrections left - two for the
     message, whichever sent it back (D506 (3)) - it is not shown, nothing of it stays and the lead is told each fault (D505
     (1), D506 (2)). Otherwise it is shown, after two corrections with each point still failing held back (D505 (3), D506 (4)),
-    and only then are its case-file entries put in place.
+    and only then are its case-file entries put in place. It is saved as released and as the lead wrote it (D515 (2)).
 
     R5.9 (D512): before all that, a full advice is counted against the disputes the advocate confirmed. Where one is not
     covered and the advice has not been handed back in this turn, it is not shown and the lead is told each dispute and what
@@ -521,7 +521,8 @@ def _speak(call, arguments, labels, work, review, every, check=None):
             held += more
     lines = _apply(arguments, labels, work.case_file)
     work.corrections, work.last_faults = 0, []
-    work.spoken.append({"kind": call.name, "call_id": call.call_id, "data": data, **({"held_back": held} if held else {})})
+    work.spoken.append({"kind": call.name, "call_id": call.call_id, "data": data, "written": _relabelled(arguments, labels),
+                        **({"held_back": held} if held else {})})
     ends = call.name in ALWAYS_WAITS or arguments.get("then") == "wait"
     shown = words.SHOWN_HELD_BACK.format(count=len(held)) if held else words.SHOWN
     return "\n".join([shown, *lines]), "ends" if ends else "spoke"

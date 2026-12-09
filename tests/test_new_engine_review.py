@@ -187,6 +187,8 @@ def test_a_point_still_faulty_after_two_corrections_is_held_back_and_the_rest_sh
         fault="The lease says the first.") + " Rent is monthly.")
     assert shown["data"]["not_put_right"] == [words.NOT_PUT_RIGHT.format(fault="Part payment is not addressed.")]
     assert [each["placed"] for each in shown["held_back"]] == [True, False]
+    assert shown["written"]["law_and_facts"] == message[1]["law_and_facts"] and "not_put_right" not in shown["written"], (
+        "saved as the lead wrote it as well as released (D515 (2))")
     assert work.messages[-1].text == words.SHOWN_HELD_BACK.format(count=2) and work.waiting
     assert [each["round"] for each in work.reviews] == [0, 1, 2] and work.corrections == 0
 

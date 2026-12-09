@@ -37,7 +37,9 @@ ROOT = Path(__file__).resolve().parent.parent
 #: to read): what code's checks of names, amounts, dates and workings tell the lead (R5.3, R5.5).
 #: D512 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, start R5.9'; plan row R0.71; for the owner to read):
 #: the full advice's part for every confirmed dispute, and code's words when one is not covered (R5.9).
-FINGERPRINT = "6d11fcc41ba33296eb9d155e61bd65276a2d23f079ef1fe97184507f58743b8c"
+#: D515 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, start R4.9'; plan row R0.74; for the owner to read):
+#: the full advice's 'What I understood' marks anything assumed as an assumption (D450 (1)).
+FINGERPRINT = "969c8ed1ff577b93a1ba38ff80fd47c92e29a7bfbe11489da2e30097e430621d"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():
@@ -78,3 +80,51 @@ def test_no_other_module_of_the_new_engine_writes_to_the_model():
         long = [node.value[:60] for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)
                 and id(node) not in docstrings and len(node.value.split()) > 25]
         assert not long, (path.name, long)
+
+
+#: R4.9 (D515 (4)): each kind of message, the parts D463 and D450 give it, and the field of the lead's move that carries each, in
+#: order; then the fields code reads that are not a part shown (then: whether NM waits; case_file: shown on the board, D463).
+PARTS = {
+    "read_back": [("What I understood, any assumption marked", "understood"),
+                  ("Before I research: only what the advocate alone can answer", "questions"),
+                  ("The disputes as I see them, each with its legal question", "case_file")],
+    "dispute_findings": [("its heading (the dispute's, from the case file)", "dispute"),
+                         ("what the law requires and where the case stands on each", "law_and_facts"),
+                         ("what is strong, what is weak and what can go wrong", "strong_and_weak"),
+                         ("what the other side will say and the answer", "other_side"),
+                         ("its time limit with the working", "time_limits"),
+                         ("What I need from you", "need_from_you"),
+                         ("what comes next", "next"), ("", "then"), ("", "case_file")],
+    "ask_questions": [("each question", "questions"), ("", "then"), ("", "case_file")],
+    "short_answer": [("each provision or judgment asked for, with a few lines on it", "passages"), ("", "case_file")],
+    "full_advice": [("What I understood, any assumption marked", "understood"),
+                    ("In short: the first thing to do", "first_thing"),
+                    ("each dispute", "disputes"),
+                    ("What I need from you", "need_from_you"), ("", "case_file")],
+}
+#: The parts within them: each question (D463 (1), (3); D450, while NM works), each dispute of the full advice (D450 (2), (3),
+#: (4)), each time limit (D450 (4); D451) and each passage of a short answer (D463 (4)).
+WITHIN = {
+    "question": (instructions.QUESTION, ["question", "why", "choices", "would_assume"]),
+    "full advice's dispute": (instructions.LEAD_MOVES["full_advice"]["parameters"]["properties"]["disputes"]["items"],
+                              ["dispute", "to_do", "have_ready", "advice", "could_go_wrong", "next_steps", "time_limits"]),
+    "time limit": (instructions.TIME_LIMIT, ["step", "provision", "working", "last_day", "days_left"]),
+    "short answer's passage": (instructions.LEAD_MOVES["short_answer"]["parameters"]["properties"]["passages"]["items"],
+                               ["label", "says"]),
+}
+
+
+def test_each_kind_of_message_has_the_parts_d463_and_d450_give_it_each_required():
+    from nm.engine.lead import SPEAKING
+
+    assert sorted(PARTS) == sorted(SPEAKING)
+    for kind, parts in PARTS.items():
+        schema = instructions.LEAD_MOVES[kind]["parameters"]
+        assert list(schema["properties"]) == [field for _, field in parts], kind
+        assert schema["required"] == list(schema["properties"]) and schema["additionalProperties"] is False, kind
+    for name, (schema, fields) in WITHIN.items():
+        assert list(schema["properties"]) == fields, name
+        assert schema["required"] == fields and schema["additionalProperties"] is False, name
+    understood = [instructions.LEAD_MOVES[kind]["parameters"]["properties"]["understood"]["description"]
+                  for kind in ("read_back", "full_advice")]
+    assert all("mark anything you assume as an assumption" in each for each in understood), "D450 (1), D463 (1)"

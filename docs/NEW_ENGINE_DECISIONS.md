@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 457c8296 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit d584d48a on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -14,6 +14,7 @@ Waiting for your word:
 - R5, code's checks of each message: the first slice (citations, quotations, time-limit workings, code words and effect claims, and corrections shared with the review) built offline 9 Dec 2026 on decisions I took at your instruction (D506-D509); the second (case and Act names against the passages cited, amounts and dates against the papers in Indian forms, workings worked again) built offline the same day (D510, D511); R5.9 too (D512: every dispute you confirmed has findings or a stated reason and its part in the full advice - back to the lead once, then named to you); the words of all three are for you to read. Next in R5: R5.8 (the check as saved), with R7.
 - R4.13, one cached opening: built offline 9 Dec 2026 on a decision I took at your instruction (D513) - every role already opened the same way; now each agent's own moves are cached as they grow, by the provider's implicit mode, and each call records the tokens written to the cache as well as read. Probed at your word through the built code (at most US$0.0037): Luna takes the mode, and each move read every earlier move from the cache; time and the share at the lead's real size are R10.1's.
 - 6.1 Terra on the newer route: probed at your word 9 Dec 2026 through the built code (US$0.0037): tool calls, reasoning carried and each move read from the cache, as on Luna.
+- R4.15 and R4.9, built offline 9 Dec 2026 on decisions I took at your instruction: each agent's calls name which agent made them and each agent's figures are worked from them (D514); each message is saved as written and as released, the full advice's 'What I understood' marks assumptions, and a test holds each kind's parts to D463 and D450 (D515). D515's one changed sentence to the model is for you to read.
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
 - R2.2 and R2.3: for you to read.
 - Applying anything to the main folder or the live site: nothing is applied; D482 holds until the new engine passes.
@@ -57,6 +58,7 @@ Found along the way, not yet acted on:
 - R0.71 D512 Every confirmed dispute covered: what code counts, and back once (R5.9) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.9); for the owner to read
 - R0.72 D513 One cached opening: the latest move cached by the provider's implicit mode (R4.13) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R4.13); for the owner to read
 - R0.73 D514 Each agent accounted for: which agent each call was, and the figures (R4.15) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
+- R0.74 D515 Writing each message: saved as written and as released; the full advice marks assumptions; each kind's shape held (R4.9) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
 
 ## Every decision, in full
 
@@ -133,6 +135,7 @@ Found along the way, not yet acted on:
 - R0.71 D512 Every confirmed dispute covered: what code counts, and back once (R5.9)
 - R0.72 D513 One cached opening: the latest move cached by the provider's implicit mode (R4.13)
 - R0.73 D514 Each agent accounted for: which agent each call was, and the figures (R4.15)
+- R0.74 D515 Writing each message: saved as written and as released; the full advice marks assumptions; each kind's shape held (R4.9)
 
 ### R0.1 The model does the work
 
@@ -1085,6 +1088,20 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.74 D515 Writing each message: saved as written and as released; the full advice marks assumptions; each kind's shape held (R4.9)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; 'Yes, start R4.9'). Recorded for the owner to read; any part changes on their word. R4.9: WRITING EACH MESSAGE, worked from D450, D451, D458 and D463. (1) WHAT IS ALREADY BUILT AND SERVES R4.9 (read in the code, 9 Dec 2026): each kind of message is one of the lead's speaking moves, its parts the fields of the move (R4.2): the read-back, a dispute's findings, questions only, a short answer, the full advice; every field is required, so a message missing a part is out of shape. The model writes everything in it. Cut off or out of shape: asked once more, then the turn pauses (D454 (4)). Code's checks (R5) and the review (R6) run on it before it is shown. (2) SAVED AS WRITTEN AND AS RELEASED (new): each message shown is saved twice in the turn's record - as the lead wrote it (with code's labels for new disputes) and as released to the advocate (after any point held back and any dispute named not covered). Where nothing was held back the two are the same. Earlier drafts the checks or the review sent back stay in the lead's conversation, as today. (3) THE FULL ADVICE'S 'WHAT I UNDERSTOOD' (new words for the model, for the owner to read): D450 (1) says it includes anything assumed; the read-back's words already say to mark an assumption, the full advice's did not. Its description becomes: 'What you understood of the matter and of what the advocate wants, in five to ten plain lines; mark anything you assume as an assumption.' (4) EACH KIND'S SHAPE HELD BY A TEST (new): one offline test names, for each kind, the parts D463 and D450 give it and the field that carries each, so that a part cannot be dropped or renamed without the test failing. (5) R7's, NOT R4.9's: how each message is laid out for the advocate (R7.2) - a dispute's heading from the case file, the date the days are counted from shown once, and the full advice's closing line (the law relied on, as the number of held passages cited with their list, worked by code from the message's own citations, and that NM relies only on the law it holds); Word and PDF (R7.7). (6) NOT CODE'S: whether the message is right in substance - R10.1 measures it.
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D450; D451; D458; D463; D454 (4).
+
+**Depends on.** R4.2, R5, R6.
+
+**How we know it works.** R4.9's offline tests; R10.1 for substance.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; for the owner to read
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1656,7 +1673,12 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R4.9 Writing each message
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (D515; owner: 'Yes, start R4.9'): each kind's parts, the second try and the pause, the checks and the review with R4.2, R5 and R6; now each message saved as written and as released, the full advice's 'What I understood' marks assumptions (words for the owner to read), and one test holds each kind's shape. Not yet: layout and the closing line (R7.2); substance (R10.1).
+
+**What it does.** The lead writes each kind of message as D463 sets it - the read-back, a dispute's findings, questions only, a short answer - and the full advice and board as D450 sets them, citing a held passage for every point of law and a page or message for every fact, and working out each time limit from the provision that sets it (D451) and any figure from the papers with its working (D458).
+
+**Notes and evidence.** 9 Dec 2026: D515 (R0.74). Each kind's shape, the second try and the pause, the checks and the review were built with R4.2, R5 and R6. New: each message saved as written and as released; the full advice's 'What I understood' marks assumptions (D450 (1)); one test holds each kind's parts to D463 and D450. Layout and the closing line are R7.2's.
+9 Dec 2026, BUILT (D515), offline. nm/engine/lead.py: each message shown is saved in the turn's record as released (data) and as the lead wrote it (written, with code's labels for new disputes); where nothing was held back they are the same. nm/engine/instructions.py: the full advice's 'understood' now reads 'What you understood of the matter and of what the advocate wants, in five to ten plain lines; mark anything you assume as an assumption.' (D450 (1); the fixed-words fingerprint changed, naming D515). TESTS: one new test names, for each kind of message, the parts D463 and D450 give it and the field that carries each, in order, every one required and nothing beyond them, and the same for a question, a dispute of the full advice, a time limit and a short answer's passage; two tests now check the message as written beside as released. All 524 engine and adapter tests pass. MUTATION: twelve deliberate breaks, all caught - three to how a message is saved, and nine to the words, each caught by the shape test on its own as well as by the fingerprint. No model call, no paid run.
 
 #### R4.10 Work kept; waiting; Stop and Continue
 
