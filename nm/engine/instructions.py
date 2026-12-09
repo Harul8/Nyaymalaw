@@ -435,7 +435,11 @@ SEARCH_AGENT_MOVES = {
         "description": "Hand your findings to the lead: the passages you rely on, by label, why each matters to the question, "
                        "and what you looked for and could not find. The lead reads each passage you name in its held words.",
         "parameters": _closed({
+            # D500 (owner, 9 Dec 2026: 'Yes, with these words'): a judgment handed back by the paragraphs relied on.
             "passages": _list(_closed({"label": _text("The passage's label, such as P3 or J2."),
+                                       "paragraphs": _texts("For a judgment, the paragraphs you rely on, as the judgment names "
+                                                            "them, such as 14; none for a provision, or to pass on all you were "
+                                                            "shown of the judgment."),
                                        "why": _text("Why it matters to the question.")}),
                               "The passages you rely on; none where the library holds nothing that answers the question."),
             "not_found": _text("What you looked for and could not find; empty if nothing."),
@@ -447,6 +451,7 @@ QUESTION_SENT = "The lead's question, on {heading}:\n{question}"
 AGENT_BOUND = ("You have searched as far as one agent may on this question. Hand back now what you have found, and what you had "
                "not yet read; the lead can send another agent for the rest.")
 NOT_SHOWN = "These labels were not shown to you: {labels}. Hand back only passages you have read."
+PARAGRAPHS_NOT_SHOWN = "These paragraphs were not shown to you: {paragraphs}. Hand back only what you have read."
 NOT_READ = "What it had not yet read: {not_read}"
 
 # How a tool's result reads.
@@ -511,4 +516,4 @@ ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, S
                        BOUND_REACHED, repr(LIBRARY_TOOLS), repr(SEARCH_AGENT_MOVES), QUESTION_SENT, AGENT_BOUND, NOT_SHOWN,
                        NOT_READ, FROM_ACTS, FROM_JUDGMENTS, MORE, PROVISION_HEAD, JUDGMENT_HEAD, MARKED, PARAGRAPH, FOUND_ONLY,
                        FOUND_MORE, TREATMENT, DECIDED, CITES_IT, CITING_TREATMENT, CONTENTS, CANNOT_RUN, PAGE_FROM_ONE,
-                       repr(NOTE_WORDS)])
+                       repr(NOTE_WORDS), PARAGRAPHS_NOT_SHOWN])

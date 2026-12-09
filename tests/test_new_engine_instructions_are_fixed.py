@@ -23,8 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent
 #: (LEAD_MOVES, with QUESTION, TIME_LIMIT, CASE_FILE, STATES and THEN) and what code says back to the lead - added exactly as
 #: recorded on R4.2. D499 (owner, 9 Dec 2026, plan row R0.58: 'Approve as drafted'): R4.3's words - the library's eight tools
 #: (LIBRARY_TOOLS, with WHERE), the search agent's hand-back (SEARCH_AGENT_MOVES), what code says to a search agent and to the
-#: lead of a hand-back, how each tool's result reads, and NOTE_WORDS - added exactly as recorded on R4.3.
-FINGERPRINT = "d39b06fd67c5d33944bce6181d040b0b665fc91899d9ae92891fc630596c9d34"
+#: lead of a hand-back, how each tool's result reads, and NOTE_WORDS - added exactly as recorded on R4.3. D500 (owner, 9 Dec
+#: 2026, plan row R0.59: 'Yes, with these words'): the hand-back's paragraphs field and PARAGRAPHS_NOT_SHOWN, as recorded there.
+FINGERPRINT = "705d5bdd7e51d2efffe61d49467fac35df0158805c268a5a21b33fcd561de253"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():

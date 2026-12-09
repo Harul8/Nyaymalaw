@@ -16,13 +16,13 @@ A failure pauses the agent with its work kept (lead.Paused); the lead keeps ever
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 
 from nm.engine import instructions as words
 from nm.engine import library_tools
 from nm.engine.lead import Handback, Paused, call_model, messages_from_rows
-from nm.engine.library import LawUnavailable
+from nm.engine.library import JUDGMENT, LawUnavailable, paragraph_key
 from nm.shared.model_port import Prompt, Tier, ToolDefinition, ToolMessage
 
 #: D498 (4): the most moves of one agent, and the most of its own reading (the tokens its latest call read beyond its opening),
@@ -99,7 +99,10 @@ def run(model, matter, *, dispute, heading, question, tools, offered, effort=Non
         handback = None
         for call in result.calls:
             if call.name == HAND_BACK:
-                receipt, handback = _hand_back(call, work)
+                try:
+                    receipt, handback = _hand_back(call, work, tools)
+                except LawUnavailable as exc:
+                    raise Paused("law_unreachable", work) from exc
             elif call.name in readable:
                 try:
                     read = tools.read(call.name, call.arguments)
@@ -124,17 +127,50 @@ def _reading(work):
     return read[-1] - work.opening if read and work.opening is not None else 0
 
 
-def _hand_back(call, work):
-    """The agent's hand-back: what the agent is told and the Handback. Where it named labels it was never shown and has not yet
-    been told, it is told which (D498 (2)) and there is no Handback; otherwise its work ends and it is told nothing."""
+def _hand_back(call, work, tools):
+    """The agent's hand-back: what the agent is told and the Handback. Where it named labels, or paragraphs of a judgment, it was
+    never shown and has not yet been told, it is told which, once (D498 (2), D500) and there is no Handback; otherwise its work
+    ends and it is told nothing. A judgment it names paragraphs of goes to the lead as those paragraphs, whole: each is read from
+    the library, since a search may have shown a long one only in part (D489); one it names none of, as all it was shown; a
+    provision, as it was shown. A named paragraph still never shown is dropped and recorded, and a
+    judgment left with none of the paragraphs it named is dropped with them."""
     asked = call.arguments["passages"]
     unknown = list(dict.fromkeys(item["label"] for item in asked if item["label"] not in work.seen))
-    if unknown and not work.corrected:
-        work.corrected = True
-        return words.NOT_SHOWN.format(labels=", ".join(unknown)), None
-    why = {}
+    why, named = {}, {}
     for item in asked:
-        if item["label"] in work.seen:
-            why.setdefault(item["label"], []).append(item["why"].strip())
-    passages = tuple((label, " ".join(reasons), library_tools.show(work.seen[label])) for label, reasons in why.items())
-    return None, Handback(passages, call.arguments["not_found"], call.arguments["not_read"], tuple(unknown), tuple(work.calls))
+        label = item["label"]
+        if label in work.seen:
+            why.setdefault(label, []).append(item["why"].strip())
+            if work.seen[label].kind == JUDGMENT:
+                named.setdefault(label, []).extend(name.strip() for name in item["paragraphs"] if name.strip())
+    named = {label: list(dict.fromkeys(names)) for label, names in named.items() if names}
+    unshown = {label: [name for name in names if not _shown_paragraph(work.seen[label], name)] for label, names in named.items()}
+    unshown = {label: names for label, names in unshown.items() if names}
+    if (unknown or unshown) and not work.corrected:
+        work.corrected = True
+        told = [words.NOT_SHOWN.format(labels=", ".join(unknown))] if unknown else []
+        if unshown:
+            told.append(words.PARAGRAPHS_NOT_SHOWN.format(
+                paragraphs="; ".join(f"[{label}] {', '.join(names)}" for label, names in unshown.items())))
+        return "\n".join(told), None
+    passages, dropped = [], []
+    for label, reasons in why.items():
+        item = work.seen[label]
+        if label in named:
+            dropped += [(label, name) for name in unshown.get(label, ())]
+            kept = {paragraph_key(name): name for name in named[label] if name not in unshown.get(label, ())}
+            if not kept:
+                continue
+            item = replace(item, pieces=tuple(piece for piece in item.pieces if paragraph_key(piece.place) in kept))
+            for name in kept.values():
+                for whole in tools.read("read_judgment", {"label": label, "paragraph": name, "around": 0}).shown:
+                    if whole.label == label:
+                        item = library_tools.merge(item, whole)
+        passages.append((label, " ".join(reasons), library_tools.show(item)))
+    return None, Handback(tuple(passages), call.arguments["not_found"], call.arguments["not_read"], tuple(unknown),
+                          tuple(work.calls), dropped_paragraphs=tuple(dropped))
+
+
+def _shown_paragraph(item, name):
+    """Whether the agent was shown this paragraph of the judgment, by the rule the library reads a paragraph by (D500)."""
+    return paragraph_key(name) in {paragraph_key(piece.place) for piece in item.pieces if piece.place}

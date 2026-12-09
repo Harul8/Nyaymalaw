@@ -58,6 +58,8 @@ class Handback:
     not_read: str = ""
     dropped: tuple[str, ...] = ()
     calls: tuple[dict, ...] = ()
+    #: D500: each paragraph of a judgment it named but was never shown, as (label, paragraph).
+    dropped_paragraphs: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass
@@ -66,7 +68,7 @@ class Work:
     with what each carries, and each move's result). case_file: each dispute's entry by label. spoken: each message to the
     advocate, as the lead wrote it, in order. opening_case_file: the case file as the turn began ("" for none) - part of the
     opening, so fixed for the turn, a Continue included. arrived: the advocate's messages that came while NM worked, each with
-    its label. calls: one record per model call, the search agents' included. dropped: labels an agent named but was never shown.
+    its label. calls: one record per model call, the search agents' included. dropped: labels, and paragraphs of a judgment (D500), an agent named but was never shown.
     kept_agents: where search agents were working when the turn paused, each agent's question and its hand-back, or why it
     paused and its work, so that Continue (R4.10) runs again only what failed (D498 (5))."""
 
@@ -323,6 +325,8 @@ def _search(asked, work, search, every):
     for (dispute, _, question), handback in zip(asked, outcomes, strict=True):
         work.calls += handback.calls
         work.dropped += [{"dispute": dispute, "label": label} for label in handback.dropped]
+        work.dropped += [{"dispute": dispute, "label": label, "paragraph": paragraph}
+                         for label, paragraph in handback.dropped_paragraphs]
         lines = [words.AGENT_FOUND.format(question=question)]
         for _, why, held in handback.passages:
             lines += [held, words.WHY_IT_MATTERS.format(why=why)]

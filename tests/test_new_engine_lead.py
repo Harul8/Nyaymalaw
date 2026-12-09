@@ -140,7 +140,7 @@ def test_search_agents_hand_back_and_the_lead_reads_the_held_words_they_were_sho
     def agent(**given):
         asked.append(given)
         return Handback((("P1", "It sets the notice.", held),), "No judgment on shops.", "The second page of judgments.",
-                        ("P9",), (call,))
+                        ("P9",), (call,), dropped_paragraphs=(("J4", "40"),))
 
     model = Scripted([search(("X1", "What notice ends a monthly tenancy?"))], [findings()])
     work, saved = lead(model, Work(case_file={"X1": entry("X1")}), reader=Reader(), search=agent, others=(HAND_BACK,))
@@ -152,7 +152,8 @@ def test_search_agents_hand_back_and_the_lead_reads_the_held_words_they_were_sho
                                  words.WHY_IT_MATTERS.format(why="It sets the notice."),
                                  words.NOT_FOUND.format(not_found="No judgment on shops."),
                                  words.NOT_READ.format(not_read="The second page of judgments.")])
-    assert work.dropped == [{"dispute": "X1", "label": "P9"}] and call in work.calls
+    assert work.dropped == [{"dispute": "X1", "label": "P9"}, {"dispute": "X1", "label": "J4", "paragraph": "40"}]
+    assert call in work.calls
     second = model.seen[1]["messages"]
     assert second[0].carried == (json.dumps({"type": "reasoning", "encrypted_content": "r1"}),)
     assert work.waiting and work.spoken[0]["kind"] == "dispute_findings" and len(saved) == 2

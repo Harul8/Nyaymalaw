@@ -57,8 +57,9 @@ def read_j1():
 
 
 def hand_back(*passages, not_found="", not_read=""):
-    return [("hand_back", {"passages": [{"label": label, "why": why} for label, why in passages], "not_found": not_found,
-                           "not_read": not_read})]
+    """Each passage as (label, why) or, naming paragraphs of a judgment (D500), (label, why, paragraphs)."""
+    return [("hand_back", {"passages": [{"label": each[0], "paragraphs": list(each[2]) if len(each) > 2 else [], "why": each[1]}
+                                        for each in passages], "not_found": not_found, "not_read": not_read})]
 
 
 def tools_for(library):
@@ -201,3 +202,57 @@ def test_the_lead_sends_an_agent_and_reads_what_it_was_shown_on_one_list_and_one
     assert show(P1) in work.messages[1].text and words.WHY_IT_MATTERS.format(why="The rule.") in work.messages[1].text
     assert [call["agent"] for call in work.calls] == ["lead", "search_agent", "search_agent", "lead"]
     assert work.waiting
+
+
+TWELVE = replace(J1_READ, pieces=(piece("A wrong month is no notice.", "12", 12),))
+
+
+def test_a_judgment_named_by_its_paragraphs_goes_to_the_lead_as_those_paragraphs_whole_with_its_treatment():
+    model = Scripted(words_search(), read_j1(), hand_back(("J1", "It voids a wrong month.", ["para 12"])))
+    library = Held(words=[Result("words", shown=(J1_PAGE,))],
+                   judgment=[Result("judgment", shown=(J1_READ,)), Result("judgment", shown=(TWELVE,))])
+    handback, _ = agent(model, library)
+    (label, why, held), = handback.passages
+    assert held == show(replace(merge(merge(None, J1_PAGE), J1_READ), pieces=TWELVE.pieces))
+    assert "The tenant was served." not in held and words.TREATMENT.format(verb="overruled") in held
+    assert held.startswith("[J1] Asha Rao v Vikram Das, High Court of Example") and handback.dropped_paragraphs == ()
+    assert library.answers["judgment"] == [], "the named paragraph is read from the library at hand-back"
+
+
+def test_a_long_paragraph_a_search_showed_only_in_part_goes_to_the_lead_whole():
+    in_part = replace(J1_PAGE, pieces=(Piece(13, "c13", "is no notice", "12", 2),), whole=False, characters=4000)
+    whole = replace(TWELVE, pieces=(Piece(12, "c12", "A wrong month", "12", 1), Piece(13, "c13", "is no notice", "12", 2)))
+    model = Scripted(words_search(), hand_back(("J1", "It voids a wrong month.", ["12"])))
+    handback, _ = agent(model, Held(words=[Result("words", shown=(in_part,))], judgment=[Result("judgment", shown=(whole,))]))
+    held = handback.passages[0][2]
+    assert held.index("A wrong month") < held.index("is no notice") and held.count("is no notice") == 1
+
+
+def test_the_library_out_of_reach_as_a_paragraph_is_read_for_the_hand_back_pauses_the_agent_with_its_work_kept():
+    model = Scripted(words_search(), hand_back(("J1", "The rule.", ["12"])))
+    library = Held(words=[Result("words", shown=(J1_PAGE,))], judgment=[LawUnavailable("down", stores=("judgments",))])
+    with pytest.raises(Paused) as paused:
+        agent(model, library)
+    assert paused.value.why == "law_unreachable" and "J1" in paused.value.work.seen and paused.value.work.moves == 2
+
+
+def test_paragraphs_and_labels_never_shown_are_named_back_together_once_then_dropped():
+    passages = (("J1", "The rule.", ["12", "40"]), ("P9", "Invented."))
+    model = Scripted(words_search(), hand_back(*passages), hand_back(*passages))
+    handback, _ = agent(model, Held(words=[Result("words", shown=(J1_PAGE,))], judgment=[Result("judgment", shown=(TWELVE,))]))
+    assert model.seen[2]["messages"][-1].text == "\n".join([words.NOT_SHOWN.format(labels="P9"),
+                                                            words.PARAGRAPHS_NOT_SHOWN.format(paragraphs="[J1] 40")])
+    assert [label for label, _, _ in handback.passages] == ["J1"] and "A wrong month is no notice." in handback.passages[0][2]
+    assert handback.dropped == ("P9",) and handback.dropped_paragraphs == (("J1", "40"),)
+
+
+def test_a_judgment_left_with_none_of_the_paragraphs_it_named_is_dropped_with_them():
+    model = Scripted(words_search(), hand_back(("J1", "The rule.", ["40"])), hand_back(("J1", "The rule.", ["40"])))
+    handback, _ = agent(model, Held(words=[Result("words", shown=(J1_PAGE,))]))
+    assert handback.passages == () and handback.dropped_paragraphs == (("J1", "40"),)
+
+
+def test_paragraphs_named_for_a_provision_ask_nothing_of_it_and_it_goes_as_it_was_shown():
+    model = Scripted(words_search(), hand_back(("P1", "The rule.", ["3"])))
+    handback, _ = agent(model, Held(words=[Result("words", shown=(P1,))]))
+    assert handback.passages == (("P1", "The rule.", show(P1)),) and len(model.seen) == 2

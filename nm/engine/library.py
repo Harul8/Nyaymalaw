@@ -297,8 +297,9 @@ def _treatment_passages(rows, excerpt):
     return tuple((position, row) for left, right, position, row in ranges if left < end and start < right)
 
 
-def _paragraph_key(value):
-    """A paragraph's name as the agent may write it: "14", "para 14", "paragraph 14", "passage 3"."""
+def paragraph_key(value):
+    """A paragraph's name as the agent may write it: "14", "para 14", "paragraph 14", "passage 3". Tool 5 reads a paragraph by it,
+    and a search agent's hand-back is checked by it (D500)."""
     folded = fold(value)
     for lead in ("paragraphs ", "paragraph ", "paras ", "para "):
         if folded.startswith(lead):
@@ -976,9 +977,9 @@ class Library:
             revision = collection.revision()
         chosen = paragraphs
         if paragraph is not None:
-            wanted = _paragraph_key(paragraph)
+            wanted = paragraph_key(paragraph)
             at = next((index for index, group in enumerate(paragraphs)
-                       if wanted and wanted in {_paragraph_key(str(group[0][1].get("locator") or "")),
+                       if wanted and wanted in {paragraph_key(str(group[0][1].get("locator") or "")),
                                                 fold(str(group[0][1].get("paragraph_num") or ""))}), None)
             if at is None:
                 return Result("judgment", notes=(Note("paragraph_not_held", {"label": unit.label, "paragraph": paragraph}),))
