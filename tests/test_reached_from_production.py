@@ -208,6 +208,14 @@ UNWIRED: dict[str, str] = {
     "nm.engine.loop":
         "the new engine's loop, built and tested standalone (plan AN.82, 82b); piece 82f "
         "wires it into nm/app/composition.py behind a switch for each conversation",
+    # Revamped build plan R3.1 and R4.2 (8-9 Dec 2026): the new engine's matter view and lead, built and tested standalone;
+    # R8.1 wires them into the server (D482: nothing live until the new engine passes), and these declarations go then.
+    "nm.engine.matter":
+        "the matter as the new engine's models read it (R3.1), built and tested standalone; "
+        "R8.1 wires it into the server with the new engine",
+    "nm.engine.lead":
+        "the new engine's lead and its moves (R4.2), built and tested standalone; R8.1 wires it "
+        "into the server with the new engine",
     # Plan R1.3 (8 Dec 2026): what only the old engine called, kept by plan R1.1 (b) - not the engine - or as the registry,
     # its callers archived with the old engine. The new engine's rows wire each or retire it, and its declaration goes then.
     "nm.core_engine.estimates":

@@ -1,0 +1,289 @@
+"""The lead and its moves (Revamped build plan R4.2; D496, D497; 9 Dec 2026), offline with a scripted model.
+
+The scripted model checks each proposal against the moves offered and the conversation so far exactly as the model adapter does
+(require_tool_request, require_tool_calls), so every scripted move is a valid move of the approved list."""
+import json
+from datetime import date
+
+import pytest
+
+from nm.engine import instructions as words
+from nm.engine.lead import MOST_MOVES, Handback, Paused, Work, offered, run
+from nm.engine.library import LawUnavailable
+from nm.engine.matter import MatterView, Place
+from nm.shared.budget_contracts import Completion
+from nm.shared.model_port import (
+    OutputTruncated,
+    ProviderUnavailable,
+    SchemaViolation,
+    Tier,
+    ToolCall,
+    ToolCallResult,
+    ToolDefinition,
+    Usage,
+    require_tool_calls,
+    require_tool_request,
+)
+
+TODAY = date(2026, 12, 9)
+MATTER = MatterView("## The conversation so far\n[M1] The advocate:\nMy client's tenant has not paid rent.",
+                    {"M1": Place("M1", "message", "t1", "My client's tenant has not paid rent.")})
+READ = ToolDefinition("provision", "A provision by its Act and number.", {
+    "type": "object", "additionalProperties": False, "required": ["act", "number"],
+    "properties": {"act": {"type": "string"}, "number": {"type": "string"}}})
+
+
+def entry(dispute="new", heading="Rent arrears", **change):
+    return {"dispute": dispute, "heading": heading, "question": "Is the rent due?", "worked_with": [], "confirmed": False,
+            "state": "not yet researched", "why_no_findings": "Not yet researched.", "requirements": [], "strong": "",
+            "weak": "", "other_side": [], "what_will_decide_it": "", "to_get": [], **change}
+
+
+def question():
+    return {"question": "When was the notice served?", "why": "Time runs from it.", "choices": [], "would_assume": ""}
+
+
+def read_back(*entries):
+    return "read_back", {"understood": ["A monthly lease of a shop [M1]."], "questions": [], "case_file": list(entries)}
+
+
+def findings(dispute="X1", then="wait"):
+    return "dispute_findings", {"dispute": dispute, "law_and_facts": "Notice is needed [P1].", "strong_and_weak": "Strong.",
+                                "other_side": "None.", "time_limits": [], "need_from_you": [], "next": "The full advice.",
+                                "then": then, "case_file": [entry(dispute, state="findings shown", why_no_findings="")]}
+
+
+def search(*asked, case_file=()):
+    return "send_search_agents", {"questions": [{"dispute": d, "question": q} for d, q in asked], "case_file": list(case_file)}
+
+
+def advice(*disputes):
+    return "full_advice", {"understood": ["A lease."], "first_thing": "Serve notice.", "need_from_you": [], "case_file": [],
+                           "disputes": [{"dispute": d, "to_do": "Serve notice.", "have_ready": "The lease.", "advice": "Go.",
+                                         "could_go_wrong": "Little.", "next_steps": [], "time_limits": []} for d in disputes]}
+
+
+class Scripted:
+    """A model that proposes the scripted moves in turn, checked as the adapter checks them; an exception is raised instead."""
+
+    def __init__(self, *steps):
+        self.steps, self.seen = list(steps), []
+
+    def tool_call(self, prompt, tools, tier, *, messages=(), max_tokens=None):
+        require_tool_request(tools, messages)
+        self.seen.append({"prompt": prompt, "tools": [tool.name for tool in tools], "messages": messages})
+        step = self.steps.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        number = len(self.seen)
+        # A provider's call identities are its own and never repeat, a continued turn's included.
+        calls = tuple(ToolCall(f"c{len(messages)}.{number}.{n}", name, arguments) for n, (name, arguments) in enumerate(step, 1))
+        require_tool_calls(calls, tools, messages)
+        return ToolCallResult(None, calls, tier, "scripted", "gpt-6-luna",
+                              Usage(1000, 50, 0.0002, 600, {"reasoning_tokens": 20}), 5, completion=Completion.COMPLETE,
+                              carried=(json.dumps({"type": "reasoning", "encrypted_content": f"r{number}"}),))
+
+
+class Library:
+    def __init__(self, down=False):
+        self.down, self.checked = down, 0
+
+    def check(self):
+        self.checked += 1
+        if self.down:
+            raise LawUnavailable("down", stores=("provision",), tool="check")
+
+    def passages(self):
+        return {"P1": {"kind": "provision", "title": "The Test Act, 1900", "locator": "s.5",
+                       "pieces": [{"text": "A monthly tenancy ends on fifteen days' notice."}]}}
+
+
+class Reader:
+    definitions = (READ,)
+
+    def __init__(self):
+        self.asked = []
+
+    def run(self, name, arguments):
+        self.asked.append((name, arguments))
+        return "[P1] The Test Act, 1900, s.5\nA monthly tenancy ends on fifteen days' notice."
+
+
+def lead(model, work=None, **given):
+    saved = []
+    given.setdefault("library", Library())
+    done = run(model, MATTER, work or Work(), today=TODAY, save=lambda w: saved.append(w.to_json()), **given)
+    return done, saved
+
+
+def test_the_lead_reads_back_first_and_nm_waits_with_each_new_dispute_labelled():
+    model = Scripted([read_back(entry(), entry(heading="Subletting"))])
+    work, saved = lead(model, reader=Reader())
+    first = model.seen[0]
+    assert first["prompt"].system == words.SHARED and first["prompt"].cache_through == len(MATTER.text) + 2
+    assert first["prompt"].user.endswith(words.LEAD + "\n\n" + words.TODAY.format(today="2026-12-09"))
+    assert first["tools"] == [*[name for name in words.LEAD_MOVES if name != "send_opposing_counsel"], "provision"]
+    assert work.waiting and list(work.case_file) == ["X1", "X2"] and work.case_file["X2"]["heading"] == "Subletting"
+    assert work.spoken[0]["kind"] == "read_back"
+    assert work.spoken[0]["data"]["case_file"][0]["dispute"] == "X1"
+    assert work.messages[-1].text == words.SHOWN + "\n" + words.LABELLED.format(labels="X1 = Rent arrears; X2 = Subletting")
+    assert len(saved) == 1 and work.calls[0]["agent"] == "lead" and work.calls[0]["cached"] == 600
+
+
+def test_search_agents_hand_back_labels_and_the_lead_reads_the_held_words_never_theirs():
+    asked = []
+
+    def agent(dispute, q):
+        asked.append((dispute, q))
+        return Handback((("P1", "It sets the notice."), ("P9", "Never given.")), "No judgment on shops.")
+
+    model = Scripted([search(("X1", "What notice ends a monthly tenancy?"))], [findings()])
+    work, saved = lead(model, Work(case_file={"X1": entry("X1")}), search=agent)
+    receipt = work.messages[1].text
+    assert asked == [("X1", "What notice ends a monthly tenancy?")]
+    assert receipt.startswith(words.AGENT_FOUND.format(question="What notice ends a monthly tenancy?"))
+    assert "[P1] The Test Act, 1900, s.5\nA monthly tenancy ends on fifteen days' notice." in receipt
+    assert words.WHY_IT_MATTERS.format(why="It sets the notice.") in receipt and "P9" not in receipt
+    assert words.NOT_FOUND.format(not_found="No judgment on shops.") in receipt
+    assert work.dropped == [{"dispute": "X1", "label": "P9"}]
+    second = model.seen[1]["messages"]
+    assert second[0].carried == (json.dumps({"type": "reasoning", "encrypted_content": "r1"}),)
+    assert work.waiting and work.spoken[0]["kind"] == "dispute_findings" and len(saved) == 2
+
+
+def test_a_dispute_added_in_the_same_move_can_be_searched_by_its_heading():
+    asked = []
+    model = Scripted([search(("Subletting", "Is subletting a breach?"), case_file=[entry(heading="Subletting")])],
+                     [findings("X2")])
+    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), search=lambda d, q: asked.append(d) or Handback())
+    assert asked == ["X2"] and "X2 = Subletting" in work.messages[1].text
+
+
+def test_findings_that_go_on_keep_the_lead_working_and_the_full_advice_ends_it():
+    model = Scripted([findings("X1", then="go on")], [findings("X2", then="go on")], [advice("X1", "X2")])
+    work, saved = lead(model, Work(case_file={"X1": entry("X1"), "X2": entry("X2", heading="Subletting")}))
+    assert [spoken["kind"] for spoken in work.spoken] == ["dispute_findings", "dispute_findings", "full_advice"]
+    assert work.waiting and len(saved) == 3 and work.since_spoke == 0
+
+
+def test_questions_that_wait_end_the_turn():
+    model = Scripted([("ask_questions", {"questions": [question()], "then": "wait", "case_file": []})])
+    work, _ = lead(model)
+    assert work.waiting and work.spoken[0]["data"]["questions"][0]["why"] == "Time runs from it."
+
+
+def test_at_the_bound_the_lead_is_told_and_offered_only_the_speaking_moves():
+    reads = [[("provision", {"act": "Test Act", "number": str(n)})] for n in range(MOST_MOVES - 1)]
+    model = Scripted(*reads, [("short_answer", {"passages": [{"label": "P1", "says": "It sets the notice."}],
+                                                "case_file": []})])
+    reader = Reader()
+    work, _ = lead(model, reader=reader)
+    assert len(reader.asked) == MOST_MOVES - 1
+    assert all("provision" in seen["tools"] for seen in model.seen[:-1])
+    assert model.seen[-1]["tools"] == [name for name in words.LEAD_MOVES if name in
+                                       ("read_back", "dispute_findings", "ask_questions", "short_answer", "full_advice")]
+    assert model.seen[-1]["messages"][-1].text == words.BOUND_REACHED.format(count=MOST_MOVES - 1)
+    assert work.waiting and not work.bound_reached and work.since_spoke == 0
+
+
+@pytest.mark.parametrize("move", [findings("X7"), search(("X7", "A question.")), advice("X1", "X7"),
+                                  read_back(entry("X7"))])
+def test_a_move_naming_a_dispute_the_case_file_does_not_hold_is_not_carried_out(move):
+    model = Scripted([move], [findings()])
+    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), search=lambda d, q: Handback())
+    assert work.messages[1].text.startswith(words.CASE_FILE_NOW) and '"dispute": "X1"' in work.messages[1].text
+    assert [spoken["kind"] for spoken in work.spoken] == ["dispute_findings"] and "X7" not in work.case_file
+
+
+def test_another_roles_move_is_refused_and_the_lead_told_so():
+    hand_back = ToolDefinition("hand_back", "A search agent's hand-back.", {
+        "type": "object", "additionalProperties": False, "required": ["labels"],
+        "properties": {"labels": {"type": "array", "items": {"type": "string"}}}})
+    model = Scripted([("hand_back", {"labels": ["P1"]})], [read_back(entry())])
+    work, _ = lead(model, others=(hand_back,))
+    assert model.seen[0]["tools"][-1] == "hand_back"
+    assert work.messages[1].text == words.NOT_YOUR_MOVE and work.waiting
+
+
+def test_opposing_counsel_is_offered_only_when_switched_on_and_its_case_comes_back_under_the_dispute():
+    model = Scripted([("send_opposing_counsel", {"dispute": "X1", "case_file": []})], [findings()])
+    work, _ = lead(model, Work(case_file={"X1": entry("X1")}), opposing=lambda d, e: f"The tenant says {d} is time-barred.")
+    assert "send_opposing_counsel" in model.seen[0]["tools"]
+    assert work.messages[1].text == (words.OTHER_SIDES_CASE.format(dispute="Rent arrears") +
+                                      "\nThe tenant says X1 is time-barred.")
+
+
+def test_several_moves_in_one_proposal_are_carried_out_in_order_each_with_its_result():
+    reader = Reader()
+    model = Scripted([("provision", {"act": "Test Act", "number": "5"}), ("provision", {"act": "Test Act", "number": "6"})],
+                     [read_back(entry())])
+    work, _ = lead(model, reader=reader)
+    assert [number for _, number in ((n, a["number"]) for n, a in reader.asked)] == ["5", "6"]
+    assert [message.role for message in work.messages[:3]] == ["assistant", "tool", "tool"]
+
+
+def test_a_message_sent_while_nm_works_reaches_the_lead_at_its_next_move_under_the_next_label():
+    arriving = [[], ["The tenant paid half yesterday."]]
+    model = Scripted([("provision", {"act": "Test Act", "number": "5"})], [read_back(entry())])
+    work, _ = lead(model, reader=Reader(), arriving=lambda: arriving.pop(0))
+    assert work.arrived == [{"label": "M2", "text": "The tenant paid half yesterday."}]
+    assert model.seen[1]["messages"][-1].text == (f"{words.WROTE_WHILE_WORKING}\n[M2] {words.ADVOCATE}:\n"
+                                                  "The tenant paid half yesterday.")
+
+
+def test_out_of_shape_is_asked_once_more_and_then_the_turn_pauses_with_its_work():
+    model = Scripted(SchemaViolation("bad"), [read_back(entry())])
+    work, _ = lead(model)
+    assert work.waiting and [call["failed"] for call in work.calls] == ["SchemaViolation", None]
+    model = Scripted(OutputTruncated("cut"), OutputTruncated("cut"))
+    with pytest.raises(Paused) as paused:
+        lead(model)
+    assert paused.value.why == "cut_off" and len(paused.value.work.calls) == 2
+
+
+def test_any_other_failure_pauses_at_once_and_stop_pauses_before_a_call():
+    with pytest.raises(Paused) as paused:
+        lead(Scripted(ProviderUnavailable("down")))
+    assert paused.value.why == "model_failed" and len(paused.value.work.calls) == 1
+    model = Scripted([read_back(entry())])
+    with pytest.raises(Paused) as paused:
+        lead(model, stopping=lambda: True)
+    assert paused.value.why == "stopped" and not model.seen
+
+
+def test_the_held_law_out_of_reach_pauses_before_any_model_call():
+    model = Scripted([read_back(entry())])
+    with pytest.raises(Paused) as paused:
+        lead(model, library=Library(down=True))
+    assert paused.value.why == "law_unreachable" and not model.seen
+
+
+def test_a_paused_turn_continues_from_its_saved_work_with_the_same_opening():
+    model = Scripted([("provision", {"act": "Test Act", "number": "5"})], ProviderUnavailable("down"))
+    with pytest.raises(Paused) as paused:
+        lead(model, Work(case_file={"X1": entry("X1")}), reader=Reader())
+    kept = Work.from_json(paused.value.work.to_json())
+    assert kept == paused.value.work
+    again = Scripted([findings()])
+    work, _ = lead(again, kept, reader=Reader())
+    assert again.seen[0]["prompt"] == model.seen[0]["prompt"]
+    assert again.seen[0]["messages"][:2] == model.seen[1]["messages"][:2] and work.waiting
+
+
+def test_the_case_file_as_the_turn_began_is_part_of_the_opening():
+    model = Scripted([findings()])
+    lead(model, Work(case_file={"X1": entry("X1")}))
+    user = model.seen[0]["prompt"].user
+    assert words.CASE_FILE_NOW in user and user.index(words.LEAD) < user.index(words.CASE_FILE_NOW)
+
+
+def test_the_one_list_keeps_its_order_for_every_agent():
+    first = offered(reader=Reader(), opposing_on=True)
+    assert [tool.name for tool in first] == [*words.LEAD_MOVES, "provision"]
+    assert [tool.name for tool in offered(reader=Reader(), opposing_on=True)] == [tool.name for tool in first]
+
+
+def test_the_lead_is_called_at_the_turns_model_tier():
+    model = Scripted([read_back(entry())])
+    lead(model, tier=Tier.ROUTINE, effort="medium")
+    assert model.seen[0]["prompt"].effort == "medium"
