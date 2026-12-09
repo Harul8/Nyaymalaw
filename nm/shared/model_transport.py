@@ -51,6 +51,42 @@ def attempts_let_go():
 #: the waits of one call together never pass WAIT_CAP seconds: past that the call fails as it did, and its stage's own
 #: bounded recovery decides.
 WAIT_CAP = 60.0
+#: D476 (owner, 8 Dec 2026: 'Wait, then pause'; Revamped build plan R4.10). A refusal for the provider's rate is waited out - as
+#: long as the provider says, or a growing wait where it says nothing - and the call is tried again for about two minutes in
+#: all; a stated wait longer than what is left fails the call at once, as a rate limit, and the turn pauses with its work kept.
+#: Calls side by side wait together: one refusal holds every call of the process (every advocate shares one account), so they
+#: do not each try again at once. This replaces 52f's cap and three tries for rate limits only; other passing failures keep
+#: their three short tries within WAIT_CAP, and an account out of credit is never retried.
+RATE_WAIT = 120.0
+#: The growing wait between tries where the provider states none: half a second, doubling, never longer than this.
+LONGEST_UNSTATED = 30.0
+_hold_lock = threading.Lock()
+_hold_until = 0.0
+
+
+def waiting_for_service() -> float:
+    """D476: how many seconds are left of the hold a refusal for the provider's rate put on this process's calls (0.0 for none),
+    so that the page can say NM is waiting for the AI service - a wait, not a pause."""
+    with _hold_lock:
+        return max(0.0, _hold_until - time.monotonic())
+
+
+def _hold(seconds: float) -> float:
+    """Every call of the process waits out a refusal together: the hold is lengthened, never shortened. Returns when the wait
+    of the call that was refused ends."""
+    global _hold_until
+    with _hold_lock:
+        ends = time.monotonic() + seconds
+        _hold_until = max(_hold_until, ends)
+        return ends
+
+
+def _held_beyond(waited_until: float) -> float:
+    """How much longer than the wait it has already made (to waited_until) a call must wait for the process's hold."""
+    with _hold_lock:
+        return max(0.0, _hold_until - max(time.monotonic(), waited_until))
+
+
 #: How many requests this process has out to a provider at once, at most. A turn sends several large calls side by side
 #: and every advocate shares one account, so without a bound a busy server walks into the rate limit by itself. Set with
 #: NM_PROVIDER_REQUESTS_AT_ONCE; read once, when the first call is made.
@@ -156,11 +192,21 @@ def request_with_retries(
     ledger_response=lambda response: response,
 ):
     """Unknown/failed attempts keep their reservations, including on retry. Rate limits
-    and transient provider failures are retried within the bound; nothing else is. A wait the
-    provider states is honoured within WAIT_CAP, and the request itself is made within the
-    process's bound on requests out at once (plan AN.52, 52f) - never held while waiting."""
-    waited = 0.0
-    for attempt in range(MAX_RETRIES):
+    and transient provider failures are retried within their bounds; nothing else is. A refusal
+    for the provider's rate is waited out within RATE_WAIT, every call of the process waiting
+    with it (D476); a transient failure is tried three times, a wait the provider states honoured
+    within WAIT_CAP (plan AN.52, 52f). The request itself is made within the process's bound on
+    requests out at once - never held while waiting. Every try is counted in the retries returned."""
+    waited = rate_waited = waited_until = 0.0
+    rate_tries = transient_tries = 0
+    attempt = -1
+    while True:
+        attempt += 1
+        held = _held_beyond(waited_until)
+        if held > 0:
+            # Another call of this process was refused for the rate: this one waits it out with it (D476).
+            rate_waited += held
+            time.sleep(held)
         if before_dispatch is not None:
             before_dispatch()
         reservation = call_budget.reserve(model) if call_budget else None
@@ -174,21 +220,29 @@ def request_with_retries(
             normalised = normalise_error(exc)
             if isinstance(normalised, ModelError):
                 normalised.retries = attempt
-            if (isinstance(normalised, RateLimited) or _transient(exc)) and not isinstance(
-                    normalised, UsageLimitReached) and attempt < MAX_RETRIES - 1:
-                pause = 0.5 * (2**attempt) + random.uniform(0, 0.2)
-                stated = stated_wait(exc)
+            stated = stated_wait(exc)
+            if isinstance(normalised, RateLimited) and not isinstance(normalised, UsageLimitReached):
+                pause = (stated if stated is not None else min(LONGEST_UNSTATED, 0.5 * (2**rate_tries))) + random.uniform(0, 0.2)
+                if rate_waited + pause <= RATE_WAIT:
+                    rate_waited += pause
+                    rate_tries += 1
+                    waited_until = max(waited_until, _hold(pause))
+                    time.sleep(pause)
+                    continue
+                # The provider still refuses after about two minutes, or asks for longer than is left: the call fails now, as
+                # a rate limit, and the turn pauses with its work kept (D476; R4.10).
+            elif _transient(exc) and not isinstance(normalised, UsageLimitReached) and transient_tries < MAX_RETRIES - 1:
+                pause = 0.5 * (2**transient_tries) + random.uniform(0, 0.2)
                 if stated is not None:
                     pause = max(pause, stated + random.uniform(0, 0.2))
                 if waited + pause <= WAIT_CAP:
                     waited += pause
+                    transient_tries += 1
                     noted = getattr(_let_go, "attempts", None)
                     if noted is not None and type(exc).__name__ in MAY_HAVE_BEEN_BILLED:
                         noted.append(type(exc).__name__)  # let go and sent again: it may have been billed (52i4)
                     time.sleep(pause)
                     continue
-                # The provider asks for longer than one call may wait: it fails now, as a rate limit, for its stage.
             if normalised is exc:
                 raise
             raise normalised from exc
-    raise AssertionError("The bounded transport loop did not return or raise")

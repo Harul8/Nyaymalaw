@@ -32,6 +32,7 @@ def _sdk(name):
 @pytest.fixture(autouse=True)
 def no_waiting(monkeypatch):
     monkeypatch.setattr(model_transport.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(model_transport, "_hold_until", 0.0)  # D476's hold on the process ends with the test
 
 
 class _Adapter:

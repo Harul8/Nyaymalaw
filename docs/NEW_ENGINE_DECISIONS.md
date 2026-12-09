@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 9cbace89 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit d57bab6d on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -8,7 +8,7 @@ Waiting for your word:
 - R4.2, the lead's move loop: built offline (nm/engine/lead.py, 21 tests). Its first live run waits for R4.3 (the search agent and the library's tool words) and your word on a paid run.
 - R4.2's gaps for your word: nothing yet bounds a lead that keeps speaking and going on (each message resets the count of 12); a refused move shows the lead the case file rather than naming the unknown dispute (R5.7 will); after a move that ends the turn, the rest of the same proposal is still carried out.
 - R4.3, the search agent: built offline (nm/engine/search_agent.py, nm/engine/library_tools.py; 58 tests) and every tool run free against the real library. Its first live run waits for your word on a paid run.
-- R4.10 must handle a pause in the middle of one of the lead's steps: today the moves left in that step have no results; the agents' hand-backs and work are now kept with the lead's work (built with R4.3), but nothing yet takes them up again (found while preparing R4.3).
+- R4.10's engine side is built (Continue from saved work, labels kept, D476's wait). Left for R8.1, with your yes on reusing today's step_jobs.py, step_worker.py and activity.py: the server taking a turn up after a restart, and Stop and Continue on the page. The words for each pause are R7.6's.
 - R4.4, R6.1: the words still to write for opposing counsel's hand-back and the reviewer's report, for your approval before their first paid run.
 - 6.1 Terra on the newer route: not probed (about half a cent, on your word).
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
@@ -25,10 +25,11 @@ Found along the way, not yet acted on:
 
 ## Decided on 9 December 2026
 
-- R0.10 D454 When something fails - Agreed 8 Dec 2026; (1) built on the library side 9 Dec 2026 (R3.4, D490); the rest with R3-R8 as each row says
+- R0.10 D454 When something fails - Agreed 8 Dec 2026; (1) built on the library side 9 Dec 2026 (R3.4, D490); the rest with R3-R8 as each row says; (4) and (8) engine side built with R4.10 9 Dec 2026 (the server side with R8.1)
+- R0.35 D476 'Too many requests' waited out, then a pause - Built 9 Dec 2026 with R4.10 (nm/shared/model_transport.py); the page's words are R7.6's
 - R0.47 D488 One paragraph per judgment on a search page; page size and the reranker measured - Agreed 9 Dec 2026; (1) built and (2) measured 9 Dec 2026; (3) decided by D489
 - R0.48 D489 Page of 10 kept, no reranker, a long judgment paragraph given in part on a search page - Agreed and built 9 Dec 2026
-- R0.49 D490 When the held law cannot be reached - Agreed 9 Dec 2026; (1)-(3) built on the library side 9 Dec 2026; (4) with R7.6
+- R0.49 D490 When the held law cannot be reached - Agreed 9 Dec 2026; (1)-(3) built on the library side 9 Dec 2026; the turn pausing, saved and continued built with R4.10 9 Dec 2026; (4) with R7.6
 - R0.50 D491 Build the adverse-treatment marks first - Agreed 9 Dec 2026. Part A built and verified at the library boundary.
 - R0.51 D492 Build Tool 8 and its offline tests - Agreed and built offline 9 Dec 2026. Full local index run awaits separate approval.
 - R0.52 D493 Run the local citing index build and verify Tool 8 - Approved 9 Dec 2026; the index built and tool 8 verified on the real library 9 Dec 2026
@@ -220,7 +221,7 @@ Found along the way, not yet acted on:
 
 **How we know it works.** Each behaviour has its own test (R3-R8).
 
-**Status.** Agreed 8 Dec 2026; (1) built on the library side 9 Dec 2026 (R3.4, D490); the rest with R3-R8 as each row says
+**Status.** Agreed 8 Dec 2026; (1) built on the library side 9 Dec 2026 (R3.4, D490); the rest with R3-R8 as each row says; (4) and (8) engine side built with R4.10 9 Dec 2026 (the server side with R8.1)
 
 **Notes and evidence.** D454 (7) is superseded by D465: NM waits for the advocate's answer with no time limit and goes on with an assumption only when the advocate says so.
 
@@ -530,7 +531,7 @@ Found along the way, not yet acted on:
 
 **How we know it works.** R8.1; R10.1.
 
-**Status.** Agreed 8 Dec 2026
+**Status.** Built 9 Dec 2026 with R4.10 (nm/shared/model_transport.py); the page's words are R7.6's
 
 **Imports from old engine.** Kept, not the old engine: nm/shared/model_transport.py, changed.
 
@@ -710,7 +711,7 @@ Found along the way, not yet acted on:
 
 **How we know it works.** Offline tests of (1)-(3) in tests/test_new_engine_library.py; the turn's test with R4.10.
 
-**Status.** Agreed 9 Dec 2026; (1)-(3) built on the library side 9 Dec 2026; (4) with R7.6
+**Status.** Agreed 9 Dec 2026; (1)-(3) built on the library side 9 Dec 2026; the turn pausing, saved and continued built with R4.10 9 Dec 2026; (4) with R7.6
 
 **Imports from old engine.** None.
 
@@ -1418,11 +1419,13 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R4.10 Work kept; waiting; Stop and Continue
 
-**Status.** Not started; its library part built with R3.4 (9 Dec 2026, D490 (2)-(3)): the request that failed kept and run again on Continue, and both stores checked before a turn's first model call
+**Status.** Engine side built 9 Dec 2026 (owner: 'start R4.10 - complete all the build'), offline and free-run: work and the library's labels saved after every move and on every pause; Continue from saved work in any process, no model call repeated, nothing put in twice, agents taken up where they stood; each pause named (allowance and service_busy new); D476's wait for the AI service in the shared transport. Left for R8.1 with the owner's yes on reusing step_jobs.py, step_worker.py and activity.py: the server taking a turn up after a restart, Stop and Continue on the page; the pause words are R7.6's.
 
 **What it does.** The turn's work is saved after every move. While NM waits for the advocate it holds no process open, so a wait of hours or days loses nothing; the answer picks the work up from where it stood. Stop, a failed call, the held law out of reach, the usage allowance running out or a server restart pause the turn with everything kept; Continue goes on from where it stopped. A half-answer is never shown as complete.
 
 **Notes and evidence.** 9 Dec 2026, D490 (3): when the held law cannot be reached the library keeps the request that failed (Library.calls, and the exception's tool, asked and stores); Continue runs that request again (Library.run) and gives its result to the agent that asked, so no model call is repeated. Before the first model call, Library.check().
+9 Dec 2026, BUILD DESIGN on the owner's word ('start R4.10 - complete all the build'), following D454 (4), (8), D465, D476, D490 (3) and D498 (5); no model-facing words change. ENGINE (built now): (1) THE LIBRARY'S LABELS KEPT WITH THE WORK: a label lives only in the turn's Library, so after a restart a new Library would give J1 to another judgment; the library gives its label table (labels(): each label's identity, heading and every piece given) and takes it back (restore()), and the lead saves it in its work after every move and on every pause; Continue restores it before anything is read. (2) SAVED ON PAUSE TOO: the lead saves its work as it pauses, not only after a move. (3) ONE WAY TO CONTINUE, for the lead and each agent: before the next model call, every move of the last proposal that has no result yet is carried out - the request that failed is run again exactly as asked and its result goes to the agent that asked (D490 (3)); no model call is repeated. A move that had already put its case-file entries in place when it paused is not put in again (no dispute labelled twice): its kept agents are taken up - a finished agent's hand-back used as it stands, a paused agent continued from its saved work. (4) EACH PAUSE NAMES ITS REASON: stopped, law_unreachable, cut_off, out_of_shape, model_failed, and two new ones - allowance (the advocate's usage allowance or the account's credit used up: D454 (8), P51; at once, no retry) and service_busy (the AI service still refusing for its rate after D476's wait). The page's words for each are R7.6's. TRANSPORT (built now, nm/shared/model_transport.py, shared with today's engine when applied): (5) D476: a refusal for the provider's rate is waited out - as long as the provider says, or a growing wait where it says nothing - and tried again for about two minutes in all (RATE_WAIT = 120 s, replacing 52f's 60 s cap and three tries for rate limits only); a stated wait longer than what is left pauses at once; calls side by side wait together (one hold for the process, as every advocate shares one account); waiting_for_service() says how long the hold has left, for the page; every try is counted (retries). Other failures keep three short tries; an account out of credit is never retried. The tests of 52f's 60 s cap are changed to D476's rule. LEFT FOR R8.1 (wiring) with the owner's yes on reusing nm/app/step_jobs.py, step_worker.py and activity.py: the server taking a paused or interrupted turn up again after a restart, and holding no process while NM waits for the advocate. The engine side of both is this build: run() returns when NM waits, and continues from saved work in any process.
+9 Dec 2026, BUILT (engine side) as designed above. FILES: nm/engine/library.py - labels() and restore() (a restored table that gives a label another identity is refused); nm/engine/lead.py - unanswered() (one way to continue for the lead and each agent), _save() with the label table after every move and in the one pause handler, Work.labels, Work.proposal (whether the proposal being carried out has spoken or ended the turn), Work.kept_move in place of kept_agents (the move's call, labels and lines, and each agent's hand-back or work with how many of its calls are counted), Handback.from_dict, the allowance and service_busy pauses; nm/engine/search_agent.py - run() takes its work as the lead kept it and carries out what its last proposal left; nm/shared/model_transport.py - D476: RATE_WAIT 120 s, LONGEST_UNSTATED 30 s, one hold for the process, waiting_for_service(); a call waits only beyond its own latest wait. TESTS: tests/test_new_engine_continue.py (10): labels after a restart (stand-in library); a table naming another identity refused; Stop then Continue; a lead move left without its result carried out on Continue with the lead not asked again; two agents, one finished and one paused mid-move, taken up where they stood, the new dispute labelled once, no model call repeated (lead 2, agents 2 and 2) and each agent's calls counted once; an agent paused reading a paragraph for its hand-back hands back on Continue without being asked again; the allowance and the busy service pausing by their own names, Continue calling again; after a restart every passage keeps its label through the lead; while NM waits nothing is held and the saved work is the whole work. Transport: 5 new tests of D476 (growing wait for about two minutes then a rate limit with every try counted; a stated 75 s waited out; calls side by side waiting together; the page told how long; no wait without a refusal); 52f's two cap tests now test D476's bound; three transport tests made to end the process's hold and one port test (a lasting refusal) to note its waits rather than sleep two minutes. Affected checks: 359 passed; lint clean. FREE RUNS, no model call: in real time two calls side by side - the second, sent 0.3 s into the first's 1.5 s wait, went out with the first's second try at 1.69 s; on the real library 11 labels (66,021 characters, the pieces given included) saved in 0.4 ms and taken back by a fresh library in 0.2 ms, every passage the same, the judgment read under the same label and the same search giving the same labels. LIMITS: a pause inside a move of opposing counsel (R4.4) runs counsel again on Continue, as R4.4 does not exist yet; the label table is saved whole after every move (it grows with what is read; the same content R5's checks read).
 
 #### R4.11 Follow-up messages
 

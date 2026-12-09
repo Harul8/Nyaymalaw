@@ -21,7 +21,7 @@ from datetime import date
 
 from nm.engine import instructions as words
 from nm.engine import library_tools
-from nm.engine.lead import Handback, Paused, call_model, messages_from_rows
+from nm.engine.lead import Handback, Paused, call_model, messages_from_rows, unanswered
 from nm.engine.library import JUDGMENT, LawUnavailable, paragraph_key
 from nm.shared.model_port import Prompt, Tier, ToolDefinition, ToolMessage
 
@@ -69,12 +69,14 @@ class AgentWork:
 
 
 def run(model, matter, *, dispute, heading, question, tools, offered, effort=None, tier: Tier = Tier.HARD,
-        today: date | None = None, work: AgentWork | None = None, save=None, stopping=None) -> Handback:
+        today: date | None = None, work: AgentWork | str | None = None, save=None, stopping=None) -> Handback:
     """Run one search agent from where its work stands until it hands back. tools: the turn's library_tools.LibraryTools.
-    offered: the one list of moves the lead is offered (lead.offered), this agent's move among them. save(work) is called after
-    every move; stopping() -> True when the advocate pressed Stop."""
+    offered: the one list of moves the lead is offered (lead.offered), this agent's move among them. work: its work so far, or
+    as the lead kept it (AgentWork.to_json) on Continue (R4.10): every move of its last proposal left without a result - the
+    request that failed included - is carried out before it is called again, so no model call is repeated (D490 (3)). save(work)
+    is called after every move; stopping() -> True when the advocate pressed Stop."""
     today = today or date.today()
-    work = work or AgentWork(dispute, heading, question)
+    work = AgentWork.from_json(work) if isinstance(work, str) else work or AgentWork(dispute, heading, question)
     head = matter.text.rstrip() + "\n\n"
     tail = [words.SEARCH_AGENT, words.TODAY.format(today=today.isoformat()),
             words.QUESTION_SENT.format(heading=heading, question=question)]
@@ -87,17 +89,20 @@ def run(model, matter, *, dispute, heading, question, tools, offered, effort=Non
     while True:
         if stopping is not None and stopping():
             raise Paused("stopped", work)
-        at_bound = work.moves >= MOST_MOVES - 1 or _reading(work) >= MOST_READING
-        if at_bound and not work.bound_reached:
-            work.bound_reached = True
-            work.messages.append(ToolMessage("user", words.AGENT_BOUND))
-        result = call_model(model, prompt, own if at_bound else offered, tier, work, agent="search_agent")
-        if work.opening is None:
-            work.opening = result.usage.tokens_in
-        work.moves += 1
-        work.messages.append(ToolMessage("assistant", result.text or "", calls=result.calls, carried=result.carried))
+        calls = unanswered(work.messages)
+        if not calls:
+            at_bound = work.moves >= MOST_MOVES - 1 or _reading(work) >= MOST_READING
+            if at_bound and not work.bound_reached:
+                work.bound_reached = True
+                work.messages.append(ToolMessage("user", words.AGENT_BOUND))
+            result = call_model(model, prompt, own if at_bound else offered, tier, work, agent="search_agent")
+            if work.opening is None:
+                work.opening = result.usage.tokens_in
+            work.moves += 1
+            work.messages.append(ToolMessage("assistant", result.text or "", calls=result.calls, carried=result.carried))
+            calls = result.calls
         handback = None
-        for call in result.calls:
+        for call in calls:
             if call.name == HAND_BACK:
                 try:
                     receipt, handback = _hand_back(call, work, tools)

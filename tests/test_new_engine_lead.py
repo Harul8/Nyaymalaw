@@ -99,6 +99,12 @@ class Library:
         return {"P1": {"kind": "provision", "title": "The Test Act, 1900", "locator": "s.5",
                        "pieces": [{"text": "A monthly tenancy ends on fifteen days' notice."}]}}
 
+    def labels(self):
+        return [{"label": "P1"}]
+
+    def restore(self, labels):
+        self.restored = labels
+
 
 class Reader:
     definitions = (READ,)
@@ -161,6 +167,8 @@ def test_search_agents_hand_back_and_the_lead_reads_the_held_words_they_were_sho
 
 def test_where_one_search_agent_pauses_every_agent_finishes_and_each_ones_work_is_kept():
     class AgentWork:
+        calls = [{"agent": "search_agent", "failed": None}]
+
         def to_json(self):
             return '{"kept": true}'
 
@@ -172,12 +180,13 @@ def test_where_one_search_agent_pauses_every_agent_finishes_and_each_ones_work_i
     model = Scripted([search(("X1", "First?"), ("X1", "Second?"))])
     with pytest.raises(Paused) as paused:
         lead(model, Work(case_file={"X1": entry("X1")}), search=agent)
-    kept = paused.value.work.kept_agents
+    kept = paused.value.work.kept_move["agents"]
     assert paused.value.why == "law_unreachable" and [each["question"] for each in kept] == ["First?", "Second?"]
     assert kept[0]["handback"]["passages"] == (("P1", "It sets the notice.", "[P1] held"),)
     assert kept[1] == {"dispute": "X1", "heading": "Rent arrears", "question": "Second?", "paused": "law_unreachable",
-                       "work": '{"kept": true}'}
-    assert Work.from_json(paused.value.work.to_json()).kept_agents == json.loads(json.dumps(kept))
+                       "work": '{"kept": true}', "counted": 1}
+    assert paused.value.work.calls[-1] == {"agent": "search_agent", "failed": None}, "a paused agent's calls are counted"
+    assert Work.from_json(paused.value.work.to_json()).kept_move == json.loads(json.dumps(paused.value.work.kept_move))
 
 
 def test_a_dispute_added_in_the_same_move_can_be_searched_by_its_heading():

@@ -5,6 +5,11 @@ When the AI provider refused a call for its rate, NM tried again after about hal
 provider stated; a per-minute limit does not clear in a second and a half, so the third refusal failed the stage. The transport
 now waits what the provider says, the waits of one call together never pass a cap, and the process sends at most a set number
 of requests to a provider at once. Offline: the provider is a stand-in and no time is really waited.
+
+D476 (owner, 8 Dec 2026: 'Wait, then pause'; Revamped build plan R4.10) changes the bound for a refusal for the provider's rate:
+about two minutes in all (RATE_WAIT) in place of 52f's sixty seconds and three tries, with a growing wait where the provider
+states none, and one refusal holds every call of the process so that they wait together. The tests of the cap below are those of
+D476's bound; 52f's other rules stand.
 """
 from __future__ import annotations
 
@@ -27,6 +32,12 @@ class RateLimitError(Exception):
     def __init__(self, message="429 rate limit", headers=None):
         super().__init__(message)
         self.response = SimpleNamespace(headers=headers or {})
+
+
+@pytest.fixture(autouse=True)
+def no_hold(monkeypatch):
+    """D476's hold on the process's calls ends with each test: no time passes while waits are only noted."""
+    monkeypatch.setattr(model_transport, "_hold_until", 0.0)
 
 
 @pytest.fixture
@@ -75,17 +86,49 @@ def test_the_wait_a_provider_states_is_read_from_its_headers_then_its_words(refu
 
 
 def test_a_stated_wait_longer_than_the_cap_fails_the_call_at_once_as_a_rate_limit(waits):
-    call, calls = refusing(5, headers={"retry-after": str(model_transport.WAIT_CAP + 1)})
+    call, calls = refusing(5, headers={"retry-after": str(model_transport.RATE_WAIT + 1)})
     with pytest.raises(RateLimited):
         request_with_retries(call)
-    assert len(calls) == 1 and waits == [], "it does not wait a minute to fail anyway"
+    assert len(calls) == 1 and waits == [], "it does not wait two minutes to fail anyway"
 
 
 def test_the_waits_of_one_call_together_never_pass_the_cap(waits):
-    call, calls = refusing(5, headers={"retry-after": str(model_transport.WAIT_CAP * 0.6)})
+    call, calls = refusing(5, headers={"retry-after": str(model_transport.RATE_WAIT * 0.6)})
     with pytest.raises(RateLimited):
         request_with_retries(call)
-    assert len(calls) == 2 and sum(waits) <= model_transport.WAIT_CAP
+    assert len(calls) == 2 and sum(waits) <= model_transport.RATE_WAIT
+
+
+def test_a_refusal_for_the_rate_is_tried_again_for_about_two_minutes_with_a_growing_wait_then_fails_as_a_rate_limit(waits):
+    """D476: the provider says nothing of how long to wait, and goes on refusing."""
+    call, calls = refusing(1000)
+    with pytest.raises(RateLimited) as failed:
+        request_with_retries(call)
+    assert waits[:5] == sorted(waits[:5]) and max(waits) <= model_transport.LONGEST_UNSTATED + 0.2
+    assert model_transport.RATE_WAIT - model_transport.LONGEST_UNSTATED - 0.2 < sum(waits) <= model_transport.RATE_WAIT
+    assert len(calls) == len(waits) + 1 and failed.value.retries == len(waits), "every try is counted"
+
+
+def test_a_stated_wait_of_more_than_a_minute_is_now_waited_out(waits):
+    call, calls = refusing(1, headers={"retry-after": "75"})
+    assert request_with_retries(call) == ("answered", 1)
+    assert len(calls) == 2 and 75 <= waits[0] < 75.5
+
+
+def test_calls_side_by_side_wait_together_and_the_page_can_say_how_long(waits):
+    """D476: one refusal holds every call of the process, so the others do not each try again at once."""
+    refused, _ = refusing(1, headers={"retry-after": "5"})
+    assert request_with_retries(refused) == ("answered", 1)
+    assert 4.9 < model_transport.waiting_for_service() <= 5.2, "no time passed while the wait was only noted"
+    asked = []
+    assert request_with_retries(lambda: asked.append(1) or "answered") == ("answered", 0)
+    assert len(waits) == 2 and waits[1] == pytest.approx(waits[0], abs=0.05) and asked == [1], (
+        "a call sent during the hold waits it out before its first try")
+
+
+def test_without_a_refusal_no_call_waits_and_the_page_says_nothing(waits):
+    assert request_with_retries(lambda: "answered") == ("answered", 0)
+    assert waits == [] and model_transport.waiting_for_service() == 0.0
 
 
 def test_requests_out_to_a_provider_at_once_are_bounded_and_none_is_held_while_waiting(monkeypatch):

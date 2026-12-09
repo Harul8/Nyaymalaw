@@ -195,6 +195,9 @@ def test_the_lead_sends_an_agent_and_reads_what_it_was_shown_on_one_list_and_one
         def check(self):
             pass
 
+        def labels(self):
+            return []
+
     lead_model = Scripted([search(("X1", "What notice ends a tenancy?"))], [findings()])
     work = lead_engine.run(lead_model, MATTER, Work(case_file={"X1": entry("X1")}), library=Checked(), reader=tools,
                            search=send, others=search_agent.moves(), today=TODAY)

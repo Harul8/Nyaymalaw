@@ -30,11 +30,13 @@ from nm.shared.model_port import (
     ModelError,
     OutputTruncated,
     Prompt,
+    RateLimited,
     SchemaViolation,
     Tier,
     ToolCall,
     ToolDefinition,
     ToolMessage,
+    UsageLimitReached,
 )
 
 #: D496 (4): the most moves of the lead before it must speak to the advocate; at the last it is offered only the speaking moves.
@@ -61,6 +63,13 @@ class Handback:
     #: D500: each paragraph of a judgment it named but was never shown, as (label, paragraph).
     dropped_paragraphs: tuple[tuple[str, str], ...] = ()
 
+    @classmethod
+    def from_dict(cls, data) -> Handback:
+        """A hand-back as asdict gives it and JSON keeps it (R4.10: kept with the lead's work while a turn is paused)."""
+        return cls(tuple(tuple(passage) for passage in data["passages"]), data["not_found"], data["not_read"],
+                   tuple(data["dropped"]), tuple(data["calls"]),
+                   tuple(tuple(each) for each in data.get("dropped_paragraphs", ())))
+
 
 @dataclass
 class Work:
@@ -68,9 +77,14 @@ class Work:
     with what each carries, and each move's result). case_file: each dispute's entry by label. spoken: each message to the
     advocate, as the lead wrote it, in order. opening_case_file: the case file as the turn began ("" for none) - part of the
     opening, so fixed for the turn, a Continue included. arrived: the advocate's messages that came while NM worked, each with
-    its label. calls: one record per model call, the search agents' included. dropped: labels, and paragraphs of a judgment (D500), an agent named but was never shown.
-    kept_agents: where search agents were working when the turn paused, each agent's question and its hand-back, or why it
-    paused and its work, so that Continue (R4.10) runs again only what failed (D498 (5))."""
+    its label. calls: one record per model call, the search agents' included. dropped: labels, and paragraphs of a judgment
+    (D500), an agent named but was never shown.
+
+    R4.10, what Continue needs: labels, the library's label table (Library.labels), so that every passage keeps its label after
+    a restart; proposal, while the moves of one proposal are carried out, whether any of them spoke or ended the turn; kept_move,
+    where a move paused after its case-file entries were put in place - its call, the labels and lines it gave, and where search
+    agents were working, each agent's question with its hand-back, or why it paused and its work (D498 (5)), and how many of its
+    calls are already counted - so that Continue puts nothing in twice and runs again only what had not finished."""
 
     messages: list = field(default_factory=list)
     case_file: dict = field(default_factory=dict)
@@ -82,7 +96,9 @@ class Work:
     waiting: bool = False
     calls: list = field(default_factory=list)
     dropped: list = field(default_factory=list)
-    kept_agents: list = field(default_factory=list)
+    labels: list = field(default_factory=list)
+    proposal: dict | None = None
+    kept_move: dict | None = None
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
@@ -100,9 +116,20 @@ def messages_from_rows(rows) -> list:
                         tuple(row["carried"])) for row in rows]
 
 
+def unanswered(messages) -> list:
+    """R4.10: the moves of an agent's last proposal that have no result yet - those left when it paused while carrying them out.
+    Continue carries them out before the agent is called again, so no model call is repeated (D490 (3))."""
+    last = next((index for index in range(len(messages) - 1, -1, -1) if messages[index].role == "assistant"), None)
+    if last is None:
+        return []
+    answered = {message.call_id for message in messages[last + 1:] if message.role == "tool"}
+    return [call for call in messages[last].calls if call.call_id not in answered]
+
+
 class Paused(Exception):
-    """The turn paused with its work kept: why (stopped, law_unreachable, cut_off, out_of_shape, model_failed) and the work - the
-    lead's, or a search agent's where it was the agent that paused."""
+    """The turn paused with its work kept: why - stopped, law_unreachable, cut_off, out_of_shape, model_failed, allowance (the
+    advocate's usage allowance or the account's credit used up; D454 (8)) or service_busy (the AI service still refusing for its
+    rate after D476's wait) - and the work: the lead's, or a search agent's where it was the agent that paused."""
 
     def __init__(self, why: str, work):
         super().__init__(why)
@@ -128,48 +155,70 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
     the one list of moves the lead is offered (R4.3, D498 (1)); it raises Paused where the agent paused. opposing(dispute,
     entry) -> text runs opposing counsel (R4.4); without it the move is not offered. others: the other roles' moves, offered but
     not the lead's. arriving() -> the advocate's messages sent while NM works. stopping() -> True when the advocate pressed Stop.
-    save(work) is called after every move."""
+    save(work) is called after every move and as the turn pauses.
+
+    R4.10, Continue: run() again with the work as it was saved, in this process or another; the library's labels are taken back
+    first, then every move of the last proposal left without a result is carried out - a move that had put its case-file entries
+    in place goes on from its kept part, its agents' work taken up (D498 (5)) - and only then is the lead called again."""
     today = today or date.today()
     if work.opening_case_file is None:
         work.opening_case_file = (json.dumps(_entries(work.case_file), ensure_ascii=False, indent=1) if work.case_file
                                   else "")
+    if work.labels:
+        library.restore(work.labels)
     try:
-        library.check()
-    except LawUnavailable as exc:
-        raise Paused("law_unreachable", work) from exc
-    work.waiting = False
-    prompt = _prompt(matter, work, effort, today)
-    allowed = {*words.LEAD_MOVES, *(definition.name for definition in (reader.definitions if reader is not None else ()))}
-    every = offered(reader=reader, opposing_on=opposing is not None, others=others)
-    while True:
-        if stopping is not None and stopping():
-            raise Paused("stopped", work)
-        for text in (arriving() if arriving is not None else ()):
-            label = f"M{sum(place.kind == 'message' for place in matter.places.values()) + len(work.arrived) + 1}"
-            work.arrived.append({"label": label, "text": text})
-            work.messages.append(ToolMessage("user", f"{words.WROTE_WHILE_WORKING}\n[{label}] {words.ADVOCATE}:\n{text}"))
-        at_bound = work.since_spoke >= MOST_MOVES - 1
-        if at_bound and not work.bound_reached:
-            work.bound_reached = True
-            work.messages.append(ToolMessage("user", words.BOUND_REACHED.format(count=work.since_spoke)))
-        tools = offered(reader=reader, opposing_on=opposing is not None, others=others, speaking_only=at_bound)
-        result = call_model(model, prompt, tools, tier, work)
-        work.messages.append(ToolMessage("assistant", result.text or "", calls=result.calls, carried=result.carried))
-        ends = spoke = False
-        for call in result.calls:
-            receipt, kind = _carry_out(call, work, reader=reader, search=search, opposing=opposing, allowed=allowed,
-                                       every=every)
-            work.messages.append(ToolMessage("tool", receipt, call_id=call.call_id))
-            spoke |= kind in ("spoke", "ends")
-            ends |= kind == "ends"
-        work.since_spoke = 0 if spoke else work.since_spoke + 1
-        if spoke:
-            work.bound_reached = False
-        work.waiting = ends
-        if save is not None:
-            save(work)
-        if ends:
-            return work
+        try:
+            library.check()
+        except LawUnavailable as exc:
+            raise Paused("law_unreachable", work) from exc
+        work.waiting = False
+        prompt = _prompt(matter, work, effort, today)
+        allowed = {*words.LEAD_MOVES, *(definition.name for definition in (reader.definitions if reader is not None else ()))}
+        every = offered(reader=reader, opposing_on=opposing is not None, others=others)
+        while True:
+            if stopping is not None and stopping():
+                raise Paused("stopped", work)
+            calls = unanswered(work.messages)
+            if not calls:
+                for text in (arriving() if arriving is not None else ()):
+                    label = f"M{sum(place.kind == 'message' for place in matter.places.values()) + len(work.arrived) + 1}"
+                    work.arrived.append({"label": label, "text": text})
+                    work.messages.append(ToolMessage("user", f"{words.WROTE_WHILE_WORKING}\n[{label}] {words.ADVOCATE}:\n{text}"))
+                at_bound = work.since_spoke >= MOST_MOVES - 1
+                if at_bound and not work.bound_reached:
+                    work.bound_reached = True
+                    work.messages.append(ToolMessage("user", words.BOUND_REACHED.format(count=work.since_spoke)))
+                tools = offered(reader=reader, opposing_on=opposing is not None, others=others, speaking_only=at_bound)
+                result = call_model(model, prompt, tools, tier, work)
+                work.messages.append(ToolMessage("assistant", result.text or "", calls=result.calls, carried=result.carried))
+                work.proposal = {"spoke": False, "ends": False}
+                calls = list(result.calls)
+            work.proposal = work.proposal or {"spoke": False, "ends": False}
+            for call in calls:
+                receipt, kind = _carry_out(call, work, reader=reader, search=search, opposing=opposing, allowed=allowed,
+                                           every=every)
+                work.messages.append(ToolMessage("tool", receipt, call_id=call.call_id))
+                work.proposal["spoke"] |= kind in ("spoke", "ends")
+                work.proposal["ends"] |= kind == "ends"
+            spoke, ends = work.proposal["spoke"], work.proposal["ends"]
+            work.proposal = None
+            work.since_spoke = 0 if spoke else work.since_spoke + 1
+            if spoke:
+                work.bound_reached = False
+            work.waiting = ends
+            _save(work, library, save)
+            if ends:
+                return work
+    except Paused:
+        _save(work, library, save)
+        raise
+
+
+def _save(work, library, save):
+    """The work saved with the library's label table (R4.10), after a move and as the turn pauses."""
+    work.labels = library.labels()
+    if save is not None:
+        save(work)
 
 
 def _prompt(matter, work, effort, today):
@@ -185,7 +234,9 @@ def _prompt(matter, work, effort, today):
 
 def call_model(model, prompt, tools, tier, work, *, agent="lead"):
     """One move of an agent (the lead's, or a search agent's with its own work). Cut off or out of shape: asked once more, then
-    the agent pauses (D454 (4)); any other failure of the call pauses it at once. Every attempt is recorded under the agent."""
+    the agent pauses (D454 (4)); any other failure of the call pauses it at once, naming the allowance used up (D454 (8)) and the
+    AI service still refusing for its rate after the transport's wait (D476) apart from other failures. Every attempt is
+    recorded under the agent."""
     for attempt in (1, 2):
         started = time.perf_counter()
         try:
@@ -197,7 +248,9 @@ def call_model(model, prompt, tools, tier, work, *, agent="lead"):
             continue
         except ModelError as exc:
             _record(work, agent, getattr(exc, "usage", None), None, started, type(exc).__name__)
-            raise Paused("model_failed", work) from exc
+            why = ("allowance" if isinstance(exc, UsageLimitReached) else "service_busy" if isinstance(exc, RateLimited)
+                   else "model_failed")
+            raise Paused(why, work) from exc
         _record(work, agent, result.usage, result, started, None)
         return result
     raise AssertionError("unreachable")
@@ -223,25 +276,36 @@ def _carry_out(call, work, *, reader, search, opposing, allowed, every):
         except LawUnavailable as exc:
             raise Paused("law_unreachable", work) from exc
     arguments = dict(call.arguments)
-    named = _named(arguments)
-    labels = _resolve(arguments, named, work)
-    if labels is None:
-        return _case_file_now(work), ""
-    lines = _apply(arguments, labels, work)
+    kept = work.kept_move if work.kept_move is not None and work.kept_move["call_id"] == call.call_id else None
+    if kept is not None:
+        labels, lines = kept["labels"], kept["lines"]
+    else:
+        named = _named(arguments)
+        labels = _resolve(arguments, named, work)
+        if labels is None:
+            return _case_file_now(work), ""
+        lines = _apply(arguments, labels, work)
     if call.name in SPEAKING:
         work.spoken.append({"kind": call.name, "call_id": call.call_id, "data": _relabelled(arguments, labels)})
         ends = call.name in ALWAYS_WAITS or arguments.get("then") == "wait"
         return "\n".join([words.SHOWN, *lines]), "ends" if ends else "spoke"
+    # R4.10: from here the move reaches outside the lead; should it pause, its case-file entries are already in place, so what
+    # Continue needs is kept with the work and nothing is put in twice.
+    work.kept_move = {"call_id": call.call_id, "labels": labels, "lines": lines,
+                      "agents": kept["agents"] if kept is not None else None}
     if call.name == "send_search_agents":
         asked = [(labels[item["dispute"]], work.case_file[labels[item["dispute"]]]["heading"], item["question"])
                  for item in arguments["questions"]]
-        return "\n\n".join([*lines, *_search(asked, work, search, every)]).strip(), ""
+        found = _search(asked, work, search, every, kept=work.kept_move["agents"])
+        work.kept_move = None
+        return "\n\n".join([*lines, *found]).strip(), ""
     dispute = labels[arguments["dispute"]]
     entry = work.case_file.get(dispute, {})
     try:
         case = opposing(dispute, entry)
     except LawUnavailable as exc:
         raise Paused("law_unreachable", work) from exc
+    work.kept_move = None
     head = words.OTHER_SIDES_CASE.format(dispute=entry.get("heading") or dispute)
     return "\n\n".join([*lines, f"{head}\n{case}"]).strip(), ""
 
@@ -298,32 +362,45 @@ def _relabelled(arguments, labels):
     return data
 
 
-def _search(asked, work, search, every):
+def _search(asked, work, search, every, *, kept=None):
     """The search agents, side by side (the model adapter gives the first a head start so that the others read its cache), and
     what each found: each passage it relies on in the held words it was shown, under its label, why it matters, what it could
     not find and what it had not read (D496 (4), D498). Every agent finishes; where any paused, each agent's hand-back or work is
-    kept and the turn pauses (D498 (5))."""
+    kept with the move and the turn pauses (D498 (5)). kept: on Continue (R4.10), those agents as kept - a finished agent's
+    hand-back is used as it stands, a paused agent goes on from its saved work (search(..., work=) takes it as saved) and no agent
+    starts again. Each agent's calls join the lead's account as they are made, once."""
     if search is None or not asked:
         return []
+    if kept is not None:
+        asked = [(agent["dispute"], agent["heading"], agent["question"]) for agent in kept]
+    previous = kept or [{} for _ in asked]
     with ThreadPoolExecutor(max_workers=len(asked)) as pool:
-        futures = [pool.submit(search, dispute=dispute, heading=heading, question=question, offered=every)
-                   for dispute, heading, question in asked]
+        futures = [None if "handback" in before else
+                   pool.submit(search, dispute=dispute, heading=heading, question=question, offered=every,
+                               **({"work": before["work"]} if "work" in before else {}))
+                   for (dispute, heading, question), before in zip(asked, previous, strict=True)]
         outcomes = []
-        for future in futures:
+        for future, before in zip(futures, previous, strict=True):
+            if future is None:
+                outcomes.append(Handback.from_dict(before["handback"]))
+                continue
             try:
                 outcomes.append(future.result())
             except Paused as paused:
                 outcomes.append(paused)
+    agents = []
+    for (dispute, heading, question), outcome, before in zip(asked, outcomes, previous, strict=True):
+        calls = list(outcome.work.calls) if isinstance(outcome, Paused) else list(outcome.calls)
+        work.calls += calls[before.get("counted", 0):]
+        agents.append({"dispute": dispute, "heading": heading, "question": question, "counted": len(calls),
+                       **({"paused": outcome.why, "work": outcome.work.to_json()} if isinstance(outcome, Paused)
+                          else {"handback": asdict(outcome)})})
     if any(isinstance(outcome, Paused) for outcome in outcomes):
-        work.kept_agents = [{"dispute": dispute, "heading": heading, "question": question,
-                             **({"paused": outcome.why, "work": outcome.work.to_json()} if isinstance(outcome, Paused)
-                                else {"handback": asdict(outcome)})}
-                            for (dispute, heading, question), outcome in zip(asked, outcomes, strict=True)]
+        work.kept_move["agents"] = agents
         first = next(outcome for outcome in outcomes if isinstance(outcome, Paused))
         raise Paused(first.why, work) from first
     parts = []
     for (dispute, _, question), handback in zip(asked, outcomes, strict=True):
-        work.calls += handback.calls
         work.dropped += [{"dispute": dispute, "label": label} for label in handback.dropped]
         work.dropped += [{"dispute": dispute, "label": label, "paragraph": paragraph}
                          for label, paragraph in handback.dropped_paragraphs]

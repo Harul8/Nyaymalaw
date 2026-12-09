@@ -474,6 +474,31 @@ class Library:
                                        for piece in sorted(unit.given.values(), key=lambda each: position_order(each.position))]}
                     for label, unit in self._units.items()}
 
+    def labels(self) -> list[dict]:
+        """R4.10: the turn's label table, to be saved with the work, so that a Continue - in this process or after a restart - finds
+        every provision and judgment under the label it was given: each label's identity, kind, heading, locator, facts and every
+        piece given under it, in the order the labels were given."""
+        with self._lock:
+            return [{"label": unit.label, "kind": unit.kind, "key": list(unit.key), "title": unit.title, "locator": unit.locator,
+                     "facts": dict(unit.facts), "given": [vars(piece).copy() for piece in unit.given.values()]}
+                    for unit in self._units.values()]
+
+    def restore(self, labels):
+        """R4.10: take back a saved label table (labels()) before anything is read, so the labels go on as they were. Taking back
+        the table this library already holds changes nothing; a table that gives a label another identity than this library has
+        is refused, since a label means one provision or judgment for the whole conversation."""
+        with self._lock:
+            for row in labels:
+                key = tuple(row["key"])
+                unit = self._units.get(row["label"])
+                if unit is None and key not in self._keys:
+                    unit = _Unit(row["label"], row["kind"], key, row["title"], row["locator"], dict(row["facts"]))
+                    self._units[unit.label], self._keys[key] = unit, unit.label
+                elif unit is None or unit.key != key or self._keys.get(key) != unit.label:
+                    raise ValueError(f"The saved label {row['label']} names another provision or judgment than this library's")
+                for piece in row["given"]:
+                    unit.given.setdefault(piece["position"], Piece(**piece))
+
     def stores(self):
         """D477: the held stores this library reads, each with the fingerprint of its manifest, the meaning model's name and which
         stores this turn searched. A manifest that cannot be read is recorded as None."""

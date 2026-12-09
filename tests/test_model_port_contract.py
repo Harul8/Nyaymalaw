@@ -252,7 +252,11 @@ def test_openai_rate_limit_is_normalised_and_retried_with_a_count():
     assert r.retries == 2, "an invisible retry is an invisible cost"
 
 
-def test_openai_rate_limit_beyond_the_bound_surfaces_as_typed():
+def test_openai_rate_limit_beyond_the_bound_surfaces_as_typed(monkeypatch):
+    from nm.shared import model_transport
+    monkeypatch.setattr(model_transport.time, "sleep", lambda seconds: None)  # D476 waits about two minutes before this
+    monkeypatch.setattr(model_transport, "_hold_until", 0.0)
+
     class RateLimitError(Exception):
         pass
 
