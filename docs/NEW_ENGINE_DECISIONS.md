@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 041666d3 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit c5f57476 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -9,7 +9,7 @@ Waiting for your word:
 - R4.2's gaps for your word: nothing yet bounds a lead that keeps speaking and going on (each message resets the count of 12); a refused move shows the lead the case file rather than naming the unknown dispute (R5.7 will); after a move that ends the turn, the rest of the same proposal is still carried out.
 - R4.3, the search agent: built offline (nm/engine/search_agent.py, nm/engine/library_tools.py; 58 tests) and every tool run free against the real library. Its first live run waits for your word on a paid run.
 - R4.10's engine side is built (Continue from saved work, labels kept, D476's wait). Its server side - a turn run as a step, Stop, a restart mid-turn kept and continued - reuses today's step machinery (D501) and is built with R8.1, which waits for R4-R7; your yes on connecting composition.py and api.py is still to ask. The words for each pause are R7.6's.
-- R4.4, opposing counsel: design agreed (D502); the exact words of its hand-back and of what code says to it and of it are drafted for your yes.
+- R4.4, opposing counsel: design (D502) and words (D503) agreed; the build waits for your word.
 - R6.1: the words still to write for the reviewer's report, for your approval before its first paid run.
 - 6.1 Terra on the newer route: not probed (about half a cent, on your word).
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
@@ -43,6 +43,7 @@ Found along the way, not yet acted on:
 - R0.59 D500 A judgment handed back by the paragraphs relied on (R4.3) - Agreed 9 Dec 2026; built 9 Dec 2026 (see R4.3)
 - R0.60 D501 Today's step machinery reused for the new engine (R4.10, R8.1) - Agreed 9 Dec 2026; built with R8.1
 - R0.61 D502 Opposing counsel: how it works, its hand-back, bound, switch, judged (R4.4) - Agreed 9 Dec 2026
+- R0.62 D503 Opposing counsel's words approved as drafted (R4.4) - Agreed 9 Dec 2026
 
 ## Every decision, in full
 
@@ -107,6 +108,7 @@ Found along the way, not yet acted on:
 - R0.59 D500 A judgment handed back by the paragraphs relied on (R4.3)
 - R0.60 D501 Today's step machinery reused for the new engine (R4.10, R8.1)
 - R0.61 D502 Opposing counsel: how it works, its hand-back, bound, switch, judged (R4.4)
+- R0.62 D503 Opposing counsel's words approved as drafted (R4.4)
 
 ### R0.1 The model does the work
 
@@ -889,6 +891,20 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.62 D503 Opposing counsel's words approved as drafted (R4.4)
+
+**What it does.** Owner, 9 Dec 2026: 'Approve as drafted', to R4.4's draft words of 9 Dec 2026 - opposing counsel's move hand_over_case with each field's description (points, each with the point, its passages by label with paragraphs and how each helps the other side, and the places in the advocate's own papers or messages that undercut the advocate; what it looked for and could not find; what it had not yet read), what code says to counsel as it begins (the dispute as the lead's case file holds it now; the held law already before the lead, or that there is none yet), at its bound and where it names a place the matter does not hold, and what code puts before the lead under the approved heading (their point, how each passage helps them, each place in the advocate's own papers, no point found, what counsel could not find or had not read) - exactly as recorded on R4.4 (notes, 9 Dec 2026). They go into nm/engine/instructions.py as written and are fixed by their fingerprint (D453 (6)); labels and paragraphs counsel was never shown are named back in D499's and D500's approved words. Building R4.4 waits for the owner's word.
+
+**Rests on.** D503 (owner, 9 Dec 2026); D502; D494; D497; D499; D500; D453 (6).
+
+**Depends on.** R4.4.
+
+**How we know it works.** The words' fingerprint test; R4.4's offline tests.
+
+**Status.** Agreed 9 Dec 2026
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1428,7 +1444,7 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R4.4 Opposing counsel (on trial)
 
-**Status.** Design agreed 9 Dec 2026 (D502); its words drafted 9 Dec 2026 for the owner's yes; on trial (D466)
+**Status.** Design (D502) and words (D503) agreed 9 Dec 2026; build waits for the owner's word; on trial (D466)
 
 **What it does.** For a dispute, the lead may send opposing counsel: the same model, given the whole matter, the law found and the dispute, builds the other side's best case - their arguments, the held authorities that favour them (found with the same tools), and anything in the advocate's own papers that undercuts the advocate's case. The lead answers each point in the dispute's findings and on the board. Built so that it can be switched off; kept only if the measure (R10.1) shows it catches points the lead and the reviewer miss, at a cost within D455 E.
 
@@ -1437,6 +1453,7 @@ The library could not run that request as asked: A judgment is looked for by its
 9 Dec 2026, DRAFT WORDS for the owner's yes (D453 (6)), under D502; nothing else of D494, D497, D499 or D500 changes. COUNSEL'S MOVE hand_over_case: 'Hand the other side's case to the lead: each point they will make, the passages it rests on by label, and the places in the advocate's own papers that undercut the advocate. The lead reads each passage you name in its held words.' Fields: points - 'The other side's points; none where the papers and the held law give them nothing on this dispute.'; each point: point - 'The other side's point, as their counsel would put it.'; passages - 'The passages the point rests on; none where it rests on the facts alone.', each with label - 'The passage's label, such as P3 or J2.', paragraphs - 'For a judgment, the paragraphs you rely on, as the judgment names them, such as 14; none for a provision, or to pass on all you were shown of the judgment.', why - 'How it helps the other side.'; places - 'The places in the advocate's own papers or messages that undercut the advocate on this point; none if none.', each with place - 'The page's or message's label, such as D4 or M2.', why - 'How it undercuts the advocate's case.'. not_found - 'What you looked for to help their case and could not find; empty if nothing.'. not_read - 'Where your work was cut short, what you had not yet read; empty otherwise.'. WHAT CODE SAYS TO COUNSEL as it begins, after its own words and today's date: 'The dispute you argue for the other side, {heading}, as the lead's case file holds it now:
 {entry}' then 'The held law already before the lead on this matter:
 {passages}' or, where there is none, 'No held law is before the lead on this matter yet.'. At its bound: 'You have worked as far as counsel may on this dispute. Hand over the other side's case now, with what you had not yet read.' Where it names a place the matter does not hold: 'These places are not in this matter's papers or messages: {places}. Cite only the pages and messages the matter holds.' (labels and paragraphs it was never shown are named back in D499's and D500's words). WHAT CODE PUTS BEFORE THE LEAD, under 'The other side's case on {dispute}, as their counsel built it:' - for each point 'Their point: {point}', then each passage in its held words followed by 'How it helps them: {why}', then each place as 'In the advocate's own papers, [{place}]: {why}'; where there is no point, 'Their counsel found no point for them on this dispute.'; then 'What their counsel looked for and could not find: {not_found}' and 'What their counsel had not yet read: {not_read}' where they have anything. Code fills in what is in braces. Checked offline: the model port accepts the move with the other 16 tools on the newer route, a full and an empty hand-over pass, and a point missing its places is refused.
+9 Dec 2026: the draft words APPROVED as D503 (owner: 'Approve as drafted'). Building waits for the owner's word.
 
 #### R4.5 Pace: read back first, then as the advocate asks
 
