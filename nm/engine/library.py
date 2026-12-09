@@ -5,10 +5,10 @@ This module runs each request exactly as asked, over the held library only, and 
 provision, J for a judgment. A provision or a judgment keeps its first label however often and however it is reached again, so the
 model cites one label for one authority and code checks every citation and quotation against the words given under it (R5).
 
-Seven tools are here: (1) search by meaning and (2) by exact words or a phrase, each over the whole library, within named Acts or
+Eight tools are here: (1) search by meaning and (2) by exact words or a phrase, each over the whole library, within named Acts or
 over judgments only; (3) a provision by its Act and number; (4) an Act's contents; (5) a judgment read whole or around a paragraph;
-(6) a held judgment found by its citation or its name, by exact keys only; (7) the provisions a provision refers to. The eighth (the
-held judgments that cite a judgment) is a separate part of R3.5. Judgment passages include checked sources for the case index's
+(6) a held judgment found by its citation or its name, by exact keys only; (7) the provisions a provision refers to; (8) the held
+judgment passages that cite a judgment already given. Judgment passages include checked sources for the case index's
 adverse-treatment records (D468, D491).
 
 What code does not do (D486). It never ranks for meaning or blends orders: each search gives its own index's order (nearness of
@@ -49,6 +49,7 @@ from nm.core_engine.retrieval import (
     _digest,
     in_force,
 )
+from nm.engine.citing_index import CitingIndexUnavailable, citation_targets
 from nm.shared.citation_contracts import (
     ANOTHER_YEAR_HELD,
     court_title,
@@ -63,7 +64,7 @@ PROVISION, JUDGMENT = "provision", "judgment"
 #: The stores by the names D477 records them under.
 STORE = {PROVISION: "acts", JUDGMENT: "judgments"}
 #: The tools by name, as a request is recorded and run again (run); "check" is code's own question before a turn's first model call.
-TOOLS = ("meaning", "words", "provision", "contents", "judgment", "find_judgment", "referred", "check")
+TOOLS = ("meaning", "words", "provision", "contents", "judgment", "find_judgment", "referred", "citing_judgments", "check")
 #: The tools that search a store: where one cannot run, the store could not be searched, whatever a read of it says.
 SEARCHES = ("meaning", "words")
 #: Where a search looks: the whole library (the Acts and the judgments, each in its own list, never merged into one order), within
@@ -107,6 +108,10 @@ NOTES = (
     "case_unreadable",        # the case index names a judgment the judgment store could not read (facts: case)
     "cases_unchecked",        # the case index could not be read, so the judgment could not be looked for (facts: citation or name)
     "treatment_unchecked",    # some or all indexed treatment could not be checked (facts: label)
+    "citing_unchecked",       # the citing index cannot answer for this store (facts: label)
+    "citing_ambiguous",       # recorded references with several possible targets (facts: label, count)
+    "citing_passages_unread",  # links on this page could not be placed (facts: label, count)
+    "citing_treatment_unchecked",  # some target-relative treatment could not be checked (facts: label, target)
 )
 
 
@@ -161,6 +166,7 @@ class Shown:
     #: None when this result gives no judgment passage. False can accompany independently verified records.
     treatment_checked: bool | None = None
     adverse_treatments: tuple[Treatment, ...] = ()
+    citing: CitingEvidence | None = None
 
 
 @dataclass(frozen=True)
@@ -169,6 +175,15 @@ class Treatment:
 
     verb: str
     source: Shown
+
+
+@dataclass(frozen=True)
+class CitingEvidence:
+    """Information specific to this passage's relation to the requested target."""
+
+    decided_on: str
+    treatment_checked: bool
+    treatments: tuple[Treatment, ...]
 
 
 @dataclass(frozen=True)
@@ -199,6 +214,8 @@ class Result:
     #: The kinds with more results beyond this page.
     more: tuple[str, ...] = ()
     treatment_index: str | None = None
+    citing_index: str | None = None
+    citing_treatment_index: str | None = None
 
 
 @dataclass
@@ -344,16 +361,24 @@ def _holding(index, wanted):
 # ---------------------------------------------------------------------------------------------------------------- the library
 
 
+def _treatment_receipt(checked, records):
+    return {"checked": checked, "records": [
+        {"verb": record.verb, "label": record.source.label, "positions": [piece.position for piece in record.source.pieces]}
+        for record in records]}
+
+
 class Library:
     """The held law given in one turn, and the tools that fetch more. One Library serves every agent of a turn, so a provision or
     judgment keeps one label across them all.
 
     search: the held-law search (nm.core_engine.retrieval.HybridSearcher), whose two collections and checked short names of Acts are
-    used as they are. cases: the case index (nm.core_engine.citations.CaseIdentityIndex), or None where it is not held."""
+    used as they are. cases: the case identity index. citing_index: the reverse citation index for Tool 8. Either auxiliary
+    index can be absent."""
 
-    def __init__(self, search, cases=None):
+    def __init__(self, search, cases=None, *, citing_index=None):
         self.search = search
         self.cases = cases
+        self.citing_index = citing_index
         self.calls: list[dict] = []
         self._units: dict[str, _Unit] = {}
         self._keys: dict[tuple, str] = {}
@@ -405,6 +430,13 @@ class Library:
         """Tool 7: the provisions of its own Act that a provision given earlier names in its words, each read."""
         label = self._text(label, "A provision's label")
         return self._call("referred", {"label": label}, (PROVISION,), lambda: self._referred(label))
+
+    def citing_judgments(self, label, *, count=PAGE, skip=0):
+        """Tool 8: the held passages that cite an owned judgment label, newest first."""
+        label = self._text(label, "A judgment's label")
+        self._check_page(count, skip)
+        asked = {"label": label, "count": count, "skip": skip}
+        return self._call("citing_judgments", asked, (JUDGMENT,), lambda: self._citing_judgments(label, count, skip))
 
     def check(self):
         """D490 (2): before a turn's first model call, whether both stores of law open, are unchanged and answer a read; no model
@@ -462,6 +494,11 @@ class Library:
             raise ValueError(f"{what} is nonblank text")
         return value.strip()
 
+    @staticmethod
+    def _check_page(count, skip):
+        if type(count) is not int or not 1 <= count <= MOST or type(skip) is not int or skip < 0:
+            raise ValueError(f"A page holds 1 to {MOST} results, after none or more skipped")
+
     def _call(self, tool, asked, kinds, work):
         started = time.perf_counter()
         try:
@@ -479,17 +516,24 @@ class Library:
                    "notes": [note.code for note in result.notes], "more": list(result.more),
                    "seconds": round(time.perf_counter() - started, 3)}
         treatment = {
-            shown.label: {"checked": shown.treatment_checked, "records": [
-                {"verb": record.verb, "label": record.source.label,
-                 "positions": [piece.position for piece in record.source.pieces]}
-                for record in shown.adverse_treatments]}
+            shown.label: _treatment_receipt(shown.treatment_checked, shown.adverse_treatments)
             for shown in result.shown if shown.treatment_checked is not None
         }
         if treatment:
             receipt.update(treatment=treatment, treatment_index=result.treatment_index)
+        if result.citing_index is not None:
+            receipt.update(citing_index=result.citing_index, citing_treatment_index=result.citing_treatment_index, citing=[
+                {"label": shown.label, "position": shown.pieces[0].position, "decided_on": shown.citing.decided_on,
+                 "treatment": _treatment_receipt(shown.citing.treatment_checked, shown.citing.treatments)}
+                for shown in result.shown
+            ])
+        if tool == "citing_judgments":
+            receipt["citing_notes"] = [{"code": note.code, "facts": note.facts} for note in result.notes]
         with self._lock:
             self._used.update(STORE[kind] for kind in kinds)
-            if tool == "find_judgment" or result.treatment_index is not None:
+            if result.citing_index is not None:
+                self._used.add("citing_index")
+            if tool == "find_judgment" or result.treatment_index is not None or result.citing_treatment_index is not None:
                 self._used.add("case_index")
             self.calls.append(receipt)
         return result
@@ -567,8 +611,7 @@ class Library:
         acts = tuple(name.strip() for name in acts)
         if bool(acts) != (where == "acts"):
             raise ValueError("Acts are named exactly when a search looks within named Acts")
-        if type(count) is not int or not 1 <= count <= MOST or type(skip) is not int or skip < 0:
-            raise ValueError(f"A page holds 1 to {MOST} results, after none or more skipped")
+        self._check_page(count, skip)
         kinds = {"library": (PROVISION, JUDGMENT), "acts": (PROVISION,), "judgments": (JUDGMENT,)}[where]
         asked = {"text": text, "where": where, "acts": list(acts), "count": count, "skip": skip,
                  **({"phrase": phrase} if tool == "words" else {})}
@@ -976,11 +1019,14 @@ class Library:
             checked = len(sources) == expected
             if not checked:
                 notes.append(Note("treatment_unchecked", {"label": item.label}))
-            treatments = tuple(Treatment(verb, self._show_judgment(collection, source_id, passages[0][1],
-                                         [_passage(at, row) for at, row in passages], revision=revision))
-                               for source_id, verb, passages in sources)
+            treatments = self._show_treatments(collection, sources, revision)
             shown.append(replace(item, treatment_checked=checked, adverse_treatments=treatments))
         return replace(result, shown=tuple(shown), notes=tuple(notes), treatment_index=manifest)
+
+    def _show_treatments(self, collection, sources, revision):
+        return tuple(Treatment(verb, self._show_judgment(collection, source_id, passages[0][1],
+                                     [_passage(at, row) for at, row in passages], revision=revision))
+                     for source_id, verb, passages in sources)
 
     def _treatment_source(self, collection, later_rows, target, source_id, verb, span):
         if (source_id == target["case_id"]
@@ -1003,6 +1049,74 @@ class Library:
                 return None
             return source_id, verb, passages
         return None
+
+    def _citing_judgments(self, label, count, skip):
+        tool = "citing_judgments"
+        target = self._unit(label, JUDGMENT)
+        if target is None:
+            return Result(tool, notes=(Note("not_given", {"label": label}),))
+        collection = self._collection(JUDGMENT)
+        with self._snapshot(collection):
+            revision = collection.revision()
+            if not revision or revision != target.facts["corpus_revision"]:
+                raise LawUnavailable("The judgment store changed during the request", stores=(STORE[JUDGMENT],))
+            held_case_ids = collection.judgment_case_ids()
+            try:
+                if self.citing_index is None:
+                    raise CitingIndexUnavailable("The citing index is absent")
+                page = self.citing_index.page(target.facts["case_id"], revision, count=count, skip=skip)
+            except CitingIndexUnavailable:
+                return Result(tool, notes=(Note("citing_unchecked", {"label": target.label}),))
+            matched = self._checked_citing_rows(collection, page.links, target.facts["case_id"], held_case_ids)
+            fingerprint, treatments = self._citing_treatments(collection, matched, target.facts, held_case_ids)
+
+        notes, shown = [], []
+        if page.ambiguous:
+            notes.append(Note("citing_ambiguous", {"label": target.label, "count": page.ambiguous}))
+        if len(matched) != len(page.links):
+            notes.append(Note("citing_passages_unread", {"label": target.label, "count": len(page.links) - len(matched)}))
+        if not page.links and not page.ambiguous:
+            notes.append(Note("nothing_found", {"kind": tool, "label": target.label, "skip": skip}))
+        for link, row in matched:
+            item = self._show_judgment(collection, link.case_id, row, [_passage(link.position, row)], revision=revision)
+            records = treatments.get(link.case_id)
+            checked = records is not None and all(record is not None for record in records)
+            if not checked:
+                notes.append(Note("citing_treatment_unchecked", {"label": item.label, "target": target.label}))
+            sources = self._show_treatments(collection, (record for record in records or () if record is not None), revision)
+            shown.append(replace(item, citing=CitingEvidence(link.decided_on, checked, sources)))
+        return Result(tool, tuple(shown), tuple(notes), more=(JUDGMENT,) if page.more else (),
+                      citing_index=page.fingerprint, citing_treatment_index=fingerprint)
+
+    @staticmethod
+    def _checked_citing_rows(collection, links, target_id, held_case_ids):
+        rows = collection.read([link.position for link in links])
+        checked = []
+        for link in links:
+            row = rows.get(link.position)
+            if not row or row["case_id"] != link.case_id or row["chunk_id"] != link.chunk_id:
+                continue
+            try:
+                exact, _ = citation_targets(row, held_case_ids)
+            except CitingIndexUnavailable:
+                continue
+            if target_id in exact:
+                checked.append((link, row))
+        return checked
+
+    def _citing_treatments(self, collection, matched, target, held_case_ids):
+        if not matched or self.cases is None:
+            return None, {}
+        try:
+            fingerprint, records = self.cases.recorded_treatments((target["case_id"],), held_case_ids)
+        except IndexUnavailable:
+            return None, {}
+        sources = {link.case_id: [] for link, _ in matched}
+        later_rows = {}
+        for source_id, verb, excerpt in records[target["case_id"]]:
+            if source_id in sources:
+                sources[source_id].append(self._treatment_source(collection, later_rows, target, source_id, verb, excerpt))
+        return fingerprint, sources
 
     def _find(self, asked):
         what = next(iter(asked))
