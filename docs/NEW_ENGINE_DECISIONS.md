@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit c8953f41 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit d650c3eb on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -11,6 +11,7 @@ Waiting for your word:
 - R4.10's engine side is built (Continue from saved work, labels kept, D476's wait). Its server side - a turn run as a step, Stop, a restart mid-turn kept and continued - reuses today's step machinery (D501) and is built with R8.1, which waits for R4-R7; your yes on connecting composition.py and api.py is still to ask. The words for each pause are R7.6's.
 - R4.4, opposing counsel: built offline 9 Dec 2026 (D502, D503), switched by NM_OPPOSING_COUNSEL; not yet run with a model; R10.1 decides whether it stays.
 - R6.1 and R6.2, the review and corrections after it: built offline 9 Dec 2026 on decisions I took at your instruction (D504, D505); their words are in and fingerprinted but not yet approved word for word - for you to read; not yet run with a model.
+- R5, code's checks of each message: the first slice (citations, quotations, time-limit workings, code words and effect claims, and corrections shared with the review) built offline 9 Dec 2026 on decisions I took at your instruction (D506-D509); its words are for you to read. Next: R5.3 (names match the passage cited) and R5.5 (figures and dates), then R5.9 and R5.8.
 - 6.1 Terra on the newer route: not probed (about half a cent, on your word).
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
 - R2.2 and R2.3: for you to read.
@@ -46,6 +47,10 @@ Found along the way, not yet acted on:
 - R0.62 D503 Opposing counsel's words approved as drafted (R4.4) - Agreed 9 Dec 2026; built 9 Dec 2026 (see R4.4)
 - R0.63 D504 The review: which messages, what it reads, one report, code's checks, failure (R6.1) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R6.1); for the owner to read
 - R0.64 D505 Corrections after review: not shown, reviewed again, two rounds, held back (R6.2) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R6.1); for the owner to read
+- R0.65 D506 Code's checks and the review share two corrections; held back after (R5.7) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
+- R0.66 D507 Citations: labels given; quotations word for word (R5.1, R5.2) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
+- R0.67 D508 Time-limit workings worked again by the calendar (R5.4) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
+- R0.68 D509 No code words; no effect only code may claim (R5.6) - Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
 
 ## Every decision, in full
 
@@ -113,6 +118,10 @@ Found along the way, not yet acted on:
 - R0.62 D503 Opposing counsel's words approved as drafted (R4.4)
 - R0.63 D504 The review: which messages, what it reads, one report, code's checks, failure (R6.1)
 - R0.64 D505 Corrections after review: not shown, reviewed again, two rounds, held back (R6.2)
+- R0.65 D506 Code's checks and the review share two corrections; held back after (R5.7)
+- R0.66 D507 Citations: labels given; quotations word for word (R5.1, R5.2)
+- R0.67 D508 Time-limit workings worked again by the calendar (R5.4)
+- R0.68 D509 No code words; no effect only code may claim (R5.6)
 
 ### R0.1 The model does the work
 
@@ -937,6 +946,62 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.65 D506 Code's checks and the review share two corrections; held back after (R5.7)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; then 'Yes, start R5'). Recorded for the owner to read; any part changes on their word. R5.7 WITH R6.2: HOW CODE'S CHECKS AND THE REVIEW SHARE THE CORRECTIONS. (1) Code's checks (R5.1-R5.6) run on every message to the advocate, questions included, and on the case-file entries it carries, before the review; they make no model call. (2) A message a check fails is not shown and nothing of it stays, as after a review (D505 (1)); the lead is told each failure in a line - the words it lies in and what failed, naming the source - and corrects only those points. The corrected message is checked again in full, then reviewed. (3) One count of corrections per message, two at most, whichever sent it back (D454 (5)); D505's two corrections are this same count, so a message costs at most two more lead calls whatever is found. (4) After two corrections each point still failing a check is held back by code: the sentences holding it are replaced by a plain line saying it could not be confirmed against the papers and the law NM read, and why; a time limit whose working does not come out is taken out and named in a plain line after the message. Then the review reads the message as it will be shown, and a fault it finds is held back as D505 (3) sets - so the review always reads what the advocate will see. (5) Each round of checks is saved with the turn: its move, round and failures. (6) The checks are code's and on by default in the lead. (7) R5 is built in three slices, each decided, built and tested before the next: this one (R5.1, R5.2, R5.4, R5.6, R5.7); then R5.3 (names) and R5.5 (figures and dates); then R5.9 (every confirmed dispute covered) and R5.8 (the check as saved, which needs saving, R7).
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D454 (5); D505.
+
+**Depends on.** R5.1-R5.6, R6.2.
+
+**How we know it works.** R5's offline tests.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
+
+**Imports from old engine.** None.
+
+### R0.66 D507 Citations: labels given; quotations word for word (R5.1, R5.2)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; then 'Yes, start R5'). Recorded for the owner to read; any part changes on their word. R5.1 AND R5.2: CITATIONS AND QUOTATIONS. (1) A citation is a label in square brackets, as the shared words tell every agent to cite ([P3], [D4]; several in one bracket; [J2, paragraph 14] cites J2); a bracket holding no label, such as [sic], is not a citation. The fields that hold a label (a time limit's provision, a short answer's passage) are citations too. (2) A provision or judgment label must be one put before the lead in this turn - the law the review reads too; a page or message label one the matter holds, or a message the advocate sent while NM worked. A page that could not be read cannot be cited (the lead may still name it without its label). (3) A quotation is words in double quotation marks, straight or curly; single marks are not read as quotations, since the same mark is an apostrophe. A quotation must be found word for word in a source cited in its sentence, or, where its sentence cites none, in any page, message or passage given. Only spacing and the style of quotation marks and apostrophes are evened out; case and punctuation are kept, except that a comma or full stop just inside the closing mark may be the writer's own (a typesetting convention), so the quotation is found with or without it. An ellipsis (... or the one character) marks words left out: each part is found, in order, in the same source. (4) Law is matched against exactly what the lead was shown under the label - each passage, and any later court's words shown with it - never the whole Act or judgment.
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D453 (2).
+
+**Depends on.** R4.9.
+
+**How we know it works.** R5's offline tests.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
+
+**Imports from old engine.** None.
+
+### R0.67 D508 Time-limit workings worked again by the calendar (R5.4)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; then 'Yes, start R5'). Recorded for the owner to read; any part changes on their word. R5.4: TIME-LIMIT WORKINGS (D451). (1) Code works the model's own working again, step by step: the date a step counts from plus the days, months or years it names must give the date it names. A month or year added to a day the target month lacks (31 January plus one month) comes to that month's last day: calendar arithmetic only, deciding no rule of law; a working that counts otherwise shows the step that does. (2) Each step after the first counts from the date the step before came to; the last day is the last step's date; the days left are the last day less today, the turn's date set once by code when the turn starts (R4.1). A time limit with no working fails. (3) The provision that sets the limit is a passage put before the lead in this turn. (4) The date the working starts from is on a page or message the time limit cites, in any written form D472 reads: 03/04/2024, 03.04.2024 and 03-04-2024 are 3 April 2024, as are 3rd April, 2024, 3 April 2024, April 3, 2024 and 2024-04-03; a two-figure year is of this century. (5) A date not written as YYYY-MM-DD fails. (6) The old engine's limitation code is not reused (D486): the calendar arithmetic is a few fresh lines; the date reading is written once here for R5.5 to use.
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D451; D472.
+
+**Depends on.** R4.9.
+
+**How we know it works.** R5's offline tests.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
+
+**Imports from old engine.** None.
+
+### R0.68 D509 No code words; no effect only code may claim (R5.6)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; then 'Yes, start R5'). Recorded for the owner to read; any part changes on their word. R5.6: CODE WORDS AND WHAT ONLY CODE MAY SAY (D453 (5)). (1) None of NM's own code words reaches the advocate: the names of the moves offered to any agent and of their fields that are joined by underscores (dispute_findings, why_no_findings), NM's own identifiers - the ids of the passages and papers before the lead - and anything shaped like a generated id (a UUID). Code matches them exactly from its own lists; labels are not leaks, since R7 shows them as names and links. (2) NM does nothing outside this conversation, and only code says what is kept; so a sentence in which I, we or NM says it saved, filed, sent, served, submitted, emailed, lodged, uploaded, registered, paid or booked something fails - except words in quotation marks, a sentence citing a page or message (an account from the papers), and something sent to the advocate ('sent you'). These verbs are the fixed list of effects only code may claim, from NM's own capabilities, not legal content or an observed matter. (3) The rest of 'not shown' - process talk and stock lines - is the review's (R6.1).
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D453 (5); D450.
+
+**Depends on.** R4.9.
+
+**How we know it works.** R5's offline tests.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; built 9 Dec 2026 (see R5.1); for the owner to read
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1560,11 +1625,21 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R5.1 Citations were given
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (R5's first slice, D506-D509); words for the owner to read; no paid run
+
+**What it does.** Every passage label cited (P, J) was given in this conversation; every page or message label (D, M) exists; a page that could not be read cannot be cited for what it says.
+
+**Notes and evidence.** 9 Dec 2026: design taken as D507 on the owner's instruction ('take your decisions and continue with the build'; 'Yes, start R5'); built in R5's first slice (D506 (7)).
+9 Dec 2026, R5 FIRST SLICE BUILT (R5.1, R5.2, R5.4, R5.6 with R5.7; D506-D509, taken on the owner's instructions 'take your decisions and continue with the build' and 'Yes, start R5'), offline only, no paid call. CODE: nm/engine/checks.py (new, declared in the layout; reached through the lead) - citations, quotations, time-limit workings, code words and effect claims, each failure with the words it lies in and what failed; the date reading of D472 (day first; month names; two-figure years) written once there for R5.5. nm/engine/lead.py - code's checks run on every message, questions included, before the review; one count of two corrections shared with the review (Work.corrections replaces review_rounds); a failing message is not shown and nothing of it stays; after two corrections each failing point's sentences are replaced by a plain line and a time limit that does not come out is taken out and named after the message, then the review reads the message as it will be shown; each round of checks saved with the turn (Work.checks), recorded once across a Continue. The checks are on by default (run(checked=True)); other pieces' tests switch them off. WORDS (instructions.py, fingerprinted; written by Claude under the owner's instruction, for the owner to read): what the lead is told of each failure, and the advocate-facing held-back lines. CHECKS RUN: ruff clean; 55 new tests (phase 1, the checks alone: labels given, held and read, a message sent while NM worked, label fields; 14 quotation cases - exact, case kept, spacing and curly marks, the writer's comma, ellipsis in and out of order, apostrophes, no citation, wrong source, law matched only against what was shown, a later court's words; 10 time-limit cases and the month end; a limit inside the full advice; 11 date forms; code words and ids; 8 effect-claim cases; each failure once; phase 2, in the lead: on by default, sent back with nothing kept and corrected, held back after two corrections with the review reading the held message, one count shared with the review, questions checked though not reviewed, Continue recording once); 16 deliberate breaks of the code in a scratch copy, each caught; all 292 tests of the new engine, the layout and the reach checks pass. TIMED (D486): a full advice of 116,291 characters against 300 pages and 40 provisions, 66 ms. LIMITS: no model has written to these checks yet; a quotation in single marks is not checked; a correction round spent on a false failure (a page named as unreadable with its label, scare quotes not in the papers) costs one more lead call; R5.3 (names) and R5.5 (figures) are the next slice, R5.9 and R5.8 the last; the held-back lines wait for R7.6.
 
 #### R5.2 Quotations word for word
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (R5's first slice, D506-D509); words for the owner to read; no paid run
+
+**What it does.** Words in quotation marks with a citation are found in that source word for word (spacing and quotation marks evened out, nothing else); a quotation with no citation is found in one of the sources given or is a fault.
+
+**Notes and evidence.** 9 Dec 2026: design taken as D507 on the owner's instruction ('take your decisions and continue with the build'; 'Yes, start R5'); built in R5's first slice (D506 (7)).
+9 Dec 2026: BUILT in R5's first slice - see R5.1's notes of the same day.
 
 #### R5.3 Names match the passage cited
 
@@ -1572,7 +1647,12 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R5.4 Time-limit workings come out
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (R5's first slice, D506-D509); words for the owner to read; no paid run
+
+**What it does.** For each time limit: each step of the model's working comes out (the date it counts from plus the days, months or years it names gives the date it names); the steps follow on; the last day is the last step's date; the days left are the days from today; the provision cited is a held passage given; the date the working starts from appears on a cited page or message. Today is the turn's date in India, set once by code when the turn starts and saved with it. Code holds no table or formula of limits.
+
+**Notes and evidence.** 9 Dec 2026: design taken as D508 on the owner's instruction ('take your decisions and continue with the build'; 'Yes, start R5'); built in R5's first slice (D506 (7)).
+9 Dec 2026: BUILT in R5's first slice - see R5.1's notes of the same day.
 
 #### R5.5 Figures and dates against the papers
 
@@ -1580,13 +1660,25 @@ The library could not run that request as asked: A judgment is looked for by its
 
 **What it does.** An amount or a date stated with a page or message citation appears there (in any common written form); a figure NM works out (a total, interest, a balance) shows its working, and code works it again, as for time limits. D472: the forms English papers in India use are read - Rs. 5,00,000/-, INR and the rupee sign, the Indian grouping (1,00,000), lakh and crore in figures and words, amounts in words; dates day first (03/04/2024 is 3 April), a date that could be read either way read day first.
 
+**Notes and evidence.** 9 Dec 2026: the date reading D472 asks for is built in nm/engine/checks.py (dates_in) for R5.4 and is to be reused here; amounts are still to build.
+
 #### R5.6 What only code may say; what is not shown
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (R5's first slice, D506-D509); words for the owner to read; no paid run
+
+**What it does.** The answer claims nothing was done, saved, filed or sent unless code confirmed it; no internal label, identifier or code word reaches the page (labels become names and links when shown).
+
+**Notes and evidence.** 9 Dec 2026: design taken as D509 on the owner's instruction ('take your decisions and continue with the build'; 'Yes, start R5'); built in R5's first slice (D506 (7)).
+9 Dec 2026: BUILT in R5's first slice - see R5.1's notes of the same day.
 
 #### R5.7 Corrections
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (R5's first slice, D506-D509); words for the owner to read; no paid run
+
+**What it does.** Every failed check goes back to the model at once, with exactly what failed and the source, for that point only; code checks the corrected points again. At most two rounds; a point that still fails is held back and the answer says, in a plain line, which point could not be confirmed. Nothing is silently dropped or replaced.
+
+**Notes and evidence.** 9 Dec 2026: design taken as D506 on the owner's instruction ('take your decisions and continue with the build'; 'Yes, start R5'); built in R5's first slice (D506 (7)).
+9 Dec 2026: BUILT in R5's first slice - see R5.1's notes of the same day.
 
 #### R5.8 The check as saved
 

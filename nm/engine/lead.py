@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import date
 
+from nm.engine import checks as code_checks
 from nm.engine import instructions as words
 from nm.engine import library_tools
 from nm.engine.library import LawUnavailable
@@ -138,9 +139,11 @@ class Work:
     R4.4: before_lead, each provision and judgment put before the lead in this turn by label - by its own reads and in the
     passages agents handed back - as it was put (library_tools.to_json), which is the held law counsel is given (D502 (1)).
 
-    R6.1, R6.2: reviews, each review of a message - its move, round, faults and what was dropped (D504 (5)); review_rounds, how
-    many times the review has sent a message back since the last message shown; last_faults, what the last review that sent a
-    message back found, which the next review is given (D505)."""
+    R6.1, R6.2: reviews, each review of a message - its move, round, faults and what was dropped (D504 (5)); last_faults, what
+    the last review that sent a message back found, which the next review is given (D505).
+
+    R5.7 (D506): checks, each round of code's checks of a message - its move, round and failures; corrections, how many times
+    code's checks or the review have sent a message back since the last message shown (two at most, D506 (3))."""
 
     messages: list = field(default_factory=list)
     case_file: dict = field(default_factory=dict)
@@ -157,8 +160,9 @@ class Work:
     kept_moves: dict = field(default_factory=dict)
     before_lead: dict = field(default_factory=dict)
     reviews: list = field(default_factory=list)
-    review_rounds: int = 0
     last_faults: list = field(default_factory=list)
+    checks: list = field(default_factory=list)
+    corrections: int = 0
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
@@ -208,7 +212,8 @@ def offered(*, reader=None, opposing_on=False, others=(), speaking_only=False) -
 
 
 def run(model, matter, work: Work, *, library, reader=None, search=None, opposing=None, review=None, others=(),
-        effort=None, tier: Tier = Tier.HARD, today: date | None = None, arriving=None, stopping=None, save=None) -> Work:
+        checked: bool = True, effort=None, tier: Tier = Tier.HARD, today: date | None = None, arriving=None, stopping=None,
+        save=None) -> Work:
     """Run the lead from where its work stands until it has spoken and NM waits; returns the work, saved. matter: the MatterView
     (R3.1). library: the turn's Library (R3.3). reader: the library's tools as the lead reads them - .definitions and
     .read(name, arguments) -> library_tools.Read (R4.3). search(dispute=, heading=, question=, offered=) -> Handback runs one
@@ -218,7 +223,8 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
     only where counsel is switched on for the turn (D502 (4)); without it the move is not offered. others: the other roles'
     moves, offered but not the lead's. review(kind=, message=, case_file=, law=, arrived=, earlier=, offered=) -> Review runs
     the independent review (R6.1, review.run) of each message that needs it (needs_review) before it is shown; it raises Paused
-    where the review paused. arriving() -> the advocate's messages sent while NM works. stopping() -> True when the
+    where the review paused. checked: whether code's checks (R5, checks.run) run on each message before the review (D506 (6);
+    off only for tests of other pieces). arriving() -> the advocate's messages sent while NM works. stopping() -> True when the
     advocate pressed Stop. save(work) is called after every move and as the turn pauses.
 
     Counsel sent in a proposal works after the proposal's other moves are carried out, each counsel side by side (D502 (1)), so
@@ -242,6 +248,10 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
         prompt = _prompt(matter, work, effort, today)
         allowed = {*words.LEAD_MOVES, *(definition.name for definition in (reader.definitions if reader is not None else ()))}
         every = offered(reader=reader, opposing_on=opposing is not None, others=others)
+        check = None
+        if checked:
+            def check(data):
+                return code_checks.run(data, places=matter.places, arrived=work.arrived, law=work.before_lead, today=today)
         while True:
             if stopping is not None and stopping():
                 raise Paused("stopped", work)
@@ -263,7 +273,7 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
             work.proposal = work.proposal or {"spoke": False, "ends": False}
             for call in calls:
                 receipt, kind = _carry_out(call, work, reader=reader, search=search, opposing=opposing, review=review,
-                                           allowed=allowed, every=every)
+                                           check=check, allowed=allowed, every=every)
                 if receipt is not None:
                     work.messages.append(ToolMessage("tool", receipt, call_id=call.call_id))
                 work.proposal["spoke"] |= kind in ("spoke", "ends")
@@ -336,7 +346,7 @@ def _record(work, agent, usage, result, started, failed):
                        "ms": int((time.perf_counter() - started) * 1000)})
 
 
-def _carry_out(call, work, *, reader, search, opposing, review, allowed, every):
+def _carry_out(call, work, *, reader, search, opposing, review, allowed, every, check=None):
     """One proposed move, carried out: its result for the lead and what it did - "spoke" (NM goes on), "ends" (NM waits),
     or "" (a move that did not speak). Counsel's result is None here: its case-file entries are put in place and counsel works
     once the proposal's other moves are carried out (_counsel)."""
@@ -360,7 +370,7 @@ def _carry_out(call, work, *, reader, search, opposing, review, allowed, every):
         if labels is None:
             return _case_file_now(work), ""
         if call.name in SPEAKING:
-            return _speak(call, arguments, labels, work, review, every)
+            return _speak(call, arguments, labels, work, review, every, check)
         lines = _apply(arguments, labels, work.case_file)
     # R4.10: from here the move reaches outside the lead; should it pause, its case-file entries are already in place, so what
     # Continue needs is kept with the work and nothing is put in twice.
@@ -402,25 +412,37 @@ def _resolve(arguments, named, work):
     return labels
 
 
-def _speak(call, arguments, labels, work, review, every):
-    """A message to the advocate. Where it needs review (D504 (1)) it is reviewed first, against the case file as it will stand
-    with it; where the review finds faults and the lead has corrections left, it is not shown, nothing of it stays and the lead
-    is told each fault (D505 (1)); otherwise it is shown - after two corrections with each point still faulty held back (D505
-    (3)) - and only then are its case-file entries put in place."""
+def _speak(call, arguments, labels, work, review, every, check=None):
+    """A message to the advocate. Code's checks run on it first (D506 (1)), then, where it needs review (D504 (1)), the review,
+    against the case file as it will stand with it. Where either finds faults and the lead has corrections left - two for the
+    message, whichever sent it back (D506 (3)) - it is not shown, nothing of it stays and the lead is told each fault (D505
+    (1), D506 (2)). Otherwise it is shown, after two corrections with each point still failing held back (D505 (3), D506 (4)),
+    and only then are its case-file entries put in place."""
     data = _relabelled(arguments, labels)
     held = []
+    resumed = "review" in work.kept_moves.get(call.call_id, {})
+    if check is not None:
+        failures = check(data)
+        if not resumed:
+            work.checks.append({"call_id": call.call_id, "kind": call.name, "round": work.corrections, "failures": failures})
+        if failures and work.corrections < MOST_CORRECTIONS:
+            work.corrections += 1
+            return "\n".join([words.CHECKS_FOUND, *failure_lines(failures)]), ""
+        if failures:
+            data, held = hold_back_failures(data, failures)
     if review is not None and needs_review(call.name, arguments):
         proposed = json.loads(json.dumps(work.case_file))
-        _apply(arguments, labels, proposed)
+        proposed.update({entry["dispute"]: entry for entry in data.get("case_file", ())})
         found = _review(call, data, proposed, work, review, every)
-        if found.faults and work.review_rounds < MOST_CORRECTIONS:
-            work.review_rounds += 1
+        if found.faults and work.corrections < MOST_CORRECTIONS:
+            work.corrections += 1
             work.last_faults = [dict(fault) for fault in found.faults]
             return "\n".join([words.REVIEW_FOUND, *fault_lines(found.faults)]), ""
         if found.faults:
-            data, held = hold_back(data, found.faults)
+            data, more = hold_back(data, found.faults)
+            held += more
     lines = _apply(arguments, labels, work.case_file)
-    work.review_rounds, work.last_faults = 0, []
+    work.corrections, work.last_faults = 0, []
     work.spoken.append({"kind": call.name, "call_id": call.call_id, "data": data, **({"held_back": held} if held else {})})
     ends = call.name in ALWAYS_WAITS or arguments.get("then") == "wait"
     shown = words.SHOWN_HELD_BACK.format(count=len(held)) if held else words.SHOWN
@@ -452,7 +474,7 @@ def _review(call, data, case_file, work, review, every):
         raise Paused(paused.why, work) from paused
     work.calls += list(found.calls)[part.get("counted", 0):]
     del work.kept_moves[call.call_id]
-    work.reviews.append({"call_id": call.call_id, "kind": call.name, "round": work.review_rounds,
+    work.reviews.append({"call_id": call.call_id, "kind": call.name, "round": work.corrections,
                          "faults": [dict(fault) for fault in found.faults], "dropped": [dict(each) for each in found.dropped]})
     return found
 
@@ -469,19 +491,49 @@ def fault_lines(faults) -> list[str]:
     return lines
 
 
-def hold_back(data, faults):
+def failure_lines(failures) -> list[str]:
+    """Each failure of code's checks in one line: the words it lies in, or the time limit it is in, and what failed."""
+    return [words.CHECK_IN_LIMIT.format(step=failure["step"], fault=failure["fault"]) if failure["check"] == "time_limit"
+            else words.FAULT_IN.format(words=failure["words"], fault=failure["fault"]) for failure in failures]
+
+
+def hold_back(data, faults, *, line=words.HELD_BACK, missing=words.NOT_PUT_RIGHT):
     """The message as shown where faults remain after two corrections (D505 (3)): in the string holding each fault's words, the
     sentences holding them are taken out and the plain line put in their place; a fault for something missing, or whose words
     are not in the message, is named in a plain line after it (not_put_right). Returns the message and what was held back."""
     data = json.loads(json.dumps(data))
     held, after = [], []
     for fault in faults:
-        placed = bool(fault["words"]) and _cut_from(data, fault["words"], words.HELD_BACK.format(fault=fault["fault"]))
+        placed = bool(fault["words"]) and _cut_from(data, fault["words"], line.format(fault=fault["fault"]))
         if not placed:
-            after.append(words.NOT_PUT_RIGHT.format(fault=fault["fault"]))
+            after.append(missing.format(fault=fault["fault"]))
         held.append({**fault, "placed": placed})
     if after:
-        data["not_put_right"] = after
+        data["not_put_right"] = [*data.get("not_put_right", ()), *after]
+    return data, held
+
+
+def hold_back_failures(data, failures):
+    """D506 (4): the message as shown where code's checks still fail after two corrections - each failing point's sentences
+    replaced by a plain line, and each time limit whose working does not come out taken out and named after the message."""
+    limits = {}
+    for failure in failures:
+        if failure["check"] == "time_limit":
+            limits.setdefault(tuple(failure["path"]), []).append(failure)
+    data, held = hold_back(data, [failure for failure in failures if failure["check"] != "time_limit"],
+                           line=words.CHECK_HELD_BACK, missing=words.CHECK_HELD_BACK)
+    after = []
+    for path in sorted(limits, reverse=True):
+        *where, index = path
+        owner = data
+        for step in where[:-1]:
+            owner = owner[step]
+        del owner[where[-1]][index]
+        after.append(words.LIMIT_HELD_BACK.format(step=limits[path][0]["step"],
+                                                  fault=" ".join(failure["fault"] for failure in limits[path])))
+        held += [{**failure, "placed": False} for failure in limits[path]]
+    if after:
+        data["not_put_right"] = [*data.get("not_put_right", ()), *reversed(after)]
     return data, held
 
 

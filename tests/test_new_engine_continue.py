@@ -91,7 +91,8 @@ def lead(model, work, *, library=None, **given):
     """One run of the lead; the work as saved each time, read back as a restart would read it."""
     saved = []
     try:
-        run(model, MATTER, work, library=library or Checked(), today=TODAY, save=lambda w: saved.append(w.to_json()), **given)
+        run(model, MATTER, work, library=library or Checked(), today=TODAY, save=lambda w: saved.append(w.to_json()),
+            checked=False, **given)
     except Paused as paused:
         return paused.why, saved
     return None, saved

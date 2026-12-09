@@ -142,6 +142,7 @@ def lead(model, work, reviewer, **given):
                           earlier=earlier, offered=offered, today=TODAY, work=work)
 
     given.setdefault("library", Library())
+    given.setdefault("checked", False)
     done = lead_engine.run(model, MATTER, work, today=TODAY, review=send, others=OTHERS,
                            save=lambda w: saved.append(w.to_json()), **given)
     return done, saved
@@ -171,7 +172,7 @@ def test_faults_send_the_message_back_with_nothing_kept_and_the_correction_is_re
     assert Work.from_json(saved[0]).case_file == {} and Work.from_json(saved[0]).spoken == [], "nothing of it stays"
     assert words.EARLIER_REVIEW.split(";")[0] in reviewer.seen[1]["prompt"].user
     assert list(work.case_file) == ["X1"] and work.messages[3].text.count("X1 = Rent arrears") == 1
-    assert [each["round"] for each in work.reviews] == [0, 1] and work.review_rounds == 0 and work.last_faults == []
+    assert [each["round"] for each in work.reviews] == [0, 1] and work.corrections == 0 and work.last_faults == []
     assert len(work.spoken) == 1 and work.waiting
 
 
@@ -187,7 +188,7 @@ def test_a_point_still_faulty_after_two_corrections_is_held_back_and_the_rest_sh
     assert shown["data"]["not_put_right"] == [words.NOT_PUT_RIGHT.format(fault="Part payment is not addressed.")]
     assert [each["placed"] for each in shown["held_back"]] == [True, False]
     assert work.messages[-1].text == words.SHOWN_HELD_BACK.format(count=2) and work.waiting
-    assert [each["round"] for each in work.reviews] == [0, 1, 2] and work.review_rounds == 0
+    assert [each["round"] for each in work.reviews] == [0, 1, 2] and work.corrections == 0
 
 
 def test_questions_that_only_ask_are_shown_unreviewed_and_questions_with_an_assumption_are_reviewed():
@@ -218,10 +219,11 @@ def test_a_review_paused_is_kept_with_the_message_and_taken_up_on_continue_with_
 
     model = Scripted([read_back(entry())])
     with pytest.raises(Paused) as paused:
-        lead_engine.run(model, MATTER, Work(), library=Library(), review=send, others=OTHERS, today=TODAY)
+        lead_engine.run(model, MATTER, Work(), library=Library(), review=send, others=OTHERS, today=TODAY, checked=False)
     kept = Work.from_json(paused.value.work.to_json())
     assert kept.case_file == {} and list(kept.kept_moves.values())[0]["review"]["paused"] == "model_failed"
-    done = lead_engine.run(model, MATTER, kept, library=Library(), review=send, others=OTHERS, today=TODAY)
+    done = lead_engine.run(model, MATTER, kept, library=Library(), review=send, others=OTHERS, today=TODAY,
+                           checked=False)
     assert asked == [None, '{"kept": true}'] and len(model.seen) == 1 and list(done.case_file) == ["X1"]
     assert [call["agent"] for call in done.calls].count("reviewer") == 2 and done.kept_moves == {}
 

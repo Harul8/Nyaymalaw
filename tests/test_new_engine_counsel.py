@@ -168,7 +168,8 @@ def test_the_switch_is_a_server_setting_and_off_unless_it_says_on(setting, on):
 def lead(model, work, **given):
     saved = []
     given.setdefault("library", Library())
-    done = lead_engine.run(model, MATTER, work, today=TODAY, others=OTHERS, save=lambda w: saved.append(w.to_json()), **given)
+    done = lead_engine.run(model, MATTER, work, today=TODAY, others=OTHERS, save=lambda w: saved.append(w.to_json()),
+                           checked=False, **given)
     return done, saved
 
 

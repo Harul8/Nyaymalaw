@@ -525,6 +525,30 @@ SHOWN_HELD_BACK = "Shown to the advocate, with {count} points held back after tw
 HELD_BACK = "[Held back: the review found a fault here that two corrections did not put right - {fault}]"
 NOT_PUT_RIGHT = "[The review found a fault that two corrections did not put right - {fault}]"
 
+# D506-D509 (taken by Claude on the owner's instructions, 9 Dec 2026: 'take your decisions and continue with the build, don't wait
+# for me'; 'Yes, start R5'; for the owner to read): what code's checks (R5) tell the lead, and the advocate where a point is held.
+CHECKS_FOUND = ("Not shown: code's checks found these in the message. Correct the points named, leave the rest as it was, and "
+                "give the message again.")
+CHECK_IN_LIMIT = 'In the time limit for "{step}": {fault}'
+LABEL_NOT_GIVEN = "{label} is not a provision or judgment put before NM in this turn."
+LABEL_NOT_HELD = "No page or message is labelled {label}."
+PAGE_NOT_READ = "{label} is a page that could not be read, so it cannot be cited for what it says."
+QUOTE_NOT_IN = "These words in quotation marks are not in {labels} as written."
+QUOTE_NOT_FOUND = "These words in quotation marks are not, as written, in any page, message or passage given."
+NO_WORKING = "No working is shown for the last day."
+NOT_A_DATE = '"{value}" is not a date written as YYYY-MM-DD.'
+STEP_DOES_NOT_COME_OUT = "{from_date} plus {add} {unit} is {right}, not {to_date}."
+STEP_NOT_FOLLOWING = "This step counts from {from_date}, but the step before came to {before}."
+LAST_DAY_NOT_LAST_STEP = "The last day is given as {last_day}, but the working comes to {right}."
+DAYS_LEFT_WRONG = "From today, {today}, to {last_day} is {right} days, not {days_left}."
+LIMIT_PROVISION_NOT_GIVEN = "The provision given for the limit, {label}, is not one put before NM in this turn."
+START_NOT_ON_PAGE = "The working counts from {date}, which is not on any page or message the time limit cites."
+CODE_WORD = "This is one of NM's own code words, not for the advocate."
+EFFECT_CLAIM = "Only code may say that something was {verb}; NM does nothing outside this conversation."
+CHECK_HELD_BACK = ("[Held back: this could not be confirmed against the papers and the law NM read after two corrections - "
+                   "{fault}]")
+LIMIT_HELD_BACK = "[Held back: the time limit for {step} did not come out after two corrections - {fault}]"
+
 # What code says to a search agent, and to the lead of what an agent handed back.
 QUESTION_SENT = "The lead's question, on {heading}:\n{question}"
 AGENT_BOUND = ("You have searched as far as one agent may on this question. Hand back now what you have found, and what you had "
@@ -599,4 +623,7 @@ ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, S
                        NO_LAW_YET, COUNSEL_BOUND, PLACES_NOT_HELD, THEIR_POINT, HELPS_THEM, UNDERCUTS, NO_POINTS,
                        COUNSEL_NOT_FOUND, COUNSEL_NOT_READ, repr(REVIEWER_MOVES), repr(MESSAGE_KINDS), ARRIVED_FOR_REVIEW,
                        CASE_FILE_FOR_REVIEW, EARLIER_REVIEW, MESSAGE_FOR_REVIEW, NOT_IN_MESSAGE, NO_SUCH_SOURCE, REPORT_AGAIN,
-                       REVIEW_FOUND, FAULT_IN, FAULT_MISSING, FAULT_SOURCES, SHOWN_HELD_BACK, HELD_BACK, NOT_PUT_RIGHT])
+                       REVIEW_FOUND, FAULT_IN, FAULT_MISSING, FAULT_SOURCES, SHOWN_HELD_BACK, HELD_BACK, NOT_PUT_RIGHT, CHECKS_FOUND,
+                       CHECK_IN_LIMIT, LABEL_NOT_GIVEN, LABEL_NOT_HELD, PAGE_NOT_READ, QUOTE_NOT_IN, QUOTE_NOT_FOUND, NO_WORKING,
+                       NOT_A_DATE, STEP_DOES_NOT_COME_OUT, STEP_NOT_FOLLOWING, LAST_DAY_NOT_LAST_STEP, DAYS_LEFT_WRONG,
+                       LIMIT_PROVISION_NOT_GIVEN, START_NOT_ON_PAGE, CODE_WORD, EFFECT_CLAIM, CHECK_HELD_BACK, LIMIT_HELD_BACK])

@@ -121,6 +121,7 @@ class Reader:
 def lead(model, work=None, **given):
     saved = []
     given.setdefault("library", Library())
+    given.setdefault("checked", False)  # code's checks (R5) have their own tests
     done = run(model, MATTER, work or Work(), today=TODAY, save=lambda w: saved.append(w.to_json()), **given)
     return done, saved
 
