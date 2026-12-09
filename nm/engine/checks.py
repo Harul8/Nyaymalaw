@@ -19,6 +19,9 @@ Before a message is reviewed or shown, code checks what code can check exactly, 
   NM worked it out and showed the working, or a time limit in the message comes to it; each working is worked again.
 - R5.9, every confirmed dispute covered (D512): before the full advice is shown, each dispute the advocate confirmed has
   findings in its case-file entry or a stated reason it has none, and its own part in the advice (coverage).
+- R4.7, questions to the advocate (D517): no question carries a link or asks for a password, a code or a card number (the one
+  filter, nm.core_engine.questions.unsafe), and none is one NM asked before in the conversation or twice in the message, its
+  words matched as the shared fold matches them. Whether an earlier one was answered is the lead's and the review's.
 
 Each failure names the words it lies in (or, for a time limit, where the limit is) and what failed, in the words file. The lead
 corrects the points named (lead._speak, D506 (2)-(4)). The date and amount readings (dates_in, amounts_in) are D472's.
@@ -33,6 +36,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 
+from nm.core_engine.questions import unsafe
 from nm.engine import instructions as words
 from nm.engine import library_tools
 from nm.shared.citation_contracts import (
@@ -152,10 +156,11 @@ def _plain(text) -> str:
     return " ".join((text or "").translate(_MARKS).split())
 
 
-def run(message, *, places, arrived=(), law=None, today: date, aliases=None) -> list[dict]:
+def run(message, *, places, arrived=(), law=None, today: date, aliases=None, asked=()) -> list[dict]:
     """Every failure of code's checks in a message as the lead wrote it (its case-file entries included), each once: the check,
     the words it lies in (empty for a time limit, which is named by where it is), and what failed. aliases: the owner's checked
-    short names of Acts (Library.short_names)."""
+    short names of Acts (Library.short_names). asked: the questions NM has asked before in the conversation, by their words
+    (R4.7); a time limit's or a question's failure names where it is in the message (path)."""
     given = Given(places, arrived, law)
     limits = list(_limits(message))
     counted = {today} | {day for _, limit in limits for day in _limit_days(limit)}
@@ -176,6 +181,7 @@ def run(message, *, places, arrived=(), law=None, today: date, aliases=None) -> 
     for path, limit in limits:
         failures += [{"check": "time_limit", "words": "", "path": list(path), "step": limit["step"], "fault": fault}
                      for fault in working(limit, given, today)]
+    failures += _questions(message, asked)
     seen, out = set(), []
     for failure in failures:
         key = (failure["check"], failure["words"], failure["fault"], tuple(failure.get("path", ())))
@@ -788,6 +794,44 @@ def _figures(text, given, worked, counted):
                 continue
             written = text[start + day_start:start + day_end]
             yield {"check": "date", "words": written, "fault": words.DATE_NOT_IN.format(date=written, labels=", ".join(labels))}
+
+
+# -------------------------------------------------------------------------------------------------- R4.7, questions (D517)
+
+#: Where a message carries its questions: the read-back's and a message of questions' (questions), a dispute's findings' and
+#: the full advice's (need_from_you). A case-file entry's legal question is not one.
+QUESTION_LISTS = ("questions", "need_from_you")
+
+
+def questions_in(message):
+    """Each question a message asks the advocate, with where it is in the message."""
+    for key in QUESTION_LISTS:
+        for index, item in enumerate(message.get(key) or ()):
+            if isinstance(item, dict) and isinstance(item.get("question"), str):
+                yield (key, index), item
+
+
+def asked_in(spoken) -> list[str]:
+    """The questions NM asked in the messages it showed (lead.Work.spoken, as released): one taken out, or in a message sent
+    back, was never asked (D517 (3))."""
+    return [item["question"] for each in spoken for _, item in questions_in(each["data"])]
+
+
+def _questions(message, asked):
+    """D517 (2): a question that carries a link or asks for a secret, in any of its words; one asked before; one asked twice."""
+    before, seen, out = {fold(text) for text in asked}, set(), []
+    for path, item in questions_in(message):
+        choices = [choice for choice in item.get("choices") or () if isinstance(choice, str)]
+        said = " ".join([item["question"], str(item.get("why") or ""), *choices, str(item.get("would_assume") or "")])
+        key = fold(item["question"])
+        faults = [words.QUESTION_UNSAFE] if unsafe(said) else []
+        if key in before:
+            faults.append(words.QUESTION_ASKED_BEFORE)
+        elif key in seen:
+            faults.append(words.QUESTION_TWICE)
+        seen.add(key)
+        out += [{"check": "question", "words": item["question"], "path": list(path), "fault": fault} for fault in faults]
+    return out
 
 
 # ---------------------------------------------------------------------------------------------- R5.9, every dispute covered

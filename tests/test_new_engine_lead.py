@@ -476,3 +476,19 @@ def test_continued_after_a_pause_in_the_waiting_messages_review_the_rest_is_stil
     done, _ = lead(model, kept, review=review, search=lambda **given: sent.append(given))
     assert asked == [None, "{}"] and sent == [] and done.waiting and len(model.seen) == 1
     assert [message.text for message in done.messages if message.role == "tool"] == [words.SHOWN, words.AFTER_WAITING]
+
+
+# ---------------------------------------------------------------------------------------------------------------- R4.7 (D517)
+
+
+def test_an_answer_given_in_the_window_reaches_the_lead_tied_to_its_question_and_is_saved_with_it():
+    given = [[{"question": "When was the notice served?", "text": "On 1 March."}, "Also, he paid half."]]
+    work, saved = lead(Scripted([findings()]), Work(case_file={"X1": entry("X1")}),
+                       arriving=lambda: given.pop() if given else [])
+    assert [message.text for message in work.messages[:2]] == [
+        "\n".join([words.ANSWERED_WHILE_WORKING.format(question="When was the notice served?"), f"[M2] {words.ADVOCATE}:",
+                   "On 1 March."]),
+        "\n".join([words.WROTE_WHILE_WORKING, f"[M3] {words.ADVOCATE}:", "Also, he paid half."])]
+    assert Work.from_json(saved[-1]).arrived == [
+        {"label": "M2", "text": "On 1 March.", "question": "When was the notice served?"},
+        {"label": "M3", "text": "Also, he paid half."}]

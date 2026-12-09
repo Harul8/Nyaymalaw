@@ -41,7 +41,9 @@ ROOT = Path(__file__).resolve().parent.parent
 #: the full advice's 'What I understood' marks anything assumed as an assumption (D450 (1)).
 #: D516 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, start R4.5'; plan row R0.75; for the owner to read):
 #: a dispute is confirmed by the advocate's request for the whole work at once as well (D516 (3)), and AFTER_WAITING.
-FINGERPRINT = "cbc363aece9a4ffec225d229bdfa51f823a2df97070d4729f796150d4bf63a77"
+#: D517 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, start R4.7'; plan row R0.76; for the owner to read):
+#: what code's checks of each question tell the lead, the held-back line for a question, and an answer given while NM worked.
+FINGERPRINT = "41e1885f225077b1fad5226b45f1e1e15f7190e3137181195e23fa9d25d3d2ad"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():

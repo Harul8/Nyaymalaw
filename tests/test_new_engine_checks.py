@@ -4,7 +4,8 @@ R5.7; D506-D509; 9 Dec 2026), offline.
 Phase 1: the checks alone - each fault planted and good work passed. Phase 2: the checks in the lead - on by default, a message
 sent back with nothing kept, one count of corrections shared with the review, points still failing held back with the review
 reading the message as it will be shown, and Continue recording the checks once. Slice 2 (R5.3, R5.5): names, amounts, dates and
-workings. R5.9 (D512): every dispute the advocate confirmed covered by the full advice - counted, handed back once, then named."""
+workings. R5.9 (D512): every dispute the advocate confirmed covered by the full advice - counted, handed back once, then named.
+R4.7 (D517): each question checked for a link, a request for a secret and a repeat; one still failing taken out whole."""
 from datetime import date
 
 import pytest
@@ -607,3 +608,72 @@ def test_continue_after_a_paused_review_of_the_full_advice_does_not_count_it_twi
     kept = Work.from_json(paused.value.work.to_json())
     done = lead_engine.run(model, MATTER, kept, library=Library(), review=send, others=OTHERS, today=TODAY, checked=False)
     assert len(done.coverage) == 1 and len(done.spoken) == 1 and asked[0] == asked[1] and asked[0]["handed_back"] == []
+
+
+# ---------------------------------------------------------------------------------------------------------------- R4.7 (D517)
+
+
+def asks(*changes, key="questions"):
+    return {key: [{**question(), **change} for change in changes]}
+
+
+def question_faults(message, **given):
+    return [(each["fault"], each["path"]) for each in failures(message, **given) if each["check"] == "question"]
+
+
+@pytest.mark.parametrize("change", [
+    {"question": "Can you send the lease from www.example.in?"},
+    {"why": "The registry copy is at https://example.in/lease."},
+    {"choices": ["Served by hand", "Send me the OTP the bank sent"]},
+    {"would_assume": "That you will share your password with NM."},
+    {"question": "What is the card number used for the deposit?"},
+])
+def test_a_question_never_carries_a_link_or_asks_for_a_secret_in_any_of_its_words(change):
+    assert question_faults(asks(change)) == [(words.QUESTION_UNSAFE, ["questions", 0])]
+
+
+def test_a_good_question_passes_and_a_case_files_legal_question_is_not_one_asked():
+    assert question_faults(asks({}, {"question": "Who holds the original lease?"}, key="need_from_you")) == []
+    assert question_faults({"case_file": [entry("X1", question="Is a password a document?")]}) == []
+    assert [item for _, item in checks.questions_in({"questions": [{"dispute": "X1"}], "need_from_you": ["loose"]})] == []
+
+
+def test_a_question_asked_before_or_twice_in_the_message_goes_back_its_words_evened():
+    assert question_faults(asks({}), asked=["WHEN was the notice   served"]) == [(words.QUESTION_ASKED_BEFORE, ["questions", 0])]
+    assert question_faults(asks({}, {"question": "When was the notice served ?"}, key="need_from_you")) == [
+        (words.QUESTION_TWICE, ["need_from_you", 1])]
+    assert question_faults(asks({}), asked=["When was the notice sent?"]) == []
+    assert checks.asked_in([{"data": asks({})}, {"data": {**asks({"question": "Who pays?"}, key="need_from_you"),
+                                                            "case_file": [entry("X1")]}}]) == [
+        "When was the notice served?", "Who pays?"]
+
+
+def only_asks(*items):
+    return "ask_questions", {"questions": [{**question(), **item} for item in items], "then": "wait", "case_file": []}
+
+
+def test_a_question_still_failing_after_two_corrections_is_taken_out_whole_and_named_and_was_never_asked():
+    bad = {"question": "What is your client's net-banking password?", "choices": ["I will send it"]}
+    good = {"question": "Who holds the original lease?"}
+    model = Scripted([READ_P1], [only_asks(bad, good)], [only_asks(bad, good)], [only_asks(bad, good)])
+    work, _ = lead(model)
+    told = "\n".join([words.CHECKS_FOUND, words.FAULT_IN.format(words=bad["question"], fault=words.QUESTION_UNSAFE)])
+    assert [message.text for message in work.messages if message.text.startswith(words.CHECKS_FOUND)] == [told, told]
+    shown = work.spoken[0]
+    assert [item["question"] for item in shown["data"]["questions"]] == [good["question"]]
+    assert shown["data"]["not_put_right"] == [words.QUESTION_HELD_BACK.format(fault=words.QUESTION_UNSAFE)]
+    assert [(each["check"], each["placed"]) for each in shown["held_back"]] == [("question", False)]
+    assert shown["written"]["questions"][0]["question"] == bad["question"], "as written, it is kept for the record"
+    assert checks.asked_in(work.spoken) == [good["question"]] and work.waiting
+
+
+def test_a_question_asked_earlier_in_the_turn_or_in_an_earlier_turn_goes_back_to_the_lead():
+    asked_then = says("Notice is needed [P1].", need_from_you=[question()], then="go on")
+    model = Scripted([READ_P1], [asked_then], [only_asks({})], [only_asks({"question": "Who holds the original lease?"})])
+    work, _ = lead(model)
+    assert [message.text for message in work.messages if message.text.startswith(words.CHECKS_FOUND)] == [
+        "\n".join([words.CHECKS_FOUND, words.FAULT_IN.format(words=question()["question"], fault=words.QUESTION_ASKED_BEFORE)])]
+    assert [spoken["kind"] for spoken in work.spoken] == ["dispute_findings", "ask_questions"]
+    earlier, _ = lead(Scripted([only_asks({})], [only_asks({"question": "Who holds the original lease?"})]),
+                      asked_before=["When was the notice served?"])
+    assert earlier.messages[1].text.endswith(words.QUESTION_ASKED_BEFORE) and len(earlier.spoken) == 1

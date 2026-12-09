@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit fced9a06 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit a24a6da7 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -16,6 +16,7 @@ Waiting for your word:
 - 6.1 Terra on the newer route: probed at your word 9 Dec 2026 through the built code (US$0.0037): tool calls, reasoning carried and each move read from the cache, as on Luna.
 - R4.15 and R4.9, built offline 9 Dec 2026 on decisions I took at your instruction: each agent's calls name which agent made them and each agent's figures are worked from them (D514); each message is saved as written and as released, the full advice's 'What I understood' marks assumptions, and a test holds each kind's parts to D463 and D450 (D515). D515's one changed sentence to the model is for you to read.
 - R4.5, the pace, built offline 9 Dec 2026 on a decision I took at your instruction (D516): once NM has shown a message on which it waits, nothing more of that proposal is carried out (no research or counsel before the advocate answers); and when the advocate asks for everything in one go, their request confirms each dispute the lead finds, so the check that every dispute is covered works in both paces. The changed words to the model are for you to read.
+- R4.7, questions to the advocate, built offline 9 Dec 2026 on a decision I took at your instruction (D517): code checks each question for a link, a request for a password, code or card number, and a repeat of one asked before; one still failing after two corrections is taken out whole and named; an answer given in the window reaches the lead tied to its question. It reuses only the existing link-and-secret filter from questions.py, which the plan named for your yes - for you to read, with its known limit (a question that only mentions an OTP is caught too). The new words to the model are for you to read.
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
 - R2.2 and R2.3: for you to read.
 - Applying anything to the main folder or the live site: nothing is applied; D482 holds until the new engine passes.
@@ -61,6 +62,7 @@ Found along the way, not yet acted on:
 - R0.73 D514 Each agent accounted for: which agent each call was, and the figures (R4.15) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
 - R0.74 D515 Writing each message: saved as written and as released; the full advice marks assumptions; each kind's shape held (R4.9) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
 - R0.75 D516 Pace: nothing more once NM waits; one go counts its disputes (R4.5) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
+- R0.76 D517 Questions to the advocate: code checks each question; answers in the window tied to their question (R4.7) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
 
 ## Every decision, in full
 
@@ -139,6 +141,7 @@ Found along the way, not yet acted on:
 - R0.73 D514 Each agent accounted for: which agent each call was, and the figures (R4.15)
 - R0.74 D515 Writing each message: saved as written and as released; the full advice marks assumptions; each kind's shape held (R4.9)
 - R0.75 D516 Pace: nothing more once NM waits; one go counts its disputes (R4.5)
+- R0.76 D517 Questions to the advocate: code checks each question; answers in the window tied to their question (R4.7)
 
 ### R0.1 The model does the work
 
@@ -1119,6 +1122,20 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.76 D517 Questions to the advocate: code checks each question; answers in the window tied to their question (R4.7)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; 'Yes, start R4.7'). Recorded for the owner to read; any part changes on their word, the reuse in (4) first among them. R4.7: QUESTIONS TO THE ADVOCATE, worked from D450, D463 and D465. (1) WHAT IS ALREADY BUILT AND SERVES R4.7 (read in the code, 9 Dec 2026): a question is part of the read-back, a dispute's findings, a message of questions only or the full advice, each with why it matters, choices where they help, and what NM would assume offered as one more choice (R4.2, D497); the lead's words say it goes on with an assumption only when the advocate says so (D494); a message of questions says whether NM waits or goes on with the work that does not depend on the answers; NM waits with its work saved and nothing open (R4.10); nothing in the new engine has a time limit (D465). (2) CODE CHECKS EACH QUESTION (new, in code's checks of each message, R5): a question that carries a link, or asks for a password, a code or a card number, in any of its words (the question, why, its choices, what NM would assume); and a question NM has asked before in this conversation - in an earlier turn, earlier in this turn, or twice in the same message - matched on its words with case, punctuation and spacing evened. Each goes back to the lead like any failure of code's checks (D506): 'A question from NM never carries a link or asks for a password, a code or a card number.' (one line for both, as the reused filter answers both at once) / 'NM asked this question before in this conversation.' / 'This question is asked twice in this message.' (words for the owner to read). Whether an earlier question was answered, and a question asked again in other words, are the lead's to read in the conversation and the review's to judge; code matches words only. (3) STILL FAILING AFTER TWO CORRECTIONS: the question is taken out whole - never shown with a link or a request for a secret - and a plain line after the message says a question was held back and why: '[Held back: a question - {fault}]'. Only questions shown count as asked; one taken out or in a message sent back was never asked. (4) REUSED (the plan names questions.py for the owner's yes): only questions.unsafe, the one owner of the filter already used for a conversation's title and the advocate's particulars - its link and secret patterns, as they are. Left behind (D486): the window's waits (WAIT, OPEN), its count of four questions, two-to-four choices, lengths, defaults and what depends on each, and the Asking machinery; the new engine's question shape is D497's. (5) ANSWERS WHILE NM WORKS (new): in one go, an answer the advocate gives in the window comes to the lead at its next move tied to the question it answers - 'The advocate answered your question "{question}" while you worked:' then their words under the next message label - and is saved with the work beside the question; the review is shown it the same way ('Answering NM's question "{question}":'). A plain message comes as now. In a conversation the reply is the advocate's next message, read in the matter (R3.1). How the window shows questions and takes answers is R7.1's and R8.1's. (6) EARLIER TURNS' QUESTIONS: the turn is given the questions NM asked in the conversation's earlier turns, as their words; R8.1's wiring takes them from the saved turns. (7) KNOWN LIMIT: the reused filter matches the words themselves, so a question that only mentions one of them - asking whether the client shared an OTP in a fraud, not asking for one - goes back to the lead too, which rewords it; if R10.1 or a browser check shows it getting in the way, the owner decides.
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D450; D463; D465; D486; D497; D506.
+
+**Depends on.** R4.2, R5.
+
+**How we know it works.** R4.7's offline tests; browser check of both kinds.
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; for the owner to read
+
+**Imports from old engine.** questions.unsafe only (link and secret filter), as it is.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1687,7 +1704,12 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R4.7 Questions to the advocate
 
-**Status.** Not started
+**Status.** Built 9 Dec 2026, offline (D517; owner: 'Yes, start R4.7'): code checks each question for a link, a request for a secret and a repeat; one still failing after two corrections is taken out whole and named; an answer given in the window reaches the lead and the review tied to its question. Words for the owner to read; questions.unsafe reused. Not yet: the window itself and earlier turns' questions given to the turn (R7.1, R8.1); browser check of both kinds.
+
+**What it does.** In a conversation, NM's questions are in its message and NM waits for the reply. When the advocate asked for everything in one go, they appear in the window while NM works; work that does not depend on an answer goes on, and work that does waits. No time limit either way: NM goes on with an assumption only when the advocate says so, and offers its assumption as one of the choices. Each question says why it matters, with choices where they help and room for the advocate's own words. Never a password, code, card number or link; never asked twice.
+
+**Notes and evidence.** 9 Dec 2026: D517 (R0.76). The question shape, waiting and going on, and no time limit were built with R4.2 and R4.10. New: code checks each question for a link, a request for a secret and a repeat; one still failing after two corrections is taken out whole and named; an answer in the window reaches the lead tied to its question. Reused: questions.unsafe only.
+9 Dec 2026, BUILT (D517), offline. nm/engine/checks.py: questions_in (a message's questions, under questions or need_from_you), asked_in (questions in messages shown, as released) and the question check run with every message's checks - questions.unsafe over all of a question's words, and its words folded (text_contracts.fold) against the questions asked before and the others in the message. nm/engine/lead.py: run(asked_before=) for earlier turns' questions, joined to this turn's shown ones; a question still failing after two corrections is taken out whole (as a time limit is) with QUESTION_HELD_BACK after the message; arriving() may give an answer as {question, text}, shown to the lead under ANSWERED_WHILE_WORKING and saved in Work.arrived with its question. nm/engine/review.py: the review's list of what arrived names the question an answer answers (ANSWERED_FOR_REVIEW). Words in instructions.py; fingerprint changed naming D517. TESTS: eleven new (five kinds of link or secret, a good question and a case file's legal question, asked before and twice with words evened, taken out whole and never asked, asked earlier in the turn and in an earlier turn, an answer in the window, the review's view). All 538 engine and adapter tests pass. MUTATION: fourteen deliberate breaks, all caught. No model call, no paid run.
 
 #### R4.8 Messages sent while NM works
 

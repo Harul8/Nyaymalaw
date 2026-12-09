@@ -244,3 +244,11 @@ def test_the_review_reads_the_law_the_lead_read():
     model = Scripted([("read_provision", {"act": "The Example Tenancy Act, 1999", "number": "106"})], [findings()])
     lead(model, Work(case_file={"X1": entry("X1")}), reviewer, reader=tools)
     assert words.LAW_BEFORE_LEAD.format(passages=lead_engine.library_tools.show(P1)) in reviewer.seen[0]["prompt"].user
+
+
+def test_the_review_sees_which_question_an_answer_given_while_nm_worked_answers():
+    sent = review._sent("dispute_findings", {}, [], [], [{"label": "M2", "text": "On 1 March.", "question": "When?"},
+                                                         {"label": "M3", "text": "He paid half."}], [])
+    text = sent if isinstance(sent, str) else "\n".join(sent)
+    assert "\n".join([words.ARRIVED_FOR_REVIEW, words.ANSWERED_FOR_REVIEW.format(question="When?"),
+                      f"[M2] {words.ADVOCATE}:", "On 1 March.", f"[M3] {words.ADVOCATE}:", "He paid half."]) in text

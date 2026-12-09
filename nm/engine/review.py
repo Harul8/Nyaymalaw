@@ -115,7 +115,9 @@ def _sent(kind, message, case_file, law, arrived, earlier, coverage=None):
     sent = []
     if arrived:
         sent.append("\n".join([words.ARRIVED_FOR_REVIEW,
-                               *(f"[{each['label']}] {words.ADVOCATE}:\n{each['text']}" for each in arrived)]))
+                               *((words.ANSWERED_FOR_REVIEW.format(question=each["question"]) + "\n"
+                                  if each.get("question") else "") + f"[{each['label']}] {words.ADVOCATE}:\n{each['text']}"
+                                 for each in arrived)]))
     sent.append(words.LAW_BEFORE_LEAD.format(passages="\n\n".join(library_tools.show(item) for item in law)) if law
                 else words.NO_LAW_YET)
     sent.append(words.CASE_FILE_FOR_REVIEW.format(case_file=json.dumps(list(case_file), ensure_ascii=False, indent=1)))

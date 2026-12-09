@@ -220,7 +220,7 @@ def offered(*, reader=None, opposing_on=False, others=(), speaking_only=False) -
 
 def run(model, matter, work: Work, *, library, reader=None, search=None, opposing=None, review=None, others=(),
         checked: bool = True, effort=None, tier: Tier = Tier.HARD, today: date | None = None, arriving=None, stopping=None,
-        save=None) -> Work:
+        save=None, asked_before=()) -> Work:
     """Run the lead from where its work stands until it has spoken and NM waits; returns the work, saved. matter: the MatterView
     (R3.1). library: the turn's Library (R3.3). reader: the library's tools as the lead reads them - .definitions and
     .read(name, arguments) -> library_tools.Read (R4.3). search(dispute=, heading=, question=, offered=) -> Handback runs one
@@ -231,8 +231,10 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
     moves, offered but not the lead's. review(kind=, message=, case_file=, law=, arrived=, earlier=, offered=) -> Review runs
     the independent review (R6.1, review.run) of each message that needs it (needs_review) before it is shown; it raises Paused
     where the review paused. checked: whether code's checks (R5, checks.run) run on each message before the review (D506 (6);
-    off only for tests of other pieces). arriving() -> the advocate's messages sent while NM works. stopping() -> True when the
-    advocate pressed Stop. save(work) is called after every move and as the turn pauses.
+    off only for tests of other pieces). arriving() -> the advocate's messages sent while NM works, each its words, or an
+    answer given in the window as {"question": the question as NM asked it, "text": their words} (D517 (5)). stopping() -> True
+    when the advocate pressed Stop. save(work) is called after every move and as the turn pauses. asked_before: the questions NM
+    asked in the conversation's earlier turns, by their words, which it does not ask again (D517 (2), (6)).
 
     Counsel sent in a proposal works after the proposal's other moves are carried out, each counsel side by side (D502 (1)), so
     that the case file and the law it is given are as the whole proposal left them.
@@ -265,16 +267,18 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
 
             def check(data):
                 return code_checks.run(data, places=matter.places, arrived=work.arrived, law=work.before_lead, today=today,
-                                       aliases=short_names)
+                                       aliases=short_names, asked=[*asked_before, *code_checks.asked_in(work.spoken)])
         while True:
             if stopping is not None and stopping():
                 raise Paused("stopped", work)
             calls = unanswered(work.messages)
             if not calls:
-                for text in (arriving() if arriving is not None else ()):
+                for given in (arriving() if arriving is not None else ()):
+                    text, question = (given["text"], given.get("question")) if isinstance(given, dict) else (given, None)
                     label = f"M{sum(place.kind == 'message' for place in matter.places.values()) + len(work.arrived) + 1}"
-                    work.arrived.append({"label": label, "text": text})
-                    work.messages.append(ToolMessage("user", f"{words.WROTE_WHILE_WORKING}\n[{label}] {words.ADVOCATE}:\n{text}"))
+                    work.arrived.append({"label": label, "text": text, **({"question": question} if question else {})})
+                    head = words.ANSWERED_WHILE_WORKING.format(question=question) if question else words.WROTE_WHILE_WORKING
+                    work.messages.append(ToolMessage("user", f"{head}\n[{label}] {words.ADVOCATE}:\n{text}"))
                 at_bound = work.since_spoke >= MOST_MOVES - 1
                 if at_bound and not work.bound_reached:
                     work.bound_reached = True
@@ -626,25 +630,32 @@ def hold_back(data, faults, *, line=words.HELD_BACK, missing=words.NOT_PUT_RIGHT
     return data, held
 
 
+#: The checks whose failing point is taken out whole after two corrections, by where it is: a time limit whose working does not
+#: come out (D506 (4)) and a question NM may not ask (D517 (3)).
+WHOLE = ("time_limit", "question")
+
+
 def hold_back_failures(data, failures):
     """D506 (4): the message as shown where code's checks still fail after two corrections - each failing point's sentences
-    replaced by a plain line, and each time limit whose working does not come out taken out and named after the message."""
-    limits = {}
+    replaced by a plain line, and each time limit whose working does not come out, and each question NM may not ask (D517 (3)),
+    taken out whole and named after the message."""
+    whole = {}
     for failure in failures:
-        if failure["check"] == "time_limit":
-            limits.setdefault(tuple(failure["path"]), []).append(failure)
-    data, held = hold_back(data, [failure for failure in failures if failure["check"] != "time_limit"],
+        if failure["check"] in WHOLE:
+            whole.setdefault(tuple(failure["path"]), []).append(failure)
+    data, held = hold_back(data, [failure for failure in failures if failure["check"] not in WHOLE],
                            line=words.CHECK_HELD_BACK, missing=words.CHECK_HELD_BACK)
     after = []
-    for path in sorted(limits, reverse=True):
+    for path in sorted(whole, reverse=True):
         *where, index = path
         owner = data
         for step in where[:-1]:
             owner = owner[step]
         del owner[where[-1]][index]
-        after.append(words.LIMIT_HELD_BACK.format(step=limits[path][0]["step"],
-                                                  fault=" ".join(failure["fault"] for failure in limits[path])))
-        held += [{**failure, "placed": False} for failure in limits[path]]
+        group, fault = whole[path], " ".join(failure["fault"] for failure in whole[path])
+        after.append(words.LIMIT_HELD_BACK.format(step=group[0]["step"], fault=fault) if group[0]["check"] == "time_limit"
+                     else words.QUESTION_HELD_BACK.format(fault=fault))
+        held += [{**failure, "placed": False} for failure in group]
     if after:
         data["not_put_right"] = [*data.get("not_put_right", ()), *reversed(after)]
     return data, held

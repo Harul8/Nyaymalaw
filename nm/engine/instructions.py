@@ -377,6 +377,9 @@ NOT_YOUR_MOVE = "That move is not yours to make; use the moves your part is give
 BOUND_REACHED = "You have made {count} moves since you last spoke to the advocate. Speak to them now with what you have."
 #: D516 (2): the result of each move of a proposal left after a message on which NM waits was shown.
 AFTER_WAITING = "Not carried out: NM is waiting for the advocate after your message."
+#: D517 (5): an answer the advocate gave in the window while NM worked, before their words.
+ANSWERED_WHILE_WORKING = 'The advocate answered your question "{question}" while you worked:'
+ANSWERED_FOR_REVIEW = "Answering NM's question \"{question}\":"
 
 # D499 (owner, 9 Dec 2026: 'Approve as drafted'): R4.3's words - the library's eight tools and the search agent's hand-back,
 # each offered to every agent as one of the provider's own tools (D495, D496 (2)); what code says to a search agent and to
@@ -564,6 +567,11 @@ AMOUNT_NOT_IN = ("{amount} is not on {labels}; a figure NM works out shows its w
                  "Rs. 3,00,000.")
 DATE_NOT_IN = "{date} is not on {labels}."
 WORKING_WRONG = "This comes to {right}, not {written}."
+#: R4.7 (D517 (2), (3)): what code's checks of each question tell the lead, and the line where a question is held back.
+QUESTION_UNSAFE = "A question from NM never carries a link or asks for a password, a code or a card number."
+QUESTION_ASKED_BEFORE = "NM asked this question before in this conversation."
+QUESTION_TWICE = "This question is asked twice in this message."
+QUESTION_HELD_BACK = "[Held back: a question - {fault}]"
 # D512 (taken by Claude on the owner's instructions, 9 Dec 2026; 'Yes, start R5.9'; for the owner to read): every dispute the
 # advocate confirmed is covered by the full advice (R5.9) - what code tells the lead, the advocate and the review.
 NOT_COVERED_BACK = ("Not shown: each dispute the advocate confirmed needs findings in its case file, or the reason it has none, "
@@ -662,4 +670,5 @@ ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, S
                        CASE_NOT_GIVEN, CASE_NOT_CITED, ACT_NOT_CITED, AMOUNT_NOT_IN, DATE_NOT_IN, WORKING_WRONG,
                        NOT_COVERED_BACK, DISPUTE_COUNTED, NO_FINDINGS, TAKEN_WITH_NONE, TAKEN_WITH_UNWORKED, NO_PART,
                        NOT_COVERED, COVERAGE_FOR_REVIEW, COUNTED_FINDINGS, COUNTED_REASON, COUNTED_PART,
-                       HANDED_BACK_FOR_REVIEW, AFTER_WAITING])
+                       HANDED_BACK_FOR_REVIEW, AFTER_WAITING, ANSWERED_WHILE_WORKING, ANSWERED_FOR_REVIEW, QUESTION_UNSAFE,
+                       QUESTION_ASKED_BEFORE, QUESTION_TWICE, QUESTION_HELD_BACK])
