@@ -372,6 +372,7 @@ class LocalCollection:
         self._documents = None
         self._documents_key = None
         self._instrument_positions = {}
+        self._judgment_case_ids = None
         self._standing = None
         self._standing_lock = threading.Lock()
         self._links = OrderedDict()
@@ -609,6 +610,25 @@ class LocalCollection:
             return [_ordered(_rrf(ranked[start:end])) for start, end in groups]
         except (ImportError, OSError, RuntimeError, ValueError, AttributeError) as exc:
             raise SearchUnavailable(f"{self.doc_type} semantic search within named instruments failed: {exc}") from exc
+
+    def judgment_case_ids(self) -> frozenset[str]:
+        """The case IDs actually held in this checked passage-store revision."""
+        if self.doc_type != "case_law":
+            raise ValueError("Case IDs belong to the judgment store")
+        _, db_path, _ = self._open()
+        if self._judgment_case_ids is None:
+            try:
+                with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)) as db:
+                    ids = frozenset(case_id for (case_id,) in db.execute(
+                        "select distinct case_id from chunks where doc_type=?", (self.doc_type,),
+                    ))
+            except sqlite3.Error as exc:
+                raise SearchUnavailable("Held case identities could not be read") from exc
+            if not ids or any(not isinstance(case_id, str) or not case_id.strip() for case_id in ids):
+                raise SearchUnavailable("The judgment store has passages without a case identity")
+            self._check_snapshot()
+            self._judgment_case_ids = ids
+        return self._judgment_case_ids
 
     def judgment_paragraphs(self, case_id: str) -> list[tuple[int, dict]]:
         """Every held paragraph of one judgment, in stored order, each read and checked as a

@@ -24,6 +24,7 @@ from nm.core_engine.retrieval import (  # noqa: E402
     EMBED_MODEL,
     HybridSearcher,
     LocalCollection,
+    SearchUnavailable,
     UnreadAliases,
 )
 from nm.engine import library as held  # noqa: E402
@@ -206,6 +207,18 @@ def own_words(row):
 
 def texts(result):
     return [[piece.text for piece in shown.pieces] for shown in result.shown]
+
+
+def test_held_case_ids_come_from_the_checked_judgment_store_revision(parts):
+    search, _ = parts
+    judgments = search.collections[held.JUDGMENT]
+    assert judgments.judgment_case_ids() == {X_ID, Y_ID}
+    with sqlite3.connect(judgments.corpus_dir / "chunks.db") as db:
+        db.execute("update chunks set case_id='REPLACED' where case_id=?", (Y_ID,))
+    with pytest.raises(SearchUnavailable, match="changed"):
+        judgments.judgment_case_ids()
+    with pytest.raises(ValueError, match="judgment store"):
+        search.collections[held.PROVISION].judgment_case_ids()
 
 
 # ------------------------------------------------------------------------------------------------ searches
