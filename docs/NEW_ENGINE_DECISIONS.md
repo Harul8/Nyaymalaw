@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 6b66beb8 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 9cbace89 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -8,7 +8,7 @@ Waiting for your word:
 - R4.2, the lead's move loop: built offline (nm/engine/lead.py, 21 tests). Its first live run waits for R4.3 (the search agent and the library's tool words) and your word on a paid run.
 - R4.2's gaps for your word: nothing yet bounds a lead that keeps speaking and going on (each message resets the count of 12); a refused move shows the lead the case file rather than naming the unknown dispute (R5.7 will); after a move that ends the turn, the rest of the same proposal is still carried out.
 - R4.3, the search agent: built offline (nm/engine/search_agent.py, nm/engine/library_tools.py; 58 tests) and every tool run free against the real library. Its first live run waits for your word on a paid run.
-- R4.10 must handle a pause in the middle of one of the lead's steps: today the moves left in that step have no results, and agents that had finished lose their hand-backs (found while preparing R4.3).
+- R4.10 must handle a pause in the middle of one of the lead's steps: today the moves left in that step have no results; the agents' hand-backs and work are now kept with the lead's work (built with R4.3), but nothing yet takes them up again (found while preparing R4.3).
 - R4.4, R6.1: the words still to write for opposing counsel's hand-back and the reviewer's report, for your approval before their first paid run.
 - 6.1 Terra on the newer route: not probed (about half a cent, on your word).
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
