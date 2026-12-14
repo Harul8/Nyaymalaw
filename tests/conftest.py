@@ -44,10 +44,6 @@ INVITED_BY = "fixture-operator"
 
 ROOT = Path(__file__).resolve().parents[1]
 
-#: The old engine's tests, kept for the record with the engine they tested (plan R1.2, D457, D481): never collected.
-collect_ignore = ["Archives"]
-
-
 def pytest_configure(config):
     config.addinivalue_line("markers", "eval_id(*ids): eval ids this test exercises")
     # A CHILD PROCESS IMPORTS FROM THE SAME PATH AS THIS SESSION. pytest puts

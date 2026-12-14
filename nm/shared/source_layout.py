@@ -40,16 +40,9 @@ def _unique(pairs):
     return values
 
 
-def archived_source(path: Path, *, root: Path = ROOT) -> bool:
-    """Only the repository's owned archive tree is outside the active product."""
-    return path.is_relative_to(root / "nm" / "Archives")
-
-
 def active_source_files(*, root: Path = ROOT) -> tuple[Path, ...]:
     """Keep one scan population for runtime and build-time reconciliation."""
-    return tuple(sorted(path for path in (root / "nm").rglob("*.py")
-                        if "__pycache__" not in path.parts
-                        and not archived_source(path, root=root)))
+    return tuple(sorted(path for path in (root / "nm").rglob("*.py") if "__pycache__" not in path.parts))
 
 
 def module_path(name: str, *, root: Path = ROOT) -> Path:
@@ -58,8 +51,6 @@ def module_path(name: str, *, root: Path = ROOT) -> Path:
     if any(not part.isidentifier() for part in name.split(".")):
         raise LayoutRefused("A source module name is not an exact Python identity")
     base = root.joinpath(*name.split("."))
-    if archived_source(base, root=root):
-        raise LayoutRefused("An archived module cannot belong to the active source population")
     return base / "__init__.py" if base.is_dir() else base.with_suffix(".py")
 
 
@@ -109,7 +100,6 @@ def browser_assets(*, root: Path = ROOT) -> dict[str, Path]:
         path = root / relative
         if (not relative.startswith("nm/") or not path.is_file() or path.is_symlink()
                 or ".." in Path(relative).parts
-                or archived_source(path, root=root)
                 or root.resolve() not in path.resolve().parents):
             raise LayoutRefused("A browser asset is unavailable or escapes its repository")
         result[name] = path

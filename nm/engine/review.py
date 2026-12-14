@@ -29,6 +29,7 @@ from nm.engine.lead import (
     messages_from_rows,
     unanswered,
 )
+from nm.shared import clock_contracts
 from nm.shared.model_port import Prompt, Tier, ToolDefinition, ToolMessage
 
 REPORT = "report_faults"
@@ -74,7 +75,7 @@ def run(model, matter, *, kind, message, case_file, law, arrived=(), earlier=(),
     the reviewer's report among them. coverage: for a full advice, code's count of the disputes the advocate confirmed and
     those handed back (lead._coverage_for_review, D512 (5)). work: its work so far, or as the lead kept it
     (ReviewWork.to_json) on Continue."""
-    today = today or date.today()
+    today = today or clock_contracts.today()
     work = ReviewWork.from_json(work) if isinstance(work, str) else work
     if work is None:
         work = ReviewWork(_sent(kind, message, case_file, law, arrived, earlier, coverage))

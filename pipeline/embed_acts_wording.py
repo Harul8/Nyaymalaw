@@ -34,7 +34,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from pipeline.build_judgments_v3 import (  # noqa: E402 - the library's own model, vector writer and swap
-    DIMENSIONS, MODEL_TOKENS, Places, _sha256, _tokenizer_counter, encode_texts, real_encoder, swap_record,
+    DIMENSIONS,
+    MODEL_TOKENS,
+    Places,
+    _sha256,
+    _tokenizer_counter,
+    encode_texts,
+    real_encoder,
+    swap_record,
 )
 
 DOC_TYPE = "bare_act"
@@ -59,7 +66,7 @@ def candidate_path(places: Places) -> Path:
 
 def _live_record(places: Places) -> dict:
     """The record the search reads now, after it is found to agree with the files it names."""
-    from nm.Archives.legal_brain.retrieve.hybrid_sections import check_lineage
+    from pipeline.law_store.retrieve.hybrid_sections import check_lineage
 
     path = live_path(places)
     if not path.is_file():
@@ -139,7 +146,7 @@ def index_stage(places: Places, encode: Callable, *, keep_vectors: bool = False,
     import faiss
     import numpy as np
 
-    from nm.Archives.legal_brain.retrieve.hybrid_sections import check_lineage
+    from pipeline.law_store.retrieve.hybrid_sections import check_lineage
 
     record = _live_record(places)
     total = record["passages"]

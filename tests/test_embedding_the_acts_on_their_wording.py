@@ -10,9 +10,9 @@ import sqlite3
 import numpy as np
 import pytest
 
-from nm.Archives.legal_brain.retrieve import hybrid_sections as hybrid
 from pipeline import embed_acts_wording as job
 from pipeline.build_judgments_v3 import BM25_PARAMS, EMBED_MODEL, Places
+from pipeline.law_store.retrieve import hybrid_sections as hybrid
 from tests.test_appending_bare_acts_never_mismaps import _encode, _vector
 
 pytestmark = pytest.mark.class_a

@@ -67,10 +67,6 @@ def _sources() -> list[pathlib.Path]:
     for p in (ROOT / "nm").rglob("*.py"):
         if "__pycache__" in p.parts:
             continue
-        if p.is_relative_to(ROOT / "nm" / "Archives" / "old_engine"):
-            # Plan R1.3 (8 Dec 2026): the old engine's archive is not served code; it is neither a module to reach
-            # nor something that reaches one.
-            continue
         try:
             p.read_text(encoding="utf8")
         except OSError:
@@ -200,27 +196,12 @@ UNWIRED: dict[str, str] = {
     "nm.shared.model_replay":
         "records and replays model calls for the provider-adapter tests; nothing on a "
         "served turn uses it",
-    "nm.Archives.legal_brain.retrieve.hybrid_sections":
-        "imported only by the Act-store corpus jobs in pipeline/ (append_bare_acts, "
-        "build_acts_v4), which build the index the served search reads",
-    # Plan AN.82, piece 82b (8 Dec 2026): the new engine is built standalone in its own folder; piece 82f wires it into the
-    # server behind a switch for each conversation, and this declaration goes then.
-    "nm.engine.loop":
-        "the new engine's loop, built and tested standalone (plan AN.82, 82b); piece 82f "
-        "wires it into nm/app/composition.py behind a switch for each conversation",
+    # D521 (14 Dec 2026): the Act-store corpus jobs' helpers moved out of nm/Archives/legal_brain to pipeline/law_store,
+    # and the 8 December loop (nm/engine/loop.py, held_law.py), which the lead replaced, was deleted.
     # Revamped build plan R8.1 (D520, 14 Dec 2026): the matter view, the review and counsel, declared here until then, are now
     # imported by the turn (nm/engine/turn.py), which the server's turn routes call.
-    # Plan R1.3 (8 Dec 2026): what only the old engine called, kept by plan R1.1 (b) - not the engine - or as the registry,
-    # its callers archived with the old engine. The new engine's rows wire each or retire it, and its declaration goes then.
-    "nm.core_engine.estimates":
-        "what a model call is expected to cost, kept by plan R1.1 (b); its callers were the old "
-        "engine's calls and turn, archived 8 Dec 2026 (R1.3); the new engine's model calls wire it",
-    "nm.core_engine.tentative":
-        "tentative times for a step, kept by plan R1.1 (b); its callers were the old engine's steps "
-        "and turn, archived 8 Dec 2026 (R1.3); the new engine's rows wire it or retire it",
-    "nm.shared.gates_contracts":
-        "the registry of each gate's response, scope and recovery; the turn that consulted it was "
-        "the old engine's, archived 8 Dec 2026 (R1.3); the new engine's checks consult it",
+    # D521 (14 Dec 2026): what only the old engine called - the cost estimates, the tentative step times and the registry
+    # of the old engine's gates - was deleted with it.
     # Plan AN.49, piece 49d: the gathered account of the case was declared here until D291 (17 Nov 2026) wired it into the
     # writing step; served turns now use it, so its declaration is gone.
 }

@@ -29,6 +29,7 @@ from nm.engine import checks as code_checks
 from nm.engine import instructions as words
 from nm.engine import library_tools
 from nm.engine.library import LawUnavailable
+from nm.shared import clock_contracts
 from nm.shared.model_port import (
     ModelError,
     OutputTruncated,
@@ -254,7 +255,7 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
     R4.10, Continue: run() again with the work as it was saved, in this process or another; the library's labels are taken back
     first, then every move of the last proposal left without a result is carried out - a move that had put its case-file entries
     in place goes on from its kept part, its agents' work taken up (D498 (5)) - and only then is the lead called again."""
-    today = today or date.today()
+    today = today or clock_contracts.today()
     if work.opening_case_file is None:
         work.opening_case_file = (json.dumps(_entries(work.case_file), ensure_ascii=False, indent=1) if work.case_file
                                   else "")

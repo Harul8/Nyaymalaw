@@ -26,6 +26,7 @@ from nm.engine import instructions as words
 from nm.engine import library_tools
 from nm.engine.lead import OtherSidesCase
 from nm.engine.search_agent import AgentWork, correction, held, not_shown, work_on
+from nm.shared import clock_contracts
 from nm.shared.model_port import Prompt, Tier, ToolDefinition
 
 #: D502 (4): the server setting that switches counsel on, "on"; anything else, or none, leaves it off.
@@ -50,7 +51,7 @@ def run(model, matter, *, dispute, heading, entry, law, tools, offered, effort=N
     moves (lead.offered), counsel's move among them. work: its work so far, or as the lead kept it (AgentWork.to_json) on
     Continue - what it was sent is kept with it, so it goes on exactly as it began. save(work) is called after every move;
     stopping() -> True when the advocate pressed Stop."""
-    today = today or date.today()
+    today = today or clock_contracts.today()
     work = AgentWork.from_json(work) if isinstance(work, str) else work
     if work is None:
         sent = [words.DISPUTE_SENT.format(heading=heading, entry=json.dumps(entry, ensure_ascii=False, indent=1)),

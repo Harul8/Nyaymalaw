@@ -6,17 +6,17 @@ from datetime import date
 
 import pytest
 
-from nm.Archives.legal_brain.retrieve.evidence_port import (
+from nm.shared.model_config import ModelConfig, TierConfig
+from nm.shared.model_port import Tier
+from nm.shared.model_scripted import ScriptedModelAdapter
+from nm.work_the_file.matter_contracts import Fact, FactBasis, Provenance
+from pipeline.law_store.retrieve.evidence_port import (
     Binding,
     Finding,
     ParaKind,
     SourceKind,
     Treatment,
 )
-from nm.shared.model_config import ModelConfig, TierConfig
-from nm.shared.model_port import Tier
-from nm.shared.model_scripted import ScriptedModelAdapter
-from nm.work_the_file.matter_contracts import Fact, FactBasis, Provenance
 
 pytestmark = pytest.mark.class_a
 

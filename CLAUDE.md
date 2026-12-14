@@ -34,16 +34,19 @@ outcome. Reuse fitting contracts explicitly. Create no parallel tracker.
 
 The app serves the new engine in development verification. nm/app/api.py owns the authenticated
 HTTP boundary, nm/app/composition.py composes services and nm/app/main.py
-launches it. nm/core_engine/ owns context, interpretation, research, grounded response
-writing, independent review, rendering and the one check of each answer as it is saved.
+launches it. nm/engine/ is the new engine: the lead, search agents, opposing counsel,
+the review, code's checks of each message, and one turn put together (turn.py).
+nm/core_engine/ keeps what it reuses: the sealed conversation store, documents and page
+reading, held-law retrieval, citations and the reasoning-effort policy.
 A saved conversation is picked up again exactly as saved, never reworked or rebuilt
 (owner decision P46); earlier conversations remain preserved and readable as saved.
 M1's unfinished candidate is kept in the private checkpoint named in the plan.
 
 The archived engines were deleted on 19 October 2026 (P24) with every file the
-production pipeline does not use; they remain in Git history. nm/Archives/legal_brain/
-keeps only the nine retrieval helpers and the citation contracts that the Act-store
-corpus jobs in pipeline/ import. Check actual imports before moving them.
+production pipeline does not use; they remain in Git history. On 14 Dec 2026 (D521,
+branch nimble_NM) the old engine's archive and every module nothing reaches were
+deleted too; the retrieval helpers and citation contracts the Act-store corpus jobs
+import moved to pipeline/law_store/. Check actual imports before moving them.
 
 Before borrowing archived or Agentified NM code (that folder was deleted on 6 Nov 2026;
 its history is the NM-1.0 repository and a local bundle in .nm/archive), tell the owner exactly what
@@ -53,9 +56,8 @@ Preserve unrelated edits, source documents and saved matters.
 
 Citation, provision-reference and frozen search-token patterns have one owner:
 nm/shared/citation_contracts.py. Reuse it instead of copying parsers.
-nm/shared/gates_contracts.py owns each registered gate's response, scope and
-recovery. Read actual rows and callers. A declared gate is not evidence it is
-wired; a local fallback cannot override its scope.
+The old engine's gate registry was deleted with it (D521). Code's checks of each
+message the new engine writes live in nm/engine/checks.py; read the actual callers.
 
 ## Building and verifying
 

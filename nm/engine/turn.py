@@ -30,6 +30,7 @@ from nm.engine import instructions as words
 from nm.engine.library import Library
 from nm.engine.library_tools import LibraryTools
 from nm.engine.matter import read_matter
+from nm.shared import clock_contracts
 
 #: A new message while the work of an earlier one is kept (D520): that one is finished first.
 KEPT_FIRST = "NM kept the work on your last message, which stopped part-way. Press Continue to finish it first."
@@ -131,7 +132,7 @@ def _kept(matter):
 def _worked(store, model, context, work, *, search, cases, citing_index, effort, session_current, opposing_on, stopping,
             today):
     """Run the lead from where the work stands until NM waits, then commit the turn."""
-    today = today or date.today()
+    today = today or clock_contracts.today()
     matter = read_matter(context.rows, turn_id=context.turn_id, message=context.message, documents=context.documents)
     library = Library(search, cases, citing_index=citing_index)
     reader = LibraryTools(library)

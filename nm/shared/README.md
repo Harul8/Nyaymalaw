@@ -29,7 +29,6 @@ This index follows the shipped [source-layout manifest](../source_layout.json). 
 - [egress_contracts.py](egress_contracts.py) — Where privileged material is allowed to go, decided before it goes.
 - [egress_log_store.py](egress_log_store.py) — The outgoing-data log: one file a day, a day over 90 days old compressed, over a year deleted; whole lines from two processes at once.
 - [external_ai_contracts.py](external_ai_contracts.py) — Attributed permission to process matter text, not legal/compliance clearance.
-- [gates_contracts.py](gates_contracts.py) — Defines named release gates and their required conditions.
 - [identity_contracts.py](identity_contracts.py) — Binds evidence to the exact running code identity.
 - [names_contracts.py](names_contracts.py) — Removing a name, when the decision has already been made.
 - [operation_contracts.py](operation_contracts.py) — Types accepted commands and the follow-up work they create.

@@ -11,9 +11,9 @@ import sqlite3
 
 import pytest
 
-from nm.Archives.legal_brain.retrieve import hybrid_sections as hybrid
 from pipeline import correct_held_acts as job
 from pipeline.append_bare_acts import Store
+from pipeline.law_store.retrieve import hybrid_sections as hybrid
 from tests.test_appending_bare_acts_never_mismaps import _BM25, _encode, _vector
 
 pytestmark = pytest.mark.class_a

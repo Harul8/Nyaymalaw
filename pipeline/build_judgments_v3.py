@@ -48,7 +48,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from nm.shared.citation_contracts import (  # noqa: E402
-    ActResolver, act_alias_index, bm25_tokens, cited_provisions, court_title, find_reporter_citations,
+    ActResolver,
+    act_alias_index,
+    bm25_tokens,
+    cited_provisions,
+    court_title,
+    find_reporter_citations,
 )
 from pipeline import cut_judgments  # noqa: E402
 
@@ -512,7 +517,7 @@ def index_stage(places: Places, out: str, encode: Callable, *, keep_vectors: boo
     import faiss
     import numpy as np
 
-    from nm.Archives.legal_brain.retrieve.hybrid_sections import check_lineage
+    from pipeline.law_store.retrieve.hybrid_sections import check_lineage
 
     folder = places.folder(out)
     store = f"{out}.db"
@@ -578,7 +583,7 @@ def swap_record(candidate: Path, live: Path, vector_store: Path, doc_type: str, 
                 running: Callable[[], bool] = server_is_up) -> dict:
     """The search reads the new store from now on: the candidate lineage record becomes the live one, the earlier kept beside it as
     .before-<time>. Refuses while the server is up or the candidate does not agree with the files it names."""
-    from nm.Archives.legal_brain.retrieve.hybrid_sections import check_lineage
+    from pipeline.law_store.retrieve.hybrid_sections import check_lineage
 
     if not candidate.is_file():
         raise SystemExit(f"{candidate} is not there: run the index stage first")

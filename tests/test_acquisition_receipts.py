@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from nm.Archives.legal_brain.retrieve.acquisition_sources import (
+from pipeline.law_store.retrieve.acquisition_sources import (
     AcquiredArtifact,
     AcquisitionRefused,
     AcquisitionRoute,
@@ -20,7 +20,7 @@ from nm.Archives.legal_brain.retrieve.acquisition_sources import (
     select_candidates,
     stage_acquisition,
 )
-from nm.Archives.legal_brain.retrieve.source_registry_sources import RightsState
+from pipeline.law_store.retrieve.source_registry_sources import RightsState
 
 NOW = datetime(2026, 9, 11, tzinfo=timezone.utc)
 

@@ -61,7 +61,7 @@ sys.path.insert(0, str(ROOT))
 from assurance.common._console import utf8_console  # noqa: E402
 
 utf8_console()
-from nm.Archives.legal_brain.retrieve.hybrid_sections import (  # noqa: E402
+from pipeline.law_store.retrieve.hybrid_sections import (  # noqa: E402
     DIMENSIONS,
     EMBED_MODEL,
     bm25_tokens,

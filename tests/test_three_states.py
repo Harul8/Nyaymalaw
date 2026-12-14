@@ -102,7 +102,7 @@ def test_the_third_state_is_a_value_and_never_a_null():
     `basis=None`. It worked, and nothing forced a consumer to handle it —
     which is what `None` costs and a member does not.
     """
-    from nm.Archives.legal_brain.retrieve.manifest_sources import ActBasis, Resolution
+    from pipeline.law_store.retrieve.manifest_sources import ActBasis, Resolution
 
     assert ActBasis.NOT_RESOLVED in list(ActBasis)
     assert Resolution(None).basis is ActBasis.NOT_RESOLVED, (
@@ -175,11 +175,6 @@ CLOSED: dict[str, str] = {
         "NOT_ASSESSED` says nobody enumerated a population, and `refuse_claim` "
         "returns why a claim does not cover the candidate in front of you -- "
         "which is the question a claim kind cannot answer about itself."),
-    "AcquisitionRoute": (
-        "the authorised transport named by an acquisition scope, not an "
-        "outcome. A run with no chosen API or web route is refused before "
-        "discovery; absence lives outside the route vocabulary and cannot "
-        "silently choose a network path."),
     "Sink": (
         "a destination vocabulary, not an outcome. There is no unknown sink a "
         "dispatch could be sent to -- a route names where it is going or it is "
@@ -210,19 +205,9 @@ CLOSED: dict[str, str] = {
     "Route": "matter or not. Ambiguity resolves to MATTER BY DECISION (B1): a "
              "workup on a question wastes time, and the reverse missed a "
              "five-word emergency, which is the worse error.",
-    "Response": "the gate matrix's own vocabulary. Every row is authored and "
-                "the constructor refuses one without a response, so a gate "
-                "with no response cannot exist.",
-    "Scope": "as Response — what a gate refuses, authored per row and refused "
-             "by the constructor if absent.",
-    "Persistence": "as Response — whether a gate survives a restart, authored "
-                   "per row rather than discovered.",
     "Certainty": "documented or asserted. ASSERTED is the conservative "
                  "default: it is the WEAKER claim, so defaulting there "
                  "understates the evidence rather than overstating it.",
-    "SourceKind": "what a Finding IS — a provision or an authority. A Finding "
-                  "that is neither cannot be constructed, because every field "
-                  "that makes it auditable differs between the two.",
     "Tier": "model configuration. A step declares a tier or the build fails, "
             "so there is no tier nobody chose.",
     "Role": "the three registered delegation roles (autonomy.json). A task is "
@@ -238,11 +223,6 @@ CLOSED: dict[str, str] = {
              "absence is the roster's, and a member meaning 'unknown' would be a level a request could be granted under.",
     "PreferenceKey": "WHICH preference an advocate set in their memory. A preference not set is the key's absence from the "
                      "memory, not a member; a key nobody chose would be a setting nobody made.",
-    "AuthorityRole": "the role a recorded source span plays for a provision's revision - wording, enactment, amendment, "
-                     "commencement, repeal, transition - and a span without one is refused at construction. What could not "
-                     "be established about a revision is said on TransitionState.NOT_ASSESSED in the same module.",
-    "RevisionKind": "what a recorded text is, the original or an amended wording; a text of neither kind is not recorded. As "
-                    "AuthorityRole, the third state for a revision lives on TransitionState.NOT_ASSESSED.",
 }
 
 

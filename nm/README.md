@@ -28,9 +28,9 @@ status belong to the **Advocate build plan** sheet of
 Before Build is historical. `source_layout.json` declares each module's role,
 and the served app refuses to start when the files and the manifest differ.
 
-`Archives/legal_brain/` now holds only the nine retrieval helpers and the citation
-contracts that the Act-store corpus jobs in `pipeline/` still import. The rest of
-the archived engines was deleted on 19 Oct 2026 (P24) and remains in Git history.
+There is no archive under `nm/`: the archived engines were deleted on 19 Oct 2026
+(P24) and the old engine's archive on 14 Dec 2026 (D521); both remain in Git history.
+The retrieval helpers the Act-store corpus jobs import live in `pipeline/law_store/`.
 
 See [the full project map](../docs/PROJECT_STRUCTURE.md) for tooling, tests,
 corpus and launchers.

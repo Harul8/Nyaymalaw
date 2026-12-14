@@ -45,7 +45,10 @@ ROOT = Path(__file__).resolve().parent.parent
 #: what code's checks of each question tell the lead, the held-back line for a question, and an answer given while NM worked.
 #: D518 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, start R4.8'; plan row R0.77; for the owner to read):
 #: what code tells the lead when a full advice is not shown because the advocate wrote while it was checked.
-FINGERPRINT = "f9347e7ed2116adf22f64c55f9d681c4550530f31a77f2e2bca2b43c7451afaf"
+#: D521 (taken by Claude on the owner's instruction of 14 Dec 2026 to delete the legacy code; plan row R0.80): the words that
+#: only the 8 December loop used (its system words, look-up and write steps and their two schemas, and four headings) went
+#: with the loop. No word any live role is given changed.
+FINGERPRINT = "95ef1bb7e6391d3c10572e8b098c2368ac212eb386d76e6bc3d4bb2b6711d7b6"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():

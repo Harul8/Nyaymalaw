@@ -12,8 +12,8 @@ import sqlite3
 import numpy as np
 import pytest
 
-from nm.Archives.legal_brain.retrieve import hybrid_sections as hybrid
 from operations import compare_retrieval as tool
+from pipeline.law_store.retrieve import hybrid_sections as hybrid
 from tests.test_appending_bare_acts_never_mismaps import _encode, _vector
 
 pytestmark = pytest.mark.class_a

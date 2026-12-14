@@ -26,23 +26,23 @@ Nyaymalaw/
     advise/         the answer, brief and released-turn receipt contracts
     leave/          sign-out
     shared/         model ports and adapters, budgets, storage and sealing, egress
-                    policy, citation and gate contracts, the source layout
-    Archives/legal_brain/  only the nine retrieval helpers and the citation
-                    contracts that the Act-store corpus jobs import
+                    policy, citation contracts, the source layout
     source_layout.json  every active module's role and the served browser assets
   operations/       the operator commands (enrol, invite, outbox, professional
                     approval, store migration, re-keying, titling old conversations,
                     usage) and the measurement of old against new search vectors
-  pipeline/         the corpus jobs (Acts and judgments) and their inputs
+  pipeline/         the corpus jobs (Acts and judgments) and their inputs;
+    law_store/      the retrieval helpers and citation contracts the jobs import
+                    (moved out of nm/Archives on 14 Dec 2026, D521)
 ```
 
 `nm/app/main.py` is the entry point (`start.ps1` runs it). It reaches every module
-under `nm/` except `Archives/` and two test doubles in `shared/`
+under `nm/` except two test doubles in `shared/`
 (`model_scripted.py` and `model_replay.py`). Outside `nm/` the app reads three
 files: `docs/blueprint/evaluations.json` (the media contract),
 `docs/blueprint/processors.yaml` (the outbound-data inventory) and
 `pipeline/instrument_copies.json`. The served app refuses to start if the Python
-files under `nm/` (outside `Archives/`) differ from `nm/source_layout.json`, so a
+files under `nm/` differ from `nm/source_layout.json`, so a
 new module is declared there in the same commit.
 
 The Admin area (plan AN.46; owner decisions of 7 Nov 2026) is one page, `nm/app/admin.html`
@@ -111,8 +111,8 @@ holds the common boundaries. Act, Carry and Close have no code today; SEQ.7–SE
 build them afresh rather than reviving deleted modules.
 
 Citation, provision-reference and frozen search-token patterns have one owner,
-`nm/shared/citation_contracts.py`. Registered gates have one owner,
-`nm/shared/gates_contracts.py`.
+`nm/shared/citation_contracts.py`. Code's checks of each message the new engine writes
+live in `nm/engine/checks.py`; the old engine's gate registry was deleted (D521).
 
 ## Naming
 

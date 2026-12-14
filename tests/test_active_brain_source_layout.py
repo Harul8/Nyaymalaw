@@ -1,7 +1,7 @@
-"""Archives are retained files, never active module or browser dependencies."""
-from pathlib import Path
+"""The page serves only the active, declared browser assets, and restores a turn's service status as saved."""
 import json
 import re
+from pathlib import Path
 
 
 def test_service_status_is_preserved_on_reopen_and_displayed_separately():
@@ -23,7 +23,6 @@ def test_current_page_only_references_active_declared_browser_assets():
     assets = manifest["browser_assets"]
     for name in re.findall(r'(?:src|href)="/static/([^"?]+)', html):
         assert name in assets
-        assert not assets[name].startswith("nm/Archives/")
         assert (root / assets[name]).is_file()
     script = (root / "nm/app/app.js").read_text(encoding="utf-8")
     for retired in ("NMAdvocatePreferences", "NMLoopProgress", "openSourceReader",

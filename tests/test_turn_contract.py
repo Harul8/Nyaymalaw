@@ -14,17 +14,17 @@ from datetime import date
 import pytest
 
 from nm.advise.answer_contracts import Element, ElementKind, Signal
-from nm.Archives.legal_brain.retrieve.evidence_port import (
+from nm.shared.store_file_store import EncryptionNotConfigured, FileMatterStore
+from nm.shared.store_port import StaleWrite
+from nm.shared.traceability_contracts import refuses
+from nm.work_the_file.matter_contracts import Basis, Matter, Posture, Role, Side, Thread
+from pipeline.law_store.retrieve.evidence_port import (
     Binding,
     Finding,
     ParaKind,
     SourceKind,
     Treatment,
 )
-from nm.shared.store_file_store import EncryptionNotConfigured, FileMatterStore
-from nm.shared.store_port import StaleWrite
-from nm.shared.traceability_contracts import refuses
-from nm.work_the_file.matter_contracts import Basis, Matter, Posture, Role, Side, Thread
 from tests.turn_contract_fixtures import KEY
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]

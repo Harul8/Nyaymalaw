@@ -9,9 +9,8 @@ from __future__ import annotations
 import ast
 import contextlib
 import pathlib
-from datetime import date, datetime, timezone
-
 import sys
+from datetime import date, datetime, timezone
 
 import pytest
 
@@ -23,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 def _sources():
     # Plan R1.3 (8 Dec 2026): the old engine's archive, its developer tools among it, is not the product.
     return [p for p in (ROOT / "nm").rglob("*.py")
-            if "__pycache__" not in p.parts and not p.is_relative_to(ROOT / "nm" / "Archives" / "old_engine")]
+            if "__pycache__" not in p.parts]
 
 
 # ==================== BK-14 — which day is it, and whose ==================

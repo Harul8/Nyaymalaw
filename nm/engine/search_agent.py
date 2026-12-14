@@ -24,6 +24,7 @@ from nm.engine import instructions as words
 from nm.engine import library_tools
 from nm.engine.lead import Handback, Paused, call_model, messages_from_rows, unanswered
 from nm.engine.library import JUDGMENT, LawUnavailable, paragraph_key
+from nm.shared import clock_contracts
 from nm.shared.model_port import Prompt, Tier, ToolDefinition, ToolMessage
 
 #: D498 (4): the most moves of one agent, and the most of its own reading (the tokens its latest call read beyond its opening),
@@ -77,7 +78,7 @@ def run(model, matter, *, dispute, heading, question, tools, offered, effort=Non
     as the lead kept it (AgentWork.to_json) on Continue (R4.10): every move of its last proposal left without a result - the
     request that failed included - is carried out before it is called again, so no model call is repeated (D490 (3)). save(work)
     is called after every move; stopping() -> True when the advocate pressed Stop."""
-    today = today or date.today()
+    today = today or clock_contracts.today()
     work = AgentWork.from_json(work) if isinstance(work, str) else work or AgentWork(dispute, heading, question)
     head = matter.text.rstrip() + "\n\n"
     tail = [words.SEARCH_AGENT, words.TODAY.format(today=today.isoformat()),

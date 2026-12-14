@@ -30,8 +30,8 @@ import sqlite3
 
 import pytest
 
-from nm.Archives.legal_brain.retrieve import hybrid_sections as hybrid
 from pipeline import append_bare_acts as job
+from pipeline.law_store.retrieve import hybrid_sections as hybrid
 
 pytestmark = pytest.mark.class_a
 

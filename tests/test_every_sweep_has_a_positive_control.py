@@ -49,22 +49,9 @@ CONTROLS: dict[str, str] = {
     # Plan AN.54 (D227, 14 Nov 2026): three sweeps that had none, each now with a planted member that must be found.
     "test_claims_racing_for_a_new_lock_file_leave_exactly_one_holder_and_none_fails":
         "test_the_race_sees_a_claimant_that_fails",
-    "test_no_call_sets_a_level_by_hand": "test_the_scan_sees_a_level_set_by_hand",
-    "test_no_module_of_the_engine_names_one_kind_of_matter":
-        "test_the_scan_sees_a_module_that_names_one_kind_of_matter",
     # Plan AN.53 (53b3): the app asks the store for the advocate's own matter.
     "test_no_module_of_the_app_loads_a_matter_without_saying_whose":
         "test_the_sweep_sees_a_planted_owner_blind_load",
-    # P36 / J-5 -- the identifier sweep whose population is the CODE rather
-    # than one scripted conversation. Its control plants a leak in a branch no
-    # fixture reaches, which is the whole reason the static population exists.
-    "test_no_advocate_facing_renderer_prints_one_of_our_keys":
-        "test_the_sweep_sees_a_leak_planted_in_a_rarely_exercised_branch",
-    # And the sweep over who may render the audit line, whose violation set is
-    # empty today -- exactly the shape B-049 warns about, so its control
-    # plants a caller and requires the finder to name it.
-    "test_the_audit_line_is_never_rendered_by_the_product":
-        "test_that_check_can_see_a_caller",
     "test_every_cookie_authenticated_unsafe_route_declares_the_csrf_dependency":
         "test_the_sweep_can_see_a_route_that_forgot_the_dependency",
     "test_every_csrf_guarded_route_also_requires_authentication":
@@ -144,23 +131,13 @@ CONTROLS: dict[str, str] = {
     # M3 the moment it was written without one.
     "test_no_rule_has_a_second_home":
         "test_the_owner_actually_contains_the_rule",
-    # held strings set into prose by `repr` -- one planted site per shape the
-    # sweep claims to catch, each a site that was in the product.
-    "test_no_advocate_facing_renderer_delimits_by_repr":
-        "test_the_repr_sweep_sees_each_shape_it_refuses",
     # The hard-coded `s.` prefix. Its control plants the exact shape that
     # reached a live matter as `s.Article_64`, and the same finder the sweep
     # uses must report it.
     "test_nothing_else_in_the_package_builds_a_provision_reference":
         "test_the_prefix_sweep_can_see_a_planted_one",
-    # Two browser journeys that assert no `/api/turn` request was sent. Each
-    # now ends with a REAL send that its own listener must see -- verified 23
-    # September 2026 by breaking the listener's filter, which failed all four
-    # runs on the control and none elsewhere. Control planted inline.
-    "test_composer_is_reachable_and_ime_enter_is_not_a_send":
-        "test_composer_is_reachable_and_ime_enter_is_not_a_send",
-    "test_failed_receipt_protection_never_dispatches_or_loses_the_text":
-        "test_failed_receipt_protection_never_dispatches_or_loses_the_text",
+    # D521 (14 Dec 2026): the controls of seven sweeps that went with the old engine's tests (its level, kind-of-matter,
+    # renderer and audit-line scans and two of its browser journeys) were taken off with them.
     # BK-52 -- the admitted population is now zero. These controls were read
     # against the exact accumulated value each sweep asserts empty; entries
     # that only proved a scanner had a population gained a planted offender.

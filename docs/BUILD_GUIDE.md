@@ -122,7 +122,7 @@ remains unproved.
 | What is true now and what evidence supports it? | Advocate build plan: current status and linked evidence for the exact contract |
 | Why does the work exist and what was observed? | The selected workbook row and its linked dated evidence |
 | What defines the professional behaviour? | Agreed workbook decisions and the referenced legal brain capability descriptions |
-| Which condition blocks, withholds or discloses? | `nm/shared/gates_contracts.py` |
+| Which condition blocks, withholds or discloses? | The plan's decisions for the slice, and code's checks in `nm/engine/checks.py` |
 | Which typed object must be produced? | The agreed slice contract and its owning live code schema |
 | Which release thresholds bind? | Those agreed on the Advocate build plan for the slice; the earlier release and coverage specifications were deleted (P24) |
 | What does the corpus actually hold? | `docs/BASELINE.md` |
