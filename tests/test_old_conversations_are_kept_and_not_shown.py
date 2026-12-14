@@ -1,11 +1,13 @@
-"""While NM is being rebuilt, the conversations the old engine made are kept and not shown, and no new message is taken (plan
-R1.3-R1.5; owner decisions D481 and D482, 8 Dec 2026).
+"""The conversations the old engine made are kept and not shown (plan R1.3-R1.5; owner decisions D481 and D482, 8 Dec 2026);
+the routes of pieces of the new engine not yet built refuse in plain words (plan R8.1, D520 (6), 14 Dec 2026).
 
 D481: the conversation window and the history start fresh. Every conversation already in the store stays there untouched - never
 modified, and erased only by the clean-up of one its advocate deleted or by the closing of their account (D484; its own tests) -
 and the server lists and opens only the conversations the new engine made (conversation.NEW_ENGINE; R8.2 marks each it makes).
 Every address of an old one answers in plain words and reads nothing more of it.
-D482: until the new engine is wired, every route that would begin, continue or steer a turn refuses in plain words.
+D482 refused every route that would begin, continue or steer a turn until the new engine was wired; since R8.1 (D520) a
+message, Continue and Stop run through it (tests/test_new_engine_served_turn.py), and each route of a piece not yet built
+still refuses, saving nothing.
 
 Offline: the served application on a throwaway store with a stand-in model; the conversations are made by the conversation
 store's own open and commit, with invented words.
@@ -89,19 +91,16 @@ def test_its_saved_file_is_unchanged_by_every_request_and_nothing_of_it_is_writt
     assert not served.store.deleted_for(OWNER), "it was not deleted"
 
 
-def test_a_message_is_refused_in_plain_words_and_nothing_is_saved(served):
+def test_a_route_of_a_piece_not_yet_built_is_refused_in_plain_words_and_nothing_is_saved(served):
     before = sorted(entry[0] for entry in served.store.saved_files_for(OWNER))
-    for route, body in (("/api/turn", {"message": "Inspect this reported account.", "turn_id": "turn-9"}),
-                        ("/api/turn/continue", {"chat_id": "c", "turn_id": "t"}), ("/api/turn/go", {}),
-                        ("/api/turn/guide", {}), ("/api/turn/answers", {}), ("/api/turn/message", {}),
-                        ("/api/turn/discard", {}), ("/api/turn/stop", {"turn_id": "t"}), ("/api/turn/steer", {}),
-                        ("/api/turn-question", {})):
+    for route, body in (("/api/turn/go", {}), ("/api/turn/guide", {}), ("/api/turn/answers", {}), ("/api/turn/message", {}),
+                        ("/api/turn/discard", {}), ("/api/turn/steer", {}), ("/api/turn-question", {})):
         reply = served.client.post(route, json=body)
         assert reply.status_code == 503, route
-        assert reply.json()["detail"]["why"] == "NM is being rebuilt and is not taking new messages.", route
+        assert reply.json()["detail"]["why"] == "NM cannot do this yet: this part is still being rebuilt.", route
         assert reply.json()["detail"]["committed"] == "not_committed", route
     queued = served.client.put("/api/chats/c/queued", json={"queued": []})
-    assert queued.status_code == 503 and queued.json()["detail"]["code"] == "not_taking_messages"
+    assert queued.status_code == 503 and queued.json()["detail"]["code"] == "not_built_yet"
     assert sorted(entry[0] for entry in served.store.saved_files_for(OWNER)) == before
     assert served.model.calls == [], "no model was asked anything"
 

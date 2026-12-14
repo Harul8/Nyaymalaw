@@ -396,11 +396,12 @@ def test_the_turn_request_has_no_field_to_assert_an_identity_with(client):
     """
     from nm.app.api import app
 
-    # Plan R1.5 (D482): the turn route takes no body at all while NM is rebuilt, so it has no field of any kind.
+    # Plan R8.1 (D520): the turn route takes a body again - the message - and none of its fields names who sends it.
     (turn,) = [route for route in app.routes if getattr(route, "path", None) == "/api/turn"
                and "POST" in getattr(route, "methods", ())]
-    assert turn.body_field is None, (
-        "the turn request carries a body again. Whoever posts an advocate id in it "
+    fields = set(turn.body_field.field_info.annotation.model_fields) if turn.body_field is not None else set()
+    assert not {"advocate_id", "advocate", "account_id", "owner", "user_id"} & fields, (
+        "the turn request carries an identity field again. Whoever posts an advocate id in it "
         "chooses whose file this turn lands on.")
 
     # AND THE WIRE REFUSES AN UNAUTHENTICATED TURN.

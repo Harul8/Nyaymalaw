@@ -21,7 +21,7 @@ from nm.arrive.advocate_contracts import utcnow
 from nm.core_engine.conversation import chat_matter_id
 from nm.shared.store_file_store import PUT_BACK_DAYS
 from tests.served_application import OTHER, OWNER, saved_conversation
-from tests.test_old_conversations_are_kept_not_shown_and_no_message_is_taken import _kept_of
+from tests.test_old_conversations_are_kept_and_not_shown import _kept_of
 
 pytestmark = pytest.mark.class_a
 

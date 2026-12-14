@@ -1,8 +1,8 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 784c5944 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 2827dfc7 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
-## What stands open, 9 December 2026
+## What stands open, 14 December 2026
 
 Waiting for your word:
 - R4.2, the lead's move loop: built offline (nm/engine/lead.py, 21 tests). Its first live run waits for R4.3 (the search agent and the library's tool words) and your word on a paid run.
@@ -18,6 +18,8 @@ Waiting for your word:
 - R4.5, the pace, built offline 9 Dec 2026 on a decision I took at your instruction (D516): once NM has shown a message on which it waits, nothing more of that proposal is carried out (no research or counsel before the advocate answers); and when the advocate asks for everything in one go, their request confirms each dispute the lead finds, so the check that every dispute is covered works in both paces. The changed words to the model are for you to read.
 - R4.7, questions to the advocate, built offline 9 Dec 2026 on a decision I took at your instruction (D517): code checks each question for a link, a request for a password, code or card number, and a repeat of one asked before; one still failing after two corrections is taken out whole and named; an answer given in the window reaches the lead tied to its question. It reuses only the existing link-and-secret filter from questions.py, which the plan named for your yes - for you to read, with its known limit (a question that only mentions an OTP is caught too). The new words to the model are for you to read.
 - R4.8, messages sent while NM works, built offline 14 Dec 2026 on a decision I took at your instruction (D518): a message is read at the lead's next move as before; now a full advice is not shown while a message that arrived during its writing and checks is unread - the lead reads it and gives the advice again. One new sentence to the model, for you to read.
+- Engine first (D519, your yes of 14 Dec 2026): the engine is made to work end to end first - R8.1 and R8.2, R4.11, R4.12, R7.2 and R7.3, R7.6 at its least, R8.3's Stop and Continue - then one bounded paid run on your word and cap; every enhancement after.
+- R8.1, connecting the engine to the server and the store, built offline 14 Dec 2026 on a decision I took at your instruction (D520): a message, Continue and Stop now run through the new engine; a turn that stops part-way keeps its work beside its conversation and says why; a turn already saved comes back exactly as saved; a message to a conversation the old engine made is refused; each route of a piece not yet built refuses in plain words. Tested offline through the server's routes (23 tests, nine deliberate breaks each caught); not yet run on the development server through the page, and no paid run - both on your word. Page words, for you to read: the refusal of a second message while one is kept, the four reasons a turn stopped, and 'NM cannot do this yet: this part is still being rebuilt.' Deferred and named on the plan: the citing index, the code version in each turn's record, keeping the sign-in alive through a long turn, a server stop in the middle of a search agent's work, the Admin area's turn-events line.
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
 - R2.2 and R2.3: for you to read.
 - Applying anything to the main folder or the live site: nothing is applied; D482 holds until the new engine passes.
@@ -27,8 +29,7 @@ Found along the way, not yet acted on:
 - An exact-name lookup of a judgment can miss because party records include interveners.
 - The word groups used in search should load when the server starts (with R8).
 - The 8 December loop (loop.py, held_law.py) and its words retire when R4.2's loop replaces them.
-- The citing index (tool 8) must be rebuilt whenever a store is rebuilt, and the main folder needs its own build when the work is applied; the server must pass it to the library (R8.1).
-- One existing check (every module reached from production) fails until the new engine is wired into the app (R4/R8): it names the library and the matter view.
+- The citing index (tool 8) must be rebuilt whenever a store is rebuilt, and the main folder needs its own build when the work is applied; the server does not pass it yet (deferred at R8.1: it has not been built for real).
 
 ## Decided on 9 December 2026
 
@@ -145,6 +146,8 @@ Found along the way, not yet acted on:
 - R0.75 D516 Pace: nothing more once NM waits; one go counts its disputes (R4.5)
 - R0.76 D517 Questions to the advocate: code checks each question; answers in the window tied to their question (R4.7)
 - R0.77 D518 Messages sent while NM works: the full advice waits for what arrived (R4.8)
+- R0.78 D519 The first working engine before the rest
+- R0.79 D520 Connecting the engine to the server and the store
 
 ### R0.1 The model does the work
 
@@ -1153,6 +1156,34 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** None.
 
+### R0.78 D519 The first working engine before the rest
+
+**What it does.** Owner, 14 Dec 2026, asked how much build was pending and proposed 'we should first get the engine working and then pick up all the enhancements instead of waiting till everything is built perfectly'; Claude agreed and proposed the slice below; the owner: 'Yes, engine first'. THE FIRST WORKING ENGINE BEFORE THE REST. Counted that day: 39 of the 69 pieces of R1-R10 built or existing, 30 pending; the engine core (R3-R6) built and tested offline only, never run end to end with a model, through the server or on the page. ORDER: (1) R8.1 and R8.2 - the server runs each new message through the new engine and each turn is saved and reopened as saved; (2) R4.11 - a follow-up carries the case file and the labels into the next turn; (3) R4.12 - the advocate's existing model and effort choice applied to every call; (4) R7.2 and R7.3 - each kind of message on the page and each source opening in the reading pane, within the page's look; (5) R7.6, the least of it - a paused turn says why and offers Continue; (6) R8.3, Stop and Continue only. THEN one bounded paid run on an invented matter at a cap the owner names, and the owner's browser check. AFTER, in the order the live runs show: the board building up (R4.6, R7.4), the questions window (R8.3; until then questions are in the message), progress lines (R7.1), Word and PDF (R7.7), Admin usage and the estimate (R8.4, R8.6), drafting (R9), the large-matter safety net (R4.16), the check as saved (R5.8), replays and the plain call (R2.4, R2.5), the full measure (R10.1), hosting (R10.5) and R1.7. REUSE: the kept server parts - nm/app/composition.py and api.py, the sealed store nm/core_engine/conversation.py and the step worker - as they are, connected to the new engine (the owner's yes to the slice 'as proposed', which named them; it answers the 'For the owner's yes' of R8.1-R8.3 for this slice). STILL HELD: each change to the page is shown to the owner before it is made (D60); nothing goes to the main folder or the live site until the engine passes (D482); every paid run on the owner's word and cap. THE OWNER, the same day, on the two things put to them before deciding (reusing the kept server parts; page changes the new kinds of message need, under D60): 'yes both both, use them as needed'. So the kept server parts are reused as they are, and the page changes the new kinds of message need are made as they are needed, each one named to the owner when it is reported, with what it shows.
+
+**Rests on.** Owner, 14 Dec 2026: 'Yes, engine first'; D60; D482. Owner, 14 Dec 2026: 'yes both both, use them as needed'.
+
+**Depends on.** R3-R6 (built offline).
+
+**How we know it works.** A turn answered through the server and seen in the browser on an invented matter.
+
+**Status.** Agreed 14 Dec 2026
+
+**Imports from old engine.** Kept server parts, as they are (composition.py, api.py, conversation.py, the step worker).
+
+### R0.79 D520 Connecting the engine to the server and the store
+
+**What it does.** Claude's decision, 14 Dec 2026, at the owner's instruction ('take your decisions and continue with the build'; 'Yes, engine first'; 'yes both both, use them as needed'), for the owner to read. CONNECTING THE ENGINE (R8.1, with the first part of R8.2). (1) ONE TURN PUT TOGETHER IN ONE PLACE: a new module, nm/engine/turn.py, makes one turn of the new engine from the application's ports: it opens the turn in the kept conversation store (a turn already saved comes back exactly as saved, P46); reads the matter from the saved turns, the message and its papers (R3.1); gives the turn one Library over the held-law search and the case index (R3.3); runs the lead (R4.2) with the library's tools, the search agents (R4.3) and the review (R6.1), every call on the turn's own model (D294, D470); opposing counsel only where it is switched on (D502 (4)); the questions NM asked in earlier turns given as asked before (D517). (2) THE WORK KEPT AFTER EVERY MOVE: the lead's work is saved beside the conversation, sealed with it, after every move and as the turn pauses - the turn, its request and the work - so that a Stop, a pause or a restart loses nothing; Continue takes it up where it stood (R4.10). (3) THE TURN SAVED ONCE IT WAITS: when the lead has spoken and NM waits, the turn is committed in one write: the messages shown in the turn, in order, as the page's plain parts (each message's heading and its words - the least of R7.2; the layout of each kind, the sources opening and the closing line stay R7.2 and R7.3), the work, and the records D477 names (the label map and the library's stores). The same write marks the conversation as the new engine's (D481) and lets the kept work go. (4) A PAUSED TURN: answered as the page already reads a kept stop - NM kept its work, why in plain words, and Continue; Continue runs it again from the kept work; Stop asks the turn at work to stop before its next move. (5) WHERE IT RUNS: on the server's step threads, as before (48f1): the request waits a while, then says NM is working and the page reads the outcome when it is done. Only where the steps run inside the web server; a separate step worker (48f4) is refused plainly until hosting (R10.5). Progress says working, then ended (R7.1 later). (6) NOT YET: the routes of pieces not built stay refused in plain words - a go-ahead, guided intake, answers in the questions window and messages sent while NM works (R8.3), Steer, Discard and what waits to be sent; the conversation's title by a model call (AN.43) waits too - the history shows the message's first words. (7) THE MODEL: the one the advocate chose, bound under their permission, metered, the allowance asked before every call, as today; their effort sent as each call's effort (R4.12 completes the choice). (8) THE KEPT STORE: nm/core_engine/conversation.py gains only the kept work (held and read as what a turn has shown is) and, in the turn's commit, the mark and the work let go - an inseparable second file, named here. (9) TESTED OFFLINE, IN PHASES: the turn on a throwaway store with a scripted model and an invented matter - saved, reopened as saved, paused and continued, stopped - then the routes through the server with the same; no model call, no paid run (the first is on the owner's word and cap, D519).
+
+**Rests on.** D519; D481-D483; D294, D470; D502; D517; R4.10; P46.
+
+**Depends on.** R3-R6 (built offline).
+
+**How we know it works.** Offline: a turn through the server's routes on a throwaway store, saved and reopened as saved, paused and continued.
+
+**Status.** Agreed 14 Dec 2026
+
+**Imports from old engine.** Kept parts as they are: conversation.py (open_turn, commit_turn), composition's model binding, the step jobs.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1761,9 +1792,17 @@ The library could not run that request as asked: A judgment is looked for by its
 
 **Status.** Not started
 
+**What it does.** Each new message rereads the whole conversation, its earlier messages and every paper; the case file carries on; passages given earlier keep their labels, so the lead sees what was relied on and fetches more as it needs. NM's own earlier words are not facts: a fact still needs a page or the advocate's message.
+
+**Notes and evidence.** 14 Dec 2026: in the first working engine (D519, R0.78), built next in its order.
+
 #### R4.12 The model and how thorough
 
 **Status.** Not started
+
+**What it does.** The advocate chooses the model (6 Luna by default, or Terra) and how thorough NM is (Quick, Standard, Thorough, Most thorough), sent as each call's effort. Every call of a turn - the lead, search agents, opposing counsel, the reviewer - runs on the turn's model. Auto is out. D479: a lower effort for the search agents alone is measured in R10.1 and taken only on the owner's word; until then every call runs at the turn's effort.
+
+**Notes and evidence.** 14 Dec 2026: in the first working engine (D519, R0.78), built next in its order.
 
 #### R4.13 One cached opening for every call
 
@@ -1919,9 +1958,17 @@ The library could not run that request as asked: A judgment is looked for by its
 
 **Status.** Not started
 
+**What it does.** Each kind of message on the page as D463 sets it: the read-back (What I understood; The disputes as I see them; Before I research); a dispute's findings; questions only; a short answer; and the full advice in D450's order (What I understood; In short; each dispute; its time limits; What I need from you; one closing line written by code - the number of held passages relied on, their list, and that NM relies only on the law it holds; Word and PDF). Days left are worked by code from the checked working.
+
+**Notes and evidence.** 14 Dec 2026: in the first working engine (D519, R0.78), built next in its order.
+
 #### R7.3 Every source opens
 
 **Status.** Not started
+
+**What it does.** Each point of law opens its held passage in the reading pane, with the whole Act or judgment; each fact opens the page of the paper it comes from, or the advocate's message. The labels themselves are not shown: a citation reads as the provision or case name.
+
+**Notes and evidence.** 14 Dec 2026: in the first working engine (D519, R0.78), built next in its order.
 
 #### R7.4 The board, building up
 
@@ -1938,6 +1985,7 @@ The library could not run that request as asked: A judgment is looked for by its
 **What it does.** A point held back after the checks or the review is named in a plain line where it would have been. A paused turn says why in plain words and offers Continue.
 
 **Notes and evidence.** 9 Dec 2026, D490 (4), the owner's words for a turn paused because the held law could not be reached: 'NM could not check the law just now, so it has not answered. Your matter and papers are kept. Press Continue to try again.'
+14 Dec 2026: in the first working engine (D519, R0.78), built next in its order.
 
 #### R7.7 Word and PDF
 
@@ -1953,21 +2001,33 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R8.1 Connect the engine
 
-**Status.** Not started
+**Status.** Built offline 14 Dec 2026 (D520); development server and paid run open
 
 **What it does.** The server runs every new message through the new engine (in the step worker as today), under the advocate's permission and the model they chose. The 'NM is being rebuilt' status (R1.5) goes.
 
 **Notes and evidence.** 9 Dec 2026 (R3.5, D493): the library takes the citing index as citing_index=CitingIndex(<build copy>/.nm/retrieval/citing-judgments.sqlite3); the server must pass it, and a folder the work is applied to needs its own build of the index (the index is bound to its judgment store's revision and is not tracked by git).
 9 Dec 2026, D501: the owner's yes on reusing nm/app/step_jobs.py, step_worker.py and activity.py for the new engine's turns (R4.10's server side: Stop, a restart mid-turn kept and continued). The yes on connecting composition.py and api.py is still to ask.
 9 Dec 2026, from D518 (3): a message the advocate sends after the lead's last read, where the turn then ends with NM waiting, is not taken by that turn; the wiring keeps it and starts the next turn with it.
+14 Dec 2026: in the first working engine (D519, R0.78), built next in its order.
+14 Dec 2026: D520 (R0.79) sets how the engine is connected; built next.
+14 Dec 2026, BUILT OFFLINE (D520; R0.79). nm/engine/turn.py puts one turn together from the application's ports; nm/app/composition.py gains engine_send, engine_continue and engine_stop (the turn runs on the step threads, its Stop heard before the lead's next move, its progress 'working' then 'finished' or 'stopped'); nm/app/api.py routes a message (POST /api/turn), Continue and Stop to it, shows a turn that stopped part-way with the conversation (its 'pending' part: the message, the parts so far, why it stopped and whether NM goes on by itself), and refuses each route of a piece not yet built in plain words ('NM cannot do this yet: this part is still being rebuilt.'): go, guide, answers, message, discard, steer, the queued messages and the questions route. conversation.py gains only the kept work (hold_work, work_of) and the commit's mark. nm/source_layout.json declares nm.engine.turn (core 33 -> 34). CHOICES MADE WHILE BUILDING (mine, for the owner to read): (a) a new message while another turn's work is kept is refused - 'NM kept the work on your last message, which stopped part-way. Press Continue to finish it first.' - and the same turn sent again goes on from its kept work; (b) the words of a pause are the server's (api.py), the engine says only why; (c) a turn the server stopped under says so and the page continues it by itself (D73): 'The server stopped while NM was working. Your matter and papers are kept. NM goes on from where it was.'; (d) a message to a conversation the old engine made, and Continue on one, is refused as 'This conversation is kept but not shown.' and nothing of it is read (D481); (e) the model is bound only as the turn's first call goes out, so a refused or replayed turn binds no model and spends no allowance; (f) progress names the stage 'understanding' for a message and 'continuing' for Continue until R7.1. DEFERRED (recorded, not built): the citing index is not passed (not built for real; citing_index=None); D477's code version waits for R10.5; the session is not kept alive during a long turn (the old keep-alive was not reused), so a turn longer than the idle sign-out could end the sign-in under it; a stop of the server while a search agent is still working keeps neither the lead's move that sent it nor the agent's work yet, so Continue asks the lead again (its completed moves are kept and never repeated); no turn-events line for the Admin area (R8.4/R8.6); Discard shows on the page's stopped card but is refused; a separate step worker (web mode) still takes no message (R10.5). EVIDENCE (offline, no model reached, nothing paid): tests/test_new_engine_turn.py 9 and tests/test_new_engine_served_turn.py 14 pass on a throwaway store with a scripted model (answered, saved, reopened, replayed; paused, kept, refused a second message, continued; stopped mid-turn through the server; a server stop under a turn shown and continued; one advocate refused another's kept turn; an old conversation refused; routes not built refused; web mode refused). The engine, adapter, layout, store and server set: 822 of 823 pass; the one failure is the pre-existing list of sweep controls naming tests archived with the old engine (not touched here). Four older tests updated to what is now true (pause, request size, no-route-gives-another's-work, old conversations - renamed test_old_conversations_are_kept_and_not_shown.py) and the identity test now checks that the message's body has no identity field. Nine deliberate breaks on a throwaway copy, each caught by these tests (the unbroken copy passes). NOT YET: a turn on the development server through the page (browser), and a paid run - both on the owner's word. Note: the project's own python.exe was found renamed aside on 14 Dec (as three times before in the Codex folder); checks ran on the byte-identical signed interpreter of the Codex runtime with the project's libraries, nothing shared changed.
 
 #### R8.2 Saving and reopening
 
-**Status.** Not started
+**Status.** First part built offline 14 Dec 2026 (with R8.1)
+
+**What it does.** Each turn is saved, sealed, with everything it rests on: the message and papers, the label map, every passage given with its source identity, the rounds, questions and answers, messages that arrived, every call, the draft, check and review results, corrections, the final answer and its rendered parts. Reopened, it shows exactly what was saved, never reworked (P46). D477: each turn also records the fingerprint of the instructions each role was given (the lead, the search agent, opposing counsel, the reviewer, the reader); which held stores were searched (the Acts store, the judgments store, the treatment records and, once built, the citing index), each with the fingerprint of its manifest; the search models' names; and NM's code version. D483 (b): a reply is tied to the exact matter version it was reviewed against, and saved only on that version.
+
+**Notes and evidence.** 14 Dec 2026: in the first working engine (D519, R0.78), built next in its order.
+14 Dec 2026, first part BUILT OFFLINE with R8.1 (D520): each turn is committed once, sealed, with its plain parts, its whole work and the D477 records (each role's instruction fingerprint, the stores searched, the label map); reopened and replayed exactly as saved; the work is kept beside the conversation after each completed move and let go in the commit's write. Open: the per-store manifest fingerprints test, the code version (R10.5), D483's corrections path, and the browser reopen.
 
 #### R8.3 Questions, messages, Stop and Continue on the page
 
 **Status.** Not started
+
+**What it does.** The questions window, messages sent while NM works, Stop, Continue and restart recovery work on the page with the new engine.
+
+**Notes and evidence.** 14 Dec 2026: in the first working engine (D519, R0.78), built next in its order.
 
 #### R8.4 Costs and usage
 

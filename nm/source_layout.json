@@ -74,6 +74,7 @@
     "nm.engine.matter": "core",
     "nm.engine.review": "core",
     "nm.engine.search_agent": "core",
+    "nm.engine.turn": "core",
     "nm.leave": "domain",
     "nm.leave.sign_out": "core",
     "nm.open_matter": "domain",
@@ -141,7 +142,7 @@
   "expected_roles": {
     "adapters": 40,
     "bootstrap": 8,
-    "core": 33,
+    "core": 34,
     "domain": 37,
     "edge": 3,
     "infrastructure": 1,

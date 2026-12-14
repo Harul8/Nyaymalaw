@@ -48,6 +48,14 @@ _SHOWN_FIELDS = {"turn_id", "request", "message", "documents", "activity", "elem
 #: each answer is taken: the turn, and its questions and answers (questions.Asking.state). Read by the page; a retry of the same
 #: message reuses it; the turn's commit replaces it, the turn keeping it as "asked". Never a turn of the conversation itself.
 ASKING = "core_asking"
+#: Plan R8.1 (D520 (2), 14 Dec 2026): THE NEW ENGINE'S WORK ON A TURN NOT YET COMMITTED, sealed beside the conversation after
+#: every move of the lead and as the turn pauses - the turn, its request, its message, papers and choice as they were sent, the
+#: conversation's version before the turn first kept it (which the advocate's page still knows), the lead's work (lead.Work)
+#: and why the turn paused (lead.Paused's why; None while it works, or where the server stopped under it) - so that a Stop, a
+#: pause or a restart loses nothing and Continue takes it up where it stood (R4.10). The turn's commit lets it go in the same
+#: write. Never a turn of the conversation itself.
+ENGINE_WORK = "core_engine_work"
+_WORK_FIELDS = {"turn_id", "request", "message", "documents", "choice", "base_version", "work", "paused"}
 
 
 class ConversationRefused(Exception):
@@ -262,6 +270,49 @@ def shown_of(matter, *, copied=True):
             or any(type(e) is not dict or type(e.get("text")) is not str for e in held["elements"])):
         raise ValueError("What a turn has shown could not be read reliably")
     return deepcopy(held) if copied else held
+
+
+def work_of(matter):
+    """The new engine's kept work on a turn not yet committed (D520 (2)), as it was sealed, or None. ValueError where it cannot
+    be read reliably."""
+    held = (matter.intake_answers or {}).get(ENGINE_WORK) if matter is not None else None
+    if held is None:
+        return None
+    if (not isinstance(held, dict) or set(held) != _WORK_FIELDS or not _nonempty(held["turn_id"])
+            or not isinstance(held["request"], dict) or not _nonempty(held["message"])
+            or not isinstance(held["documents"], list) or not isinstance(held["choice"], list)
+            or any(not isinstance(pair, list) or len(pair) != 2 for pair in held["choice"])
+            or type(held["base_version"]) is not int or held["base_version"] < 0
+            or not isinstance(held["work"], dict)
+            or held["paused"] is not None and not _nonempty(held["paused"])):
+        raise ValueError("The kept work of a turn could not be read reliably")
+    return deepcopy(held)
+
+
+def hold_work(store, context, work, *, paused=None):
+    """Seal the new engine's work on this turn beside its conversation (D520 (2)): after every move and as the turn pauses. The
+    conversation's turns are unchanged; the conversation is marked as the new engine's (D481), so that it is shown while its
+    first turn is still at work or paused. work: the lead's work as a mapping (lead.Work.to_json, read). paused: why the turn
+    paused, as it pauses; None after a move. Returns the turn's context at the version written."""
+    try:
+        kept = work_of(context.matter)
+    except ValueError:
+        kept = None
+    base = kept["base_version"] if kept is not None and kept["turn_id"] == context.turn_id else context.matter.version
+    record = {"turn_id": context.turn_id, "request": context.request, "message": context.message,
+              "documents": deepcopy(list(context.documents)), "choice": [list(pair) for pair in context.choice],
+              "base_version": base, "work": deepcopy(work), "paused": paused}
+
+    def build(matter):
+        metadata = {**matter.intake_answers, ENGINE_WORK: record, MADE_BY: NEW_ENGINE}
+        metadata.setdefault(HEADER, {"contract": CONTRACT, "chat_id": context.chat_id, "turn_count": 0,
+                                     "tail_digest": None})
+        candidate = replace(matter, intake_answers=metadata, version=matter.version + 1)
+        if matter.version == 0:
+            checked_rows(candidate, matter.advocate_id, copied=False)
+        work_of(candidate)
+        return candidate
+    return _beside(store, context, build, (ENGINE_WORK,))
 
 
 def hold_shown(store, context, held, *, private=False):
@@ -619,8 +670,14 @@ def open_turn(store, *, advocate_id, message, turn_id, chat_id=None, matter_id=N
         held = shown_of(matter) if rows or matter.version else None
     except ValueError:
         held = None
+    # Plan R8.1 (D520 (2)): likewise the version before the new engine first kept its work on this same turn.
+    try:
+        kept = work_of(matter)
+    except ValueError:
+        kept = None
+    kept_base = kept["base_version"] if kept is not None and kept["turn_id"] == turn_id else matter.version
     if expected_version is not None and expected_version not in (
-            matter.version, held["base_version"] if held else matter.version):
+            matter.version, held["base_version"] if held else matter.version, kept_base):
         raise ConversationRefused("The conversation changed. Reopen it before continuing.",
                                   code="stale_version")
     return context
@@ -666,9 +723,10 @@ def commit_turn(store, context, *, elements, activities, records=None, work=None
         # The page shows what was asked, and how each answer came to stand, above the answer it shaped.
         response["questions_asked"] = deepcopy(row["asked"])
     row["digest"] = digest(row)
-    # The turn's commit replaces what it showed and asked while it worked (P27; plan AN.37), in the same write.
+    # The turn's commit replaces what it showed and asked while it worked (P27; plan AN.37), in the same write; plan R8.1 (D520
+    # (3)): the new engine's kept work goes in it too, and the conversation is marked as the new engine's (D481).
     metadata = {**{key: value for key, value in context.matter.intake_answers.items()
-                   if key not in (SHOWN, ASKING)}, HEADER: {
+                   if key not in (SHOWN, ASKING, ENGINE_WORK)}, MADE_BY: NEW_ENGINE, HEADER: {
         "contract": CONTRACT, "chat_id": context.chat_id,
         "turn_count": len(context.rows) + 1, "tail_digest": row["digest"]}}
     candidate = replace(context.matter, brain_chat=(*context.rows, row),

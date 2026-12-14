@@ -92,8 +92,8 @@ def _reach_rail(page, width):
 #
 # Moved here from tests/test_the_journey_login_to_logout.py when that journey went to tests/Archives/old_engine (plan R1.3,
 # D481-D482, 8 Dec 2026): the kept journeys share the product on a port, the widths and the page's own steps, never the old
-# engine's doubles. While NM is being rebuilt (R1.5) a message sent from the page is refused in plain words, so a journey step
-# that waits for an answer (_advise) cannot pass until the new engine answers (R8).
+# engine's doubles. While NM was being rebuilt (R1.5) a message sent from the page was refused in plain words; since R8.1 (D520)
+# the new engine answers it, and a journey step that waits for an answer (_advise) needs a scripted model of the new engine's.
 
 ROOT = Path(__file__).resolve().parents[1]
 

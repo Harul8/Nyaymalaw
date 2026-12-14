@@ -85,10 +85,10 @@ def test_what_is_within_the_size_goes_through_as_before(served):
     wrong = served.client.post("/api/login", json={"advocate_id": "nobody@example.test", "password": "not the password"})
     assert wrong.status_code in (401, 403, 429), "an ordinary sign-in is answered by the sign-in, not by the size"
     # What waits to be sent may hold twenty messages of 20,000 characters: 1.2 MB in an Indian script. It is not refused for
-    # its size: it reaches the route, which takes no new messages while NM is rebuilt (plan R1.5, D482).
+    # its size: it reaches the route, which the new engine does not offer yet (plan R8.1, D520 (6)).
     chat = served.client.get("/api/work").json()["chats"][0]["chat_id"]
     waits = served.client.put(f"/api/chats/{chat}/queued", json={"queued": [{"text": "న" * 20000} for _ in range(20)]})
-    assert waits.status_code == 503 and waits.json()["detail"]["code"] == "not_taking_messages", waits.text
+    assert waits.status_code == 503 and waits.json()["detail"]["code"] == "not_built_yet", waits.text
     status, _headers, _body, _read = _ask("GET", "/api/health")
     assert status == 200
 

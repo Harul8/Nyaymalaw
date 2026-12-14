@@ -156,8 +156,9 @@ def split(tmp_path, monkeypatch):
 def saved_conversation(served, *, who=OWNER, message="Inspect this reported account.", turn_id="turn-1", chat_id=None,
                        document_refs=(), marked=True):
     """A conversation saved in the store by the conversation store's own open and commit (plan R1.3, D481), with one answer:
-    marked as made by the new engine - as R8.2 will mark each it makes - unless `marked` is False, when it is one the old engine
-    made, kept but not shown. document_refs: papers the advocate uploaded, sent with its message. Returns its chat id."""
+    marked as made by the new engine - as the store's commit marks each the new engine makes (R8.1, D520 (3)) - unless `marked` is
+    False, when it is one the old engine made, kept but not shown: saved as that engine saved it, without the mark. document_refs:
+    papers the advocate uploaded, sent with its message. Returns its chat id."""
     from dataclasses import replace
 
     from nm.core_engine import documents
@@ -167,11 +168,13 @@ def saved_conversation(served, *, who=OWNER, message="Inspect this reported acco
                 if document_refs else ())
     context = open_turn(store, advocate_id=who, message=message, turn_id=turn_id, chat_id=chat_id,
                         documents=material)
-    if marked:
-        matter = context.matter
-        context = replace(context, matter=replace(matter, intake_answers={**matter.intake_answers, MADE_BY: NEW_ENGINE}))
     commit_turn(store, context, elements=[{"kind": "paragraph", "text": "A saved answer.", "sources": []}],
                 activities={}, session_current=lambda: True)
+    if not marked:
+        matter = store.load(context.matter.id)
+        assert matter.intake_answers.get(MADE_BY) == NEW_ENGINE
+        unmarked = {key: value for key, value in matter.intake_answers.items() if key != MADE_BY}
+        store.commit(replace(matter, intake_answers=unmarked, version=matter.version + 1), expected_version=matter.version)
     return context.chat_id
 
 

@@ -95,8 +95,8 @@ def test_another_signed_in_advocate_holding_the_owners_identifiers_gets_nothing_
             continue  # the Admin routes have their own test: they answer admins and nobody else
         answer = ask(other, method, filled(path, owned))
         asked += 1
-        # Plan R1.5 (D482): a route that takes a new message refuses everyone alike, reading nothing, while NM is rebuilt.
-        refused_alike = answer.status_code == 503 and answer.json()["detail"]["code"] == "not_taking_messages"
+        # Plan R8.1 (D520 (6)): a route of a piece not yet built refuses everyone alike, reading nothing.
+        refused_alike = answer.status_code == 503 and answer.json()["detail"]["code"] == "not_built_yet"
         assert answer.status_code < 500 or refused_alike, f"{method} {path} failed for another advocate: {answer.status_code}"
         assert not 200 <= answer.status_code < 300, f"{method} {path} answered another advocate {answer.status_code}"
         assert not any(words in answer.text for words in WORDS_OF_THE_OWNER), f"{method} {path} told another advocate the owner's words"

@@ -1,10 +1,10 @@
 """The served route preserves authentication, history and truthful status.
 
-Written while the engine was paused; since the owner resumed the build (10 Oct 2026)
-the engine is served, so the two paused-only checks now guard what remains true of
-them: a turn that cannot be taken does no model work, saves nothing and says why,
-and a conversation from the earlier engine is kept but not continued. Offline HTTP
-tests, not model or browser acceptance.
+Written while the engine was paused; the checks now guard what remains true of them:
+a turn that cannot be taken does no model work, saves nothing and says why, and a
+conversation from the earlier engine is kept but not continued. Since plan R8.1 (D520,
+14 Dec 2026) the new engine works each message, its model bound only as its first call
+goes out. Offline HTTP tests, not model or browser acceptance.
 """
 from dataclasses import replace
 
@@ -27,13 +27,14 @@ def test_a_turn_that_cannot_be_taken_is_truthful_and_performs_no_work(client, wi
     response = client.post("/api/turn", json={
         "message": "Synthetic brief for a conversation that does not exist.",
         "turn_id": "pause-check-turn", "chat_id": "pause-check-chat"})
-    # Plan R1.5 (D482): NM takes no new message while it is rebuilt, and says so; nothing is read, worked or saved.
-    assert response.status_code == 503
+    # Plan R8.1 (D520): a message to a conversation that is not there is refused as the turn opens, before any model is bound;
+    # nothing is read, worked or saved.
+    assert response.status_code == 409
     detail = response.json()["detail"]
-    assert detail["code"] == "not_taking_messages"
+    assert detail["code"] == "history_unavailable"
     assert detail["committed"] == "not_committed"
     assert detail["retryable"] is False
-    assert detail["why"] == "NM is being rebuilt and is not taking new messages."
+    assert detail["why"] == "The conversation could not be found. Reopen it before continuing."
     assert wired.store.list_for("adv_demo") == before
 
 

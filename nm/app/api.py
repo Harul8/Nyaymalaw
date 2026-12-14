@@ -19,7 +19,7 @@ from collections import OrderedDict
 from copy import deepcopy
 from math import ceil
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote, unquote
 
 from fastapi import (
@@ -37,7 +37,7 @@ from fastapi import (
 )
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from nm.app import held_pages
@@ -254,6 +254,28 @@ NOT_TAKING = {'why': NOT_TAKING_MESSAGES, 'code': 'not_taking_messages', 'commit
 #: for: the daily clean-up of one they deleted, once its put-back time is up, and the closing of their account (D484) - and
 #: every address of one answers in these words, reading nothing more of it.
 KEPT_NOT_SHOWN = 'This conversation is kept but not shown.'
+#: Plan R8.1 (D520 (6), 14 Dec 2026): what a route of a piece of the new engine not yet built says, nothing having been saved.
+NOT_BUILT_YET = 'NM cannot do this yet: this part is still being rebuilt.'
+NOT_YET = {'why': NOT_BUILT_YET, 'code': 'not_built_yet', 'committed': 'not_committed', 'retryable': False}
+#: Plan AN.53 (53d1, D235): the most characters a message that opens a turn may be - a first message may carry a pasted
+#: brief.
+OPENING_MESSAGE_LIMIT = 100_000
+#: Plan R8.1 (R7.6's least; D454 (4)-(6), (8)): why a turn of the new engine paused, as the advocate reads it under "NM stopped
+#: before finishing this answer." law_unreachable is the owner's own (D490 (4), 9 Dec 2026); the rest are written in its manner,
+#: for the owner to read.
+PAUSED = {
+    'law_unreachable': ('NM could not check the law just now, so it has not answered. Your matter and papers are kept. '
+                        'Press Continue to try again.'),
+    'stopped': 'You stopped NM. What it had done is kept. Press Continue to go on.',
+    'service_busy': ('The AI service is busy just now, so NM has not answered. Your matter and papers are kept. '
+                     'Press Continue to try again.'),
+    'allowance': USAGE_LIMIT_MESSAGE + ' Your matter and papers are kept.',
+    # Kept, but no reason saved with it: the server stopped while NM worked (D73), and the page continues it by itself.
+    None: 'The server stopped while NM was working. Your matter and papers are kept. NM goes on from where it was.',
+}
+#: Cut off, out of shape or failed: the AI service did not give a reply NM could use.
+NOT_USABLE = ('The AI service did not give a reply NM could use, so NM has not answered. Your matter and papers are kept. '
+              'Press Continue to try again.')
 
 
 async def invalid_request(request: Request, exc: RequestValidationError):
@@ -1526,23 +1548,168 @@ def _session_current(request, advocate_id):
     return bool(session and session.advocate_id == advocate_id
                 and directory.identity(advocate_id) is not None)
 
-# ------------------------------------------------------------------ while NM is being rebuilt ---
+# ------------------------------------------------------------------ a turn of the new engine ---
 #
-# PLAN R1.5 (D482, 8 Dec 2026). The old engine went to nm/Archives/old_engine (R1.3), and until the new engine is wired (R8) NM
-# takes no new message: each route that would begin, continue, answer or steer a turn refuses in plain words, before any body
-# is read and without touching any conversation. What waits to be sent is not saved either: nothing could send it.
+# PLAN R8.1 (D520, 14 Dec 2026). A message, Continue and Stop run through the new engine (nm/engine/turn.py, put together by the
+# application) on the server's step threads, as every turn did (48f1): the request waits a while, then says NM is working and the
+# page reads the outcome from /api/turn/outcome. Only where the steps run inside the web server (D520 (5)): a web server whose
+# steps a separate worker works refuses a message in plain words, as while NM was being rebuilt (R1.5), until hosting (R10.5).
+# Each route of a piece not yet built - a go-ahead, guided intake, answers at a stop, a message while a matter waits, Discard,
+# Steer, what waits to be sent - refuses in plain words before any body is read, nothing having been saved (D520 (6)).
 
 def _not_taking_messages(request, advocate_id):
-    """The refusal of a route that would work on a turn (D482), or 401 where the sign-in no longer holds."""
+    """The refusal of a message where a separate step worker would work it (D520 (5)), or 401 where the sign-in no longer
+    holds."""
     if not _session_current(request, advocate_id):
         return HTTPException(401, 'not signed in')
     return HTTPException(503, dict(NOT_TAKING))
 
 
+def _not_built_yet(request, advocate_id):
+    """The refusal of a route of a piece not yet built (D520 (6)), or 401 where the sign-in no longer holds."""
+    if not _session_current(request, advocate_id):
+        return HTTPException(401, 'not signed in')
+    return HTTPException(503, dict(NOT_YET))
+
+
+class TurnRequest(BaseModel):
+    """A message sent (plan R8.1): its words, the conversation (none: a first message), the turn's own identity, the version
+    of the conversation the page knows, the papers sent with it and the model and effort chosen. Who sends it comes from the
+    sign-in, never the body. What the page may still send for the old engine (how it is worked step by step) is read and not
+    used: the new engine reads back first and then works as the advocate asks (D460)."""
+    message: str = Field(min_length=1, max_length=OPENING_MESSAGE_LIMIT)
+
+    @field_validator("message")
+    @classmethod
+    def preserve_original_message(cls, value: str) -> str:
+        """Reject blank input without normalising the advocate's source words."""
+        _not_blank(value)
+        return value
+
+    matter_id: str | None = Field(default=None, max_length=200)
+    chat_id: str | None = Field(default=None, min_length=1, max_length=200)
+    turn_id: str = Field(min_length=1, max_length=200)
+    expected_version: int | None = Field(default=None, ge=0)
+    model: str = DEFAULT_TURN_MODEL
+    effort: str = DEFAULT_EFFORT
+    document_refs: list[Annotated[str, Field(max_length=120)]] = Field(default_factory=list, max_length=TURN_DOCUMENT_LIMIT)
+    steps: Literal['interactive', 'end_to_end'] | None = None
+
+    @field_validator("model")
+    @classmethod
+    def offered_model(cls, value: str) -> str:
+        if value not in {model for model, _, _ in TURN_CHOICES}:
+            raise ValueError("Choose a model from the list NM offers.")
+        return value
+
+    @field_validator("effort")
+    @classmethod
+    def offered_effort(cls, value: str) -> str:
+        if value not in EFFORT_CHOICES:
+            raise ValueError("Choose how thorough NM is from the list it offers.")
+        return value
+
+
+class TurnOf(BaseModel):
+    """A turn of one of the advocate's own conversations."""
+    chat_id: str = Field(min_length=1, max_length=200)
+    turn_id: str = Field(min_length=1, max_length=200)
+
+
+class TurnStop(BaseModel):
+    turn_id: str = Field(min_length=1, max_length=200)
+
+
+def _turn_refusal(exc, req, chat_id=None):
+    """A refusal of a turn in code's own words, as the page reads it (D520 (4)); None for a failure nobody expected."""
+    from nm.engine.turn import TurnPaused
+    if isinstance(exc, TurnPaused):
+        return 409, {'why': PAUSED.get(exc.why, NOT_USABLE), 'code': 'paused', 'paused': exc.why, 'kept': True,
+                     'committed': 'not_committed', 'retryable': True, 'turn_id': exc.turn_id, 'chat_id': exc.chat_id}
+    said = {'turn_id': req.turn_id, 'chat_id': chat_id or getattr(req, 'chat_id', None)}
+    if isinstance(exc, ConversationRefused):
+        return exc.status, {**_conversation_error(exc), **said}
+    if isinstance(exc, document_rules.DocumentRefused):
+        return 422, {'why': str(exc), 'code': 'document_refused', 'committed': 'not_committed', 'retryable': False, **said}
+    if isinstance(exc, ModelPermissionRefused):
+        return 403, {'why': str(exc), 'code': 'model_permission_required', 'committed': 'not_committed', 'retryable': False,
+                     **said}
+    if isinstance(exc, UsageLimitReached):
+        return 402, {'why': USAGE_LIMIT_MESSAGE, 'code': 'usage_limit', 'committed': 'not_committed', 'retryable': False,
+                     **said}
+    if isinstance(exc, ModelError):
+        return 503, {'why': 'NM could not reach the AI service just now. Nothing was saved. Try again.',
+                     'code': 'model_unavailable', 'committed': 'not_committed', 'retryable': True, **said}
+    return None
+
+
+def _engine_step(route, run, req, request, advocate_id, background, *, held):
+    """One run of a turn of the new engine on the server's step threads (48f1): its answer, or its refusal in code's words;
+    202 while it goes on, its outcome read from /api/turn/outcome. held: the turn is already kept with its conversation
+    (Continue). The step's content-free record (48f3) is kept beside the turn attempts."""
+    app = application()
+    if app.steps_mode == 'web':
+        raise _not_taking_messages(request, advocate_id)
+    token = request.cookies.get('nm_session', '')
+    from nm.arrive.advocate_contracts import token_fingerprint
+    record = {'route': route, 'chat_id': req.chat_id, 'session': token_fingerprint(token) if token else None}
+
+    def step():
+        try:
+            answer = run()
+        except Exception as exc:
+            refused = _turn_refusal(exc, req)
+            if refused is None:
+                raise
+            raise HTTPException(refused[0], refused[1]) from exc
+        if not _session_current(request, advocate_id):
+            raise HTTPException(401, 'not signed in')
+        return answer
+    future = app.step_jobs.start(advocate_id, req.turn_id, step, cancelled=lambda: _stopped_before_start(req, held),
+                                 record=record)
+    done, answer = app.step_jobs.answered(future)
+    if not done:
+        future.add_done_callback(lambda finished: _after_step(finished, advocate_id))
+        return JSONResponse(status_code=202, content={'working': True, 'turn_id': req.turn_id, 'chat_id': req.chat_id},
+                            headers={'Cache-Control': 'no-store'})
+    if answer.get('chat_id'):  # once the answer has gone, the history's line of this conversation is made ready (O29)
+        background.add_task(_prepare_chat_line, advocate_id, answer['chat_id'])
+    return answer
+
+
+def _stopped_before_start(req, held):
+    """A step its advocate stopped while it waited for a free place (48f2): nothing of it ran and nothing was charged."""
+    return HTTPException(409, {'why': 'You stopped this before NM began on it: nothing of it ran and nothing was charged.'
+                               + ('' if held else ' Sending it again is safe.'), 'code': 'stopped_before_start',
+                               'committed': 'not_committed', 'turn_id': req.turn_id, 'chat_id': req.chat_id,
+                               'retryable': True, **({'kept': True} if held else {})})
+
+
+_steps_log = logging.getLogger('nm.steps')
+
+
+def _after_step(future, advocate_id):
+    """A step that went on after its request answered, once done (48f1): the history's line of its conversation made ready; an
+    error nobody expected logged, as the server logs one a request raises. Its refusal is read from /api/turn/outcome."""
+    try:
+        answer = future.result()
+    except HTTPException:
+        return
+    except BaseException as exc:  # noqa: BLE001 - ahead of the page's reading it, the server's log names it
+        _steps_log.error('A step ended in an error the server did not expect (%s).', type(exc).__name__, exc_info=exc)
+        return
+    if answer.get('chat_id'):
+        try:
+            _prepare_chat_line(advocate_id, answer['chat_id'])
+        except Exception as exc:  # noqa: BLE001 - the line is made when the history is next opened
+            _history_log.warning('A conversation line could not be prepared after its step (%s).', type(exc).__name__)
+
+
 def continue_interrupted_steps(app=None):
-    """At the server's start (plan AN.48, 48f3): the steps an earlier run of the server took and did not end. Plan R1.5 (D482):
-    while NM is being rebuilt it works no step, so none is taken up; each record is let go, as one that could never be taken up
-    always was (each is content-free - a route, a conversation, a sign-in's fingerprint - and no conversation is touched).
+    """At the server's start (plan AN.48, 48f3): the steps an earlier run of the server took and did not end. Plan R8.1 (D520;
+    D73): a turn of the new engine the server stopped under keeps its work beside its conversation, which says so, and the
+    advocate's page, back, continues it by itself; so no step is taken up here and each record is let go (each is content-free -
+    a route, a conversation, a sign-in's fingerprint - and no conversation is touched).
     Returns how many were taken up: none. app: the application that holds the records (the step worker's, where it has one)."""
     app = app or application()
     for left in app.step_records.left():
@@ -1551,63 +1718,85 @@ def continue_interrupted_steps(app=None):
 
 
 @app.post('/api/turn', dependencies=[CsrfProtected])
-def turn(advocate_id: Advocate, request: Request):
-    """A new message (plan R1.5, D482): refused while NM is being rebuilt."""
-    raise _not_taking_messages(request, advocate_id)
+def turn(req: TurnRequest, advocate_id: Advocate, request: Request, background: BackgroundTasks):
+    """A message (plan R8.1, D520): worked by the new engine until it has spoken and NM waits, and saved as one turn of its
+    conversation; a turn that pauses keeps its work, says why and offers Continue (409, kept)."""
+    if not _session_current(request, advocate_id):
+        raise HTTPException(401, 'not signed in')
+    app = application()
+    signed_in = lambda: _session_current(request, advocate_id)  # noqa: E731
+    return _engine_step('send', lambda: app.engine_send(
+        advocate_id=advocate_id, session_current=signed_in, message=req.message, turn_id=req.turn_id, chat_id=req.chat_id,
+        expected_version=req.expected_version, document_refs=tuple(req.document_refs), model_choice=req.model,
+        effort=req.effort), req, request, advocate_id, background, held=False)
 
 
 @app.post('/api/turn/continue', dependencies=[CsrfProtected])
-def continue_turn(advocate_id: Advocate, request: Request):
-    """Continue (plan AN.41): refused while NM is being rebuilt (D482)."""
-    raise _not_taking_messages(request, advocate_id)
+def continue_turn(req: TurnOf, advocate_id: Advocate, request: Request, background: BackgroundTasks):
+    """Continue (plan R8.1, D520 (4)): the turn whose work its conversation keeps goes on from that work, and is saved once NM
+    waits."""
+    if not _session_current(request, advocate_id):
+        raise HTTPException(401, 'not signed in')
+    app = application()
+    signed_in = lambda: _session_current(request, advocate_id)  # noqa: E731
+    return _engine_step('continue', lambda: app.engine_continue(
+        advocate_id=advocate_id, chat_id=req.chat_id, turn_id=req.turn_id, session_current=signed_in),
+        req, request, advocate_id, background, held=True)
 
 
 @app.post('/api/turn/go', dependencies=[CsrfProtected])
 def go_turn(advocate_id: Advocate, request: Request):
-    """A go-ahead at a stop (plan AN.48): refused while NM is being rebuilt (D482)."""
-    raise _not_taking_messages(request, advocate_id)
+    """A go-ahead at a stop (plan AN.48): not built in the new engine yet (D520 (6))."""
+    raise _not_built_yet(request, advocate_id)
 
 
 @app.post('/api/turn/guide', dependencies=[CsrfProtected])
 def guide_turn(advocate_id: Advocate, request: Request):
-    """A guided stop settled (plan AN.62-AN.64): refused while NM is being rebuilt (D482)."""
-    raise _not_taking_messages(request, advocate_id)
+    """A guided stop settled (plan AN.62-AN.64): not built in the new engine yet (D520 (6))."""
+    raise _not_built_yet(request, advocate_id)
 
 
 @app.post('/api/turn/answers', dependencies=[CsrfProtected])
 def answer_turn(advocate_id: Advocate, request: Request):
-    """Answers given at a stop (plan AN.48, 48d): refused while NM is being rebuilt (D482)."""
-    raise _not_taking_messages(request, advocate_id)
+    """Answers given at a stop (plan AN.48, 48d): not built in the new engine yet (D520 (6))."""
+    raise _not_built_yet(request, advocate_id)
 
 
 @app.post('/api/turn/message', dependencies=[CsrfProtected])
 def message_turn(advocate_id: Advocate, request: Request):
-    """A message while a matter waits (plan AN.48, 48c): refused while NM is being rebuilt (D482)."""
-    raise _not_taking_messages(request, advocate_id)
+    """A message while a matter waits (plan AN.48, 48c): not built in the new engine yet (D520 (6))."""
+    raise _not_built_yet(request, advocate_id)
 
 
 @app.post('/api/turn/discard', dependencies=[CsrfProtected])
 def discard_turn(advocate_id: Advocate, request: Request):
-    """Discard (plan AN.41, D71): refused while NM is being rebuilt (D482); no answer is saved."""
-    raise _not_taking_messages(request, advocate_id)
+    """Discard (plan AN.41, D71): not built in the new engine yet (D520 (6)); nothing is changed."""
+    raise _not_built_yet(request, advocate_id)
 
 
 @app.post('/api/turn/stop', dependencies=[CsrfProtected])
-def stop_turn(advocate_id: Advocate, request: Request):
-    """Stop (plan AN.42, D78): refused while NM is being rebuilt (D482) - no turn is at work."""
-    raise _not_taking_messages(request, advocate_id)
+def stop_turn(req: TurnStop, advocate_id: Advocate, request: Request):
+    """Stop (plan R8.1, D520 (4)): the turn stops before its next move, its work kept; the red message with Continue follows
+    when it has stopped. A step still waiting for a free place is taken out, nothing of it run."""
+    if not _session_current(request, advocate_id):
+        raise HTTPException(401, 'not signed in')
+    app = application()
+    if app.step_jobs.cancel(advocate_id, req.turn_id) or app.engine_stop(advocate_id, req.turn_id):
+        return {'state': 'stopping'}
+    raise HTTPException(409, {'code': 'not_working', 'why': 'NM is not working on this message now.'})
 
 
 @app.post('/api/turn/steer', dependencies=[CsrfProtected])
 def steer_turn(advocate_id: Advocate, request: Request):
-    """Steer (plan AN.42, D79): refused while NM is being rebuilt (D482)."""
-    raise _not_taking_messages(request, advocate_id)
+    """Steer (plan AN.42, D79): not built in the new engine yet (D520 (6))."""
+    raise _not_built_yet(request, advocate_id)
 
 
 @app.put('/api/chats/{chat_id}/queued', dependencies=[CsrfProtected])
 def save_queued(chat_id: str, advocate_id: Advocate, request: Request):
-    """What waits to be sent as a conversation's next message (plan AN.42, D77): not saved while NM is being rebuilt (D482)."""
-    raise _not_taking_messages(request, advocate_id)
+    """What waits to be sent as a conversation's next message (plan AN.42, D77): not built in the new engine yet (D520 (6));
+    nothing is saved."""
+    raise _not_built_yet(request, advocate_id)
 
 
 @app.get('/api/turn-progress')
@@ -1627,9 +1816,45 @@ def turn_progress(turn_id: str, advocate_id: Advocate, request: Request, chat_id
 
 def _progress_seen(advocate_id, turn_id, chat_id):
     """What the advocate's own turn in progress is doing - what /api/turn-progress answers and /api/turn-events tells (48f5).
-    Plan R1.5 (D482): no turn is worked while NM is being rebuilt, so this process knows none and says 'unknown', never a failure
-    claim; no saved conversation is read for it (D481). chat_id: the conversation, where the page knows it."""
-    return application().turn_progress.read(advocate_id, turn_id)
+    Plan R8.1 (D520; D73): where this process does not know the turn - the server was restarted - the conversation the page names
+    says whether it was saved (finished) or kept part-way (stopped, with why, and whether NM goes on by itself). Unknown is
+    never a failure claim. chat_id: the conversation, where the page knows it."""
+    seen = application().turn_progress.read(advocate_id, turn_id)
+    if seen.get('state') != 'unknown' or not chat_id:
+        return seen
+    try:
+        matter = application().store.load_for(chat_matter_id(advocate_id, chat_id), advocate_id)
+    except _UNREADABLE:
+        return seen
+    if matter is None or not made_by_new_engine(matter):
+        return seen
+    if any(row.get('turn_id') == turn_id for row in matter.brain_chat):
+        return {'state': 'finished'}
+    pending = _pending(advocate_id, matter)
+    if pending is not None and pending['turn_id'] == turn_id and pending['state'] == 'stopped':
+        return {'state': 'stopped', 'stopped': pending['stopped']}
+    return seen
+
+
+def _pending(advocate_id, matter):
+    """The turn whose work a conversation keeps, as the page reads it (plan R8.1, R7.6's least; D69, D73): its message and
+    papers, the messages it had shown, whether NM is working on it now and, where it is not, why it stopped, that Continue goes on
+    from the kept work and - where the server stopped under it - that NM goes on by itself. None where no work is kept."""
+    from nm.engine.turn import kept_turn
+    try:
+        kept = kept_turn(matter)
+    except ConversationRefused:
+        return None
+    if kept is None:
+        return None
+    working = application().turn_running(advocate_id, kept['turn_id'])
+    pending = {'turn_id': kept['turn_id'], 'message': kept['message'], 'elements': kept['elements'],
+               'documents': [_sent_document(document) for document in kept['documents']],
+               'state': 'working' if working else 'stopped'}
+    if not working:
+        pending['stopped'] = {'code': kept['paused'] or 'interrupted', 'why': PAUSED.get(kept['paused'], NOT_USABLE),
+                              'can_continue': True, 'by_itself': kept['paused'] is None}
+    return pending
 
 
 #: Plan AN.48 (48f5, D167): how often the stream looks at the turn; how often it says the time so far (which also keeps a hosting
@@ -1676,13 +1901,20 @@ async def turn_events(turn_id: str, advocate_id: Advocate, request: Request, cha
 
 @app.get('/api/turn/outcome')
 def turn_outcome(turn_id: str, advocate_id: Advocate, request: Request):
-    """What a step that went on after its request answered has answered (plan AN.48, 48f1). Plan R1.5 (D482): NM works no step
-    while it is being rebuilt, so it holds none - 404, as after a restart."""
+    """What a step that went on after its request answered has answered (plan AN.48, 48f1; R8.1): its answer, or its refusal
+    with the status and words its request would have had; while it works, that it is working (202). 404 where this server holds
+    no step of that turn - it was restarted: the conversation says where the turn stands (D73)."""
     if not _session_current(request, advocate_id):
         raise HTTPException(401, 'not signed in')
     if not turn_id or len(turn_id) > 200:
         raise HTTPException(422, 'A turn identity is required.')
-    raise HTTPException(404, {'code': 'no_step', 'why': 'NM holds no step of this message now.'})
+    future = application().step_jobs.of(advocate_id, turn_id)
+    if future is None:
+        raise HTTPException(404, {'code': 'no_step', 'why': 'NM holds no step of this message now.'})
+    if not future.done():
+        return JSONResponse(status_code=202, content={'working': True, 'turn_id': turn_id, 'chat_id': None},
+                            headers={'Cache-Control': 'no-store'})
+    return future.result()
 
 
 @app.get('/api/turn-question')
@@ -1698,8 +1930,9 @@ def turn_question(turn_id: str, advocate_id: Advocate, request: Request):
 
 @app.post('/api/turn-question', dependencies=[CsrfProtected])
 def turn_question_answers(advocate_id: Advocate, request: Request):
-    """The advocate's answers to what their turn asks (plan AN.37): refused while NM is being rebuilt (D482)."""
-    raise _not_taking_messages(request, advocate_id)
+    """The advocate's answers to what their turn asks (plan AN.37): not built in the new engine yet (D520 (6), R8.3); NM's
+    questions are in its message until then."""
+    raise _not_built_yet(request, advocate_id)
 
 
 def _conversation_error(exc):
@@ -2086,8 +2319,11 @@ def chat(chat_id: str, advocate_id: Advocate, request: Request, response: Respon
         queued = queued_of(matter)
     except ValueError:
         queued = []
+    pending = _pending(advocate_id, matter)
     return {'state': 'ok', 'chat_id': chat_id, 'matter_id': None,
             'matter_version': matter.version, 'turns': turns,
+            # Plan R8.1 (D520 (4)): the turn whose work the conversation keeps - at work, or stopped with why and Continue.
+            **({'pending': pending} if pending is not None else {}),
             # Plan AN.43 (D84): the title the conversation shows at its beginning; None until NM names it.
             'title': _title_text(matter),
             **({'queued': queued} if queued else {})}

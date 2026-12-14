@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 from collections.abc import Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from types import MappingProxyType
 from nm.arrive.admin_access import Level, roster_from
@@ -34,7 +35,7 @@ from nm.shared.names_contracts import discard
 from nm.shared.storage_errors_port import StoredObjectUnreadable
 from nm.shared.egress_policy import (CONTROLLED_LOCAL_PROCESSORS, INDEX_PROCESSOR, LOCAL_BASIS, OUTBOX_PROCESSOR,
                                      STORAGE_PROCESSOR, egress_policy)
-from nm.shared.model_config import KNOWN_TURN_MODELS, load, load_dotenv
+from nm.shared.model_config import DEFAULT_TURN_MODEL, KNOWN_TURN_MODELS, load, load_dotenv
 from nm.shared.model_metered import MeteredModel
 from nm.shared.model_openai_adapter import OpenAIModelAdapter
 from nm.shared.model_policed import PolicedModel
@@ -311,6 +312,10 @@ class Application:
         self.transcription_model = (settings.get('NM_TRANSCRIBE_MODEL') or 'gpt-transcribe').strip()
         # Live words while dictating, only for an advocate who turns them on (owner, 15 Oct 2026).
         self.live_transcription_model = (settings.get('NM_LIVE_TRANSCRIBE_MODEL') or 'gpt-live-transcribe').strip()
+        # Plan R8.1 (D520 (4)): each turn of the new engine at work in this process, by advocate and turn, with the Stop it hears
+        # before its next move.
+        self._engine_stops: dict = {}
+        self._engine_stops_lock = threading.Lock()
 
     def admin_level_of(self, advocate_id):
         """The Admin level of a signed-in account, or None for an advocate (AN.46; owner, 7 Nov 2026). The server's settings name the
@@ -386,6 +391,96 @@ class Application:
         if self.step_jobs.running_here(advocate_id, turn_id):
             return False
         return self.turn_progress.read(advocate_id, turn_id).get('state') == 'working'
+
+    # ------------------------------------------------------------------ the new engine (plan R8.1, D520) ---
+
+    def engine_send(self, *, advocate_id, session_current, message, turn_id, chat_id=None, expected_version=None,
+                    document_refs=(), model_choice=None, effort=None):
+        """A message through the new engine (plan R8.1, D520): the papers sent with it read from the advocate's own space; every
+        call of the turn on the model they chose (D294, D470), bound under their permission, metered, the allowance asked before
+        each call (D520 (7)); their effort sent as each call's effort; opposing counsel where it is switched on (D502 (4)). The
+        released response as the conversation saved it; nm.engine.turn.TurnPaused where the turn paused with its work kept."""
+        from nm.core_engine import reasoning
+        from nm.engine import counsel, turn
+        documents = self._turn_documents(advocate_id, document_refs)
+        written = model_choice or DEFAULT_TURN_MODEL
+        effort = effort or reasoning.DEFAULT_CHOICE
+        choice = (*((('model', written),) if written != DEFAULT_TURN_MODEL else ()),
+                  *((('effort', effort),) if effort != reasoning.DEFAULT_CHOICE else ()))
+        # Bound as its first call goes out (permission, then the allowance), so a turn refused or read back as saved binds nothing.
+        model = _DeferredAdapter(lambda: self._model_for(advocate_id, session_current=session_current, text_model=written))
+        with self._engine_turn(advocate_id, turn_id, 'understanding') as stop:
+            return turn.send(self.store, model, search=self.legal_search, cases=self.case_index, advocate_id=advocate_id,
+                             turn_id=turn_id, message=message, chat_id=chat_id, expected_version=expected_version,
+                             documents=documents, choice=choice, effort=effort, session_current=session_current,
+                             opposing_on=counsel.switched_on(self.environment), stopping=stop.is_set)
+
+    def engine_continue(self, *, advocate_id, chat_id, turn_id, session_current):
+        """Continue (plan R8.1, D520 (4); R4.10): the turn whose work this conversation keeps runs again from it, on the model and
+        effort it was sent with."""
+        from nm.core_engine import reasoning
+        from nm.core_engine.conversation import ConversationRefused, chat_matter_id
+        from nm.engine import counsel, turn
+        try:
+            matter = self.store.load_for(chat_matter_id(advocate_id, chat_id), advocate_id)
+        except (OSError, ValueError) as exc:
+            raise ConversationRefused('The conversation could not be loaded reliably.') from exc
+        if matter is not None:
+            turn.shown(matter)
+        kept = turn.kept_turn(matter) if matter is not None else None
+        if kept is None or kept['turn_id'] != turn_id:
+            raise ConversationRefused(turn.NOTHING_TO_CONTINUE, status=404, code='nothing_to_continue')
+        chosen = dict(kept['choice'])
+        model = _DeferredAdapter(lambda: self._model_for(advocate_id, session_current=session_current,
+                                                         text_model=chosen.get('model', DEFAULT_TURN_MODEL)))
+        with self._engine_turn(advocate_id, turn_id, 'continuing') as stop:
+            return turn.continue_turn(self.store, model, search=self.legal_search, cases=self.case_index,
+                                      advocate_id=advocate_id, chat_id=chat_id, turn_id=turn_id,
+                                      session_current=session_current,
+                                      effort=chosen.get('effort', reasoning.DEFAULT_CHOICE),
+                                      opposing_on=counsel.switched_on(self.environment), stopping=stop.is_set)
+
+    def engine_stop(self, advocate_id, turn_id) -> bool:
+        """Stop (plan R8.1, D520 (4)): the turn at work in this process stops before its next move, its work kept; a step that has
+        only just begun hears it as it registers. False where this process holds no such turn."""
+        with self._engine_stops_lock:
+            stop = self._engine_stops.get((advocate_id, turn_id))
+        if stop is not None:
+            stop.set()
+            return True
+        return self.step_jobs.ask_stop(advocate_id, turn_id)
+
+    @contextmanager
+    def _engine_turn(self, advocate_id, turn_id, stage):
+        """One turn of the new engine at work in this process: its Stop, and its progress - working, then finished or stopped
+        (R7.1 says more). A second run of the same turn while one works is refused."""
+        from nm.core_engine.conversation import ConversationRefused
+        key = (advocate_id, turn_id)
+        with self._engine_stops_lock:
+            if key in self._engine_stops:
+                raise ConversationRefused('NM is already working on this answer.', code='turn_in_progress')
+            stop = self._engine_stops[key] = threading.Event()
+        if self.step_jobs.stop_asked(advocate_id, turn_id):
+            stop.set()
+        self.turn_progress.report(advocate_id, turn_id, stage)
+        ended = 'stopped'
+        try:
+            yield stop
+            ended = 'finished'
+        finally:
+            with self._engine_stops_lock:
+                self._engine_stops.pop(key, None)
+            self.turn_progress.end(advocate_id, turn_id, ended)
+
+    def _turn_documents(self, advocate_id, document_refs):
+        """The papers sent with a message, read from the advocate's own space; refused plainly, never cut, where one cannot be
+        used (documents.turn_material)."""
+        if not document_refs:
+            return ()
+        from nm.core_engine import documents
+        if self.documents is None:
+            raise documents.DocumentRefused("Documents cannot be read on this installation.")
+        return documents.turn_material([self.documents.load(advocate_id, ref) for ref in document_refs])
 
     def close_account(self, account_id, now):
         """Close a suspended account at the advocate's written request (plan AN.53, 53h7b; D241, D246), in an order each step of
