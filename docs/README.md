@@ -7,7 +7,7 @@ where it fits the new design, and each reuse is named where it is made.
 
 | # | Document | Answers | Status |
 |---|---|---|---|
-| 01 | [Requirements](01_requirements.md) | What NM must do, for whom, how well, and within what limits | Draft 0.3, for the owner's review |
+| 01 | [Requirements](01_requirements.md) | What NM must do, for whom, how well, and within what limits | Draft 0.4, for the owner's review |
 | 02 | Architecture | The parts, how they talk to each other, how they fail and recover, and why | Not started |
 | 03 | Design | Each part in detail: its contracts, its data, the words its model is given | Not started |
 | 04 | Build plan | The phases and thin slices, each with the checks that show it works | Not started |
