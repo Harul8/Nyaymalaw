@@ -298,6 +298,12 @@ def test_out_of_shape_is_asked_once_more_and_then_the_turn_pauses_with_its_work(
     model = Scripted(SchemaViolation("bad"), [read_back(entry())])
     work, _ = lead(model)
     assert work.waiting and [call["failed"] for call in work.calls] == ["SchemaViolation", None]
+    # D523: a failed call keeps which check failed, with what caused it; an answered one says nothing of the kind.
+    assert work.calls[0]["why"] == "bad" and "why" not in work.calls[1]
+    caused = SchemaViolation("Tool arguments were not valid JSON")
+    caused.__cause__ = ValueError("Expecting ',' delimiter: line 1 column 9")
+    work, _ = lead(Scripted(caused, [read_back(entry())]))
+    assert work.calls[0]["why"] == "Tool arguments were not valid JSON | Expecting ',' delimiter: line 1 column 9"
     model = Scripted(OutputTruncated("cut"), OutputTruncated("cut"))
     with pytest.raises(Paused) as paused:
         lead(model)

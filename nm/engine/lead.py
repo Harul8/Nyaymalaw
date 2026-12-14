@@ -367,12 +367,12 @@ def call_model(model, prompt, tools, tier, work, *, agent="lead"):
         try:
             result = model.tool_call(prompt, tools, tier, messages=tuple(work.messages))
         except (OutputTruncated, SchemaViolation) as exc:
-            _record(work, agent, getattr(exc, "usage", None), None, started, type(exc).__name__)
+            _record(work, agent, getattr(exc, "usage", None), None, started, exc)
             if attempt == 2:
                 raise Paused("cut_off" if isinstance(exc, OutputTruncated) else "out_of_shape", work) from exc
             continue
         except ModelError as exc:
-            _record(work, agent, getattr(exc, "usage", None), None, started, type(exc).__name__)
+            _record(work, agent, getattr(exc, "usage", None), None, started, exc)
             why = ("allowance" if isinstance(exc, UsageLimitReached) else "service_busy" if isinstance(exc, RateLimited)
                    else "model_failed")
             raise Paused(why, work) from exc
@@ -381,14 +381,20 @@ def call_model(model, prompt, tools, tier, work, *, agent="lead"):
     raise AssertionError("unreachable")
 
 
-def _record(work, agent, usage, result, started, failed):
+def _record(work, agent, usage, result, started, failure):
+    """One call on the agent's record. A failed one keeps its kind and which check failed (D523): the reply itself is not kept,
+    so this is what says why it was refused. It stays in the sealed work; the turn's figures (accounts) take only the counts."""
     extra = dict(getattr(usage, "provider_extra", {}) or {})
-    work.calls.append({"agent": agent, "model": getattr(result, "model", None), "failed": failed,
-                       "tokens_in": getattr(usage, "tokens_in", None), "cached": getattr(usage, "cached_tokens", None),
-                       "written": extra.get("cache_write_tokens"),
-                       "tokens_out": getattr(usage, "tokens_out", None), "reasoning": extra.get("reasoning_tokens"),
-                       "cost_usd": getattr(usage, "cost_usd", None), "retries": getattr(result, "retries", None),
-                       "ms": int((time.perf_counter() - started) * 1000)})
+    record = {"agent": agent, "model": getattr(result, "model", None),
+              "failed": None if failure is None else type(failure).__name__,
+              "tokens_in": getattr(usage, "tokens_in", None), "cached": getattr(usage, "cached_tokens", None),
+              "written": extra.get("cache_write_tokens"),
+              "tokens_out": getattr(usage, "tokens_out", None), "reasoning": extra.get("reasoning_tokens"),
+              "cost_usd": getattr(usage, "cost_usd", None), "retries": getattr(result, "retries", None),
+              "ms": int((time.perf_counter() - started) * 1000)}
+    if failure is not None:
+        record["why"] = " | ".join(str(each) for each in (failure, failure.__cause__) if each is not None)
+    work.calls.append(record)
 
 
 #: D514 (2): what names one agent of its kind in the records joined from it - the lead's move that sent it (its call id); a

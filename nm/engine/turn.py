@@ -2,8 +2,8 @@
 R8.2; D520, 14 Dec 2026).
 
 A message sent: the turn is opened in the kept conversation store - one already saved comes back exactly as saved (P46) - the
-matter is read from the saved turns, the message and its papers (R3.1), and the lead is run (R4.2) with one Library for the
-turn (R3.3), the library's tools, the search agents (R4.3), the review (R6.1) and, where it is switched on, opposing counsel
+matter is read from the saved turns, the message and its papers (R3.1), the case file and passage labels go on from the last
+saved turn (D523), and the lead is run (R4.2) with one Library for the turn (R3.3), the library's tools, the search agents (R4.3), the review (R6.1) and, where it is switched on, opposing counsel
 (R4.4), every call on the turn's own model (D294, D470). The lead's work is sealed beside the conversation after every move and
 as the turn pauses (conversation.hold_work), so that a Stop, a pause or a restart loses nothing. When the lead has spoken and NM
 waits, the turn is committed in one write: the messages shown in it, in order, as the page's plain parts (released), the work,
@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from copy import deepcopy
 from datetime import date
 
 from nm.core_engine import conversation
@@ -71,7 +72,7 @@ def send(store, model, *, search, advocate_id, turn_id, message, chat_id=None, e
     if kept is not None and kept["request"] != context.request:
         raise ConversationRefused("This request identity belongs to a different message.", code="request_conflict",
                                   committed="not_committed")
-    work = lead.Work.from_json(json.dumps(kept["work"])) if kept is not None else lead.Work()
+    work = lead.Work.from_json(json.dumps(kept["work"])) if kept is not None else carried(context.rows)
     return _worked(store, model, context, work, search=search, cases=cases, citing_index=citing_index, effort=effort,
                    session_current=session_current, opposing_on=opposing_on, stopping=stopping, today=today)
 
@@ -113,6 +114,17 @@ def kept_turn(matter):
         return None
     return {"turn_id": kept["turn_id"], "message": kept["message"], "documents": kept["documents"],
             "choice": kept["choice"], "paused": kept["paused"], "elements": released(lead.Work.from_json(json.dumps(kept["work"])))}
+
+
+def carried(rows) -> lead.Work:
+    """The work a new message starts with (D523): the case file and the library's label table as the last saved turn left them,
+    so that the lead is shown each dispute under its label and a passage keeps its label for the whole conversation. Everything
+    else in a turn's work is that turn's own."""
+    for row in reversed(rows):
+        for kept in reversed(row.get("work") or ()):
+            if isinstance(kept, dict) and isinstance(kept.get("case_file"), dict):
+                return lead.Work(case_file=deepcopy(kept["case_file"]), labels=deepcopy(kept.get("labels") or []))
+    return lead.Work()
 
 
 def shown(matter):

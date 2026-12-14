@@ -105,6 +105,31 @@ def test_the_same_message_sent_again_while_its_work_is_kept_goes_on_from_that_wo
     assert answer["turn_id"] == "t1" and len(saved(store, answer["chat_id"]).brain_chat[0]["work"][0]["calls"]) == 3
 
 
+def test_the_next_message_starts_from_the_case_file_the_last_saved_turn_left_so_the_leads_moves_are_carried_out(store, parts):  # noqa: F811
+    # D523: in the first run on a real model the second turn began with an empty case file, so every move that named a dispute
+    # was thrown away unsaid and the lead read the law itself until the turn paused.
+    first = sent(store, Scripted([read_back(entry())], report()), parts)
+    model = Scripted([search(("X1", "What notice ends a monthly tenancy?"))],
+                     hand_back(not_found="No held provision on notice was found."), [ask(question())])
+    answer = sent(store, model, parts, chat_id=first["chat_id"], turn_id="t2", expected_version=None,
+                  message="Yes, that is right.")
+    assert not model.steps
+    opening = model.seen[0]["prompt"].user
+    assert words.CASE_FILE_NOW in opening and '"dispute": "X1"' in opening and "Rent arrears" in opening
+    [work] = saved(store, answer["chat_id"]).brain_chat[1]["work"]
+    assert [call["agent"] for call in work["calls"]] == ["lead", "search_agent", "lead"], "the search agent was sent"
+    assert list(work["case_file"]) == ["X1"] and work["case_file"]["X1"]["heading"] == "Rent arrears"
+
+
+def test_a_new_turn_keeps_each_passage_label_of_the_turns_before_it():
+    rows = [{"work": [{"case_file": {"X1": {"heading": "Rent arrears"}}, "labels": [{"label": "P1"}]}]}, {"work": []}]
+    work = turn.carried(rows)
+    assert work.case_file == {"X1": {"heading": "Rent arrears"}} and work.labels == [{"label": "P1"}]
+    work.case_file["X1"]["heading"] = "Changed"
+    assert rows[0]["work"][0]["case_file"]["X1"]["heading"] == "Rent arrears", "the saved turn is never changed (P46)"
+    assert turn.carried([]) == turn.lead.Work()
+
+
 class ServerStopped(Exception):
     """The server going down under a turn: nothing in the engine catches it."""
 
