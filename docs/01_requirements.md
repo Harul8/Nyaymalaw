@@ -2,14 +2,15 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2. The owner's answers of 14 December 2026 are applied. The requirements marked *new in 0.2* await the owner's yes. |
+| Status | Draft 0.3. The owner's answers of 14 December 2026 to OQ-9 to OQ-14 are applied, and OQ-15 is answered by measuring the library (Appendix A). The requirements marked *new in 0.3* or *changed in 0.3* await the owner's yes. OQ-16 to OQ-18 are open. |
 | Date | 14 December 2026 |
 | Next | Once accepted, 02 Architecture designs the parts that meet these requirements. |
 
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 14 Dec 2026 | First draft. |
-| 0.2 | 14 Dec 2026 | The owner's answers to OQ-1 to OQ-8 applied: translation of Hindi, Telugu and Urdu papers; drafting made a Must; users with legal education; each user works alone. 18 requirements added after a second look for gaps (marked *new in 0.2*), and FR-15, FR-27 and FR-34 changed. Open questions renamed OQ, so they no longer share IDs with the quality requirements. The library on record added as Appendix A. |
+| 0.2 | 14 Dec 2026 | The owner's answers to OQ-1 to OQ-8 applied: translation of Hindi, Telugu and Urdu papers; drafting made a Must; users with legal education; each user works alone. 18 requirements added after a second look for gaps (FR-38 to FR-55), and FR-15, FR-27 and FR-34 changed. Open questions renamed OQ, so they no longer share IDs with the quality requirements. The library on record added as Appendix A. |
+| 0.3 | 14 Dec 2026 | The owner's answers to OQ-9 to OQ-14 applied. Anyone may use NM, which is built for advocates (section 2, section 3, FR-53). A matter is kept for five years (FR-51). A court's original judgment that the advocate supplies can be relied on as authority (FR-56 added; FR-10, FR-11, FR-39, FR-46 and Q-1 changed). Replies and drafts are always in English (FR-49 made Won't). Version 1 serves many separate users (FR-57 added). The requirements new in 0.2 are accepted, and their marks removed. OQ-15 answered by measuring the library on 14 December 2026: Appendix A rewritten. The answers left three questions, OQ-16 to OQ-18. |
 
 ## How to read this document
 
@@ -48,16 +49,19 @@ exact source, and every gap is stated plainly.
 
 ## 2. Users and stakeholders
 
-Throughout this document, **the advocate** means NM's user: an enrolled advocate, or another person with legal education and
-knowledge (for example a law graduate working in chambers, or an in-house lawyer). NM is not offered to people without legal
-training.
+Throughout this document, **the advocate** means NM's user. NM is built for enrolled advocates and for others with legal
+education and knowledge, for example a law graduate working in chambers or an in-house lawyer. It works and talks with its user as
+one lawyer with another. Anyone may use NM: it takes a user's own statement of their qualification as given, checks nothing, and
+works with every user in the same way (OQ-9). *Changed in 0.3.*
+
+Version 1 serves many users. Each works alone, on their own matters (OQ-13).
 
 | Who | Relationship | What they need from NM |
 |---|---|---|
 | The advocate | Primary user | Sound, sourced advice and drafts; plain questions when NM needs something; no lost work |
-| The advocate's client | Affected, never a user | Their confidential papers protected; advice and drafts that hold up |
+| The advocate's client | Affected. NM is not built for them. *Changed in 0.3.* | Their confidential papers protected; advice and drafts that hold up |
 | The owner and operator | Runs and governs NM | Control of model instructions and spending; evidence of quality; a record that explains every failure |
-| The other side and the court | Affected, never users | Nothing from NM directly, but NM's citations and drafts will be tested before them, so they must hold |
+| The other side and the court | Affected. *Changed in 0.3.* | Nothing from NM directly, but NM's citations and drafts will be tested before them, so they must hold |
 
 ## 3. Scope
 
@@ -77,7 +81,9 @@ training.
 - Law from a model's memory, or from anything outside the held library and the advocate's papers.
 - Filing, sending or contacting anyone.
 - Case management, billing or a diary.
-- Serving people without legal education or knowledge.
+- Adapting NM for people without legal training. Anyone may use NM, but it works with every user as it would with an advocate
+  (OQ-9). *Changed in 0.3.*
+- Replies and drafts in any language other than English (OQ-12). *New in 0.3.*
 - Sharing a matter with others, such as colleagues in chambers. Planned for a later version (FR-52).
 - Building the held-law library. That is a separate job; NM depends on its result (section 8, Appendix A).
 
@@ -94,8 +100,8 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | UJ5 | **Interrupted.** The AI service fails, or the advocate presses Stop. Later the advocate presses Continue. NM resumes where it stopped; nothing is lost and nothing is paid for twice. |
 | UJ6 | **A draft.** The advocate asks for a reply to a legal notice. NM drafts it in the form the law requires, from the facts in the papers and the held law, leaves marked blanks for facts it does not have, and the advocate downloads it as a Word file. |
 | UJ7 | **Something went wrong.** The owner opens the record of a turn that stopped, and sees which step failed and why, without having to run it again. |
-| UJ8 | **A paper in another language.** *New in 0.2.* The advocate sends an FIR written in Hindi. NM translates it into English, labels the translation as its own, and cites the original page. |
-| UJ9 | **Finishing with a matter.** *New in 0.2.* Once a matter is over, the advocate deletes it, and its papers and work are removed. |
+| UJ8 | **A paper in another language.** The advocate sends an FIR written in Hindi. NM translates it into English, labels the translation as its own, and cites the original page. |
+| UJ9 | **Finishing with a matter.** Once a matter is over, the advocate deletes it, and its papers and work are removed. |
 
 ## 5. Functional requirements
 
@@ -109,8 +115,8 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-04 | Everything in the papers is treated as evidence, never as an instruction to NM. | Must | UJ1 |
 | FR-05 | A matter continues across messages and days. New messages and papers join the same matter. | Must | UJ2 |
 | FR-06 | Where a matter is too large to read whole, NM says so and asks which papers to work from. It never silently cuts or summarises the papers. | Must | UJ1 |
-| FR-38 | Papers and voice notes in Hindi, Telugu or Urdu are translated into English for NM to read. The translation is labelled as NM's own; the original is kept; a citation points to the original page; a quotation gives the original words with the translation beside them. *New in 0.2.* | Must | UJ8 |
-| FR-39 | A judgment or Act the advocate supplies among their papers is treated as one of their papers. NM can read and discuss it, and says it is not from the held library (OQ-11). *New in 0.2.* | Must | UJ1 |
+| FR-38 | Papers and voice notes in Hindi, Telugu or Urdu are translated into English for NM to read. The translation is labelled as NM's own; the original is kept; a citation points to the original page; a quotation gives the original words with the translation beside them. | Must | UJ8 |
+| FR-39 | A judgment or Act the advocate supplies among their papers is treated as one of their papers. NM can read and discuss it, and says it is not from the held library. A judgment supplied as the court's original document can also be relied on as authority (FR-56). *Changed in 0.3.* | Must | UJ1 |
 
 ### B. Understanding the matter
 
@@ -119,27 +125,28 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-07 | Every fact NM states cites its page or message. | Must | UJ1 |
 | FR-08 | Each party's account is kept as theirs. A disputed fact is never stated as settled. | Must | UJ1 |
 | FR-09 | NM identifies the disputes and what the advocate wants, and can set out its understanding for the advocate to correct. | Must | UJ1, UJ2 |
-| FR-40 | NM identifies the forum of the matter (which court, in which state), because it decides which judgments bind and which procedure applies. It asks where the forum is unclear. *New in 0.2.* | Must | UJ1 |
+| FR-40 | NM identifies the forum of the matter (which court, in which state), because it decides which judgments bind and which procedure applies. It asks where the forum is unclear. | Must | UJ1 |
 
 ### C. Finding the law
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-10 | Law comes only from the held library. | Must | UJ1 |
-| FR-11 | Every citation is to a passage NM retrieved from the library. Every quotation is word for word. | Must | UJ1 |
+| FR-10 | Law comes only from the held library, and from judgments the advocate supplies as the court's original document (FR-56). *Changed in 0.3.* | Must | UJ1 |
+| FR-11 | Every citation is to a passage NM retrieved from the library, or read in a judgment supplied under FR-56. Every quotation is word for word. *Changed in 0.3.* | Must | UJ1 |
 | FR-12 | An Act or judgment the advocate names is matched exactly. Near matches are offered as candidates for the advocate to confirm, never chosen silently. | Must | UJ1 |
 | FR-13 | Where the library records a later court's treatment of a judgment NM relies on, NM addresses it. | Must | UJ1 |
 | FR-14 | NM tells apart "the library holds nothing on this" and "this could not be searched, or was not fully searched", and says which applies. | Must | UJ1, UJ5 |
-| FR-41 | Where the law has changed over time, NM applies the version in force on the date that matters for the facts, and says which version it used. Where the library lacks that version, it says so. NM can say up to what date the held law is current. (For example, the criminal laws in force from 1 July 2024 replaced the Indian Penal Code, the Code of Criminal Procedure and the Indian Evidence Act.) *New in 0.2.* | Must | UJ1 |
-| FR-42 | For each judgment relied on, NM says which court gave it and whether it binds the forum of the matter or only persuades. *New in 0.2.* | Must | UJ1 |
-| FR-43 | NM tells apart the court's own reasoning from what counsel argued, what the court quoted and any dissent. It states as the court's holding only the reasoning of the court, or of the majority. *New in 0.2.* | Must | UJ1 |
-| FR-44 | Each judgment cited is named with its parties, court, date and the citations the library holds, so that the advocate can cite it in court. *New in 0.2.* | Must | UJ1, UJ6 |
+| FR-41 | Where the law has changed over time, NM applies the version in force on the date that matters for the facts, and says which version it used. Where the library lacks that version, it says so. NM can say up to what date the held law is current. (For example, the criminal laws in force from 1 July 2024 replaced the Indian Penal Code, the Code of Criminal Procedure and the Indian Evidence Act.) | Must | UJ1 |
+| FR-42 | For each judgment relied on, NM says which court gave it and whether it binds the forum of the matter or only persuades. | Must | UJ1 |
+| FR-43 | NM tells apart the court's own reasoning from what counsel argued, what the court quoted and any dissent. It states as the court's holding only the reasoning of the court, or of the majority. | Must | UJ1 |
+| FR-44 | Each judgment cited is named with its parties, court, date and the citations the library holds, so that the advocate can cite it in court. | Must | UJ1, UJ6 |
+| FR-56 | A judgment the advocate supplies as the court's original document can be relied on as authority, as a held judgment would be. NM marks it as supplied by the advocate and not held in the library, and says whether it binds the forum (FR-42). What counts as the original document is OQ-18. *New in 0.3 (OQ-11).* | Must | UJ1, UJ2 |
 
 ### D. Analysis and advice
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-15 | For each dispute, NM says where the advocate stands and why, what the other side's best case is, what can still go wrong, and the next steps open to the advocate. *Next steps added in 0.2.* | Must | UJ1, UJ2 |
+| FR-15 | For each dispute, NM says where the advocate stands and why, what the other side's best case is, what can still go wrong, and the next steps open to the advocate. | Must | UJ1, UJ2 |
 | FR-16 | NM says how the disputes bear on each other: a concession in one that hurts another, or remedies and forums that compete. | Should | UJ1 |
 | FR-17 | Each time limit gives its provision, its starting event, the working and the last day, in a form that can be checked. | Must | UJ1 |
 | FR-18 | Amounts and dates match the papers, and any arithmetic is shown so that it can be checked. | Must | UJ1 |
@@ -164,18 +171,18 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-28 | A reply can be downloaded as a Word file or a PDF. | Should | UJ1 |
 | FR-29 | While NM works, the advocate sees what it is doing. | Should | UJ1 |
 | FR-30 | A board shows each dispute and where it stands. | Should | UJ1, UJ2 |
-| FR-55 | NM works in a phone's browser as well as on a computer. *New in 0.2.* | Should | UJ1 |
+| FR-55 | NM works in a phone's browser as well as on a computer. | Should | UJ1 |
 
 ### G. Drafting
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-27 | NM drafts the documents the advocate asks for, such as a legal notice, a reply to a notice, a plaint, a written statement, a petition, an application or an affidavit. *Made a Must in 0.2 (OQ-4).* | Must | UJ6 |
-| FR-45 | A draft follows the form the held law prescribes for that document, where it prescribes one, and the advocate's own template where they give one. *New in 0.2.* | Must | UJ6 |
-| FR-46 | Every fact in a draft comes from the papers or the advocate's messages, and every authority from the held library. A fact NM does not have is left as a clearly marked blank, never invented. *New in 0.2.* | Must | UJ6 |
-| FR-47 | A draft can be downloaded as an editable Word file. *New in 0.2.* | Must | UJ6 |
-| FR-48 | The advocate can ask for changes to a draft; NM revises it and says what changed. *New in 0.2.* | Should | UJ6 |
-| FR-49 | A draft can be translated into Hindi, Telugu or Urdu (OQ-12). *New in 0.2.* | Could | UJ6 |
+| FR-27 | NM drafts the documents the advocate asks for, such as a legal notice, a reply to a notice, a plaint, a written statement, a petition, an application or an affidavit. | Must | UJ6 |
+| FR-45 | A draft follows the form the held law prescribes for that document, where it prescribes one, and the advocate's own template where they give one. | Must | UJ6 |
+| FR-46 | Every fact in a draft comes from the papers or the advocate's messages, and every authority from the held library or a judgment supplied under FR-56. A fact NM does not have is left as a clearly marked blank, never invented. *Changed in 0.3.* | Must | UJ6 |
+| FR-47 | A draft can be downloaded as an editable Word file. | Must | UJ6 |
+| FR-48 | The advocate can ask for changes to a draft; NM revises it and says what changed. | Should | UJ6 |
+| FR-49 | A draft can be translated into Hindi, Telugu or Urdu. Not in version 1: replies and drafts are always in English (OQ-12). *Changed in 0.3: made Won't.* | Won't | UJ6 |
 
 ### H. Keeping the work
 
@@ -184,8 +191,8 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-31 | Every conversation is saved, and a saved conversation is never altered. | Must | UJ2 |
 | FR-32 | Interrupted work resumes from where it stopped, without redoing work already paid for. | Must | UJ5 |
 | FR-33 | Each reply records which model instructions and which version of the library produced it. | Must | UJ7 |
-| FR-50 | The advocate can see a list of their matters and reopen any of them. *New in 0.2.* | Must | UJ2 |
-| FR-51 | The advocate can delete a matter, and its papers and work are then removed within a stated time. Otherwise a matter is kept for a stated period (OQ-10). *New in 0.2.* | Must | UJ9 |
+| FR-50 | The advocate can see a list of their matters and reopen any of them. | Must | UJ2 |
+| FR-51 | The advocate can delete a matter, and its papers and work are then removed within a stated time. Otherwise a matter is kept for five years (OQ-10). From when the five years run, what happens at their end, and how soon a deleted matter must be gone, is OQ-17. *Changed in 0.3.* | Must | UJ9 |
 
 ### I. Access and governance
 
@@ -195,9 +202,10 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-35 | Only processors the owner has approved receive matter material, and what is sent where is logged. | Must | All |
 | FR-36 | The owner approves the exact instructions given to models, and any change to them can be detected. | Must | UJ7 |
 | FR-37 | For every turn, the owner can see the calls made, their cost and time, and every failure with its reason. The diagnostic record carries no matter content. | Must | UJ7 |
-| FR-52 | A matter can be shared with others, such as colleagues in chambers. Planned for a later version (OQ-5). *New in 0.2.* | Won't | — |
-| FR-53 | At sign-up the user states their legal qualification; NM is offered only to people with legal education (OQ-9). *New in 0.2.* | Should | All |
-| FR-54 | The advocate can mark a reply or draft as wrong or helpful, with a note, and the owner sees it. *New in 0.2.* | Should | UJ7 |
+| FR-52 | A matter can be shared with others, such as colleagues in chambers. Planned for a later version (OQ-5). | Won't | — |
+| FR-53 | At sign-up the user states their legal qualification. NM takes the statement as given and does not check it, and a user without legal training may still use NM (OQ-9). *Changed in 0.3.* | Should | All |
+| FR-54 | The advocate can mark a reply or draft as wrong or helpful, with a note, and the owner sees it. | Should | UJ7 |
+| FR-57 | The owner can see each user's account with its usage and cost, and can suspend or close it. *New in 0.3 (OQ-13).* | Should | All |
 
 ## 6. Quality requirements, ranked
 
@@ -207,7 +215,7 @@ chosen before anything has been measured is a guess (OQ-7).
 
 | Rank | ID | Quality | Requirement | Measure | Target |
 |---|---|---|---|---|---|
-| 1 | Q-1 | Grounded | Every point of law rests on a held passage; every fact on a page or a message. | Citations and quotations that check out; unsupported statements found by review and by people reading test matters | Set from the first measured run |
+| 1 | Q-1 | Grounded | Every point of law rests on a held passage, or on a passage of a court's original judgment the advocate supplied (FR-56); every fact on a page or a message. *Changed in 0.3.* | Citations and quotations that check out; unsupported statements found by review and by people reading test matters | Set from the first measured run |
 | 2 | Q-2 | Confidential | Matter material reaches only approved processors; diagnostic records carry none. | Matter text sent to an unapproved processor, according to the outgoing-data log | None |
 | 3 | Q-3 | Honest about limits | What was not found, read or checked is said. "Not assessed" is never shown as "no authority". | Test matters with the governing law deliberately absent | Set from the first measured run |
 | 4 | Q-4 | Useful | Advice and drafts cover each dispute, the other side, the risks and the dates. | Points a good advocate must catch that NM catches, on test matters with answer keys written first, graded A to F | Set from the first measured run |
@@ -243,10 +251,10 @@ These are given, not chosen.
 
 | # | Assumption or dependency | If it is wrong |
 |---|---|---|
-| D-1 | A held-law library of Acts and judgments exists. It is built and updated by a separate job, and records its own version. Version 1 uses the library as it is held now (OQ-3; Appendix A). | NM cannot meet FR-10 to FR-14 or FR-41 to FR-44 |
+| D-1 | A held-law library of Acts and judgments exists. It is built and updated by a separate job, and records its own version. Version 1 uses the library as it is held now (OQ-3; measured in Appendix A). | NM cannot meet FR-10 to FR-14 or FR-41 to FR-44 |
 | D-2 | At least one approved AI model provider is available. | NM cannot work. It must pause and say so (FR-22, FR-32) |
 | D-3 | NM is built and run by a very small team: the owner with AI coding assistants. | Q-9 matters less, and the design could afford more parts |
-| D-4 | Users practise in India. Most papers are in English; some are in Hindi, Telugu or Urdu. NM's replies and drafts are in English (OQ-12). | Replies and drafts would also need translation |
+| D-4 | Users practise in India. Most papers are in English; some are in Hindi, Telugu or Urdu. NM's replies and drafts are always in English (OQ-12). | Replies and drafts would also need translation |
 | D-5 | Scanned and photographed pages in Devanagari, Telugu and Urdu script can be read reliably by an approved service. | FR-38 cannot be met for scans in that script. To be measured early, script by script |
 
 ## 9. Open questions
@@ -257,30 +265,33 @@ These are given, not chosen.
 |---|---|---|---|
 | OQ-1 | Is the ranking of qualities right? | Yes. | Section 6 stands |
 | OQ-2 | Which languages are the papers in? | Mostly English, but also Hindi, Telugu and Urdu, translated. | FR-38, UJ8, D-4, D-5 |
-| OQ-3 | What must the library hold for version 1? | Whatever is already held in the local legal database. | D-1, Appendix A; still to be confirmed against the folder (OQ-15) |
+| OQ-3 | What must the library hold for version 1? | Whatever is already held in the local legal database. | D-1, Appendix A; checked against the folder on 14 December 2026 (OQ-15) |
 | OQ-4 | Is drafting a Must for version 1? | Must. | FR-27 made a Must; FR-45 to FR-49; UJ6 |
 | OQ-5 | One advocate or many; can matters be shared? | Each works alone; sharing is good to have and can be built later. | FR-34; FR-52 (Won't) |
-| OQ-6 | Does NM never serve a person without an advocate? | Yes, but it should serve users with legal education and knowledge. | Section 2; FR-53 |
+| OQ-6 | Does NM never serve a person without an advocate? | Yes, but it should serve users with legal education and knowledge. | Section 2; FR-53. Widened by OQ-9 |
 | OQ-7 | The targets left open. | Looks right. | Measures stand; numeric targets set from the first measured run |
-| OQ-8 | Are any priorities wrong? | They look right; look again for anything missing. | 18 requirements added, marked *new in 0.2* |
+| OQ-8 | Are any priorities wrong? | They look right; look again for anything missing. | 18 requirements added in 0.2 |
+| OQ-9 | Is a user's own statement of their legal qualification enough, or must it be checked, for example by Bar Council enrolment number? | Their own statement is enough. Anyone can use NM; its working style and conversation are built for advocates. | Section 2, section 3 and FR-53 changed. NM is no longer offered only to people with legal education. Raises OQ-16 |
+| OQ-10 | How long is a matter kept, and how soon after deletion must it be gone? | Five years. | FR-51 changed. The rest of the question is OQ-17 |
+| OQ-11 | Can a judgment or Act the advocate supplies, which the library does not hold, be relied on as authority, or only discussed? | Yes, if the user supplies the court's original document. | FR-56 added; FR-10, FR-11, FR-39, FR-46 and Q-1 changed. Raises OQ-18 |
+| OQ-12 | Are replies and drafts always in English? | Yes. | FR-49 made Won't; section 3; D-4 |
+| OQ-13 | Does version 1 serve one user only, or several users who each work alone? | Many separate individual users. | Section 2; FR-34 stands; FR-57 added |
+| OQ-14 | Do the requirements new in 0.2, and their priorities, stand? | Yes. | FR-38 to FR-55, UJ8 and UJ9 accepted as written; their *new in 0.2* marks removed |
+| OQ-15 | Is the library on record (Appendix A) what the local legal database holds today? | Answered by measurement on 14 December 2026, not by the owner: yes. The stores NM searches match the 8 November record exactly. | Appendix A rewritten with today's figures, and with what lies in the folder but is not searched |
 
 ### Still open
 
 | # | Question |
 |---|---|
-| OQ-9 | Is a user's own statement of their legal qualification enough, or must it be checked, for example by Bar Council enrolment number? |
-| OQ-10 | How long is a matter kept, and how soon after deletion must it be gone? |
-| OQ-11 | Can a judgment or Act the advocate supplies, which the library does not hold, be relied on as authority (marked as supplied by the advocate), or only discussed? |
-| OQ-12 | Are replies and drafts always in English, or should NM also write them in Hindi, Telugu or Urdu? FR-49 is a Could until this is answered. |
-| OQ-13 | Does version 1 serve one user only, or several users who each work alone? |
-| OQ-14 | Do the requirements marked *new in 0.2*, and their priorities, stand? |
-| OQ-15 | Is the library on record (Appendix A) what the local legal database holds today? |
+| OQ-16 | Anyone may use NM, but it is built for lawyers (OQ-9). Should NM tell a user who states that they have no legal training that its replies are written for lawyers, and are not advice to act on without one? (FR-53) |
+| OQ-17 | A matter is kept for five years (OQ-10). Five years from what: the matter's last message, or its start? At the end, is the matter deleted, and is the advocate told beforehand? After the advocate deletes a matter, how soon must it be gone? (FR-51) |
+| OQ-18 | A judgment the advocate supplies as the court's original document can be relied on (FR-56). What counts as the original: a certified copy, a copy from the court's own website, any copy that bears the court's seal or signature? Is the advocate's word that it is the original enough, as their word on their qualification is (OQ-9)? And may an Act or rule the advocate supplies, which the library does not hold, be relied on in the same way? |
 
 ## 10. Glossary
 
 | Term | Meaning |
 |---|---|
-| The advocate | NM's user: an enrolled advocate, or another person with legal education and knowledge |
+| The advocate | NM's user. NM is built for advocates and others with legal education and knowledge, though anyone may use it |
 | Held law | The Acts and judgments in NM's library, in their exact stored words |
 | Matter | One case or problem the advocate brings, with its messages and papers |
 | Turn | One message from the advocate and all of NM's work until it replies and waits |
@@ -291,26 +302,148 @@ These are given, not chosen.
 
 ---
 
-## Appendix A. The library on record
+## Appendix A. The library, as measured on 14 December 2026
 
-**Source.** `Archived/docs/BASELINE.md`, section 0, measured on 8 November 2026 from the judgment store `judgments_v4` and the Acts
-store `acts_v5`. It has **not yet been checked against the local legal database** (OQ-15). Until it is, treat these figures as
-the last measurement, not as what the library holds today.
+*Rewritten in 0.3 (OQ-15).*
 
-**Judgments: 34,037.**
+**How it was measured.** On 14 December 2026, read-only, in the owner's local checkout. The two stores were opened read-only, and
+nothing in the legal database was moved, changed or copied. Each figure names the store or file it comes from. A search that
+found nothing means "not found", not "not held"; what was not checked is said.
+
+**Terms used here.** A *store* is a searchable copy of the law. It holds *passages*, the pieces each judgment or Act is cut into,
+with a record of where each comes from, and *indexes* that find passages by their words and by their meaning. The *raw files*
+are the texts the stores were built from. A *lineage record* names the store the app uses and fingerprints its files.
+
+### Which stores NM searches
+
+By default the app searches the two stores that its lineage records name, both in `legal_database/vector_store/`. A private
+setting can point the app at another folder. That setting lives in the private settings file, which was not opened, so whether
+the running server uses another folder was not assessed.
+
+| Store | Holds | Passages | Built | Lineage record |
+|---|---|---:|---|---|
+| `judgments_v4` | Judgments | 990,668 | 8 Nov 2026 | `.nm/retrieval/judgments.lineage.json` |
+| `acts_v5` | Acts, rules and other instruments | 351,184 | 20 Oct 2026; corrected 5 and 9 Nov 2026 | `.nm/retrieval/bare_acts.lineage.json` |
+
+### Judgments: 34,037
+
+Counted from the passage store of `judgments_v4`.
 
 | Court | Judgments | Years held | After 2018 |
 |---|---:|---|---:|
 | Supreme Court of India | 29,748 | 1950–2026 | 7,477 |
-| High Court of Telangana (filed as the Andhra Pradesh High Court) | 4,289 | 1954–2018 | 0 |
+| High Court of Andhra Pradesh, and from June 2014 the common High Court at Hyderabad. The store labels it "High Court of Telangana"; 4,280 were filed as "High Court of Andhra Pradesh" and 9 as "Andhra HC (Pre-Telangana)". | 4,289 | 1954–2018 | 0 |
 
-**Acts: 1,621** (Union of India 1,259; Telangana 362). The Acts store includes both the earlier and the current criminal laws:
-the Indian Penal Code, the Code of Criminal Procedure and the Indian Evidence Act (recorded as not in force), and the Bharatiya
-Nyaya Sanhita, the Bharatiya Nagarik Suraksha Sanhita and the Bharatiya Sakshya Adhiniyam (in force).
+**By decade.**
 
-**What this means for the requirements.**
-- No High Court judgment after 2018 is held. Nor is any judgment of the Andhra Pradesh High Court sitting since 2019, of the
-  Delhi High Court, or of any other High Court. NM must say when a forum's own High Court authority is not held (FR-14, FR-42),
-  and must not present that gap as an absence of law.
-- Earlier and current versions of the criminal laws are both held, so FR-41 (the version in force on the relevant date) can be
-  met for them.
+| Decade | Supreme Court | High Court |
+|---|---:|---:|
+| 1950s | 1,054 | 242 |
+| 1960s | 2,828 | 510 |
+| 1970s | 2,991 | 531 |
+| 1980s | 2,670 | 586 |
+| 1990s | 3,423 | 1,101 |
+| 2000s | 4,000 | 1,068 |
+| 2010s | 6,557 | 251 |
+| 2020s | 6,225 | 0 |
+
+- **The High Court's holdings thin out after 2007.** There are 13 judgments from 2008, none from 2009 or 2010, 25 from 2011 to
+  2016, 81 from 2017 and 145 from 2018.
+- **Supreme Court judgments after 2018, by year:** 1,252 (2019), 688 (2020), 710 (2021), 1,290 (2022), 1,058 (2023), 1,036
+  (2024), 1,435 (2025) and 8 (2026).
+- **What the store records for each judgment.** Its year, but not its full date. A reporter citation is recorded for 23,486
+  Supreme Court judgments (79%) and 3,299 High Court judgments (77%). None is recorded for the other 7,252.
+- **No other court.** No judgment of any other High Court is held. Nor is any judgment of the High Court for the State of
+  Telangana or the High Court of Andhra Pradesh given since they separated on 1 January 2019.
+
+### Acts: 1,621
+
+Counted from the catalogue of `acts_v5`. "In force" and "not in force" are as India Code showed them on 19 October 2026, when
+the Acts were last taken from it.
+
+| Instrument | Union of India | Telangana | Total |
+|---|---:|---:|---:|
+| Acts in force | 849 | 325 | 1,174 |
+| Acts not in force | 203 | 2 | 205 |
+| Acts whose standing is not recorded (Finance and Appropriation Acts) | 14 | 0 | 14 |
+| Amending Acts (standing not recorded) | 103 | 3 | 106 |
+| Rules, orders and other subordinate instruments (standing not recorded) | 88 | 30 | 118 |
+| Other | 2 | 2 | 4 |
+| **Total** | **1,259** | **362** | **1,621** |
+
+- **Where the texts come from.** 1,009 were taken from India Code on 19 October 2026 (Union 846, Telangana 163; 67 of them read
+  from India Code's PDFs). The other 612 are the library's own earlier copies (Union 413, Telangana 199). The store does not
+  record the date of those copies.
+- **Against India Code.** Every one of the 1,141 Acts India Code listed on 19 October 2026 for the Union (848) and for Telangana
+  (293) is held. They were matched by India Code's own identifier, using its list in
+  `raw_data/IndiaCode/2026-10-19/manifest.json`.
+- **One text of each Act.** No two held instruments share a title within a jurisdiction. Each is held in the wording its source
+  gave, with India Code's footnotes on amendments kept beside it. How far those footnotes and the 106 amending Acts give the
+  earlier wording of an amended provision was not assessed.
+- **The criminal laws.** The Indian Penal Code, the Code of Criminal Procedure and the Indian Evidence Act are held and recorded
+  as not in force. The Bharatiya Nyaya Sanhita, the Bharatiya Nagarik Suraksha Sanhita and the Bharatiya Sakshya Adhiniyam are
+  held and in force. So are the Constitution of India, the Code of Civil Procedure and the Limitation Act.
+- **Years.** From Hyderabad State Acts dated in the Fasli era up to three Union Acts of 2026.
+
+### In the folder, but not searched
+
+None of these is in a store NM searches. They were reported, not added.
+
+1. **514 Act files left out when `acts_v5` was built**, according to its selection record
+   (`vector_store/acts_v5/selection.json`):
+   - 486 Andhra Pradesh-era instruments in `raw_data/BareActs/Telangana` that India Code does not list under Telangana (owner
+     decision P23, 19 October 2026);
+   - 24 further files of Acts that are already held;
+   - 4 files that are not an Act's text.
+2. **15 Act files set aside as duplicates** in `raw_data/_duplicates_archived` (10 Telangana, 5 Union). Whether each one
+   duplicates a held Act was not assessed.
+3. **An older store**: `vector_store/chunks.db` (last written 11 October 2026), with its indexes `caselaws_v2.index` and
+   `caselaws_bm25s` (26 August 2026).
+   - Judgments. It holds 33,790 judgments. All but two have the same name in `judgments_v4`. Of those two, one is held in
+     `judgments_v4` under a new name. The other, a Supreme Court judgment of 2017 that came from a source other than the raw files,
+     was not found in `judgments_v4` by its parties' names.
+   - Acts. Its Act passages carry 3,211 Act names in an older naming scheme. They were not compared Act by Act with `acts_v5`.
+4. **A second index of the Acts, built on their wording** (`vector_store/acts_v5/acts_v5_wording.index`, 8 November 2026). It was
+   built over the same Acts before the 9 November correction and was never put into use, so it adds no law.
+5. **A table of 875 sections of the earlier criminal laws, matched to the current ones** with a confidence grade
+   (`legal_database/succession_map.csv`, 25 August 2026). An example row matches section 302 of the Indian Penal Code to
+   section 103 of the Bharatiya Nyaya Sanhita. The app's code does not read it.
+6. **Elsewhere in the main folder**:
+   - the working cache of the same India Code fetch of 19 October 2026 (`outputs/corpus-indiacode-20261019`, 4,782 files);
+   - 15 Union Act texts from an earlier fetch of 10 October 2026, all 15 of them held in `acts_v5`.
+
+   No other judgments, and no judgment of another court, were found.
+
+   The search looked for folders of text, PDF, Word, web-page and data files. It skipped program and package folders, Git's own
+   records, and a link to the legal database inside an old review copy. It did not open every file, so a single stray judgment
+   could have been missed.
+
+**No judgment is waiting to be added.** All 34,037 judgment files in `raw_data/CaseLaws` (29,748 Supreme Court, 4,289 High
+Court) are in `judgments_v4`. The store holds no judgment from a file that is not there, and no judgment file is newer than the
+store.
+
+### What changed since the 8 November record
+
+**In the stores NM searches, nothing.** The counts of judgments and Acts, the courts, the years and the count after 2018 all
+match the 8 November record exactly. The only changes the lineage records show since then are two corrections to the Limitation
+Act's text on 9 November 2026, which left the number of Acts unchanged.
+
+**New in this measurement:**
+- how the High Court's judgments spread over the years;
+- that the store records each judgment's year but not its date, and how many judgments have a citation;
+- where the Acts' texts come from, and their standing by kind of instrument;
+- what lies in the folder but is not searched.
+
+### What this means for the requirements
+
+- **The High Court gap.** No High Court judgment after 2018 is held, and the High Court's holdings are thin after 2007. NM must
+  say when a forum's own High Court authority is not held (FR-14, FR-42), and must not present that gap as an absence of law. A
+  recent judgment the advocate supplies as the court's original document can fill part of the gap (FR-56).
+- **Versions of the law (FR-41).** Both the earlier and the current criminal laws are held, so FR-41 can be met for them. For
+  other amended Acts, whether the earlier wording is held was not assessed. NM can say how current the held law is: Acts as India
+  Code showed them on 19 October 2026, and Supreme Court judgments into 2026.
+- **Citing a judgment (FR-44).** FR-44 asks for a judgment's date and citations. The library records only the year, and no
+  citation for 7,252 judgments (21%). Where the date is needed, it must come from the judgment's own text. How often that text
+  gives the date was not assessed.
+- **Andhra Pradesh-era instruments.** The 486 instruments left out under decision P23 are not searched. A matter that turns on one
+  of them finds nothing in the library, and NM must say that the instrument is not held (FR-14).
