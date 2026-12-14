@@ -48,7 +48,9 @@ ROOT = Path(__file__).resolve().parent.parent
 #: D521 (taken by Claude on the owner's instruction of 14 Dec 2026 to delete the legacy code; plan row R0.80): the words that
 #: only the 8 December loop used (its system words, look-up and write steps and their two schemas, and four headings) went
 #: with the loop. No word any live role is given changed.
-FINGERPRINT = "95ef1bb7e6391d3c10572e8b098c2368ac212eb386d76e6bc3d4bb2b6711d7b6"
+#: D522 (owner, 14 Dec 2026, plan row R0.81, "'Five to ten plain lines' -- agreed"): the read-back's and the full
+#: advice's "understood" ask for it "briefly, in plain lines" instead of "in five to ten plain lines".
+FINGERPRINT = "51457ffe72270147a76af5a007a3e7479f6136b2f6563e5b5df388a4311776c9"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():

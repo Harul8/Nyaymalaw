@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 8ca30007 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 7d326a2f on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 14 December 2026
 
@@ -149,6 +149,7 @@ Found along the way, not yet acted on:
 - R0.78 D519 The first working engine before the rest
 - R0.79 D520 Connecting the engine to the server and the store
 - R0.80 D521 Nimble NM: a branch without the legacy
+- R0.81 D522 The four proposals agreed; Python back; the first end-to-end run
 
 ### R0.1 The model does the work
 
@@ -1199,6 +1200,23 @@ Found along the way, not yet acted on:
 **Status.** Done 14 Dec 2026 on nimble_NM; four proposals in the review await the owner's word
 
 **Imports from old engine.** None: this removes them.
+
+### R0.81 D522 The four proposals agreed; Python back; the first end-to-end run
+
+**What it does.** The owner's answers, 14 Dec 2026, to the four proposals of docs/NIMBLE_NM_REVIEW.md (D521): (1) the case file written twice on every move - 'agree with this, we should write once and also review what is getting written?'; (2) the fixed move limits - 'agreed'; (3) 'five to ten plain lines' - 'agreed'; (4) figures held back - 'agreed'. And the owner's instruction: 'install dependencies including python for the new engine - start the servers and run a small test matter to test the application end to end'; and, earlier, 'Yes, move it' (the main folder onto nimble_NM, told that the pilot then runs nimble_NM's code once it restarts). Claude's decisions on how, for the owner to read. (A) THE FOUR CHANGES: (1) the lead's analysis of a dispute is written once - designed after the end-to-end run, which shows what the lead actually writes in the case file and in its messages; (2) the move limits stay only as safety stops, set from what the run's turns use, and the model is told of a count only when one is reached; (3) 'five to ten plain lines' becomes 'briefly, in plain lines'; (4) figures held back are watched in the run, and nothing changes before it. Each word change is named for the owner to read when built. (B) PYTHON AND DEPENDENCIES: the project's own python.exe is put back from the copy it was renamed to (byte-identical, signed); every module of nimble_NM is imported on it and the installed packages checked against the requirements. (C) THE MAIN FOLDER: both stores (.nm/matters, .nm/pilot) copied to .nm/backups first; the pilot checked idle; the folder moved onto nimble_NM by Git (no file of the owner's outside Git is touched; legal_database is ignored by Git and not touched); compiled leftovers of deleted modules removed. From then the pilot shows the new engine and keeps the old engine's conversations without showing them (D481). (D) THE SERVERS: the pilot restarted so that it runs one consistent code (its scheduled task starts it again), and the dev server started on 8071 with its errors logged; each checked healthy. (E) THE TEST MATTER: one small invented matter - invented parties, no real papers - sent through the page on the dev server, on the advocate's default model and effort; the read-back confirmed, then the work carried to its end; saved and reopened. A cap of US$1 for the run, stopped if reached. Recorded: each message, the case file, every call, tokens, time and cost; and a review of what the engine wrote against the papers and the law it was given.
+
+**Rests on.** The owner's answers of 14 Dec 2026; D521; D519; D481; D482 (superseded for the main folder by the owner's 'Yes, move it').
+
+**Depends on.** R8.1; D521.
+
+**How we know it works.** The servers healthy on nimble_NM's code; one invented matter answered end to end through the page, saved and reopened; its calls and cost recorded.
+14 Dec 2026, DONE: python.exe put back from its renamed copy (identical, signed); every requirement of nimble_NM installed (pyproject's engine extras and requirements-hosting.txt; only evaluation and acquisition extras absent, none used by the engine); both stores backed up to .nm/backups/before-nimble-20261214 (2,171 + 88 files); the main folder moved onto nimble_NM by Git and compiled leftovers removed; the pilot restarted on nimble_NM's code (local and public health 200); the dev server started on 8071 with a US$1 ledger. THE RUN (invented cheque-dishonour matter, one invented paper, Luna, Standard): the read-back came in about 1 minute ($0.006), understood the papers, named four disputes, asked four fair questions and rightly noticed the paper's 'invented' label. After the answers the research ran 10 minutes and PAUSED 'out of shape' with nothing shown: 15 lead calls in sequence, every one the lead's own (it read the law itself, one passage a move, and sent no search agent), its input growing from 7,000 to 154,000 tokens; two long writes (7,480 and 9,483 output tokens - the second took 3 min 54 s); four replies out of shape (each resent at full price, the cache missed), the last two in a row pausing the turn. Cost $0.0998 in 24 calls. The kept record names only 'SchemaViolation', not which check failed - a diagnostic gap. Not yet: the advice itself, the review, the reopened conversation.
+
+**Status.** Run made 14 Dec 2026: read-back good; research paused out of shape after 10 min; change (3) built
+
+**Notes and evidence.** 14 Dec 2026: change (3) built in the build copy - instructions.py 'understood' in read_back and full_advice now ask 'briefly, in plain lines'; the fixed-words fingerprint re-pinned (51457ffe...). Page findings from the run: the attachment chip covers the first lines of the message box; nothing is shown while the research works (R7.1 progress lines); the server's health report still names the old engine's stages (composition.py health()).
+
+**Imports from old engine.** None.
 
 ## The build, piece by piece
 

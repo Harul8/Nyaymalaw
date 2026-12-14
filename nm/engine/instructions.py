@@ -194,7 +194,7 @@ LEAD_MOVES = {
                        "file and any questions only they can answer before you research. NM then waits for them to confirm or "
                        "correct it.",
         "parameters": _closed({
-            "understood": _texts("What you understood of the matter, in five to ten plain lines, each citing its page or "
+            "understood": _texts("What you understood of the matter, briefly, in plain lines, each citing its page or "
                                  "message; mark anything you assume as an assumption."),
             "questions": _list(QUESTION, "Only what the advocate alone can answer before you research; none if nothing."),
             "case_file": CASE_FILE,
@@ -240,7 +240,7 @@ LEAD_MOVES = {
     "full_advice": {
         "description": "Give your full advice once every dispute is done and you have looked across them all. NM then waits.",
         "parameters": _closed({
-            "understood": _texts("What you understood of the matter and of what the advocate wants, in five to ten plain "
+            "understood": _texts("What you understood of the matter and of what the advocate wants, briefly, in plain "
                                  "lines; mark anything you assume as an assumption."),
             "first_thing": _text("The first thing the advocate should do."),
             "disputes": _list(_closed({
