@@ -5,6 +5,7 @@ Every decision made for the new engine and every finding, measurement and propos
 ## What stands open, 14 December 2026
 
 Waiting for your word:
+- D525, your direction of 14 Dec 2026 (the model decides how to answer; nothing restricts what you may ask): the exact new words wait for your yes; nothing is built yet.
 - R4.2, the lead's move loop: built offline (nm/engine/lead.py, 21 tests). Its first live run waits for R4.3 (the search agent and the library's tool words) and your word on a paid run.
 - R4.2's gaps for your word: nothing yet bounds a lead that keeps speaking and going on (each message resets the count of 12) - D516 leaves it to R10.1's measure of one go, a bound then on your word; a refused move shows the lead the case file rather than naming the unknown dispute (R5.7 will). The third gap - the rest of a proposal carried out after NM says it waits - is closed by D516.
 - R4.3, the search agent: built offline (nm/engine/search_agent.py, nm/engine/library_tools.py; 58 tests) and every tool run free against the real library. Its first live run waits for your word on a paid run.
@@ -150,6 +151,9 @@ Found along the way, not yet acted on:
 - R0.79 D520 Connecting the engine to the server and the store
 - R0.80 D521 Nimble NM: a branch without the legacy
 - R0.81 D522 The four proposals agreed; Python back; the first end-to-end run
+- R0.82 D523 The first run's stop traced: the case file was not carried into the next message
+- R0.83 D524 The rerun's stop: labels of an unshown draft; a refused reply's status
+- R0.84 D525 The advocate's direction decides; the model chooses how to answer
 
 ### R0.1 The model does the work
 
@@ -1217,6 +1221,24 @@ Found along the way, not yet acted on:
 **Notes and evidence.** 14 Dec 2026: change (3) built in the build copy - instructions.py 'understood' in read_back and full_advice now ask 'briefly, in plain lines'; the fixed-words fingerprint re-pinned (51457ffe...). Page findings from the run: the attachment chip covers the first lines of the message box; nothing is shown while the research works (R7.1 progress lines); the server's health report still names the old engine's stages (composition.py health()).
 
 **Imports from old engine.** None.
+
+### R0.82 D523 The first run's stop traced
+
+A second message started with an empty case file, so code threw away the lead's moves that named its disputes, the search agents and two full advices among them. Fixed: a new message starts from the saved case file and passage labels; a failed call records why.
+
+### R0.83 D524 The rerun's stop
+
+A dispute label shown only in a draft the review sent back is now still usable. Not fixed: after a send-back the model wrote words while a move was required, and the reply was cut off.
+
+### R0.84 D525 The advocate's direction decides; the model chooses how to answer
+
+**What it does.** Owner, 14 Dec 2026, on the browser test of 23d5020e, where a chronology the advocate asked for was refused: 'is the NM's design? I want the model to decide what to do, not put any restrictions on user directions'.
+
+FOUND (read in the code, no run): it is design, not a coding slip. D463 (4) makes a short answer the provisions or judgments asked for, and code holds it to law labels (checks._label_field). D496 (1) gives one move for each fixed kind of message and none for anything else. The call requires a move (model adapter, tool_choice 'required'), so words outside a move are not received. D496 (3) and code (lead.ALWAYS_WAITS) end the turn after every read-back, short answer and full advice, whatever the advocate asked, which contradicts the read-back wording of 23d5020e.
+
+PROPOSED, NOT AGREED (the words await the owner's yes, D453 (6)): (1) the lead may answer in its own words without a move; that answer is checked and reviewed like any other and NM waits; (2) the short-answer move is removed; (3) a read-back and the full advice say wait or go on, as a dispute's findings do; (4) a message with nothing in it is not counted as shown (the test recorded an empty questions message as 'Shown to the advocate'). KEPT: law only from held passages, facts only from papers and messages, code's checks and the independent review. These limit what NM may claim, not what the advocate may ask.
+
+**Status.** Direction given 14 Dec 2026; wording proposed, not yet agreed; nothing built. Not tested: whether receiving plain words also ends the max_messages stops (likely, since both came while a move was required; what the model wrote was not kept). The review may fault a narrow answer for what it leaves out: watched in the run, no words changed for it.
 
 ## The build, piece by piece
 
