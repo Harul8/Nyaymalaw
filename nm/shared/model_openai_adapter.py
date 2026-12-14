@@ -368,7 +368,9 @@ def _responses_proposal(response) -> tuple[str | None, tuple[ToolCall, ...], tup
         raise ProviderUnavailable("The provider response failed")
     output = getattr(response, "output", None)
     if status != "completed" or incomplete is not None or not isinstance(output, list) or not output:
-        raise SchemaViolation("The provider did not establish a completed tool proposal")
+        kinds = [getattr(item, "type", None) for item in output] if isinstance(output, list) else None
+        raise SchemaViolation("The provider did not establish a completed tool proposal "
+                              f"(status {status!r}, reason {reason!r}, items {kinds})")
     words, calls, carried = [], [], []
     for item in output:
         kind = getattr(item, "type", None)

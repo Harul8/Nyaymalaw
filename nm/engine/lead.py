@@ -153,7 +153,10 @@ class Work:
     works out each agent's figures from them.
 
     R4.8 (D518 (2)): unread, the advocate's messages code took (labelled and in arrived) while a full advice was checked, put
-    before the lead at its next move."""
+    before the lead at its next move.
+
+    D524: given, each label code has given a new dispute in this turn, with its heading. A message sent back is not shown and
+    its entries do not stay, but the review and the lead have seen its labels, so the lead may go on using them."""
 
     messages: list = field(default_factory=list)
     case_file: dict = field(default_factory=dict)
@@ -175,6 +178,7 @@ class Work:
     corrections: int = 0
     coverage: list = field(default_factory=list)
     unread: list = field(default_factory=list)
+    given: dict = field(default_factory=dict)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
@@ -470,6 +474,8 @@ def _carry_out(call, work, *, reader, search, opposing, review, allowed, every, 
         labels = _resolve(arguments, named, work)
         if labels is None:
             return _case_file_now(work), ""
+        work.given.update({labels[entry["heading"]]: entry["heading"]
+                           for entry in arguments.get("case_file", ()) if entry["dispute"] == NEW})
         if call.name in SPEAKING:
             return _speak(call, arguments, labels, work, review, every, check, arrivals)
         lines = _apply(arguments, labels, work.case_file)
@@ -496,18 +502,22 @@ def _named(arguments):
 
 
 def _resolve(arguments, named, work):
-    """Each dispute the move names, as its label: a label the case file holds, or the heading of a dispute this same move adds
-    as new. None where any is neither, or where a case-file entry names a label the case file does not hold: the move is then
-    not carried out and the lead is shown the case file as it stands."""
+    """Each dispute the move names, as its label: a label the case file holds, a label code gave earlier in this turn that this
+    move gives an entry under (work.given, D524), or the heading of a dispute this same move adds as new - under the label
+    that heading was given before, where it was. None where any is none of these, or where a case-file entry names a label
+    code never gave: the move is then not carried out and the lead is shown the case file as it stands."""
     entries = arguments.get("case_file", ())
-    if any(entry["dispute"] != NEW and entry["dispute"] not in work.case_file for entry in entries):
+    known = {*work.case_file, *work.given}
+    if any(entry["dispute"] != NEW and entry["dispute"] not in known for entry in entries):
         return None
     fresh = [entry for entry in entries if entry["dispute"] == NEW]
-    numbers = [int(label[len(DISPUTE):]) for label in work.case_file if label[len(DISPUTE):].isdigit()]
+    numbers = [int(label[len(DISPUTE):]) for label in known if label[len(DISPUTE):].isdigit()]
     start = max(numbers, default=0) + 1
     labels = {label: label for label in work.case_file}
+    labels.update({entry["dispute"]: entry["dispute"] for entry in entries if entry["dispute"] != NEW})
+    before = {heading: label for label, heading in work.given.items() if label not in work.case_file}
     for offset, entry in enumerate(fresh):
-        labels.setdefault(entry["heading"], f"{DISPUTE}{start + offset}")
+        labels.setdefault(entry["heading"], before.get(entry["heading"]) or f"{DISPUTE}{start + offset}")
     if any(name not in labels for name in named):
         return None
     return labels

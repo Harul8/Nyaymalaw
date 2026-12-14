@@ -294,6 +294,24 @@ def test_a_message_sent_while_nm_works_reaches_the_lead_at_its_next_move_under_t
                                                   "The tenant paid half yesterday.")
 
 
+@pytest.mark.parametrize("corrected", ["X1", "new"])
+def test_a_label_shown_only_in_a_message_that_was_sent_back_is_still_the_disputes_label(corrected):
+    # D524: in a real run the review named X1 from the draft it was given; the lead's corrected read-back used X1 and was
+    # thrown away unsaid, because nothing of the unshown draft had stayed.
+    found = [Review(faults=({"words": "", "fault": "Something is missing from X1.", "sources": []},)), Review()]
+    model = Scripted([read_back(entry())], [read_back(entry(corrected))])
+    work, _ = lead(model, review=lambda **given: found.pop(0))
+    assert work.waiting and list(work.case_file) == ["X1"] and [s["kind"] for s in work.spoken] == ["read_back"]
+    assert work.spoken[0]["data"]["case_file"][0]["dispute"] == "X1", "the same dispute keeps its label"
+    assert work.given == {"X1": "Rent arrears"} and Work.from_json(work.to_json()).given == work.given
+
+
+def test_a_label_code_never_gave_is_still_not_carried_out():
+    model = Scripted([read_back(entry("X4"))], [read_back(entry())])
+    work, _ = lead(model)
+    assert list(work.case_file) == ["X1"] and words.CASE_FILE_NOW in work.messages[1].text
+
+
 def test_out_of_shape_is_asked_once_more_and_then_the_turn_pauses_with_its_work():
     model = Scripted(SchemaViolation("bad"), [read_back(entry())])
     work, _ = lead(model)
