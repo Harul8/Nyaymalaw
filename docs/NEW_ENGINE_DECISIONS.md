@@ -8,6 +8,8 @@ D526, the model decides what to do and how to answer, is built (R4.17 to R4.21) 
 
 Waiting for your word:
 - The simpler words drafted for the search agent, opposing counsel, the reviewer and the search question: your yes on the exact words before they go into the code.
+- The stop after 30 steps: after it pauses, Continue pauses again at once (found 14 December, not fixed).
+- Which replies are reviewed: every one today; the choice for words said on the way is yours.
 - R4.22, one real matter end to end, on your word and cap. The last run, 14 December, stopped on its first message (D524): the model wrote words while a move was required. A move is no longer required; that this ends the stops is expected, not tested.
 - As built under D526 (7): a repeated question, or a request for a password, code or card written inside a reply, is left to the review; code checks only the questions put with their own action.
 - The words taken on your instruction on 9 December (D504 to D511, D514 to D518): for you to read; several changed under D526, as each row says.
@@ -2089,6 +2091,8 @@ Advice should let them act: where they stand on each point and why, what the oth
 
 BUILT 14 Dec 2026. A call may allow a reply in words (Prompt.reply_allowed), and the OpenAI and Anthropic adapters then require no tool; every other caller is unchanged. A reply with no action ends the turn; words beside actions are checked, reviewed and shown on the way. At most two corrections, then the failing sentence or line is held back. Stop against runaway spending: the lead is told after 30 steps with no reply and the turn pauses 5 steps later. Offline: tests/test_new_engine_lead.py and test_agents_call_the_model_on_the_newer_route.py pass. Not measured on a real model (R4.22).
 
+DEFECT FOUND 14 Dec 2026 on the owner's question about the stop (offline, scripted model): after the stop at 35 steps without a reply pauses the turn, Continue pauses it again without calling the model (the count is saved with the work), and the page says the AI service gave no usable reply. The figures 30 and 5 were picked by the builder; no run backs them. By reading, the review's limit of three calls has the same shape. Fix not built: it waits for the owner's choice.
+
 **Earlier wording.** Replaced; kept word for word in column R of this row on the plan sheet.
 
 #### R4.21 Save and show a reply as written
@@ -2097,7 +2101,7 @@ BUILT 14 Dec 2026. A call may allow a reply in words (Prompt.reply_allowed), and
 
 **What it does.** The turn saves each reply as written and as released, and the page shows it as written, headings and lists kept, sources opening as now; the board fills from case-file changes that passed. No change to the board's or the reading pane's structure without the owner's yes (D60). Production file: nm/engine/turn.py (the page only if a reply does not render as written, told first).
 
-**Notes and evidence.** BUILT 14 Dec 2026. nm/engine/turn.py shows each reply as written: heading lines as headings, bold marks dropped, lists kept, questions under 'What I need from you', held-back lines after. Worked time limits are carried into the next message. Offline through the server's routes with a scripted model, saved and reopened as saved. No browser check. LIMITATION: a turn left paused by the earlier engine keeps its case file and its work, but messages it had already shown in the earlier shape are not drawn again, on the page or in the saved turn.
+**Notes and evidence.** BUILT 14 Dec 2026. nm/engine/turn.py shows each reply as written: heading lines as headings, bold marks dropped, lists kept, questions under 'What I need from you', held-back lines after. Worked time limits are carried into the next message. Offline through the server's routes with a scripted model, saved and reopened as saved. No browser check. Turns of the earlier engine: the owner, 14 Dec 2026, 'ignore old engine, we will start everything afresh' - nothing is built for them.
 
 #### R4.22 One real matter end to end
 
