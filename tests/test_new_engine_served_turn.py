@@ -15,9 +15,9 @@ from nm.core_engine import conversation
 from nm.engine import turn
 from nm.shared.model_port import RateLimited
 from tests.served_application import OTHER, OWNER
-from tests.test_new_engine_lead import Scripted, entry, question, read_back, search
+from tests.test_new_engine_lead import Scripted, entry, keep, search
 from tests.test_new_engine_review import report
-from tests.test_new_engine_turn import MESSAGE, ask
+from tests.test_new_engine_turn import MESSAGE, REPLY
 
 pytestmark = pytest.mark.class_a
 
@@ -44,7 +44,7 @@ def sent(served, turn_id="t1", **body):
 
 
 def test_a_message_is_answered_by_the_new_engine_saved_and_reopened_exactly_as_saved(engine):
-    engine.given([read_back(entry())], report())
+    engine.given([keep(entry())], REPLY, report())
     reply = sent(engine)
     assert reply.status_code == 200, reply.text
     answer = reply.json()
@@ -69,7 +69,7 @@ def test_a_paused_turn_says_why_keeps_its_work_and_continue_finishes_it(engine):
     assert chat["turns"] == [] and chat["pending"]["turn_id"] == "t1" and chat["pending"]["message"] == MESSAGE
     assert chat["pending"]["stopped"] == {"code": "service_busy", "why": api.PAUSED["service_busy"], "can_continue": True,
                                           "by_itself": False}
-    engine.given([read_back(entry())], report())
+    engine.given("Noted.", report())
     reply = engine.client.post("/api/turn/continue", json={"chat_id": detail["chat_id"], "turn_id": "t1"})
     assert reply.status_code == 200, reply.text
     chat = engine.client.get(f"/api/chats/{detail['chat_id']}").json()
@@ -119,9 +119,9 @@ def test_stop_reaches_the_turn_at_work_before_its_next_move_and_its_work_is_kept
 
 
 def test_a_follow_up_goes_into_the_same_conversation_on_the_version_the_page_knows(engine):
-    engine.given([read_back(entry())], report())
+    engine.given([keep(entry())], "Rent is unpaid [M1].", report())
     first = sent(engine).json()
-    engine.given([ask(question())])
+    engine.given("Noted.", report())
     reply = sent(engine, "t2", message="The notice was served in May.", chat_id=first["chat_id"],
                  expected_version=first["matter_version"])
     assert reply.status_code == 200, reply.text

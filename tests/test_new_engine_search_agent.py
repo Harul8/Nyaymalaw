@@ -15,7 +15,7 @@ from nm.engine.library import LawUnavailable, Piece, Result, Shown, Treatment
 from nm.engine.library_tools import LibraryTools, merge, show
 from nm.engine.search_agent import MOST_MOVES, MOST_READING, AgentWork
 from nm.shared.model_port import OutputTruncated, Tier
-from tests.test_new_engine_lead import MATTER, TODAY, Scripted, entry, findings, read_back, search
+from tests.test_new_engine_lead import MATTER, TODAY, Scripted, entry, keep, search
 
 
 def piece(text, place="", position=1):
@@ -80,7 +80,7 @@ def test_the_agent_opens_as_the_lead_does_then_its_own_words_today_and_the_quest
     model = Scripted(hand_back())
     agent(model, Held())
     prompt = model.seen[0]["prompt"]
-    lead_prompt = lead_engine._prompt(MATTER, Work(), None, TODAY)
+    lead_prompt = lead_engine._prompt(MATTER, Work(), None, TODAY, False)
     assert prompt.system == lead_prompt.system == words.SHARED and prompt.cache_through == lead_prompt.cache_through
     assert prompt.user[:prompt.cache_through] == lead_prompt.user[:lead_prompt.cache_through]
     assert prompt.user[prompt.cache_through:] == "\n\n".join([
@@ -150,7 +150,7 @@ def test_past_its_reading_bound_it_is_told_and_offered_only_its_hand_back():
 
 
 def test_a_move_that_is_not_its_own_is_refused_and_it_is_told_so():
-    model = Scripted([read_back(entry())], hand_back())
+    model = Scripted([keep(entry())], hand_back())
     handback, _ = agent(model, Held())
     assert model.seen[1]["messages"][-1].text == words.NOT_YOUR_MOVE and handback.passages == ()
 
@@ -198,7 +198,7 @@ def test_the_lead_sends_an_agent_and_reads_what_it_was_shown_on_one_list_and_one
         def labels(self):
             return []
 
-    lead_model = Scripted([search(("X1", "What notice ends a tenancy?"))], [findings()])
+    lead_model = Scripted([search(("X1", "What notice ends a tenancy?"))], "A monthly tenancy ends on notice [P1].")
     work = lead_engine.run(lead_model, MATTER, Work(case_file={"X1": entry("X1")}), library=Checked(), reader=tools,
                            search=send, others=search_agent.moves(), today=TODAY)
     assert agent_model.seen[0]["tools"] == lead_model.seen[0]["tools"]

@@ -1,20 +1,24 @@
-"""The lead and its moves (Revamped build plan R4.2; D459, D460, D465, D466, D494-D497; 9 Dec 2026).
+"""The lead: one model that holds the matter and decides what to do and how to answer (Revamped build plan R4.2, R4.19,
+R4.20; D459, D465, D466, D494-D496, D526).
 
-One lead model holds the whole matter and, at each step, chooses its next move from those it is offered (D496 (1)): speak to the
-advocate (a read-back, a dispute's findings, questions only, a short answer, the full advice), send search agents with questions
-of law, send opposing counsel on a dispute, or read the library itself for something small. Every move carries its changes to
-the case file. Everything the lead decides and says is its own; code carries out each move, gives the lead exact held words for
-each passage an agent relies on (never the agent's wording, D496 (4)), labels new disputes, saves after every move and holds the
-bound: at most MOST_MOVES moves before the lead must speak to the advocate (R0.6).
+At each step the lead takes actions - read the held law, send search agents with questions of law, send opposing counsel on a
+dispute, keep the case file, work out a time limit, put a question to the advocate - or replies in its own words, or both.
+Replying needs no action (D526 (1)). A reply with no action beside it ends the turn; words beside actions are shown on the way
+and the lead goes on (D526 (3)). The advocate sees nothing unchecked: code's checks (checks.written), then the independent
+review, with at most two corrections before a failing point is held back (D526 (4)).
+
+Code carries out each action, gives the lead exact held words for each passage an agent relies on (never the agent's wording,
+D496 (4)), labels new disputes, keeps of the case file only what passes its checks, saves after every step and holds one stop
+against runaway spending (D522 (2)).
 
 The lead calls the model on the newer route (D495) through ModelPort.tool_call: its reasoning comes back with each proposal and
 goes back to it on the next call; the opening - the shared words (D494), then the matter, marked for the cache - is the same for
-every call of the turn, and what changes within the turn (moves and their results) follows it, so each move reads what came
-before. Search agents (R4.3), opposing counsel (R4.4) and the library's own tool words (R4.3) plug in as the callables and the
-reader run() is given; their rows build them.
+every call of the turn, and what changes within the turn (steps and their results) follows it. Search agents (R4.3), opposing
+counsel (R4.4) and the library's own tool words (R4.3) plug in as the callables and the reader run() is given.
 
-A turn ends when the lead has spoken and NM waits (D465): the work is saved and nothing is held open. Stop, a failed call, or the
-held law out of reach pause the turn with the work kept (Paused); Continue calls run() again with it (R4.10).
+A turn ends when the lead has replied without asking for more work (D465, D526 (3)): the work is saved and nothing is held
+open. Stop, a failed call, or the held law out of reach pause the turn with the work kept (Paused); Continue calls run() again
+with it (R4.10).
 """
 from __future__ import annotations
 
@@ -43,18 +47,14 @@ from nm.shared.model_port import (
     UsageLimitReached,
 )
 
-#: D496 (4): the most moves of the lead before it must speak to the advocate; at the last it is offered only the speaking moves.
-MOST_MOVES = 12
-#: The moves that speak to the advocate (D463), and of them those after which NM always waits (D460, D496 (3)).
-SPEAKING = ("read_back", "dispute_findings", "ask_questions", "short_answer", "full_advice")
-ALWAYS_WAITS = ("read_back", "short_answer", "full_advice")
+#: D522 (2), D526 (8): a stop against runaway spending, not a count of what the work may take. After this many steps with no
+#: reply shown the lead is told once; after STEPS_PAST more with none, the turn pauses.
+MOST_STEPS, STEPS_PAST = 30, 5
 #: The case file's word for a dispute that has no label yet, and the prefix of the labels code gives (never shown to the advocate).
 NEW, DISPUTE = "new", "X"
-#: The move that sends opposing counsel (R4.4).
-COUNSEL = "send_opposing_counsel"
-#: D504 (1): the messages always reviewed; a questions-only message is reviewed where a question says what NM will assume.
-REVIEWED = ("read_back", "dispute_findings", "short_answer", "full_advice")
-#: D505 (3): the most corrections of a message after review before what is still faulty is held back.
+#: The actions code carries out by name: counsel (R4.4) and the three of R4.19.
+COUNSEL, KEEP, LIMIT, ASK = "send_opposing_counsel", "keep_case_file", "work_out_time_limit", "put_question"
+#: D505 (3): the most corrections of a reply before what is still faulty is held back.
 MOST_CORRECTIONS = 2
 
 
@@ -112,7 +112,7 @@ class OtherSidesCase:
 
 @dataclass(frozen=True)
 class Review:
-    """What the review of one message found (R6.1; D504 (3), (4)): each fault - the words it lies in (empty for something
+    """What the review of one reply found (R6.1; D504 (3), (4)): each fault - the words it lies in (empty for something
     missing), what is wrong, and its sources by label - what code dropped from the report as not checking out, and one record
     for each of the reviewer's calls."""
 
@@ -123,40 +123,37 @@ class Review:
 
 @dataclass
 class Work:
-    """The lead's work in one turn, saved after every move. messages: the lead's conversation after its opening (its proposals,
-    with what each carries, and each move's result). case_file: each dispute's entry by label. spoken: each message to the
-    advocate, in order - as released to them (data) and as the lead wrote it (written, with code's labels; D515 (2)). opening_case_file: the case file as the turn began ("" for none) - part of the
+    """The lead's work in one turn, saved after every step. messages: the lead's conversation after its opening (its proposals,
+    with what each carries, each action's result and what code told it). case_file: each dispute's entry by label, holding only
+    what passed code's checks (D526 (4)). spoken: each reply shown to the advocate, in order - as released to them (data) and
+    as the lead wrote it (written; D515 (2)). opening_case_file: the case file as the turn began ("" for none) - part of the
     opening, so fixed for the turn, a Continue included. arrived: the advocate's messages that came while NM worked, each with
-    its label. calls: one record per model call, the search agents' included. dropped: labels, and paragraphs of a judgment
-    (D500), an agent named but was never shown.
+    its label. since_spoke: the lead's steps since a reply was shown. said: the words of the lead's last proposal while they
+    wait to be checked and reviewed - {"words", "closing"}, closing where no action came with them. calls: one record per model
+    call, the search agents' included. dropped: labels, and paragraphs of a judgment (D500), an agent named but was never shown.
 
     R4.10, what Continue needs: labels, the library's label table (Library.labels), so that every passage keeps its label after
-    a restart; proposal, while the moves of one proposal are carried out, whether any of them spoke or ended the turn;
-    kept_moves, by call, each move that reaches outside the lead and has its case-file entries in place - the labels and lines
-    it gave, and where search agents were working, each agent's question with its hand-back, or why it paused and its work (D498
-    (5)), and how many of its calls are already counted; where counsel was sent (R4.4), its dispute and heading and its case, or
-    why it paused and its work - so that Continue puts nothing in twice and runs again only what had not finished.
+    a restart; kept_moves, by call, each action that reaches outside the lead and has its case-file entries in place - the
+    labels and lines it gave, and where search agents were working, each agent's question with its hand-back, or why it paused
+    and its work (D498 (5)), and how many of its calls are already counted; where counsel was sent (R4.4), its dispute and
+    heading and its case, or why it paused and its work - and, under "reply", a review that paused.
 
     R4.4: before_lead, each provision and judgment put before the lead in this turn by label - by its own reads and in the
     passages agents handed back - as it was put (library_tools.to_json), which is the held law counsel is given (D502 (1)).
 
-    R6.1, R6.2: reviews, each review of a message - its move, round, faults and what was dropped (D504 (5)); last_faults, what
-    the last review that sent a message back found, which the next review is given (D505).
+    R6.1, R6.2: reviews, each review of a reply - its round, faults and what was dropped (D504 (5)); last_faults, what the
+    last review that sent a reply back found, which the next review is given (D505). R5.7 (D506): checks, each round of code's
+    checks of a reply, and of case-file entries that failed; corrections, how many times a reply has been sent back since the
+    last one shown.
 
-    R5.7 (D506): checks, each round of code's checks of a message - its move, round and failures; corrections, how many times
-    code's checks or the review have sent a message back since the last message shown (two at most, D506 (3)).
+    R4.8 (D518 (2)): unread, the advocate's messages code took (labelled and in arrived) while the closing reply was checked,
+    put before the lead at its next step.
 
-    R5.9 (D512 (6)): coverage, each count of the confirmed disputes in a full advice - its move, round, the count
-    (checks.coverage) and whether the advice was handed back for a dispute not covered (once a turn, D512 (3)).
+    R4.19: limits, each time limit whose working came out, whose dates NM may state (D526 (5)); asked, the questions put to
+    the advocate that no reply shown has carried yet.
 
-    R4.15 (D514): each record in calls joined from an agent also names which one of its kind it was (WHICH); accounts(calls)
-    works out each agent's figures from them.
-
-    R4.8 (D518 (2)): unread, the advocate's messages code took (labelled and in arrived) while a full advice was checked, put
-    before the lead at its next move.
-
-    D524: given, each label code has given a new dispute in this turn, with its heading. A message sent back is not shown and
-    its entries do not stay, but the review and the lead have seen its labels, so the lead may go on using them."""
+    D524: given, each label code has given a new dispute in this turn, with its heading, so that the lead may go on using it
+    whether or not its entry was kept."""
 
     messages: list = field(default_factory=list)
     case_file: dict = field(default_factory=dict)
@@ -166,27 +163,29 @@ class Work:
     since_spoke: int = 0
     bound_reached: bool = False
     waiting: bool = False
+    said: dict | None = None
     calls: list = field(default_factory=list)
     dropped: list = field(default_factory=list)
     labels: list = field(default_factory=list)
-    proposal: dict | None = None
     kept_moves: dict = field(default_factory=dict)
     before_lead: dict = field(default_factory=dict)
     reviews: list = field(default_factory=list)
     last_faults: list = field(default_factory=list)
     checks: list = field(default_factory=list)
     corrections: int = 0
-    coverage: list = field(default_factory=list)
     unread: list = field(default_factory=list)
     given: dict = field(default_factory=dict)
+    limits: list = field(default_factory=list)
+    asked: list = field(default_factory=list)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False, sort_keys=True)
 
     @classmethod
     def from_json(cls, text: str) -> Work:
-        data = json.loads(text)
-        data["messages"] = messages_from_rows(data["messages"])
+        """The work as it was saved; what an earlier shape of it held and this one does not is left out."""
+        data = {name: value for name, value in json.loads(text).items() if name in cls.__dataclass_fields__}
+        data["messages"] = messages_from_rows(data.get("messages", ()))
         return cls(**data)
 
 
@@ -216,49 +215,44 @@ class Paused(Exception):
         self.why, self.work = why, work
 
 
-def offered(*, reader=None, opposing_on=False, others=(), speaking_only=False) -> tuple[ToolDefinition, ...]:
-    """The one list every agent of the conversation is offered (D496 (2)): the lead's moves, the library's tools (reader) and the
-    other roles' moves (others), always in the same order so that every call reads one cached opening. At the bound, the lead is
-    offered only its speaking moves."""
+def offered(*, reader=None, opposing_on=False, others=()) -> tuple[ToolDefinition, ...]:
+    """The one list every agent of the conversation is offered (D496 (2)): the lead's actions, the library's tools (reader) and
+    the other roles' moves (others), always in the same order so that every call reads one cached opening."""
     moves = [ToolDefinition(name, move["description"], move["parameters"]) for name, move in words.LEAD_MOVES.items()
-             if (name != COUNSEL or opposing_on) and (not speaking_only or name in SPEAKING)]
-    if speaking_only:
-        return tuple(moves)
+             if name != COUNSEL or opposing_on]
     return (*moves, *(reader.definitions if reader is not None else ()), *others)
 
 
 def run(model, matter, work: Work, *, library, reader=None, search=None, opposing=None, review=None, others=(),
         checked: bool = True, effort=None, tier: Tier = Tier.HARD, today: date | None = None, arriving=None, stopping=None,
         save=None, asked_before=()) -> Work:
-    """Run the lead from where its work stands until it has spoken and NM waits; returns the work, saved. matter: the MatterView
-    (R3.1). library: the turn's Library (R3.3). reader: the library's tools as the lead reads them - .definitions and
-    .read(name, arguments) -> library_tools.Read (R4.3). search(dispute=, heading=, question=, offered=) -> Handback runs one
-    search agent with the one list of moves the lead is offered (R4.3, D498 (1)); it raises Paused where the agent paused.
-    opposing(dispute=, heading=, entry=, law=, offered=) -> OtherSidesCase runs opposing counsel (R4.4, counsel.run), given the
-    dispute's case-file entry and the law before the lead (library Shown items); it raises Paused where counsel paused. Given
-    only where counsel is switched on for the turn (D502 (4)); without it the move is not offered. others: the other roles'
-    moves, offered but not the lead's. review(kind=, message=, case_file=, law=, arrived=, earlier=, offered=) -> Review runs
-    the independent review (R6.1, review.run) of each message that needs it (needs_review) before it is shown; it raises Paused
-    where the review paused. checked: whether code's checks (R5, checks.run) run on each message before the review (D506 (6);
-    off only for tests of other pieces). arriving() -> the advocate's messages sent while NM works, each its words, or an
-    answer given in the window as {"question": the question as NM asked it, "text": their words} (D517 (5)). stopping() -> True
-    when the advocate pressed Stop. save(work) is called after every move and as the turn pauses. asked_before: the questions NM
-    asked in the conversation's earlier turns, by their words, which it does not ask again (D517 (2), (6)).
+    """Run the lead from where its work stands until it has replied without asking for more work; returns the work, saved.
+    matter: the MatterView (R3.1). library: the turn's Library (R3.3). reader: the library's tools as the lead reads them -
+    .definitions and .read(name, arguments) -> library_tools.Read (R4.3). search(dispute=, heading=, question=, offered=) ->
+    Handback runs one search agent with the one list of moves the lead is offered (R4.3, D498 (1)); it raises Paused where the
+    agent paused. opposing(dispute=, heading=, entry=, law=, offered=) -> OtherSidesCase runs opposing counsel (R4.4,
+    counsel.run), given the dispute's case-file entry and the law before the lead (library Shown items); it raises Paused where
+    counsel paused. Given only where counsel is switched on for the turn (D502 (4)); without it the action is not offered and
+    the lead is not told of counsel. others: the other roles' moves, offered but not the lead's. review(reply=, case_file=,
+    law=, arrived=, earlier=, offered=, limits=, questions=, shown=) -> Review runs the independent review (R6.1, review.run)
+    of each reply before it is shown; it raises Paused where the review paused. checked: whether code's checks (R5) run (off
+    only for tests of other pieces). arriving() -> the advocate's messages sent while NM works, each its words, or an answer
+    given in the window as {"question": the question as NM asked it, "text": their words} (D517 (5)). stopping() -> True when
+    the advocate pressed Stop. save(work) is called after every step and as the turn pauses. asked_before: the questions NM
+    asked in the conversation's earlier turns, by their words, which it does not put again (D517 (2), (6)).
 
-    Counsel sent in a proposal works after the proposal's other moves are carried out, each counsel side by side (D502 (1)), so
-    that the case file and the law it is given are as the whole proposal left them.
+    Counsel sent in a proposal works after the proposal's other actions are carried out, each counsel side by side (D502 (1)),
+    so that the case file and the law it is given are as the whole proposal left them. Words beside actions are checked and
+    reviewed once those actions are carried out.
 
-    R4.8 (D518): the advocate's messages are taken before each move of the lead, labelled, saved in work.arrived and put before
-    it; just before a full advice is shown they are taken again, and where one has come the advice is not shown and the lead
-    gives it again after reading it (D473 (6)).
-
-    R4.5 (D516 (2)): once a message on which NM waits has been shown, nothing more of its proposal is carried out - no read,
-    search agent or counsel; each move left is answered words.AFTER_WAITING in the lead's record. A message sent back by code's
-    checks or the review was not shown, and the rest of its proposal is carried out.
+    R4.8 (D518): the advocate's messages are taken before each step of the lead, labelled, saved in work.arrived and put
+    before it; just before the closing reply is shown they are taken again, and where one has come the reply is not shown and
+    the lead replies again after reading it (D473 (6)).
 
     R4.10, Continue: run() again with the work as it was saved, in this process or another; the library's labels are taken back
-    first, then every move of the last proposal left without a result is carried out - a move that had put its case-file entries
-    in place goes on from its kept part, its agents' work taken up (D498 (5)) - and only then is the lead called again."""
+    first, then every action of the last proposal left without a result is carried out - one that had put its case-file entries
+    in place goes on from its kept part, its agents' work taken up (D498 (5)) - and its words are checked, before the lead is
+    called again."""
     today = today or clock_contracts.today()
     if work.opening_case_file is None:
         work.opening_case_file = (json.dumps(_entries(work.case_file), ensure_ascii=False, indent=1) if work.case_file
@@ -271,16 +265,23 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
         except LawUnavailable as exc:
             raise Paused("law_unreachable", work) from exc
         work.waiting = False
-        prompt = _prompt(matter, work, effort, today)
+        prompt = _prompt(matter, work, effort, today, opposing is not None)
         allowed = {*words.LEAD_MOVES, *(definition.name for definition in (reader.definitions if reader is not None else ()))}
         every = offered(reader=reader, opposing_on=opposing is not None, others=others)
-        check = None
+        check = limit_check = question_check = None
         if checked:
             short_names = library.short_names() if callable(getattr(library, "short_names", None)) else {}
 
-            def check(data):
-                return code_checks.run(data, places=matter.places, arrived=work.arrived, law=work.before_lead, today=today,
-                                       aliases=short_names, asked=[*asked_before, *code_checks.asked_in(work.spoken)])
+            def check(value):
+                return code_checks.written(value, places=matter.places, arrived=work.arrived, law=work.before_lead,
+                                           today=today, aliases=short_names, limits=work.limits)
+
+            def limit_check(limit):
+                return code_checks.working(limit, code_checks.Given(matter.places, work.arrived, work.before_lead), today)
+
+            def question_check(question):
+                return code_checks.question_faults(question, [*asked_before, *code_checks.asked_in(work.spoken),
+                                                              *(each["question"] for each in work.asked)])
 
         def take():
             """The messages the advocate sent since code last took them, each labelled and saved in work.arrived."""
@@ -295,52 +296,48 @@ def run(model, matter, work: Work, *, library, reader=None, search=None, opposin
             if stopping is not None and stopping():
                 raise Paused("stopped", work)
             calls = unanswered(work.messages)
-            if not calls:
+            if not calls and work.said is None:
                 for item in [*work.unread, *take()]:
                     head = (words.ANSWERED_WHILE_WORKING.format(question=item["question"]) if item.get("question")
                             else words.WROTE_WHILE_WORKING)
-                    work.messages.append(ToolMessage("user", f"{head}\n[{item['label']}] {words.ADVOCATE}:\n{item['text']}"))
+                    _tell(work, f"{head}\n[{item['label']}] {words.ADVOCATE}:\n{item['text']}")
                 work.unread = []
-                at_bound = work.since_spoke >= MOST_MOVES - 1
-                if at_bound and not work.bound_reached:
+                if work.since_spoke >= MOST_STEPS + STEPS_PAST:
+                    raise Paused("out_of_shape", work)
+                if work.since_spoke >= MOST_STEPS and not work.bound_reached:
                     work.bound_reached = True
-                    work.messages.append(ToolMessage("user", words.BOUND_REACHED.format(count=work.since_spoke)))
-                tools = offered(reader=reader, opposing_on=opposing is not None, others=others, speaking_only=at_bound)
-                result = call_model(model, prompt, tools, tier, work)
+                    _tell(work, words.BOUND_REACHED.format(count=work.since_spoke))
+                result = call_model(model, prompt, every, tier, work)
                 work.messages.append(ToolMessage("assistant", result.text or "", calls=result.calls, carried=result.carried))
-                work.proposal = {"spoke": False, "ends": False}
+                work.since_spoke += 1
                 calls = list(result.calls)
-            work.proposal = work.proposal or {"spoke": False, "ends": False}
+                if (result.text or "").strip():
+                    work.said = {"words": result.text.strip(), "closing": not calls}
             for call in calls:
-                if work.proposal["ends"]:
-                    work.messages.append(ToolMessage("tool", words.AFTER_WAITING, call_id=call.call_id))
-                    continue
-                receipt, kind = _carry_out(call, work, reader=reader, search=search, opposing=opposing, review=review,
-                                           check=check, allowed=allowed, every=every, arrivals=take)
+                receipt = _carry_out(call, work, reader=reader, search=search, opposing=opposing, check=check,
+                                     limit_check=limit_check, question_check=question_check, allowed=allowed, every=every)
                 if receipt is not None:
                     work.messages.append(ToolMessage("tool", receipt, call_id=call.call_id))
-                work.proposal["spoke"] |= kind in ("spoke", "ends")
-                work.proposal["ends"] |= kind == "ends"
             sent = [call for call in calls if call.name == COUNSEL and call.call_id in work.kept_moves]
-            if work.proposal["ends"]:
-                for call in sent:
-                    del work.kept_moves[call.call_id]
-                    work.messages.append(ToolMessage("tool", words.AFTER_WAITING, call_id=call.call_id))
-                sent = []
             for call, receipt in zip(sent, _counsel(sent, work, opposing, every), strict=True):
                 work.messages.append(ToolMessage("tool", receipt, call_id=call.call_id))
-            spoke, ends = work.proposal["spoke"], work.proposal["ends"]
-            work.proposal = None
-            work.since_spoke = 0 if spoke else work.since_spoke + 1
-            if spoke:
-                work.bound_reached = False
-            work.waiting = ends
+            if work.said is not None:
+                closing = work.said["closing"]
+                shown = _reply(work, review=review, every=every, check=check, arrivals=take)
+                work.said = None
+                if shown and closing:
+                    work.waiting = True
+                    _save(work, library, save)
+                    return work
             _save(work, library, save)
-            if ends:
-                return work
     except Paused:
         _save(work, library, save)
         raise
+
+
+def _tell(work, text):
+    """Code's own words to the lead, outside an action's result."""
+    work.messages.append(ToolMessage("user", text))
 
 
 def _save(work, library, save):
@@ -350,22 +347,23 @@ def _save(work, library, save):
         save(work)
 
 
-def _prompt(matter, work, effort, today):
+def _prompt(matter, work, effort, today, counsel):
     """The opening of every call of the lead's turn: the shared words as the instruction, the matter (marked for the cache, as
-    every agent reads it), then the lead's own words, today's date and the case file as the turn began (D459, D494)."""
-    tail = [words.LEAD, words.TODAY.format(today=today.isoformat())]
+    every agent reads it), then the lead's own words - naming counsel only where it is switched on - today's date and the case
+    file as the turn began (D459, D494). The lead may answer in words alone (D526 (1))."""
+    tail = [words.lead_words(counsel), words.TODAY.format(today=today.isoformat())]
     if work.opening_case_file:
         tail += [words.CASE_FILE_NOW, work.opening_case_file]
     head = matter.text.rstrip() + "\n\n"
     return Prompt(user=head + "\n\n".join(tail), system=words.SHARED, operation="engine.lead", effort=effort,
-                  cache_through=len(head))
+                  cache_through=len(head), reply_allowed=True)
 
 
 def call_model(model, prompt, tools, tier, work, *, agent="lead"):
-    """One move of an agent (the lead's, or a search agent's with its own work). Cut off or out of shape: asked once more, then
-    the agent pauses (D454 (4)); any other failure of the call pauses it at once, naming the allowance used up (D454 (8)) and the
-    AI service still refusing for its rate after the transport's wait (D476) apart from other failures. Every attempt is
-    recorded under the agent."""
+    """One step of an agent (the lead's, or a search agent's with its own work). Cut off or out of shape - an answer with
+    neither words nor an action included, which the port refuses - it is asked once more, then the agent pauses (D454 (4)); any
+    other failure of the call pauses it at once, naming the allowance used up (D454 (8)) and the AI service still refusing for
+    its rate after the transport's wait (D476) apart from other failures. Every attempt is recorded under the agent."""
     for attempt in (1, 2):
         started = time.perf_counter()
         try:
@@ -401,8 +399,8 @@ def _record(work, agent, usage, result, started, failure):
     work.calls.append(record)
 
 
-#: D514 (2): what names one agent of its kind in the records joined from it - the lead's move that sent it (its call id); a
-#: search agent's place among those the move sent, its dispute and question; counsel's dispute; the review's message and round.
+#: D514 (2): what names one agent of its kind in the records joined from it - the lead's action that sent it (its call id); a
+#: search agent's place among those sent, its dispute and question; counsel's dispute; the review's reply and round.
 WHICH = ("move", "sent", "dispute", "question", "kind", "round")
 #: D514 (3): the figures summed for each agent, each kind of agent and the turn.
 FIGURES = ("tokens_in", "cached", "written", "tokens_out", "reasoning", "cost_usd", "ms")
@@ -451,12 +449,11 @@ def _rounded(row):
     return {**row, "cost_usd": round(row["cost_usd"], 6)}
 
 
-def _carry_out(call, work, *, reader, search, opposing, review, allowed, every, check=None, arrivals=None):
-    """One proposed move, carried out: its result for the lead and what it did - "spoke" (NM goes on), "ends" (NM waits),
-    or "" (a move that did not speak). Counsel's result is None here: its case-file entries are put in place and counsel works
-    once the proposal's other moves are carried out (_counsel)."""
+def _carry_out(call, work, *, reader, search, opposing, check, limit_check, question_check, allowed, every):
+    """One action, carried out: its result for the lead. Counsel's result is None here: its case-file entries are put in place
+    and counsel works once the proposal's other actions are carried out (_counsel)."""
     if call.name not in allowed or (call.name == COUNSEL and opposing is None):
-        return words.NOT_YOUR_MOVE, ""
+        return words.NOT_YOUR_MOVE
     if call.name not in words.LEAD_MOVES:
         try:
             read = reader.read(call.name, dict(call.arguments))
@@ -464,48 +461,68 @@ def _carry_out(call, work, *, reader, search, opposing, review, allowed, every, 
             raise Paused("law_unreachable", work) from exc
         for item in read.shown:
             _put_before_lead(work, item)
-        return read.text, ""
+        return read.text
     arguments = dict(call.arguments)
+    if call.name == LIMIT:
+        return _time_limit(arguments, work, limit_check)
+    if call.name == ASK:
+        return _question(arguments, work, question_check)
     kept = work.kept_moves.get(call.call_id)
     if kept is not None and "labels" in kept:
         labels, lines = kept["labels"], kept["lines"]
     else:
-        named = _named(arguments)
-        labels = _resolve(arguments, named, work)
+        labels = _resolve(arguments, _named(arguments), work)
         if labels is None:
-            return _case_file_now(work), ""
+            return _case_file_now(work)
         work.given.update({labels[entry["heading"]]: entry["heading"]
                            for entry in arguments.get("case_file", ()) if entry["dispute"] == NEW})
-        if call.name in SPEAKING:
-            return _speak(call, arguments, labels, work, review, every, check, arrivals)
-        lines = _apply(arguments, labels, work.case_file)
-    # R4.10: from here the move reaches outside the lead; should it pause, its case-file entries are already in place, so what
-    # Continue needs is kept with the work and nothing is put in twice.
+        lines, failed = _keep(arguments, labels, work, check, call.call_id)
+        if call.name == KEEP:
+            return "\n".join(lines if failed else [words.CASE_FILE_KEPT, *lines])
+    # R4.10: from here the action reaches outside the lead; should it pause, its case-file entries are already in place, so
+    # what Continue needs is kept with the work and nothing is put in twice.
     part = work.kept_moves.setdefault(call.call_id, {"labels": labels, "lines": lines})
     if call.name == "send_search_agents":
-        asked = [(labels[item["dispute"]], work.case_file[labels[item["dispute"]]]["heading"], item["question"])
+        asked = [(labels[item["dispute"]], _heading(work, labels[item["dispute"]]), item["question"])
                  for item in arguments["questions"]]
         found = _search(asked, work, search, every, part=part, move=call.call_id)
         del work.kept_moves[call.call_id]
-        return "\n\n".join([*lines, *found]).strip(), ""
+        return "\n\n".join([*lines, *found]).strip()
     part.setdefault("dispute", labels[arguments["dispute"]])
-    return None, ""
+    return None
+
+
+def _time_limit(limit, work, check):
+    """D526 (2), (5): the working of a time limit, worked again by code; one that comes out is kept, its dates NM may state."""
+    faults = check(limit) if check is not None else []
+    if faults:
+        return "\n".join(words.CHECK_IN_LIMIT.format(step=limit["step"], fault=fault) for fault in faults)
+    if limit not in work.limits:
+        work.limits.append(limit)
+    return words.LIMIT_WORKED.format(step=limit["step"], last_day=limit["last_day"], days_left=limit["days_left"])
+
+
+def _question(question, work, check):
+    """D526 (7): a question put to the advocate while the work goes on, checked by code; it reaches them with the next reply
+    shown (the window itself is R8.3)."""
+    faults = check(question) if check is not None else []
+    if faults:
+        return "\n".join(words.QUESTION_REFUSED.format(fault=fault) for fault in faults)
+    work.asked.append(question)
+    return words.QUESTION_TAKEN
 
 
 def _named(arguments):
-    """Every dispute a move names outside its case file: the dispute it reports on or sends counsel on, each search question's,
-    each part of the full advice."""
+    """Every dispute an action names outside its case file: the dispute counsel is sent on and each search question's."""
     named = [arguments["dispute"]] if "dispute" in arguments else []
-    named += [item["dispute"] for item in arguments.get("questions", ()) if isinstance(item, dict) and "dispute" in item]
-    named += [item["dispute"] for item in arguments.get("disputes", ())]
-    return named
+    return named + [item["dispute"] for item in arguments.get("questions", ()) if isinstance(item, dict) and "dispute" in item]
 
 
 def _resolve(arguments, named, work):
-    """Each dispute the move names, as its label: a label the case file holds, a label code gave earlier in this turn that this
-    move gives an entry under (work.given, D524), or the heading of a dispute this same move adds as new - under the label
-    that heading was given before, where it was. None where any is none of these, or where a case-file entry names a label
-    code never gave: the move is then not carried out and the lead is shown the case file as it stands."""
+    """Each dispute the action names, as its label: a label the case file holds or code gave earlier in this turn (work.given,
+    D524), or the heading of a dispute this same action adds as new - under the label that heading was given before, where it
+    was. None where any is none of these, or where a case-file entry names a label code never gave: the action is then not
+    carried out and the lead is shown the case file as it stands."""
     entries = arguments.get("case_file", ())
     known = {*work.case_file, *work.given}
     if any(entry["dispute"] != NEW and entry["dispute"] not in known for entry in entries):
@@ -513,8 +530,7 @@ def _resolve(arguments, named, work):
     fresh = [entry for entry in entries if entry["dispute"] == NEW]
     numbers = [int(label[len(DISPUTE):]) for label in known if label[len(DISPUTE):].isdigit()]
     start = max(numbers, default=0) + 1
-    labels = {label: label for label in work.case_file}
-    labels.update({entry["dispute"]: entry["dispute"] for entry in entries if entry["dispute"] != NEW})
+    labels = {label: label for label in known}
     before = {heading: label for label, heading in work.given.items() if label not in work.case_file}
     for offset, entry in enumerate(fresh):
         labels.setdefault(entry["heading"], before.get(entry["heading"]) or f"{DISPUTE}{start + offset}")
@@ -523,118 +539,103 @@ def _resolve(arguments, named, work):
     return labels
 
 
-def _speak(call, arguments, labels, work, review, every, check=None, arrivals=None):
-    """A message to the advocate. Code's checks run on it first (D506 (1)), then, where it needs review (D504 (1)), the review,
-    against the case file as it will stand with it. Where either finds faults and the lead has corrections left - two for the
-    message, whichever sent it back (D506 (3)) - it is not shown, nothing of it stays and the lead is told each fault (D505
-    (1), D506 (2)). Otherwise it is shown, after two corrections with each point still failing held back (D505 (3), D506 (4)),
-    and only then are its case-file entries put in place. It is saved as released and as the lead wrote it (D515 (2)).
+def _heading(work, label):
+    return work.case_file.get(label, {}).get("heading") or work.given.get(label) or label
 
-    R5.9 (D512): before all that, a full advice is counted against the disputes the advocate confirmed. Where one is not
-    covered and the advice has not been handed back in this turn, it is not shown and the lead is told each dispute and what
-    it lacks (D512 (3)); otherwise each dispute still not covered is named after the advice (D512 (4)), and the review is given
-    the count (D512 (5)).
 
-    R4.8 (D518 (2)): just before a full advice is shown, the advocate's messages are taken (arrivals()); where one has come it
-    is not shown, nothing of it stays, the messages wait in work.unread for the lead's next move and the lead is told to give
-    the advice again. Nothing was found wrong, so it is not one of the two corrections."""
-    data = _relabelled(arguments, labels)
-    held = []
-    resumed = "review" in work.kept_moves.get(call.call_id, {})
-    proposed = _as_it_will_stand(work.case_file, data)
-    counted = None
-    if call.name == "full_advice":
-        counted = code_checks.coverage(data, proposed)
-        missing = [each for each in counted if each["missing"]]
-        back = bool(missing) and not any(each["handed_back"] for each in work.coverage)
-        if not resumed:
-            work.coverage.append({"call_id": call.call_id, "kind": call.name, "round": work.corrections, "counted": counted,
-                                  "handed_back": back})
-        if back:
-            return "\n".join([words.NOT_COVERED_BACK, *(words.DISPUTE_COUNTED.format(
-                dispute=each["dispute"], heading=each["heading"], what="; ".join(each["missing"])) for each in missing)]), ""
+def _keep(arguments, labels, work, check, call_id):
+    """The action's case-file entries, each kept under its label where code's checks pass it (D526 (4)); what fails is not
+    kept and is named back. Returns the lines for the lead and whether any entry failed."""
+    fresh, failed = [], []
+    for entry in arguments.get("case_file", ()):
+        label = labels[entry["heading"]] if entry["dispute"] == NEW else entry["dispute"]
+        if entry["dispute"] == NEW:
+            fresh.append(f"{label} = {entry['heading']}")
+        entry = {**entry, "dispute": label}
+        failures = check(entry) if check is not None else []
+        if failures:
+            failed += failures
+        else:
+            work.case_file[label] = entry
+    lines = [words.LABELLED.format(labels="; ".join(fresh))] if fresh else []
+    if failed:
+        work.checks.append({"call_id": call_id, "kind": "case_file", "round": work.corrections, "failures": failed})
+        lines += [words.CASE_FILE_FAULTS, *failure_lines(failed)]
+    return lines, bool(failed)
+
+
+def _reply(work, *, review, every, check, arrivals) -> bool:
+    """The words the lead wrote, checked and reviewed before the advocate sees them (D526 (4)); returns whether they were
+    shown. Code's checks run on them first (D506 (1)), then the review, against the case file as it stands. Where either finds
+    faults and the lead has corrections left - two for the reply, whichever sent it back (D506 (3)) - nothing is shown and the
+    lead is told each fault (D505 (1), D506 (2)). Otherwise it is shown, after two corrections with each point still failing
+    held back (D505 (3), D506 (4)) - in the reply or in the case file. Questions put to the advocate go with it.
+
+    R4.8 (D518 (2)): just before the closing reply is shown, the advocate's messages are taken (arrivals()); where one has come
+    it is not shown, the messages wait in work.unread for the lead's next step and the lead is told to reply again. Nothing was
+    found wrong, so it is not one of the two corrections."""
+    written, closing = work.said["words"], work.said["closing"]
+    number = len(work.spoken) + 1
+    data = {"text": written, **({"need_from_you": [dict(each) for each in work.asked]} if work.asked else {})}
+    held, case_file = [], None
     if check is not None:
-        failures = check(data)
-        if not resumed:
-            work.checks.append({"call_id": call.call_id, "kind": call.name, "round": work.corrections, "failures": failures})
+        failures = check(written)
+        if "reply" not in work.kept_moves:
+            work.checks.append({"call_id": f"reply{number}", "kind": "reply", "round": work.corrections,
+                                "failures": failures})
         if failures and work.corrections < MOST_CORRECTIONS:
             work.corrections += 1
-            return "\n".join([words.CHECKS_FOUND, *failure_lines(failures)]), ""
+            _tell(work, "\n".join([words.CHECKS_FOUND, *failure_lines(failures)]))
+            return False
         if failures:
-            data, held = hold_back_failures(data, failures)
-    if counted is not None:
-        data = not_covered(data, counted)
-    if review is not None and needs_review(call.name, arguments):
-        found = _review(call, data, proposed, work, review, every, coverage=_coverage_for_review(counted, work))
+            data, held = hold_back(data, failures, line=words.CHECK_HELD_BACK, missing=words.CHECK_HELD_BACK)
+    if review is not None:
+        found = _review(data, work, review, every, number)
         if found.faults and work.corrections < MOST_CORRECTIONS:
             work.corrections += 1
             work.last_faults = [dict(fault) for fault in found.faults]
-            return "\n".join([words.REVIEW_FOUND, *fault_lines(found.faults)]), ""
+            _tell(work, "\n".join([words.REVIEW_FOUND, *fault_lines(found.faults)]))
+            return False
         if found.faults:
-            data, more = hold_back(data, found.faults)
+            data, more = hold_back({**data, "case_file": _entries(work.case_file)}, found.faults)
+            case_file = {entry["dispute"]: entry for entry in data.pop("case_file")}
             held += more
-    if call.name == "full_advice" and arrivals is not None:
+    if closing:
         came = arrivals()
         if came:
             work.unread += came
-            return words.ADVICE_AFTER_ARRIVAL, ""
-    lines = _apply(arguments, labels, work.case_file)
-    work.corrections, work.last_faults = 0, []
-    work.spoken.append({"kind": call.name, "call_id": call.call_id, "data": data, "written": _relabelled(arguments, labels),
-                        **({"held_back": held} if held else {})})
-    ends = call.name in ALWAYS_WAITS or arguments.get("then") == "wait"
-    shown = words.SHOWN_HELD_BACK.format(count=len(held)) if held else words.SHOWN
-    return "\n".join([shown, *lines]), "ends" if ends else "spoke"
+            _tell(work, words.REPLY_AFTER_ARRIVAL)
+            return False
+    if case_file is not None:
+        work.case_file = case_file
+    work.spoken.append({"kind": "reply", "data": data, "written": written, **({"held_back": held} if held else {})})
+    work.asked, work.corrections, work.last_faults = [], 0, []
+    work.since_spoke, work.bound_reached = 0, False
+    if held and not closing:
+        _tell(work, words.SHOWN_HELD_BACK.format(count=len(held)))
+    return True
 
 
-def not_covered(data, counted):
-    """D512 (4): the full advice as shown with a plain line after it for each confirmed dispute still not covered, by its
-    heading and what it lacks."""
-    after = [words.NOT_COVERED.format(heading=each["heading"], missing="; ".join(each["missing"]))
-             for each in counted if each["missing"]]
-    if not after:
-        return data
-    data = json.loads(json.dumps(data))
-    data["not_put_right"] = [*data.get("not_put_right", ()), *after]
-    return data
-
-
-def _coverage_for_review(counted, work):
-    """D512 (5): what the review of a full advice is given of code's count - each confirmed dispute counted, and the disputes
-    named when the advice was handed back in this turn. None for any other message."""
-    if counted is None:
-        return None
-    back = next((each for each in work.coverage if each["handed_back"]), None)
-    return {"counted": counted, "handed_back": [each for each in back["counted"] if each["missing"]] if back else []}
-
-
-def needs_review(kind, arguments) -> bool:
-    """D504 (1): whether a message to the advocate is reviewed before it is shown - by its move, and for questions only by
-    whether any question says what NM will assume; never by the words in it."""
-    if kind in REVIEWED:
-        return True
-    return kind == "ask_questions" and any(question["would_assume"].strip() for question in arguments["questions"])
-
-
-def _review(call, data, case_file, work, review, every, *, coverage=None):
-    """The review of one message, its calls joined to the lead's account once, naming the message's move, its kind and the round
-    (D514 (2)). Where it pauses, its work is kept with the move and the turn pauses; Continue takes it up (D504 (5)). coverage:
-    code's count of the confirmed disputes, for a full advice (D512 (5))."""
-    part = work.kept_moves.setdefault(call.call_id, {"review": {}})["review"]
-    message = {key: value for key, value in data.items() if key != "case_file"}
+def _review(data, work, review, every, number):
+    """The review of one reply, its calls joined to the lead's account once, naming the reply and the round (D514 (2)). Where it
+    pauses, its work is kept and the turn pauses; Continue takes it up (D504 (5))."""
+    part = work.kept_moves.setdefault("reply", {"review": {}})["review"]
+    name = f"reply{number}"
     try:
-        found = review(kind=call.name, message=message, case_file=_entries(case_file),
+        found = review(reply=data["text"], case_file=_entries(work.case_file),
                        law=[library_tools.from_json(text) for text in work.before_lead.values()], arrived=list(work.arrived),
-                       earlier=[dict(fault) for fault in work.last_faults], offered=every, coverage=coverage,
+                       earlier=[dict(fault) for fault in work.last_faults], offered=every, limits=list(work.limits),
+                       questions=list(data.get("need_from_you", ())),
+                       shown=[each["data"]["text"] for each in work.spoken],
                        **({"work": part["work"]} if "work" in part else {}))
     except Paused as paused:
         calls = list(paused.work.calls)
-        _joined(work, calls[part.get("counted", 0):], move=call.call_id, kind=call.name, round=work.corrections)
+        _joined(work, calls[part.get("counted", 0):], move=name, kind="reply", round=work.corrections)
         part.update(counted=len(calls), paused=paused.why, work=paused.work.to_json())
         raise Paused(paused.why, work) from paused
-    _joined(work, list(found.calls)[part.get("counted", 0):], move=call.call_id, kind=call.name, round=work.corrections)
-    del work.kept_moves[call.call_id]
-    work.reviews.append({"call_id": call.call_id, "kind": call.name, "round": work.corrections,
+    _joined(work, list(found.calls)[part.get("counted", 0):], move=name, kind="reply", round=work.corrections)
+    del work.kept_moves["reply"]
+    work.reviews.append({"call_id": name, "kind": "reply", "round": work.corrections,
                          "faults": [dict(fault) for fault in found.faults], "dropped": [dict(each) for each in found.dropped]})
     return found
 
@@ -652,15 +653,14 @@ def fault_lines(faults) -> list[str]:
 
 
 def failure_lines(failures) -> list[str]:
-    """Each failure of code's checks in one line: the words it lies in, or the time limit it is in, and what failed."""
-    return [words.CHECK_IN_LIMIT.format(step=failure["step"], fault=failure["fault"]) if failure["check"] == "time_limit"
-            else words.FAULT_IN.format(words=failure["words"], fault=failure["fault"]) for failure in failures]
+    """Each failure of code's checks in one line: the words it lies in and what failed."""
+    return [words.FAULT_IN.format(words=failure["words"], fault=failure["fault"]) for failure in failures]
 
 
 def hold_back(data, faults, *, line=words.HELD_BACK, missing=words.NOT_PUT_RIGHT):
-    """The message as shown where faults remain after two corrections (D505 (3)): in the string holding each fault's words, the
+    """The reply as shown where faults remain after two corrections (D505 (3)): in the string holding each fault's words, the
     sentences holding them are taken out and the plain line put in their place; a fault for something missing, or whose words
-    are not in the message, is named in a plain line after it (not_put_right). Returns the message and what was held back."""
+    are not in it, is named in a plain line after it (not_put_right). Returns it and what was held back."""
     data = json.loads(json.dumps(data))
     held, after = [], []
     for fault in faults:
@@ -670,37 +670,6 @@ def hold_back(data, faults, *, line=words.HELD_BACK, missing=words.NOT_PUT_RIGHT
         held.append({**fault, "placed": placed})
     if after:
         data["not_put_right"] = [*data.get("not_put_right", ()), *after]
-    return data, held
-
-
-#: The checks whose failing point is taken out whole after two corrections, by where it is: a time limit whose working does not
-#: come out (D506 (4)) and a question NM may not ask (D517 (3)).
-WHOLE = ("time_limit", "question")
-
-
-def hold_back_failures(data, failures):
-    """D506 (4): the message as shown where code's checks still fail after two corrections - each failing point's sentences
-    replaced by a plain line, and each time limit whose working does not come out, and each question NM may not ask (D517 (3)),
-    taken out whole and named after the message."""
-    whole = {}
-    for failure in failures:
-        if failure["check"] in WHOLE:
-            whole.setdefault(tuple(failure["path"]), []).append(failure)
-    data, held = hold_back(data, [failure for failure in failures if failure["check"] not in WHOLE],
-                           line=words.CHECK_HELD_BACK, missing=words.CHECK_HELD_BACK)
-    after = []
-    for path in sorted(whole, reverse=True):
-        *where, index = path
-        owner = data
-        for step in where[:-1]:
-            owner = owner[step]
-        del owner[where[-1]][index]
-        group, fault = whole[path], " ".join(failure["fault"] for failure in whole[path])
-        after.append(words.LIMIT_HELD_BACK.format(step=group[0]["step"], fault=fault) if group[0]["check"] == "time_limit"
-                     else words.QUESTION_HELD_BACK.format(fault=fault))
-        held += [{**failure, "placed": False} for failure in group]
-    if after:
-        data["not_put_right"] = [*data.get("not_put_right", ()), *reversed(after)]
     return data, held
 
 
@@ -720,10 +689,11 @@ def _cut_from(value, quoted, line) -> bool:
 
 def _cut(text, quoted, line):
     """The text with the whole sentences holding the first place the quoted words appear (spacing evened out) replaced by
-    line; None where it does not hold them. The other sentences keep their own spacing. The words are found once in the text
-    evened out and mapped back to its sentences, so a long message costs one pass (D486)."""
+    line; None where it does not hold them. A sentence ends at a stop or at a line's end, so a list or a heading is cut a line
+    at a time. The other sentences keep their own spacing. The words are found once in the text evened out and mapped back to
+    its sentences, so a long reply costs one pass (D486)."""
     wanted = even(quoted)
-    pieces = re.split(r"((?<=[.!?])\s+)", text)
+    pieces = re.split(r"((?<=[.!?])\s+|\s*\n\s*)", text)
     starts, evened, at = [], [], 0
     for index in range(0, len(pieces), 2):
         sentence = even(pieces[index])
@@ -748,47 +718,6 @@ def is_written(quoted, written) -> bool:
     """Whether the quoted words are in one of the strings written (spacing evened out)."""
     wanted = even(quoted)
     return any(wanted in even(text) for text in written)
-
-
-def _apply(arguments, labels, case_file):
-    """The move's case-file entries put into case_file, each as it now stands: a new dispute takes the next label. Returns the
-    line naming any new labels."""
-    fresh = []
-    for entry in arguments.get("case_file", ()):
-        label = labels[entry["heading"]] if entry["dispute"] == NEW else entry["dispute"]
-        if entry["dispute"] == NEW:
-            fresh.append(f"{label} = {entry['heading']}")
-        _put(case_file, label, entry)
-    return [words.LABELLED.format(labels="; ".join(fresh))] if fresh else []
-
-
-def _put(case_file, label, entry):
-    """One entry put into the case file under its label. D512 (1): once the advocate has confirmed a dispute its entry stays
-    confirmed; a dispute they drop is set aside, saying why."""
-    confirmed = entry.get("confirmed") is True or case_file.get(label, {}).get("confirmed") is True
-    case_file[label] = {**entry, "dispute": label, "confirmed": confirmed}
-
-
-def _as_it_will_stand(case_file, data):
-    """The case file as it will stand with a message's entries (relabelled), put as _apply will put them; case_file itself is
-    not changed."""
-    proposed = json.loads(json.dumps(case_file))
-    for entry in data.get("case_file", ()):
-        _put(proposed, entry["dispute"], entry)
-    return proposed
-
-
-def _relabelled(arguments, labels):
-    """The message as the lead wrote it, every dispute it names given as its label."""
-    data = json.loads(json.dumps(arguments))
-    if "dispute" in data:
-        data["dispute"] = labels[data["dispute"]]
-    for item in data.get("disputes", ()):
-        item["dispute"] = labels[item["dispute"]]
-    for entry in data.get("case_file", ()):
-        if entry["dispute"] == NEW:
-            entry["dispute"] = labels[entry["heading"]]
-    return data
 
 
 def _search(asked, work, search, every, *, part, move):
@@ -867,7 +796,7 @@ def _counsel(sent, work, opposing, every):
                 futures.append(None)
                 continue
             entry = work.case_file.get(part["dispute"], {})
-            part.setdefault("heading", entry.get("heading") or part["dispute"])
+            part.setdefault("heading", _heading(work, part["dispute"]))
             futures.append(pool.submit(opposing, dispute=part["dispute"], heading=part["heading"], entry=entry, law=law,
                                        offered=every, **({"work": part["work"]} if "work" in part else {})))
         outcomes = []

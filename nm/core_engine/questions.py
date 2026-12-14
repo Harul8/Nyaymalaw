@@ -36,7 +36,7 @@ MOST_QUESTIONS = 4
 CHOICES = (2, 4)
 #: The lengths a question's parts may have, in characters.
 LONGEST = {"header": 40, "question": 500, "why": 300, "label": 120, "description": 300, "other": 2000}
-_LINK = re.compile(r"https?://|www\.", re.I)
+_LINK = re.compile(r"(?:https?://|www\.)[^\s<>\"'\])]*", re.I)
 #: What NM never asks an advocate for, whatever a document it read may say.
 _SECRET = re.compile(r"\b(pass(word|code)|one[- ]time (code|password)|otp|pin( number)?|cvv|card number|verification code|"
                      r"login details|sign[- ]in details)\b", re.I)
@@ -115,6 +115,12 @@ def _why_refused(item, seen, disputes):
     if _key(item["question"]) in seen:
         return "it was asked before in this conversation"
     return None
+
+
+def links(words) -> list[str]:
+    """Each link written in the words, as written, less a mark that closes its sentence - the same reading of a link unsafe
+    makes (the new engine's replies, checks.written)."""
+    return [match.group(0).rstrip(".,;:") for match in _LINK.finditer(words)]
 
 
 def unsafe(words):

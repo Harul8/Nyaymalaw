@@ -640,9 +640,9 @@ class OpenAIModelAdapter:
                       "name": tool.name, "description": tool.description,
                       "parameters": on_the_wire(tool.parameters), "strict": True}}
                       for tool in tools],
-                  # This port requests a typed next action, not optional prose.
+                  # This port requests a typed next action, not optional prose, unless the prompt allows a reply in words.
                   # The returned receipt is still checked independently below.
-                  "tool_choice": "required", "parallel_tool_calls": False}
+                  "tool_choice": "auto" if prompt.reply_allowed else "required", "parallel_tool_calls": False}
         if max_tokens is not None:
             kwargs["max_completion_tokens"] = max_tokens
         response, retries = self._retrying_counted(
@@ -695,8 +695,9 @@ class OpenAIModelAdapter:
         wire += _responses_history(messages)
         fields = {"tools": [{"type": "function", "name": tool.name, "description": tool.description,
                              "parameters": on_the_wire(tool.parameters), "strict": True} for tool in tools],
-                  # This port requests a typed next action, not optional prose; the model may propose several at once.
-                  "tool_choice": "required", "parallel_tool_calls": True, "include": ["reasoning.encrypted_content"]}
+                  # A typed next action, or words where the prompt allows a reply; the model may propose several actions at once.
+                  "tool_choice": "auto" if prompt.reply_allowed else "required", "parallel_tool_calls": True,
+                  "include": ["reasoning.encrypted_content"]}
         response, retries = self._responses_send(wire, cfg, None, max_tokens, effort=prompt.effort, tools=fields)
         usage = self._usage(self._responses_receipt(response), cfg)
         elapsed = int((time.perf_counter() - started) * 1000)

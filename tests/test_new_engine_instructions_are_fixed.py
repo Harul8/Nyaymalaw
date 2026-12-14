@@ -51,7 +51,10 @@ ROOT = Path(__file__).resolve().parent.parent
 #: D522 (owner, 14 Dec 2026, plan row R0.81, "'Five to ten plain lines' -- agreed"): the read-back's and the full
 #: advice's "understood" ask for it "briefly, in plain lines" instead of "in five to ten plain lines".
 #: 14 Dec 2026: the owner approved the exact lead wording making read-back optional and the next step dependent on the request.
-FINGERPRINT = "b54ea6ad159677bd06343f337564997818f3abc2c67123cf89d2ac6b59074bb0"
+#: D526 (owner, 14 Dec 2026, plan rows R4.17-R4.21: 'Approve as drafted', 'Approve and build' and, on the lead's words
+#: redrafted with its team, 'yes use it'): the lead's words, naming opposing counsel only while it is on; the reviewer's; the
+#: three new actions, with the five kinds of message gone; and what code says of them.
+FINGERPRINT = "af72f886ea1c4ed9380fecc80b6b0e71db0fe7df7c06e728013aae3bebc34e68"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():
@@ -63,7 +66,7 @@ def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():
                *instructions.COUNSEL_MOVES.items(), *instructions.REVIEWER_MOVES.items()]
     for name, move in offered:
         ToolDefinition(name, move["description"], move["parameters"])
-    assert len({name for name, _ in offered}) == len(offered) == 18
+    assert len({name for name, _ in offered}) == len(offered) == 16
 
 
 def test_every_note_the_library_gives_has_its_words_and_searches_look_where_the_library_does():
@@ -94,51 +97,19 @@ def test_no_other_module_of_the_new_engine_writes_to_the_model():
         assert not long, (path.name, long)
 
 
-#: R4.9 (D515 (4)): each kind of message, the parts D463 and D450 give it, and the field of the lead's move that carries each, in
-#: order; then the fields code reads that are not a part shown (then: whether NM waits; case_file: shown on the board, D463).
-PARTS = {
-    "read_back": [("What I understood, any assumption marked", "understood"),
-                  ("Before I research: only what the advocate alone can answer", "questions"),
-                  ("The disputes as I see them, each with its legal question", "case_file")],
-    "dispute_findings": [("its heading (the dispute's, from the case file)", "dispute"),
-                         ("what the law requires and where the case stands on each", "law_and_facts"),
-                         ("what is strong, what is weak and what can go wrong", "strong_and_weak"),
-                         ("what the other side will say and the answer", "other_side"),
-                         ("its time limit with the working", "time_limits"),
-                         ("What I need from you", "need_from_you"),
-                         ("what comes next", "next"), ("", "then"), ("", "case_file")],
-    "ask_questions": [("each question", "questions"), ("", "then"), ("", "case_file")],
-    "short_answer": [("each provision or judgment asked for, with a few lines on it", "passages"), ("", "case_file")],
-    "full_advice": [("What I understood, any assumption marked", "understood"),
-                    ("In short: the first thing to do", "first_thing"),
-                    ("each dispute", "disputes"),
-                    ("What I need from you", "need_from_you"), ("", "case_file")],
-}
-#: The parts within them: each question (D463 (1), (3); D450, while NM works), each dispute of the full advice (D450 (2), (3),
-#: (4)), each time limit (D450 (4); D451) and each passage of a short answer (D463 (4)).
-WITHIN = {
-    "question": (instructions.QUESTION, ["question", "why", "choices", "would_assume"]),
-    "full advice's dispute": (instructions.LEAD_MOVES["full_advice"]["parameters"]["properties"]["disputes"]["items"],
-                              ["dispute", "to_do", "have_ready", "advice", "could_go_wrong", "next_steps", "time_limits"]),
-    "time limit": (instructions.TIME_LIMIT, ["step", "provision", "working", "last_day", "days_left"]),
-    "short answer's passage": (instructions.LEAD_MOVES["short_answer"]["parameters"]["properties"]["passages"]["items"],
-                               ["label", "says"]),
-}
+#: D526 (2), (7): the lead's actions; replying needs none of them.
+ACTIONS = ["keep_case_file", "work_out_time_limit", "put_question", "send_search_agents", "send_opposing_counsel"]
 
 
-def test_each_kind_of_message_has_the_parts_d463_and_d450_give_it_each_required():
-    from nm.engine.lead import SPEAKING
+def test_the_leads_actions_are_those_d526_gives_it_each_field_required():
+    assert list(instructions.LEAD_MOVES) == ACTIONS
+    for name, schema in [(name, move["parameters"]) for name, move in instructions.LEAD_MOVES.items()] + [
+            ("question", instructions.QUESTION), ("time limit", instructions.TIME_LIMIT)]:
+        assert schema["required"] == list(schema["properties"]) and schema["additionalProperties"] is False, name
 
-    assert sorted(PARTS) == sorted(SPEAKING)
-    for kind, parts in PARTS.items():
-        schema = instructions.LEAD_MOVES[kind]["parameters"]
-        assert list(schema["properties"]) == [field for _, field in parts], kind
-        assert schema["required"] == list(schema["properties"]) and schema["additionalProperties"] is False, kind
-    for name, (schema, fields) in WITHIN.items():
-        assert list(schema["properties"]) == fields, name
-        assert schema["required"] == fields and schema["additionalProperties"] is False, name
-    understood = [instructions.LEAD_MOVES[kind]["parameters"]["properties"]["understood"]["description"]
-                  for kind in ("read_back", "full_advice")]
-    assert all("mark anything you assume as an assumption" in each for each in understood), "D450 (1), D463 (1)"
-    confirmed = instructions.CASE_FILE["items"]["properties"]["confirmed"]["description"]
-    assert "asking for the whole work at once" in confirmed, "one go confirms each dispute the lead finds (D516 (3))"
+
+def test_opposing_counsel_is_named_to_the_lead_only_while_it_is_on():
+    """D526: the lead is told only of what it has."""
+    assert "Opposing counsel" in instructions.lead_words(counsel=True)
+    assert "Opposing counsel" not in instructions.lead_words(counsel=False)
+    assert instructions.LEAD == instructions.lead_words(counsel=True)

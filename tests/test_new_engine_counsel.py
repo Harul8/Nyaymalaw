@@ -20,7 +20,7 @@ from nm.engine.library_tools import LibraryTools, merge, show, to_json
 from nm.engine.matter import MatterView, Place
 from nm.engine.search_agent import MOST_MOVES
 from nm.shared.model_port import Tier
-from tests.test_new_engine_lead import TODAY, Library, Scripted, entry, findings, search
+from tests.test_new_engine_lead import TODAY, Library, Scripted, entry, search
 from tests.test_new_engine_search_agent import J1_PAGE, J1_READ, P1, TWELVE, Held, words_search
 
 MATTER = MatterView("## The conversation so far\n[M1] The advocate:\nMy client's tenant has not paid rent.\n\n## The papers\n"
@@ -61,7 +61,7 @@ def test_counsel_opens_as_every_agent_does_then_its_words_today_the_dispute_and_
     model = Scripted(hand_over())
     argue(model, law=[P1])
     prompt = model.seen[0]["prompt"]
-    lead_prompt = lead_engine._prompt(MATTER, Work(), None, TODAY)
+    lead_prompt = lead_engine._prompt(MATTER, Work(), None, TODAY, False)
     assert prompt.system == lead_prompt.system == words.SHARED and prompt.cache_through == lead_prompt.cache_through
     assert prompt.user[:prompt.cache_through] == lead_prompt.user[:lead_prompt.cache_through]
     assert prompt.user[prompt.cache_through:] == "\n\n".join([
@@ -183,7 +183,7 @@ def test_the_lead_sends_counsel_which_is_given_the_law_the_lead_read_and_the_cas
                            offered=offered, today=TODAY, tier=Tier.HARD, work=work)
 
     lead_model = Scripted([("read_provision", {"act": "The Example Tenancy Act, 1999", "number": "106"})],
-                          [("send_opposing_counsel", {"dispute": "X1", "case_file": []})], [findings()])
+                          [("send_opposing_counsel", {"dispute": "X1", "case_file": []})], "Noted.")
     work, _ = lead(lead_model, Work(case_file={"X1": entry("X1")}), reader=tools, opposing=send)
     assert counsel_model.seen[0]["tools"] == lead_model.seen[0]["tools"], "one list for every agent"
     assert counsel_model.seen[0]["prompt"].user.endswith(words.LAW_BEFORE_LEAD.format(passages=show(P1)))
@@ -206,7 +206,7 @@ def test_counsel_works_after_the_proposals_other_moves_given_the_case_file_and_l
         return Handback((("P1", "The rule.", show(P1)),), shown=(to_json(merge(None, P1)),))
 
     model = Scripted([("send_opposing_counsel", {"dispute": "X1", "case_file": []}),
-                      search(("X1", "What notice?"), case_file=[entry("X1", weak="The notice may be late.")])], [findings()])
+                      search(("X1", "What notice?"), case_file=[entry("X1", weak="The notice may be late.")])], "Noted.")
     work, _ = lead(model, Work(case_file={"X1": entry("X1")}), search=agent, opposing=send)
     assert given[0]["entry"]["weak"] == "The notice may be late." and [item.label for item in given[0]["law"]] == ["P1"]
     assert [message.call_id for message in work.messages[1:3]] == ["c0.1.2", "c0.1.1"], "counsel's result comes last"
@@ -221,7 +221,7 @@ def test_counsel_sent_on_several_disputes_in_one_proposal_works_side_by_side():
         return OtherSidesCase(((f"{dispute} fails.", (), ()),))
 
     model = Scripted([("send_opposing_counsel", {"dispute": "X1", "case_file": []}),
-                      ("send_opposing_counsel", {"dispute": "X2", "case_file": []})], [findings()])
+                      ("send_opposing_counsel", {"dispute": "X2", "case_file": []})], "Noted.")
     work, _ = lead(model, Work(case_file={"X1": entry("X1"), "X2": entry("X2", heading="Subletting")}), opposing=send)
     assert [message.text.splitlines()[:2] for message in work.messages[1:3]] == [
         [words.OTHER_SIDES_CASE.format(dispute="Rent arrears"), words.THEIR_POINT.format(point="X1 fails.")],
@@ -245,7 +245,7 @@ def test_where_one_counsel_pauses_the_other_finishes_and_continue_takes_up_only_
         return OtherSidesCase(((f"{dispute} fails.", (), ()),), dropped_places=("D9",) if dispute == "X2" else (), calls=calls)
 
     model = Scripted([("send_opposing_counsel", {"dispute": "X1", "case_file": []}),
-                      ("send_opposing_counsel", {"dispute": "X2", "case_file": []})], [findings()])
+                      ("send_opposing_counsel", {"dispute": "X2", "case_file": []})], "Noted.")
     with pytest.raises(Paused) as paused:
         lead(model, Work(case_file={"X1": entry("X1"), "X2": entry("X2", heading="Subletting")}), opposing=send)
     kept = Work.from_json(paused.value.work.to_json())
@@ -265,7 +265,7 @@ def test_what_counsel_hands_over_joins_the_law_before_the_lead():
         return OtherSidesCase((("A wrong month.", (("J1", "It voids it.", held),), ()),),
                               shown=(to_json(replace(merge(None, J1_READ), pieces=TWELVE.pieces)),))
 
-    model = Scripted([("send_opposing_counsel", {"dispute": "X1", "case_file": []})], [findings()])
+    model = Scripted([("send_opposing_counsel", {"dispute": "X1", "case_file": []})], "Noted.")
     work, _ = lead(model, Work(case_file={"X1": entry("X1")}), opposing=send)
     # D510 (3): the later court's judgment shown with J1 is put before the lead under its own label too.
     assert sorted(work.before_lead) == ["J1", "J2"] and "A wrong month is no notice." in work.messages[1].text

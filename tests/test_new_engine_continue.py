@@ -63,7 +63,6 @@ from tests.test_new_engine_lead import (  # noqa: E402
     Reader,
     Scripted,
     entry,
-    findings,
     search,
 )
 from tests.test_new_engine_search_agent import (  # noqa: E402
@@ -99,7 +98,7 @@ def lead(model, work, *, library=None, **given):
 
 
 def test_stop_pauses_with_the_work_saved_and_continue_goes_on_from_it():
-    model = Scripted([findings()])
+    model = Scripted("Noted.")
     flags = iter([True])
     why, saved = lead(model, Work(case_file={"X1": entry("X1")}), stopping=lambda: next(flags, False))
     assert why == "stopped" and len(saved) == 1 and model.seen == []
@@ -107,21 +106,21 @@ def test_stop_pauses_with_the_work_saved_and_continue_goes_on_from_it():
     assert why is None and len(model.seen) == 1 and Work.from_json(saved[-1]).waiting
 
 
-def test_a_move_left_without_its_result_is_carried_out_on_continue_and_the_lead_is_not_asked_again():
+def test_a_move_left_without_its_result_is_carried_out_on_continue_before_the_lead_is_asked_again():
     class Unreachable(Reader):
         def read(self, name, arguments):
             raise LawUnavailable("down", stores=("acts",), tool="provision", asked=arguments)
 
-    model = Scripted([("provision", {"act": "The Test Act, 1900", "number": "5"}), findings()])
+    model = Scripted([("provision", {"act": "The Test Act, 1900", "number": "5"})], "Noted.")
     why, saved = lead(model, Work(case_file={"X1": entry("X1")}), reader=Unreachable())
     paused = Work.from_json(saved[-1])
     assert why == "law_unreachable" and len(model.seen) == 1 and [m.role for m in paused.messages] == ["assistant"]
     reader = Reader()
     why, saved = lead(model, paused, reader=reader)
     done = Work.from_json(saved[-1])
-    assert why is None and len(model.seen) == 1, "the same request is run again; the lead is not asked again (D490 (3))"
+    assert why is None and len(model.seen) == 2, "the same request is run again before the lead is asked again (D490 (3))"
     assert reader.asked == [("provision", {"act": "The Test Act, 1900", "number": "5"})]
-    assert [m.role for m in done.messages] == ["assistant", "tool", "tool"] and done.waiting and done.spoken
+    assert [m.role for m in done.messages] == ["assistant", "tool", "assistant"] and done.waiting and done.spoken
 
 
 def test_agents_paused_mid_move_are_taken_up_where_they_stood_and_the_dispute_is_labelled_once():
@@ -137,7 +136,7 @@ def test_agents_paused_mid_move_are_taken_up_where_they_stood_and_the_dispute_is
                                 offered=offered, today=TODAY, work=work)
 
     lead_model = Scripted([search(("Rent arrears", "First?"), ("Rent arrears", "Second?"), case_file=[entry()])],
-                          [findings()])
+                          "Noted.")
     given = {"search": send, "others": search_agent.moves(), "reader": LibraryTools(first_library)}
     why, saved = lead(lead_model, Work(), **given)
     paused = Work.from_json(saved[-1])
@@ -171,7 +170,7 @@ def test_an_agent_paused_reading_a_paragraph_for_its_hand_back_hands_back_on_con
 @pytest.mark.parametrize("failure, why", [(UsageLimitReached("The allowance is used up."), "allowance"),
                                           (RateLimited("Too many requests."), "service_busy")])
 def test_the_allowance_used_up_and_the_service_still_busy_pause_by_their_own_names_and_continue_calls_again(failure, why):
-    model = Scripted(failure, [findings()])
+    model = Scripted(failure, "Noted.")
     paused_why, saved = lead(model, Work(case_file={"X1": entry("X1")}))
     paused = Work.from_json(saved[-1])
     assert paused_why == why and paused.calls[-1]["failed"] == type(failure).__name__
@@ -181,7 +180,7 @@ def test_the_allowance_used_up_and_the_service_still_busy_pause_by_their_own_nam
 def test_after_a_restart_every_passage_keeps_its_label(parts):  # noqa: F811
     first = Library(*parts)
     model = Scripted([("search_by_words", {"words": "essence", "phrase": True, "where": "library", "acts": [], "page": 1})],
-                     [findings()])
+                     "Noted.")
     flags = iter([False, True])
     why, saved = lead(model, Work(case_file={"X1": entry("X1")}), library=first, reader=LibraryTools(first),
                       stopping=lambda: next(flags, False))
@@ -192,10 +191,10 @@ def test_after_a_restart_every_passage_keeps_its_label(parts):  # noqa: F811
 
 
 def test_while_nm_waits_nothing_is_held_open_and_the_saved_work_is_the_whole_work():
-    model = Scripted([findings()])
+    model = Scripted("Noted.")
     why, saved = lead(model, Work(case_file={"X1": entry("X1")}))
     waiting = Work.from_json(saved[-1])
-    assert why is None and waiting.waiting and waiting.proposal is None and waiting.kept_moves == {}
+    assert why is None and waiting.waiting and waiting.said is None and waiting.kept_moves == {}
     assert Work.from_json(waiting.to_json()) == waiting
 
 

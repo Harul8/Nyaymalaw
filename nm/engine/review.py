@@ -1,14 +1,15 @@
-"""The independent review (Revamped build plan R6.1; D464, D466, D483 (a), D494, D504; 9 Dec 2026).
+"""The independent review (Revamped build plan R6.1, R4.18; D464, D466, D483 (a), D494, D504, D526 (4), (6)).
 
-Before a message that advises, presents law or sets out the facts goes to the advocate (lead.needs_review), a separate call of the
-turn's model reads it as the other side's counsel would and as a senior checking the work. Its calls open exactly as every
-agent's do - the shared words (D494), the whole matter marked for the cache, the one list of moves (D496 (2)) - then its own
-approved words, today's date, the advocate's messages sent while NM worked, the held law before the lead, the case file as it
-will stand with the message, its own earlier report where the lead has corrected the message (R6.2), and the message. It does
-not see the lead's working, the agents' reasoning or counsel's case (D504 (2)).
+Before any reply reaches the advocate (lead._reply), a separate call of the turn's model reads it as the other side's counsel
+would and as a senior checking the work. Its calls open exactly as every agent's do - the shared words (D494), the whole
+matter marked for the cache, the one list of moves (D496 (2)) - then its own approved words, today's date, the advocate's
+messages sent while NM worked, the held law before the lead, the case file as it stands, its own earlier report where the lead
+has corrected the reply (R6.2), what was already shown in the turn, the time limits worked out and questions put to the
+advocate, and the reply. It does not see the lead's working, the agents' reasoning or counsel's case (D504 (2)). Whether the
+disputes are answered is its judgment; code counts nothing for it (D526 (6)).
 
-It answers with one report (D504 (3)). Code checks the report mechanically: each fault's words must be in the message or the
-case file, and each source a label the reviewer was given; anything else is named back once, then each fault is kept with what
+It answers with one report (D504 (3)). Code checks the report mechanically: each fault's words must be in the reply or what
+came with it, and each source a label the reviewer was given; anything else is named back once, then each fault is kept with what
 checks out and the rest recorded - a fault is never dropped (D504 (4)). It does not search: another move is refused once and it
 is then offered only its report. A failure pauses it with its work kept (lead.Paused), and Continue takes it up (D504 (5)).
 """
@@ -65,20 +66,20 @@ class ReviewWork:
         return cls(**data)
 
 
-def run(model, matter, *, kind, message, case_file, law, arrived=(), earlier=(), offered, coverage=None, effort=None,
-        tier: Tier = Tier.HARD, today: date | None = None, work: ReviewWork | str | None = None, stopping=None) -> Review:
-    """Review one message before it goes to the advocate. kind: the lead's move (read_back, dispute_findings, ask_questions,
-    short_answer, full_advice). message: the message as the lead wrote it, its disputes by label, without its case-file
-    entries. case_file: every dispute's entry as the case file will stand with the message. law: each provision and judgment
-    before the lead (library Shown items). arrived: the advocate's messages sent while NM worked, each {label, text}. earlier:
-    the faults of the review of the lead's earlier draft, where the lead has corrected it (R6.2). offered: the one list of moves,
-    the reviewer's report among them. coverage: for a full advice, code's count of the disputes the advocate confirmed and
-    those handed back (lead._coverage_for_review, D512 (5)). work: its work so far, or as the lead kept it
-    (ReviewWork.to_json) on Continue."""
+def run(model, matter, *, reply, case_file, law, arrived=(), earlier=(), offered, limits=(), questions=(), shown=(),
+        effort=None, tier: Tier = Tier.HARD, today: date | None = None, work: ReviewWork | str | None = None,
+        stopping=None) -> Review:
+    """Review one reply before it goes to the advocate. reply: the words the lead wrote. case_file: every dispute's entry as
+    it stands. law: each provision and judgment before the lead (library Shown items). arrived: the advocate's messages sent
+    while NM worked, each {label, text}. earlier: the faults of the review of the lead's earlier draft, where the lead has
+    corrected it (R6.2). offered: the one list of moves, the reviewer's report among them. limits: the time limits whose
+    workings came out in the turn. questions: the questions put to the advocate that go with this reply. shown: the replies
+    already shown to the advocate in this turn. work: its work so far, or as the lead kept it (ReviewWork.to_json) on
+    Continue."""
     today = today or clock_contracts.today()
     work = ReviewWork.from_json(work) if isinstance(work, str) else work
     if work is None:
-        work = ReviewWork(_sent(kind, message, case_file, law, arrived, earlier, coverage))
+        work = ReviewWork(_sent(reply, case_file, law, arrived, earlier, limits, questions, shown))
     own = moves()
     if not {definition.name for definition in own} <= {definition.name for definition in offered}:
         raise ValueError("The reviewer is offered the one list of moves, its report among them")
@@ -86,7 +87,7 @@ def run(model, matter, *, kind, message, case_file, law, arrived=(), earlier=(),
     tail = [words.REVIEWER, words.TODAY.format(today=today.isoformat()), work.sent]
     prompt = Prompt(user=head + "\n\n".join(tail), system=words.SHARED, operation="engine.review", effort=effort,
                     cache_through=len(head))
-    written = _strings(message) + _strings(case_file)
+    written = _strings(reply) + _strings(case_file) + _strings(list(questions)) + _strings(list(limits))
     given = {*matter.places, *(each["label"] for each in arrived), *(item.label for item in law)}
     while True:
         if stopping is not None and stopping():
@@ -110,9 +111,8 @@ def run(model, matter, *, kind, message, case_file, law, arrived=(), earlier=(),
             return review
 
 
-def _sent(kind, message, case_file, law, arrived, earlier, coverage=None):
-    """What the reviewer is sent after its own words and today's date (D504 (2)); for a full advice, code's count of the
-    confirmed disputes before the message (D512 (5))."""
+def _sent(reply, case_file, law, arrived, earlier, limits, questions, shown):
+    """What the reviewer is sent after its own words and today's date (D504 (2), D526)."""
     sent = []
     if arrived:
         sent.append("\n".join([words.ARRIVED_FOR_REVIEW,
@@ -124,27 +124,14 @@ def _sent(kind, message, case_file, law, arrived, earlier, coverage=None):
     sent.append(words.CASE_FILE_FOR_REVIEW.format(case_file=json.dumps(list(case_file), ensure_ascii=False, indent=1)))
     if earlier:
         sent.append(words.EARLIER_REVIEW.format(faults="\n".join(fault_lines(earlier))))
-    if coverage and coverage["counted"]:
-        sent.append(_counted(coverage))
-    sent.append(words.MESSAGE_FOR_REVIEW.format(kind=words.MESSAGE_KINDS[kind],
-                                                message=json.dumps(message, ensure_ascii=False, indent=1)))
+    if shown:
+        sent.append(words.SHOWN_EARLIER.format(shown="\n\n".join(shown)))
+    if limits or questions:
+        sent.append(words.ALSO_FOR_REVIEW.format(also=json.dumps(
+            {**({"time_limits": list(limits)} if limits else {}), **({"questions": list(questions)} if questions else {})},
+            ensure_ascii=False, indent=1)))
+    sent.append(words.MESSAGE_FOR_REVIEW.format(message=reply))
     return "\n\n".join(sent)
-
-
-def _counted(coverage):
-    """D512 (5): code's count of the confirmed disputes in the words the reviewer is given."""
-    lines = []
-    for each in coverage["counted"]:
-        what = ([words.COUNTED_FINDINGS] if each["findings"] else
-                [words.COUNTED_REASON.format(reason=each["reason"], why=each["why"].rstrip(". "))] if each["reason"] else [])
-        what += [words.COUNTED_PART] if each["part"] else []
-        lines.append(words.DISPUTE_COUNTED.format(dispute=each["dispute"], heading=each["heading"],
-                                                  what="; ".join([*what, *each["missing"]])))
-    text = words.COVERAGE_FOR_REVIEW.format(lines="\n".join(lines))
-    if coverage["handed_back"]:
-        text += "\n" + words.HANDED_BACK_FOR_REVIEW.format(disputes="; ".join(
-            f"{each['dispute']} ({each['heading']})" for each in coverage["handed_back"]))
-    return text
 
 
 def _report(call, work, written, given):

@@ -266,6 +266,9 @@ class Prompt:
     """Further offsets into `user`, each beyond cache_through and the one before, up to the end of `user`: material that the calls
     of a kind made about one piece carry alike beyond what every call carries (plan AN.31) - which an adapter that caches may mark
     too; () for none. It changes cost only."""
+    reply_allowed: bool = False
+    """Whether the answer to a tool call may be words alone (D526 (1): the lead replies without an action). False requires a
+    tool call, as every other caller of the port does."""
 
     def __post_init__(self) -> None:
         if not self.user or not self.user.strip():
@@ -465,7 +468,8 @@ def tool_request_text(prompt: Prompt, tools: tuple[ToolDefinition, ...],
     """One canonical representation for accounting and replay identity."""
     return json.dumps({
         "prompt": {"user": prompt.user, "system": prompt.system,
-                   "operation": prompt.operation},
+                   "operation": prompt.operation,
+                   **({"reply_allowed": True} if prompt.reply_allowed else {})},
         "tools": [{"name": t.name, "description": t.description,
                    "parameters": on_the_wire(t.parameters)} for t in tools],
         "messages": [{"role": m.role, "text": m.text, "call_id": m.call_id,

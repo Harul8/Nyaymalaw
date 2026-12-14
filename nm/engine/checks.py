@@ -1,8 +1,11 @@
-"""Code's checks of each message to the advocate (Revamped build plan R5.1, R5.2, R5.4, R5.6; D506-D509; 9 Dec 2026).
+"""Code's checks of what the lead writes for the advocate (Revamped build plan R5.1, R5.2, R5.4, R5.6, R4.17; D506-D509,
+D526 (4)-(5)).
 
-Before a message is reviewed or shown, code checks what code can check exactly, with no model call (D506 (1)):
+Before a reply is reviewed or shown, and as each case-file entry and time limit is given, code checks what code can check
+exactly, with no model call (D506 (1)). written() takes a reply in plain words, whatever its form, or the strings of a
+case-file entry:
 
-- R5.1, citations (D507 (1)-(2)): each label cited in square brackets, and each field that holds a label, names a provision or
+- R5.1, citations (D507 (1)-(2)): each label cited in square brackets names a provision or
   judgment put before the lead in this turn, or a page or message the matter holds; a page that could not be read is not cited.
 - R5.2, quotations (D507 (3)-(4)): words in double quotation marks are found word for word in a source cited in their sentence,
   or, where it cites none, in any source given - only spacing and the style of quotation marks evened out; an ellipsis marks
@@ -17,14 +20,14 @@ Before a message is reviewed or shown, code checks what code can check exactly, 
   of a provision it cites - by the shared exact keys only.
 - R5.5, figures and dates (D511): an amount or date in a sentence that cites a source is on a source it cites, by value, unless
   NM worked it out and showed the working, or a time limit in the message comes to it; each working is worked again.
-- R5.9, every confirmed dispute covered (D512): before the full advice is shown, each dispute the advocate confirmed has
-  findings in its case-file entry or a stated reason it has none, and its own part in the advice (coverage).
-- R4.7, questions to the advocate (D517): no question carries a link or asks for a password, a code or a card number (the one
-  filter, nm.core_engine.questions.unsafe), and none is one NM asked before in the conversation or twice in the message, its
+- R4.17, dates and links (D526 (5)): every date, in a sentence that cites a source or not, is on a source (the cited one
+  where there is one), is today, or is a day a checked time-limit working counts; and no link is written.
+- R4.7, questions to the advocate (D517): question_faults - no question carries a link or asks for a password, a code or a
+  card number (the one filter, nm.core_engine.questions.unsafe), and none is one NM asked before in the conversation, its
   words matched as the shared fold matches them. Whether an earlier one was answered is the lead's and the review's.
 
-Each failure names the words it lies in (or, for a time limit, where the limit is) and what failed, in the words file. The lead
-corrects the points named (lead._speak, D506 (2)-(4)). The date and amount readings (dates_in, amounts_in) are D472's.
+Each failure names the words it lies in and what failed, in the words file. The lead corrects the points named (lead._reply,
+D506 (2)-(4)). The date and amount readings (dates_in, amounts_in) are D472's.
 """
 from __future__ import annotations
 
@@ -36,7 +39,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 
-from nm.core_engine.questions import unsafe
+from nm.core_engine.questions import links, unsafe
 from nm.engine import instructions as words
 from nm.engine import library_tools
 from nm.shared.citation_contracts import (
@@ -53,7 +56,6 @@ PAPERS = ("D", "M")
 
 _BRACKET = re.compile(r"\[([^\[\]]*)\]")
 _LABEL = re.compile(r"\b[PJDM]\d+\b")
-_BARE_LABEL = re.compile(r"^\[?\s*([PJDM]\d+)\s*\]?$")
 #: Quotation marks and apostrophes of every style, each evened out to its plain mark - one character for one, so that a place
 #: in the evened text is the same place in the text as written.
 _MARKS = str.maketrans({"“": '"', "”": '"', "„": '"', "‟": '"', "″": '"',
@@ -156,63 +158,48 @@ def _plain(text) -> str:
     return " ".join((text or "").translate(_MARKS).split())
 
 
-def run(message, *, places, arrived=(), law=None, today: date, aliases=None, asked=()) -> list[dict]:
-    """Every failure of code's checks in a message as the lead wrote it (its case-file entries included), each once: the check,
-    the words it lies in (empty for a time limit, which is named by where it is), and what failed. aliases: the owner's checked
-    short names of Acts (Library.short_names). asked: the questions NM has asked before in the conversation, by their words
-    (R4.7); a time limit's or a question's failure names where it is in the message (path)."""
+def written(value, *, places, arrived=(), law=None, today: date, aliases=None, limits=()) -> list[dict]:
+    """R4.17 (D526 (4)-(5)): every failure of code's checks in what the lead wrote in plain words - a reply, or the strings of
+    a case-file entry - each once: the check, the words it lies in and what failed. limits: the time limits worked out in the
+    turn whose workings came out; the days they count from and come to are dates NM worked (D526 (5))."""
     given = Given(places, arrived, law)
-    limits = list(_limits(message))
-    counted = {today} | {day for _, limit in limits for day in _limit_days(limit)}
-    shown = {text: workings(text) for _, text in _strings(message) if "=" in text}
+    counted = {today} | {day for limit in limits for day in _limit_days(limit)}
+    texts = list(_strings(value))
+    shown = {text: workings(text) for text in texts if "=" in text}
     worked = {each.result.value for found in shown.values() for each in found}
     failures = []
-    for path, text in _strings(message):
-        if path and path[-1] == "label":
-            failures += _label_field(text, given)
-            continue
+    for text in texts:
         failures += _citations(text, given)
         failures += _quotations(text, given)
         failures += _names(text, given, aliases or {})
         failures += _figures(text, given, worked, counted)
+        failures += _dates(text, given, counted)
         failures += _workings(text, shown.get(text, ()))
         failures += _code_words(text, given)
         failures += _effects(text)
-    for path, limit in limits:
-        failures += [{"check": "time_limit", "words": "", "path": list(path), "step": limit["step"], "fault": fault}
-                     for fault in working(limit, given, today)]
-    failures += _questions(message, asked)
+        failures += _links(text)
+    return _once(failures)
+
+
+def _once(failures) -> list[dict]:
     seen, out = set(), []
     for failure in failures:
-        key = (failure["check"], failure["words"], failure["fault"], tuple(failure.get("path", ())))
+        key = (failure["check"], failure["words"], failure["fault"])
         if key not in seen:
             seen.add(key)
             out.append(failure)
     return out
 
 
-def _strings(value, path=()):
+def _strings(value):
     if isinstance(value, str):
-        yield path, value
+        yield value
     elif isinstance(value, dict):
-        for key, each in value.items():
-            yield from _strings(each, (*path, key))
+        for each in value.values():
+            yield from _strings(each)
     elif isinstance(value, list):
-        for index, each in enumerate(value):
-            yield from _strings(each, (*path, index))
-
-
-def _limits(value, path=()):
-    if isinstance(value, dict):
-        for key, each in value.items():
-            if key == "time_limits" and isinstance(each, list):
-                for index, limit in enumerate(each):
-                    yield (*path, key, index), limit
-            else:
-                yield from _limits(each, (*path, key))
-    elif isinstance(value, list):
-        for index, each in enumerate(value):
-            yield from _limits(each, (*path, index))
+        for each in value:
+            yield from _strings(each)
 
 
 # ---------------------------------------------------------------------------------------------------------------- R5.1
@@ -237,13 +224,6 @@ def _citations(text, given):
         fault = label_fault(label, given)
         if fault:
             yield {"check": "citation", "words": bracket, "fault": fault}
-
-
-def _label_field(text, given):
-    found = _BARE_LABEL.match(text.strip())
-    label = found.group(1) if found else text.strip()
-    if not found or label[0] not in LAW or label not in given.law:
-        yield {"check": "citation", "words": text, "fault": words.LABEL_NOT_GIVEN.format(label=label)}
 
 
 # ---------------------------------------------------------------------------------------------------------------- R5.2
@@ -796,15 +776,40 @@ def _figures(text, given, worked, counted):
             yield {"check": "date", "words": written, "fault": words.DATE_NOT_IN.format(date=written, labels=", ".join(labels))}
 
 
+# ------------------------------------------------------------------------------------- R4.17, what is written in plain words
+
+
+def _dates(text, given, counted):
+    """D526 (5): each date written outside quotation marks is today or a day a checked working counts, or else is on a source -
+    one its sentence cites where it cites any (as _figures has it), any page, message or passage given where it cites none."""
+    plain = _unquoted(text)
+    spans = _spans(plain)
+    for start, end, day in dates_written(plain):
+        if day in counted:
+            continue
+        labels = [label for _, label in cited(_sentence(plain, spans, start, end)) if label in given.texts]
+        if any(day in given.dates(label) for label in (labels or given.texts)):
+            continue
+        shown = text[start:end]
+        fault = (words.DATE_NOT_IN.format(date=shown, labels=", ".join(labels)) if labels
+                 else words.DATE_NOT_FOUND.format(date=shown))
+        yield {"check": "date", "words": shown, "fault": fault}
+
+
+def _links(text):
+    for link in links(text):
+        yield {"check": "link", "words": link, "fault": words.LINK_IN_REPLY}
+
+
 # -------------------------------------------------------------------------------------------------- R4.7, questions (D517)
 
-#: Where a message carries its questions: the read-back's and a message of questions' (questions), a dispute's findings' and
-#: the full advice's (need_from_you). A case-file entry's legal question is not one.
+#: Where a shown reply carries the questions put to the advocate (need_from_you); "questions" is where replies saved before
+#: D526 carried them.
 QUESTION_LISTS = ("questions", "need_from_you")
 
 
 def questions_in(message):
-    """Each question a message asks the advocate, with where it is in the message."""
+    """Each question a shown reply put to the advocate, with where it is."""
     for key in QUESTION_LISTS:
         for index, item in enumerate(message.get(key) or ()):
             if isinstance(item, dict) and isinstance(item.get("question"), str):
@@ -812,77 +817,17 @@ def questions_in(message):
 
 
 def asked_in(spoken) -> list[str]:
-    """The questions NM asked in the messages it showed (lead.Work.spoken, as released): one taken out, or in a message sent
+    """The questions NM asked in the replies it showed (lead.Work.spoken, as released): one taken out, or in a reply sent
     back, was never asked (D517 (3))."""
     return [item["question"] for each in spoken for _, item in questions_in(each["data"])]
 
 
-def _questions(message, asked):
-    """D517 (2): a question that carries a link or asks for a secret, in any of its words; one asked before; one asked twice."""
-    before, seen, out = {fold(text) for text in asked}, set(), []
-    for path, item in questions_in(message):
-        choices = [choice for choice in item.get("choices") or () if isinstance(choice, str)]
-        said = " ".join([item["question"], str(item.get("why") or ""), *choices, str(item.get("would_assume") or "")])
-        key = fold(item["question"])
-        faults = [words.QUESTION_UNSAFE] if unsafe(said) else []
-        if key in before:
-            faults.append(words.QUESTION_ASKED_BEFORE)
-        elif key in seen:
-            faults.append(words.QUESTION_TWICE)
-        seen.add(key)
-        out += [{"check": "question", "words": item["question"], "path": list(path), "fault": fault} for fault in faults]
-    return out
-
-
-# ---------------------------------------------------------------------------------------------- R5.9, every dispute covered
-
-#: D512 (2): the states that say why a dispute has no findings (D478 (2)), and of them the one that must name another dispute.
-REASONS = ("set aside by the advocate", "taken with another dispute", "waiting for the advocate's answer")
-TAKEN_WITH = REASONS[1]
-
-
-def coverage(advice, case_file) -> list[dict]:
-    """R5.9 (D512 (2)): each dispute the advocate confirmed, as the case file will stand with the full advice, counted - its
-    label and heading; findings, whether its entry holds at least one point of what the law requires; reason, the state saying
-    why it has none, where it says so and says why; part, whether the advice has its own part on it, by label; and missing,
-    what it lacks in the words file's words, empty where it is covered. Counting only: whether findings are sound, a reason
-    holds or a part answers the dispute is the review's (D478 (6), (7))."""
-    parts = {item.get("dispute") for item in advice.get("disputes") or () if _said(item.get("advice"))}
-    worked = {label for label, entry in case_file.items() if _findings(entry)}
-    counted = []
-    for label in sorted((label for label, entry in case_file.items() if entry.get("confirmed") is True),
-                        key=lambda label: (len(label), label)):
-        entry = case_file[label]
-        why = (entry.get("why_no_findings") or "").strip()
-        reason = entry.get("state") if label not in worked and entry.get("state") in REASONS and why else ""
-        missing = []
-        if label not in worked and not reason:
-            missing.append(words.NO_FINDINGS)
-        elif reason == TAKEN_WITH:
-            named = [other for other in case_file if other != label and _names_dispute(why, other, case_file[other])]
-            if not named:
-                missing.append(words.TAKEN_WITH_NONE)
-            elif not any(other in worked for other in named):
-                missing.append(words.TAKEN_WITH_UNWORKED.format(other=case_file[named[0]].get("heading", named[0])))
-        if label not in parts:
-            missing.append(words.NO_PART)
-        counted.append({"dispute": label, "heading": entry.get("heading", ""), "findings": label in worked, "reason": reason,
-                        "why": why if reason else "", "part": label in parts, "missing": missing})
-    return counted
-
-
-def _findings(entry) -> bool:
-    """Whether a case-file entry holds findings: at least one point of what the law requires (D512 (2))."""
-    return any(_said(point.get("requirement")) for point in entry.get("requirements") or () if isinstance(point, dict))
-
-
-def _said(text) -> bool:
-    return isinstance(text, str) and bool(text.strip())
-
-
-def _names_dispute(text, label, entry) -> bool:
-    """Whether a reason names a dispute: by its label as a whole word, or by its heading, case and spacing evened."""
-    if re.search(r"(?<![\w])" + re.escape(label) + r"(?![\w])", text):
-        return True
-    heading = " ".join((entry.get("heading") or "").split()).casefold()
-    return bool(heading) and heading in " ".join(text.split()).casefold()
+def question_faults(item, asked) -> list[str]:
+    """What stops NM putting one question to the advocate (D517 (2)), each in its line: a link or a request for a secret in any
+    of its words, or a question already asked."""
+    choices = [choice for choice in item.get("choices") or () if isinstance(choice, str)]
+    said = " ".join([item["question"], str(item.get("why") or ""), *choices, str(item.get("would_assume") or "")])
+    faults = [words.QUESTION_UNSAFE] if unsafe(said) else []
+    if fold(item["question"]) in {fold(text) for text in asked}:
+        faults.append(words.QUESTION_ASKED_BEFORE)
+    return faults

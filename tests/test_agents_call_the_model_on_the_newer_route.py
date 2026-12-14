@@ -3,6 +3,7 @@ the provider's own tool calls, reasoning on at the call's effort, the model's re
 provider stores nothing, and the opening marked for the cache. Offline, with a stand-in provider (R4.14's probe measured the real
 one: 9 Dec 2026, US$0.0016)."""
 import json
+from dataclasses import replace
 from types import SimpleNamespace as N
 
 import pytest
@@ -85,6 +86,16 @@ def test_an_agents_call_asks_for_the_providers_implicit_mode_beside_its_explicit
                                                               else ()) if "prompt_cache_breakpoint" in part]
         assert [part["text"] for part in marked] == ["The shared opening.", OPENING.user[:11]]
         assert all("prompt_cache_breakpoint" not in json.dumps(item) for item in sent["input"][2:])
+
+
+def test_a_call_that_allows_a_reply_in_words_requires_no_tool_and_takes_the_words():
+    """D526 (1): the lead's call may be answered in words alone; every other call still requires a tool."""
+    said = N(type="message", id="msg_1", role="assistant", status="completed",
+             content=[N(type="output_text", text="Before I research, tell me the date of the notice.", annotations=[])])
+    port, client = agent(result=proposal(thought(), said))
+    answer = port.tool_call(replace(OPENING, reply_allowed=True), (PROVISION,), Tier.ROUTINE)
+    assert client.calls[0]["tool_choice"] == "auto"
+    assert answer.calls == () and answer.text == "Before I research, tell me the date of the notice." and answer.usable
 
 
 def test_the_leads_record_of_a_call_keeps_the_tokens_read_from_and_written_to_the_cache():

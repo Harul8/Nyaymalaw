@@ -1,11 +1,10 @@
-"""Code's checks of each message to the advocate and the corrections after them (Revamped build plan R5.1, R5.2, R5.4, R5.6,
-R5.7; D506-D509; 9 Dec 2026), offline.
+"""Code's checks of what the lead writes for the advocate and the corrections after them (Revamped build plan R5.1, R5.2, R5.4,
+R5.6, R5.7, R4.17; D506-D509, D526), offline.
 
-Phase 1: the checks alone - each fault planted and good work passed. Phase 2: the checks in the lead - on by default, a message
-sent back with nothing kept, one count of corrections shared with the review, points still failing held back with the review
-reading the message as it will be shown, and Continue recording the checks once. Slice 2 (R5.3, R5.5): names, amounts, dates and
-workings. R5.9 (D512): every dispute the advocate confirmed covered by the full advice - counted, handed back once, then named.
-R4.7 (D517): each question checked for a link, a request for a secret and a repeat; one still failing taken out whole."""
+Phase 1: the checks alone - each fault planted and good work passed. Phase 2: the checks in the lead - on by default, a reply sent
+back with nothing shown, one count of corrections shared with the review, points still failing held back with the review reading
+the reply as it will be shown, and Continue recording the checks once. Slice 2 (R5.3, R5.5): names, amounts, dates and workings.
+R4.17: dates and links in plain words. R4.7 (D517): each question checked for a link, a request for a secret and a repeat."""
 from datetime import date
 
 import pytest
@@ -19,12 +18,12 @@ from nm.engine.library_tools import LibraryTools, to_json
 from nm.engine.matter import Place
 from tests.test_new_engine_lead import (
     MATTER,
+    READ_SECTION,
     TODAY,
     Library,
+    Reader,
     Scripted,
-    advice,
     entry,
-    findings,
     question,
 )
 from tests.test_new_engine_review import report
@@ -40,13 +39,13 @@ PLACES = {
 LAW = {"P1": to_json(P1), "J1": to_json(J1_PAGE)}
 
 
-def failures(message, **given):
+def failures(value, **given):
     given.setdefault("law", LAW)
-    return checks.run(message, places=PLACES, today=TODAY, **given)
+    return checks.written(value, places=PLACES, today=TODAY, **given)
 
 
 def found(text, **given):
-    return [(failure["check"], failure["words"], failure["fault"]) for failure in failures({"advice": text}, **given)]
+    return [(failure["check"], failure["words"], failure["fault"]) for failure in failures(text, **given)]
 
 
 # ---------------------------------------------------------------------------------------------------------------- phase 1
@@ -60,12 +59,9 @@ def test_a_label_must_be_law_put_before_the_lead_or_a_page_or_message_held_and_r
     assert found("Notice [P1].", law={}) == [("citation", "[P1]", words.LABEL_NOT_GIVEN.format(label="P1"))]
 
 
-def test_a_message_the_advocate_sent_while_nm_worked_may_be_cited_and_a_label_field_is_a_citation():
+def test_a_message_the_advocate_sent_while_nm_worked_may_be_cited():
     assert found("As you said [M2].", arrived=[{"label": "M2", "text": "The tenant paid half."}]) == []
     assert found("As you said [M2].") == [("citation", "[M2]", words.LABEL_NOT_HELD.format(label="M2"))]
-    short = {"passages": [{"label": "P1", "says": "Notice."}, {"label": "[J1]", "says": "A wrong month."},
-                          {"label": "J9", "says": "Memory."}]}
-    assert [(each["words"], each["fault"]) for each in failures(short)] == [("J9", words.LABEL_NOT_GIVEN.format(label="J9"))]
 
 
 @pytest.mark.parametrize("text, fault", [
@@ -109,7 +105,7 @@ def limit(*steps, **change):
 
 
 def limit_faults(one):
-    return [failure["fault"] for failure in failures({"time_limits": [one]})]
+    return checks.working(one, checks.Given(PLACES, (), LAW), TODAY)
 
 
 @pytest.mark.parametrize("one, faults", [
@@ -147,12 +143,6 @@ def test_a_month_added_to_a_day_the_month_lacks_comes_to_its_last_day():
                                                                       right="2024-02-29", to_date="2024-03-02")]
 
 
-def test_a_time_limit_in_the_full_advice_is_found_where_it_is():
-    message = {"disputes": [{"dispute": "X1", "time_limits": [GOOD]}, {"dispute": "X2", "time_limits": [limit(days_left=0)]}]}
-    failure, = failures(message)
-    assert failure["path"] == ["disputes", 1, "time_limits", 0] and failure["step"] == "Reply to the notice"
-
-
 @pytest.mark.parametrize("text, dates", [
     ("03/04/2024", {date(2024, 4, 3)}), ("03.04.2024", {date(2024, 4, 3)}), ("03-04-2024", {date(2024, 4, 3)}),
     ("03/04/24", {date(2024, 4, 3)}), ("3rd April, 2024", {date(2024, 4, 3)}), ("the 3rd day of April 2024", {date(2024, 4, 3)}),
@@ -164,9 +154,9 @@ def test_dates_are_read_in_the_forms_english_papers_in_india_use_day_first(text,
 
 
 def test_nms_own_code_words_and_identifiers_do_not_reach_the_advocate():
-    text = ("The dispute_findings and why_no_findings fields, id 1b4e28ba-2fa1-11d2-883f-0016d3cca427 and paper doc-7f3a91. "
+    text = ("The keep_case_file action and why_no_findings field, id 1b4e28ba-2fa1-11d2-883f-0016d3cca427 and paper doc-7f3a91. "
             "The case file and the findings [P1] are fine.")
-    assert [each[1] for each in found(text)] == ["dispute_findings", "why_no_findings", "1b4e28ba-2fa1-11d2-883f-0016d3cca427",
+    assert [each[1] for each in found(text)] == ["keep_case_file", "why_no_findings", "1b4e28ba-2fa1-11d2-883f-0016d3cca427",
                                                  "doc-7f3a91"]
     assert {each[2] for each in found(text)} == {words.CODE_WORD}
 
@@ -195,53 +185,41 @@ READ_P1 = ("read_provision", {"act": "The Example Tenancy Act, 1999", "number": 
 OTHERS = (*search_agent.moves(), *review.moves())
 
 
-def says(text, **change):
-    name, data = findings()
-    return name, {**data, "law_and_facts": text, **change}
-
-
 def lead(model, *, reviewer=None, work=None, **given):
     saved = []
 
-    def send(*, kind, message, case_file, law, arrived, earlier, offered, coverage=None, work=None):
-        return review.run(reviewer, MATTER, kind=kind, message=message, case_file=case_file, law=law, arrived=arrived,
-                          earlier=earlier, offered=offered, coverage=coverage, today=TODAY, work=work)
+    def send(*, reply, case_file, law, arrived, earlier, offered, limits, questions, shown, work=None):
+        return review.run(reviewer, MATTER, reply=reply, case_file=case_file, law=law, arrived=arrived, earlier=earlier,
+                          offered=offered, limits=limits, questions=questions, shown=shown, today=TODAY, work=work)
 
-    tools = LibraryTools(Held(provision=[Result("provision", shown=(P1,))]))
-    done = lead_engine.run(model, MATTER, work or Work(case_file={"X1": entry("X1")}), library=Library(), reader=tools,
+    tools = given.pop("reader", None) or LibraryTools(Held(provision=[Result("provision", shown=(P1,))]))
+    done = lead_engine.run(model, MATTER, work or Work(), library=given.pop("library", Library()), reader=tools,
                            review=send if reviewer is not None else None, others=OTHERS, today=TODAY,
                            save=lambda w: saved.append(w.to_json()), **given)
     return done, saved
 
 
-def test_the_checks_are_on_by_default_and_a_failing_message_goes_back_with_nothing_of_it_kept():
-    work, saved = lead(Scripted([READ_P1], [says("Notice is needed [P2].")], [findings()]))
+def shown(work):
+    return [spoken["data"]["text"] for spoken in work.spoken]
+
+
+def test_the_checks_are_on_by_default_and_a_failing_reply_goes_back_with_nothing_of_it_shown():
+    work, saved = lead(Scripted([READ_P1], "Notice is needed [P2].", "Notice is needed [P1]."))
     assert work.messages[3].text == "\n".join([words.CHECKS_FOUND, words.FAULT_IN.format(
         words="[P2]", fault=words.LABEL_NOT_GIVEN.format(label="P2"))])
     after = Work.from_json(saved[1])
-    assert after.spoken == [] and after.case_file["X1"]["state"] == "not yet researched" and after.corrections == 1
-    assert len(work.spoken) == 1 and work.spoken[0]["data"]["law_and_facts"] == "Notice is needed [P1]."
-    assert [(each["round"], len(each["failures"])) for each in work.checks] == [(0, 1), (1, 0)] and work.corrections == 0
+    assert after.spoken == [] and after.corrections == 1
+    assert shown(work) == ["Notice is needed [P1]."] and work.corrections == 0
+    assert [(each["round"], len(each["failures"])) for each in work.checks] == [(0, 1), (1, 0)]
 
 
-def test_a_point_still_failing_after_two_corrections_is_held_back_and_the_review_reads_the_message_as_shown():
-    bad_limit = {"step": "Serve notice", "provision": "P1", "working": [
-        {"from_date": "2026-12-01", "add": 15, "unit": "days", "to_date": "2026-12-15", "why": "From the notice [M1]."}],
-        "last_day": "2026-12-15", "days_left": 6}
-    message = says('Notice is needed [P1]. The lease says "rent is due on the first" [M1]. Rent is monthly.',
-                   time_limits=[bad_limit])
+def test_a_point_still_failing_after_two_corrections_is_held_back_and_the_review_reads_the_reply_as_shown():
+    reply = 'Notice is needed [P1]. The lease says "rent is due on the first" [M1]. Rent is monthly.'
     reviewer = Scripted(report())
-    work, _ = lead(Scripted([READ_P1], [message], [message], [message]), reviewer=reviewer)
+    work, _ = lead(Scripted([READ_P1], reply, reply, reply), reviewer=reviewer)
     quote = words.QUOTE_NOT_IN.format(labels="M1")
-    limit_faults = [words.STEP_DOES_NOT_COME_OUT.format(from_date="2026-12-01", add=15, unit="days", right="2026-12-16",
-                                                        to_date="2026-12-15"),
-                    words.START_NOT_ON_PAGE.format(date="2026-12-01")]
-    shown = work.spoken[0]["data"]
-    assert shown["law_and_facts"] == ("Notice is needed [P1]. " + words.CHECK_HELD_BACK.format(fault=quote) + " Rent is monthly.")
-    assert shown["time_limits"] == [] and shown["not_put_right"] == [
-        words.LIMIT_HELD_BACK.format(step="Serve notice", fault=" ".join(limit_faults))]
-    assert [each["placed"] for each in work.spoken[0]["held_back"]] == [True, False, False]
-    assert work.messages[-1].text == words.SHOWN_HELD_BACK.format(count=3)
+    assert shown(work) == ["Notice is needed [P1]. " + words.CHECK_HELD_BACK.format(fault=quote) + " Rent is monthly."]
+    assert [each["placed"] for each in work.spoken[0]["held_back"]] == [True] and work.spoken[0]["written"] == reply
     assert words.CHECK_HELD_BACK.format(fault=quote) in reviewer.seen[0]["prompt"].user and len(reviewer.seen) == 1
     assert [each["round"] for each in work.checks] == [0, 1, 2] and [each["round"] for each in work.reviews] == [2]
 
@@ -249,18 +227,21 @@ def test_a_point_still_failing_after_two_corrections_is_held_back_and_the_review
 def test_the_checks_and_the_review_share_one_count_of_two_corrections():
     fault = ("Notice is needed", "The papers do not show a monthly tenancy.", ["M1"])
     reviewer = Scripted(report(fault), report(fault))
-    model = Scripted([READ_P1], [says("Notice is needed [P2].")], [findings()], [findings()])
+    model = Scripted([READ_P1], "Notice is needed [P2].", "Notice is needed [P1].", "Notice is needed [P1].")
     work, _ = lead(model, reviewer=reviewer)
     assert len(model.seen) == 4 and len(reviewer.seen) == 2
     assert [each["round"] for each in work.checks] == [0, 1, 2] and [each["round"] for each in work.reviews] == [1, 2]
-    assert work.spoken[0]["data"]["law_and_facts"] == words.HELD_BACK.format(fault=fault[1])
+    assert shown(work) == [words.HELD_BACK.format(fault=fault[1])]
 
 
-def test_a_message_that_only_asks_is_checked_though_not_reviewed():
-    ask = ("ask_questions", {"questions": [{**question(), "why": "Time runs from it [D9]."}], "then": "wait", "case_file": []})
-    work, _ = lead(Scripted([ask], [("ask_questions", {"questions": [question()], "then": "wait", "case_file": []})]),
-                   reviewer=Scripted())
-    assert work.messages[1].text.startswith(words.CHECKS_FOUND) and len(work.spoken) == 1 and work.reviews == []
+def test_a_question_put_earlier_in_the_turn_is_not_put_again_before_or_after_it_is_shown():
+    ask = ("put_question", question())
+    model = Scripted([ask, ask], ("Here is where you stand.", [READ_SECTION]), [ask], "Done.")
+    work, _ = lead(model, reader=Reader())
+    refused = words.QUESTION_REFUSED.format(fault=words.QUESTION_ASKED_BEFORE)
+    results = [message.text for message in work.messages if message.role == "tool"]
+    assert (results[0], results[1], results[3]) == (words.QUESTION_TAKEN, refused, refused)
+    assert work.spoken[0]["data"]["need_from_you"] == [question()] and "need_from_you" not in work.spoken[1]["data"]
 
 
 def test_continue_after_a_paused_review_does_not_record_the_checks_twice():
@@ -273,10 +254,9 @@ def test_continue_after_a_paused_review_does_not_record_the_checks_twice():
         return Review()
 
     tools = LibraryTools(Held(provision=[Result("provision", shown=(P1,))]))
-    model = Scripted([READ_P1], [findings()])
+    model = Scripted([READ_P1], "Notice is needed [P1].")
     with pytest.raises(Paused) as paused:
-        lead_engine.run(model, MATTER, Work(case_file={"X1": entry("X1")}), library=Library(), reader=tools, review=send,
-                        others=OTHERS, today=TODAY)
+        lead_engine.run(model, MATTER, Work(), library=Library(), reader=tools, review=send, others=OTHERS, today=TODAY)
     kept = Work.from_json(paused.value.work.to_json())
     done = lead_engine.run(model, MATTER, kept, library=Library(), reader=tools, review=send, others=OTHERS, today=TODAY)
     assert asked == [None, "{}"] and len(done.checks) == 1 and len(done.spoken) == 1
@@ -298,7 +278,7 @@ SHORT = {"tpa": {"as_written": ["TPA"], "checked": True, "acts": [{"key": "trans
 def named(text, **given):
     law = {"P1": to_json(P1), "P5": to_json(TPA), "J1": to_json(J1_PAGE), "J3": to_json(J3)}
     return [(failure["words"], failure["fault"]) for failure in
-            checks.run({"advice": text}, places={**PLACES, "D4": D4}, law=law, today=TODAY, **given)
+            checks.written(text, places={**PLACES, "D4": D4}, law=law, today=TODAY, **given)
             if failure["check"] in ("name", "amount", "date", "working")]
 
 
@@ -388,10 +368,9 @@ def test_a_date_in_a_sentence_citing_a_source_is_on_it_day_first(text, written, 
     assert named(text) == ([(written, words.DATE_NOT_IN.format(date=written, labels=labels))] if written else [])
 
 
-def test_a_date_a_time_limit_in_the_message_comes_to_may_be_stated_and_a_quoted_amount_is_left_to_the_quotation_check():
-    message = {"advice": "The reply is due by 18 May 2024 [D1].", "time_limits": [GOOD]}
-    assert [each["check"] for each in checks.run(message, places=PLACES, law=LAW, today=TODAY)] == []
-    assert [each["check"] for each in failures({"advice": 'The lease says "Rs. 9" [D1].'})] == ["quotation"]
+def test_a_date_a_worked_time_limit_comes_to_may_be_stated_and_a_quoted_amount_is_left_to_the_quotation_check():
+    assert found("The reply is due by 18 May 2024 [D1].", limits=[GOOD]) == []
+    assert [each["check"] for each in failures('The lease says "Rs. 9" [D1].')] == ["quotation"]
 
 
 def test_the_lead_gives_the_checks_the_owners_checked_short_names():
@@ -401,13 +380,9 @@ def test_the_lead_gives_the_checks_the_owners_checked_short_names():
 
     tpa_read = ("read_provision", {"act": "The Transfer of Property Act, 1882", "number": "106"})
     tools = LibraryTools(Held(provision=[Result("provision", shown=(TPA,))]))
-    model = Scripted([tpa_read], [says("Notice is needed under the TPA [P5].")])
-    work = lead_engine.run(model, MATTER, Work(case_file={"X1": entry("X1")}), library=Named(), reader=tools, others=OTHERS,
-                           today=TODAY)
-    assert work.messages[-1].text == words.SHOWN and len(work.spoken) == 1
-    model = Scripted([READ_P1], [says("Notice is needed under the TPA [P1].")], [findings()])
-    work = lead_engine.run(model, MATTER, Work(case_file={"X1": entry("X1")}), library=Named(),
-                           reader=LibraryTools(Held(provision=[Result("provision", shown=(P1,))])), others=OTHERS, today=TODAY)
+    work, _ = lead(Scripted([tpa_read], "Notice is needed under the TPA [P5]."), library=Named(), reader=tools)
+    assert shown(work) == ["Notice is needed under the TPA [P5]."] and [each["failures"] for each in work.checks] == [[]]
+    work, _ = lead(Scripted([READ_P1], "Notice is needed under the TPA [P1].", "Notice is needed [P1]."), library=Named())
     assert work.messages[3].text.startswith(words.CHECKS_FOUND) and "TPA" in work.messages[3].text
 
 
@@ -418,7 +393,7 @@ def test_a_name_with_of_in_a_party_is_matched_whole():
 
     def name_faults(text):
         return [(each["words"], each["fault"]) for each in
-                checks.run({"advice": text}, places=PLACES, law=law, today=TODAY) if each["check"] == "name"]
+                checks.written(text, places=PLACES, law=law, today=TODAY) if each["check"] == "name"]
 
     assert name_faults("In Ramesh Kumar v Union of India [J4] notice was held mandatory.") == []
     assert name_faults("Bank of Baroda v Asha Rao [J5] treats a guarantee apart.") == []
@@ -431,10 +406,10 @@ def test_a_short_name_written_with_a_year_is_matched_through_the_checked_short_n
     short = {"evidence act": {"as_written": ["Evidence Act"], "checked": True, "acts": [
         {"key": "indian evidence act 1872", "title": "The Indian Evidence Act, 1872", "from": 1872, "to": None}]}}
     law = {"P6": to_json(evidence), "P5": to_json(TPA)}
-    assert checks.run({"advice": "Section 65B of the Evidence Act, 1872 [P6] governs."}, places=PLACES, law=law, today=TODAY,
-                      aliases=short) == []
-    failure, = checks.run({"advice": "Section 65B of the Evidence Act, 1872 [P5] governs."}, places=PLACES, law=law,
-                          today=TODAY, aliases=short)
+    assert checks.written("Section 65B of the Evidence Act, 1872 [P6] governs.", places=PLACES, law=law, today=TODAY,
+                          aliases=short) == []
+    failure, = checks.written("Section 65B of the Evidence Act, 1872 [P5] governs.", places=PLACES, law=law,
+                              today=TODAY, aliases=short)
     assert failure["fault"] == words.ACT_NOT_CITED.format(name="Evidence Act, 1872", labels="P5")
 
 
@@ -447,178 +422,7 @@ def test_an_amount_in_words_is_read_by_its_value_and_signs_are_worked_in_their_o
         ("Rs. 1,000 + Rs. 500 \u00d7 2 = Rs. 3,000", words.WORKING_WRONG.format(right="Rs. 2,000", written="Rs. 3,000"))]
 
 
-# ---------------------------------------------------------------------------------------------------------------- R5.9, phase 1
-
-HEADINGS = {"X1": "Rent arrears", "X2": "Subletting", "X3": "Repairs", "X4": "Deposit", "X5": "Eviction"}
-POINT = {"requirement": "A month's notice is needed.", "where_it_stands": "None was given.", "who_must_prove": ""}
-
-
-def worked(dispute, **change):
-    return entry(dispute, HEADINGS[dispute], **{"confirmed": True, "state": "findings shown", "why_no_findings": "",
-                                                 "requirements": [POINT], **change})
-
-
-def confirmed(dispute, **change):
-    return entry(dispute, HEADINGS[dispute], **{"confirmed": True, **change})
-
-
-def count(case_file, *parts):
-    return {each["dispute"]: each["missing"] for each in checks.coverage(advice(*parts)[1], case_file)}
-
-
-def test_each_confirmed_dispute_needs_findings_or_a_reason_and_its_own_part_and_others_are_not_counted():
-    case_file = {"X1": worked("X1"), "X2": confirmed("X2"), "X3": entry("X3", "Repairs")}
-    assert count(case_file, "X1") == {"X1": [], "X2": [words.NO_FINDINGS, words.NO_PART]}
-    assert count(case_file, "X1", "X2", "X3") == {"X1": [], "X2": [words.NO_FINDINGS]}
-    assert count({"X3": entry("X3", "Repairs")}) == {}, "where the advocate confirmed nothing there is nothing to count"
-
-
-@pytest.mark.parametrize("change, missing", [
-    ({"state": "set aside by the advocate", "why_no_findings": "The advocate set it aside [M1]."}, []),
-    ({"state": "waiting for the advocate's answer", "why_no_findings": "It turns on when the notice was served."}, []),
-    ({"state": "set aside by the advocate", "why_no_findings": "  "}, [words.NO_FINDINGS]),
-    ({"state": "being researched", "why_no_findings": "Still being researched."}, [words.NO_FINDINGS]),
-    ({"state": "findings shown", "why_no_findings": ""}, [words.NO_FINDINGS]),
-    ({"state": "findings shown", "requirements": [{**POINT, "requirement": " "}]}, [words.NO_FINDINGS]),
-    ({"state": "being researched", "requirements": [POINT]}, []),
-])
-def test_findings_are_a_point_of_what_the_law_requires_and_a_reason_is_a_state_saying_why(change, missing):
-    assert count({"X2": confirmed("X2", **change)}, "X2") == {"X2": missing}
-
-
-@pytest.mark.parametrize("why, missing", [
-    ("Taken with X1, the same notice decides it.", []),
-    ("Taken with the rent  arrears claim, on the same notice.", []),
-    ("Taken with X12.", [words.TAKEN_WITH_NONE]),
-    ("Taken with the other one.", [words.TAKEN_WITH_NONE]),
-    ("Taken with X3.", [words.TAKEN_WITH_UNWORKED.format(other="Repairs")]),
-])
-def test_a_dispute_taken_with_another_names_one_that_has_findings_of_its_own(why, missing):
-    case_file = {"X1": worked("X1"), "X2": confirmed("X2", state="taken with another dispute", why_no_findings=why),
-                 "X3": entry("X3", "Repairs")}
-    assert count(case_file, "X1", "X2")["X2"] == missing
-
-
-def test_two_disputes_taken_each_with_the_other_are_neither_covered_and_a_group_needs_findings_for_each():
-    taken = {"state": "taken with another dispute"}
-    case_file = {"X1": confirmed("X1", **taken, why_no_findings="Taken with X2."),
-                 "X2": confirmed("X2", **taken, why_no_findings="Taken with X1.")}
-    assert count(case_file, "X1", "X2") == {"X1": [words.TAKEN_WITH_UNWORKED.format(other="Subletting")],
-                                            "X2": [words.TAKEN_WITH_UNWORKED.format(other="Rent arrears")]}
-    group = {"X1": worked("X1", worked_with=["X2"]), "X2": confirmed("X2", worked_with=["X1"], state="being researched")}
-    assert count(group, "X1", "X2") == {"X1": [], "X2": [words.NO_FINDINGS]}
-
-
-def test_a_part_in_the_advice_has_advice_written_in_it_and_the_reasons_are_the_case_files_own_states():
-    name, data = advice("X1")
-    data["disputes"][0]["advice"] = " "
-    assert [each["missing"] for each in checks.coverage(data, {"X1": worked("X1")})] == [[words.NO_PART]]
-    assert set(checks.REASONS) <= set(words.STATES)
-
-
-# ---------------------------------------------------------------------------------------------------------------- R5.9, phase 2
-
-
-def covered(model, case_file, **given):
-    given.setdefault("checked", False)
-    return lead(model, work=Work(case_file=case_file), **given)
-
-
-def test_five_confirmed_and_four_in_the_advice_goes_back_once_naming_the_fifth_and_then_is_shown():
-    case_file = {label: worked(label) for label in HEADINGS}
-    model = Scripted([advice("X1", "X2", "X3", "X4")], [advice("X1", "X2", "X3", "X4", "X5")])
-    work, saved = covered(model, case_file)
-    assert work.messages[1].text == "\n".join([words.NOT_COVERED_BACK, words.DISPUTE_COUNTED.format(
-        dispute="X5", heading="Eviction", what=words.NO_PART)])
-    assert Work.from_json(saved[0]).spoken == [] and work.messages[3].text == words.SHOWN and work.waiting
-    assert len(work.spoken) == 1 and "not_put_right" not in work.spoken[0]["data"]
-    assert [each["handed_back"] for each in work.coverage] == [True, False] and work.corrections == 0
-
-
-def test_still_not_covered_it_is_shown_with_a_plain_line_naming_the_dispute_by_its_heading():
-    model = Scripted([advice("X1")], [advice("X1")])
-    work, _ = covered(model, {"X1": worked("X1"), "X2": confirmed("X2")})
-    assert work.messages[3].text == words.SHOWN and len(work.spoken) == 1
-    assert work.spoken[0]["data"]["not_put_right"] == [words.NOT_COVERED.format(
-        heading="Subletting", missing="; ".join([words.NO_FINDINGS, words.NO_PART]))]
-    assert [each["handed_back"] for each in work.coverage] == [True, False]
-
-
-def test_a_dispute_set_aside_with_its_reason_passes_and_a_group_with_findings_for_one_goes_back():
-    set_aside = confirmed("X2", state="set aside by the advocate", why_no_findings="The advocate set it aside [M1].")
-    work, _ = covered(Scripted([advice("X1", "X2")]), {"X1": worked("X1"), "X2": set_aside})
-    assert work.messages[1].text == words.SHOWN and [each["handed_back"] for each in work.coverage] == [False]
-    group = {"X1": worked("X1", worked_with=["X2"]), "X2": confirmed("X2", worked_with=["X1"], state="being researched")}
-    work, _ = covered(Scripted([advice("X1", "X2")], [advice("X1", "X2")]), group)
-    assert work.messages[1].text.endswith(words.DISPUTE_COUNTED.format(dispute="X2", heading="Subletting",
-                                                                       what=words.NO_FINDINGS))
-
-
-def test_a_confirmed_dispute_stays_confirmed_whatever_a_later_entry_says():
-    name, data = advice("X1")
-    data["case_file"] = [entry("X2", "Subletting", confirmed=False)]
-    work, _ = covered(Scripted([(name, data)], [(name, data)]), {"X1": worked("X1"), "X2": confirmed("X2")})
-    assert work.messages[1].text.startswith(words.NOT_COVERED_BACK) and "X2 (Subletting)" in work.messages[1].text
-    assert work.case_file["X2"]["confirmed"] is True and work.spoken[0]["data"]["not_put_right"]
-
-
-def test_the_review_is_given_codes_count_and_what_was_handed_back_and_never_reviews_an_advice_handed_back():
-    set_aside = confirmed("X2", state="set aside by the advocate", why_no_findings="The advocate set it aside [M1].")
-    reviewer = Scripted(report())
-    work, _ = covered(Scripted([advice("X1")], [advice("X1", "X2")]), {"X1": worked("X1"), "X2": set_aside},
-                      reviewer=reviewer)
-    assert len(reviewer.seen) == 1 and work.messages[3].text == words.SHOWN
-    sent = reviewer.seen[0]["prompt"].user
-    assert words.COVERAGE_FOR_REVIEW.format(lines="\n".join([
-        words.DISPUTE_COUNTED.format(dispute="X1", heading="Rent arrears",
-                                     what="; ".join([words.COUNTED_FINDINGS, words.COUNTED_PART])),
-        words.DISPUTE_COUNTED.format(dispute="X2", heading="Subletting", what="; ".join([
-            words.COUNTED_REASON.format(reason="set aside by the advocate", why="The advocate set it aside [M1]"),
-            words.COUNTED_PART]))])) in sent
-    assert words.HANDED_BACK_FOR_REVIEW.format(disputes="X2 (Subletting)") in sent
-    assert sent.index(words.COVERAGE_FOR_REVIEW[:40]) < sent.index("The lead's full advice")
-
-
-def test_the_count_comes_before_codes_other_checks_so_neither_is_spent_on_an_advice_handed_back():
-    def bad(*disputes):
-        name, data = advice(*disputes)
-        data["disputes"][0]["advice"] = "Notice is needed [P9]."
-        return name, data
-
-    model = Scripted([bad("X1")], [bad("X1", "X2")], [advice("X1", "X2")])
-    work, _ = covered(model, {"X1": worked("X1"), "X2": worked("X2")}, checked=True)
-    assert work.messages[1].text.startswith(words.NOT_COVERED_BACK) and work.messages[3].text.startswith(words.CHECKS_FOUND)
-    assert work.messages[5].text == words.SHOWN and [each["round"] for each in work.checks] == [0, 1]
-    assert [(each["round"], each["handed_back"]) for each in work.coverage] == [(0, True), (0, False), (1, False)]
-
-
-def test_continue_after_a_paused_review_of_the_full_advice_does_not_count_it_twice():
-    asked = []
-
-    def send(*, work=None, **given):
-        asked.append(given["coverage"])
-        if work is None:
-            raise Paused("model_failed", type("Kept", (), {"calls": [], "to_json": lambda self: "{}"})())
-        return Review()
-
-    model = Scripted([advice("X1")])
-    start = Work(case_file={"X1": worked("X1")})
-    with pytest.raises(Paused) as paused:
-        lead_engine.run(model, MATTER, start, library=Library(), review=send, others=OTHERS, today=TODAY, checked=False)
-    kept = Work.from_json(paused.value.work.to_json())
-    done = lead_engine.run(model, MATTER, kept, library=Library(), review=send, others=OTHERS, today=TODAY, checked=False)
-    assert len(done.coverage) == 1 and len(done.spoken) == 1 and asked[0] == asked[1] and asked[0]["handed_back"] == []
-
-
 # ---------------------------------------------------------------------------------------------------------------- R4.7 (D517)
-
-
-def asks(*changes, key="questions"):
-    return {key: [{**question(), **change} for change in changes]}
-
-
-def question_faults(message, **given):
-    return [(each["fault"], each["path"]) for each in failures(message, **given) if each["check"] == "question"]
 
 
 @pytest.mark.parametrize("change", [
@@ -629,51 +433,50 @@ def question_faults(message, **given):
     {"question": "What is the card number used for the deposit?"},
 ])
 def test_a_question_never_carries_a_link_or_asks_for_a_secret_in_any_of_its_words(change):
-    assert question_faults(asks(change)) == [(words.QUESTION_UNSAFE, ["questions", 0])]
+    assert checks.question_faults(question(**change), []) == [words.QUESTION_UNSAFE]
 
 
-def test_a_good_question_passes_and_a_case_files_legal_question_is_not_one_asked():
-    assert question_faults(asks({}, {"question": "Who holds the original lease?"}, key="need_from_you")) == []
-    assert question_faults({"case_file": [entry("X1", question="Is a password a document?")]}) == []
+def test_a_good_question_passes_and_one_asked_before_is_found_its_words_evened():
+    assert checks.question_faults(question(), []) == []
+    assert checks.question_faults(question(), ["WHEN was the notice   served"]) == [words.QUESTION_ASKED_BEFORE]
+    assert checks.question_faults(question(), ["When was the notice sent?"]) == []
+
+
+def test_the_questions_asked_are_those_of_the_replies_shown_in_either_shape_they_were_saved_in():
+    spoken = [{"data": {"questions": [question()]}},
+              {"data": {"text": "Noted.", "need_from_you": [question("Who pays?")], "case_file": [entry("X1")]}}]
+    assert checks.asked_in(spoken) == ["When was the notice served?", "Who pays?"]
     assert [item for _, item in checks.questions_in({"questions": [{"dispute": "X1"}], "need_from_you": ["loose"]})] == []
 
 
-def test_a_question_asked_before_or_twice_in_the_message_goes_back_its_words_evened():
-    assert question_faults(asks({}), asked=["WHEN was the notice   served"]) == [(words.QUESTION_ASKED_BEFORE, ["questions", 0])]
-    assert question_faults(asks({}, {"question": "When was the notice served ?"}, key="need_from_you")) == [
-        (words.QUESTION_TWICE, ["need_from_you", 1])]
-    assert question_faults(asks({}), asked=["When was the notice sent?"]) == []
-    assert checks.asked_in([{"data": asks({})}, {"data": {**asks({"question": "Who pays?"}, key="need_from_you"),
-                                                            "case_file": [entry("X1")]}}]) == [
-        "When was the notice served?", "Who pays?"]
+# ------------------------------------------------------------------------------------- R4.17, what is written in plain words
 
 
-def only_asks(*items):
-    return "ask_questions", {"questions": [{**question(), **item} for item in items], "then": "wait", "case_file": []}
+def written(value, **given):
+    given.setdefault("law", LAW)
+    return [(each["check"], each["words"], each["fault"])
+            for each in checks.written(value, places=PLACES, today=TODAY, **given)]
 
 
-def test_a_question_still_failing_after_two_corrections_is_taken_out_whole_and_named_and_was_never_asked():
-    bad = {"question": "What is your client's net-banking password?", "choices": ["I will send it"]}
-    good = {"question": "Who holds the original lease?"}
-    model = Scripted([READ_P1], [only_asks(bad, good)], [only_asks(bad, good)], [only_asks(bad, good)])
-    work, _ = lead(model)
-    told = "\n".join([words.CHECKS_FOUND, words.FAULT_IN.format(words=bad["question"], fault=words.QUESTION_UNSAFE)])
-    assert [message.text for message in work.messages if message.text.startswith(words.CHECKS_FOUND)] == [told, told]
-    shown = work.spoken[0]
-    assert [item["question"] for item in shown["data"]["questions"]] == [good["question"]]
-    assert shown["data"]["not_put_right"] == [words.QUESTION_HELD_BACK.format(fault=words.QUESTION_UNSAFE)]
-    assert [(each["check"], each["placed"]) for each in shown["held_back"]] == [("question", False)]
-    assert shown["written"]["questions"][0]["question"] == bad["question"], "as written, it is kept for the record"
-    assert checks.asked_in(work.spoken) == [good["question"]] and work.waiting
+def test_a_reply_in_plain_words_passes_and_fails_the_same_checks_as_a_message():
+    good = ('The lease is dated 3 April 2024 [D1] and says "pay rent by the fifth day of each month" [D1].\n\n'
+            '- The notice came on 31 January 2024.\n- Today is ' + f"{TODAY:%d %B %Y}" + ". A monthly tenancy ends on notice [P1].")
+    assert written(good) == []
+    assert written("See [P9].") == [("citation", "[P9]", words.LABEL_NOT_GIVEN.format(label="P9"))]
+    assert written('NM thinks "the rent is waived" here.') == [("quotation", "the rent is waived", words.QUOTE_NOT_FOUND)]
 
 
-def test_a_question_asked_earlier_in_the_turn_or_in_an_earlier_turn_goes_back_to_the_lead():
-    asked_then = says("Notice is needed [P1].", need_from_you=[question()], then="go on")
-    model = Scripted([READ_P1], [asked_then], [only_asks({})], [only_asks({"question": "Who holds the original lease?"})])
-    work, _ = lead(model)
-    assert [message.text for message in work.messages if message.text.startswith(words.CHECKS_FOUND)] == [
-        "\n".join([words.CHECKS_FOUND, words.FAULT_IN.format(words=question()["question"], fault=words.QUESTION_ASKED_BEFORE)])]
-    assert [spoken["kind"] for spoken in work.spoken] == ["dispute_findings", "ask_questions"]
-    earlier, _ = lead(Scripted([only_asks({})], [only_asks({"question": "Who holds the original lease?"})]),
-                      asked_before=["When was the notice served?"])
-    assert earlier.messages[1].text.endswith(words.QUESTION_ASKED_BEFORE) and len(earlier.spoken) == 1
+def test_a_date_that_is_on_no_source_and_no_checked_working_fails_cited_or_not():
+    assert written("Reply by 18 May 2024.") == [("date", "18 May 2024", words.DATE_NOT_FOUND.format(date="18 May 2024"))]
+    assert written("Reply by 18 May 2024 [P1].") == [("date", "18 May 2024",
+                                                      words.DATE_NOT_IN.format(date="18 May 2024", labels="P1"))]
+    assert written("Reply by 18 May 2024.", limits=[GOOD]) == []
+    assert written("The notice of 31 January 2024 matters.") == []
+
+
+def test_a_link_fails_and_the_strings_of_a_case_file_entry_are_checked_too():
+    assert written("Read https://example.com/case. Then reply.") == [("link", "https://example.com/case",
+                                                                      words.LINK_IN_REPLY)]
+    one = {"dispute": "X1", "heading": "Rent", "requirements": [{"requirement": "Notice [P9]", "where_it_stands": ""}],
+           "strong": "Sent on 18 May 2024."}
+    assert [each[0] for each in written(one)] == ["citation", "date"]

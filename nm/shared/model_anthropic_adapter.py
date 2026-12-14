@@ -189,9 +189,9 @@ class AnthropicModelAdapter:
             tier,
             tools=wire,
             messages=messages,
-            # Require one typed action, without deciding which action to take.
+            # Require one typed action, without deciding which action to take, unless the prompt allows a reply in words.
             # Unsupported snapshots must refuse, not silently relax to auto.
-            choice={"type": "any", "disable_parallel_tool_use": True},
+            choice={"type": "auto" if prompt.reply_allowed else "any", "disable_parallel_tool_use": True},
             max_tokens=max_tokens,
         )
         try:
