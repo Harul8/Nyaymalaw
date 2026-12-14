@@ -1,0 +1,29 @@
+{
+  "pages": [
+    {
+      "label": "D1",
+      "file": "page-1.jpg",
+      "sha256": "2f09cac8bb303ab2b5b40943ec69d8d749d0ea795be06e231064a794310eac71"
+    },
+    {
+      "label": "D2",
+      "file": "page-2.jpg",
+      "sha256": "2fe68fc2fba7cbae0746041390ac0ceafa0fd08065c834580c424b7389c0b6f2"
+    },
+    {
+      "label": "D3",
+      "file": "page-3.jpg",
+      "sha256": "ba692514516f8e3251d14c38a719173013e4de6bc7f69f97b4ce4c90999d7543"
+    }
+  ],
+  "messages": [
+    {
+      "id": "chronology",
+      "text": "Please prepare a short chronology from the attached papers and identify any contradictions. Do not research the law."
+    },
+    {
+      "id": "research",
+      "text": "Please identify the disputed issues and begin researching the relevant law. Proceed without waiting for me to confirm a read-back."
+    }
+  ]
+}

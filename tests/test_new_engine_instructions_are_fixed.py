@@ -50,7 +50,8 @@ ROOT = Path(__file__).resolve().parent.parent
 #: with the loop. No word any live role is given changed.
 #: D522 (owner, 14 Dec 2026, plan row R0.81, "'Five to ten plain lines' -- agreed"): the read-back's and the full
 #: advice's "understood" ask for it "briefly, in plain lines" instead of "in five to ten plain lines".
-FINGERPRINT = "51457ffe72270147a76af5a007a3e7479f6136b2f6563e5b5df388a4311776c9"
+#: 14 Dec 2026: the owner approved the exact lead wording making read-back optional and the next step dependent on the request.
+FINGERPRINT = "b54ea6ad159677bd06343f337564997818f3abc2c67123cf89d2ac6b59074bb0"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():

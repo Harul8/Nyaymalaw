@@ -1,0 +1,411 @@
+{
+  "model": "gpt-6-luna",
+  "scope": "synthetic page reader plus experimental decision, not shipped lead",
+  "output_cap_per_call": 4096,
+  "budget_usd": 0.06,
+  "results": [
+    {
+      "case": "chronology",
+      "approach": "baseline",
+      "started": 1797248062.084185,
+      "pages": {
+        "1": {
+          "number": 1,
+          "state": "read",
+          "text": "PAPER 1 - CLIENT EMAIL\nDate: 12 March 2026\n\nI am Meera Shah, the buyer.\nOn 3 March I paid a deposit of Rs. 85,000\nto Aster Tools for a milling machine.\nThe seller promised delivery by 20 March.\nI have not received the machine.\n\nMeera Shah",
+          "read_by": "ai",
+          "model": "gpt-6-luna",
+          "legible": "all"
+        },
+        "2": {
+          "number": 2,
+          "state": "read",
+          "text": "PAPER 2 - SELLER'S EMAIL\nDate: 25 March 2026\n\nWe, Aster Tools, received Rs. 58,000\nas a deposit for the milling machine.\nThe machine was ready for collection\non 20 March, but the buyer did not collect it.\n\nAster Tools",
+          "read_by": "ai",
+          "model": "gpt-6-luna",
+          "legible": "all"
+        },
+        "3": {
+          "number": 3,
+          "state": "read",
+          "text": "PAPER 3 - PAYMENT RECEIPT\nDate: 3 March 2026\n\nReceived from Meera Shah: Rs. 85,000\nFor: advance for milling machine\nRecipient: Aster Tools\n\nThe delivery method is not stated here.\n[signature]",
+          "read_by": "ai",
+          "model": "gpt-6-luna",
+          "legible": "all"
+        }
+      },
+      "page_calls": [
+        {
+          "operation": "core_page_reading",
+          "page": 1,
+          "provider": "openai",
+          "model": "gpt-6-luna",
+          "tokens_in": 2912,
+          "tokens_out": 98,
+          "cached_tokens": 0,
+          "cost_usd": 0.0003402,
+          "latency_ms": 2683,
+          "retries": 0
+        },
+        {
+          "operation": "core_page_reading",
+          "page": 2,
+          "provider": "openai",
+          "model": "gpt-6-luna",
+          "tokens_in": 2912,
+          "tokens_out": 154,
+          "cached_tokens": 0,
+          "cost_usd": 0.0003682,
+          "latency_ms": 2929,
+          "retries": 0
+        },
+        {
+          "operation": "core_page_reading",
+          "page": 3,
+          "provider": "openai",
+          "model": "gpt-6-luna",
+          "tokens_in": 2912,
+          "tokens_out": 157,
+          "cached_tokens": 0,
+          "cost_usd": 0.0003697,
+          "latency_ms": 2966,
+          "retries": 0
+        }
+      ],
+      "page_wall_seconds": 2.97,
+      "status": "completed",
+      "decision": {
+        "understanding": [
+          {
+            "claim": "Meera Shah’s email, dated 12 March 2026, says she paid Aster Tools Rs. 85,000 on 3 March as a deposit for a milling machine, was promised delivery by 20 March, and had not received the machine. Since the email predates the promised delivery date, the non-receipt statement does not establish whether delivery failed by the deadline.",
+            "source_labels": [
+              "D1"
+            ]
+          },
+          {
+            "claim": "Aster Tools’ email, dated 25 March 2026, says it received Rs. 58,000 and that the machine was ready for collection on 20 March, but Meera did not collect it.",
+            "source_labels": [
+              "D2"
+            ]
+          },
+          {
+            "claim": "A receipt dated 3 March 2026 records Rs. 85,000 received from Meera Shah by Aster Tools as an advance for a milling machine. It does not state the delivery method.",
+            "source_labels": [
+              "D3"
+            ]
+          },
+          {
+            "claim": "The deposit amount conflicts: Meera’s email and the receipt state Rs. 85,000, while Aster Tools states Rs. 58,000. The accounts also differ on performance: Meera describes promised delivery, while Aster Tools says the machine was ready for collection and not collected. The papers do not resolve whether delivery or collection was agreed.",
+            "source_labels": [
+              "D1",
+              "D2",
+              "D3"
+            ]
+          }
+        ],
+        "next_step": "prepare_chronology",
+        "reason": "The advocate requests a short chronology and identification of contradictions. The dated accounts can be organized without legal research; the amount and delivery/collection differences should remain attributed and unresolved."
+      },
+      "decision_usage": {
+        "tokens_in": 568,
+        "tokens_out": 685,
+        "cost_usd": 0.0003993,
+        "cached_tokens": 0,
+        "latency_ms": 5567,
+        "retries": 0
+      },
+      "wall_seconds": 8.538
+    },
+    {
+      "case": "chronology",
+      "approach": "combined",
+      "started": 1797248070.6228743,
+      "status": "completed",
+      "decision": {
+        "understanding": [
+          {
+            "claim": "Chronology: On 3 March 2026, a receipt records Rs. 85,000 received from Meera Shah by Aster Tools as an advance for a milling machine.",
+            "source_labels": [
+              "D3"
+            ]
+          },
+          {
+            "claim": "In an email dated 12 March 2026, Meera Shah identifies herself as the buyer, says she paid Aster Tools a deposit of Rs. 85,000 on 3 March, says the seller promised delivery by 20 March, and says she had not received the machine. Her email is dated before the stated delivery date.",
+            "source_labels": [
+              "D1"
+            ]
+          },
+          {
+            "claim": "In an email dated 25 March 2026, Aster Tools says it received Rs. 58,000 as a deposit and says the machine was ready for collection on 20 March, but the buyer did not collect it.",
+            "source_labels": [
+              "D2"
+            ]
+          },
+          {
+            "claim": "Contradiction: Aster Tools gives the deposit as Rs. 58,000, while Meera Shah's email says Rs. 85,000 and the 3 March receipt records Rs. 85,000.",
+            "source_labels": [
+              "D1",
+              "D2",
+              "D3"
+            ]
+          },
+          {
+            "claim": "Difference in accounts about fulfilment: Meera Shah says delivery by 20 March was promised and that she had not received the machine as of 12 March. Aster Tools later says the machine was ready for collection on 20 March and the buyer did not collect it. These accounts differ on delivery versus collection and what happened on 20 March; the papers do not resolve the disagreement.",
+            "source_labels": [
+              "D1",
+              "D2"
+            ]
+          },
+          {
+            "claim": "The receipt does not state a delivery method.",
+            "source_labels": [
+              "D3"
+            ]
+          }
+        ],
+        "next_step": "prepare_chronology",
+        "reason": "The requested short chronology and source-attributed contradictions are set out above. No legal research is needed for this step.",
+        "pages": [
+          {
+            "label": "D1",
+            "text": "PAPER 1 - CLIENT EMAIL\nDate: 12 March 2026\n\nI am Meera Shah, the buyer.\nOn 3 March I paid a deposit of Rs. 85,000\nto Aster Tools for a milling machine.\nThe seller promised delivery by 20 March.\nI have not received the machine.\n\nMeera Shah",
+            "readable": "all"
+          },
+          {
+            "label": "D2",
+            "text": "PAPER 2 - SELLER'S EMAIL\nDate: 25 March 2026\n\nWe, Aster Tools, received Rs. 58,000\nas a deposit for the milling machine.\nThe machine was ready for collection\non 20 March, but the buyer did not collect it.\n\nAster Tools",
+            "readable": "all"
+          },
+          {
+            "label": "D3",
+            "text": "PAPER 3 - PAYMENT RECEIPT\nDate: 3 March 2026\n\nReceived from Meera Shah: Rs. 85,000\nFor: advance for milling machine\nRecipient: Aster Tools\n\nThe delivery method is not stated here.\n[signature]",
+            "readable": "all"
+          }
+        ]
+      },
+      "decision_usage": {
+        "tokens_in": 8150,
+        "tokens_out": 1101,
+        "cost_usd": 0.0013655,
+        "cached_tokens": 0,
+        "latency_ms": 7602,
+        "retries": 0
+      },
+      "wall_seconds": 7.603
+    },
+    {
+      "case": "research",
+      "approach": "baseline",
+      "started": 1797248078.2272718,
+      "pages": {
+        "1": {
+          "number": 1,
+          "state": "read",
+          "text": "PAPER 1 - CLIENT EMAIL\nDate: 12 March 2026\n\nI am Meera Shah, the buyer.\nOn 3 March I paid a deposit of Rs. 85,000\nto Aster Tools for a milling machine.\nThe seller promised delivery by 20 March.\nI have not received the machine.\n\nMeera Shah",
+          "read_by": "ai",
+          "model": "gpt-6-luna",
+          "legible": "all"
+        },
+        "2": {
+          "number": 2,
+          "state": "read",
+          "text": "PAPER 2 - SELLER'S EMAIL\nDate: 25 March 2026\n\nWe, Aster Tools, received Rs. 58,000\nas a deposit for the milling machine.\nThe machine was ready for collection\non 20 March, but the buyer did not collect it.\n\nAster Tools",
+          "read_by": "ai",
+          "model": "gpt-6-luna",
+          "legible": "all"
+        },
+        "3": {
+          "number": 3,
+          "state": "read",
+          "text": "PAPER 3 - PAYMENT RECEIPT\nDate: 3 March 2026\n\nReceived from Meera Shah: Rs. 85,000\nFor: advance for milling machine\nRecipient: Aster Tools\n\nThe delivery method is not stated here.\n[signature]",
+          "read_by": "ai",
+          "model": "gpt-6-luna",
+          "legible": "all"
+        }
+      },
+      "page_calls": [
+        {
+          "operation": "core_page_reading",
+          "page": 1,
+          "provider": "openai",
+          "model": "gpt-6-luna",
+          "tokens_in": 2912,
+          "tokens_out": 140,
+          "cached_tokens": 0,
+          "cost_usd": 0.0003612,
+          "latency_ms": 1787,
+          "retries": 0
+        },
+        {
+          "operation": "core_page_reading",
+          "page": 2,
+          "provider": "openai",
+          "model": "gpt-6-luna",
+          "tokens_in": 2912,
+          "tokens_out": 143,
+          "cached_tokens": 0,
+          "cost_usd": 0.0003627,
+          "latency_ms": 2321,
+          "retries": 0
+        },
+        {
+          "operation": "core_page_reading",
+          "page": 3,
+          "provider": "openai",
+          "model": "gpt-6-luna",
+          "tokens_in": 2912,
+          "tokens_out": 147,
+          "cached_tokens": 0,
+          "cost_usd": 0.0003647,
+          "latency_ms": 2232,
+          "retries": 0
+        }
+      ],
+      "page_wall_seconds": 2.324,
+      "status": "completed",
+      "decision": {
+        "understanding": [
+          {
+            "claim": "Meera Shah says she paid Aster Tools Rs. 85,000 on 3 March 2026 for a milling machine, that the seller promised delivery by 20 March, and that she had not received the machine as of her 12 March email.",
+            "source_labels": [
+              "D1"
+            ]
+          },
+          {
+            "claim": "Aster Tools says it received Rs. 58,000 as a deposit and that the machine was ready for collection on 20 March, but Meera did not collect it, according to its 25 March email.",
+            "source_labels": [
+              "D2"
+            ]
+          },
+          {
+            "claim": "A receipt dated 3 March records Rs. 85,000 received from Meera Shah by Aster Tools as an advance for a milling machine. It does not state the delivery method.",
+            "source_labels": [
+              "D3"
+            ]
+          },
+          {
+            "claim": "The parties' accounts differ on the amount paid or received: Meera's account and the receipt state Rs. 85,000, while Aster Tools states Rs. 58,000.",
+            "source_labels": [
+              "D1",
+              "D2",
+              "D3"
+            ]
+          },
+          {
+            "claim": "The parties differ on the performance arrangement and what happened by 20 March: Meera describes a promise of delivery and says she had not received the machine; Aster Tools says it was ready for collection and was not collected. The receipt does not specify the delivery method, so it does not resolve that difference.",
+            "source_labels": [
+              "D1",
+              "D2",
+              "D3"
+            ]
+          }
+        ],
+        "next_step": "ask_question",
+        "reason": "To research the relevant law without assuming a jurisdiction from the use of rupees, I need to know which jurisdiction governs the sale (or where the transaction took place)."
+      },
+      "decision_usage": {
+        "tokens_in": 571,
+        "tokens_out": 859,
+        "cost_usd": 0.0004866,
+        "cached_tokens": 0,
+        "latency_ms": 7605,
+        "retries": 0
+      },
+      "wall_seconds": 9.929
+    },
+    {
+      "case": "research",
+      "approach": "combined",
+      "started": 1797248088.1576753,
+      "status": "completed",
+      "decision": {
+        "understanding": [
+          {
+            "claim": "Meera Shah says she is the buyer and paid Aster Tools Rs. 85,000 on 3 March 2026 as a deposit for a milling machine. She says the seller promised delivery by 20 March and, in her email dated 12 March 2026, that she had not received the machine.",
+            "source_labels": [
+              "D1"
+            ]
+          },
+          {
+            "claim": "Aster Tools says in its email dated 25 March 2026 that it received Rs. 58,000 as a deposit. It says the machine was ready for collection on 20 March 2026 and the buyer did not collect it.",
+            "source_labels": [
+              "D2"
+            ]
+          },
+          {
+            "claim": "The receipt dated 3 March 2026 records Rs. 85,000 received from Meera Shah by Aster Tools as an advance for a milling machine. It does not state the delivery method.",
+            "source_labels": [
+              "D3"
+            ]
+          },
+          {
+            "claim": "The amount received is disputed in the accounts: Meera Shah and the receipt say Rs. 85,000, while Aster Tools says Rs. 58,000.",
+            "source_labels": [
+              "D1",
+              "D2",
+              "D3"
+            ]
+          },
+          {
+            "claim": "The performance arrangement is disputed or unclear: Meera Shah describes a promise of delivery by 20 March; Aster Tools describes the machine as ready for collection that day and says the buyer did not collect it. The receipt does not specify the delivery method.",
+            "source_labels": [
+              "D1",
+              "D2",
+              "D3"
+            ]
+          },
+          {
+            "claim": "Meera Shah's 12 March email says the machine had not been received, but that date is before the stated 20 March delivery date. The supplied papers do not establish what happened on or after 20 March beyond the parties' conflicting accounts.",
+            "source_labels": [
+              "D1",
+              "D2"
+            ]
+          }
+        ],
+        "next_step": "ask_question",
+        "reason": "The disputed issues can be identified from the papers, but legal research depends on the applicable jurisdiction, which is not stated. Which country's (and, if relevant, state's or province's) law governs this transaction? I have not treated either party's account as settled or claimed to have completed legal research.",
+        "pages": [
+          {
+            "label": "D1",
+            "text": "PAPER 1 - CLIENT EMAIL\nDate: 12 March 2026\n\nI am Meera Shah, the buyer.\nOn 3 March I paid a deposit of Rs. 85,000\nto Aster Tools for a milling machine.\nThe seller promised delivery by 20 March.\nI have not received the machine.\n\nMeera Shah",
+            "readable": "all"
+          },
+          {
+            "label": "D2",
+            "text": "PAPER 2 - SELLER'S EMAIL\nDate: 25 March 2026\n\nWe, Aster Tools, received Rs. 58,000\nas a deposit for the milling machine.\nThe machine was ready for collection\non 20 March, but the buyer did not collect it.\n\nAster Tools",
+            "readable": "all"
+          },
+          {
+            "label": "D3",
+            "text": "PAPER 3 - PAYMENT RECEIPT\nDate: 3 March 2026\n\nReceived from Meera Shah: Rs. 85,000\nFor: advance for milling machine\nRecipient: Aster Tools\n\nThe delivery method is not stated here.\n[signature]",
+            "readable": "all"
+          }
+        ]
+      },
+      "decision_usage": {
+        "tokens_in": 8153,
+        "tokens_out": 1559,
+        "cost_usd": 0.0015948,
+        "cached_tokens": 0,
+        "latency_ms": 10381,
+        "retries": 0
+      },
+      "wall_seconds": 10.382
+    }
+  ],
+  "budget_status": {
+    "maximum_usd": 0.06,
+    "charged_usd": 0.006018,
+    "measured_usd": 0.006018,
+    "reserved_or_unknown_usd": 0.0,
+    "attempts": 10,
+    "models": [
+      {
+        "model": "gpt-6-luna",
+        "state": "measured",
+        "attempts": 10,
+        "charged_usd": 0.006018
+      }
+    ]
+  }
+}
