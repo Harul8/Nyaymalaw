@@ -1,0 +1,34 @@
+# NM documents
+
+A clean slate, begun 14 December 2026. The earlier work is kept in `Archived/` for reference only. A piece of it is reused only
+where it fits the new design, and each reuse is named where it is made.
+
+## The documents, in the order they are written
+
+| # | Document | Answers | Status |
+|---|---|---|---|
+| 01 | [Requirements](01_requirements.md) | What NM must do, for whom, how well, and within what limits | Draft 0.1, for the owner's review |
+| 02 | Architecture | The parts, how they talk to each other, how they fail and recover, and why | Not started |
+| 03 | Design | Each part in detail: its contracts, its data, the words its model is given | Not started |
+| 04 | Build plan | The phases and thin slices, each with the checks that show it works | Not started |
+| — | `decisions/` | One short record per decision: its context, the options, the choice, its consequences | None yet |
+
+## The method
+
+1. **Each document traces to the one before it.**
+   - Every architecture choice names the requirement or quality it serves.
+   - Every design detail names the part of the architecture it belongs to.
+   - Every build slice names the design it builds.
+   
+   A choice that serves no requirement is not made.
+2. **One fact, one home.** A fact is written in one document and referred to everywhere else.
+3. **Accepted before it is depended on.** The owner accepts a document before the next one relies on it. After that it changes
+   only through a decision record, which says what it replaces.
+4. **Requirements say what, never how.** "Every reply is independently checked before it is shown" is a requirement. "A
+   reviewer agent reads each reply" is an architecture choice, and belongs in 02.
+
+## Inputs waiting for later documents
+
+The design discussion of 14 December 2026 is kept in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. It covers the
+research on how a lead agent and its sub-agents should be built, the proposed agent team, the handshake between agents, silent
+failures in the earlier engine, and checkpoints. It is input to 02 and 03, not a decision.
