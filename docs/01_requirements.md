@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4. The owner's answers of 14 December 2026 to OQ-9 to OQ-14 and OQ-16 to OQ-18 are applied, and OQ-15 is answered by measuring the library (Appendix A). The requirements marked *new* or *changed* in 0.3 or 0.4 await the owner's yes. OQ-19 and OQ-20 are open. |
+| Status | Draft 0.5. Every open question is answered: the owner's answers of 14 December 2026 to OQ-9 to OQ-14 and OQ-16 to OQ-20 are applied, and OQ-15 is answered by measuring the library (Appendix A). The requirements marked *new* or *changed* in 0.3, 0.4 or 0.5 await the owner's yes. |
 | Date | 14 December 2026 |
 | Next | Once accepted, 02 Architecture designs the parts that meet these requirements. |
 
@@ -12,6 +12,7 @@
 | 0.2 | 14 Dec 2026 | The owner's answers to OQ-1 to OQ-8 applied: translation of Hindi, Telugu and Urdu papers; drafting made a Must; users with legal education; each user works alone. 18 requirements added after a second look for gaps (FR-38 to FR-55), and FR-15, FR-27 and FR-34 changed. Open questions renamed OQ, so they no longer share IDs with the quality requirements. The library on record added as Appendix A. |
 | 0.3 | 14 Dec 2026 | The owner's answers to OQ-9 to OQ-14 applied. Anyone may use NM, which is built for advocates (section 2, section 3, FR-53). A matter is kept for five years (FR-51). A court's original judgment that the advocate supplies can be relied on as authority (FR-56 added; FR-10, FR-11, FR-39, FR-46 and Q-1 changed). Replies and drafts are always in English (FR-49 made Won't). Version 1 serves many separate users (FR-57 added). The requirements new in 0.2 are accepted, and their marks removed. OQ-15 answered by measuring the library on 14 December 2026: Appendix A rewritten. The answers left three questions, OQ-16 to OQ-18. |
 | 0.4 | 14 Dec 2026 | The owner's answers to OQ-16 to OQ-18 applied. A user who has not stated that they are an advocate is told that NM is built for lawyers (FR-58 added; FR-53 made a Must). Nothing is deleted unless the advocate deletes it, and a matter is archived a year after its last message (FR-51 changed, replacing the five years of 0.3; FR-59 added). A judgment, Act or other official document the advocate supplies can be relied on when it is the issuing body's website copy or bears its seal or signature, and otherwise on the advocate's word after a warning (FR-56 changed; FR-10, FR-11, FR-39, FR-46 and Q-1 follow it). OQ-19 and OQ-20 added. |
+| 0.5 | 14 Dec 2026 | The owner's answers to OQ-19 and OQ-20 applied. A deleted matter is gone within 30 days, backups included (FR-51 changed). Matters are kept until the advocate deletes them, with nothing more done for data protection (FR-51 and FR-59 stand). No question is left open. |
 
 ## How to read this document
 
@@ -194,7 +195,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-32 | Interrupted work resumes from where it stopped, without redoing work already paid for. | Must | UJ5 |
 | FR-33 | Each reply records which model instructions and which version of the library produced it. | Must | UJ7 |
 | FR-50 | The advocate can see a list of their matters and reopen any of them. | Must | UJ2 |
-| FR-51 | The advocate can delete a matter, and its papers and work are then removed within a stated time (OQ-19). NM never deletes a matter otherwise: a matter is kept until the advocate deletes it (OQ-17). *Changed in 0.4.* | Must | UJ9 |
+| FR-51 | The advocate can delete a matter. It leaves their list at once, and its papers and work, backups included, are gone within 30 days (OQ-19). NM never deletes a matter otherwise: a matter is kept until the advocate deletes it (OQ-17, OQ-20). *Changed in 0.5.* | Must | UJ9 |
 | FR-59 | A matter with no message for a year is archived. It leaves the advocate's list of current matters and moves to their archive, where they can still find it, open it and carry on with it (OQ-17). *New in 0.4.* | Should | UJ2 |
 
 ### I. Access and governance
@@ -285,13 +286,12 @@ These are given, not chosen.
 | OQ-16 | Anyone may use NM, but it is built for lawyers (OQ-9). Should NM tell a user who states that they have no legal training that its replies are written for lawyers, and are not advice to act on without one? | Yes. It can be skipped for those who state that they are advocates and are registered as such. | FR-58 added; FR-53 asks whether the user is an advocate and is made a Must; section 2 |
 | OQ-17 | A matter is kept for five years (OQ-10). From when, what happens at the end, and how soon must a deleted matter be gone? | Delete nothing: keep a matter until the user deletes it. Archive it one year after its last message. | FR-51 changed; FR-59 added. Replaces the five years of OQ-10. How soon a deleted matter must be gone is still open: OQ-19 |
 | OQ-18 | What counts as the court's original document; is the advocate's word enough; and may a supplied Act be relied on in the same way? | The court website's copy, or any copy with the court's seal or signature. If it is none of these, warn the user, then go with the user's word. Acts and any other official documents can be relied on in the same way. | FR-56 changed; FR-10, FR-11, FR-39, FR-46 and Q-1 follow it |
+| OQ-19 | After the advocate deletes a matter, how soon must its papers and work be gone? | 30 days. | FR-51 changed: gone within 30 days, backups included |
+| OQ-20 | A matter is kept until the advocate deletes it, so the personal data of clients and others in the papers has no end date. India's Digital Personal Data Protection Act, 2023 expects personal data to be erased once its purpose is served. Is keeping it until the advocate deletes it enough? | Keep it. | FR-51 and FR-59 stand; nothing added |
 
 ### Still open
 
-| # | Question |
-|---|---|
-| OQ-19 | After the advocate deletes a matter, how soon must its papers and work be gone? For example: at once from NM, and from backups within 30 days. (FR-51) |
-| OQ-20 | A matter is now kept until the advocate deletes it (OQ-17), so the personal data of clients and others in the papers has no end date. India's Digital Personal Data Protection Act, 2023 expects personal data to be erased once the purpose it was collected for is served. Is keeping it until the advocate deletes it enough, or should NM do more, such as reminding the advocate of archived matters? This is a legal judgment for the owner. (FR-51, FR-59) |
+None.
 
 ## 10. Glossary
 
