@@ -492,3 +492,78 @@ def test_an_answer_given_in_the_window_reaches_the_lead_tied_to_its_question_and
     assert Work.from_json(saved[-1]).arrived == [
         {"label": "M2", "text": "On 1 March.", "question": "When was the notice served?"},
         {"label": "M3", "text": "Also, he paid half."}]
+
+
+# ---------------------------------------------------------------------------------------------------------------- R4.8 (D518)
+
+
+def arrives(*polls):
+    """The advocate's messages as code takes them, one list for each time code looks, then none."""
+    left = [list(each) for each in polls]
+    return lambda: left.pop(0) if left else []
+
+
+def test_a_correction_sent_mid_work_reaches_the_lead_at_its_next_move_and_the_earlier_message_stays_as_shown():
+    correction = "The notice was served on 3 March, not 1 March."
+    reviewed = []
+
+    def review(**asked):
+        reviewed.append((asked["kind"], [each["label"] for each in asked["arrived"]]))
+        return Review()
+
+    redone = findings(then="go on")
+    redone[1]["law_and_facts"] = "Notice is needed [P1]; served on 3 March [M2], not 1 March as first said."
+    model = Scripted([findings(then="go on")], [redone], [advice("X1")])
+    work, saved = lead(model, Work(case_file={"X1": entry("X1")}), review=review, arriving=arrives([], [correction]))
+    first_shown = Work.from_json(saved[0]).spoken[0]
+    told = [message.text for message in model.seen[1]["messages"] if message.role == "user"]
+    assert told == ["\n".join([words.WROTE_WHILE_WORKING, f"[M2] {words.ADVOCATE}:", correction])]
+    assert [spoken["kind"] for spoken in work.spoken] == ["dispute_findings", "dispute_findings", "full_advice"]
+    assert work.spoken[0] == first_shown, "the earlier message stays exactly as it was shown (D473 (4))"
+    assert reviewed == [("dispute_findings", []), ("dispute_findings", ["M2"]), ("full_advice", ["M2"])]
+    assert work.arrived == [{"label": "M2", "text": correction}] and work.waiting
+
+
+def test_a_message_that_arrives_while_the_full_advice_is_checked_sends_it_back_before_it_is_shown():
+    late = "Also, the tenant paid half the rent in March."
+    reviewed = []
+
+    def review(**asked):
+        reviewed.append(asked["kind"])
+        return Review()
+
+    model = Scripted([advice("X1")], [advice("X1")])
+    work, saved = lead(model, Work(case_file={"X1": entry("X1")}), review=review, arriving=arrives([], [late]))
+    assert [(message.role, message.text) for message in work.messages if message.role != "assistant"] == [
+        ("tool", words.ADVICE_AFTER_ARRIVAL),
+        ("user", "\n".join([words.WROTE_WHILE_WORKING, f"[M2] {words.ADVOCATE}:", late])),
+        ("tool", words.SHOWN)]
+    assert Work.from_json(saved[0]).spoken == [] and len(work.spoken) == 1, "nothing of the first advice stays"
+    assert Work.from_json(saved[0]).corrections == 0, "nothing was found wrong: not one of the two corrections (D518 (2))"
+    assert reviewed == ["full_advice", "full_advice"] and work.corrections == 0 and work.unread == []
+    assert work.arrived == [{"label": "M2", "text": late}] and work.waiting
+
+
+def test_a_message_taken_while_the_advice_was_checked_is_kept_through_a_pause_and_read_once_on_continue():
+    late = "Also, the tenant paid half the rent in March."
+
+    class AgentWork:
+        calls = []
+
+        def to_json(self):
+            return "{}"
+
+    def agent(*, work=None, **given):
+        if work is None:
+            raise Paused("law_unreachable", AgentWork())
+        return Handback()
+
+    model = Scripted([advice("X1"), search(("X1", "Part payment?"))], [advice("X1")])
+    with pytest.raises(Paused) as paused:
+        lead(model, Work(case_file={"X1": entry("X1")}), search=agent, arriving=arrives([], [late]))
+    kept = Work.from_json(paused.value.work.to_json())
+    assert kept.unread == [{"label": "M2", "text": late}] and kept.spoken == []
+    done, _ = lead(model, kept, search=agent, arriving=arrives())
+    told = [message.text for message in model.seen[1]["messages"] if message.role == "user"]
+    assert told == ["\n".join([words.WROTE_WHILE_WORKING, f"[M2] {words.ADVOCATE}:", late])]
+    assert done.unread == [] and done.arrived == [{"label": "M2", "text": late}] and len(done.spoken) == 1

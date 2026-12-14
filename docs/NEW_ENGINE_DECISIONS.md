@@ -1,6 +1,6 @@
 # The new engine: decisions and inputs
 
-Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit a24a6da7 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
+Every decision made for the new engine and every finding, measurement and proposal behind it, for reference. Written from the Revamped build plan sheet of docs/Nyaymalaw_Implementation_Plan.xlsx as it stood at commit 784c5944 on 9 December 2026. The sheet is the authority and the work queue; this page is a readable copy of it and is written again from the sheet when it is brought up to date. Decisions are numbered D...; pieces R... .
 
 ## What stands open, 9 December 2026
 
@@ -17,6 +17,7 @@ Waiting for your word:
 - R4.15 and R4.9, built offline 9 Dec 2026 on decisions I took at your instruction: each agent's calls name which agent made them and each agent's figures are worked from them (D514); each message is saved as written and as released, the full advice's 'What I understood' marks assumptions, and a test holds each kind's parts to D463 and D450 (D515). D515's one changed sentence to the model is for you to read.
 - R4.5, the pace, built offline 9 Dec 2026 on a decision I took at your instruction (D516): once NM has shown a message on which it waits, nothing more of that proposal is carried out (no research or counsel before the advocate answers); and when the advocate asks for everything in one go, their request confirms each dispute the lead finds, so the check that every dispute is covered works in both paces. The changed words to the model are for you to read.
 - R4.7, questions to the advocate, built offline 9 Dec 2026 on a decision I took at your instruction (D517): code checks each question for a link, a request for a password, code or card number, and a repeat of one asked before; one still failing after two corrections is taken out whole and named; an answer given in the window reaches the lead tied to its question. It reuses only the existing link-and-secret filter from questions.py, which the plan named for your yes - for you to read, with its known limit (a question that only mentions an OTP is caught too). The new words to the model are for you to read.
+- R4.8, messages sent while NM works, built offline 14 Dec 2026 on a decision I took at your instruction (D518): a message is read at the lead's next move as before; now a full advice is not shown while a message that arrived during its writing and checks is unread - the lead reads it and gives the advice again. One new sentence to the model, for you to read.
 - R3.6: showing the advocate a page's hidden text in the reading pane needs your yes under D60 (the board and pane are frozen).
 - R2.2 and R2.3: for you to read.
 - Applying anything to the main folder or the live site: nothing is applied; D482 holds until the new engine passes.
@@ -63,6 +64,7 @@ Found along the way, not yet acted on:
 - R0.74 D515 Writing each message: saved as written and as released; the full advice marks assumptions; each kind's shape held (R4.9) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
 - R0.75 D516 Pace: nothing more once NM waits; one go counts its disputes (R4.5) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
 - R0.76 D517 Questions to the advocate: code checks each question; answers in the window tied to their question (R4.7) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
+- R0.77 D518 Messages sent while NM works: the full advice waits for what arrived (R4.8) - Taken 9 Dec 2026 on the owner's instruction; for the owner to read
 
 ## Every decision, in full
 
@@ -142,6 +144,7 @@ Found along the way, not yet acted on:
 - R0.74 D515 Writing each message: saved as written and as released; the full advice marks assumptions; each kind's shape held (R4.9)
 - R0.75 D516 Pace: nothing more once NM waits; one go counts its disputes (R4.5)
 - R0.76 D517 Questions to the advocate: code checks each question; answers in the window tied to their question (R4.7)
+- R0.77 D518 Messages sent while NM works: the full advice waits for what arrived (R4.8)
 
 ### R0.1 The model does the work
 
@@ -1136,6 +1139,20 @@ Found along the way, not yet acted on:
 
 **Imports from old engine.** questions.unsafe only (link and secret filter), as it is.
 
+### R0.77 D518 Messages sent while NM works: the full advice waits for what arrived (R4.8)
+
+**What it does.** Taken by Claude on the owner's instructions of 9 Dec 2026 ('take your decisions and continue with the build, don't wait for me'; 'Yes, start R4.8'). Recorded for the owner to read; any part changes on their word. R4.8: MESSAGES SENT WHILE NM WORKS, worked from D473. (1) WHAT IS ALREADY BUILT AND SERVES R4.8 (read in the code, 9 Dec 2026): before each move of the lead, code takes the messages the advocate sent while NM worked, gives each the next message label, saves it with the turn and puts it before the lead (D473 (1): at most one step's wait; search agents already running finish first); the lead's words (D494) tell it to take each into account, rework whatever it changes, say plainly what changed and why, and say where it differs from a paper (D473 (2), (3), (5), (7)); such a message may be cited like any other (R5.1) and the review reads it (R6.1); a message already shown is never changed - each is saved as shown, in order, and the board shows the case file as it now stands (D473 (4)). (2) THE FULL ADVICE WAITS FOR WHAT ARRIVED (new, code; D473 (6)): just before a full advice is shown - after code's checks and the review - code takes any message the advocate sent since the lead last read. Where one has come, the advice is not shown, nothing of it stays, and the lead is told: 'Not shown: the advocate wrote while your full advice was being written and checked; their message follows. Take it into account and give the full advice again.' The message is then put before the lead, labelled like any other. This holds for any message, since code cannot tell a correction from another; whether it changes anything is the lead's. It does not count as one of the two corrections (D506 (3)): nothing was found wrong. (3) OTHER MESSAGES ARE SHOWN AS NOW: a dispute's findings or questions shown while a message arrives are followed, where NM goes on, by the lead reading it at its next move. Where a message on which NM waits is shown first, a message the advocate sent after the lead's last read is not taken in that turn; it stays with the server and starts the next turn, which reads the whole conversation (R8.1's wiring; noted there). (4) TESTED AS THE PLAN SAYS: a scripted correction arriving mid-work reaches the lead at its next move, the dispute's findings are given again and checked and reviewed with the correction before the review, the earlier message stays as saved, and a full advice the correction arrived during is given again after it.
+
+**Rests on.** Owner's instructions, 9 Dec 2026; D473; D494; D506 (3).
+
+**Depends on.** R4.2, R5, R6.
+
+**How we know it works.** R4.8's offline tests; browser: a correction sent mid-work (R10.3).
+
+**Status.** Taken 9 Dec 2026 on the owner's instruction; for the owner to read
+
+**Imports from old engine.** None.
+
 ## The build, piece by piece
 
 ### R1 Move every file the new NM does not need into the archive, for the record only; keep NM's other parts working; NM answers nothing new until R8.1.
@@ -1713,7 +1730,12 @@ The library could not run that request as asked: A judgment is looked for by its
 
 #### R4.8 Messages sent while NM works
 
-**Status.** Not started
+**Status.** Built 14 Dec 2026, offline (D518; owner: 'Yes, start R4.8', resumed 14 Dec): messages taken at each move as before; now a full advice is not shown while a message that arrived is unread, and the lead gives it again after reading it (D473 (6)). Words for the owner to read. Not yet: a message after the last read where the turn then waits starts the next turn (R8.1); browser check, a correction sent mid-work (R10.3).
+
+**What it does.** A message the advocate sends while NM works is read at NM's next move and taken into account - one behaviour in place of today's separate Steer and queue. D473, a correction to something NM has already shown while it works on the rest: (1) At its next move the lead reads the correction against the whole matter - at most one step's wait, a search agent already running finishing first. (2) It reworks the dispute corrected, searching again where the correction changes the facts the law turns on. (3) It shows a new message for that dispute saying in plain words what changed and why; the corrected findings are checked and reviewed like any other. (4) The earlier message stays in the conversation exactly as sent (P46); the board shows the corrected state. (5) The lead checks whether the correction touches the other disputes, finished or in progress, and reworks those it affects; work it does not affect is kept. (6) The full advice always rests on the corrected findings; a correction that arrives while the full advice is being checked sends it back to the lead before it is shown. (7) Where the correction differs from a paper, NM says so plainly rather than quietly overriding the paper; each account stays its owner's.
+
+**Notes and evidence.** 9 Dec 2026: D518 (R0.77). Taking a message in at the next move, its label, saving and the lead's words were built with R4.2. New: a full advice is not shown while a message that arrived is unread - the lead gives it again after reading it (D473 (6)).
+14 Dec 2026, BUILT (D518), offline. nm/engine/lead.py: taking the advocate's messages is one function of the turn (take: each labelled, saved in Work.arrived); just before a full advice is shown, after code's checks and the review, it is called again, and where a message has come the advice is not shown, nothing of it stays, the messages wait in Work.unread (kept through a pause) and are put before the lead at its next move with ADVICE_AFTER_ARRIVAL as the advice's result; not counted as a correction. nm/engine/instructions.py: ADVICE_AFTER_ARRIVAL; fingerprint changed naming D518. TESTS: three new - the plan's own (a correction sent mid-work reaches the lead at its next move, the dispute given again and reviewed with the correction before the review, the earlier message exactly as shown, the full advice reviewed with it); a message arriving while the full advice is checked sends it back, nothing of it kept, not a correction; a message taken then is kept through a pause and read once on Continue. All 541 engine and adapter tests pass. MUTATION: six deliberate breaks, all caught (one after a test was added for it). No model call.
 
 #### R4.9 Writing each message
 
@@ -1937,6 +1959,7 @@ The library could not run that request as asked: A judgment is looked for by its
 
 **Notes and evidence.** 9 Dec 2026 (R3.5, D493): the library takes the citing index as citing_index=CitingIndex(<build copy>/.nm/retrieval/citing-judgments.sqlite3); the server must pass it, and a folder the work is applied to needs its own build of the index (the index is bound to its judgment store's revision and is not tracked by git).
 9 Dec 2026, D501: the owner's yes on reusing nm/app/step_jobs.py, step_worker.py and activity.py for the new engine's turns (R4.10's server side: Stop, a restart mid-turn kept and continued). The yes on connecting composition.py and api.py is still to ask.
+9 Dec 2026, from D518 (3): a message the advocate sends after the lead's last read, where the turn then ends with NM waiting, is not taken by that turn; the wiring keeps it and starts the next turn with it.
 
 #### R8.2 Saving and reopening
 

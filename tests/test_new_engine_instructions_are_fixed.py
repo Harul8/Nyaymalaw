@@ -43,7 +43,9 @@ ROOT = Path(__file__).resolve().parent.parent
 #: a dispute is confirmed by the advocate's request for the whole work at once as well (D516 (3)), and AFTER_WAITING.
 #: D517 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, start R4.7'; plan row R0.76; for the owner to read):
 #: what code's checks of each question tell the lead, the held-back line for a question, and an answer given while NM worked.
-FINGERPRINT = "41e1885f225077b1fad5226b45f1e1e15f7190e3137181195e23fa9d25d3d2ad"
+#: D518 (taken by Claude on the owner's instructions of 9 Dec 2026, 'Yes, start R4.8'; plan row R0.77; for the owner to read):
+#: what code tells the lead when a full advice is not shown because the advocate wrote while it was checked.
+FINGERPRINT = "f9347e7ed2116adf22f64c55f9d681c4550530f31a77f2e2bca2b43c7451afaf"
 
 
 def test_every_move_and_tool_is_one_the_port_accepts_under_one_name():

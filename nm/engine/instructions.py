@@ -380,6 +380,9 @@ AFTER_WAITING = "Not carried out: NM is waiting for the advocate after your mess
 #: D517 (5): an answer the advocate gave in the window while NM worked, before their words.
 ANSWERED_WHILE_WORKING = 'The advocate answered your question "{question}" while you worked:'
 ANSWERED_FOR_REVIEW = "Answering NM's question \"{question}\":"
+#: D518 (2): a full advice not shown because the advocate wrote while it was written and checked.
+ADVICE_AFTER_ARRIVAL = ("Not shown: the advocate wrote while your full advice was being written and checked; their message "
+                        "follows. Take it into account and give the full advice again.")
 
 # D499 (owner, 9 Dec 2026: 'Approve as drafted'): R4.3's words - the library's eight tools and the search agent's hand-back,
 # each offered to every agent as one of the provider's own tools (D495, D496 (2)); what code says to a search agent and to
@@ -670,5 +673,5 @@ ALL_WORDS = "\n".join([SHARED, LEAD, SEARCH_AGENT, OPPOSING_COUNSEL, REVIEWER, S
                        CASE_NOT_GIVEN, CASE_NOT_CITED, ACT_NOT_CITED, AMOUNT_NOT_IN, DATE_NOT_IN, WORKING_WRONG,
                        NOT_COVERED_BACK, DISPUTE_COUNTED, NO_FINDINGS, TAKEN_WITH_NONE, TAKEN_WITH_UNWORKED, NO_PART,
                        NOT_COVERED, COVERAGE_FOR_REVIEW, COUNTED_FINDINGS, COUNTED_REASON, COUNTED_PART,
-                       HANDED_BACK_FOR_REVIEW, AFTER_WAITING, ANSWERED_WHILE_WORKING, ANSWERED_FOR_REVIEW, QUESTION_UNSAFE,
+                       HANDED_BACK_FOR_REVIEW, AFTER_WAITING, ANSWERED_WHILE_WORKING, ANSWERED_FOR_REVIEW, ADVICE_AFTER_ARRIVAL, QUESTION_UNSAFE,
                        QUESTION_ASKED_BEFORE, QUESTION_TWICE, QUESTION_HELD_BACK])
