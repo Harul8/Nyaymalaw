@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5. Every open question is answered: the owner's answers of 14 December 2026 to OQ-9 to OQ-14 and OQ-16 to OQ-20 are applied, and OQ-15 is answered by measuring the library (Appendix A). The requirements marked *new* or *changed* in 0.3, 0.4 or 0.5 await the owner's yes. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. From now on it changes only through a decision record in `docs/decisions/`, which says what it replaces. |
 | Date | 14 December 2026 |
-| Next | Once accepted, 02 Architecture designs the parts that meet these requirements. |
+| Next | 02 Architecture designs the parts that meet these requirements. It starts when the owner says so. |
 
 | Version | Date | Change |
 |---|---|---|
@@ -13,6 +13,7 @@
 | 0.3 | 14 Dec 2026 | The owner's answers to OQ-9 to OQ-14 applied. Anyone may use NM, which is built for advocates (section 2, section 3, FR-53). A matter is kept for five years (FR-51). A court's original judgment that the advocate supplies can be relied on as authority (FR-56 added; FR-10, FR-11, FR-39, FR-46 and Q-1 changed). Replies and drafts are always in English (FR-49 made Won't). Version 1 serves many separate users (FR-57 added). The requirements new in 0.2 are accepted, and their marks removed. OQ-15 answered by measuring the library on 14 December 2026: Appendix A rewritten. The answers left three questions, OQ-16 to OQ-18. |
 | 0.4 | 14 Dec 2026 | The owner's answers to OQ-16 to OQ-18 applied. A user who has not stated that they are an advocate is told that NM is built for lawyers (FR-58 added; FR-53 made a Must). Nothing is deleted unless the advocate deletes it, and a matter is archived a year after its last message (FR-51 changed, replacing the five years of 0.3; FR-59 added). A judgment, Act or other official document the advocate supplies can be relied on when it is the issuing body's website copy or bears its seal or signature, and otherwise on the advocate's word after a warning (FR-56 changed; FR-10, FR-11, FR-39, FR-46 and Q-1 follow it). OQ-19 and OQ-20 added. |
 | 0.5 | 14 Dec 2026 | The owner's answers to OQ-19 and OQ-20 applied. A deleted matter is gone within 30 days, backups included (FR-51 changed). Matters are kept until the advocate deletes them, with nothing more done for data protection (FR-51 and FR-59 stand). No question is left open. |
+| 1.0 | 14 Dec 2026 | Accepted by the owner. The *new* and *changed* marks of 0.3 to 0.5 removed; no requirement changed. |
 
 ## How to read this document
 
@@ -55,16 +56,16 @@ Throughout this document, **the advocate** means NM's user. NM is built for enro
 education and knowledge, for example a law graduate working in chambers or an in-house lawyer. It works and talks with its user as
 one lawyer with another. Anyone may use NM: it takes a user's own statement of their qualification as given, checks nothing, and
 works with every user in the same way (OQ-9). The one difference: a user who has not stated that they are an advocate is told
-that NM is built for lawyers, and that its replies are not advice to act on without one (FR-58, OQ-16). *Changed in 0.4.*
+that NM is built for lawyers, and that its replies are not advice to act on without one (FR-58, OQ-16).
 
 Version 1 serves many users. Each works alone, on their own matters (OQ-13).
 
 | Who | Relationship | What they need from NM |
 |---|---|---|
 | The advocate | Primary user | Sound, sourced advice and drafts; plain questions when NM needs something; no lost work |
-| The advocate's client | Affected. NM is not built for them. *Changed in 0.3.* | Their confidential papers protected; advice and drafts that hold up |
+| The advocate's client | Affected. NM is not built for them. | Their confidential papers protected; advice and drafts that hold up |
 | The owner and operator | Runs and governs NM | Control of model instructions and spending; evidence of quality; a record that explains every failure |
-| The other side and the court | Affected. *Changed in 0.3.* | Nothing from NM directly, but NM's citations and drafts will be tested before them, so they must hold |
+| The other side and the court | Affected. | Nothing from NM directly, but NM's citations and drafts will be tested before them, so they must hold |
 
 ## 3. Scope
 
@@ -85,8 +86,8 @@ Version 1 serves many users. Each works alone, on their own matters (OQ-13).
 - Filing, sending or contacting anyone.
 - Case management, billing or a diary.
 - Adapting NM for people without legal training. Anyone may use NM, but beyond the notice in FR-58 it works with every user as it
-  would with an advocate (OQ-9). *Changed in 0.4.*
-- Replies and drafts in any language other than English (OQ-12). *New in 0.3.*
+  would with an advocate (OQ-9).
+- Replies and drafts in any language other than English (OQ-12).
 - Sharing a matter with others, such as colleagues in chambers. Planned for a later version (FR-52).
 - Building the held-law library. That is a separate job; NM depends on its result (section 8, Appendix A).
 
@@ -119,7 +120,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-05 | A matter continues across messages and days. New messages and papers join the same matter. | Must | UJ2 |
 | FR-06 | Where a matter is too large to read whole, NM says so and asks which papers to work from. It never silently cuts or summarises the papers. | Must | UJ1 |
 | FR-38 | Papers and voice notes in Hindi, Telugu or Urdu are translated into English for NM to read. The translation is labelled as NM's own; the original is kept; a citation points to the original page; a quotation gives the original words with the translation beside them. | Must | UJ8 |
-| FR-39 | A judgment, Act or other document the advocate supplies among their papers is treated as one of their papers. NM can read and discuss it, and says it is not from the held library. A judgment, Act or other official document can also be relied on as authority (FR-56). *Changed in 0.4.* | Must | UJ1 |
+| FR-39 | A judgment, Act or other document the advocate supplies among their papers is treated as one of their papers. NM can read and discuss it, and says it is not from the held library. A judgment, Act or other official document can also be relied on as authority (FR-56). | Must | UJ1 |
 
 ### B. Understanding the matter
 
@@ -134,8 +135,8 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-10 | Law comes only from the held library, and from official documents the advocate supplies that NM relies on under FR-56. *Changed in 0.4.* | Must | UJ1 |
-| FR-11 | Every citation is to a passage NM retrieved from the library, or read in a document relied on under FR-56. Every quotation is word for word. *Changed in 0.4.* | Must | UJ1 |
+| FR-10 | Law comes only from the held library, and from official documents the advocate supplies that NM relies on under FR-56. | Must | UJ1 |
+| FR-11 | Every citation is to a passage NM retrieved from the library, or read in a document relied on under FR-56. Every quotation is word for word. | Must | UJ1 |
 | FR-12 | An Act or judgment the advocate names is matched exactly. Near matches are offered as candidates for the advocate to confirm, never chosen silently. | Must | UJ1 |
 | FR-13 | Where the library records a later court's treatment of a judgment NM relies on, NM addresses it. | Must | UJ1 |
 | FR-14 | NM tells apart "the library holds nothing on this" and "this could not be searched, or was not fully searched", and says which applies. | Must | UJ1, UJ5 |
@@ -143,7 +144,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-42 | For each judgment relied on, NM says which court gave it and whether it binds the forum of the matter or only persuades. | Must | UJ1 |
 | FR-43 | NM tells apart the court's own reasoning from what counsel argued, what the court quoted and any dissent. It states as the court's holding only the reasoning of the court, or of the majority. | Must | UJ1 |
 | FR-44 | Each judgment cited is named with its parties, court, date and the citations the library holds, so that the advocate can cite it in court. | Must | UJ1, UJ6 |
-| FR-56 | A judgment, Act or other official document (such as rules, a notification or a government order) that the advocate supplies can be relied on as authority, as held law would be. It qualifies when it is the copy published on the issuing court's or authority's own website, or bears that body's seal or signature. Where NM cannot see either, it warns the advocate, and then relies on the document on the advocate's word. NM marks the document as supplied by the advocate and not held in the library, says when it relies on the advocate's word, and for a judgment says whether it binds the forum (FR-42). *New in 0.3; changed in 0.4 (OQ-11, OQ-18).* | Must | UJ1, UJ2 |
+| FR-56 | A judgment, Act or other official document (such as rules, a notification or a government order) that the advocate supplies can be relied on as authority, as held law would be. It qualifies when it is the copy published on the issuing court's or authority's own website, or bears that body's seal or signature. Where NM cannot see either, it warns the advocate, and then relies on the document on the advocate's word. NM marks the document as supplied by the advocate and not held in the library, says when it relies on the advocate's word, and for a judgment says whether it binds the forum (FR-42). | Must | UJ1, UJ2 |
 
 ### D. Analysis and advice
 
@@ -182,10 +183,10 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 |---|---|---|---|
 | FR-27 | NM drafts the documents the advocate asks for, such as a legal notice, a reply to a notice, a plaint, a written statement, a petition, an application or an affidavit. | Must | UJ6 |
 | FR-45 | A draft follows the form the held law prescribes for that document, where it prescribes one, and the advocate's own template where they give one. | Must | UJ6 |
-| FR-46 | Every fact in a draft comes from the papers or the advocate's messages, and every authority from the held library or a document relied on under FR-56. A fact NM does not have is left as a clearly marked blank, never invented. *Changed in 0.4.* | Must | UJ6 |
+| FR-46 | Every fact in a draft comes from the papers or the advocate's messages, and every authority from the held library or a document relied on under FR-56. A fact NM does not have is left as a clearly marked blank, never invented. | Must | UJ6 |
 | FR-47 | A draft can be downloaded as an editable Word file. | Must | UJ6 |
 | FR-48 | The advocate can ask for changes to a draft; NM revises it and says what changed. | Should | UJ6 |
-| FR-49 | A draft can be translated into Hindi, Telugu or Urdu. Not in version 1: replies and drafts are always in English (OQ-12). *Changed in 0.3: made Won't.* | Won't | UJ6 |
+| FR-49 | A draft can be translated into Hindi, Telugu or Urdu. Not in version 1: replies and drafts are always in English (OQ-12). | Won't | UJ6 |
 
 ### H. Keeping the work
 
@@ -195,8 +196,8 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-32 | Interrupted work resumes from where it stopped, without redoing work already paid for. | Must | UJ5 |
 | FR-33 | Each reply records which model instructions and which version of the library produced it. | Must | UJ7 |
 | FR-50 | The advocate can see a list of their matters and reopen any of them. | Must | UJ2 |
-| FR-51 | The advocate can delete a matter. It leaves their list at once, and its papers and work, backups included, are gone within 30 days (OQ-19). NM never deletes a matter otherwise: a matter is kept until the advocate deletes it (OQ-17, OQ-20). *Changed in 0.5.* | Must | UJ9 |
-| FR-59 | A matter with no message for a year is archived. It leaves the advocate's list of current matters and moves to their archive, where they can still find it, open it and carry on with it (OQ-17). *New in 0.4.* | Should | UJ2 |
+| FR-51 | The advocate can delete a matter. It leaves their list at once, and its papers and work, backups included, are gone within 30 days (OQ-19). NM never deletes a matter otherwise: a matter is kept until the advocate deletes it (OQ-17, OQ-20). | Must | UJ9 |
+| FR-59 | A matter with no message for a year is archived. It leaves the advocate's list of current matters and moves to their archive, where they can still find it, open it and carry on with it (OQ-17). | Should | UJ2 |
 
 ### I. Access and governance
 
@@ -207,10 +208,10 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-36 | The owner approves the exact instructions given to models, and any change to them can be detected. | Must | UJ7 |
 | FR-37 | For every turn, the owner can see the calls made, their cost and time, and every failure with its reason. The diagnostic record carries no matter content. | Must | UJ7 |
 | FR-52 | A matter can be shared with others, such as colleagues in chambers. Planned for a later version (OQ-5). | Won't | — |
-| FR-53 | At sign-up the user states whether they are an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any. NM takes the statement as given and does not check it, and a user without legal training may still use NM (OQ-9, OQ-16). *Changed in 0.4: made a Must, because FR-58 depends on it.* | Must | All |
+| FR-53 | At sign-up the user states whether they are an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any. NM takes the statement as given and does not check it, and a user without legal training may still use NM (OQ-9, OQ-16). | Must | All |
 | FR-54 | The advocate can mark a reply or draft as wrong or helpful, with a note, and the owner sees it. | Should | UJ7 |
-| FR-57 | The owner can see each user's account with its usage and cost, and can suspend or close it. *New in 0.3 (OQ-13).* | Should | All |
-| FR-58 | A user who has not stated at sign-up that they are an advocate is told that NM is built for lawyers, and that its replies and drafts are not advice to act on without one. They are told at sign-up, and each reply and draft they receive carries a short note saying so. A user who has stated that they are an advocate sees no such note (OQ-16). *New in 0.4.* | Must | UJ1, UJ6 |
+| FR-57 | The owner can see each user's account with its usage and cost, and can suspend or close it. | Should | All |
+| FR-58 | A user who has not stated at sign-up that they are an advocate is told that NM is built for lawyers, and that its replies and drafts are not advice to act on without one. They are told at sign-up, and each reply and draft they receive carries a short note saying so. A user who has stated that they are an advocate sees no such note (OQ-16). | Must | UJ1, UJ6 |
 
 ## 6. Quality requirements, ranked
 
@@ -220,7 +221,7 @@ chosen before anything has been measured is a guess (OQ-7).
 
 | Rank | ID | Quality | Requirement | Measure | Target |
 |---|---|---|---|---|---|
-| 1 | Q-1 | Grounded | Every point of law rests on a held passage, or on a passage of an official document the advocate supplied that NM relies on under FR-56; every fact on a page or a message. *Changed in 0.4.* | Citations and quotations that check out; unsupported statements found by review and by people reading test matters | Set from the first measured run |
+| 1 | Q-1 | Grounded | Every point of law rests on a held passage, or on a passage of an official document the advocate supplied that NM relies on under FR-56; every fact on a page or a message. | Citations and quotations that check out; unsupported statements found by review and by people reading test matters | Set from the first measured run |
 | 2 | Q-2 | Confidential | Matter material reaches only approved processors; diagnostic records carry none. | Matter text sent to an unapproved processor, according to the outgoing-data log | None |
 | 3 | Q-3 | Honest about limits | What was not found, read or checked is said. "Not assessed" is never shown as "no authority". | Test matters with the governing law deliberately absent | Set from the first measured run |
 | 4 | Q-4 | Useful | Advice and drafts cover each dispute, the other side, the risks and the dates. | Points a good advocate must catch that NM catches, on test matters with answer keys written first, graded A to F | Set from the first measured run |
@@ -309,8 +310,6 @@ None.
 ---
 
 ## Appendix A. The library, as measured on 14 December 2026
-
-*Rewritten in 0.3 (OQ-15).*
 
 **How it was measured.** On 14 December 2026, read-only, in the owner's local checkout. The two stores were opened read-only, and
 nothing in the legal database was moved, changed or copied. Each figure names the store or file it comes from. A search that
