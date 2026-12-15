@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.6, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
 | Built on | [01 Requirements](../01_requirements.md), version 1.8, and [02 Architecture](../02_architecture.md), version 1.4, with the decision records DR-001 to DR-010. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
@@ -14,6 +14,7 @@
 | 0.3 | 15 Dec 2026 | The data: every record NM keeps, writing safely from both programs, locking, keeping and deleting, backups. Proposes DD-1 to DD-3 and asks DQ-2. Shared conventions gain the data's failure codes and the voice-note label; the map gains H40. |
 | 0.4 | 15 Dec 2026 | The owner accepted DD-1 to DD-3 and the answer to DQ-2 ([DR-009](../decisions/DR-009-data-decisions.md)). The data sets out suspending and closing; the map gains H41. The advocate's own folder is proposed as DQ-3 (data, section 5.4; H42 and H43). |
 | 0.5 | 15 Dec 2026 | DQ-3 accepted: the advocate's own folder is FR-69, a Should for version 1 ([DR-010](../decisions/DR-010-advocates-own-folder.md)). |
+| 0.6 | 15 Dec 2026 | The foundation parts: the matter store (part 5), records (part 12) and the gateway (part 11), each to the template. The map gains five hand-overs that were missing (H44 to H48); the shared list gains the access and gateway codes; the data gains the request record and each step's bound. |
 
 ## How to read this design
 
@@ -30,10 +31,13 @@ The design is split into files, so that each part can be designed, reviewed and 
 | File | What it holds | Status |
 |---|---|---|
 | This file | The method, the principles, and the template every part follows | Draft 0.1 |
-| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins | Draft 0.2 |
-| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.4 |
-| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.3 |
-| One file per part, parts 1 to 12 | Each part to the template below | Not started |
+| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins | Draft 0.3 |
+| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.5 |
+| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.4 |
+| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.1 |
+| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the watchdog, health checks, alerts | Draft 0.1 |
+| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.1 |
+| One file each for parts 6, 7 to 10, and 1 to 4 | Each part to the template below: the turn runner next, then the engine and its tools, then the screens | Not started |
 | Journeys and failures | The nine journeys traced through the parts; the failure table | Not started |
 | Reuse | Each candidate from the archive inspected: reused, rewritten or dropped, and why | Not started |
 

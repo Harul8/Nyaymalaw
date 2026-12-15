@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review |
+| Status | Draft 0.5, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -31,7 +31,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 |---|---|---|---|---|---|
 | H1 | Sign in | Web page → front door | Who the user is, through Google or Microsoft (FR-34). Leaving NM: H33 | Call | 2 Front door |
 | H2 | Send a message | Web page → front door | A message, with any papers or voice notes | Call | 2 Front door |
-| H3 | Add to the conversation | Front door → matter store | The message and its papers. They are saved before the page is told they were received (FR-24) | Call | 5 Matter store |
+| H3 | Add to the conversation | Front door → matter store | The message and its papers. They are saved before the page is told they were received (FR-24), in the same transaction as the turn that will take them up (H4) | Call | 5 Matter store |
 | H4 | Queue a turn | Front door → turn runner | Start a turn for the matter, or put the message in the running turn's inbox (02 AD-13). Kept in the store, so a restart loses none (02 AD-7) | Record | 6 Turn runner |
 | H5 | Progress | Front door → web page | What NM is doing; that a turn is waiting; failures in plain words (FR-29, FR-65, FR-67) | Stream | 2 Front door |
 | H6 | Stop and Continue | Web page → front door → turn runner | Stop or continue the matter's turn | Call, then record | 6 Turn runner |
@@ -68,8 +68,13 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H25 | Review a reply | Code's checks → the reviewer (Terra) | A reply FR-25 names. Back: faults, each tied to a sentence and a label. Model | Order | 7 Engine |
 | H26 | Save the reply | The engine → matter store | The reply, the changes to the dispute list, and the marked board lines (AD-16) | Record | 5 Matter store |
 | H27 | Ask the advocate | The engine → matter store → front door | A question, shown at once (FR-19, AD-13) | Record | 5 Matter store |
-| H28 | Save a step | The engine and the turn runner → matter store | A checkpoint after each model call, with its stable name (AD-8) | Record | 5 Matter store |
+| H28 | Save a step | The engine and the turn runner → matter store | A checkpoint after each model call, with its stable name (AD-8), and with it any new research-ledger records and a progress line | Record | 5 Matter store |
 | H43 | Open a folder item | The lead → matter store | One item's contents and files (FR-69). The list of items, each with its name and when to use it, comes with the lead's view (H15). Model | Call | 5 Matter store |
+| H44 | Read the matter | The engine, code's checks and export → matter store | The conversation, papers' pages, disputes, ledger, an entry or a file, with labels; pages only once a paper has passed its malware check | Call | 5 Matter store |
+| H45 | Save a reading | Paper reader → matter store | A paper's malware check and its pages, readings and translations; also for files in the advocate's own folder | Record | 5 Matter store |
+| H46 | Save authority records | Authority sources → matter store | Documents admitted under FR-56, and web searches with their results | Record | 5 Matter store |
+| H47 | Save an export | Export → matter store | The Word or PDF file made from a reply or draft | Record | 5 Matter store |
+| H48 | Keep the turns | The turn runner, and the front door for Stop and Continue → matter store | The turns waiting in order, claiming a turn, renewing a worker's hold, a turn's state, the turns whose hold ran out | Call | 5 Matter store |
 
 ## D. Leaving NM, always through the gateway
 
@@ -97,5 +102,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 
 - **Signing in left NM from the web server, but the gateway ran only in the worker.** Raised as DQ-1, and settled by
   [DR-008](../decisions/DR-008-gateway-shared-code.md): the gateway is shared code that both processes use.
+- **Five hand-overs were missing,** found while writing the matter store's cards: reading the matter, and saving readings,
+  authority records, exports and turns (H44 to H48). Each part reached the store through them, but no card said so.
 - **Who starts NM's own jobs.** The worker runs them as well as turns: the turn runner starts each job on its schedule (H38).
   The turn runner's file sets this out.

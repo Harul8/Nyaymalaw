@@ -1,0 +1,241 @@
+# 03 Design: part 11, the gateway
+
+| | |
+|---|---|
+| Status | Draft 0.1, for the owner's review |
+| Date | 15 December 2026 |
+| Part of | [03 Design](README.md) |
+| Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md) |
+
+*Why this part exists: confidentiality is decided by what leaves NM. If every call that leaves passes through one place, that
+place can refuse what is not allowed, record what went where, and a test can prove nothing leaves any other way (AD-11).*
+
+## 1. Purpose
+
+- **It owns every call that leaves NM,** from either program, signing in included (DR-008):
+  - the approved list of processors, and what each may receive;
+  - the check that a model is given only instructions the owner approved (FR-36);
+  - metering every call's tokens and cost;
+  - trying temporary failures again, within a bound;
+  - writing every call in the outgoing-data log (H35).
+- **It never:**
+  - sends anything to a processor not on the list;
+  - sends a processor a kind of material the list does not allow it;
+  - decides what to send. The parts decide; the gateway allows, refuses and records.
+- **It is shared code,** used by both programs, with one list and one log (DR-008).
+- **It is the only code that reads the keys** to outside services. The keys are kept protected by Windows for the account
+  NM runs under. The owner enters them once, when NM is installed. They are never written in a record, a log or a file of
+  the code.
+
+## 2. The approved list
+
+02 section 10 is the one home for which processors are approved. The gateway's list, kept in NM's installed code, must match
+it; a test compares the two. Changing the list is therefore an update, installed on purpose with the owner's yes.
+
+The list also says what kind of material each processor may receive. The gateway refuses any other kind:
+
+| Processor | May receive | Approved |
+|---|---|---|
+| OpenAI: Luna, Terra and its speech model | Matter text, page images and recordings, for each call | DR-002 |
+| Cloud storage for backups | Locked backups only | To be chosen and approved before launch (AD-19) |
+| A web search service | Search queries, and requests to open a page | To be chosen in part 10's file, and approved before web search is switched on (AD-6) |
+| The owner's Gmail account | Alerts: a code, its meaning, a time and a count | DR-002, AD-10 |
+| Google and Microsoft sign-in | The steps of signing in only | AD-15 |
+
+The tunnel (02 section 9) carries the page's traffic into NM. NM never calls it, so it is not on this list. It stays on 02's
+list of processors because it can see that traffic.
+
+## 3. Cards
+
+Every card here is at version 1. Every call through the gateway:
+- names its turn or job, its step, and the account and matter as numbers *(strict)*, so that the outgoing-data log and the
+  events read under one number (AD-10, point 6);
+- is checked against the list: processor and kind (section 2);
+- writes its outgoing-data entry (H35) and its events (H34), whether it succeeds, fails or is refused.
+
+**H29. A model call**
+
+| | |
+|---|---|
+| Used by | The engine (the lead, search agents, the reviewer, the other-side tool) and the paper reader (reading scans, hearing voice notes, translating) |
+| Purpose | Every call to a model. |
+| Input | The approved version's fingerprint *(strict)*. The instructions. The material: the matter's text, page images or recordings, with papers inside a block marked as evidence, as the calling part built it (02 section 10). The tools offered, by their card names *(strict)*. Where code will act on the output, the shape it must have *(strict)*. The numbers of the turn, step, account and matter *(strict)*. |
+| Task | 1. Checks the processor and the kind. 2. Works out the fingerprint itself, from the instructions, the model and how hard it reasons, and refuses the call unless that fingerprint is approved (FR-36). Instructions changed under an approved fingerprint are refused too. 3. Sends the call, asking the provider not to keep it, so matter text is not stored with the provider (Q-2, 02 section 7). 4. Tries temporary failures again (section 4). 5. Meters the tokens and cost, and records the model the provider actually used (FR-33). |
+| Output | The model's output, as it came. Tokens, cost, the model actually used, and the provider's own request number. |
+| Failures | `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.instructions_not_approved`, `gateway.not_allowed`, `gateway.key_missing`. |
+| Side effects | The provider is paid for the call. The caller saves the output at once (H28), because the provider keeps no copy. |
+| Bound | 10 minutes, as an assumption. Long reasoning can take minutes; past the bound, the call counts as a temporary failure. |
+
+*What the gateway does not do:* it does not check whether the output fits what the caller asked for. The caller checks that
+on its side ([shared.md](shared.md), section 6).
+
+*Stop:* a call already under way is not cut off. Its result is returned and saved, because it is paid for either way (02
+section 6).
+
+**H30. A web search**
+
+| | |
+|---|---|
+| Used by | Authority sources |
+| Purpose | Search the web, or open a page, when the advocate has asked (FR-68, AD-6). |
+| Input | *Search* or *open a page* *(strict)*. The query *(free)*, or the page's address *(strict)*. The search's number *(strict)*. The numbers of the turn, step and matter. |
+| Task | Checks the processor and the kind. A page may be opened only if a search made through the gateway in this turn returned its address, or it is on the approved list of official sites (AD-6). The gateway keeps the addresses each search returned for the rest of the turn. After a restart that list is empty; opening an earlier result is then refused with that reason, and the search is run again. |
+| Output | For a search: each result's address, title and summary. For a page: the page as received, up to a size limit. Authority sources reads its text. |
+| Failures | `gateway.page_not_allowed`, `gateway.provider_temporary`, `gateway.not_allowed`. |
+| Side effects | The outgoing-data log records the search by its number. Its words stay with the matter (DD-3). |
+| Bound | 30 seconds a call. |
+
+The check that the search was asked for by the advocate's own message in the same turn is made by authority sources, and
+again by the matter store when it saves the search (H46). The gateway cannot read the matter, so it makes the checks it can
+make itself: the processor, the kind, and that a page was returned by a search.
+
+**H31. A backup**
+
+| | |
+|---|---|
+| Used by | The matter store's backup job (H38) |
+| Purpose | Send each day's locked backup to cloud storage, and check that no copy older than 30 days is left (FR-62, FR-63). |
+| Input | *Send* (the package and its date), *list*, or *remove* (a copy) *(strict)*. |
+| Task | *Send:* refuses a package that does not carry the backup lock's mark, so an unlocked store can never leave. Sends it, then checks that the storage holds it whole, by size and fingerprint. *List* and *remove:* as named. |
+| Output | Stored, with its fingerprint; or the list of copies. |
+| Failures | `gateway.not_allowed` (not locked), `gateway.provider_temporary`. |
+| Bound | One hour to send, as an assumption. |
+
+**H32. An alert**
+
+| | |
+|---|---|
+| Used by | Records |
+| Purpose | Tell the owner at once of a failure that needs them (FR-67, AD-10, point 7). |
+| Input | The code, the time and the count *(all strict)*. |
+| Task | Writes the mail from fixed words, the code, its meaning from the one list ([shared.md](shared.md), section 5), the time and the count. Nothing else can be put in. There is no link. Sends it through the owner's Gmail account to the owner. |
+| Output | Sent, or failed. |
+| Failures | `gateway.mail_failed`, `gateway.key_missing`. |
+| Bound | 30 seconds. |
+
+*Why the mail is built from fixed words:* a field the caller could fill freely is a way for matter words to reach an inbox.
+With fixed words and a code, there is none.
+
+**H33. Signing in**
+
+| | |
+|---|---|
+| Used by | Front door |
+| Purpose | Learn who the user is from Google or Microsoft (FR-34, AD-15). |
+| Input | The provider *(strict: Google or Microsoft)*; the code the provider gave the user's browser; and the check value NM set when the sign-in began *(strict)*. |
+| Task | Exchanges the code with the provider, and receives the verified email address and the provider's account number, nothing more. The outgoing-data entry records a sign-in, without the email address. |
+| Output | The provider's account number and the email address, to the front door only, which locks the address (data.md, section 5.2). |
+| Failures | `gateway.provider_temporary`, `gateway.provider_refused` (the provider refused the code), `gateway.key_missing`. |
+| Bound | 30 seconds. |
+
+**H12. Model instructions**
+
+| | |
+|---|---|
+| Used by | Owner's console |
+| Purpose | Let the owner approve the exact instructions given to models (FR-36). |
+| Input | The owner's account *(strict)*. *List*, *approve* or *withdraw*, with the fingerprint *(strict)*. |
+| Task | *List:* every version in the installed code, each with its job, model, how hard it reasons, its instructions in full, its fingerprint and whether it is approved. *Approve* and *withdraw:* saves the owner's decision ([data.md](data.md), section 5.2). The gateway works out each fingerprint itself. |
+| Output | As asked. |
+| Failures | Any account other than the owner's is refused (`access.not_yours`). |
+
+*An update that changes instructions is not finished until the owner approves them.* The install step shows the owner every
+new version and its changes, and NM uses none of them until approved. Until then, calls that need them are refused with
+`gateway.instructions_not_approved`, and the advocate is told that NM is being updated.
+
+## 4. Stages and rules
+
+**Temporary and lasting failures.**
+- *Temporary:* the provider is busy, a rate limit is hit, the network fails, or the provider has its own error. The gateway
+  tries again, waiting longer each time, or as long as the provider asks. After the last try it returns
+  `gateway.provider_temporary`, and the turn pauses with that reason (02 section 7).
+- *Lasting:* the provider refuses the call as made, for example because it is too long or malformed. It is not tried again,
+  because it would fail the same way. It returns `gateway.provider_refused`.
+
+**Metering.** Each call's cost is worked out from the tokens the provider reports and the price list kept in the installed
+code, with the date of its prices. The cost goes into the call's event and its outgoing-data entry. The turn runner holds
+the safety stops (AD-8) and reads the cost from there. Each month the totals are compared with the provider's bill.
+
+**Nothing leaves any other way.** No code outside the gateway opens a network connection. A check reads the code for this.
+While tests run, any connection not made by the gateway fails the test (02 section 15).
+
+## 5. Failures
+
+| Code | When | What happens |
+|---|---|---|
+| `gateway.provider_temporary` | Retries ran out | The turn pauses; Continue tries again |
+| `gateway.provider_refused` | The provider refused the call as made | The step fails with the reason; the owner is emailed if it repeats |
+| `gateway.not_allowed` | A processor or a kind of material not on the list, or an unlocked backup | Refused; the owner is emailed |
+| `gateway.instructions_not_approved` | Instructions not approved, or changed under an approved fingerprint | Refused; the owner is emailed |
+| `gateway.page_not_allowed` | A page not returned by a search in this turn, nor on the official list | Refused; the lead is told why |
+| `gateway.key_missing` | A key to an outside service is missing or refused | Refused; the owner is emailed |
+| `gateway.mail_failed` | An alert could not be sent | Tried again; shown in the console |
+
+What the advocate is told for each is in [shared.md](shared.md), section 5.
+
+## 6. Settings
+
+| Setting | Starting value | Why | Measured by |
+|---|---|---|---|
+| Tries for a temporary failure | 3, waiting 2, 10 and 30 seconds, or longer if the provider asks | Most busy spells pass within a minute | The provider's rate-limit events |
+| Bound for a model call | 10 minutes | Long reasoning takes minutes | The calls' own durations |
+| Bound for a search or a page | 30 seconds | A search service answers in seconds | Their durations |
+| Largest page taken | 5 MB | A legal page is far smaller; larger ones are usually not text | Pages refused for size |
+| Bound for sending a backup | One hour | The store's size, over a home connection | The backup's own events |
+| The approved list of official sites | Chosen in part 10's file | AD-6 | — |
+| The price list | The provider's published prices, with their date | Metering | The monthly bill |
+
+## 7. Running it alone
+
+- **What it needs:** stand-ins for every outside service. The scripted model (02 section 15) answers model calls; a fake
+  search service, fake storage, fake mail and fake sign-in answer the rest. All run on the computer, with no network.
+- **The stand-in it offers its neighbours:** a gateway that returns set answers for each card, writes outgoing-data entries
+  as the real one does, and can be told to fail with any of its codes.
+
+## 8. Tests
+
+- **Nothing leaves any other way:** the code check, and the network guard while tests run.
+- **The list matches 02 section 10,** and each processor receives only its kinds.
+- **Approval.** An unapproved fingerprint is refused, and so are instructions changed under an approved one.
+- **The provider keeps nothing.** Every model call asks the provider not to keep it.
+- **Temporary and lasting.** A scripted busy spell is retried and then reported. A refused call is not retried.
+- **Pages.** A page not returned by a search in this turn, nor on the official list, is refused.
+- **Alerts.** The made-up phrase never reaches a mail; the mail holds only the fixed words, code, meaning, time and count.
+- **Backups.** An unlocked package is refused. A sent package is checked whole at the storage.
+- **Every call is in the log,** including those refused and failed, with no matter words (the made-up phrase test of
+  [data.md](data.md), section 6).
+- **Metering.** The cost recorded matches the tokens reported times the price list.
+- **Keys.** No key appears in any record, log or file of the code.
+
+## 9. Reuse
+
+02 section 12 names these candidates:
+- `shared/egress_contracts.py`, `egress_policy.py` and `egress_log_store.py`: the approved processors and the outgoing-data
+  log;
+- `shared/model_openai_adapter.py`, `model_metered.py`, `model_traced.py` and `model_policed.py`: calls to the model
+  provider, metered and traced;
+- `shared/model_scripted.py` and `model_replay.py`: the scripted stand-in, and recorded calls.
+
+They are inspected in the reuse file against this design, and none is taken before then (AD-14).
+
+## 10. Done
+
+The part counts as built when:
+- every card works as written, from both programs;
+- the tests in section 8 pass, including the permanent test that nothing leaves any other way;
+- the stand-in agrees with the real gateway;
+- metering has been compared with one month's bill.
+
+## 11. Traces
+
+| Requirement or decision | Where |
+|---|---|
+| FR-33, FR-36 | H29, H12 |
+| FR-34, AD-15 | H33 |
+| FR-35, AD-11, DR-008 | Sections 1 to 3 |
+| FR-37, FR-57 | Metering (section 4) |
+| FR-62, FR-63, AD-19 | H31 |
+| FR-67, AD-10 | H32 |
+| FR-68, AD-6, DD-3 | H30 |
+| Q-2 | H29 (the provider keeps nothing), H32 (fixed words), section 4 |
+| Q-7 | Metering |
