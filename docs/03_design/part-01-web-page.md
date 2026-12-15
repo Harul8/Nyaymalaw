@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.13, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.14, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
-| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: sixteen boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016 |
+| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: sixteen boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016. A draft's own sheet, and what the page says before its download (part 4), are not drawn yet |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
 
@@ -105,7 +105,7 @@ anyone, is signed in, so the top bar can show them.
 |---|---|---|---|
 | Recent work | In a strip under the top bar: the advocate's latest matters, newest first, the open one marked; all their matters and the archive one step away, each to open and carry on | H7 | FR-50, FR-59 |
 | Start a matter | One message box, to write the matter in their own words and attach papers, photographs or voice notes | H2 | FR-01, FR-02 |
-| The conversation | The advocate's messages and NM's replies and questions, in order. A reply shows its citations written out in full; code's notes beside the points they concern; the FR-58 notice where it applies. Under each reply, folded, "How NM checked this reply": what code checked, whether Terra reviewed it, and whether any research was not completed, from what is saved with the reply (DR-014). Each reply can be marked wrong or helpful, with a note, and downloaded | H7, H8, H9 | FR-05, FR-19, FR-25, FR-26, FR-28, FR-47, FR-54, FR-58 |
+| The conversation | The advocate's messages and NM's replies and questions, in order. A reply shows its citations written out in full; code's notes beside the points they concern; the FR-58 notice where it applies. Under each reply, folded, "How NM checked this reply": what code checked, whether Terra reviewed it, and whether any research was not completed, from what is saved with the reply (DR-014). Each reply can be marked wrong or helpful, with a note, and downloaded as a Word file or a PDF. A draft stands apart from what NM says about it, as a sheet of its own, with its blanks highlighted, its sources beside it and its own download | H7, H8, H9 | FR-05, FR-19, FR-25, FR-26, FR-28, FR-47, FR-54, FR-58 |
 | The message box | Always open, even while NM works (FR-21). Papers show their state as they go: sent, checking for malware, reading, read, or not read and why. The microphone dictates: the words appear in the box for the advocate to correct before sending (DR-014) | H2, H5, H53 | FR-01, FR-21, FR-60 |
 | Progress | What NM is doing now, in plain words; that a turn is waiting in line; that NM is paused, and why, with Continue; Stop while it works | H5, H6 | FR-22, FR-29, FR-65, FR-67 |
 | The matter board | On the left of the conversation: each dispute, and the sentence that says where it now stands; then the time limits code worked out (H50), nearest first, each opening its working in the reading pane (DR-014). A Papers button lists the matter's papers in the reading pane, as the archive's Files button did | H7 | FR-30, AD-16 |
@@ -198,6 +198,10 @@ H51 to H53 are new; their cards are written with part 2.
   result the advocate asked for, marked as such (FR-68).
 - **Code's notes look like code's notes.** Research not completed, a point withheld, and Terra's concern are shown in their own
   plain style beside the point they concern, never mixed into the reply's words.
+- **Downloading a draft** ([part-04-export.md](part-04-export.md), section 3.3). Before it, the page says what is still open: blanks,
+  passages withheld, the reviewer's concerns, and research that was not complete, each leading to its place. After the file is made, it
+  says whether the template was used, and shows the words that came from the template's header and footer.
+- **The layout of a reply** is read as [shared.md](shared.md), section 9, says, the same way as in a file.
 - **Failures in plain words.** For each failure code the front door sends, the page shows the words the shared list gives for
   the advocate ([shared.md](shared.md), section 5), never the code itself (FR-67).
 - **Nothing outside NM is loaded,** and the page's security settings tell the browser to refuse anything that tries.
@@ -238,7 +242,8 @@ The page offers no stand-in of its own: the front door's tests drive it through 
 - NM needs something (UJ3): a question appears while work goes on; answering it continues the turn.
 - A correction mid-work (UJ4): the message box stays open while NM works.
 - Interrupted (UJ5): Stop, then Continue; a pause at a safety stop, then Continue.
-- A draft (UJ6): download as Word.
+- A draft (UJ6): the blanks and the reviewer's concerns are counted before the download, and each leads to its place; download as
+  Word; a template that could not be used is said so; a PDF that fails offers the Word file.
 - A paper in another language (UJ8): the translated page opens beside its original.
 - Coming back and finishing (UJ2, UJ9): reopen a matter from the archive; delete one, and it leaves the list at once.
 - The allowance: the warning when little is left; a message refused with nothing left, its words still in the box; a turn paused

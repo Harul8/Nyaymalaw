@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
+| Status | Draft 0.3, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 4 and 10, AD-3, AD-5, AD-9; DR-011 |
@@ -35,7 +35,7 @@ honest about what it cannot check.*
 |---|---|
 | Used by | The engine |
 | Purpose | Check a reply or draft before it can be shown. |
-| Input | The turn; the hand-in (H15's output) *(as its card)*. Code reads the label register, the ledger and the account (H23, H44). |
+| Input | The turn; the hand-in (H15's output) *(as its card)*: the reply's words and each draft, checked alike. Code reads the label register, the ledger and the account (H23, H44). |
 | Task | Makes every check in section 3.1. Decides whether the reply goes to review (section 3.3). |
 | Output | **Passed**, or **faults**, each with its place in the reply, the label, what is wrong and what the source says, in plain words the lead can act on. **Whether to review** *(strict)*. |
 | Failures | None of its own: a fault is an answer, not a failure. Store codes if the register cannot be read. |
@@ -43,7 +43,8 @@ honest about what it cannot check.*
 | Bound | One second for a long reply, as an assumption. No model call. |
 
 After the last round, the engine calls H24 once more with *withhold*: each point that still fails is taken out, and a plain
-note says what was withheld and why (FR-25). Then the notes of section 3.2 are added.
+note says what was withheld and why (FR-25). In a draft, a marked gap is left in its place, and the note stands with the reply's
+words, so that the document never loses a passage unseen (part 4, section 3.3). Then the notes of section 3.2 are added.
 
 **H50. Work out a date or an amount**
 

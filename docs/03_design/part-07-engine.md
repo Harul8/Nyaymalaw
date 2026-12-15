@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review. DQ-4 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
+| Status | Draft 0.3, for the owner's review. DQ-4 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3 to 6, AD-1 to AD-6, AD-9, AD-16, AD-17; DR-011 |
@@ -82,7 +82,10 @@ before launch.
 - That is the only form asked of them. The rest of what they write is theirs, in plain language, with no headings or
   layout imposed.
 - Labels are written in every reply and every draft. How they are shown is for the screens and export: as citations in a
-  reply, and as sources beside a draft, left out of its Word file (FR-45).
+  reply, and as sources beside a draft, left out of its Word file (FR-45; [part-04-export.md](part-04-export.md), section 3.3).
+  In a draft, the lead therefore names each authority in the draft's own words, as a court document does, with the label
+  after it.
+- Headings, lists and tables are the lead's choice. How each will look to the reader is in [shared.md](shared.md), section 9.
 - In a draft, a fact NM does not have is a blank, written as *[blank: what is missing]*, which export shows plainly
   (FR-46).
 
@@ -129,7 +132,7 @@ written as plain explanations with an example ([shared.md](shared.md), section 7
 | Purpose | Do the matter's work for this turn: understand, research, ask and answer. |
 | Input | The turn *(strict)*. The engine reads the matter itself (H44). |
 | Task | Runs the lead's rounds (section 2.1) and the reply's safety loop (section 2.4). Asks the turn runner before every step (H49). |
-| Output, the lead's hand-in | **The reply** *(free)*, citing labels (section 2.3). **Its form** *(strict)*: read-back, short answer, full advice, chronology or draft (FR-26, FR-27). **For a draft:** the template used, a paper's D number or a folder item, or none *(strict)*. **Changes to the dispute list** *(strict)*: a dispute added with its name, removed, or redefined with its new name. **For each dispute it discussed:** its X label and the sentence in the reply that says where it now stands, quoted *(strict)* (AD-16). **The folder items it used** *(strict)* (FR-69). **The papers to work from**, once settled (FR-06) *(strict)*. **After a review, for each of Terra's faults:** corrected, withheld or kept *(strict)*, and for one it keeps, why *(free)*, which is saved for the measures on test matters (DR-011). |
+| Output, the lead's hand-in | **The reply** *(free)*, citing labels (section 2.3). **Its form** *(strict)*: read-back, short answer, full advice, chronology or draft (FR-26, FR-27). **Each draft it writes,** apart from the reply's words: its name and its full text *(free)*, and the template used, a paper's D number or a file of a folder item, or none *(strict)*. **Changes to the dispute list** *(strict)*: a dispute added with its name, removed, or redefined with its new name. **For each dispute it discussed:** its X label and the sentence in the reply that says where it now stands, quoted *(strict)* (AD-16). **The folder items it used** *(strict)* (FR-69). **The papers to work from**, once settled (FR-06) *(strict)*. **After a review, for each of Terra's faults:** corrected, withheld or kept *(strict)*, and for one it keeps, why *(free)*, which is saved for the measures on test matters (DR-011). |
 | Failures | Any code from the steps it runs. `model.output_did_not_fit` when the hand-in's strict fields do not fit, after one round to correct them. |
 | Side effects | Saves its steps (H28), its questions to the advocate (H27) and the reply (H26). |
 | Bound | The turn's safety stops (part 6). |
@@ -183,9 +186,11 @@ agree (FR-19). The question is shown at once, and the lead carries on with work 
 can do nothing more without the answer, it hands in a short reply saying what it is waiting for. The answer then starts the
 next turn, or joins this one if it is still running.
 
-**Drafts.** The lead drafts in the form the held law prescribes, where it prescribes one, and in the advocate's template
-where they give one: a paper, or an item in their folder (FR-45, FR-69). When the advocate asks for changes, the lead
-revises the draft and says what changed (FR-48). The earlier draft stays in the conversation, which is never altered.
+**Drafts.** A draft is the document alone. What the lead has to say about it, such as what is still blank, is in the
+reply's words, so that only the document goes into the file (part 4). The lead drafts in the form the held law
+prescribes, where it prescribes one, and in the advocate's template where they give one: a paper, or an item in their
+folder (FR-45, FR-69). When the advocate asks for changes, the lead revises the draft, hands it in whole again, and says
+in the reply's words what changed (FR-48). The earlier draft stays in the conversation, which is never altered.
 
 **The web (H21) and admitting a document (H22).** The lead names the advocate's own message, in this turn, that asked for a
 search (AD-6). The search is shown to the advocate as it happens (FR-29). A result is cited by its W label, as found on the

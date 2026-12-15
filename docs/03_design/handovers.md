@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.17, for the owner's review |
+| Status | Draft 0.18, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -37,7 +37,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H6 | Stop and Continue | Web page → front door → turn runner | Stop or continue the matter's open turn. Written through the store (H48); the worker sees it before its next step (H49) | Call, then record | 6 Turn runner |
 | H7 | Matters and the board | Web page → front door → matter store | The list of matters; one matter; the board; a cited passage, for the reading pane; archive or delete | Call | 5 Matter store |
 | H8 | Feedback | Web page → front door → matter store | A reply or draft marked wrong or helpful, with a note (FR-54) | Call | 5 Matter store |
-| H9 | Download | Web page → front door → export | A reply or draft as a Word or PDF file, in the template the lead named: one of the matter's papers, or a file in the advocate's own folder (FR-69) | Call | 4 Export |
+| H9 | Download | Web page → front door → export | A reply or a draft as a Word or PDF file, made and then fetched; a draft in the template the lead named: one of the matter's papers, or a file in the advocate's own folder (FR-69) | Call | 4 Export |
 | H41 | Close my account | Web page → front door | The user's own request to close their account, confirmed after the page says what will be deleted (FR-57, DR-009) | Call | 2 Front door |
 | H42 | The advocate's own folder | Web page → front door → matter store | Add, change or remove an item and its files (FR-69) | Call | 5 Matter store |
 | H51 | Register and the profile | Web page → front door | At the first sign-in, the user's registration, with a one-time code where the email address is not yet confirmed (DR-015); later, their details to see and change (FR-53, FR-58, FR-70; DR-012) | Call | 2 Front door |
@@ -77,7 +77,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H27 | Ask the advocate | The engine → matter store → front door | A question, shown at once (FR-19, AD-13) | Record | 5 Matter store |
 | H28 | Save a step | The engine and the turn runner → matter store | A checkpoint after each model call, with its stable name (AD-8), and with it any new research-ledger records and a progress line | Record | 5 Matter store |
 | H43 | Open a folder item | The lead → matter store | One item's contents and files (FR-69). The list of items, each with its name and when to use it, comes with the lead's view (H15). Model | Call | 5 Matter store |
-| H44 | Read the matter | The engine, code's checks and export → matter store | The conversation, papers' pages, disputes, ledger, an entry or a file, with labels; pages only once a paper has passed its malware check | Call | 5 Matter store |
+| H44 | Read the matter | The engine, code's checks and export → matter store | The conversation, papers' pages, disputes, ledger, an entry, or a file (a paper's, a folder item's or an export's), with labels; pages only once a paper has passed its malware check | Call | 5 Matter store |
 | H45 | Save a reading | Paper reader → matter store | A paper's malware check and its pages, readings and translations; also for files in the advocate's own folder | Record | 5 Matter store |
 | H46 | Save authority records | Authority sources → matter store | Documents admitted under FR-56, and web searches with their results | Record | 5 Matter store |
 | H47 | Save an export | Export → matter store | The Word or PDF file made from a reply or draft | Record | 5 Matter store |
@@ -119,3 +119,6 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
   The turn runner's file sets this out.
 - **The console's own hand-overs were missing,** found while writing part 3. The map said what the console asks of the other parts, but
   not how the owner's page reaches the console. H58 and H59 close that.
+- **A draft had no place of its own,** found while writing part 4. The lead handed in one text, holding both the draft and what it said
+  about the draft, so export could not have told which words belong in the file. The hand-in (H15) and the saved reply (H26) now keep
+  each draft apart from the words about it.

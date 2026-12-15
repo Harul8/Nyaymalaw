@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.7, for the owner's review. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026 |
+| Status | Draft 0.8, for the owner's review. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026 |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 12), section 7, AD-10; [data.md](data.md), section 5.3 |
@@ -128,8 +128,8 @@ Every part provides this card, in the shape above. That is why the map says its 
 
 **Health checks (AD-10, point 8).**
 - They run every five minutes in the web server.
-- They cover the worker, the gateway's reach to the provider, the malware checker and the age of its list, the tunnel, free disk space, the age of
-  the last backup, the data folder's place, and Windows' automatic sample submission being off.
+- They cover the worker, the gateway's reach to the provider, the malware checker and the age of its list, the PDF converter (part 4), the
+  tunnel, free disk space, the age of the last backup, the data folder's place, and Windows' automatic sample submission being off.
 - Each writes an event. A check that fails writes `health.check_failed`, and the owner is emailed.
 - The outside check (H37) covers what no check on the computer can: that the computer itself is off.
 

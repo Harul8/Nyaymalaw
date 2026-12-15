@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.11, for the owner's review |
+| Status | Draft 0.12, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -73,6 +73,8 @@ the model reason without any extra rule. Provisions, messages, disputes and web 
   quotation to check it ([part-08-checks.md](part-08-checks.md)).
 - **The advocate never sees a label.** Code writes each one out as a proper citation: the paper and page, the Act and section,
   or the case and paragraph (02 AD-5).
+- **One piece of shared code writes labels out,** for the page and for export. What the advocate reads on the screen and what they
+  download therefore never differ ([part-04-export.md](part-04-export.md), section 3).
 
 ## 4. Version stamps
 
@@ -152,6 +154,9 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `gateway.page_not_allowed` | 11 | A web page not returned by a search in this turn, nor on the official list | Nothing directly; the lead says what it could not open | No | Refused, with the reason given to the lead |
 | `gateway.key_missing` | 11 | A key to an outside service is missing or was refused | NM cannot reach that service just now | Yes | Refused |
 | `gateway.mail_failed` | 11 | An alert to the owner could not be sent | Nothing | Shown in the console, and named in the next mail that goes | Tried again |
+| `export.failed` | 4 | A file could not be made, or its words did not read back the same as those saved | The file could not be made; the reply itself is safe | Yes | No file is given; they can try again |
+| `export.pdf_failed` | 4 | The PDF converter failed, or passed its time | The PDF could not be made; the Word file is offered | Only if it repeats | The Word file is given |
+| `export.template_not_used` | 4 | The template named for a draft cannot give its look: it is not a Word file, is damaged or locked, or was removed | The draft is in NM's plain layout, and why | No | The file is made without the template |
 | `health.check_failed` | 12 | A health check failed: the worker, the gateway's reach, the malware checker, the tunnel, disk space or the last backup | Only if it affects their work | Yes | The check repeats; the owner acts |
 | `unclassified` | Any | A failure with no code of its own | Something went wrong, and the owner has been told | Yes | The step pauses |
 
@@ -216,3 +221,19 @@ Every hand-over has one card, written once, in the file of the part that provide
   told to be slow, to refuse, or to return output that does not fit.
 - **A test checks that each stand-in and its real part agree on the cards.** A stand-in that drifts from its part would let
   the neighbours pass tests they should fail.
+
+## 9. The layout of what the lead writes
+
+*Why this section exists: the page shows a reply, and export makes a file of it. If the two read its layout differently, the file
+would not be what the advocate saw.*
+
+- **The lead writes in plain language, with the light marks that models use unasked** (a common way of writing called Markdown):
+  - `#` at the start of a line for a heading, and `##` for a smaller one;
+  - `**` around words in bold, and `*` around words in italics;
+  - a number or a dash at the start of a line for a list;
+  - `|` between the cells of a table;
+  - `>` at the start of a line for a quotation set apart.
+- **They are not asked for, and never checked** (section 7). The lead is only told how each one will look, so that it can use them
+  where they help the reader.
+- **A mark that is not understood is shown as it was written.** It is never dropped.
+- **One set of sample texts,** kept with the tests, says how each mark is to look. The page and export are both tested against it.
