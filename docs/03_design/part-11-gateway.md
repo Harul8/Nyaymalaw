@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review |
+| Status | Draft 0.6, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md) |
@@ -41,7 +41,7 @@ The list also says what kind of material each processor may receive. The gateway
 | A web search service | Search queries, and requests to open a page | A separate service, chosen as [part-10-authority-sources.md](part-10-authority-sources.md) section 4 says (DQ-6, DR-011), and approved by the owner before web search is switched on (AD-6) |
 | The owner's Gmail account | Alerts: a code, its meaning, a time and a count | DR-002, AD-10 |
 | The owner's Gmail account, for a user | *(Proposed, DQ-12, DQ-13)* To the user's own email address, in fixed words: a one-time code, or a notice about their account | On acceptance of DQ-12 |
-| An SMS service | *(Proposed, DQ-12)* A mobile number and a one-time code, in fixed words | To be chosen and approved by the owner before launch |
+| An SMS service *(version 2)* | A mobile number and a one-time code, in fixed words (DQ-12) | To be chosen and approved by the owner before version 2 |
 | Google and Microsoft sign-in | The steps of signing in only | AD-15 |
 
 The tunnel (02 section 9) carries the page's traffic into NM. NM never calls it, so it is not on this list. It stays on 02's
@@ -135,9 +135,9 @@ With fixed words and a code, there is none.
 | | |
 |---|---|
 | Used by | Front door (H51, H56) |
-| Purpose | Send a code that proves a mobile number or an email address is the user's, or tell a user of something done to their account. |
-| Input | *SMS* or *email*; the number or address; which message, *a code*, *you already have an account* (and which way to sign in), or *your password was changed*; the code, for the first *(all strict)*. |
-| Task | Writes the message from fixed words and the code. Nothing else can be put in, and there is no link. Sends it through the approved SMS service or the owner's mail account. The outgoing-data entry records which message was sent, and how, without the number, the address or the code. |
+| Purpose | Send a code that proves an email address is the user's, or tell a user of something done to their account. By SMS too in version 2. |
+| Input | The email address; which message, *a code*, *you already have an account* (and which way to sign in), or *your password was changed*; the code, for the first *(all strict)*. |
+| Task | Writes the message from fixed words and the code. Nothing else can be put in, and there is no link. Sends it through the owner's mail account. The outgoing-data entry records which message was sent, without the address or the code. |
 | Output | Taken by the service, or failed. It does not say the message arrived; only the code typed back shows that. |
 | Failures | `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.mail_failed`, `gateway.not_allowed`, `gateway.key_missing`. |
 | Bound | 30 seconds. |
