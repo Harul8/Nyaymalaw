@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)) |
+| Status | Draft 0.4, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)) |
 | Date | 15 December 2026 |
-| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: nine boards, one for each group of screens in section 3 |
+| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: nine boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md) |
 
@@ -49,12 +49,14 @@ for the public pages. Its main values are held here, so that the screens agree.
 | Paper tiles | PDF #A8443A, Word #2F5D9A, image #2F6B4F, audio #6A4E1F, other #5D6366 | The tile beside each paper |
 | Fonts | Source Serif 4 for headings; Source Sans 3 for text; served from NM's own server, under their open licence (`Archived/nm/app/fonts/`) | Every screen |
 
-**Kept from the archive:** the top bar that stays in place; the list of recent work on the left; the conversation in the
-middle, with the advocate's messages in the blue wash; the matter board, which opens beside the conversation; the reading pane,
-which opens a passage beside the reply that cites it, with the words that matter marked; the public pages' layout, with the
-sample answer whose parts are numbered and explained.
+**Kept from the archive:** the top bar that stays in place; the workspace's three columns, as the archive's grid set them
+out (`Archived/nm/app/app.css`): the matter board on the left of the conversation, the conversation in the middle with the
+advocate's messages in the blue wash, and the reading pane on its right, which opens a passage from the reply that cites it,
+with the words that matter marked; the public pages' layout, with the sample answer whose parts are numbered and explained.
 
 **Changed, because the requirements changed:**
+- **Recent work** sits in a strip under the top bar, the open matter marked, with all matters and the archive one step
+  away. The archive kept it in a list of its own on the left (the owner, 15 December 2026).
 - **Signing in** is by a Google or Microsoft account only (FR-34). The archive's email and password screens (sign in, register
   with a password, forgot password, set a new password, confirm by code) are not carried over.
 - **The matter board** shows each dispute and the sentence that says where it now stands (FR-30, AD-16).
@@ -98,13 +100,13 @@ anyone, is signed in, so the top bar can show them.
 
 | Screen or element | What it shows | Cards | Serves |
 |---|---|---|---|
-| Recent work | The advocate's current matters, newest first, and their archive, each to open and carry on | H7 | FR-50, FR-59 |
+| Recent work | In a strip under the top bar: the advocate's latest matters, newest first, the open one marked; all their matters and the archive one step away, each to open and carry on | H7 | FR-50, FR-59 |
 | Start a matter | One message box, to write the matter in their own words and attach papers, photographs or voice notes | H2 | FR-01, FR-02 |
 | The conversation | The advocate's messages and NM's replies and questions, in order. A reply shows its citations written out in full; code's notes beside the points they concern; the FR-58 notice where it applies. Under each reply, folded, "How NM checked this reply": what code checked, whether Terra reviewed it, and whether any research was not completed, from what is saved with the reply (DR-014). Each reply can be marked wrong or helpful, with a note, and downloaded | H7, H8, H9 | FR-05, FR-19, FR-25, FR-26, FR-28, FR-47, FR-54, FR-58 |
 | The message box | Always open, even while NM works (FR-21). Papers show their state as they go: sent, checking for malware, reading, read, or not read and why. The microphone dictates: the words appear in the box for the advocate to correct before sending (DR-014) | H2, H5, H53 | FR-01, FR-21, FR-60 |
 | Progress | What NM is doing now, in plain words; that a turn is waiting in line; that NM is paused, and why, with Continue; Stop while it works | H5, H6 | FR-22, FR-29, FR-65, FR-67 |
-| The matter board | Each dispute, and the sentence that says where it now stands; then the time limits code worked out (H50), nearest first, each with its working (DR-014) | H7 | FR-30, AD-16 |
-| The reading pane | Opened from a citation: the passage, with the words relied on marked; for a provision or judgment, the whole of it to scroll; for a page of the papers, the page, and beside a translated page its original; for a web result, the page as found, marked as not held law; for a date or sum, code's working | H7 | FR-11, FR-38, FR-68 |
+| The matter board | On the left of the conversation: each dispute, and the sentence that says where it now stands; then the time limits code worked out (H50), nearest first, each opening its working in the reading pane (DR-014). A Papers button lists the matter's papers in the reading pane, as the archive's Files button did | H7 | FR-30, AD-16 |
+| The reading pane | On the right of the conversation. Opened from a citation, or from the board: the passage, with the words relied on marked; for a provision or judgment, the whole of it to scroll; for a page of the papers, the page, and beside a translated page its original; for a web result, the page as found, marked as not held law; for a date or sum, code's working | H7 | FR-11, FR-38, FR-68 |
 | The advocate's own folder | The items, each with its name and when to use it; add, change or remove an item and its files | H42 | FR-69 |
 | Usage | How much allowance is left; when it is used up, a plain message before a new turn, and how to ask for more | H52 | FR-73 |
 
@@ -182,7 +184,7 @@ H51 to H53 are new; their cards are written with part 2.
   the advocate ([shared.md](shared.md), section 5), never the code itself (FR-67).
 - **Nothing outside NM is loaded,** and the page's security settings tell the browser to refuse anything that tries.
 - **Phones** (FR-55). The archive's layouts for narrow screens are kept: the board and the reading pane open over the
-  conversation instead of beside it.
+  conversation instead of beside it, and recent work becomes a menu.
 
 ## 8. Failures
 
