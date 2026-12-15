@@ -1,0 +1,183 @@
+# 03 Design: shared conventions
+
+| | |
+|---|---|
+| Status | Draft 0.1, for the owner's review |
+| Date | 15 December 2026 |
+| Part of | [03 Design](README.md) |
+
+*Why this file exists: parts can be designed separately only if they agree on these few things first. Each is written here
+once, and every part refers to it.*
+
+## 1. The clock
+
+- **One clock for all of NM, in Indian Standard Time** (02 section 10). Every date and time that NM shows, works out or saves
+  is in Indian time.
+- **A saved time carries its offset from UTC** (+05:30), so it can never be read as another zone's time.
+- **A time limit is counted in Indian calendar days.**
+- **Code asks one place for the current time.** Tests can set that clock to any moment, so deadlines can be tested on fixed
+  dates.
+
+Why: the earlier engine once took the machine's own clock. On a server set to UTC, that would have put a deadline worked out
+after 6:30 pm a day out.
+
+## 2. Identifiers
+
+- **Every user, matter, paper, turn, step, job, event and model call has an identifier** that NM gives it.
+- **An identifier is never reused, and means nothing outside NM.**
+  - It holds no names and no matter details.
+  - Records that carry identifiers therefore carry no matter content (Q-2).
+- **It is written as a lowercase word for what it is, followed by a code,** such as `turn-7f3k9q`. It never looks like a label
+  (section 3), so the two cannot be confused.
+- **A step's identifier is a stable name.** It is built from what the step is, not from when it ran:
+  - the turn;
+  - the stage;
+  - what the step works on.
+
+  For example: the turn, then "research", then dispute X2, then question 1. A resumed turn recognises a step it has already
+  done by this name (02 section 7, rule 3).
+
+## 3. Labels
+
+Every source a matter uses gets a short label that stays the same for the life of the matter. Agents cite labels; code turns
+each one back into the exact text (02 section 5, AD-5).
+
+| Label | Source | Form | Example |
+|---|---|---|---|
+| D | A page of the advocate's papers | D, the paper's number, a point, the page | D3.12: paper 3, page 12 |
+| M | A message in the conversation | M and its number | M14 |
+| P | A provision in the held library | P and its number | P5 |
+| J | A passage of a judgment in the held library | J, the judgment's number, a point, the paragraph as the judgment numbers it | J4.17: judgment 4, paragraph 17 |
+| S | A passage of a document admitted under FR-56 | S, the document's number, a point, the page or paragraph | S2.4 |
+| X | A dispute | X and its number | X2 |
+| W | A web page or search result the advocate asked for (FR-68) | W and its number | W3 |
+
+**Why some labels have two numbers.** Papers, admitted documents and judgments are documents with pages or paragraphs. "J4.17"
+and "J4.18" read naturally to a model as neighbouring paragraphs of one judgment, and "D3.12" as page 12 of paper 3. That helps
+the model reason without any extra rule. Provisions, messages, disputes and web results need only one number.
+
+**Rules.**
+- **Numbers follow the order of first use within the matter, and are never reused.** A paper's number is the order in which it
+  arrived.
+- **Code gives out every label, never a model.**
+- **The matter's label register** records, for each label:
+  - the exact source: what it is, where it is, and the version of the store it came from;
+  - every agent it was shown to, and in which turn.
+
+  The register is how code knows that a label was given to an agent (FR-11).
+- **A label resolves to the same text for the life of the matter.** If the library changes later, the passage keeps the
+  version it was read from.
+- **The advocate never sees a label.** Code writes each one out as a proper citation: the paper and page, the Act and section,
+  or the case and paragraph (02 AD-5).
+
+## 4. Version stamps
+
+Everything saved carries:
+- the version of its own format;
+- the version of NM's code that wrote it;
+- for anything a model produced: the fingerprint of the instructions it was given, and the model actually used (FR-33);
+- for a passage: the version of the library store it came from.
+
+When saved work is read back by code of a different version, one of two things happens:
+- it is converted by a step written for that change; or
+- the step is done again, and the advocate is told why.
+
+Nothing is silently dropped (02 section 7, S7).
+
+## 5. Failure codes
+
+- **One list holds every failure code in NM** (02 AD-10). This section is its home. Each part's file names the codes it
+  raises, and adds any new one here.
+- **A code names the part and the kind of failure,** in lowercase, such as `gateway.provider_temporary`.
+- **Each entry gives:**
+  - the code and its part;
+  - its meaning, in plain words;
+  - what the advocate is told, if anything;
+  - whether the owner is emailed;
+  - what happens next: retried, paused, refused or stopped.
+- **A failure with no code of its own is recorded as `unclassified`,** with where it happened, and the owner is told (FR-67).
+  It is then given a code of its own.
+- **Codes are for records and for the owner.** The advocate always gets plain words, never a bare code. The exact words are
+  set with the screens.
+
+The first codes, from the failures in 02 section 7. The parts' files will add more.
+
+| Code | Part | Meaning | The advocate is told (in short) | Owner emailed | What happens next |
+|---|---|---|---|---|---|
+| `gateway.provider_temporary` | 11 | The provider was busy, a rate limit was hit, or the network failed, and the retries ran out | The AI service is busy; Continue tries again | No; in the daily summary | The turn pauses |
+| `turn.safety_stop` | 6 | The turn reached a safety stop set by code (02 AD-8) | NM has paused; Continue carries on | No | The turn pauses; the stop resets on Continue |
+| `turn.step_repeats` | 6 | The same step failed on each resume, past the set number | NM cannot get past this step, and why | Yes | The turn pauses; Continue does not replay the step |
+| `model.output_did_not_fit` | 7 | A model's output did not fit its card, after one round to correct it | This step could not be completed | No | The step pauses |
+| `agent.code_error` | 7 | A programming error inside one agent | Part of the research could not be done | Yes | That agent's work fails; its siblings' finished work is kept |
+| `handover.refused` | Any | A hand-over did not fit its card (section 6) | Only if it stops the work | Only if it repeats | Refused, with the field named |
+| `library.unavailable` | 10 | The library could not be searched | The research says so (FR-14) | Yes | The search's status is "library unavailable" |
+| `paper.unreadable_now` | 9 | A paper could not be read just now | This paper will be read again | No | Marked unread, and read again later |
+| `upload.malware` | 9 | A file appears to carry malware | This file was not read, and why | No | Not read (FR-60) |
+| `upload.unchecked` | 9 | The malware checker is unavailable | This file is waiting for its safety check | Yes | Waits unread; checked when the checker is back |
+| `step.ended_without_record` | 12 | A step started and never ended: a crash, or a process killed | NM was interrupted, and is carrying on from its last save | Yes | The turn resumes from its last save |
+| `store.backup_failed` | 5 | The daily backup failed | Nothing | Yes | Tried again within a bound |
+| `store.version_mismatch` | 5 | Saved work came from another version of the code, with no conversion | This step must start again after an update | No | The step is done again |
+| `health.check_failed` | 12 | A health check failed: the worker, the gateway's reach, the malware checker, the tunnel, disk space or the last backup | Only if it affects their work | Yes | The check repeats; the owner acts |
+| `unclassified` | Any | A failure with no code of its own | Something went wrong, and the owner has been told | Yes | The step pauses |
+
+A research outcome (*complete*, *nothing held*, *cut short*, *library unavailable*, *passages dropped*, *failed*) is a status,
+not a failure code. It belongs to the search agent's card (02 section 5).
+
+## 6. Checking a hand-over
+
+- **Every hand-over has a card** (section 7).
+  - What a part sends is checked against the card before it leaves.
+  - What a part receives is checked again when it arrives.
+  - Both checks are made by code.
+- **A hand-over that does not fit is refused.** The refusal gives:
+  - the code `handover.refused`;
+  - which hand-over, and which field;
+  - what was wrong, and how to put it right.
+
+  It is recorded as an event.
+- **When the sender is a model,** the refusal goes back to it in plain words it can act on, with one round to correct. The
+  parts of an order that do fit still go ahead (02 section 5; S1).
+- **Only what the card makes strict is checked** (section 7). Free text is never checked for its form.
+
+## 7. The call card
+
+Every hand-over has one card, written once, in the file of the part that provides it.
+
+| Field | What it says |
+|---|---|
+| Name | Short and unique |
+| Provided by, used by | The parts on each side |
+| Purpose | Why it exists, when to use it, and when not to |
+| Input | Each field: what it is, whether it is required, whether it is strict or free, and an example |
+| Task | What the provider does, what it may read, and its limits |
+| Output | Each field, strict or free |
+| Failures | Each code (section 5), and what the caller should do |
+| Side effects | What it changes. "None" for a read |
+| Bound | The most time and cost one call may take |
+| Version | Changes when the card changes. Both sides check it |
+
+**Strict and free.**
+- **Strict fields** are the ones code acts on:
+  - labels and identifiers;
+  - dispute numbers;
+  - statuses;
+  - the name of the tool or agent called;
+  - numbers that code checks.
+
+  They are checked exactly.
+- **Free fields** hold everything a model thinks or writes: its reasoning, its analysis, the reply, why a passage matters.
+  - They are natural language, in one field, with no imposed headings, sections, lengths or templates.
+  - They are never checked for form. Code checks only the labels and quotations inside them (02 AD-3, AD-5).
+- **A card for a model asks for as few strict fields as code needs.** A new strict field, or a rule the model must follow, is
+  added only when a measured fault shows it is needed, and the reason is recorded (the owner's rule, 15 December 2026).
+- **When a card is given to a model as a tool or an agent,** its Purpose and Input are what the model reads. They are written
+  as plain explanations with an example, not as rules.
+
+## 8. Stand-ins
+
+- **Every part offers a stand-in:** a small fake that honours its cards exactly, and can be told to fail with any of its
+  codes. Its neighbours are tested against it.
+- **The model provider's stand-in is the scripted model** (02 section 15). It returns set answers to set inputs, and can be
+  told to be slow, to refuse, or to return output that does not fit.
+- **A test checks that each stand-in and its real part agree on the cards.** A stand-in that drifts from its part would let
+  the neighbours pass tests they should fail.

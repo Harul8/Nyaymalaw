@@ -1,0 +1,96 @@
+# 03 Design: the map of hand-overs
+
+| | |
+|---|---|
+| Status | Draft 0.1, for the owner's review |
+| Date | 15 December 2026 |
+| Part of | [03 Design](README.md) |
+
+*Why this file exists: it lists every hand-over in NM, so that each one gets its card and nothing passes between parts any
+other way.*
+
+**Rules.**
+- **A hand-over that is not on this map does not exist.** A new one is added here first, and then given its card.
+- **Each card is provided by one part,** and lives in that part's file. The last column says which part.
+- **The kinds of hand-over:**
+  - *Call:* one part asks another, and waits for the answer.
+  - *Order:* the lead, or code, gives an agent a task.
+  - *Record:* one part saves something that another reads later.
+  - *Stream:* a series of updates while work goes on.
+- **A hand-over marked "model"** has a model on one side. Its card keeps strict fields to the few that code acts on, and
+  leaves the rest as free text ([shared.md](shared.md), section 7).
+- **The tunnel is not a hand-over.** It carries the page's traffic, but NM never calls it.
+
+Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's console, 4 Export, 5 Matter store, 6 Turn runner,
+7 Engine, 8 Code's checks, 9 Paper reader, 10 Authority sources, 11 Gateway, 12 Records.
+
+## A. The advocate
+
+| # | Name | From → to | What passes | Kind | Card in |
+|---|---|---|---|---|---|
+| H1 | Sign in | Web page → front door | Who the user is, through Google or Microsoft (FR-34). Leaving NM: H33 | Call | 2 Front door |
+| H2 | Send a message | Web page → front door | A message, with any papers or voice notes | Call | 2 Front door |
+| H3 | Add to the conversation | Front door → matter store | The message and its papers. They are saved before the page is told they were received (FR-24) | Call | 5 Matter store |
+| H4 | Queue a turn | Front door → turn runner | Start a turn for the matter, or put the message in the running turn's inbox (02 AD-13). Kept in the store, so a restart loses none (02 AD-7) | Record | 6 Turn runner |
+| H5 | Progress | Front door → web page | What NM is doing; that a turn is waiting; failures in plain words (FR-29, FR-65, FR-67) | Stream | 2 Front door |
+| H6 | Stop and Continue | Web page → front door → turn runner | Stop or continue the matter's turn | Call, then record | 6 Turn runner |
+| H7 | Matters and the board | Web page → front door → matter store | The list of matters; one matter; the board; archive or delete | Call | 5 Matter store |
+| H8 | Feedback | Web page → front door → matter store | A reply or draft marked wrong or helpful, with a note (FR-54) | Call | 5 Matter store |
+| H9 | Download | Web page → front door → export | A reply or draft as a Word or PDF file | Call | 4 Export |
+
+## B. The owner
+
+| # | Name | From → to | What passes | Kind | Card in |
+|---|---|---|---|---|---|
+| H10 | Turns and failures | Owner's console → records | Each turn's timeline, failures, costs, and the daily summary (FR-37, FR-67) | Call | 12 Records |
+| H11 | Accounts | Owner's console → front door | List, suspend or close an account (FR-57) | Call | 2 Front door |
+| H12 | Model instructions | Owner's console → gateway | Approve a version of the instructions a model is given (FR-36) | Call | 11 Gateway |
+| H13 | Feedback sent | Owner's console → matter store | Only what advocates chose to send as feedback (FR-64) | Call | 5 Matter store |
+
+## C. A turn
+
+| # | Name | From → to | What passes | Kind | Card in |
+|---|---|---|---|---|---|
+| H14 | Read a paper | Turn runner → paper reader | Check for malware, then page text, readings and translations (FR-60, AD-18). Model | Call | 9 Paper reader |
+| H15 | Run the turn | Turn runner → the lead | The lead's view: the conversation, the papers with labels, the dispute list, the research ledger. Back: a reply, orders, or a question. Model | Call | 7 Engine |
+| H16 | Read the inbox | The lead → matter store | Messages that arrived during the turn, read before each step (AD-13) | Call | 5 Matter store |
+| H17 | Research a question | The lead → a search agent | One question for one dispute. Model | Order | 7 Engine |
+| H18 | The other side's case | The lead → the other-side tool | The other side's best case on one dispute (AD-4). Model | Call | 7 Engine |
+| H19 | Search the library | A search agent → authority sources | A search of the held library and admitted documents | Call | 10 Authority sources |
+| H20 | Read exactly | The lead or a search agent → authority sources | A named provision, a judgment's paragraph, or part of an admitted document | Call | 10 Authority sources |
+| H21 | Search the web | The lead → authority sources | Only when the advocate asked, naming that message (FR-68) | Call | 10 Authority sources |
+| H22 | Admit a document | The lead → authority sources | A document the advocate supplies, or a web result they admit, under FR-56 | Call | 10 Authority sources |
+| H23 | Labels | Matter store and authority sources give out; code's checks resolve | Give out a label; turn a label back into its exact text | Call | 5 Matter store |
+| H24 | Check a reply | The lead → code's checks | A draft reply. Back: faults, each with its place and label, or "passed" | Call | 8 Code's checks |
+| H25 | Review a reply | Code's checks → the reviewer (Terra) | A reply FR-25 names. Back: faults, each tied to a sentence and a label. Model | Order | 7 Engine |
+| H26 | Save the reply | The engine → matter store | The reply, the changes to the dispute list, and the marked board lines (AD-16) | Record | 5 Matter store |
+| H27 | Ask the advocate | The engine → matter store → front door | A question, shown at once (FR-19, AD-13) | Record | 5 Matter store |
+| H28 | Save a step | The engine and the turn runner → matter store | A checkpoint after each model call, with its stable name (AD-8) | Record | 5 Matter store |
+
+## D. Leaving NM, always through the gateway
+
+| # | Name | From → to | What passes | Kind | Card in |
+|---|---|---|---|---|---|
+| H29 | A model call | Any part with a model → gateway → AI model provider | Approved instructions and the matter text the call needs. Model | Call | 11 Gateway |
+| H30 | A web search | Authority sources → gateway → web search service | The search, and the pages it returns (AD-6) | Call | 11 Gateway |
+| H31 | A backup | Matter store → gateway → backup storage | The locked daily backup, never its key (AD-19) | Call | 11 Gateway |
+| H32 | An alert | Records → gateway → mail | A code and a time, never matter content and no link (AD-10) | Call | 11 Gateway |
+| H33 | Signing in | Front door → gateway → Google or Microsoft | Who the user is (AD-15). Where the gateway runs for this: DQ-1 | Call | 11 Gateway |
+
+## E. Records, health and NM's own jobs
+
+| # | Name | From → to | What passes | Kind | Card in |
+|---|---|---|---|---|---|
+| H34 | An event | Every part → records | A step's start or end, its outcome and code; never matter content (AD-10) | Record | 12 Records |
+| H35 | Outgoing data | Gateway → records | What was sent where, for the outgoing-data log (FR-35) | Record | 12 Records |
+| H36 | A health check | Records → every part | "Are you working?" (AD-10) | Call | Every part |
+| H37 | Are you there? | The outside check → front door | Whether NM answers, and nothing else | Call | 2 Front door |
+| H38 | Run a job | Turn runner → matter store | The daily backup, archiving after a year, and removing what has expired (FR-59, FR-63) | Call | 5 Matter store |
+| H39 | The library | Authority sources → the held-law library | Searches and exact reads, with the store's version. The library is built by a separate job, and this is its own interface | Call | The library |
+
+## What the map showed
+
+- **Signing in leaves NM from the web server, but the gateway runs in the worker.** This is raised as DQ-1 in
+  [README.md](README.md).
+- **Who starts NM's own jobs.** The worker runs them as well as turns: the turn runner starts each job on its schedule (H38).
+  The turn runner's file sets this out.
