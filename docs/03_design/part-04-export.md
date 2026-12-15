@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review. Asks DQ-18 to DQ-20 (section 11) |
+| Status | Draft 0.2, for the owner's review. DQ-18 to DQ-20 answered by the owner ([DR-017](../decisions/DR-017-export.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 4) and section 8; AD-5, AD-14; [DR-010](../decisions/DR-010-advocates-own-folder.md), [DR-011](../decisions/DR-011-engine-decisions.md) |
+| Built on | 02 section 3 (part 4) and section 8; AD-5, AD-14; [DR-010](../decisions/DR-010-advocates-own-folder.md), [DR-011](../decisions/DR-011-engine-decisions.md), [DR-017](../decisions/DR-017-export.md) |
 
 *Why this part exists: an advocate's work leaves NM as a file. A draft is corrected in Word, signed and filed; a reply is printed,
 or sent to a senior. Once it is a file, nothing on NM's screen can warn about it any more. So the file must carry the same words,
@@ -33,7 +33,7 @@ show what is missing, and say nothing NM did not say.*
 |---|---|
 | Used by | Web page, through the front door |
 | Purpose | Give the advocate a reply or a draft as a file they can keep, print, correct or send. |
-| Input | All strict. *Make:* the matter; the reply; for a draft, which of the reply's drafts; which file: *the reply*, *the draft* or *the checking copy* (section 3.3); *Word* or *PDF*; the request number. *Fetch:* the export's identifier. |
+| Input | All strict. *Make:* the matter; the reply; for a draft, which of the reply's drafts; which file: *the reply* or *the draft*; *Word* or *PDF*; the request number. *Fetch:* the export's identifier. |
 | Task | *Make:* 1. If this file was already made from this reply, by this version of export, gives that one again. 2. Reads the reply, its sources and the template (H44, H23). 3. Lays out the Word file (sections 3.1 to 3.4). 4. Reads the file back and compares its words with those saved (section 3.5). 5. For a PDF, makes it from that Word file (section 3.6). 6. Saves the file with the matter (H47). *Fetch:* gives the saved file. |
 | Output | *Make:* the export's identifier; the file's name; and what the advocate should know: whether the template was used, and if not, why; and any words standing in the template's header or footer. *Fetch:* the file, to save and never to open inside NM's page ([part-02-front-door.md](part-02-front-door.md), section 3.6). |
 | Failures | `export.failed`, `export.pdf_failed`, `export.template_not_used`; those every store card can give. |
@@ -89,10 +89,11 @@ with the reply, or the reader cannot check it.
 passages were withheld, how many concerns the reviewer raised, and what was not fully searched. Each one leads to its place. It
 never stops the download, because the advocate decides.
 
-**The checking copy** (proposed, DQ-19) is the same draft with Word's own comments in the margin. Each fact and each authority has
-its source and the passage relied on; each concern and each note stands beside the words it is about. It is for the advocate, or a
-junior, to check the draft away from NM. Its first line and its file name both say *checking copy*, so that it is not filed by
-mistake.
+**With every download of a draft,** the page says: *"Check every fact and authority before you use this. A court may require you to
+declare that AI was used."* The draft itself says nothing about it ([DR-017](../decisions/DR-017-export.md)).
+
+*Why there is no second copy with the sources in it:* the owner chose the clean draft only. A draft is checked on NM's screen, where
+its sources stand beside it.
 
 ### 3.4 The advocate's template (FR-45, FR-69)
 
@@ -130,11 +131,13 @@ Word, or to give NM once as a template.
   differ: marks turned into styles, labels written out or left out, code's notes, and what the template's header and footer hold.
 - **If anything else differs, no file is given** (`export.failed`). A missing paragraph in a petition is worse than no petition.
 
-### 3.6 The PDF (DQ-18)
+### 3.6 The tools, and the PDF (DR-017)
 
+- **Word files are written, and templates filled, with python-docx,** a free library that opens an existing Word file and keeps what is
+  in it.
 - **A PDF is made from the checked Word file,** so the two look alike, and there is one layout to get right. A line may
   break in a different place than it does in Word.
-- **It is made on NM's computer** by a converter that runs as a separate program. Nothing leaves NM.
+- **It is made on NM's computer** by LibreOffice, *the converter*, which runs as a separate program. Nothing leaves NM.
 - **The converter is kept in a small space:** for export, it opens only files that export has made and cleaned; it runs with no
   window and no macros, in its own settings folder; the computer's firewall does not let it reach the internet; and it is stopped
   if it passes its time.
@@ -147,7 +150,7 @@ Word, or to give NM once as a template.
   event.
 - **Hidden properties.** The author is left empty, for the advocate's own Word to fill in. Nothing hidden in the file speaks of NM or
   of the matter.
-- **Whether a draft says that NM helped to write it** is for the advocate, not for NM (DQ-20).
+- **Whether a draft says that NM helped to write it** is for the advocate, not for NM (section 3.3).
 
 ### 3.8 What is kept
 
@@ -194,8 +197,8 @@ one-page file kept for this is made into a Word file and a PDF, and read back.
   name it gets the citation written out.
 - **Blanks and gaps.** Each blank and each withheld passage is highlighted in the draft, and the page's count before the download
   agrees with the file.
-- **The draft is clean.** A draft with concerns and research notes: none is in the draft's file, all are in the checking copy, and the
-  page names them before the download.
+- **The draft is clean.** A draft with concerns and research notes: none is in the draft's file, and the page
+  names each of them before the download, with the sentence of section 3.3.
 - **FR-58's note** is in every file of a user who has not stated that they are an advocate, and in none of an advocate's.
 - **The template.** Templates written for the test in the forms advocates use: a letterhead, a writ petition, a plaint, a form
   with blanks. Page, margins, header and footer are unchanged, and the court's name, the headings and the prayer look as they do
@@ -220,22 +223,22 @@ file inspects both, and neither is taken before then (AD-14):
 - [`open_matter/document_local.py`](../../Archived/nm/open_matter/document_local.py) (from line 141) checks that a Word file is
   sound before it is opened. A template needs the same check, and so does the paper reader.
 
-Filling a template, the checking copy, the read-back and the converter are new.
+Filling a template, the read-back and the converter are new.
 
 ## 9. Done
 
 The part counts as built when:
 - its card works as written, checked on both sides;
 - the tests above pass, *the same words* and *nothing left over* above all;
-- the owner has seen a sample of each file, in Word and on paper: a reply, a draft in the plain layout, a draft in a template of
-  theirs, and, if DQ-19 is accepted, a checking copy.
+- the owner has seen a sample of each file, in Word and on paper: a reply, a draft in the plain layout, and a draft in a
+  template of theirs.
 
 ## 10. Traces
 
 | Requirement or decision | Where |
 |---|---|
 | FR-11, FR-44, AD-5 | Sections 3.2 and 3.3: citations written out, and never lost with a label |
-| FR-14, FR-25, DR-011 | Section 3.2 (notes in a reply); section 3.3 (told before the download; the checking copy) |
+| FR-14, FR-25, DR-011 | Section 3.2 (notes in a reply); section 3.3 (told before the download) |
 | FR-24 | Sections 3.5 and 4: no file that was not checked and saved |
 | FR-28 | Section 3.2; section 3.6 |
 | FR-31 | Section 3.8 |
@@ -247,46 +250,10 @@ The part counts as built when:
 | FR-58 | Sections 3.2 and 3.3 |
 | FR-67 | Section 4 |
 | AD-14 | Section 8 |
+| DR-017 | Section 3.3 (the draft alone; the sentence with each download); section 3.6 (the tools) |
 
 ## 11. Questions for the owner
 
-**DQ-18. The two tools export needs.** Each is new to NM, so each needs your yes.
-
-- **To write Word files and fill templates: python-docx,** a free library ([MIT licence](https://pypi.org/project/python-docx/)) that
-  opens an existing Word file, keeps what is in it, and can add margin comments.
-- **To make PDFs: LibreOffice,** a free office program that [businesses may use without paying](https://www.libreoffice.org/faq/) and
-  that [can convert a Word file with no window](https://help.libreoffice.org/latest/en-US/text/shared/guide/start_parameters.html).
-  It would be installed on NM's computer, where it is not yet, and nothing would leave that computer.
-
-| Way to make a PDF | For | Against |
-|---|---|---|
-| **LibreOffice (proposed)** | The PDF looks like the Word file; runs on NM's computer; free | One more program to install and keep up to date. A line may break in a different place than in Word |
-| Microsoft Word, already on this computer | The exact look | Microsoft [does not support](https://learn.microsoft.com/en-us/office/client-developer/integration/considerations-unattended-automation-office-microsoft-365-for-unattended-rpa) Word running with no one at the screen. It can stop and wait for a click that never comes |
-| The browser's own print, as the archive did | Nothing to install | The PDF does not follow the advocate's template, looks different on each phone and computer, and cannot be checked or kept |
-| No PDF; Word only | Simplest | FR-28 asks for one |
-
-LibreOffice would also serve the paper reader, which must know where a Word file's printed pages fall and so far names no tool for it
-([part-09-paper-reader.md](part-09-paper-reader.md), section 3.2). There it opens a paper only after the malware check. Saying yes adds it to
-02 section 9, the list of what runs on the computer.
-
-**DQ-19. A checking copy of a draft.** The clean draft, by design, does not show where each fact and authority came from. That can be
-seen only on NM's screen. Proposed: a second download, the same draft with the sources, the reviewer's concerns and the notes as
-comments in Word's margin (section 3.3). Everything it needs is already saved, so it costs no model call. Its one risk is that it is
-filed by mistake, so its name and its first line say what it is. It is something new that NM does, so it needs a requirement of its
-own. Proposed, a Should: *"A draft can also be downloaded as a checking copy, which shows beside the words it concerns the source of each fact
-and authority, and each doubt NM has about it."* The alternative: the clean draft only, checked against the screen.
-
-**DQ-20. Whether a draft says that AI helped to write it.** In June 2026 the Supreme Court published
-[draft regulations on the use of AI in courts](https://allahabadhighcourt.in/Final_draft_with_Notice_v2.pdf), read for this question
-on 15 December 2026. Draft regulation 43 would make an advocate who uses AI to prepare a document or a pleading say so when it is
-filed, by "a duly executed declaration or certificate" in a set form. The court could also ask which AI was used, how far, and what was done
-to check it. The regulations come into force only on dates that the Chief Justice of India and each High Court's Chief Justice notify.
-[A tracker last updated on 3 December 2026](https://lawgix.tech/blog/ai-rules-indian-courts/) found no such notification, and no High
-Court rule already in force that asks this of advocates.
-
-Proposed: NM puts nothing about itself in a draft, seen or hidden, and tells the advocate instead. With every download of a draft, the
-page says: *"Check every fact and authority before you use this. A court may require you to declare that AI was used."* Whether to
-declare it stays with the advocate, who signs. If the regulations come into force, the sentence is made exact by a decision record, and
-NM can draft the certificate like any other document. The alternative: a line at the end of every draft, which the advocate can delete.
-It is harder to overlook. But it puts words the advocate did not ask for into a document for filing, and it would not be the
-certificate the draft regulations ask for.
+None is open. The owner answered DQ-18 to DQ-20 on 15 December 2026 ([DR-017](../decisions/DR-017-export.md)): python-docx and
+LibreOffice as the tools; the clean draft only, with no checking copy; and nothing in a draft about AI, with a sentence to the advocate
+at each download. That record holds what was weighed, and what it rests on.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.6, for the owner's review |
+| Status | Draft 0.7, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md) |
@@ -223,7 +223,7 @@ in a finished turn's inbox, unread (FR-21).
 |---|---|
 | Used by | Export |
 | Purpose | Keep with the matter the Word or PDF file made from a reply or draft (FR-28, FR-47). |
-| Input | The entry, and which of its drafts; the reply, the draft or the checking copy; Word or PDF; the template used, if any, with its version; the version of export that made it; the file; the request number. |
+| Input | The entry; the reply itself, or which of its drafts; Word or PDF; the template used, if any, with its version; the version of export that made it; the file; the request number. |
 | Task | Writes the file whole, then its record. |
 | Output | The export's identifier. |
 

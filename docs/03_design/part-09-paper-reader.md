@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review |
+| Status | Draft 0.6, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 6, 7 and 10, AD-18 |
@@ -67,7 +67,7 @@ and says plainly how each page was read.*
 | A PDF with its own text | On the computer, page by page. A page with little or no text, such as a scan inside the PDF, is read by the model instead |
 | A scanned PDF | Each page, as an image, by Luna |
 | A photograph of a page | Each photograph is one page, read by Luna |
-| A Word file | Its text, on the computer, with hidden text left out. Its pages are those of the file as printed, found by making it into a PDF on the computer with the converter export uses ([part-04-export.md](part-04-export.md), DQ-18). A page may begin a line or two earlier or later than in the advocate's own Word. If the converter fails, the paper is read again later (`paper.unreadable_now`). The original is kept, because it may be the advocate's template (FR-45) |
+| A Word file | Its text, on the computer, with hidden text left out. Its pages are those of the file as printed, found by making it into a PDF on the computer with LibreOffice, the converter export uses ([part-04-export.md](part-04-export.md), section 3.6; DR-017), once the file has passed its malware check. A page may begin a line or two earlier or later than in the advocate's own Word. If the converter fails, the paper is read again later (`paper.unreadable_now`). The original is kept, because it may be the advocate's template (FR-45) |
 | A voice note | Heard by the provider's speech model. Its parts by time stand in for pages: each part is about a minute, cut at a pause, and keeps its start and end time (FR-02) |
 | Anything else | Not read, and the advocate is told which kinds NM reads (`paper.kind_not_read`) |
 

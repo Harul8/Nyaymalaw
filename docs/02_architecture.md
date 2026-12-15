@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.8 apply DR-007 to DR-013 and DR-015. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.9 apply DR-007 to DR-013, DR-015 and DR-017. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015). No question is open (section 13). |
 | Date | 15 December 2026 |
 | Built on | 01 Requirements, version 1.12 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 to DR-013 and DR-015 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
@@ -25,6 +25,7 @@
 | 1.6 | 15 Dec 2026 | Joining NM ([DR-012](decisions/DR-012-joining-plans-and-payment.md)): registration and the profile (FR-70), the public website (FR-71), plans, the allowance and payment through an approved payment service (FR-72 to FR-74), and payment and tax records kept permanently for the owner (FR-75). Signing in stays Google and Microsoft only. Sections 2, 3, 6, 8, 10, 11, 12, 14 and 15, AD-15 and figures 1 and 2 follow. |
 | 1.7 | 15 Dec 2026 | Paying online and plans with prices move to version 2 ([DR-013](decisions/DR-013-payment-in-version-2.md)); the owner gives more allowance by hand. Sections 2, 3, 6, 8, 10, 14 and 15 and figures 1 and 2 follow. |
 | 1.8 | 15 Dec 2026 | Signing in and the allowance ([DR-015](decisions/DR-015-sign-in-codes-and-allowance.md)): an email address and password as a third way to sign in, with codes by email (FR-34, FR-70, FR-76); the gateway checks the allowance before every model call, and a turn pauses when it runs out (FR-73); SMS is planned for version 2 (FR-77). Sections 2, 3, 6, 7, 8, 10, 12, 14 and 15, AD-11, AD-15 and figure 1 follow. |
+| 1.9 | 15 Dec 2026 | Export's tools ([DR-017](decisions/DR-017-export.md)): LibreOffice, a free office program, joins what runs on NM's computer, to make PDFs and to find a Word paper's printed pages. Section 9 follows. |
 
 ## How to read this document
 
@@ -326,7 +327,9 @@ machine.*
 - the matter store and records;
 - a read-only copy of the two stores NM searches, about 15 GB on disk (`judgments_v4` 11 GB and `acts_v5` 3.6 GB, measured
   on 15 December 2026), and the search models;
-- a malware checker (FR-60).
+- a malware checker (FR-60);
+- LibreOffice, a free office program, which turns Word files into PDFs for export and finds where a Word paper's printed pages
+  fall (FR-28, FR-02; DR-017). Nothing it opens leaves the computer.
 
 **Reaching it.** A tunnel gives NM a public address with HTTPS, without opening the computer to the internet. The tunnel the
 pilot used decrypts what passes through it on its provider's servers. Its provider can therefore see every page and paper sent

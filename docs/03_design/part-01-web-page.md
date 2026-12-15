@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.14, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.15, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
 | Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: sixteen boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016. A draft's own sheet, and what the page says before its download (part 4), are not drawn yet |
 | Part of | [03 Design](README.md) |
@@ -199,8 +199,9 @@ H51 to H53 are new; their cards are written with part 2.
 - **Code's notes look like code's notes.** Research not completed, a point withheld, and Terra's concern are shown in their own
   plain style beside the point they concern, never mixed into the reply's words.
 - **Downloading a draft** ([part-04-export.md](part-04-export.md), section 3.3). Before it, the page says what is still open: blanks,
-  passages withheld, the reviewer's concerns, and research that was not complete, each leading to its place. After the file is made, it
-  says whether the template was used, and shows the words that came from the template's header and footer.
+  passages withheld, the reviewer's concerns, and research that was not complete, each leading to its place. With it stands
+  the sentence DR-017 gives on checking the draft and on declaring the use of AI. After the file is made, the page says whether the
+  template was used, and shows the words that came from the template's header and footer.
 - **The layout of a reply** is read as [shared.md](shared.md), section 9, says, the same way as in a file.
 - **Failures in plain words.** For each failure code the front door sends, the page shows the words the shared list gives for
   the advocate ([shared.md](shared.md), section 5), never the code itself (FR-67).
