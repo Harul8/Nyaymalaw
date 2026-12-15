@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.29, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.30, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
 | Built on | [01 Requirements](../01_requirements.md), version 1.12, and [02 Architecture](../02_architecture.md), version 1.9, with the decision records DR-001 to DR-017. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
@@ -38,6 +38,7 @@
 | 0.27 | 15 Dec 2026 | Part 4, export: one card (H9), what a reply's and a draft's file hold, how the advocate's template is filled and cleaned, the PDF, and a check that every file reads back word for word. With it, all twelve parts are written. Found while writing it: a draft was not kept apart from the lead's words about it, so a file could not have held the document alone (H15, H26); nothing said how headings, lists and tables in a reply are read (shared.md, section 9); an authority could have been lost from a draft with its label; and no tool was named for finding a Word file's printed pages (part 9). DQ-18 (the tools for Word and PDF files), DQ-19 (a checking copy of a draft) and DQ-20 (whether a draft says that AI was used) proposed. |
 | 0.28 | 15 Dec 2026 | The owner's answers on export ([DR-017](../decisions/DR-017-export.md)). DQ-18: python-docx and LibreOffice, which joins 02 section 9 (version 1.9). DQ-19: the clean draft only, so the checking copy is removed. DQ-20: nothing in a draft about AI, and a sentence to the advocate with each download. Part 4 has no open question. |
 | 0.29 | 15 Dec 2026 | The draft's screens drawn on the canvas, for the owner's yes: its own sheet with its sources beside it, its download step by step, and both on a phone (part 1). Found while drawing: nothing recorded that one draft revises another, so the page could not fold the earlier one away (H15, H26 and the data now say it); and nothing said how code tells a passage left out of a draft from a blank, so the count before a download could have been wrong (parts 4 and 8). |
+| 0.30 | 15 Dec 2026 | The owner accepted the draft's screens, a PDF beside Word under a reply, and the two fixes found while drawing: the lead names the draft it revises, and a passage left out of a draft has its own mark. Part 1 now lists the screens that have no mock-up: starting a matter, the list of all matters with the archive, and the public pages other than Home. |
 
 ## How to read this design
 
@@ -65,7 +66,7 @@ The design is split into files, so that each part can be designed, reviewed and 
 | [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.4 |
 | [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.6 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.2 |
-| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.16 |
+| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.17 |
 | [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56), account states, sessions, requests from elsewhere, failures, tests | Draft 0.8 |
 | [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | Draft 0.3 |
 | [Part 4: export](part-04-export.md) | Its card (H9), what a reply's and a draft's file hold, the advocate's template, the check on every file, the PDF | Draft 0.3 |
