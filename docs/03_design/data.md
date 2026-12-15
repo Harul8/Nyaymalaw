@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.7, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)) |
+| Status | Draft 0.8, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 8 (what is kept, where, and for how long), section 7 (saving work), AD-7, AD-8, AD-10, AD-12, AD-19 |
@@ -45,7 +45,7 @@ Most of this file follows from 02. These points are new:
 | File | What it holds | Locked | Kept |
 |---|---|---|---|
 | Matters | Everything that belongs to a matter: the conversation, papers, labels, disputes, the research ledger, turns, saved steps, progress, exports, feedback (section 5.1); and the advocate's own folder (section 5.4, FR-69) | Matter content, yes (section 4) | With the matter, until the advocate deletes it or closes their account (FR-51, FR-57) |
-| Accounts | Accounts, signed-in sessions, and the versions of model instructions the owner approved (section 5.2) | Email addresses, yes | Until the user closes the account (FR-57); approved versions always |
+| Accounts | Accounts, signed-in sessions, plans, payments, and the versions of model instructions the owner approved (section 5.2) | Email addresses, yes | Until the user closes the account (FR-57); payments permanently (FR-75); approved versions always |
 | Records | The event log, the outgoing-data log, alerts sent, and each account's monthly totals (section 5.3) | No: it holds no matter content | One year (FR-61); monthly totals stay with the account (FR-57) |
 | The files folder | The papers as sent, and the exported Word and PDF files, one folder per matter; and one folder per account for the advocate's own files (FR-69) | Yes, every file | With the matter, or with the account |
 
@@ -172,8 +172,10 @@ section 4. Every record also carries the version stamps of [shared.md](shared.md
 
 | Record | What it holds | Written by | Read by | Rules |
 |---|---|---|---|---|
-| Account | Its identifier; Google or Microsoft; a keyed fingerprint of the provider's account number; the email address *(locked)*; the statement made at sign-up (FR-53) and when; whether this is the owner's account; active, suspended or closed, with each change, who made it and when | Front door (sign-up, H1; closing, H41); owner's console, through the front door (suspending, H11) | Front door; owner's console; code's checks (whether to add FR-58's notice) | An account is found at sign-in by the keyed fingerprint, so the email is never searched in the clear. A change of state is a new line, and earlier lines are kept. |
+| Account | Its identifier; Google or Microsoft; a keyed fingerprint of the provider's account number; the email address *(locked)*; the statement made at sign-up (FR-53) and when; the name and any other details given at registration or on the profile *(locked)*, and when the terms of use and the privacy notice were accepted, with their versions (FR-70); the plan, and the allowance used this period (FR-72, FR-73); whether this is the owner's account; active, suspended or closed, with each change, who made it and when | Front door (sign-up, H1; closing, H41); owner's console, through the front door (suspending, H11) | Front door; owner's console; code's checks (whether to add FR-58's notice) | An account is found at sign-in by the keyed fingerprint, so the email is never searched in the clear. A change of state is a new line, and earlier lines are kept. |
 | Signed-in session | A fingerprint of the session's secret, never the secret; the account; when it began, when it was last used and when it ends | Front door | Front door | A suspended or closed account's sessions end at once. |
+| Plan | Its name; its price and the tax on it; its allowance; its period; whether anyone may choose it or it was given to one account (FR-72); when the owner set or changed it | Owner's console, through the front door | Front door; the page; the public pages, for the plans anyone may choose (FR-71) | A change applies to the next period, never to one already paid for |
+| Payment | Its number; the account; the plan and the period it pays for; the amount and its tax details; the payment service's own reference; the receipt and any tax invoice; when *(the user's details locked)* | Front door, only on a notice from the payment service checked as genuine (FR-74) | The user, their own, on the profile; the owner, all of them, with download for the accounts (FR-75) | Only ever added to. Kept permanently, even after the account is closed (FR-75). No matter content. |
 | Approved version | Which job it serves (the lead, a search agent, the reviewer, the other-side tool, reading, translating); the model; how hard it reasons; the instructions; one fingerprint of all of these together; when the owner approved it, and when it was withdrawn | Gateway, when the owner approves in the console (H12) | Gateway, which refuses any call whose fingerprint is not approved (FR-36) | Never removed. The model, how hard it reasons and the instructions are approved together. Changing any one of them is a new version, so a reply's fingerprint says exactly what produced it (FR-33). |
 
 ### 5.3 The records file (part 12, records)
@@ -258,6 +260,7 @@ low:
 |---|---|---|---|
 | A matter and all it holds, its files included | Until the advocate deletes it, or closes their account (FR-51, FR-57) | The deletion job | Within minutes of the deletion, and again each day |
 | A closed account, with its monthly totals | Until its matters are gone | The deletion job | After its matters |
+| Payments, with their receipts and tax invoices | Permanently, even after the account is closed (FR-75) | — | — |
 | A matter with no message for a year | Moved to the advocate's archive, still theirs to open and carry on (FR-59) | The archiving job | Each day |
 | A file with no record (left by a crash) | Not kept | The clearing job | Each day |
 | A signed-in session | Until it ends, or the user signs out | The clearing job | Each day |
@@ -289,11 +292,12 @@ back to their current matters.
   1. The page says plainly what will be deleted, and the user confirms.
   2. In one transaction the account is marked closed, its sessions end, and every one of its matters is marked deleted.
   3. The deletion job then removes each matter as above, and the advocate's own folder (FR-69).
-  4. Once its matters are gone, the account record and its monthly totals are removed.
+  4. Once its matters are gone, the account record and its monthly totals are removed. Its payments stay, permanently,
+     with the name and tax details they were made under (FR-75).
   5. Events keep only the account's number, for their year (FR-61). Backups made before the closing still hold it, locked,
      until they expire within 30 days.
-- Before the closing, the owner could see the account in the console. After it, nothing of the account remains for the owner
-  to see.
+- Before the closing, the owner could see the account in the console. After it, only the account's payments remain for the
+  owner to see (FR-75).
 
 ## 8. Backups and restoring
 

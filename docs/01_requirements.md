@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, version 1.8 applies DR-010, and version 1.9 applies DR-011. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, version 1.8 applies DR-010, version 1.9 applies DR-011, and version 1.10 applies DR-012. |
 | Date | 15 December 2026 |
 | Next | 02 Architecture designs the parts that meet these requirements. It was accepted on 15 December 2026. |
 
@@ -23,6 +23,7 @@
 | 1.7 | 15 Dec 2026 | [DR-009](decisions/DR-009-data-decisions.md) applied: the owner can suspend an account, which keeps everything; only the user can close their own account, and closing deletes it and all its matters as FR-51 deletes a matter (FR-51 and FR-57 changed). |
 | 1.8 | 15 Dec 2026 | [DR-010](decisions/DR-010-advocates-own-folder.md) applied: the advocate can keep a folder of their own, with templates for drafts and standing instructions, used in all their matters (FR-69 added, a Should; section 3). |
 | 1.9 | 15 Dec 2026 | [DR-011](decisions/DR-011-engine-decisions.md) applied: where NM holds that a point the independent reading faulted is right, it may keep it, and shows the advocate that reading's concern beside it (FR-25 changed). |
+| 1.10 | 15 Dec 2026 | [DR-012](decisions/DR-012-joining-plans-and-payment.md) applied: users register at their first sign-in and keep their details on a profile page (FR-70); a public website explains NM (FR-71); a trial allowance, plans set by the owner, usage, and payment online through an approved payment service (FR-72 to FR-74); payment and tax records kept permanently and gathered for the owner (FR-75). Signing in stays Google and Microsoft only. FR-23 and FR-57 changed; UJ10 added; section 3 and the glossary follow. |
 
 ## How to read this document
 
@@ -88,6 +89,7 @@ Version 1 serves many users, at least 50 from the start (FR-65). Each works alon
 - Questions to the advocate.
 - Keeping and resuming the work.
 - The advocate's own folder of templates and standing instructions, used in all their matters (FR-69).
+- The public website (FR-71), registering and the profile (FR-70), and plans, usage and payment (FR-72 to FR-75).
 - What the owner needs to govern and diagnose NM.
 
 **Out of scope (Won't).**
@@ -95,7 +97,7 @@ Version 1 serves many users, at least 50 from the start (FR-65). Each works alon
 - Law from a model's memory, or from anything outside the held library and the documents the advocate supplies. A web page
   found at the advocate's request is shown, not relied on as law (FR-68).
 - Filing, sending or contacting anyone.
-- Case management, billing or a diary.
+- Case management, billing the advocate's clients, or a diary.
 - Adapting NM for people without legal training. Anyone may use NM, but beyond the notice in FR-58 it works with every user as it
   would with an advocate (OQ-9).
 - Replies and drafts in any language other than English (OQ-12).
@@ -120,6 +122,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | UJ7 | **Something went wrong.** The owner opens the record of a turn that stopped, and sees which step failed and why, without having to run it again. |
 | UJ8 | **A paper in another language.** The advocate sends an FIR written in Hindi. NM translates it into English, labels the translation as its own, and cites the original page. |
 | UJ9 | **Finishing with a matter.** Once a matter is over, the advocate deletes it, and its papers and work are removed. |
+| UJ10 | **Joining.** Someone reads the public website, signs in with their Google account, registers, tries NM on a matter within the trial allowance, and then chooses and pays for a plan. |
 
 ## 5. Functional requirements
 
@@ -179,7 +182,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-20 | NM does not ask again what the advocate has already answered. | Must | UJ3 |
 | FR-21 | The advocate can write while NM works. NM takes the message into account before its next reply, and says where it differs from a paper. | Must | UJ4 |
 | FR-22 | The advocate can stop NM at any time and continue later. | Must | UJ5 |
-| FR-23 | NM never asks for a password, a code or a card number, and never sends a link. | Must | UJ3 |
+| FR-23 | NM never asks for a password, a code or a card number in a reply, draft or question, and never sends a link. A card number is given only on the payment service's own page (DR-012). | Must | UJ3, UJ10 |
 | FR-24 | NM never says that anything was done, saved, sent or filed unless the system has confirmed it. | Must | All |
 | FR-69 | The advocate can keep a folder of their own, apart from their matters, of material NM uses in all their matters, such as templates for drafts and standing instructions on how they want the work done. NM uses an item where it applies and shows which it used. An item never sets aside NM's rules on law and confidentiality. Only the advocate sees their folder (DR-010). | Should | UJ1, UJ6 |
 
@@ -230,12 +233,23 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-52 | A matter can be shared with others, such as colleagues in chambers. Planned for a later version (OQ-5). | Won't | — |
 | FR-66 | Traffic between the advocate and NM is encrypted all the way to NM's own computer, so that no service it passes through can read it. Planned for a later version (DR-003). | Won't | All |
 | FR-53 | At sign-up the user states whether they are an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any. NM takes the statement as given and does not check it, and a user without legal training may still use NM (OQ-9, OQ-16). | Must | All |
+| FR-70 | At their first sign-in, a user registers: their name, the statement FR-53 asks for, and their acceptance of the terms of use and the privacy notice. They can see and change their details at any time on their profile page, including those a tax invoice needs. NM asks only for details it uses (DR-012). | Must | UJ10 |
 | FR-54 | The advocate can mark a reply or draft as wrong or helpful, with a note, and the owner sees it. The feedback is part of the matter, so it is deleted with the matter (FR-51; DR-001). | Should | UJ7 |
-| FR-57 | The owner can see each user's account with its usage and cost, and can suspend it or lift the suspension. A suspended account keeps everything. Only the user can close their own account; closing deletes the account and all its matters, as FR-51 deletes a matter (DR-009). | Should | All |
+| FR-57 | The owner can see each user's account with its usage and cost, and can suspend it or lift the suspension. A suspended account keeps everything. Only the user can close their own account; closing deletes the account and all its matters, as FR-51 deletes a matter, and keeps only its payment and tax records (FR-75) (DR-009, DR-012). | Should | All |
 | FR-58 | A user who has not stated at sign-up that they are an advocate is told that NM is built for lawyers, and that its replies and drafts are not advice to act on without one. They are told at sign-up, and each reply and draft they receive carries a short note saying so. A user who has stated that they are an advocate sees no such note (OQ-16). | Must | UJ1, UJ6 |
 | FR-61 | The record of each turn (FR-37), with its costs, and the log of what was sent where (FR-35) are kept for one year, then deleted (DR-001). | Must | UJ7 |
 | FR-64 | The owner sees the content of a matter only when the advocate sends it as feedback (FR-54). NM gives the owner no other way to open a matter (DR-002). | Must | All |
 | FR-65 | NM serves at least 50 users from the start, and sets no fixed limit on how many can use it. When more turns are asked for than NM can work at once, a turn waits, and the advocate sees that it is waiting (DR-002). | Must | All |
+
+### J. The public website, plans and payment
+
+| ID | Requirement | Priority | Journeys |
+|---|---|---|---|
+| FR-71 | Anyone can read, before signing up, what NM does and does not do, how it works, what law it holds, how matters are kept private, the plans and their prices, the privacy notice and the terms of use. What these pages say about NM is true of NM as built (DR-012). | Must | UJ10 |
+| FR-72 | Every new account starts with a trial allowance. After it, the user chooses a plan. The owner sets the plans, their prices and their allowances, and can give a user a plan of their own, such as for chambers (DR-012). | Must | UJ10 |
+| FR-73 | The user can see how much of their allowance is left, and what they have paid. When the allowance runs out, NM says so before a new turn starts and offers a plan; a turn already running is finished (DR-012). | Must | UJ10 |
+| FR-74 | A user pays for a plan online, through a payment service the owner has approved. NM never sees or keeps a card number. Each payment gets a receipt, and a tax invoice where the law requires one. A user can cancel, and the plan then runs to the end of the period paid for (DR-012). | Must | UJ10 |
+| FR-75 | Every payment, with its tax details, its receipt and any tax invoice, is kept permanently, even after the account is closed. The owner sees them all together in the owner's console and can download them for the accounts. They carry no matter content (DR-012). | Must | UJ10 |
 
 ## 6. Quality requirements, ranked
 
@@ -330,6 +344,8 @@ None.
 | Forum | The court, in its state, where the matter is or will be heard |
 | Processor | Any outside service that receives matter material, such as an AI model provider or a translation service |
 | Read-back | NM setting out its understanding of the matter, for the advocate to correct |
+| Allowance | How much use of NM a user's trial or plan covers |
+| Plan | What a user pays for, set by the owner |
 
 ---
 
