@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, and version 1.8 applies DR-010. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, version 1.8 applies DR-010, and version 1.9 applies DR-011. |
 | Date | 15 December 2026 |
 | Next | 02 Architecture designs the parts that meet these requirements. It was accepted on 15 December 2026. |
 
@@ -22,6 +22,7 @@
 | 1.6 | 15 Dec 2026 | [DR-007](decisions/DR-007-web-search-on-request.md) applied: NM searches the web only when the advocate asks, shows what it found as not held law, and relies on a result only once the advocate admits it under FR-56 (FR-68 added; section 3 changed). |
 | 1.7 | 15 Dec 2026 | [DR-009](decisions/DR-009-data-decisions.md) applied: the owner can suspend an account, which keeps everything; only the user can close their own account, and closing deletes it and all its matters as FR-51 deletes a matter (FR-51 and FR-57 changed). |
 | 1.8 | 15 Dec 2026 | [DR-010](decisions/DR-010-advocates-own-folder.md) applied: the advocate can keep a folder of their own, with templates for drafts and standing instructions, used in all their matters (FR-69 added, a Should; section 3). |
+| 1.9 | 15 Dec 2026 | [DR-011](decisions/DR-011-engine-decisions.md) applied: where NM holds that a point the independent reading faulted is right, it may keep it, and shows the advocate that reading's concern beside it (FR-25 changed). |
 
 ## How to read this document
 
@@ -186,7 +187,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-25 | Before any reply or draft is shown, its citations, quotations, names, figures and dates are checked. The replies where a mistake would cost most are also independently read for misstatements and omissions before they are shown: NM's statement of the disputes and any change to it, full advice, and every draft. Faults are corrected; where one cannot be, the faulty point is withheld with a plain note (DR-003, DR-004). | Must | All |
+| FR-25 | Before any reply or draft is shown, its citations, quotations, names, figures and dates are checked. The replies where a mistake would cost most are also independently read for misstatements and omissions before they are shown: NM's statement of the disputes and any change to it, full advice, and every draft. Faults are corrected; where one cannot be, the faulty point is withheld with a plain note. Where NM holds that a point the independent reading faulted is right, it may keep the point, and shows the advocate that reading's concern beside it (DR-003, DR-004, DR-011). | Must | All |
 | FR-26 | A reply takes the form that fits what was asked: a read-back, a short answer, full advice or a chronology. | Must | UJ1, UJ2 |
 | FR-28 | A reply can be downloaded as a Word file or a PDF. | Should | UJ1 |
 | FR-29 | While NM works, the advocate sees what it is doing. | Should | UJ1 |

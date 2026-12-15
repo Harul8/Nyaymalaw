@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review |
+| Status | Draft 0.5, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -51,7 +51,7 @@ each one back into the exact text (02 section 5, AD-5).
 | S | A passage of a document admitted under FR-56 | S, the document's number, a point, the page or paragraph | S2.4 |
 | X | A dispute | X and its number | X2 |
 | W | A web page or search result the advocate asked for (FR-68) | W and its number | W3 |
-| C | *Proposed (DQ-5):* a date or amount worked out by code (H50) | C and its number | C2 |
+| C | A date or amount worked out by code at the lead's request (H50; DR-011) | C and its number | C2 |
 
 **Why some labels have two numbers.** Papers, admitted documents and judgments are documents with pages or paragraphs. "J4.17"
 and "J4.18" read naturally to a model as neighbouring paragraphs of one judgment, and "D3.12" as page 12 of paper 3. That helps

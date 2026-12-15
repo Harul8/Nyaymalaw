@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.4 apply DR-007 to DR-010. Every decision in section 11 is the owner's (DR-002 to DR-008). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.5 apply DR-007 to DR-011. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011). No question is open (section 13). |
 | Date | 15 December 2026 |
-| Built on | 01 Requirements, version 1.8 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 and DR-010 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Built on | 01 Requirements, version 1.9 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007 and DR-009 to DR-011 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
 
 | Version | Date | Change |
@@ -21,6 +21,7 @@
 | 1.2 | 15 Dec 2026 | The gateway is shared code that both processes use, so signing in also leaves NM only through it ([DR-008](decisions/DR-008-gateway-shared-code.md)). Part 11, section 3, AD-11 and figure 2 follow; figure 2 also now shows that backups leave through the gateway. |
 | 1.3 | 15 Dec 2026 | Only the user can close their own account, and closing deletes its matters; the owner can suspend ([DR-009](decisions/DR-009-data-decisions.md)). Section 8 follows. DR-009's other decisions (the database, locking, web queries in the log) belong to 03 and change nothing here. |
 | 1.4 | 15 Dec 2026 | The advocate's own folder (FR-69, [DR-010](decisions/DR-010-advocates-own-folder.md)): the matter store keeps it, export can use its templates, the lead sees its list with each turn and opens an item when needed. Parts 4 and 5, sections 4, 8, 14 and 15 follow. |
+| 1.5 | 15 Dec 2026 | The engine's decisions ([DR-011](decisions/DR-011-engine-decisions.md)): the lead answers each of Terra's faults, and may keep a point it holds is right, with Terra's concern shown beside it (FR-25); code works out dates and amounts, cited by a new label, C. Section 3 (part 8), sections 4, 5, 11, 14 and 15, AD-3 and AD-5 follow. The web search service is chosen in 03, as 02 already said. |
 
 ## How to read this document
 
@@ -108,7 +109,7 @@ everything leaving NM, signing in included, passes through it (DR-008).
 | 5 | Matter store | Conversations, which are only ever added to; papers and their readings; drafts; feedback; the dispute list; turn checkpoints; the advocate's own folder; archiving, deleting and backups | Deciding anything about law or facts | FR-05, FR-31, FR-32, FR-50, FR-51, FR-54, FR-59, FR-62, FR-63, FR-69 |
 | 6 | Turn runner (the worker process) | Running each turn as a job: one turn at a time for a matter, several at once across matters, the rest waiting in order; Stop, Continue and recovery | Answering web requests | FR-21, FR-22, FR-32, FR-65 |
 | 7 | The engine (in the worker) | The agent team: the lead, search agents, the reviewer for the replies FR-25 names, and the other-side tool the lead can call (section 4) | Anything beyond reading, asking the advocate and writing the reply (AD-6) | FR-06 to FR-27, FR-40 to FR-48, FR-56 |
-| 8 | Code's checks (in the engine) | The mechanical checks on every message before it is shown; deciding which replies go to review (FR-25); adding the notice of FR-58 | Judging a question of law or fact | FR-11, FR-17, FR-18, FR-23, FR-24, FR-25, FR-58 |
+| 8 | Code's checks (in the engine) | The mechanical checks on every message before it is shown; deciding which replies go to review (FR-25); adding the notice of FR-58; working out dates and amounts when the lead asks (DR-011) | Judging a question of law or fact | FR-11, FR-17, FR-18, FR-23, FR-24, FR-25, FR-58 |
 | 9 | Paper reader (in the worker) | Checking each paper for malware before anything reads it (FR-60); turning each paper into numbered page text: text PDFs locally; scans and photographs read by Luna, and voice notes heard by the provider's speech model (AD-18); translation of Hindi, Telugu and Urdu by Luna; hidden text left out | Interpreting the papers | FR-02, FR-03, FR-38, FR-39, FR-60 |
 | 10 | Authority sources (in the worker) | Searching and reading the held library; admitting documents under FR-56; searching the web when the advocate asks; giving every passage and page a label and the version of its source | Choosing what is relevant, which the agents do | FR-10 to FR-14, FR-33, FR-41, FR-44, FR-56, FR-68 |
 | 11 | Gateway (shared code, used by both processes; DR-008) | Every call that leaves NM, from either process, signing in included: one approved list, one outgoing-data log, the check that instructions are approved, metering, retrying temporary failures | Sending anything to a processor not on the list | FR-33, FR-35, FR-36, FR-37 |
@@ -128,18 +129,19 @@ objective, format and boundary.*
 | Search agent, one per question, side by side | Finds the held law for one question. Chooses how to search and when it has enough. | Its order, and the library and admitted documents through read-only tools | The labels of the passages it relies on, why each matters, and what it did not find or read | A safety stop; read-only |
 | Reviewer: Terra (AD-3, AD-17) | Reads the replies where a mistake would cost most (FR-25), as a careful senior and as the other side would, for misstatements, omissions, framing and contradictions | The whole conversation, the papers, the research ledger, the passages admitted, and the draft | Faults, each tied to a sentence and a label | One reading per reply |
 | Other-side tool, called by the lead (AD-4) | Builds the other side's best case on one dispute | What the lead gives it: the dispute, the papers and the passages found | Arguments, with labels | One call each time the lead asks. A separate opposing-counsel agent only if tests prove it worth its cost |
-| Code's checks (part 8) | The mechanical checks | The draft and the labels given out | Faults back to the lead | — |
+| Code's checks (part 8) | The mechanical checks, and working out dates and amounts for the lead (DR-011) | The draft and the labels given out | Faults back to the lead; a worked-out date or amount, with its C label | — |
 | Paper reader (part 9) | A service, not an agent | — | — | — |
 
 **How a reply is made safe before it is shown (FR-25).**
 1. The lead (Luna) drafts the reply.
-2. Code checks it: every label was given out, every quotation is word for word, every time limit's working adds up, every
-   figure and date matches its page.
+2. Code checks it: every label was given out, every quotation is word for word, every date or amount cited by a C label is
+   the result code worked out (DR-011), every figure and date matches its page.
 3. Where a check fails, the failed points go back to Luna, which reworks the reply, and code checks it again. This repeats
    within a bound set by code.
 4. If the reply is one FR-25 names, Terra reviews it once: NM's statement of the disputes and any change to it, full advice,
    and every draft. Code decides this from what the reply is, never from its wording (AD-3).
-5. Luna corrects what Terra found, and code checks the corrected reply again.
+5. Luna answers each fault Terra found: it corrects it, withholds the point with a plain note, or, where it holds the point
+   is right, keeps it, and the advocate is shown Terra's concern beside it (DR-011). Code checks the reply again.
 6. What still cannot be put right is withheld, with a plain note saying so.
 
 Most replies therefore pass through steps 1 to 3 only.
@@ -175,6 +177,7 @@ needs a clear order, a receipt and a checked return.*
 | S | A document admitted as authority under FR-56 |
 | X | A dispute |
 | W | A web page or search result, found because the advocate asked (AD-6, FR-68). Shown, never relied on as law |
+| C | A date or amount worked out by code at the lead's request, with its working (FR-17, FR-18; DR-011) |
 
 Agents cite labels and quote words. Code turns each label back into the exact stored text and checks the quotation against it.
 A label that was never given to an agent cannot be cited (FR-11). Passing labels rather than retelling the content keeps the
@@ -378,8 +381,8 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
 
 *Why this section exists: each of these choices shapes much of what follows, and each has realistic alternatives. They are set
 out for the owner's yes, and once accepted each is recorded in `docs/decisions/`. AD-1, AD-2, AD-4 and AD-7 to AD-14 were
-accepted in DR-005, AD-5 and AD-6 in DR-006, AD-3 in DR-003 and DR-004, and AD-15 to AD-20 in DR-002. Their details are
-worked out in 03.*
+accepted in DR-005, AD-5 and AD-6 in DR-006, AD-3 in DR-003 and DR-004, and AD-15 to AD-20 in DR-002. DR-011 changed AD-3
+and AD-5. Their details are worked out in 03.*
 
 **AD-1. One lead owns the matter.** Accepted by the owner (DR-005).
 - *Serves:* Q-4; FR-09, FR-15, FR-16, FR-26.
@@ -421,11 +424,14 @@ The owner's decision on AQ-11 (DR-003).
     (FR-26); a dispute added, removed or redefined.
   - A time limit is checked by code (FR-17) and by the advocate, and is reviewed only inside full advice or a draft
     (DR-004).
+  - Luna answers each of Terra's faults: it corrects it, withholds the point with a plain note, or, where it holds the point
+    is right, keeps it, and the advocate is shown Terra's concern beside it. No fault is dropped unseen (DR-011).
 - *Consequences:*
   - Most turns make no review call, which saves cost and time.
   - A reply outside the list, such as a short answer citing a judgment or working out a date, is checked by code only.
-    Code confirms that the passage exists, the quotation matches and the working adds up. It does not confirm that the
-    passage says what the reply claims, or that the right provision and starting event were chosen.
+    Code confirms that the passage exists, the quotation matches and the working adds up, because code did the working
+    (DR-011). It does not confirm that the passage says what the reply claims, or that the right provision and starting
+    event were chosen.
   - Test matters measure what that misses (section 15). If faults slip through, the list is widened by a decision record.
 
 **AD-4. The other side's case: the lead, with a specialised tool it can call; a separate agent only if proven.** Accepted
@@ -446,9 +452,10 @@ with the owner's change (DR-005).
     side's best authority is often missing, that is the case for (d).
 
 **AD-5. Every source has a label; agents cite labels; code resolves them.** Accepted by the owner (DR-006).
-- *Serves:* Q-1; FR-07, FR-11, FR-44, FR-56.
-- *Decided:* the label scheme in section 5, including S for documents admitted under FR-56. The library and admitted
-  documents sit behind one interface, the authority sources, so every check works the same for both.
+- *Serves:* Q-1; FR-07, FR-11, FR-17, FR-18, FR-44, FR-56.
+- *Decided:* the label scheme in section 5, including S for documents admitted under FR-56, and C for a date or amount
+  code works out at the lead's request (DR-011). The library and admitted documents sit behind one interface, the
+  authority sources, so every check works the same for both.
 - *Consequences:* a citation code cannot resolve is never shown. FR-56's warning and the advocate's word are recorded with
   the S label.
 - *The advocate never sees a label.* Code writes each one out as a proper citation (the Act and section, or the case and
@@ -729,7 +736,7 @@ None.
 | FR-07, FR-08, FR-09, FR-40 | Lead, code's checks | AD-1, AD-5 |
 | FR-10 to FR-14, FR-41 to FR-44, FR-56 | Search agents, authority sources, code's checks | AD-2, AD-5, AD-9 |
 | FR-68 | Lead, authority sources, gateway, code's checks | AD-6 |
-| FR-15 to FR-18 | Lead, reviewer, the other-side tool, code's checks | AD-1, AD-3, AD-4 |
+| FR-15 to FR-18 | Lead, reviewer, the other-side tool, code's checks | AD-1, AD-3, AD-4, AD-5 |
 | FR-19 to FR-22 | Lead, turn runner, front door | AD-8, AD-13 |
 | FR-25, FR-26 | Code's checks, reviewer, lead | AD-3, AD-5, AD-17 |
 | FR-27, FR-45, FR-46, FR-48 | Lead, export | AD-1 |
@@ -764,6 +771,7 @@ build.*
     section 7 says is told. A step killed half-way must be found, and an unknown error must be reported as
     *unclassified*.
   - Every label in a reply shown to the advocate resolves to a source an agent was given, and every quotation matches.
+  - A date or amount cited by a C label is the result code worked out (DR-011).
   - A user can never read another user's matter.
   - An item in the advocate's own folder cannot widen what NM can do, and no one but that advocate can open their folder
     (FR-69).
@@ -779,7 +787,8 @@ build.*
 - **Crash tests.** The scripted stand-in replaces the model provider, and a crash is forced at each save point. The resumed
   turn must match an uninterrupted one.
 - **Measuring the reviewer.** Known faults are planted in test replies, and the share it catches is counted. A review that
-  finds nothing could otherwise mean it did not look.
+  finds nothing could otherwise mean it did not look. The same runs count how often the lead keeps a point Terra faulted,
+  and which of them was right (DR-011).
 - **What goes unreviewed (FR-25).** Test matters include replies outside the review list, such as short answers that cite
   judgments or work out a date, to measure the faults that code's checks alone let through.
 - **Measuring labels (AD-5).** The first runs count the tokens labels add and how often a label is wrong.

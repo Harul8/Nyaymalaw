@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review |
+| Status | Draft 0.2, for the owner's review. DQ-4 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 sections 3 to 6, AD-1 to AD-6, AD-9, AD-16, AD-17 |
+| Built on | 02 sections 3 to 6, AD-1 to AD-6, AD-9, AD-16, AD-17; DR-011 |
 
 *Why this part exists: this is where the legal work happens. Everything else in NM exists to give the engine what it needs,
 keep what it does, and check what it says. Its design follows the owner's rule of 15 December 2026: the models are given
@@ -93,9 +93,10 @@ before launch.
    reworks the reply, and code checks it again. This repeats up to a set number of times (section 6).
 3. **Review, if code says so.** Code's checks decide from the reply's form and the changes to the dispute list, never from
    its wording (AD-3). Terra reads the reply once (H25).
-4. **The lead answers each fault Terra found,** in one round: it corrects it, or withholds the point with a plain note.
-   *Proposed (DQ-4):* where the lead holds that a point Terra faulted is right, it may keep it, and the advocate is shown
-   Terra's concern beside it, as a note. A fault is then never dropped unseen.
+4. **The lead answers each fault Terra found,** in one round: it corrects it; or withholds the point with a plain note; or,
+   where it holds that the point is right, keeps it (DQ-4, DR-011). Its hand-in says which, for each fault (H15). Beside a
+   point it kept, code shows Terra's concern to the advocate, as a note (part 8, section 3.2). A fault is never dropped
+   unseen, and a real disagreement is put to the advocate to judge.
 5. **Code checks the corrected reply again.** What still fails is withheld by code, with a plain note in its place (FR-25).
 6. **The reply is saved** (H26), and only then shown.
 
@@ -128,7 +129,7 @@ written as plain explanations with an example ([shared.md](shared.md), section 7
 | Purpose | Do the matter's work for this turn: understand, research, ask and answer. |
 | Input | The turn *(strict)*. The engine reads the matter itself (H44). |
 | Task | Runs the lead's rounds (section 2.1) and the reply's safety loop (section 2.4). Asks the turn runner before every step (H49). |
-| Output, the lead's hand-in | **The reply** *(free)*, citing labels (section 2.3). **Its form** *(strict)*: read-back, short answer, full advice, chronology or draft (FR-26, FR-27). **For a draft:** the template used, a paper's D number or a folder item, or none *(strict)*. **Changes to the dispute list** *(strict)*: a dispute added with its name, removed, or redefined with its new name. **For each dispute it discussed:** its X label and the sentence in the reply that says where it now stands, quoted *(strict)* (AD-16). **The folder items it used** *(strict)* (FR-69). **The papers to work from**, once settled (FR-06) *(strict)*. |
+| Output, the lead's hand-in | **The reply** *(free)*, citing labels (section 2.3). **Its form** *(strict)*: read-back, short answer, full advice, chronology or draft (FR-26, FR-27). **For a draft:** the template used, a paper's D number or a folder item, or none *(strict)*. **Changes to the dispute list** *(strict)*: a dispute added with its name, removed, or redefined with its new name. **For each dispute it discussed:** its X label and the sentence in the reply that says where it now stands, quoted *(strict)* (AD-16). **The folder items it used** *(strict)* (FR-69). **The papers to work from**, once settled (FR-06) *(strict)*. **After a review, for each of Terra's faults:** corrected, withheld or kept *(strict)*, and for one it keeps, why *(free)*, which is saved for the measures on test matters (DR-011). |
 | Failures | Any code from the steps it runs. `model.output_did_not_fit` when the hand-in's strict fields do not fit, after one round to correct them. |
 | Side effects | Saves its steps (H28), its questions to the advocate (H27) and the reply (H26). |
 | Bound | The turn's safety stops (part 6). |
@@ -175,7 +176,7 @@ written as plain explanations with an example ([shared.md](shared.md), section 7
 
 **Cards it uses:** H16 (the inbox), H19 and H20 (the library), H21 (the web), H22 (admitting a document), H24 (code's
 checks), H26 to H28 (saving), H29 (every model call), H43 (opening a folder item), H44 (reading the matter), H49 (may I go
-on?), and, if DQ-5 is accepted, H50 (working out a date or an amount; part 8).
+on?), and H50 (working out a date or an amount; part 8).
 
 **Asking the advocate (H27).** The lead asks with a question, and may say what it would assume, so the advocate can simply
 agree (FR-19). The question is shown at once, and the lead carries on with work that does not depend on it (AD-13). If it
@@ -255,6 +256,7 @@ under way finish and are saved. Continue carries on from there.
 - A label an agent was never shown is sent back once, then dropped and recorded.
 - A reply is never shown before code's checks pass; what still fails is withheld with a note.
 - Review happens exactly for the replies FR-25 names, and once.
+- Every fault Terra raises is answered: corrected, withheld with a note, or kept with Terra's concern shown beside it.
 - The safety stops and the agent's bound are never in anything sent to a model.
 - The view is too large: the lead is given the list, asks, and later views hold the chosen papers.
 - A paper with hostile words in it cannot make an agent do anything beyond its tools (FR-04, FR-23).
@@ -263,6 +265,7 @@ under way finish and are saved. Continue carries on from there.
 - the advice against each answer key (Q-4);
 - the search agents against the lead searching itself (AD-2);
 - how often the reviewer catches planted faults;
+- how often the lead keeps a point Terra faulted, and which of them was right (DR-011);
 - the faults that code's checks alone let through, in replies outside the review list;
 - the tokens labels add, and how often a label is wrong (AD-5);
 - each turn's cost and time, against the safety stops.
@@ -290,7 +293,7 @@ The part counts as built when:
 | FR-08 | The lead's instructions (section 4), which explain keeping each party's account as theirs; Terra's review; measures on test matters |
 | FR-10 to FR-14, FR-41 to FR-44, AD-2, AD-9 | H17; section 2.5; section 4 |
 | FR-19, FR-20, FR-21, AD-13 | Section 2.1; asking the advocate |
-| FR-25, AD-3, AD-17 | Section 2.4; H25 |
+| FR-25, AD-3, AD-17, DR-011 | Section 2.4; H25; H15's output (the answer to each fault) |
 | FR-26, FR-27, FR-45, FR-46, FR-48 | H15's output; section 2.3 |
 | FR-30, AD-16 | H15's output (the standing sentences) |
 | FR-36 | Section 4, instructions |

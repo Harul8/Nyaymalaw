@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review |
+| Status | Draft 0.3, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md) |
@@ -38,7 +38,7 @@ The list also says what kind of material each processor may receive. The gateway
 |---|---|---|
 | OpenAI: Luna, Terra and its speech model | Matter text, page images and recordings, for each call | DR-002 |
 | Cloud storage for backups | Locked backups only | To be chosen and approved before launch (AD-19) |
-| A web search service | Search queries, and requests to open a page | Proposed in DQ-6 ([part-10-authority-sources.md](part-10-authority-sources.md)), and approved before web search is switched on (AD-6) |
+| A web search service | Search queries, and requests to open a page | A separate service, chosen as [part-10-authority-sources.md](part-10-authority-sources.md) section 4 says (DQ-6, DR-011), and approved by the owner before web search is switched on (AD-6) |
 | The owner's Gmail account | Alerts: a code, its meaning, a time and a count | DR-002, AD-10 |
 | Google and Microsoft sign-in | The steps of signing in only | AD-15 |
 

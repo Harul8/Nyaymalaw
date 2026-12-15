@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review |
+| Status | Draft 0.2, for the owner's review. DQ-6 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 sections 3, 5 and 10, AD-5, AD-6; DR-007 |
+| Built on | 02 sections 3, 5 and 10, AD-5, AD-6; DR-007, DR-011 |
 
 *Why this part exists: law in NM comes only from the held library and from documents the advocate supplies and NM relies on
 (FR-10). Putting all of them behind one door means every passage gets a label the same way, every check works the same way,
@@ -119,8 +119,11 @@ model reads ([shared.md](shared.md), section 7).
 - **The approved list of official sites** (AD-6) holds the official websites of the Supreme Court, the High Courts, India
   Code, and the Gazette of India and the states' gazettes. Their exact addresses are kept in the code, and the owner
   approves the list as a whole, as for instructions.
-- **The web search service is proposed in DQ-6.** Until it is approved, H21 refuses every search, and the lead tells the
-  advocate that web search is not yet available.
+- **The web search service is a separate service** (DQ-6, DR-011). It is approved as a processor and called through the
+  gateway, and NM opens the pages itself, so every rule of AD-6 is NM's own to enforce. The model provider's own web search
+  is not used. The service is chosen by comparing a few on their terms for keeping queries, their price, and how well they
+  find Indian legal sources, and the owner approves it before web search is switched on. Until then, H21 refuses every
+  search, and the lead tells the advocate that web search is not yet available.
 
 ## 5. Failures
 

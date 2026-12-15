@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review |
+| Status | Draft 0.2, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 sections 4 and 10, AD-3, AD-5, AD-9 |
+| Built on | 02 sections 4 and 10, AD-3, AD-5, AD-9; DR-011 |
 
 *Why this part exists: a model can write a right-sounding citation to a passage that says something else, or a date one day
 out. Code cannot judge law, but it can check what is mechanical, every time, at no model cost. This part does that, and is
@@ -16,9 +16,10 @@ honest about what it cannot check.*
 - **It owns:**
   - the mechanical checks on every reply and draft before it is shown (FR-25);
   - deciding which replies go to Terra's review, from facts, never from wording (AD-3);
-  - the notes code adds to a reply: FR-58's notice, and the note on research that was not complete (section 3.2);
+  - the notes code adds to a reply: FR-58's notice, the note on research that was not complete, and Terra's concern beside
+    a point the lead kept (section 3.2);
   - withholding what still fails after correction, with a plain note (FR-25);
-  - *proposed (DQ-5):* working out dates and amounts, so that a model never does the arithmetic (H50).
+  - working out dates and amounts, so that a model never does the arithmetic (H50; DR-011).
 - **It never:**
   - judges a question of law or fact;
   - changes the lead's words, except to withhold a failed point or add its notes;
@@ -44,7 +45,7 @@ honest about what it cannot check.*
 After the last round, the engine calls H24 once more with *withhold*: each point that still fails is taken out, and a plain
 note says what was withheld and why (FR-25). Then the notes of section 3.2 are added.
 
-**H50. Work out a date or an amount** *(proposed, DQ-5)*
+**H50. Work out a date or an amount**
 
 | | |
 |---|---|
@@ -59,7 +60,7 @@ note says what was withheld and why (FR-25). Then the notes of section 3.2 are a
 
 *Why a tool:* the lead writes its working in its own words, and code cannot reliably read working written freely. With the
 tool, the working is code's own, and the reply cites it like any other source. It needs a new label, C, which changes the
-label scheme of AD-5, so it needs the owner's yes and a decision record (DQ-5).
+label scheme of AD-5 (DQ-5, accepted in DR-011).
 
 **Cards it uses:** H23 (labels), H25 (review), H44 (reading the matter).
 
@@ -72,7 +73,7 @@ label scheme of AD-5, so it needs the owner's yes and a decision record (DQ-5).
 | Every label is real and was given | Each label in the reply is in the matter's register, and was given to the lead or to an agent of this matter. A W label stands for something found on the web: it is shown as such, never as law | FR-11, FR-68, AD-5 |
 | Every quotation is word for word | Words in quotation marks, followed by a label, must be found in that label's text. Spacing, line breaks and the style of quotation marks do not count. A quotation with no label is a fault. A quotation from a translated page may give the original or the translation, and is shown with both | FR-11, FR-38 |
 | Figures and dates match their page | Each date and amount in a sentence that cites a page or a message must appear on that page or in that message. Formats are read as the same: *3 March 2025* and *03.03.2025*; *Rs. 5,00,000* and *₹500000* | FR-18 |
-| Working adds up *(with DQ-5)* | A date or amount stated beside a C label must be that calculation's result | FR-17, FR-18 |
+| Working adds up | A date or amount stated beside a C label must be that calculation's result | FR-17, FR-18 |
 | No link, no address | No web address or email address in the lead's own words. Citations, which code writes, are not links to the outside | FR-23 |
 | Blanks in drafts | A blank is written as *[blank: what is missing]*, and is not a fault | FR-46 |
 
@@ -89,6 +90,9 @@ from code only after the store has saved (H3).
   unavailable*, *passages dropped* or *failed*, code adds a short plain note saying what could not be fully searched, and
   why. So the advocate can always tell "the library holds nothing" from "this was not fully searched", whatever the reply's
   wording. The lead and Terra see the ledger too, and usually say it in the reply.
+- **Terra's concern beside a point the lead kept (FR-25, DR-011).** Where the lead keeps a point Terra faulted, code adds
+  Terra's words on what is wrong beside the sentence it is about, plainly marked as the reviewer's concern. The advocate
+  judges between them.
 - **FR-58's notice.** For a user who has not stated that they are an advocate, code adds the short note to every reply and
   draft, and export keeps it in the file. No model is involved.
 
@@ -165,9 +169,9 @@ The part counts as built when:
 |---|---|
 | FR-11, AD-5 | Section 3.1, labels and quotations |
 | FR-14, AD-9 | Section 3.2, research not complete |
-| FR-17, FR-18 | H50; section 3.1 |
+| FR-17, FR-18, AD-5, DR-011 | H50; section 3.1 |
 | FR-23, FR-24 | Section 3.1; what the checks cannot see |
-| FR-25, AD-3, DR-004 | H24; section 3.3; withholding |
+| FR-25, AD-3, DR-004, DR-011 | H24; section 3.2, Terra's concern; section 3.3; withholding |
 | FR-38 | Section 3.1, quotations from translated pages |
 | FR-46 | Section 3.1, blanks |
 | FR-58 | Section 3.2 |
