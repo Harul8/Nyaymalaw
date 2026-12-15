@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review |
+| Status | Draft 0.3, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 12), section 7, AD-10; [data.md](data.md), section 5.3 |
@@ -65,6 +65,20 @@ matter. The kind of error and the place in the code are enough to find the fault
 | Task | Returns the events asked for, in order. Each code comes with its plain meaning from the one list ([shared.md](shared.md), section 5). |
 | Output | As asked. One turn reads from end to end across both programs and the gateway, because every event carries the turn's number (AD-10, point 6). |
 | Failures | Any account other than the owner's is refused (`access.not_yours`). |
+
+**H54. What an account has spent**
+
+| | |
+|---|---|
+| Used by | Front door (H52) |
+| Purpose | Say what an account's work has cost since its allowance began, so the front door can say how much is left (FR-73). |
+| Input | The account *(strict)*; the time to count from *(strict)*. |
+| Task | Adds up the cost of the account's calls since that time: whole months from the monthly totals (H40), and the part months at each end, and any day not yet added, from the events themselves. The cost of each call is the one the gateway worked out ([part-11-gateway.md](part-11-gateway.md)). |
+| Output | One amount. Nothing about any matter. |
+| Bound | A fraction of a second, because only part months are added from events. To be measured. |
+
+*Why a part month can always be counted:* events are kept a year (FR-61), and a plan's period is at most a year (H11). A trial has
+no period, but nothing was spent before its account began, so its first month is counted whole.
 
 **H36. A health check**
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.10, for the owner's review |
+| Status | Draft 0.11, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -102,6 +102,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H38 | Run a job | Turn runner → matter store | The daily backup, deleting matters the advocate deleted, archiving after a year, and clearing files left with no record (FR-51, FR-59, FR-63; [data.md](data.md), section 7) | Call | 5 Matter store |
 | H39 | The library | Authority sources → the held-law library | Searches and exact reads, with the store's version. The library is built by a separate job, and this is its own interface | Call | The library |
 | H40 | Keep the records | Turn runner → records | Removing events, outgoing-data entries and alerts older than a year (FR-61), and adding each day's costs to each account's monthly totals (FR-57) | Call | 12 Records |
+| H54 | What an account has spent | Front door → records | The cost of an account's calls since a given time, for its allowance (FR-73, H52) | Call | 12 Records |
 
 ## What the map showed
 

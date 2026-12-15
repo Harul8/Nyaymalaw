@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review |
+| Status | Draft 0.4, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md) |
@@ -74,8 +74,8 @@ without its message would run on nothing. Saving both in one transaction means n
 |---|---|
 | Used by | Front door |
 | Purpose | Everything the advocate's page shows or does with whole matters. |
-| Input | The account. What is wanted *(strict)*: *list* (current or archived matters); *open* (one matter, from a given event number onwards, so the page can follow progress); *board*; *rename*; *delete*; *delete all* (when the user closes their account, H41). The matter, where one is needed. A new name *(free)*, to rename. The request number, for a write. |
-| Task | *list:* each matter's name, the time of its last message and its state. *open:* the entries in order with their words; each paper's name, D number and state; the progress lines after the given event. *board:* each current dispute, its name, where it now stands, and the reply that said so (AD-16). *rename:* a new name. *delete:* marks the matter deleted in one transaction ([data.md](data.md), section 7). *delete all:* marks every matter of the account, and its own folder, deleted in one transaction. |
+| Input | The account. What is wanted *(strict)*: *list* (current or archived matters); *open* (one matter, from a given event number onwards, so the page can follow progress); *board*; *passage* (the source behind a citation in a reply); *rename*; *delete*; *delete all* (when the user closes their account, H41). The matter, where one is needed. A new name *(free)*, to rename. The request number, for a write. |
+| Task | *list:* each matter's name, the time of its last message and its state. *open:* the entries in order with their words; each paper's name, D number and state; the progress lines after the given event. *board:* each current dispute, its name, where it now stands, and the reply that said so (AD-16). *passage:* turns the citation's label back into its exact text (H23) with what surrounds it: the rest of the provision or judgment, or the page of a paper with its translation beside it. *rename:* a new name. *delete:* marks the matter deleted in one transaction ([data.md](data.md), section 7). *delete all:* marks every matter of the account, and its own folder, deleted in one transaction. |
 | Output | As asked. For *delete* and *delete all*: done, once saved. |
 | Side effects | *delete* and *delete all* start the deletion job within minutes (H38). |
 

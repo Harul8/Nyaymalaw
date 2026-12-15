@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.10, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)) |
+| Status | Draft 0.11, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 8 (what is kept, where, and for how long), section 7 (saving work), AD-7, AD-8, AD-10, AD-12, AD-19 |
@@ -172,7 +172,7 @@ section 4. Every record also carries the version stamps of [shared.md](shared.md
 
 | Record | What it holds | Written by | Read by | Rules |
 |---|---|---|---|---|
-| Account | Its identifier; Google or Microsoft; a keyed fingerprint of the provider's account number; the email address *(locked)*; the statement made at sign-up (FR-53) and when; the name and any other details given at registration or on the profile *(locked)*, and when the terms of use and the privacy notice were accepted, with their versions (FR-70); the plan, and the allowance used this period (FR-72, FR-73); whether this is the owner's account; active, suspended or closed, with each change, who made it and when | Front door (sign-up, H1; closing, H41); owner's console, through the front door (suspending, H11) | Front door; owner's console; code's checks (whether to add FR-58's notice) | An account is found at sign-in by the keyed fingerprint, so the email is never searched in the clear. A change of state is a new line, and earlier lines are kept. |
+| Account | Its identifier; Google or Microsoft; a keyed fingerprint of the provider's account number; the email address *(locked)*; the statement made at sign-up (FR-53) and when; the name and any other details given at registration or on the profile *(locked)*, and when the terms of use and the privacy notice were accepted, with their versions (FR-70); the plan, and each amount of allowance given, when and why (FR-72; what has been used is worked out from the records, H54: DQ-11, proposed); whether this is the owner's account; registering, active, suspended, closing or closed, with each change, who made it and when | Front door (sign-up, H1; closing, H41); owner's console, through the front door (suspending, H11) | Front door; owner's console; code's checks (whether to add FR-58's notice) | An account is found at sign-in by the keyed fingerprint, so the email is never searched in the clear. A change of state is a new line, and earlier lines are kept. |
 | Signed-in session | A fingerprint of the session's secret, never the secret; the account; the browser and system it was signed in from, as the browser names them, so the profile can show it (DR-014); when it began, when it was last used and when it ends | Front door | Front door | A suspended or closed account's sessions end at once. |
 | Plan | Its name; its allowance; its period; the account it was given to, or none for the trial (FR-72); when the owner set or changed it. In version 2 also its price and the tax on it, and whether anyone may choose it (DR-013) | Owner's console, through the front door | Front door; the page; the public pages, for what the trial gives (FR-71) | In version 2, a change applies to the next period, never to one already paid for |
 | Payment *(version 2, DR-013)* | Its number; the account; the plan and the period it pays for; the amount and its tax details; the payment service's own reference; the receipt and any tax invoice; when *(the user's details locked)* | Front door, only on a notice from the payment service checked as genuine (FR-74) | The user, their own, on the profile; the owner, all of them, with download for the accounts (FR-75) | Only ever added to. Kept permanently, even after the account is closed (FR-75). No matter content. |
@@ -185,7 +185,7 @@ section 4. Every record also carries the version stamps of [shared.md](shared.md
 | Event | The time; the turn or job; the step's stable name; the part and the agent; the model and the instructions' fingerprint; start or end; for a start, the step's bound, so the watchdog knows when it is overdue; the outcome (done, paused, refused, stopped, failed) and its code; tokens, cost and duration; the account and the matter as numbers only; labels where useful | Every part (H34), through records' shared code, in either program | Owner's console (H10); the watchdog; the alert sender; the daily summary | It holds no words from the matter (Q-2). For a failure it keeps the kind of error and the place in the code where it happened, never the error's message, because a message can quote the data that caused it. |
 | Outgoing-data entry | The time; the turn or job and the step; the processor; what kind of material went (matter text, page images, a recording, a search query, a backup, an alert, a sign-in); its size; which papers, pages or search it was, by identifier and label; the instructions' fingerprint; the provider's own request number; the outcome | Gateway (H35), in either program | Owner's console | It shows what went where, never the material itself (FR-35). A web search appears by its number (DD-3). |
 | Alert | The code; the event it came from; when it was sent; whether the mail went or failed, and each retry | Records | Owner's console; the daily summary | It carries a code and a time, never matter content and no link (AD-10, point 7). |
-| Monthly totals | The account; the month; turns, model calls, tokens and cost | Records, by a daily job that adds up the day's events | Owner's console (FR-57) | Kept while the account lasts, after the events themselves expire. Each day is added once, and is marked as added, so a job that runs twice adds nothing twice. |
+| Monthly totals | The account; the month; turns, model calls, tokens and cost | Records, by a daily job that adds up the day's events | Owner's console (FR-57); front door, for the allowance (H54) | Kept while the account lasts, after the events themselves expire. Each day is added once, and is marked as added, so a job that runs twice adds nothing twice. |
 
 Health checks need no record of their own: each check writes an event (AD-10, point 8).
 
@@ -264,6 +264,7 @@ low:
 | A matter with no message for a year | Moved to the advocate's archive, still theirs to open and carry on (FR-59) | The archiving job | Each day |
 | A file with no record (left by a crash) | Not kept | The clearing job | Each day |
 | A signed-in session | Until it ends, or the user signs out | The clearing job | Each day |
+| An account left registering | One day | The clearing job | Each day |
 | Events, outgoing-data entries and alerts | One year (FR-61) | The expiry job | Each day |
 | Monthly totals | While the account lasts (FR-57) | The deletion job, with the account | After its matters |
 | Approved versions | Always | — | — |
@@ -290,7 +291,10 @@ back to their current matters.
   the suspension restores everything.
 - **Closing** is the user's own step (H41).
   1. The page says plainly what will be deleted, and the user confirms.
-  2. In one transaction the account is marked closed, its sessions end, and every one of its matters is marked deleted.
+  2. The account is marked *closing* and its sessions end; then every one of its matters is marked deleted; then the account
+     is marked *closed*. Accounts and matters are two files (section 2), which no single transaction covers, so the order is
+     what keeps it safe: nobody can open the account from the first step on. If NM stops in between, the daily job finds the
+     account marked *closing* and finishes.
   3. The deletion job then removes each matter as above, and the advocate's own folder (FR-69).
   4. Once its matters are gone, the account record and its monthly totals are removed. From version 2, its payments stay,
      permanently, with the name and tax details they were made under (FR-75).

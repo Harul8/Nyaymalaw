@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review |
+| Status | Draft 0.6, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -134,6 +134,12 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `store.archive_failed` | 5 | The archiving job failed | Nothing | Yes | Tried again |
 | `records.unwritable` | 12 | The records file could not be written | Nothing | Yes | Events go to each program's own emergency file, and move across later |
 | `access.not_yours` | Any | A call named a matter, item or record the account may not see ([part-05-matter-store.md](part-05-matter-store.md), section 2.1) | This could not be found | Yes | Answered as "not found" |
+| `access.not_signed_in` | 2 | A request came with no live session | Please sign in | No | Refused; the page keeps what was being written |
+| `access.signin_failed` | 2 | The provider refused, the person cancelled, or the check value did not match | Sign-in did not finish | Only if it repeats | The sign-in page again |
+| `access.suspended` | 2 | A suspended account tried to do more than see that it is suspended | That it is suspended, and how to ask why | No | Refused, apart from closing the account |
+| `access.allowance_used` | 2 | A new turn or a dictation was asked for with no allowance left | That it is used up, and how to ask for more | No; the console shows it | Refused before anything is saved |
+| `access.other_site` | 2 | A change came from another website, or without the page's own check value | Nothing, or to reload the page | Only if it repeats | Refused |
+| `upload.too_large` | 2 | A file is over the size limit | The limit | No | Not taken in |
 | `gateway.provider_refused` | 11 | The provider refused the call as made, for example as too long | This step could not be completed, and why | Only if it repeats | The step fails; not tried again |
 | `gateway.not_allowed` | 11 | A processor or kind of material not on the approved list, or a backup that is not locked | Only if it stops the work | Yes | Refused |
 | `gateway.instructions_not_approved` | 11 | A model's instructions are not an approved version, or were changed under one | NM is being updated, and will carry on once that is done | Yes | Refused; the turn pauses |
