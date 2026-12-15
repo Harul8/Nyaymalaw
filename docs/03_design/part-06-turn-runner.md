@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review |
+| Status | Draft 0.4, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 6), sections 6 and 7, AD-7, AD-8, AD-13, AD-20 |
@@ -43,7 +43,7 @@ This is the heart of the part, so it comes before the cards.
 change is saved with it:
 - the date it worked from;
 - the library's version;
-- the approved versions of instructions, which the turn runner asks for when a turn starts or is continued (H12);
+- the approved versions of instructions, which the turn runner asks for when a turn starts or carries on (H12);
 - the inbox entries it read (H16 gives the same entries to the same step).
 
 A step resumed days later then repeats nothing and contradicts nothing. A new step, after the resume, uses today's date.
@@ -116,12 +116,12 @@ waiting, and the papers waiting to be read.
 
 | From | To | When |
 |---|---|---|
-| *waiting* | *running* | A worker claims it (H48), by the order below |
+| *waiting* | *running* | A worker claims it (H48), by the order below, and no instructions are waiting for the owner |
 | *waiting* | *stopped* | The advocate presses Stop before it starts |
 | *running* | *done* | The reply is saved (H26) |
 | *running* | *paused* | A failure with a code pauses it, such as `gateway.provider_temporary`, `turn.safety_stop`, `access.allowance_used` (DR-015), `access.suspended`, `turn.step_repeats`, `store.write_failed` or `unclassified`. The advocate is told why, in plain words |
 | *running* | *stopped* | The advocate presses Stop |
-| *running* | *waiting* | The worker's hold runs out (a crash), or the worker is being restarted on purpose. The turn keeps its place in line |
+| *running* | *waiting* | The worker's hold runs out (a crash), or the worker is being restarted on purpose, or a version of the instructions it needs was withdrawn (`gateway.instructions_not_approved`). The turn keeps its place in line |
 | *paused* or *stopped* | *waiting* | Continue, or a new message from the advocate |
 
 **Which turn starts next (AD-20).**
@@ -155,6 +155,12 @@ waiting, and the papers waiting to be read.
   4. It stops. After the restart, those turns carry on by themselves; no one has to press Continue.
 - *Unplanned* (a crash, a power cut): the worker's holds run out. When it starts again, it finds those turns (H48) and puts
   them back to *waiting* in their places. The watchdog records each step left open (`step.ended_without_record`).
+
+**While new instructions wait for the owner (DR-016).**
+- Before it starts a turn, the turn runner asks which version each job uses (H12). If any job's version is not approved, no turn starts.
+- Turns stay *waiting*, in their places. The page says that NM is being updated, and messages are still taken.
+- Papers go on being read, unless it is the instructions for reading or translating that wait.
+- Once the owner approves, the turns start by themselves, in their order. No one has to press Continue.
 
 **NM's own jobs.**
 - The turn runner starts each job on its schedule ([data.md](data.md), sections 7, 8 and 12): the backup, deleting,
@@ -222,6 +228,8 @@ minutes. The starting values below sit well above that, and are set again from t
   start in order, and the page shows how many are ahead.
 - **Papers first.** A turn starts only once its papers are read or marked waiting, and the lead is told which it does not
   have.
+- **Waiting for the owner.** With a version not yet approved, no turn starts and messages are still taken. On approval the turns start
+  in their order.
 - **Restarts.** A planned restart puts turns back in their places, and they carry on by themselves. A killed worker's turns
   are found and resumed when it starts again.
 - **Jobs.** Each runs on its schedule. A job missed while the computer was off runs when NM starts.

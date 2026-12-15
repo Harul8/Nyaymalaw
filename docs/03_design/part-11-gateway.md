@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.9, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12's changes follow part 3; which version is used while one waits is DQ-15 |
+| Status | Draft 0.10, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
@@ -155,17 +155,19 @@ told to set a new one. A mail that said only "your code" would look like a mista
 | Input | The owner's account *(strict)*, and *list*, *approve* or *withdraw*, with the fingerprint and, for the last two, a note saying why *(free, required)*. Or *in use*, which names no account. |
 | Task | *List:* every version in the installed code, each with its job, model, how hard it reasons, its instructions in full, its fingerprint, whether it is approved or waiting, and the note kept beside it in the code: what changed, why, and what was measured. With each one waiting, the approved version it would replace, so that the console can show what changed. And what would happen if each were withdrawn. *Approve* and *withdraw:* saves the owner's decision and note ([data.md](data.md), section 5.2). *In use:* the version each job uses now, by the rule below. The gateway works out each fingerprint itself. |
 | Output | As asked. |
-| Failures | *List*, *approve* and *withdraw* by any account other than the owner's are refused (`access.not_yours`). `gateway.instructions_not_approved` for *in use*, if a job has no approved version the code can work with. |
+| Failures | *List*, *approve* and *withdraw* by any account other than the owner's are refused (`access.not_yours`). `gateway.instructions_not_approved` for *in use*, naming the job, if the version it should use is not approved. |
 
-**Which version a turn uses (proposed, DQ-15).**
-- **An update that changes instructions carries the approved version beside the new one.** NM goes on with the approved one. Once the owner
-  approves the new one, each job uses the newest approved version the installed code can work with.
-- **The turn runner asks when a turn starts or is continued,** and the turn keeps that answer until it ends, pauses or is stopped. So one
-  stretch of work is never done half under one version and half under another.
-- **Where the code cannot work with the old version,** for example because a tool it names has changed, the update says so before it is
-  installed, and approving is its last step. Until then, turns wait, and the advocate is told that NM is being updated.
-- **A withdrawn version is refused from the next call.** The turn pauses with `gateway.instructions_not_approved`, and Continue takes up
-  the version then in use.
+**Which version a turn uses (DR-016).**
+- **Each job uses the newest version in the installed code that the owner has not withdrawn.** If the owner has approved it, work goes on.
+  If not, NM waits.
+- **An update that changes instructions is not finished until the owner approves them.** Its last step shows the owner every new version
+  and what changed. Until then no turn starts ([part-06-turn-runner.md](part-06-turn-runner.md), section 4), and the advocate is told
+  that NM is being updated. Waiting turns carry on by themselves once the owner approves.
+- **The owner may turn a new version down,** by withdrawing it. The job then goes back to the last approved version, which the update
+  carries beside the new one. Where the code cannot work with the old version, for example because a tool it names has changed, the
+  update says so before it is installed.
+- **A withdrawn version is refused from the next call.** The turn goes back to its place in line, and carries on with the version then in
+  use, or waits if there is none.
 
 ## 4. Stages and rules
 
@@ -199,7 +201,7 @@ While tests run, any connection not made by the gateway fails the test (02 secti
 | `gateway.provider_temporary` | Retries ran out | The turn pauses; Continue tries again |
 | `gateway.provider_refused` | The provider refused the call as made | The step fails with the reason; the owner is emailed if it repeats |
 | `gateway.not_allowed` | A processor or a kind of material not on the list, or an unlocked backup | Refused; the owner is emailed |
-| `gateway.instructions_not_approved` | Instructions not approved, or changed under an approved fingerprint | Refused; the owner is emailed |
+| `gateway.instructions_not_approved` | Instructions not approved, withdrawn, or changed under an approved fingerprint | Refused; the turn waits until a version is approved; the owner is emailed |
 | `gateway.page_not_allowed` | A page not returned by a search in this turn, nor on the official list | Refused; the lead is told why |
 | `gateway.key_missing` | A key to an outside service is missing or refused | Refused; the owner is emailed |
 | `gateway.mail_failed` | An alert could not be sent | Tried again; shown in the console |
@@ -232,8 +234,8 @@ What the advocate is told for each is in [shared.md](shared.md), section 5.
 - **Nothing leaves any other way:** the code check, and the network guard while tests run.
 - **The list matches 02 section 10,** and each processor receives only its kinds.
 - **Approval.** An unapproved fingerprint is refused, and so are instructions changed under an approved one. With a new version waiting,
-  turns go on with the approved one; a turn begun before the approval finishes with the version it began with; a withdrawn version is
-  refused from the next call.
+  nothing is sent for a turn; a version turned down gives way to the last approved one; a withdrawn version is refused from the next
+  call.
 - **Suspension.** A suspended account's call is refused, and nothing is sent.
 - **The provider keeps nothing.** Every model call asks the provider not to keep it.
 - **Temporary and lasting.** A scripted busy spell is retried and then reported. A refused call is not retried.

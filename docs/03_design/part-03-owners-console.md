@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review. DQ-14 to DQ-17 proposed (section 12) |
+| Status | Draft 0.2, for the owner's review. DQ-14 to DQ-17 answered by the owner ([DR-016](../decisions/DR-016-owners-console.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 3), sections 8 and 10; AD-10, AD-15; [DR-009](../decisions/DR-009-data-decisions.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
+| Built on | 02 section 3 (part 3), sections 8 and 10; AD-10, AD-15; [DR-009](../decisions/DR-009-data-decisions.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-016](../decisions/DR-016-owners-console.md) |
 
 *Why this part exists: the owner answers for NM, but must never need to open a matter to do so. The console is where they see
 what NM did, what it cost and what went wrong, and where they make the few decisions that are theirs. It has to be enough. If it
@@ -29,9 +29,9 @@ were not, the only way to find a fault would be to look inside someone's matter.
 
 ### 2.1 What every card here shares
 
-1. **The front door decides who may ask.** A request reaches the console only if the session is the owner's and the console is
-   open (H57, [part-02-front-door.md](part-02-front-door.md)). Each card the console then uses checks the owner's account again for
-   itself.
+1. **The front door decides who may ask.** A request reaches the console only if the session is the owner's. That account opens only
+   through Google or Microsoft ([part-02-front-door.md](part-02-front-door.md), section 3.2), and version 1 asks for nothing more
+   (DR-016). Each card the console then uses checks the owner's account again for itself.
 2. **Anyone else gets the answer of an address that does not exist.** It is recorded as `access.not_yours`, and the owner is
    emailed.
 3. **Missing is never shown as nothing.** If one source cannot be read, its block says so, and the rest of the screen stands. A
@@ -54,7 +54,7 @@ were not, the only way to find a fault would be to look inside someone's matter.
 | Input | All strict. Which screen: *Today, Turns and failures, Accounts, Instructions* or *Feedback*. What is chosen on it: a period, an account, a matter's number, a turn, a state, a code, a processor. |
 | Task | Asks the parts that keep the facts: records (H10), the front door (H11), the gateway (H12) and the matter store (H13). Puts each account's name beside its number. Sends back what section 3 says the screen shows. |
 | Output | The screen's blocks, each with when it was read, or that it could not be read and why. |
-| Failures | Those of the cards it asks, each kept to its own block; `access.console_closed`. |
+| Failures | Those of the cards it asks, each kept to its own block. |
 | Side effects | None. Looking changes nothing. |
 | Bound | 2 seconds for a screen. To be measured with a year of records. |
 
@@ -67,7 +67,7 @@ were not, the only way to find a fault would be to look inside someone's matter.
 | Input | Which act, and on what *(strict)*: *suspend, lift, give, plan* or *correct*, with the account; *joining*; *approve* or *withdraw*, with the fingerprint as it was shown. The figures the act needs *(strict)*. A note saying why *(free, required)*. The request number. |
 | Task | Section 4. Then hands the act to the part that owns it: the front door for accounts and joining (H11), the gateway for instructions (H12). |
 | Output | The new state, as that part saved it. |
-| Failures | Those of H11 and H12; `access.console_closed`; `handover.refused` for a missing note or a figure that does not fit. On any failure nothing has changed, and the page says so. |
+| Failures | Those of H11 and H12; `handover.refused` for a missing note or a figure that does not fit. On any failure nothing has changed, and the page says so. |
 | Side effects | As the card it uses. |
 | Bound | 2 seconds. |
 
@@ -85,7 +85,7 @@ what each one shows, and why.
 every other screen to find out.*
 
 - **Needs you.** What is true at this moment and waits on the owner: a health check that is failing; an alert that could not be
-  emailed; a new version of the instructions waiting for approval; an account whose balance does not agree with its costs; the day's
+  emailed; a new version of the instructions waiting for approval, and how many turns are waiting for it; an account whose balance does not agree with its costs; the day's
   new accounts all taken. Below them, the failures emailed in the last 24 hours. Each opens the place to look. When nothing waits,
   it says so.
 - **Is NM working?** Each health check, its last answer and when; how many turns are running and how many are waiting; how full the
@@ -146,10 +146,10 @@ An example, invented, of what one turn looks like:
   | Suspend | Every device is signed out at once, and no model call is made for the account from then on. A turn under way pauses, with its work kept. Nothing is deleted (FR-57) |
   | Lift the suspension | They can sign in again, and continue where they stopped |
   | Give more allowance | An amount is added to the balance |
-  | Give a plan of its own | An amount for each month, up to a last month the owner chooses, at most a year ahead (DQ-17) |
+  | Give a plan of its own | An amount for each month, up to a last month the owner chooses, at most a year ahead. Each month the balance is brought up to it; what is unused is not carried over (DR-016) |
   | Correct | Takes back an amount given by mistake, or settles a difference the daily check found. It never takes the balance below nothing, so nobody ends up owing |
 
-- **Joining** *(proposed, DQ-16)*. What the trial gives, and how many new accounts a day. Both are read when someone joins, so a change
+- **Joining** (DR-016). What the trial gives, and how many new accounts a day. Both are read when someone joins, so a change
   needs no restart, and it changes nothing for people who have already joined. Setting the number to nothing closes joining.
 
 *Amounts are in US dollars of model cost,* because that is what the provider charges and what the balance counts. Users see only a share
@@ -164,10 +164,13 @@ An example, invented, of what one turn looks like:
 - **A version waiting is shown beside the one in use,** with what was added and removed marked, and any change of model or of how hard it
   reasons stated first. With it comes the note kept beside it in the code: what was changed, why, and what was measured. The owner is
   then approving a change they can see, not a fingerprint.
-- **Approve** puts it in use for turns that start or are continued from then on.
-- **Withdraw** stops a version at once. Before the press, the page says what will follow: which approved version takes over, or, if there
-  is none, that every turn needing that job will pause. Withdrawing the lead's only version is therefore also the quickest way to stop
-  all of NM's paid work.
+- **NM waits for the answer** (DR-016). After an update that brings a new version, no turn starts until the owner has approved it or turned
+  it down ([part-11-gateway.md](part-11-gateway.md), H12). So this is the last step of installing such an update, and the page says how
+  many turns are waiting.
+- **Approve** puts it in use. The waiting turns carry on by themselves.
+- **Withdraw** stops a version at once, or turns down one that is waiting. Before the press, the page says what will follow: which earlier
+  approved version takes over, or, if there is none the code can work with, that every turn will wait. Withdrawing every version of the
+  lead's is therefore also the quickest way to stop all of NM's paid work.
 - **The words cannot be edited here.** They are files in the code (02 section 8), so that every version is kept and tested before the
   owner sees it.
 
@@ -220,12 +223,11 @@ can be read as it is.
 
 | Code | When | The owner sees |
 |---|---|---|
-| `access.console_closed` | The console is not open: its code has not been given, was wrong or already used, or the time without use has passed | The page that asks for the code; what was being written stays |
 | `access.not_yours` | Anyone but the owner asks for the console | Nothing. The asker is told the address does not exist, and the owner is emailed |
 | `store.busy`, `store.file_damaged` and the other codes of the parts it asks | One source cannot be read | That block says so, with Try again. The rest of the screen stands |
 | `handover.refused` | An act with no note, or with a figure that does not fit | Which field, and that nothing was changed |
 
-`access.console_closed` is new, and is in the one list ([shared.md](shared.md), section 5).
+None of these codes is new ([shared.md](shared.md), section 5).
 
 ## 7. Settings
 
@@ -234,7 +236,6 @@ can be read as it is.
 | The period a list opens on | The last 7 days | Most questions are about this week | What the owner changes it to |
 | Lines on one page of a list | 50 | Quick to read and to send | Time to answer |
 | Longest note | 500 characters | Room for a reason; the archive allowed 200 | Notes cut short |
-| How long after opening the console closes by itself | [part-02-front-door.md](part-02-front-door.md), section 5 | The front door keeps the sessions | — |
 
 ## 8. Running it alone
 
@@ -250,8 +251,6 @@ can be read as it is.
   there only when it was in a reply that was marked.
 - **No one but the owner.** An ordinary account, a suspended account and no account at all each ask for every screen and every act. Each
   gets the answer of an address that does not exist, and the owner is emailed.
-- **The console must be open.** The owner's own session, without the code, gets no screen and no act. A code used once does not work a
-  second time.
 - **Missing is not zero.** Each source is made unreadable in turn. Its block says so, the others stand, and no figure reads 0 for it.
 - **Figures agree.** The cost of the day, the sum of its turns and the sum of its model calls are the same number. A month's total is the
   same before and after its events expire.
@@ -261,7 +260,7 @@ can be read as it is.
   "what the owner did". After a suspension, no model call is sent for the account. After the suspension is lifted, Continue finishes the
   turn with no call repeated.
 - **Approving.** The words on the screen are the words whose fingerprint is approved: one changed letter between showing and approving is
-  refused.
+  refused. With a version waiting, no turn starts; once it is approved, the waiting turns start by themselves, in their order.
 - **Copy for diagnosis** holds no name, no email address and no word of the matter.
 - **In the browser (Playwright):** from an alert's code to the step that failed; from a wrong reply to the version that produced it;
   suspending, lifting, giving and correcting; approving a version after reading what changed. Each at the width of a desk screen and of a
@@ -280,7 +279,7 @@ Under `Archived/nm/`. Each piece is inspected before it is taken (AD-14), and br
 | `arrive/admin_turns.py`, lines 40 to 45 | The middle and the slow end of how long turns took | Today |
 | `app/admin_changes.py`, lines 51 to 76 | One path for every change: the start recorded, then the change, then how it ended | Section 4 |
 | `arrive/admin_access.py`, `admin_directory.py`, `admin_library.py`, `admin_staging.py`; the rest of `admin_api.py` | Levels of admin, changing a user's type, closing an account, emailed reset links, staging Acts | Not taken: there is one owner; DR-009 and DR-015; and the library is built by its own job |
-| `arrive/store_admin.py` | A separate record of what admins did, each entry chained to the last | Not taken: the events already hold it (section 4). Its ten-minute password check is replaced by H57 |
+| `arrive/store_admin.py` | A separate record of what admins did, each entry chained to the last | Not taken: the events already hold it (section 4). Its ten-minute password check has no place: the owner's account has no password (DR-015) |
 
 The code map was used to find what calls what, and the files were then read. The map was last built on 14 December 2026; these files
 have not changed since.
@@ -291,7 +290,8 @@ The part counts as built when:
 - both cards pass their tests from both sides;
 - the stand-in console drives part 1's screens through every Playwright scenario;
 - the owner, given three invented faults, has found each from its alert to the step that failed, without help;
-- the screens answer within their bound with a year of made-up records for 50 users.
+- the screens answer within their bound with a year of made-up records for 50 users;
+- the owner's own Google or Microsoft account has two-step sign-in turned on, because it is the key to the console (DR-016).
 
 | Requirement or decision | Where |
 |---|---|
@@ -302,54 +302,19 @@ The part counts as built when:
 | FR-57, DR-009 | Section 3.3; section 5 |
 | FR-61 | Sections 2.1 and 3.1 (a year) |
 | FR-72, DR-013, DR-015 | Section 3.3 |
-| AD-15 | H57, in part 2 |
+| AD-15 | Section 2.1, point 1 |
+| DR-016 | Sections 2.1, 3.3 and 3.4 |
 | Q-2 | Section 2.1, points 5 and 6; section 9 |
 | Q-6 | Section 3.2 |
 
 ## 12. Questions for the owner
 
-Until they are answered, this file and the ones it changes are written as proposed below.
+None is open. The owner answered all four on 15 December 2026 ([DR-016](../decisions/DR-016-owners-console.md)).
+That record holds the reasons, what was not taken, and what follows from each.
 
-**DQ-14. What should the console ask for, beyond signing in?**
-
-*Why it matters:* the console shows every user's name and email address and the feedback they sent, and can stop NM for everyone. The
-owner's Google account is likely to stay signed in on their computer, so anyone at an unlocked screen could walk in. The obvious answer,
-asking Google to check the person again, does not work: Google says it "does not support Google Account reauth requests"
-([its guide](https://developers.google.com/identity/siwg/security-bundle), read 15 December 2026). A code by email would go to the same
-open mailbox.
-
-- **(a) A code from an authenticator app, proposed.** An app on the owner's phone shows six digits that change every 30 seconds. They
-  are typed once, when the console is opened; it closes after 30 minutes without use. It costs nothing, needs no outside service, and
-  holds even if the Google account itself is taken. It is set up at the computer NM runs on, and a lost phone is replaced there.
-- (b) Nothing more. Simplest, and as safe as the owner's Google account and their locked screen.
-- (c) The console opens only on NM's own computer. Safest, but an alert that arrives elsewhere could not be looked into.
-
-It adds to AD-15, so a yes needs a decision record.
-
-**DQ-15. When an update brings new instructions, what does NM do until the owner approves them?**
-
-*Why it matters:* part 11 said that NM refuses the calls until then. Every update to the instructions would stop NM for everyone, from the
-moment it is installed until the owner reads and approves.
-
-- **(a) Carry on with the approved version, proposed.** The update brings the new version and keeps the old one beside it. Turns move to
-  the new one when it is approved. Where the code cannot work with the old version, for example because a tool it names has changed, the
-  update says so before it is installed, and approving is then its last step.
-- (b) Stop until approved, as part 11 had it.
-
-**DQ-16. May the trial's amount and the number of new accounts a day be set from the console?**
-
-*Why it matters:* both were settings in the code, so changing either would need an update. The day's number is one the owner will want to
-raise as NM becomes known, or bring to nothing if strangers are joining to use up trials.
-
-- **(a) Yes, proposed,** with a note each time, like any other act. All other settings stay in the code, where they are tested.
-- (b) No: they stay settings, changed by an update.
-
-**DQ-17. In a plan of an account's own, is unused allowance carried to the next month?**
-
-*Why it matters:* DR-013 lets the owner give such a plan, but nothing said what happens when a month begins.
-
-- **(a) Brought up to the plan's amount, proposed.** If the balance is below the month's amount, it is raised to it. If it is above,
-  because more was given, it is left alone. So the most a plan can cost in a month is known in advance, and nobody loses what they were
-  given.
-- (b) Added each month on top of what is left. Kinder to a quiet month, but an account that is quiet for half a year could then spend all
-  six months in one day.
+| # | Question | The owner's answer |
+|---|---|---|
+| DQ-14 | What should the console ask for, beyond signing in? | Nothing more in version 1: Google or Microsoft sign-in is enough |
+| DQ-15 | What does NM do while new instructions wait for the owner? | It waits until they are approved |
+| DQ-16 | May the trial's amount and the number of new accounts a day be set from the console? | Yes |
+| DQ-17 | Is unused allowance in a plan carried to the next month? | No |

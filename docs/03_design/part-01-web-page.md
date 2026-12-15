@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.10, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.11, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
 | Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: eleven boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile |
 | Part of | [03 Design](README.md) |
@@ -116,8 +116,8 @@ anyone, is signed in, so the top bar can show them.
 ### 3.4 The owner's console screens
 
 What each screen holds and does is in [part-03-owners-console.md](part-03-owners-console.md), section 3. Its look is the archive's
-admin area (`Archived/nm/app/admin.html`, `admin.css`). Before any of them opens, the page asks for the console's code (H57; proposed,
-DQ-14). The screens come from H58, and what the owner does goes through H59.
+admin area (`Archived/nm/app/admin.html`, `admin.css`). The screens come from H58, and what the owner
+does goes through H59.
 
 | Screen | What it shows |
 |---|---|
@@ -178,7 +178,7 @@ This part provides no cards: it only uses the front door's.
 
 **Cards it uses:** H1 (sign in), H56 (email and password), H2 (send a message), H5 (progress), H6 (Stop and Continue), H7 (matters, the board and the
 reading pane's passages), H8 (feedback), H9 (download), H41 (close my account), H42 (the advocate's own folder), H51 (register
-and the profile), H52 (the allowance), and H53 (dictate a message, DR-014). The console's screens use H57 to H59.
+and the profile), H52 (the allowance), and H53 (dictate a message, DR-014). The console's screens use H58 and H59.
 H51 to H53 are new; their cards are written with part 2.
 
 ## 7. Stages and rules
