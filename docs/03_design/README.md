@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.25, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.26, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
 | Built on | [01 Requirements](../01_requirements.md), version 1.12, and [02 Architecture](../02_architecture.md), version 1.8, with the decision records DR-001 to DR-016. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
@@ -34,6 +34,7 @@
 | 0.23 | 15 Dec 2026 | The owner accepted the redrawn sign-in and joining screens, and the mail that says what its code is for. Part 3, the owner's console: five screens, two cards (H58, H59) and the front door's card that opens it (H57). Found while writing it: a suspended account's running turn would have gone on spending; nothing said what "the share left" is a share of, how a mistaken amount is taken back, or what a plan does when a month begins; and nothing checked the age of the malware checker's list. DQ-14 (an authenticator code for the console), DQ-15 (which instructions are used while a new version waits), DQ-16 (the trial and new accounts a day set from the console) and DQ-17 (unused allowance in a plan) proposed. |
 | 0.24 | 15 Dec 2026 | The owner's answers on the console ([DR-016](../decisions/DR-016-owners-console.md)). DQ-14: no code in version 1, so H57 is removed and the owner's Google or Microsoft account is the key. DQ-15: NM waits until new instructions are approved; waiting turns keep their places and carry on by themselves, and the owner may turn a new version down. DQ-16: the trial and the number of new accounts a day are set from the console. DQ-17: unused allowance in a plan is not carried over. Part 3 has no open question. |
 | 0.25 | 15 Dec 2026 | The owner's console drawn on the canvas, for the owner's yes: Today, Turns and failures (two boards), Instructions and Feedback, with Accounts redrawn for DR-016. Found while drawing: a health check that went on failing would have mailed the owner every hour, and could have hidden another check's failure, so each is now one failure with one mail a day (part 12); and how hard the model reasons when reading and translating was never set (part 9, section 5). |
+| 0.26 | 15 Dec 2026 | The owner accepted the console's screens, and the rule that a health check that goes on failing is mailed when it starts, once a day while it lasts, and when it works again (part 12). |
 
 ## How to read this design
 
@@ -54,16 +55,16 @@ The design is split into files, so that each part can be designed, reviewed and 
 | [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.17 |
 | [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.17 |
 | [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.5 |
-| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | Draft 0.6 |
+| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | Draft 0.7 |
 | [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.10 |
 | [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.4 |
 | [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.2 |
 | [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.2 |
 | [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.4 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.2 |
-| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.12 |
+| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.13 |
 | [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56), account states, sessions, requests from elsewhere, failures, tests | Draft 0.8 |
-| [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | Draft 0.2 |
+| [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | Draft 0.3 |
 | Part 4: export | To the template below | Not started |
 | Journeys and failures | The nine journeys traced through the parts; the failure table | Not started |
 | Reuse | Each candidate from the archive inspected: reused, rewritten or dropped, and why | Not started |
