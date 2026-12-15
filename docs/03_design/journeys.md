@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review. DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Status | Draft 0.4, for the owner's review. DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -349,16 +349,15 @@ well. The tests of section 5 show the first once the parts are built; the measur
 
 ## 7. What it means for the screens
 
-**For those not drawn yet:**
-- *Starting a matter:* each file going up, one that is refused, and a connection that comes back in the middle.
-- *The list of all matters, with the archive:* the marks of finding 22. The same marks belong in the strip of recent work, on boards already
-  accepted.
+What the tracing asked of the screens is now drawn, for the owner's review:
+- *[Starting a matter](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Start):* each file going up, one that is refused, and a connection that comes back in the middle.
+- *[All matters, with the archive](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Matters):* the marks of finding 22. The strip of recent work carries the same marks, on the workspace boards too.
+- *[What can happen around a matter](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Moments):* the plain page of finding 20; the notice after a restore; signing in again over the page; a paper
+  read in part; a locked paper; and a paper read after the reply, with *Take it in* (DR-018).
 
-**To add to the accepted boards, when those are drawn:** the plain page of finding 20; the notice after a restore; signing in again over the
-page; a paper read in part; and a paper read after the reply, with *Take it in* (DR-018).
-
-**One accepted board is out of step.** On the board of pauses and failures, a locked file stops the turn. In the design it does not: the
-advocate is asked for an unlocked copy, and the turn goes on without that paper. The board needs another example.
+**One accepted board was out of step, and is corrected.** On the [board of pauses and failures](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-States), a locked file stopped the turn. In the design it does
+not: the advocate is asked for an unlocked copy, and the turn goes on without that paper. The board now shows Terra's review failing on each try,
+which does stop a reply (part 6, section 4).
 
 ## 8. The three questions, and the owner's answers
 

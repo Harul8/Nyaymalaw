@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.20, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). DQ-21 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Status | Draft 0.21, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). DQ-21 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-29 is open (section 16), and so are the ten boards drawn last |
 | Date | 15 December 2026 |
-| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: nineteen boards, covering most of the screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016. A draft's own sheet, its download step by step, and both on a phone were drawn the same day from part 4, and accepted by the owner, with the workspace's reply now offering a PDF too. Not drawn: starting a matter, the list of all matters with the archive, and the public pages other than Home, which keep the archive's pages (section 3.1) |
+| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: twenty-nine boards, covering the screens in section 3. The first were accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016. A draft's own sheet, its download step by step, and both on a phone were drawn the same day from part 4, and accepted by the owner, with the workspace's reply now offering a PDF too. Drawn last, the same day, and waiting for the owner: starting a matter; all matters, with the archive; what can happen around a matter; both on a phone; and the six public pages other than Home (sections 3.1, 3.3 and 7). With them, two changes to accepted boards: the strip of recent work carries its marks, and the board of pauses and failures has another example in place of the locked file |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-018](../decisions/DR-018-late-papers-restores-last-days.md) |
 
@@ -89,6 +89,15 @@ anyone, is signed in, so the top bar can show them.
 | About | Who NM is for, and what it is | `site/about.html` |
 | Legal | The privacy notice, the notice on sharing with the AI model provider, and the terms of use (section 5) | `site/legal.html` |
 
+All seven are in the mock-ups: [Home](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Main), [How it works](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-HowItWorks), [What it holds](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-WhatItHolds),
+[Trust](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Trust), [Plans](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Plans), [About](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-About) and
+[Legal](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Legal).
+
+- **What it holds gives figures,** as 01 Appendix A counted them on 14 December 2026. When NM is built, the page takes them from the library's own
+  description, so that they change when the library does (FR-71).
+- **It says where the holdings stop, beside the figures.** The Supreme Court's judgments run from 1950 to 2026, but only 8 are from 2026, so
+  "to 2026" alone would mislead.
+
 ### 3.2 Joining and the profile
 
 | Screen | What it shows | Cards | Serves |
@@ -103,8 +112,9 @@ anyone, is signed in, so the top bar can show them.
 
 | Screen or element | What it shows | Cards | Serves |
 |---|---|---|---|
-| Recent work | In a strip under the top bar: the advocate's latest matters, newest first, the open one marked; all their matters and the archive one step away, each to open and carry on. A mark shows where something waits: a question of NM's with no answer, a reply not yet opened, a paper read since the last reply, a pause; and where NM is at work ([journeys.md](journeys.md), finding 22) | H7 | FR-50, FR-59 |
-| Start a matter | One message box, to write the matter in their own words and attach papers, photographs or voice notes | H2 | FR-01, FR-02 |
+| Recent work | In a strip under the top bar: the advocate's latest matters, newest first, the open one marked; all their matters and the archive one step away, each to open and carry on. A mark shows where something waits: a question of NM's with no answer, a reply not yet opened, a paper read since the last reply, a pause; and where NM is at work ([journeys.md](journeys.md), finding 22). The strip shows as many matters as fit on one line | H7 | FR-50, FR-59 |
+| Start a matter | One message box, to write the matter in their own words and attach papers, photographs or voice notes. Beside it, what NM reads and how large a file may be. Until NM has named the matter, the list shows the opening words of the message ([the mock-up](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Start)) | H2 | FR-01, FR-02 |
+| All matters | The current matters, the latest first, each with the time of its last message and the marks of recent work, said in a few words; below them the archive. Beside each, *Rename* and *Delete*. Before a matter is deleted, the page names it and says what goes, that it is gone from the backups too within 30 days, and that nobody can bring it back ([the mock-up](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Matters); [on a phone](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-MattersPhone)) | H7 | FR-50, FR-51, FR-59 |
 | The conversation | The advocate's messages and NM's replies and questions, in order. When a paper that had to wait is read after NM has replied, a line says so and offers *Take it in* (DR-018). A reply shows its citations written out in full; code's notes beside the points they concern; the FR-58 notice where it applies. Under each reply, folded, "How NM checked this reply": what code checked, whether Terra reviewed it, and whether any research was not completed, from what is saved with the reply (DR-014). Each reply can be marked wrong or helpful, with a note, and downloaded as a Word file or a PDF. A draft stands apart from what NM says about it, as a sheet of its own, with its blanks highlighted, its sources beside it and its own download | H7, H8, H9 | FR-05, FR-19, FR-25, FR-26, FR-28, FR-47, FR-54, FR-58 |
 | The message box | Always open, even while NM works (FR-21). *Answer* and *Agree* beside a question of NM's write a message that names that question; choosing which papers to work from writes one that names them, and so does *Take it in*. Each file goes up as soon as it is attached, with how far it has gone. Papers show their state as they go: sent, checking for malware, reading, read, read in part and which pages are missing, waiting and why, or not read and why. The microphone dictates: the words appear in the box for the advocate to correct before sending (DR-014) | H2, H5, H53 | FR-01, FR-21, FR-60 |
 | Progress | What NM is doing now, in plain words; that a turn is waiting in line; that NM is paused, and why, with Continue; Stop while it works | H5, H6 | FR-22, FR-29, FR-65, FR-67 |
@@ -180,6 +190,21 @@ What must change from the archive's words:
   entitled to share the matter material they send, as the archive's terms said; the trial allowance and asking for more (FR-72).
 - **From version 2:** payment, and payment records kept permanently (DR-012, DR-013).
 
+**The words are drafted** on the [Legal board](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Legal), for the owner to approve. What is still missing stands in square brackets:
+who is responsible and where, the grievance contact, the dates, and the backup storage's name.
+
+**For the lawyer, before launch:**
+- the limits of NM's responsibility, the governing law and the courts, which the draft leaves blank;
+- within how many days a grievance is answered. The Digital Personal Data Protection Rules, 2025 allow at most 90;
+- what NM must do if personal data leaks. Those rules ask that the people affected, and the Data Protection Board, be told. NM can write to a
+  user only in fixed words (H55), and has no way yet to write to all of them, so the owner would have to. Who writes, and how, must be settled before launch;
+- whether sharing with the AI model provider needs an agreement of its own (DQ-29, section 16).
+
+*Read on the web on 15 December 2026, and to be read again before launch:* [what OpenAI says it keeps](https://developers.openai.com/api/docs/guides/your-data)
+(up to 30 days to watch for misuse, longer where the law requires; no training unless the customer agrees), and
+[the government's note on the 2025 rules](https://pib.gov.in/PressReleasePage.aspx?PRID=2190655). Most of the rules take effect eighteen months after they were
+published in November 2025, so in May 2027.
+
 ## 6. Cards
 
 This part provides no cards: it only uses the front door's.
@@ -193,7 +218,11 @@ H51 to H53 are new; their cards are written with part 2.
 
 - **"Received" only when it is saved** (FR-24). The page shows a message as sent only once the front door confirms it is saved.
   If the answer never comes, the page asks the front door for the conversation and shows what is there, rather than guessing.
-- **Signing in again over the page.** If the sign-in has ended, for example overnight, the page covers the matter and asks the person to sign in
+- **Send waits for the files** ([the mock-up](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Start)). A message can be saved only when its files have arrived whole (H3). If the advocate presses
+  Send before that, the page says that the message will go by itself once they are up, how many are, and that the page must stay open until
+  then. *Do not send yet* takes it back. *Why: otherwise the advocate would have to watch the files and press again, or would believe that a
+  message had gone when it had not.*
+- **Signing in again over the page** ([the mock-up](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Moments)). If the sign-in has ended, for example overnight, the page covers the matter and asks the person to sign in
   in a small window of its own. What was typed, and the files attached, are still there afterwards. If someone else signs in, the page
   starts afresh and shows nothing of the first person's. Nothing typed is kept in the browser's own storage, because chambers share
   computers.
@@ -233,7 +262,7 @@ H51 to H53 are new; their cards are written with part 2.
 | A message's receipt never comes | "Checking whether your message was saved", then the conversation as the front door has it |
 | Google or Microsoft refuses or the user cancels | The sign-in screen again, saying sign-in did not finish |
 | The email address or password is wrong | That one of them is not right, never which. The address stays filled in |
-| A file stops half-way up | That it is waiting for the connection; then it carries on from where it was |
+| A file stops half-way up | That it is waiting for the connection; then it carries on from where it was. A message waiting to go waits with it (section 7) |
 | The sign-in has ended | The matter covered, and a small window to sign in again; what was typed stays (section 7) |
 | NM cannot open its store | One plain page: NM is unavailable, and nothing saved has been changed ([part-02-front-door.md](part-02-front-door.md), section 3.8) |
 | A file is larger than NM reads | Refused before it is sent, with the limit ([part-09-paper-reader.md](part-09-paper-reader.md), section 5) |
@@ -259,6 +288,8 @@ The page offers no stand-in of its own: the front door's tests drive it through 
 - Joining (UJ10): sign in with a stand-in Google account, register, and, as a user who is not an advocate, see the notice.
 - A new matter (UJ1): send a message with papers; "received" appears only after the receipt; progress shows; the reply's
   citations open their passages; the board shows each dispute and where it stands.
+- Send pressed while files are still going up: the message goes by itself when the last has arrived, and once only; *Do not send yet* takes it back;
+  the connection drops in between, and nothing is lost.
 - NM needs something (UJ3): a question appears while work goes on; answering it continues the turn. With two questions open, *Agree* beside
   one answers that one. With the page closed, the list of matters shows that a question waits.
 - A correction mid-work (UJ4): the message box stays open while NM works.
@@ -315,11 +346,11 @@ The part counts as built when:
 | FR-11, FR-38, FR-68, AD-5 | Section 3.3, the reading pane; section 7 |
 | FR-14, FR-25, FR-58 | Section 3.3, the conversation; section 7, code's notes |
 | FR-22, FR-29, FR-65, FR-67 | Section 3.3, progress; sections 7 and 8 |
-| FR-24 | Section 7, "received" only when saved |
+| FR-24 | Section 7, "received" only when saved, and Send waits for the files |
 | FR-30, AD-16 | Section 3.3, the matter board |
 | FR-34, FR-53, FR-57, FR-58, FR-70, FR-76, AD-15 | Section 3.2 |
 | FR-36, FR-37, FR-54, FR-64, FR-72 | Section 3.4 |
-| FR-50, FR-51, FR-59 | Section 3.3, recent work |
+| FR-50, FR-51, FR-59 | Section 3.3, recent work and all matters |
 | FR-55 | Section 7, phones; section 11 |
 | FR-69 | Section 3.3, the folder |
 | FR-71 | Sections 3.1, 4 and 5 |
@@ -345,3 +376,25 @@ section 3.
    archive had a "Time limits" panel; with the C label, each date on it is code's own.
 4. **Signed-in devices on the profile,** where the user can see each device signed in and sign one out. The archive had it, and
    the signed-in session record already holds what it needs ([data.md](data.md), section 5.2).
+
+## 16. One question for the owner (DQ-29)
+
+**DQ-29. What does a user agree to about the AI model provider, and what happens when the words change?**
+
+Drafting the Legal page showed two gaps:
+- At registration a user accepts the terms of use and the privacy notice (FR-70). The notice on sharing with the AI model provider, which the
+  archive asked for separately, is not among them. Yet it is what an advocate most needs to have agreed to: their client's papers go to another
+  company, outside India.
+- Nothing says what happens to people already using NM when a new version comes into force.
+
+The two ways:
+- *(a) Recommended:* a third box at registration, for that notice, its version recorded like the other two. When a new version of any of the
+  three comes into force, each user is shown what changed at their next visit, and accepts it before they can send a message, press Continue or
+  dictate. Until then they can still open, read, download and delete everything that is theirs. *The cost:* one more box for everyone, and one
+  press when the words change.
+- *(b)* Two boxes, as now, with the notice on sharing as a part of the privacy notice. A new version is announced on the page, and going on using
+  NM counts as accepting it. *The cost:* silence is taken for a yes, on the point where a plain yes matters most.
+
+*If (a):* 01 changes by a decision record (FR-70); H51 takes a third version; H2, H6 and H53 refuse with a plain reason while a version waits to be
+accepted; the account record keeps the third version ([data.md](data.md), section 5.2); and the registration mock-up gains the box. The Legal
+mock-up is already worded for (a). Either way, the lawyer is asked whether the choice meets the law.

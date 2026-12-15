@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.33, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.34, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
 | Built on | [01 Requirements](../01_requirements.md), version 1.13, and [02 Architecture](../02_architecture.md), version 1.10, with the decision records DR-001 to DR-018. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
@@ -42,6 +42,7 @@
 | 0.31 | 15 Dec 2026 | Journeys and failures ([journeys.md](journeys.md)): the ten journeys followed from card to card through all twelve parts, one table of everything that can fail, and the four journeys that become tests of the whole. It found 44 places where the parts did not fit, among them: in a new matter no question could have been sent for research, because a dispute had no label yet; a large file would have been refused by the tunnel with NM knowing nothing of it; a correction that came while a reply was being reviewed was read too late; and a computer waking from sleep could have run a turn twice. Every part's file, the data, the shared conventions and the map (H60, H61) follow. Three questions for the owner: DQ-21 to DQ-23. |
 | 0.32 | 15 Dec 2026 | DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)): a paper read after the reply is offered with *Take it in*; a locked list of recent deletions is kept beside the backups, so that a restore does not bring back what was deleted; and the board shows only the last days that still hold, for each dispute and for the matter as a whole. 02 follows (version 1.10), and 01 and 02 now name ten journeys (01 version 1.13). No question is open. |
 | 0.33 | 15 Dec 2026 | The archive inspected ([reuse.md](reuse.md)): each candidate gets a verdict, *take*, *guide* or *drop*, with what changes and what is left behind; the library is set against what part 10 needs; and the search is timed on the owner's computer. Reading the archive showed eight gaps in the new design, now covered, among them: the lead would have lost its own reasoning between rounds; a call cut off before its answer would have looked free; and a missing database file would have been replaced by an empty one. Five questions for the owner: DQ-24 to DQ-28. |
+| 0.34 | 15 Dec 2026 | The last screens drawn, on ten new boards: starting a matter, moment by moment; all matters, with the archive; papers read late or in part, signing in again, and NM not available; both on a phone; and the six public pages other than Home, with the privacy notice and the terms of use in draft. One rule added: Send waits for the files. Found while drafting: registration does not ask about sharing with the AI model provider, and nothing said what happens when the words change (DQ-29); and how users are told of a leak is still to be settled, with a lawyer, before launch (part 1, section 5). |
 
 ## How to read this design
 
@@ -69,11 +70,11 @@ The design is split into files, so that each part can be designed, reviewed and 
 | [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.7 |
 | [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.8 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.4 |
-| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.20 |
+| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.21 |
 | [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H60, H61), account states, sessions, requests from elsewhere, failures, tests | Draft 0.11 |
 | [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | Draft 0.5 |
 | [Part 4: export](part-04-export.md) | Its card (H9), what a reply's and a draft's file hold, the advocate's template, the check on every file, the PDF | Draft 0.5 |
-| [Journeys and failures](journeys.md) | The ten journeys followed through the parts, what can fail, the journeys that become tests of the whole, and what the tracing showed | Draft 0.3 |
+| [Journeys and failures](journeys.md) | The ten journeys followed through the parts, what can fail, the journeys that become tests of the whole, and what the tracing showed | Draft 0.4 |
 | [Reuse](reuse.md) | Each candidate from the archive, with its verdict; what the library holds against what part 10 needs; what was measured | Draft 0.1 |
 
 They are written in that order, because each depends on the ones before it.
@@ -200,3 +201,4 @@ recorded in [`docs/decisions/`](../decisions/).
 | DQ-26 | **The case index,** a small database made from the library's own judgments, with dates, judges, citations and pointers to later treatment. Proposed: use it, read-only, as part of the library; a pointer is always read before anything is said. | [reuse.md](reuse.md), section 8 | Open |
 | DQ-27 | **Acts' names.** Proposed: the checked list of short names, corrected in two places; an Act always shown under the title it is held by; and both named where one Act is held under both States' names. | [reuse.md](reuse.md), section 8 | Open |
 | DQ-28 | **The antivirus program on the owner's computer opens NM's encrypted connections.** Proposed: the owner sets it not to, and not to send files to its maker, before any real matter is worked on; NM then accepts only the provider's true certificate. | [reuse.md](reuse.md), section 8 | Open |
+| DQ-29 | **Agreeing to the sharing with the AI model provider, and what happens when the terms or a notice change.** Proposed: a box of its own at registration, and a user accepts a new version before sending anything more; their matters stay open to them meanwhile. Changes 01 (FR-70). | [part-01-web-page.md](part-01-web-page.md), section 16 | Open |
