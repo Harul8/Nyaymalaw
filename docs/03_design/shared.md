@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.9, for the owner's review |
+| Status | Draft 0.10, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -139,7 +139,8 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `access.signin_failed` | 2 | The provider refused, the person cancelled, the check value did not match, or the email address or password was wrong | Sign-in did not finish; for a password, that the address or the password is not right, never which | Only if it repeats | The sign-in page again |
 | `access.password_weak` | 2 | A new password is too short, or one that many people use | Which of the two, and what would do | No | Nothing is changed |
 | `access.too_many_tries` | 2 | Too many wrong passwords for one address, or from one place | When to try again, and that nothing is locked | Only if it repeats | No password is checked until the pause has passed |
-| `access.suspended` | 2 | A suspended account tried to do more than see that it is suspended | That it is suspended, and how to ask why | No | Refused, apart from closing the account |
+| `access.suspended` | 2, 11 | A suspended account tried to do more than see that it is suspended, or a model call was about to start for one | That it is suspended, and how to ask why | No | Refused, apart from closing the account. A turn under way pauses with its work kept |
+| `access.console_closed` | 2, 3 | The owner's console was asked for while not open, or the authenticator's code was wrong or already used (proposed, DQ-14) | Nothing: only the owner can meet it, and sees the page that asks for the code | Only if it repeats | The console stays closed |
 | `access.allowance_used` | 2, 11 | A message, a dictation or a model call was asked for with no allowance left | That it is used up, and how to ask for more | No; the console shows it | A new message is not taken, and stays in the box. A turn under way pauses with its work kept; Continue resumes it once there is more |
 | `access.code_refused` | 2 | A one-time code was wrong, had run out, or was tried too often | That it did not match or has run out, and that a new one can be sent | Only if it repeats | Nothing is confirmed |
 | `access.codes_limit` | 2 | Too many one-time codes were asked for, for one address, from one place or in one day | When to try again | When the day's limit for all of NM is reached | No code is sent |
@@ -148,7 +149,7 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `upload.too_large` | 2 | A file is over the size limit | The limit | No | Not taken in |
 | `gateway.provider_refused` | 11 | The provider refused the call as made, for example as too long | This step could not be completed, and why | Only if it repeats | The step fails; not tried again |
 | `gateway.not_allowed` | 11 | A processor or kind of material not on the approved list, or a backup that is not locked | Only if it stops the work | Yes | Refused |
-| `gateway.instructions_not_approved` | 11 | A model's instructions are not an approved version, or were changed under one | NM is being updated, and will carry on once that is done | Yes | Refused; the turn pauses |
+| `gateway.instructions_not_approved` | 11 | A model's instructions are not an approved version, were withdrawn, or were changed under an approved one | NM is being updated, and will carry on once that is done | Yes | Refused; the turn pauses |
 | `gateway.page_not_allowed` | 11 | A web page not returned by a search in this turn, nor on the official list | Nothing directly; the lead says what it could not open | No | Refused, with the reason given to the lead |
 | `gateway.key_missing` | 11 | A key to an outside service is missing or was refused | NM cannot reach that service just now | Yes | Refused |
 | `gateway.mail_failed` | 11 | An alert to the owner could not be sent | Nothing | Shown in the console, and named in the next mail that goes | Tried again |

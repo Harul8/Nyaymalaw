@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review |
+| Status | Draft 0.5, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md) |
@@ -97,7 +97,7 @@ without its message would run on nothing. Saving both in one transaction means n
 | Purpose | Show the owner the feedback advocates sent. It is the only way the owner sees any matter's words (FR-64). |
 | Input | The owner's account *(strict: it must be marked as the owner's)*; from which date. |
 | Task | Returns each piece of feedback with the reply it marks. Nothing else of the matter. |
-| Output | For each: the time; the account's number; the matter's number; the reply's words; the mark; the note. |
+| Output | For each: the time; the account's number; the matter's number; the reply's words; the mark; the note. And the turn's number, with the instructions, the models and the library's version that produced the reply (FR-33), so that a wrong reply leads the owner to what made it. None of these is a word of the matter. |
 | Failures | Those in 2.1. Any account other than the owner's gets `access.not_yours`. |
 
 **H16. Read the inbox**

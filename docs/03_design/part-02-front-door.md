@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.6, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.7, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H57 and the changes to H11 follow part 3, and wait on DQ-14, DQ-16 and DQ-17 |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
@@ -22,7 +22,7 @@ for every request, and the parts behind it never face the internet.*
   - receiving messages and papers, and telling the page they were received only once they are saved (FR-24);
   - passing progress to the page as it happens (FR-29, FR-65);
   - turning speech from the microphone into words (DR-014);
-  - the owner's account list (FR-57, FR-72), for the console.
+  - the owner's account list (FR-57, FR-72), for the console, and opening the console itself (H57).
 - **It never:**
   - does any model work, or reads a paper. It passes a recording to the gateway, and nothing more;
   - decides anything about law or facts;
@@ -157,10 +157,23 @@ when its matters are gone.
 |---|---|
 | Used by | Owner's console |
 | Purpose | Let the owner see every account, and act on one (FR-57, FR-72). |
-| Input | The owner's account *(strict)*. *List.* *Suspend* or *lift*, with the account *(strict)* and a note *(free)*. *Give*, with the account, and either more allowance or a plan of its own: an amount, and, for a plan, its period, at most a year *(strict)*; and a note *(free)*. The request number, for a write. |
-| Task | *List:* each account's name, email address, advocate statement, state, when it joined and last signed in, its allowance and how much is left. *Suspend:* ends its sessions at once; nothing is deleted. *Give:* adds to what the account has been given, as a new line. Every act records who, when and why. |
-| Output | As asked. |
-| Failures | Any account other than the owner's is refused (`access.not_yours`), and the owner is emailed. |
+| Input | The owner's account *(strict)*. *List*, or *one account*. *Suspend* or *lift*, with the account. *Give*, with the account and an amount. *Plan*, with the account, an amount for each month, and its last month, at most a year ahead *(proposed, DQ-17)*. *Correct*, with the account and an amount to take back or add. *Joining*, with the trial's amount and the number of new accounts a day *(proposed, DQ-16)*. All strict. With every act, a note saying why *(free, required)* and the request number. |
+| Task | *List:* each account's number, name, email address, advocate statement, state, when it joined and last signed in, and the share of its allowance left. *One account:* those, with the other details registered, each change of state, each amount given or taken back, and the plan, each with when and the note. *Suspend:* ends its sessions at once, and from then on nothing is spent for it (section 3.5); nothing is deleted. *Give:* adds to the balance, as a new line. *Plan:* section 3.5. *Correct:* changes the balance, as a new line marked a correction, never to below nothing. *Joining:* the new values hold for whoever joins next. Every act records who, when and why. |
+| Output | The list or the account; after an act, the account as saved. |
+| Failures | Any account other than the owner's is refused (`access.not_yours`), and the owner is emailed. `handover.refused` for an act with no note. |
+
+**H57. Open the console** *(proposed, DQ-14)*
+
+| | |
+|---|---|
+| Used by | Web page |
+| Purpose | Make sure it is the owner who opens the console, and not someone at a computer where the owner is signed in. |
+| Input | The six digits the owner's authenticator app shows *(strict)*. *Close*, to close it. |
+| Task | Checks that the session is the owner's. Works out, from the secret shared with the app when it was set up and the time, what the digits should be, and compares. A code is taken once. Then marks this session's console open. |
+| Output | Open, or not. |
+| Failures | `access.console_closed` for a wrong or used code; `access.too_many_tries`; `access.not_yours` for any other account, which is told only that the address does not exist. |
+| Side effects | The session marked; the code remembered as used. |
+| Bound | 1 second. |
 
 **H37. Are you there?**
 
@@ -199,6 +212,10 @@ that away.
 - **A restart signs no one out,** because sessions are kept in the store.
 - **The owner's account is marked once, on the computer itself,** and never from the web, so no sign-in can make someone the
   owner. It is opened only through Google or Microsoft, never with a password, because it reaches every account.
+- **The console needs one proof more (proposed, DQ-14):** a code from an authenticator app on the owner's phone, by the open standard for
+  such codes ([RFC 6238](https://www.rfc-editor.org/rfc/rfc6238)). The app is set up at the computer NM runs on, when the account is marked
+  as the owner's, and never from the web. A lost phone is replaced the same way. The console closes by itself after a time without use
+  (section 5), and the owner's own matters stay open when it does.
 
 ### 3.3 Requests from elsewhere
 
@@ -245,6 +262,14 @@ So two other rules guard the trial until SMS comes.
 - **A warning comes first,** when little is left (section 5), so that a pause is not a surprise.
 - **It can pass zero by one call at most,** because a call is let through while anything is left.
 - **It is checked against the records each day** (H54), because the same cost is also written there.
+- **The share left is a share of what the balance was when it was last added to.** A trial starts at 100%. An account given more when it
+  had little left is at 100% again.
+- **A suspended account spends nothing.** The same check before every call also looks at the account's state. If it is suspended, the
+  call is not sent, and a turn under way pauses with its work kept. Ending the sessions alone would not stop a turn that was already
+  running. After the suspension is lifted, Continue carries on.
+- **A plan of an account's own (proposed, DQ-17)** gives an amount for each month until its last month. The first time the balance is
+  read in a new month, it is brought up to that amount, in the same transaction, if it is below it. If it is above, it is left alone. No
+  job does this, so none can fail to.
 
 ### 3.6 Uploads and downloads
 
@@ -298,7 +323,8 @@ asks for a second proof. With NM's own passwords, all of that is NM's work, and 
 | `access.signin_failed` | The provider refused, the person cancelled, the check value did not match, or the email address or password was wrong | Sign-in did not finish; for a password, that the address or the password is not right, never which |
 | `access.password_weak` | A new password is too short, or one that many people use | Which of the two, and what would do |
 | `access.too_many_tries` | Too many wrong passwords for one address, or from one place | That there were too many tries, when to try again, and that nothing is locked |
-| `access.suspended` | The account is suspended | That it is, how to ask why, and that it can still be closed |
+| `access.suspended` | The account is suspended, including when a model call is about to start | That it is, how to ask why, and that it can still be closed |
+| `access.console_closed` | The owner asks for the console while it is not open, or types a code that is wrong or already used | The page that asks for the code |
 | `access.allowance_used` | A message or a dictation is sent, or a model call is about to start, with nothing left | That the allowance is used up, and how to ask for more. A message stays in the box; a turn under way is paused |
 | `access.code_refused` | The code typed is wrong, has run out, or was tried too often | That it did not match or has run out, and that a new one can be sent |
 | `access.codes_limit` | Too many codes were asked for | When to try again |
@@ -314,6 +340,8 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
 |---|---|---|---|
 | Longest session | 12 hours | A working day; signing in again takes one press. As the archive | How often people sign in |
 | Time without use before a session ends | 2 hours | A computer left open in chambers should not stay signed in; the archive's 30 minutes is short for someone reading long papers | The owner's use; complaints |
+| Time without use before the console closes *(proposed, DQ-14)* | 30 minutes | It shows every user's details, so it should not stay open on an unwatched screen; as long as one sitting | How often the owner must open it again |
+| Wrong console codes before a pause *(proposed, DQ-14)* | 5 in 15 minutes | As for passwords; guessing six digits is then hopeless | Pauses |
 | How long a sign-in may take | 10 minutes | Long enough for a second step at the provider | Sign-ins that fail for time |
 | How often the progress stream looks for news | Every half second, as the archive | Feels immediate; costs one short read | Load test with 50 streams open |
 | How often it says it is still there | Every 15 seconds | Keeps the tunnel from closing a quiet stream | Dropped streams |
@@ -331,7 +359,7 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
 | Codes one address may ask for | One a minute, 5 a day | A lost mail can be sent again | The limit being reached |
 | Codes asked for from one place | 20 a day | Chambers share one connection; a script should not use up the day's codes | The limit being reached |
 | Codes NM sends in a day | 200, of which joining may use 100 | Strangers joining cannot use up the codes that users need. Gmail stops an account at 500 mails a day ([Google](https://support.google.com/mail/answer/22839), seen in search results on 15 December 2026), and NM's alerts use the same account | The limit being reached |
-| New accounts in a day | 20 | Bounds what trials can cost the owner; raised as NM becomes known | People turned away |
+| New accounts in a day | 20, then as the owner sets it in the console *(proposed, DQ-16)* | Bounds what trials can cost the owner; raised as NM becomes known | People turned away |
 | How to ask for more allowance | [NM's support address] | Set by the owner before launch | — |
 
 ## 6. Running it alone
@@ -356,10 +384,16 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
   device opens nothing without the code. A new password needs the code, ends every session and forgets every
   device. The pause passes by itself, and a stranger's tries do not stop a known device. The
   password is in no event, log, file or answer.
+- **Suspending.** An account suspended while a turn runs gets no further model call; the turn pauses, and finishes after the suspension
+  is lifted, with no call repeated.
+- **Opening the console.** A wrong code, a used one and an old one open nothing. The owner's session without a code gets no screen. After
+  the time without use it closes, and the owner's own matters stay open.
+- **A plan's month.** A balance below the plan's amount is brought up to it once, however many calls read it at the same moment; one above
+  it does not change; nothing is added after the last month.
 - **Both sides of each card,** against the stand-ins above.
 - **Each failure, forced:**
   - a session that has ended in the middle of a progress stream;
-  - an account suspended while a turn runs: its stream ends, and its turn is kept;
+  - an account suspended while a turn runs: its stream ends, and its turn pauses and is kept;
   - a change sent from another site, and one without the anti-forgery value;
   - a provider that refuses, is slow, or returns someone else's check value;
   - an upload cut off halfway: nothing is recorded;
@@ -412,7 +446,8 @@ The part counts as built when:
 | FR-23 | Sections 3.4 and 3.7 |
 | FR-34, FR-76, AD-15 | H1, H56; sections 3.1, 3.2 and 3.7 |
 | FR-53, FR-58, FR-70 | H51; section 3.4 |
-| FR-57, DR-009 | H11, H41; sections 3.1 and 3.4 |
+| FR-57, DR-009 | H11, H41; sections 3.1, 3.4 and 3.5 |
+| FR-36, FR-37, FR-64, through the console | H57; section 3.2 |
 | FR-31, FR-32 | Section 3.5 |
 | FR-72, FR-73, DR-012 | H52, H2, H11; sections 3.4 and 3.5 |
 | DR-015 | Sections 3.4, 3.5 and 3.7 |

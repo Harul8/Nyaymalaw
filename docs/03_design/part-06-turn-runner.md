@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review |
+| Status | Draft 0.3, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 6), sections 6 and 7, AD-7, AD-8, AD-13, AD-20 |
@@ -43,7 +43,7 @@ This is the heart of the part, so it comes before the cards.
 change is saved with it:
 - the date it worked from;
 - the library's version;
-- the approved versions of instructions;
+- the approved versions of instructions, which the turn runner asks for when a turn starts or is continued (H12);
 - the inbox entries it read (H16 gives the same entries to the same step).
 
 A step resumed days later then repeats nothing and contradicts nothing. A new step, after the resume, uses today's date.
@@ -119,7 +119,7 @@ waiting, and the papers waiting to be read.
 | *waiting* | *running* | A worker claims it (H48), by the order below |
 | *waiting* | *stopped* | The advocate presses Stop before it starts |
 | *running* | *done* | The reply is saved (H26) |
-| *running* | *paused* | A failure with a code pauses it, such as `gateway.provider_temporary`, `turn.safety_stop`, `access.allowance_used` (DR-015), `turn.step_repeats`, `store.write_failed` or `unclassified`. The advocate is told why, in plain words |
+| *running* | *paused* | A failure with a code pauses it, such as `gateway.provider_temporary`, `turn.safety_stop`, `access.allowance_used` (DR-015), `access.suspended`, `turn.step_repeats`, `store.write_failed` or `unclassified`. The advocate is told why, in plain words |
 | *running* | *stopped* | The advocate presses Stop |
 | *running* | *waiting* | The worker's hold runs out (a crash), or the worker is being restarted on purpose. The turn keeps its place in line |
 | *paused* or *stopped* | *waiting* | Continue, or a new message from the advocate |

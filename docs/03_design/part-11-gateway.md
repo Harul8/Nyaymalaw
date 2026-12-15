@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.8, for the owner's review. H55 and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.9, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12's changes follow part 3; which version is used while one waits is DQ-15 |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
@@ -62,9 +62,9 @@ Every card here is at version 1. Every call through the gateway:
 | Used by | The engine (the lead, search agents, the reviewer, the other-side tool) and the paper reader (reading scans, hearing voice notes, translating) |
 | Purpose | Every call to a model. |
 | Input | The approved version's fingerprint *(strict)*. The instructions. The material: the matter's text, page images or recordings, with papers inside a block marked as evidence, as the calling part built it (02 section 10). The tools offered, by their card names *(strict)*. Where code will act on the output, the shape it must have *(strict)*. The numbers of the turn, step, account and matter *(strict)*. |
-| Task | 1. Checks the processor and the kind. 2. Works out the fingerprint itself, from the instructions, the model and how hard it reasons, and refuses the call unless that fingerprint is approved (FR-36). Instructions changed under an approved fingerprint are refused too. 3. Checks the account's balance, and sets aside the most the call could cost; with nothing left, refuses the call (section 4; DR-015). 4. Sends the call, asking the provider not to keep it, so matter text is not stored with the provider (Q-2, 02 section 7). 5. Tries temporary failures again (section 4). 6. Meters the tokens and cost, takes the cost off the balance, and records the model the provider actually used (FR-33). |
+| Task | 1. Checks the processor and the kind. 2. Works out the fingerprint itself, from the instructions, the model and how hard it reasons, and refuses the call unless that fingerprint is approved (FR-36). Instructions changed under an approved fingerprint are refused too. 3. Checks that the account is not suspended, and its balance, and sets aside the most the call could cost; with nothing left, refuses the call (section 4; DR-015). 4. Sends the call, asking the provider not to keep it, so matter text is not stored with the provider (Q-2, 02 section 7). 5. Tries temporary failures again (section 4). 6. Meters the tokens and cost, takes the cost off the balance, and records the model the provider actually used (FR-33). |
 | Output | The model's output, as it came. Tokens, cost, the model actually used, and the provider's own request number. |
-| Failures | `access.allowance_used`, `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.instructions_not_approved`, `gateway.not_allowed`, `gateway.key_missing`. |
+| Failures | `access.allowance_used`, `access.suspended`, `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.instructions_not_approved`, `gateway.not_allowed`, `gateway.key_missing`. |
 | Side effects | The provider is paid for the call. The caller saves the output at once (H28), because the provider keeps no copy. |
 | Bound | 10 minutes, as an assumption. Long reasoning can take minutes; past the bound, the call counts as a temporary failure. |
 
@@ -136,13 +136,13 @@ With fixed words and a code, there is none.
 |---|---|
 | Used by | Front door (H51, H56) |
 | Purpose | Send a code that proves an email address is the user's, or tell a user of something done to their account. By SMS too in version 2. |
-| Input | The email address; which message, *a code*, with what it is for *(joining, a new device, a new password, another way in; proposed)*, *you already have an account* (and which way to sign in), or *your password was changed*; the code, for the first *(all strict)*. |
+| Input | The email address; which message, *a code*, with what it is for *(joining, a new device, a new password, another way in)*, *you already have an account* (and which way to sign in), or *your password was changed*; the code, for the first *(all strict)*. |
 | Task | Writes the message from fixed words and the code. Nothing else can be put in, and there is no link. Sends it through the owner's mail account. The outgoing-data entry records which message was sent, without the address or the code. |
 | Output | Taken by the service, or failed. It does not say the message arrived; only the code typed back shows that. |
 | Failures | `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.mail_failed`, `gateway.not_allowed`, `gateway.key_missing`. |
 | Bound | 30 seconds. |
 
-*Why the mail says what the code is for (proposed, 15 December 2026, while drawing the screens):* a code for a new device is sent only
+*Why the mail says what the code is for (accepted by the owner, 15 December 2026):* a code for a new device is sent only
 after the right password was given. Someone who gets one they did not ask for learns from it that their password is known, and is
 told to set a new one. A mail that said only "your code" would look like a mistake, and be ignored.
 
@@ -150,16 +150,22 @@ told to set a new one. A mail that said only "your code" would look like a mista
 
 | | |
 |---|---|
-| Used by | Owner's console |
-| Purpose | Let the owner approve the exact instructions given to models (FR-36). |
-| Input | The owner's account *(strict)*. *List*, *approve* or *withdraw*, with the fingerprint *(strict)*. |
-| Task | *List:* every version in the installed code, each with its job, model, how hard it reasons, its instructions in full, its fingerprint and whether it is approved. *Approve* and *withdraw:* saves the owner's decision ([data.md](data.md), section 5.2). The gateway works out each fingerprint itself. |
+| Used by | Owner's console; the turn runner, for *in use* |
+| Purpose | Let the owner approve the exact instructions given to models (FR-36), and say which approved version each job uses. |
+| Input | The owner's account *(strict)*, and *list*, *approve* or *withdraw*, with the fingerprint and, for the last two, a note saying why *(free, required)*. Or *in use*, which names no account. |
+| Task | *List:* every version in the installed code, each with its job, model, how hard it reasons, its instructions in full, its fingerprint, whether it is approved or waiting, and the note kept beside it in the code: what changed, why, and what was measured. With each one waiting, the approved version it would replace, so that the console can show what changed. And what would happen if each were withdrawn. *Approve* and *withdraw:* saves the owner's decision and note ([data.md](data.md), section 5.2). *In use:* the version each job uses now, by the rule below. The gateway works out each fingerprint itself. |
 | Output | As asked. |
-| Failures | Any account other than the owner's is refused (`access.not_yours`). |
+| Failures | *List*, *approve* and *withdraw* by any account other than the owner's are refused (`access.not_yours`). `gateway.instructions_not_approved` for *in use*, if a job has no approved version the code can work with. |
 
-*An update that changes instructions is not finished until the owner approves them.* The install step shows the owner every
-new version and its changes, and NM uses none of them until approved. Until then, calls that need them are refused with
-`gateway.instructions_not_approved`, and the advocate is told that NM is being updated.
+**Which version a turn uses (proposed, DQ-15).**
+- **An update that changes instructions carries the approved version beside the new one.** NM goes on with the approved one. Once the owner
+  approves the new one, each job uses the newest approved version the installed code can work with.
+- **The turn runner asks when a turn starts or is continued,** and the turn keeps that answer until it ends, pauses or is stopped. So one
+  stretch of work is never done half under one version and half under another.
+- **Where the code cannot work with the old version,** for example because a tool it names has changed, the update says so before it is
+  installed, and approving is its last step. Until then, turns wait, and the advocate is told that NM is being updated.
+- **A withdrawn version is refused from the next call.** The turn pauses with `gateway.instructions_not_approved`, and Continue takes up
+  the version then in use.
 
 ## 4. Stages and rules
 
@@ -175,7 +181,7 @@ code, with the date of its prices. The cost goes into the call's event and its o
 the safety stops (AD-8) and reads the cost from there. Each month the totals are compared with the provider's bill.
 
 **The balance (FR-73, DR-015).** Every model call passes through here, so this is the one place where the check cannot be missed.
-- *Before the call,* in one transaction on the accounts file: if the balance, less what is already set aside for calls under
+- *Before the call,* in one transaction on the accounts file: a suspended account is refused with `access.suspended`. If the balance, less what is already set aside for calls under
   way, is above nothing, the most this call could cost is set aside. Otherwise the call is refused with
   `access.allowance_used` and nothing is sent.
 - *After the call,* in one transaction: the true cost comes off, and what was set aside is let go. Each call has its number, so
@@ -198,6 +204,7 @@ While tests run, any connection not made by the gateway fails the test (02 secti
 | `gateway.key_missing` | A key to an outside service is missing or refused | Refused; the owner is emailed |
 | `gateway.mail_failed` | An alert could not be sent | Tried again; shown in the console |
 | `access.allowance_used` | The account has nothing left before a call | The call is not sent. A turn pauses, and Continue resumes it once there is more |
+| `access.suspended` | The account was suspended before a call | The call is not sent. A turn pauses with its work kept, and Continue resumes it once the suspension is lifted |
 
 What the advocate is told for each is in [shared.md](shared.md), section 5.
 
@@ -224,7 +231,10 @@ What the advocate is told for each is in [shared.md](shared.md), section 5.
 
 - **Nothing leaves any other way:** the code check, and the network guard while tests run.
 - **The list matches 02 section 10,** and each processor receives only its kinds.
-- **Approval.** An unapproved fingerprint is refused, and so are instructions changed under an approved one.
+- **Approval.** An unapproved fingerprint is refused, and so are instructions changed under an approved one. With a new version waiting,
+  turns go on with the approved one; a turn begun before the approval finishes with the version it began with; a withdrawn version is
+  refused from the next call.
+- **Suspension.** A suspended account's call is refused, and nothing is sent.
 - **The provider keeps nothing.** Every model call asks the provider not to keep it.
 - **Temporary and lasting.** A scripted busy spell is retried and then reported. A refused call is not retried.
 - **Pages.** A page not returned by a search in this turn, nor on the official list, is refused.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review |
+| Status | Draft 0.5, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 12), section 7, AD-10; [data.md](data.md), section 5.3 |
@@ -61,9 +61,9 @@ matter. The kind of error and the place in the code are enough to find the fault
 |---|---|
 | Used by | Owner's console |
 | Purpose | Let the owner see what NM did, what it cost and what went wrong, without seeing any matter (FR-37, FR-57, FR-67). |
-| Input | The owner's account *(strict)*. What is wanted *(strict)*: one turn's timeline; failures over a period, or with a given code; the daily summary; costs by account, matter or turn over a period; the outgoing-data log over a period, or for one processor; the alerts sent and not sent. |
-| Task | Returns the events asked for, in order. Each code comes with its plain meaning from the one list ([shared.md](shared.md), section 5). |
-| Output | As asked. One turn reads from end to end across both programs and the gateway, because every event carries the turn's number (AD-10, point 6). |
+| Input | The owner's account *(strict)*. What is wanted *(strict)*: the turns over a period, narrowed to an account, a matter, a state or a code; one turn's timeline; failures over a period, or with a given code; a day's summary; costs over a period, by day, model, account, matter or turn; an account's monthly totals; the outgoing-data log over a period, or for one processor; the alerts sent and not sent; each health check's last answer; what the owner did in the console over a period. |
+| Task | Returns the events asked for, in order. Each code comes with its plain meaning from the one list ([shared.md](shared.md), section 5), and each step with its plain name, which is kept beside its stable name in the code. |
+| Output | As asked. One turn reads from end to end across both programs and the gateway, because every event carries the turn's number (AD-10, point 6). Accounts and matters are given by number only; the console puts the names beside them ([part-03-owners-console.md](part-03-owners-console.md)). |
 | Failures | Any account other than the owner's is refused (`access.not_yours`). |
 
 **H54. Check the balances**
@@ -75,7 +75,7 @@ matter. The kind of error and the place in the code are enough to find the fault
 | Input | None. |
 | Task | For each account, adds up the recorded cost of the calls charged since the last check, and compares it with what came off the balance in that time ([part-11-gateway.md](part-11-gateway.md), section 4). |
 | Output | The accounts that differ, and by how much. |
-| Failures | `records.balance_differs`: the owner is emailed. Nothing is changed by itself; the owner can put it right with H11. |
+| Failures | `records.balance_differs`: the owner is emailed. Nothing is changed by itself; the owner can put it right with *Correct* (H11). |
 
 *Why the cost is kept twice:* the balance has to be read before every model call, so it must be one number on the account, not
 a sum over a year of events. The events stay the full account of where it went, and this check keeps the two honest.
@@ -87,7 +87,7 @@ a sum over a year of events. The events stay the full account of where it went, 
 | Used by | Records asks; every part answers |
 | Purpose | Find a part that has stopped working before an advocate does (AD-10, point 8). |
 | Input | None. |
-| Task | The part checks itself and answers. Each part's file says what it checks. Records checks the free disk space, the age of the last good backup, that the data folder is where [data.md](data.md), section 2, says, and that Windows' automatic sample submission is off ([part-09-paper-reader.md](part-09-paper-reader.md), section 3.1). |
+| Task | The part checks itself and answers. Each part's file says what it checks. Records checks the free disk space, the age of the last good backup, that the data folder is where [data.md](data.md), section 2, says, that the malware checker's list of known malware is not old (section 5), and that Windows' automatic sample submission is off ([part-09-paper-reader.md](part-09-paper-reader.md), section 3.1). |
 | Output | *Working*, or *not working* with its code; and the measure, where there is one, such as the free space. |
 | Bound | 10 seconds. No answer counts as *not working*. |
 
@@ -124,13 +124,13 @@ Every part provides this card, in the shape above. That is why the map says its 
 
 **Health checks (AD-10, point 8).**
 - They run every five minutes in the web server.
-- They cover the worker, the gateway's reach to the provider, the malware checker, the tunnel, free disk space, the age of
+- They cover the worker, the gateway's reach to the provider, the malware checker and the age of its list, the tunnel, free disk space, the age of
   the last backup, the data folder's place, and Windows' automatic sample submission being off.
 - Each writes an event. A check that fails writes `health.check_failed`, and the owner is emailed.
 - The outside check (H37) covers what no check on the computer can: that the computer itself is off.
 
-**The daily summary** is a page in the console, built from the day's events: turns, cost, failures by code and alerts.
-Nothing is mailed for it.
+**The daily summary** is on the console's first screen, Today, built from the day's events
+([part-03-owners-console.md](part-03-owners-console.md), section 3.1). Nothing is mailed for it.
 
 **No failure caught and ignored (AD-10, point 5).** A check reads NM's code. Every place that catches an error must either
 record an event with a code, or pass the error on. A place that does neither fails the check. Any error that reaches the top
@@ -160,6 +160,7 @@ of a program without a code is recorded as `unclassified`, with its kind and its
 | The window for repeated alerts | One hour | One mail per fault, then a count | Alert tests |
 | Free disk space that raises an alert | Below 10 GB | The library copy alone takes about 15 GB (02 section 9), and the store grows | The store's measured growth |
 | Age of the last good backup that raises an alert | Over 26 hours | A daily backup, with two hours' grace | The backup's own events |
+| Age of the malware checker's list that raises an alert | Over 3 days, as the archive | A checker with an old list still says "clean", so nothing else would show it | The list's own dates |
 | How long records are kept | One year | FR-61 | — |
 
 ## 6. Running it alone
@@ -184,11 +185,12 @@ of a program without a code is recorded as `unclassified`, with its kind and its
   order afterwards. None is lost or doubled.
 - **Keeping.** With the clock set forward, a year's records are removed, and the monthly totals stay. Run twice, the totals
   job adds each day once.
-- **The code check** finds a catch that neither records nor passes on its error.
+- **The code check** finds a catch that neither records nor passes on its error, and a step with no plain name.
 
 ## 8. Reuse
 
-02 section 12 names no candidate for this part. It is new unless the reuse file finds one.
+02 section 12 names no candidate for this part. While part 3 was written, one was found: `Archived/nm/arrive/admin_checks.py`, lines 100
+to 112 and 140 to 152, which read the free disk space and the age of the malware checker's list. The rest is new.
 
 ## 9. Done
 

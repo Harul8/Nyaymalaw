@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.9, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.10, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
-| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: eleven boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and awaiting the owner's yes: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile |
+| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: eleven boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
 
@@ -115,14 +115,19 @@ anyone, is signed in, so the top bar can show them.
 
 ### 3.4 The owner's console screens
 
-What each screen does is designed in part 3. Its look is the archive's admin area (`Archived/nm/app/admin.html`, `admin.css`).
+What each screen holds and does is in [part-03-owners-console.md](part-03-owners-console.md), section 3. Its look is the archive's
+admin area (`Archived/nm/app/admin.html`, `admin.css`). Before any of them opens, the page asks for the console's code (H57; proposed,
+DQ-14). The screens come from H58, and what the owner does goes through H59.
 
-| Screen | What it shows | Cards |
-|---|---|---|
-| Instructions | Each version of the model instructions, its fingerprint, and approving or withdrawing it (FR-36) | H12 |
-| Turns and failures | Each turn's calls, cost and time, and every failure with its reason, with no matter content (FR-37, FR-67) | H10 |
-| Accounts | Each account with its usage and cost; suspending and lifting; giving more allowance, or a plan of the user's own (FR-57, FR-72) | H11 |
-| Feedback | Replies and drafts the advocates sent as feedback, the only matter content the owner sees (FR-54, FR-64) | H13 |
+| Screen | What it shows |
+|---|---|
+| Today | What needs the owner now, whether NM is working, and the day's summary (FR-67, AD-10) |
+| Turns and failures | Each turn from end to end, every failure with its reason, what left NM, and what it cost, with no matter content (FR-35, FR-37, FR-67) |
+| Accounts | Each account with its usage and cost; suspending and lifting; giving more allowance, or a plan of the user's own (FR-57, FR-72) |
+| Instructions | Each version of the model instructions, what changed, and approving or withdrawing it (FR-36) |
+| Feedback | Replies and drafts the advocates sent as feedback, the only matter content the owner sees (FR-54, FR-64) |
+
+Of these, the mock-ups show only Accounts. The other four are drawn once part 3 is accepted.
 
 ## 4. How NM works: the picture
 
@@ -173,7 +178,7 @@ This part provides no cards: it only uses the front door's.
 
 **Cards it uses:** H1 (sign in), H56 (email and password), H2 (send a message), H5 (progress), H6 (Stop and Continue), H7 (matters, the board and the
 reading pane's passages), H8 (feedback), H9 (download), H41 (close my account), H42 (the advocate's own folder), H51 (register
-and the profile), H52 (the allowance), and H53 (dictate a message, DR-014). The console screens use H10 to H13.
+and the profile), H52 (the allowance), and H53 (dictate a message, DR-014). The console's screens use H57 to H59.
 H51 to H53 are new; their cards are written with part 2.
 
 ## 7. Stages and rules

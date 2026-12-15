@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.22, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.23, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
 | Built on | [01 Requirements](../01_requirements.md), version 1.12, and [02 Architecture](../02_architecture.md), version 1.8, with the decision records DR-001 to DR-015. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
@@ -31,6 +31,7 @@
 | 0.20 | 15 Dec 2026 | The owner's answer on the cost of codes: by email only in version 1, with SMS in version 2. No mobile number is asked for in version 1. In its place, one trial for each email address and a daily number of new accounts guard the trial. A new password needs a code by email, so the mailbox is the key until version 2. |
 | 0.21 | 15 Dec 2026 | DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) and applied to 01 (version 1.12, with FR-76 and FR-77) and 02 (version 1.8). Part 2 has no open question. |
 | 0.22 | 15 Dec 2026 | The sign-in and joining mock-ups redrawn for DR-015, with two new boards, for the owner's yes. Found while drawing: the home page still said NM never asks for a password; the forgotten-password page must not claim to have written to an address that has no account; and the mail with a code should say what the code is for (H55, proposed). |
+| 0.23 | 15 Dec 2026 | The owner accepted the redrawn sign-in and joining screens, and the mail that says what its code is for. Part 3, the owner's console: five screens, two cards (H58, H59) and the front door's card that opens it (H57). Found while writing it: a suspended account's running turn would have gone on spending; nothing said what "the share left" is a share of, how a mistaken amount is taken back, or what a plan does when a month begins; and nothing checked the age of the malware checker's list. DQ-14 (an authenticator code for the console), DQ-15 (which instructions are used while a new version waits), DQ-16 (the trial and new accounts a day set from the console) and DQ-17 (unused allowance in a plan) proposed. |
 
 ## How to read this design
 
@@ -47,20 +48,21 @@ The design is split into files, so that each part can be designed, reviewed and 
 | File | What it holds | Status |
 |---|---|---|
 | This file | The method, the principles, and the template every part follows | Draft 0.1 |
-| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins | Draft 0.9 |
-| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.15 |
-| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.15 |
-| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.4 |
-| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | Draft 0.4 |
-| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.8 |
-| [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.2 |
+| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins | Draft 0.10 |
+| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.16 |
+| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.16 |
+| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.5 |
+| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | Draft 0.5 |
+| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.9 |
+| [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.3 |
 | [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.2 |
 | [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.2 |
-| [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.2 |
+| [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.3 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.2 |
-| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.9 |
-| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56), account states, sessions, requests from elsewhere, failures, tests | Draft 0.6 |
-| One file each for parts 3 and 4 | Each part to the template below | Not started |
+| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.10 |
+| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H57), account states, sessions, requests from elsewhere, failures, tests | Draft 0.7 |
+| [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | Draft 0.1 |
+| Part 4: export | To the template below | Not started |
 | Journeys and failures | The nine journeys traced through the parts; the failure table | Not started |
 | Reuse | Each candidate from the archive inspected: reused, rewritten or dropped, and why | Not started |
 
@@ -173,3 +175,7 @@ recorded in [`docs/decisions/`](../decisions/).
 | DQ-11 | **The allowance, checked before every model call** (the owner's answer, 15 December 2026). One balance on the account, brought up to date after every call; when it runs out, the turn pauses with its work kept, where DR-012 had it finish. The user sees the share left, never an amount of money. Rewords FR-73. | [part-02-front-door.md](part-02-front-door.md), section 11 | Accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | DQ-12 | **One-time codes: by email in version 1, by SMS in version 2** (the owner's answers, 15 December 2026). Version 1 asks for no mobile number. In its place, to guard the trial: one for each email address, remembered for a year after an account is closed, and at most 20 new accounts a day to start. Rewords FR-57, FR-70 and FR-72, and adds FR-77 for version 2. | [part-02-front-door.md](part-02-front-door.md), section 11 | Accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | DQ-13 | **Email and password, as a third way to sign in** (the owner's answer, 15 December 2026), beside Google and Microsoft. A code by email sets a new password, and is asked for on a device NM does not know. Replaces "NM keeps no passwords" (DR-002, DR-012). Rewords FR-34, adds FR-76, changes AD-15. | [part-02-front-door.md](part-02-front-door.md), section 11 | Accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| DQ-14 | **What the owner's console asks for, beyond signing in.** Proposed: a code from an authenticator app on the owner's phone, typed when the console is opened; it closes after 30 minutes without use. Google does not let NM ask it to check the person again. Adds to AD-15. | [part-03-owners-console.md](part-03-owners-console.md), section 12 | Open |
+| DQ-15 | **Which instructions are used while a new version waits for the owner.** Proposed: NM carries on with the approved version until the new one is approved, instead of stopping. | [part-03-owners-console.md](part-03-owners-console.md), section 12 | Open |
+| DQ-16 | **The trial's amount and the number of new accounts a day, set from the console.** Proposed: yes, each with a note. All other settings stay in the code. | [part-03-owners-console.md](part-03-owners-console.md), section 12 | Open |
+| DQ-17 | **Unused allowance in a plan of an account's own.** Proposed: when a month begins, the balance is brought up to the plan's amount if it is below it, and left alone if it is above. | [part-03-owners-console.md](part-03-owners-console.md), section 12 | Open |

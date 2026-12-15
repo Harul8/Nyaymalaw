@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.15, for the owner's review |
+| Status | Draft 0.16, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -49,10 +49,13 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 
 | # | Name | From → to | What passes | Kind | Card in |
 |---|---|---|---|---|---|
-| H10 | Turns and failures | Owner's console → records | Each turn's timeline, failures, costs, and the daily summary (FR-37, FR-67) | Call | 12 Records |
-| H11 | Accounts | Owner's console → front door | List accounts, suspend one, or lift a suspension; give an account more allowance, or a plan of its own (FR-57, FR-72; DR-009, DR-013) | Call | 2 Front door |
-| H12 | Model instructions | Owner's console → gateway | Approve a version of the instructions a model is given (FR-36) | Call | 11 Gateway |
-| H13 | Feedback sent | Owner's console → matter store | Only what advocates chose to send as feedback (FR-64) | Call | 5 Matter store |
+| H10 | Turns and failures | Owner's console → records | Turns and their timelines, failures, costs, what left NM, alerts, health checks, and the daily summary (FR-35, FR-37, FR-67) | Call | 12 Records |
+| H11 | Accounts | Owner's console → front door | List accounts, suspend one, or lift a suspension; give an account more allowance, or a plan of its own, or correct its balance; set what joining gives (FR-57, FR-72; DR-009, DR-013; DQ-16) | Call | 2 Front door |
+| H12 | Model instructions | Owner's console, and the turn runner → gateway | Approve or withdraw a version of the instructions a model is given (FR-36); for the turn runner, which version each job uses | Call | 11 Gateway |
+| H13 | Feedback sent | Owner's console → matter store | Only what advocates chose to send as feedback (FR-64), and what produced the reply (FR-33) | Call | 5 Matter store |
+| H57 | Open the console | Web page → front door | The code from the owner's authenticator app (proposed, DQ-14) | Call | 2 Front door |
+| H58 | See the console | Web page → front door → owner's console | One screen of the console (FR-37, FR-54, FR-57, FR-64, FR-67) | Call | 3 Owner's console |
+| H59 | Act from the console | Web page → front door → owner's console | One decision of the owner's, with the note that says why (FR-36, FR-57, FR-72) | Call | 3 Owner's console |
 
 ## C. A turn
 
@@ -114,3 +117,5 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
   authority records, exports and turns (H44 to H48). Each part reached the store through them, but no card said so.
 - **Who starts NM's own jobs.** The worker runs them as well as turns: the turn runner starts each job on its schedule (H38).
   The turn runner's file sets this out.
+- **The console's own hand-overs were missing,** found while writing part 3. The map said what the console asks of the other parts, but
+  not how the owner's page reaches the console. H57 to H59 close that.
