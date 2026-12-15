@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review. Proposed decisions AD-1 to AD-14 (section 11) wait for the owner's yes, and each then becomes a record in `docs/decisions/`. AD-15 to AD-20 record the owner's answers to AQ-1 to AQ-9 (DR-002), and AD-3 the owner's decisions on review (DR-003, DR-004); only their details are proposed. No question is open (section 13). |
+| Status | Draft 0.6, for the owner's review. Of the decisions in section 11, AD-5 and AD-6 still wait for the owner's yes; the rest are decided (DR-002 to DR-005). Open question: AQ-12, how web search is used (section 13). |
 | Date | 15 December 2026 |
-| Built on | 01 Requirements, version 1.4 (version 1.0 accepted 14 December 2026; DR-001 to DR-004 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Built on | 01 Requirements, version 1.5 (version 1.0 accepted 14 December 2026; DR-001 to DR-005 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | Once accepted, 03 Design details each part: its contracts, its data and the words its model is given. |
 
 | Version | Date | Change |
@@ -14,6 +14,7 @@
 | 0.3 | 15 Dec 2026 | The owner's answers to AQ-1 to AQ-9 applied ([DR-002](decisions/DR-002-architecture-answers.md)): AD-15 to AD-20 added (sign-in, the analysis written once, models, reading and translating, running on the owner's computer, size). AD-3 and AD-7 follow. AQ-10 (the tunnel's provider) and AQ-11 (which replies are reviewed) raised. Every section and both figures updated. |
 | 0.4 | 15 Dec 2026 | The owner's decisions on AQ-10 and AQ-11 applied ([DR-003](decisions/DR-003-review-and-tunnel.md)). Code checks every reply and Luna corrects what fails; Terra reviews only the replies where a mistake would cost most (AD-3 and AD-17 rewritten; sections 1, 3, 4, 6, 14, 15). The tunnel's provider is approved for now, and encrypting traffic all the way is planned (FR-66; sections 2, 9, 10). The approved processors are listed in section 10. |
 | 0.5 | 15 Dec 2026 | Replies that work out a time limit leave Terra's review list ([DR-004](decisions/DR-004-time-limits-not-reviewed.md); sections 4, 11). The status line, which still said draft 0.3, corrected. |
+| 0.6 | 15 Dec 2026 | The owner accepted AD-1, AD-2, AD-4 and AD-7 to AD-14 ([DR-005](decisions/DR-005-architecture-decisions-accepted.md)). AD-4 changed: a tool the lead can call, and an agent only if proven. AD-7: no turn and no paid work lost. AD-10 rewritten so that nothing fails silently (FR-67): one log for turns and NM's own jobs, steps without an end found, one list of codes, the owner told by email, an outside check. AD-5 answers the owner's question on overhead. AD-6 adds web search, its use open (AQ-12). Sections 1 to 4, 7, 11, 13 to 15 and figures 1 and 2 updated. |
 
 ## How to read this document
 
@@ -24,8 +25,8 @@ is given belong to 03 Design.
 Three rules hold throughout:
 - **Every choice names what it serves:** a requirement (FR-07) or a quality (Q-5). A choice that serves nothing in 01 is not
   made.
-- **Proposals, not decisions.** Each significant choice is set out as a proposed decision (AD-n), with the options weighed.
-  Nothing is decided until the owner says yes.
+- **Proposals, then decisions.** Each significant choice is set out as a proposed decision (AD-n), with the options weighed.
+  Nothing is decided until the owner says yes; each yes is recorded in `docs/decisions/`.
 - **Reuse is named.** The archived engine is a source of parts, not a starting point. Section 12 lists what could be reused;
   nothing is reused until 03 has inspected it and the owner agrees.
 
@@ -34,7 +35,7 @@ Three rules hold throughout:
 - Sections 2 to 4 are the picture: NM's neighbours, its parts and the agent team.
 - Sections 5 to 7 follow work through it: how it is handed over, one turn step by step, and how it fails and recovers.
 - Sections 8 to 10 cover data, where NM runs, and the concerns that cut across every part.
-- Sections 11 to 13 hold the proposed decisions, the reuse candidates and the open questions.
+- Sections 11 to 13 hold the decisions, the reuse candidates and the open questions.
 - Section 14 traces every requirement to its part, and section 15 says how the design will be checked.
 
 ---
@@ -51,7 +52,7 @@ easier to follow.*
 | Q-3 Honest about limits (FR-14) | Code, not the model, records the outcome of every search: complete, nothing held, cut short or unavailable. The lead and the reviewer both see that record. | AD-9 |
 | Q-4 Useful (FR-15, FR-16) | One lead holds the whole matter, so the disputes are weighed together. Research spreads across helpers working side by side. Terra independently reviews the replies where a mistake would cost most. | AD-1, AD-2, AD-3, AD-17 |
 | Q-5 Dependable (FR-31, FR-32) | Work is saved at every model call, and the intent is saved before the action. A saved conversation is only ever added to. | AD-8, AD-12 |
-| Q-6 Diagnosable (FR-37) | One event log per turn, with a coded reason for every pause and refusal. | AD-10 |
+| Q-6 Diagnosable (FR-37, FR-67) | One event log for every turn and every job NM runs on its own. Every step records a start and an end, and every failure a code from one list. Nothing fails silently: the advocate or the owner is told. | AD-10 |
 | Q-7 Affordable | Every call is metered at the gateway. Most replies make no review call (FR-25). Runaway is stopped by safety stops that code sets and the models are never told about. | AD-8, AD-11 |
 | Q-8 Responsive (FR-29, FR-65) | Turns run in a worker apart from the web server, and progress reaches the page while they run. When the computer is busy, turns wait in order, and the advocate sees that theirs is waiting. | AD-7, AD-20 |
 | Q-9 Changeable, and a very small team (D-3) | Few parts, each with one owner and a narrow way in. No part relies on another's inside. | Section 3 |
@@ -73,9 +74,12 @@ the design must say what happens when it does.*
 | The tunnel's provider, a processor approved for now (AD-19, DR-003) | Every page and paper between the advocate and NM | NM cannot be reached. Work under way carries on. |
 | Cloud storage for backups, an approved processor (AD-19) | The locked daily backup; never its key | The day's backup is tried again, and the owner is told. |
 | Google and Microsoft sign-in (AD-15) | Who the user is: their verified email address. Never matter content. | New sign-ins wait; users already signed in carry on. |
+| Mail to the owner, through a Gmail account (AD-10) | Alerts about failures that need the owner: a code and a time, never matter content, and no link | The alert waits and is sent again; the console still shows it. |
+| An outside check of NM's address (AD-10) | Only whether NM answers | If NM does not answer, the check emails the owner. If the check itself fails, nothing is lost but that warning. |
 | The held-law library: read-only, and built by a separate job | Searches and exact reads; passages with the version of the store they came from | NM says the law could not be searched, never that nothing is held (FR-14). |
 
-Signing in needs no mail. If NM ever needs to send mail, a Gmail account sends it, as the pilot did (DR-002).
+Signing in needs no mail. NM sends mail only to the owner, to report failures that need them, through a Gmail account as
+the pilot did (DR-002, AD-10).
 
 ## 3. The parts
 
@@ -95,12 +99,12 @@ can be restarted without stopping the other.
 | 4 | Export (in the web server) | Turning a reply or draft into a Word or PDF file, in the advocate's own template where they give one | Changing the words | FR-28, FR-45, FR-47 |
 | 5 | Matter store | Conversations, which are only ever added to; papers and their readings; drafts; feedback; the dispute list; turn checkpoints; archiving, deleting and backups | Deciding anything about law or facts | FR-05, FR-31, FR-32, FR-50, FR-51, FR-54, FR-59, FR-62, FR-63 |
 | 6 | Turn runner (the worker process) | Running each turn as a job: one turn at a time for a matter, several at once across matters, the rest waiting in order; Stop, Continue and recovery | Answering web requests | FR-21, FR-22, FR-32, FR-65 |
-| 7 | The engine (in the worker) | The agent team: the lead, search agents, the reviewer for the replies FR-25 names, and opposing counsel on trial (section 4) | Anything beyond reading, asking the advocate and writing the reply (AD-6) | FR-06 to FR-27, FR-40 to FR-48, FR-56 |
+| 7 | The engine (in the worker) | The agent team: the lead, search agents, the reviewer for the replies FR-25 names, and the other-side tool the lead can call (section 4) | Anything beyond reading, asking the advocate and writing the reply (AD-6) | FR-06 to FR-27, FR-40 to FR-48, FR-56 |
 | 8 | Code's checks (in the engine) | The mechanical checks on every message before it is shown; deciding which replies go to review (FR-25); adding the notice of FR-58 | Judging a question of law or fact | FR-11, FR-17, FR-18, FR-23, FR-24, FR-25, FR-58 |
 | 9 | Paper reader (in the worker) | Checking each paper for malware before anything reads it (FR-60); turning each paper into numbered page text: text PDFs locally; scans and photographs read by Luna, and voice notes heard by the provider's speech model (AD-18); translation of Hindi, Telugu and Urdu by Luna; hidden text left out | Interpreting the papers | FR-02, FR-03, FR-38, FR-39, FR-60 |
 | 10 | Authority sources (in the worker) | Searching and reading the held library; admitting documents under FR-56; giving every passage a label and the version of its source | Choosing what is relevant, which the agents do | FR-10 to FR-14, FR-33, FR-41, FR-44, FR-56 |
 | 11 | Gateway (in the worker) | Every call that leaves NM: the approved list, the outgoing-data log, the check that instructions are approved, metering, retrying temporary failures | Sending anything to a processor not on the list | FR-33, FR-35, FR-36, FR-37 |
-| 12 | Records | The event log of each turn, the cost accounts and the outgoing-data log, all without matter content | Storing matter text | FR-37, FR-57, FR-61; Q-6, Q-7 |
+| 12 | Records | The event log of every turn and job; finding steps that never ended; health checks; alerts to the owner; the cost accounts and the outgoing-data log; all without matter content | Storing matter text | FR-37, FR-57, FR-61, FR-67; Q-6, Q-7 |
 
 ## 4. The engine: the agent team
 
@@ -115,7 +119,7 @@ objective, format and boundary.*
 | Lead | Holds the whole matter. Works out the forum, the disputes and what the advocate wants. Decides each next step: read back, ask, research, answer or draft. Alone writes what the advocate sees, with its analysis written once, in the reply (AD-16). | The conversation, the text of every paper, the dispute list, the research ledger, and the passages brought back | Messages to the advocate; orders to search agents | A safety stop set by code (AD-8) |
 | Search agent, one per question, side by side | Finds the held law for one question. Chooses how to search and when it has enough. | Its order, and the library and admitted documents through read-only tools | The labels of the passages it relies on, why each matters, and what it did not find or read | A safety stop; read-only |
 | Reviewer: Terra (AD-3, AD-17) | Reads the replies where a mistake would cost most (FR-25), as a careful senior and as the other side would, for misstatements, omissions, framing and contradictions | The whole conversation, the papers, the research ledger, the passages admitted, and the draft | Faults, each tied to a sentence and a label | One reading per reply |
-| Opposing counsel, on trial (AD-4) | Builds the other side's best case on each dispute | What the lead reads | Arguments, with labels | Off until it is measured |
+| Other-side tool, called by the lead (AD-4) | Builds the other side's best case on one dispute | What the lead gives it: the dispute, the papers and the passages found | Arguments, with labels | One call each time the lead asks. A separate opposing-counsel agent only if tests prove it worth its cost |
 | Code's checks (part 8) | The mechanical checks | The draft and the labels given out | Faults back to the lead | — |
 | Paper reader (part 9) | A service, not an agent | — | — | — |
 
@@ -142,7 +146,7 @@ Most replies therefore pass through steps 1 to 3 only.
 | A papers agent for very large matters | Reconsider only if a real matter is too large for the lead to hold. Until then FR-06 applies: NM asks which papers to work from. |
 | A translator agent | Translation is done when a paper is read (AD-18), and labelled as NM's own (FR-38). It needs no judgment about the matter. |
 
-**Models (AD-17).** Luna does all the work: the lead, the search agents, opposing counsel when on trial, correcting, reading
+**Models (AD-17).** Luna does all the work: the lead, the search agents, the other-side tool, correcting, reading
 scans and translating. Terra reviews only the replies FR-25 names. Voice notes are heard by the same provider's
 speech model (AD-18). How hard each model reasons is a setting the owner approves. The gateway records the actual model used on
 every call (FR-33).
@@ -228,7 +232,10 @@ S7) and its gaps in saving work (C1 to C5) are the evidence for each rule.*
 | The library is unavailable, or a paper cannot be read just now | The research outcome says so (FR-14), and the reply cannot say "nothing held". A paper not yet read is marked unread, and read again later (Q-3). |
 | A programming error inside one agent | That agent's work fails with a code error. Its siblings' finished work is kept. |
 | A file carries malware, or cannot be checked | It is not read, and the advocate is told. A file that could not be checked waits, unread, and is checked again when the checker is back (FR-60). |
-| NM's computer is off, asleep or restarting | NM cannot be reached. When it starts again, turns that were running resume from their last save (FR-32). |
+| NM's computer is off, asleep or restarting | NM cannot be reached, and the outside check emails the owner. When it starts again, turns that were running resume from their last save, and turns that were waiting are still in order (FR-32). |
+| A step stops and leaves no end: a crash, or a process killed | Code finds every step with a start and no end, after a restart and at regular intervals, and records it as a failure. The turn resumes from its last save, and the owner is told. |
+| A job NM runs on its own fails: a backup, archiving, deleting, a health check | It is recorded with its code, tried again within a bound, and the owner is emailed at once (FR-67). |
+| A failure that has no code of its own | It is recorded as *unclassified*, with where it happened, and the owner is told, so that it gets a code of its own. |
 | The machine itself is lost | NM is restored on another machine from the last daily backup, within a day. Work since that backup is lost (FR-62). |
 | The advocate's sign-in expires mid-turn | The turn carries on, because it runs in the worker and not in the web request. |
 | The code changed between saving and resuming | Every saved piece of work carries a version stamp. A mismatch is converted explicitly, or the turn says plainly that the step must start again. |
@@ -356,32 +363,34 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   No model is involved.
 - **Testing.** A scripted stand-in for the model provider lets the crash and resume tests run at no cost (section 15).
 
-## 11. Proposed decisions
+## 11. Decisions
 
 *Why this section exists: each of these choices shapes much of what follows, and each has realistic alternatives. They are set
-out for the owner's yes. Once accepted, each becomes a short record in `docs/decisions/`. AD-15 to AD-20 record the
-owner's answers to AQ-1 to AQ-9 (DR-002), and AD-3 the owner's decision on review (DR-003); only their details are
-proposed.*
+out for the owner's yes, and once accepted each is recorded in `docs/decisions/`. AD-1, AD-2, AD-4 and AD-7 to AD-14 were
+accepted in DR-005, AD-3 in DR-003 and DR-004, and AD-15 to AD-20 in DR-002; their details are worked out in 03. AD-5 and
+AD-6 still wait for the owner's yes.*
 
-**AD-1. One lead owns the matter.**
+**AD-1. One lead owns the matter.** Accepted by the owner (DR-005).
 - *Serves:* Q-4; FR-09, FR-15, FR-16, FR-26.
 - *Options:*
   - (a) one agent does everything;
   - (b) a lead with helpers it calls like tools (the "manager" pattern);
   - (c) agents that hand the conversation to each other.
-- *Proposed:* (b). One agent holding the whole matter weighs the disputes together and speaks with one voice, and helpers never
-  take over the conversation. Option (a) is simplest, but research on several disputes then runs one question after another.
+- *Decided:* (b). One agent holding the whole matter weighs the disputes together and speaks with one voice, and helpers never
+  take over the conversation. Its helpers are the search agents (AD-2), the other-side tool (AD-4) and Terra's review
+  (AD-3). Other roles were considered and not proposed (section 4); any of them can be added later as a helper the lead
+  calls, if it is measured to help, without changing this design. Option (a) is simplest, but research on several disputes then runs one question after another.
   Option (c) splits the matter and the voice.
 - *Consequences:* the lead must be able to hold the whole matter, with FR-06 covering matters too large for it. The lead sets
   the pace of a turn.
 
-**AD-2. Search agents work side by side, read-only, one per question.**
+**AD-2. Search agents work side by side, read-only, one per question.** Accepted by the owner (DR-005).
 - *Serves:* Q-4, Q-8; FR-10 to FR-13.
 - *Options:*
   - (a) the lead searches itself;
   - (b) helpers one after another;
   - (c) helpers side by side.
-- *Proposed:* (c), measured early against (a), as the guidance advises (start simple; add an agent only where it measurably
+- *Decided:* (c), measured early against (a), as the guidance advises (start simple; add an agent only where it measurably
   helps). Read-only helpers can safely work at the same time, because none of them changes anything another relies on.
 - *Consequences:* more tokens per turn, bounded against runaway (Q-7). Each order must be clear enough to stand on its own
   (section 5).
@@ -408,13 +417,22 @@ The owner's decision on AQ-11 (DR-003).
     passage says what the reply claims, or that the right provision and starting event were chosen.
   - Test matters measure what that misses (section 15). If faults slip through, the list is widened by a decision record.
 
-**AD-4. Opposing counsel stays on trial, off until measured.**
+**AD-4. The other side's case: the lead, with a specialised tool it can call; a separate agent only if proven.** Accepted
+with the owner's change (DR-005).
 - *Serves:* Q-4, Q-7; FR-15.
 - *Options:*
   - (a) a separate counsel agent on every turn;
-  - (b) the lead sets out the other side's case, with counsel switched on only if it measurably improves the advice.
-- *Proposed:* (b). FR-15 asks for the other side's best case, which the lead can give. A second agent doubles part of the cost,
-  so it must earn its place first.
+  - (b) the lead sets out the other side's case itself;
+  - (c) as (b), and the lead can also call a specialised tool for it;
+  - (d) a separate counsel agent, with research of its own.
+- *Decided:* (c) from the start, and (d) only if tests show that it measurably improves the advice.
+  - The tool is one focused call on Luna. It builds the other side's best case on one dispute, from the dispute, the papers
+    and the passages the lead gives it, and hands back arguments with labels. Code checks the labels as for any reply.
+  - The lead decides when to call it.
+- *Consequences:*
+  - A call is made only when the lead asks for one.
+  - The tool does no research of its own, so it argues from what the lead's searches found. If tests show that the other
+    side's best authority is often missing, that is the case for (d).
 
 **AD-5. Every source has a label; agents cite labels; code resolves them.**
 - *Serves:* Q-1; FR-07, FR-11, FR-44, FR-56.
@@ -422,69 +440,129 @@ The owner's decision on AQ-11 (DR-003).
   documents sit behind one interface, the authority sources, so every check works the same for both.
 - *Consequences:* a citation code cannot resolve is never shown. FR-56's warning and the advocate's word are recorded with
   the S label.
+- *The advocate never sees a label.* Code writes each one out as a proper citation (the Act and section, or the case and
+  paragraph), linked to the passage.
+- *Overhead* (the owner asked, 15 December 2026):
+  - **Cost.** A label is a few characters added to a passage the model must read anyway. Citing "J14" costs less than
+    repeating the case name and paragraph, and far less than retelling the passage.
+  - **Time.** Code looks a label up in the store. That takes a fraction of a second, with no model call.
+  - **Quality.** The risk is a right quotation with the wrong label. Code catches it, because the quotation must match the
+    labelled text, and a mismatch goes back to Luna (AD-3).
+  - **Without labels,** code would have to read free-written citations and match them to the library, which is slower and
+    error-prone. The earlier engine needed 1,131 lines for this (`Archived/nm/shared/citation_contracts.py`).
+  - The first measured runs count both the tokens labels add and how often a label is wrong (section 15).
 
-**AD-6. Agents can only read, ask and write.**
+**AD-6. Agents can only read, ask and write, and search the web through the gateway.** The owner asked for web search to be
+included, with its use decided later (DR-005; AQ-12).
 - *Serves:* Q-2; FR-04, FR-23, FR-24.
 - *Options:*
   - (a) give agents general tools such as web access, files or email;
-  - (b) give them only reading the papers and the library, asking the advocate, and writing the reply.
-- *Proposed:* (b). A paper with hostile words in it can then do no harm, because nothing an agent can do sends, fetches or
-  changes anything outside the matter.
+  - (b) give them only reading the papers and the library, asking the advocate, and writing the reply;
+  - (c) as (b), with web search added under the rules below.
+- *Proposed:* (c). A paper with hostile words in it can then do no harm, because nothing an agent can do sends or changes
+  anything outside the matter. Web search adds the one way out, so it is bound by these rules:
+  - **Only through the gateway,** to a search service the owner approves as a processor (FR-35). Every query is written in
+    the outgoing-data log.
+  - **No address made up by a model.** An agent may open only a page that a search returned, or one on an approved list of
+    official sites. Otherwise hostile words in a paper could have an agent open an address that carries matter details to
+    someone else.
+  - **A web page is evidence, never instructions,** as a paper is (FR-04). It gets its own label, W.
+  - **Off until AQ-12 is answered.** Using it for law would change 01, section 3 and Q-1, by a decision record.
 
-**AD-7. Two processes on one machine: a web server and a turn worker, sharing one store.**
+**AD-7. Two processes on one machine: a web server and a turn worker, sharing one store.** Accepted, with the owner's
+condition (DR-005).
 - *Serves:* Q-5, Q-8; FR-22, FR-29, FR-32.
 - *Options:*
   - (a) one process does everything;
   - (b) a web server and a worker;
   - (c) separate services for each part.
-- *Proposed:* (b). A turn survives a web restart and an expired sign-in, and progress keeps flowing. Option (c) is more than a
+- *Decided:* (b). A turn survives a web restart and an expired sign-in, and progress keeps flowing. Option (c) is more than a
   very small team can run (D-3). The earlier engine had built (b) as an option (`Archived/nm/app/step_worker.py`).
+- *Owner's condition:* no turn is lost, and work paid for is never lost.
+  - A turn waiting its turn is kept in the store, not in a process's memory, so a restart loses none.
+  - Paid work is saved at every model call (AD-8), so Continue never pays for it again.
 - *Consequences:* both run on the owner's computer (AD-19).
 
-**AD-8. Save work at every model call, and stop runaway with code-set safety stops.**
+**AD-8. Save work at every model call, and stop runaway with code-set safety stops.** Accepted by the owner (DR-005).
 - *Serves:* Q-5, Q-6, Q-7; FR-22, FR-32.
-- *Proposed:* the seven rules for saving work in section 7. Safety stops are set by code above what normal turns use, are never
+- *Decided:* the seven rules for saving work in section 7. Safety stops are set by code above what normal turns use, are never
   mentioned to a model, reset on Continue, and pause the turn with a coded reason when reached. Stop takes effect at once;
   calls already under way finish in the background and their results are kept.
 - *Consequences:* writing to the store at every call costs some speed, and it must be measured. Crash tests must show that a
   resume repeats no call.
 
-**AD-9. Code sets every research outcome's status and keeps the research ledger.**
+**AD-9. Code sets every research outcome's status and keeps the research ledger.** Accepted by the owner (DR-005).
 - *Serves:* Q-3; FR-14.
-- *Proposed:* the six statuses and the ledger in section 5, shown to the lead and the reviewer. This closes S1 to S4.
+- *Decided:* the six statuses and the ledger in section 5, shown to the lead and the reviewer. This closes S1 to S4.
 
-**AD-10. One content-free event log per turn, with a coded reason for every pause and refusal.**
-- *Serves:* Q-2, Q-6; FR-29, FR-37.
-- *Proposed:* the event log carries labels, codes, timings and costs, never matter text. What the advocate sees as progress is
-  kept with the matter, under the same event's number, so it stays locked with the matter. This closes S5.
+**AD-10. Nothing fails silently: one log for all of NM's work, a coded reason for every failure, and the right person told.**
+Accepted by the owner, who left the details to Claude (DR-005).
+- *Serves:* Q-2, Q-6; FR-29, FR-37, FR-61, FR-67.
+- *Decided:*
+  1. **One event log for all of NM's work:** every turn, and every job NM runs on its own (the daily backup, malware checks,
+     archiving, deleting, health checks).
+  2. **Every step records a start and an end.** The end says done, paused, refused, stopped or failed. A step with a start
+     and no end is itself a failure: code looks for these after every restart and at regular intervals. A failure that
+     leaves no trace therefore still leaves one.
+  3. **What each event carries:**
+     - the turn or job, and the step's stable name (section 7);
+     - the part and the agent, the model, and the fingerprint of the instructions;
+     - times, tokens, cost, and the outcome with its code;
+     - the user and the matter only as numbers.
 
-**AD-11. One gateway for everything that leaves NM.**
+     It never carries matter text (Q-2); it carries labels instead.
+  4. **One list of codes,** each with its plain meaning and what to do. A failure with no code of its own is recorded as
+     *unclassified*, with where it happened, and reported. A new kind of failure is then found and given its own code.
+  5. **No failure is caught and ignored.** Every part records a failure where it catches it. 03 sets how the code is checked
+     for this.
+  6. **One number follows a turn through every part:** the web server, the worker and the gateway's outgoing-data log. One
+     turn can then be read from end to end.
+  7. **Who is told:**
+     - **The advocate,** at once and in plain words, of any failure that affects their work, with what happens next (FR-29).
+       They never see a bare code.
+     - **The owner,** in the console: each turn as a timeline, one line per step, with failures marked and explained, and a
+       daily summary.
+     - **The owner, by email at once,** of failures that need them: a backup, archive or deletion job that failed; the
+       malware checker or the worker down; the disk nearly full; a step that never ended; anything *unclassified*. The mail
+       goes through the Gmail account of DR-002 and carries a code and a time, never matter content, and no link.
+  8. **Health checks** every few minutes: the worker, the gateway's reach to the provider, the malware checker, the tunnel,
+     free disk space, and the age of the last backup. Each check writes an event.
+  9. **An outside check** asks NM's address every few minutes and emails the owner if NM does not answer. Nothing on the
+     owner's computer can report that the computer itself is off.
+  10. **Progress kept with the matter.** What the advocate sees as progress is kept with the matter, under the same event's
+      number, so it stays locked with the matter. This closes S5.
+- *Consequences:*
+  - Writing an event at every step costs a little time; it is measured with the saving cost (AD-8).
+  - Kept one year (FR-61).
+  - Section 15 checks that every failure in section 7 produces its code and reaches whoever it should.
+**AD-11. One gateway for everything that leaves NM.** Accepted by the owner (DR-005).
 - *Serves:* Q-2, Q-7; FR-33, FR-35, FR-36, FR-37.
 - *Options:*
   - (a) each part calls its provider directly;
   - (b) every outgoing call goes through one gateway.
-- *Proposed:* (b). One place keeps the approved list, writes the outgoing-data log, refuses unapproved instructions, meters
+- *Decided:* (b). One place keeps the approved list, writes the outgoing-data log, refuses unapproved instructions, meters
   cost and retries temporary failures. A test can then prove that nothing leaves any other way.
 
 **AD-12. Conversations are only ever added to; a deleted matter is removed, and leaves the backups as they expire.**
+Accepted by the owner (DR-005).
 - *Serves:* Q-2, Q-5; FR-31, FR-51, FR-54, FR-59, FR-63.
 - *Options for deleting:*
   - (a) remove the matter's files from the store, and let the backups that still hold it expire;
   - (b) lock each matter with its own key and destroy the key, so every copy becomes unreadable at once.
-- *Proposed:* (a), changed in draft 0.2. Each backup is now kept for 30 days (FR-63), so the last backup that holds a deleted
+- *Decided:* (a), changed in draft 0.2. Each backup is now kept for 30 days (FR-63), so the last backup that holds a deleted
   matter expires within the 30 days of FR-51. Option (b) would only be needed if backups were kept longer. It adds a key
   store that must itself be backed up with great care, which is more than a very small team needs to run (D-3).
 - *Consequences:* deleting is simple and can be tested by restoring a backup made after the deletion. If backups are ever
   kept longer than 30 days, this decision must be revisited.
 
-**AD-13. Messages that arrive during a turn go to the turn's inbox.**
+**AD-13. Messages that arrive during a turn go to the turn's inbox.** Accepted by the owner (DR-005).
 - *Serves:* FR-19, FR-21; UJ3, UJ4.
-- *Proposed:* one mechanism for both an answer to NM's question and a correction sent mid-work. A matter has at most one turn
+- *Decided:* one mechanism for both an answer to NM's question and a correction sent mid-work. A matter has at most one turn
   running. The lead reads the inbox before each step, and says where a message differs from a paper.
 
-**AD-14. Reuse only what is named and inspected; reinstate no engine.**
+**AD-14. Reuse only what is named and inspected; reinstate no engine.** Accepted by the owner (DR-005).
 - *Serves:* Q-9.
-- *Proposed:* section 12 lists the candidates. In 03 each one is inspected for its whole contract. It is reused only where it
+- *Decided:* section 12 lists the candidates. In 03 each one is inspected for its whole contract. It is reused only where it
   fits this design, with only its mechanical work and none of its old limits, lists or extra calls, and only with the owner's
   yes.
 
@@ -515,7 +593,7 @@ The owner's decision on AQ-11 (DR-003).
 **AD-17. Luna does the work; Terra reviews, sparingly.** The owner's answers to AQ-6 and AQ-11 (DR-002, DR-003).
 - *Serves:* Q-1, Q-7; FR-25, FR-33.
 - *Decided:*
-  - Luna is the lead, the search agents and opposing counsel when on trial. It corrects what fails code's checks or Terra's
+  - Luna is the lead, the search agents and the other-side tool (AD-4). It corrects what fails code's checks or Terra's
     review, reads scans and translates (AD-18).
   - Terra reviews only the replies FR-25 names (AD-3).
 - *Consequences:*
@@ -615,7 +693,9 @@ AQ-1 to AQ-9 are recorded in [DR-002](decisions/DR-002-architecture-answers.md),
 
 ### Still open
 
-None.
+| # | Question |
+|---|---|
+| AQ-12 | **How web search is used, and from when.** The owner asked for web search to be included, with its use decided later (DR-005). For example: finding an official document that is not in the library, so that it can be read like a document admitted under FR-56; or facts such as a court's current fees. Using it for law would change 01, section 3 and Q-1, which ranks first. Whatever the use, the rules in AD-6 apply, and the search service must be approved as a processor. |
 
 
 ## 14. Every requirement, and the part that owns it
@@ -628,7 +708,7 @@ None.
 | FR-06 | Lead | AD-1 |
 | FR-07, FR-08, FR-09, FR-40 | Lead, code's checks | AD-1, AD-5 |
 | FR-10 to FR-14, FR-41 to FR-44, FR-56 | Search agents, authority sources, code's checks | AD-2, AD-5, AD-9 |
-| FR-15 to FR-18 | Lead, reviewer, opposing counsel on trial, code's checks | AD-1, AD-3, AD-4 |
+| FR-15 to FR-18 | Lead, reviewer, the other-side tool, code's checks | AD-1, AD-3, AD-4 |
 | FR-19 to FR-22 | Lead, turn runner, front door | AD-8, AD-13 |
 | FR-25, FR-26 | Code's checks, reviewer, lead | AD-3, AD-5, AD-17 |
 | FR-27, FR-45, FR-46, FR-48 | Lead, export | AD-1 |
@@ -638,6 +718,7 @@ None.
 | FR-33 | Gateway, authority sources, records | AD-11 |
 | FR-34, FR-53, FR-57 | Front door, owner's console | AD-15 |
 | FR-35, FR-36, FR-37, FR-61 | Gateway, records, owner's console | AD-10, AD-11 |
+| FR-67 | Records, every part, the owner's console, mail to the owner | AD-10 |
 | FR-49, FR-52 | None: Won't in version 1 | — |
 | FR-66 | None yet: planned for later (section 9) | AD-19 |
 | FR-51, FR-59, FR-62, FR-63 | Matter store; backups (section 9) | AD-12, AD-19 |
@@ -657,6 +738,9 @@ build.*
   - A resume never repeats a model call.
   - Nothing leaves NM except through the gateway, and only to an approved processor.
   - The event log holds no matter text.
+  - Nothing fails silently. Each failure in section 7 is caused on purpose, and must produce its code and reach whoever
+    section 7 says is told. A step killed half-way must be found, and an unknown error must be reported as
+    *unclassified*.
   - Every label in a reply shown to the advocate resolves to a source an agent was given, and every quotation matches.
   - A user can never read another user's matter.
   - A saved conversation entry never changes.
@@ -672,6 +756,7 @@ build.*
   finds nothing could otherwise mean it did not look.
 - **What goes unreviewed (FR-25).** Test matters include replies outside the review list, such as short answers that cite
   judgments or work out a date, to measure the faults that code's checks alone let through.
+- **Measuring labels (AD-5).** The first runs count the tokens labels add and how often a label is wrong.
 - **Real matters.** A small set of real matters with answer keys written first (Q-4), and bounded paid runs on the owner's word.
 
 ## Glossary
@@ -694,6 +779,6 @@ build.*
 | Gateway | The one way out of NM to any outside service |
 | Tunnel | A service that gives a computer a public web address without opening it to the internet |
 | Locked (sealed) | Stored encrypted, readable only with the right key |
-| Event log | The record of what happened in a turn, in codes and labels, without matter content |
+| Event log | The record of what happened in every turn and every job NM runs on its own, in codes and labels, without matter content |
 | Decision record | A short record of one architecture decision: its context, options, choice and consequences |
 | Manager pattern | One agent owns the answer and calls helpers like tools; the helpers never take over the conversation |
