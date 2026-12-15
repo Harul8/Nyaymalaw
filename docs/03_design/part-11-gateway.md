@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.12, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)). DQ-22 accepted: H31 also carries the list of deletions ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Status | Draft 0.13, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)). DQ-22 accepted: H31 also carries the list of deletions ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-018](../decisions/DR-018-late-papers-restores-last-days.md) |
@@ -61,9 +61,9 @@ Every card here is at version 1. Every call through the gateway:
 |---|---|
 | Used by | The engine (the lead, search agents, the reviewer, the other-side tool) and the paper reader (reading scans, hearing voice notes, translating) |
 | Purpose | Every call to a model. |
-| Input | The approved version's fingerprint *(strict)*. The instructions. The material: the matter's text, page images or recordings, with papers inside a block marked as evidence, as the calling part built it (02 section 10). The tools offered, by their card names *(strict)*. Where code will act on the output, the shape it must have *(strict)*. The numbers of the turn, step, account and matter *(strict)*. |
+| Input | The approved version's fingerprint *(strict)*. The instructions. The material: the matter's text, page images or recordings, with papers inside a block marked as evidence, as the calling part built it (02 section 10). In a turn's later rounds, the model's own working from the earlier ones, locked, as the provider gave it. The tools offered, by their card names *(strict)*. Where code will act on the output, the shape it must have *(strict)*. The numbers of the turn, step, account and matter *(strict)*. |
 | Task | 1. Checks the processor and the kind. 2. Works out the fingerprint itself, from the instructions, the model and how hard it reasons, and refuses the call unless that fingerprint is approved (FR-36). Instructions changed under an approved fingerprint are refused too. 3. Checks that the account is not suspended, and its balance, and sets aside the most the call could cost; with nothing left, refuses the call (section 4; DR-015). 4. Sends the call, asking the provider not to keep it, so matter text is not stored with the provider (Q-2, 02 section 7). 5. Tries temporary failures again (section 4). 6. Meters the tokens and cost, takes the cost off the balance, and records the model the provider actually used (FR-33). |
-| Output | The model's output, as it came. Tokens, cost, the model actually used, and the provider's own request number. |
+| Output | The model's output, as it came. Its working, locked by the provider so that only its models can read it, for the caller to keep and send back (part 7, section 2.2). Tokens, cost, the model actually used, and the provider's own request number. |
 | Failures | `access.allowance_used`, `access.suspended`, `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.instructions_not_approved`, `gateway.not_allowed`, `gateway.key_missing`. |
 | Side effects | The provider is paid for the call. The caller saves the output at once (H28), because the provider keeps no copy. |
 | Bound | 10 minutes, as an assumption. Long reasoning can take minutes; past the bound, the call counts as a temporary failure. |
@@ -175,12 +175,18 @@ told to set a new one. A mail that said only "your code" would look like a mista
 - *Temporary:* the provider is busy, a rate limit is hit, the network fails, or the provider has its own error. The gateway
   tries again, waiting longer each time, or as long as the provider asks. After the last try it returns
   `gateway.provider_temporary`, and the turn pauses with that reason (02 section 7).
+  When it says that it is busy, every call NM has under way waits until that time, not only the one that was refused. All NM's users share one account
+  with the provider, so calls that each tried again by themselves would keep it busy.
 - *Lasting:* the provider refuses the call as made, for example because it is too long or malformed. It is not tried again,
   because it would fail the same way. It returns `gateway.provider_refused`.
 
 **Metering.** Each call's cost is worked out from the tokens the provider reports and the price list kept in the installed
 code, with the date of its prices. The cost goes into the call's event and its outgoing-data entry. The turn runner holds
 the safety stops (AD-8) and reads the cost from there. Each month the totals are compared with the provider's bill.
+
+**An answer that never came.** If the connection is lost, or the call passes its bound, the provider may have done the work and charged for it, and NM cannot
+know. That try is recorded as *cost not known*. It is counted apart in the totals, so they never look complete when they are not, and it is never
+taken off the advocate's balance. The monthly comparison with the bill shows what such tries cost.
 
 **The balance (FR-73, DR-015).** Every model call passes through here, so this is the one place where the check cannot be missed.
 - *Before the call,* in one transaction on the accounts file: a suspended account is refused with `access.suspended`. If the balance, less what is already set aside for calls under
@@ -217,6 +223,7 @@ What the advocate is told for each is in [shared.md](shared.md), section 5.
 | Setting | Starting value | Why | Measured by |
 |---|---|---|---|
 | Tries for a temporary failure | 3, waiting 2, 10 and 30 seconds, or longer if the provider asks | Most busy spells pass within a minute | The provider's rate-limit events |
+| Calls out to the provider at once | 16 | Several users' turns share one account with the provider. The earlier engine's number | The provider's rate-limit events |
 | Bound for a model call | 10 minutes | Long reasoning takes minutes | The calls' own durations |
 | Bound for a search or a page | 30 seconds | A search service answers in seconds | Their durations |
 | Largest page taken | 5 MB; for a file, 25 MB | A legal page is far smaller; larger ones are usually not text. A scanned judgment is larger | Pages and files refused for size |
@@ -240,28 +247,26 @@ What the advocate is told for each is in [shared.md](shared.md), section 5.
   call.
 - **Suspension.** A suspended account's call is refused, and nothing is sent.
 - **The provider keeps nothing.** Every model call asks the provider not to keep it.
-- **Temporary and lasting.** A scripted busy spell is retried and then reported. A refused call is not retried.
+- **Temporary and lasting.** A scripted busy spell is retried and then reported. A refused call is not retried. While one call waits out a busy spell, no
+  other goes out.
+- **The model's working** goes back with the next round exactly as it came, and to the same model only.
 - **Pages.** A page not returned by a search in this turn, nor on the official list, is refused.
 - **Alerts.** The made-up phrase never reaches a mail; the mail holds only the fixed words, code, meaning, time and count.
 - **Backups.** An unlocked package is refused, and so is an unlocked list of deletions. A sent package is checked whole at the storage. A list cut off
   while it was being sent leaves the one before it in place.
 - **Every call is in the log,** including those refused and failed, with no matter words (the made-up phrase test of
   [data.md](data.md), section 6).
-- **Metering.** The cost recorded matches the tokens reported times the price list.
+- **Metering.** The cost recorded matches the tokens reported times the price list. A call cut off before its answer is counted as *cost not known*, and the
+  balance does not change.
 - **The balance.** Calls started together cannot spend the same money twice; a call is charged once; with nothing left, nothing is
   sent.
 - **Keys.** No key appears in any record, log or file of the code.
 
 ## 9. Reuse
 
-02 section 12 names these candidates:
-- `shared/egress_contracts.py`, `egress_policy.py` and `egress_log_store.py`: the approved processors and the outgoing-data
-  log;
-- `shared/model_openai_adapter.py`, `model_metered.py`, `model_traced.py` and `model_policed.py`: calls to the model
-  provider, metered and traced;
-- `shared/model_scripted.py` and `model_replay.py`: the scripted stand-in, and recorded calls.
-
-They are inspected in the reuse file against this design, and none is taken before then (AD-14).
+Inspected in [reuse.md](reuse.md), section 3.11. Proposed, if the owner agrees (DQ-24): the approved list's checks (`shared/egress_contracts.py`), what is tried again and how long NM
+waits (`model_transport.py`), the price of a call (from `model_config.py`), and mail through Gmail (`arrive/mail_gmail.py`). The calls themselves
+(`model_openai_adapter.py`) are a guide. The wrappers that metered, traced and guarded each call are not taken: the gateway does that work in one place.
 
 ## 10. Done
 

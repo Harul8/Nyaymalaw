@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.6, for the owner's review. DQ-4 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)); DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Status | Draft 0.7, for the owner's review. DQ-4 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)); DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3 to 6, AD-1 to AD-6, AD-9, AD-16, AD-17; DR-011 |
@@ -61,13 +61,20 @@ This is the heart of the part, so it comes before the cards.
 | The dispute list: each dispute's X label, name, latest standing sentence (AD-16) and the last days that now hold for it; and those that hold for the matter as a whole (DR-018). One that the lead has named but no reply has added yet is marked *proposed* | Matter store (H44) |
 | The research ledger (AD-9), each answer with its date and the version of the library it was found in. "Nothing held" from an earlier library may no longer be true | Matter store (H44) |
 | The list of the advocate's own items: each one's name and when to use it (FR-69) | Matter store (H44) |
-| Within the turn: its earlier rounds, the results of its tools, and the new messages | The turn's saved steps |
+| Within the turn: its earlier rounds, with its own working from each; the results of its tools; and the new messages | The turn's saved steps |
 
 **Too large to read whole (FR-06).** Code measures the view before the first round. If the papers would fill more of the
 model's window than the setting allows (section 6), the papers are given as a list, with each one's pages and size, not
 their text. The lead then asks the advocate which to work from. When the advocate has answered, the lead names those papers
 in its hand-in, and code records them with the matter (H26). From then on the view holds those papers whole and the others
 by name. Nothing is ever cut or summarised without the advocate knowing.
+
+**The lead keeps its train of thought.** NM asks the provider to keep nothing (Q-2), so the provider cannot remember how the lead reasoned in its last
+round. Without that, each round would begin its thinking again, slower and at more cost. So the provider hands the model's working back with each
+answer, locked so that only its own models can read it. NM saves it with the step and sends it with the next round.
+- It is sent only within the turn, to the same model. The same holds for a search agent's rounds.
+- If a turn resumes and the provider no longer accepts it, the round goes on without it. The replies, orders and results are all there.
+- NM cannot read it, and shows it to no one.
 
 **Order, for cost and speed.** The view is put together in the same order every round, the parts that do not change first:
 the instructions, the papers, the conversation; then the dispute list, the ledger, and what is new. The provider can then
@@ -292,7 +299,7 @@ under way finish and are saved. Continue carries on from there.
 ## 9. Reuse
 
 02 section 12 names no candidate for the engine itself. It is new. The earlier engine's lessons come in as measured facts
-(the settings above), not as code.
+(the settings above, and [reuse.md](reuse.md), section 5), not as code.
 
 ## 10. Done
 

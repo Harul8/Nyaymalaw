@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.14, for the owner's review |
+| Status | Draft 0.15, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -132,7 +132,8 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `store.write_failed` | 5 | A write could not be saved: the disk is full, or the file is damaged | NM could not save this, and has paused until it can | Yes | The turn pauses |
 | `store.file_damaged` | 5 | A file or a locked field failed its check when read | This paper cannot be read just now | Yes | Not read; restored from a backup if needed |
 | `store.key_missing` | 5 | The store key could not be found, or did not fit | NM is unavailable | Yes | NM does not open its store; every request gets one plain page ([part-02-front-door.md](part-02-front-door.md), section 3.8) |
-| `store.version_unknown` | 5 | A database file's version is not one this code knows | NM is unavailable | Yes | As above, and nothing is changed |
+| `store.file_missing` | 5 | A database file is not in its place | NM is unavailable | Yes | NM does not make a new, empty one. It opens nothing until the file is back or a backup is restored |
+| `store.version_unknown` | 5 | A database file's version is not one this code knows | NM is unavailable | Yes | As for a missing key, and nothing is changed |
 | `store.delete_failed` | 5 | The deletion job failed | Nothing: the matter is already gone from their list | Yes | Tried again |
 | `store.archive_failed` | 5 | The archiving job failed | Nothing | Yes | Tried again |
 | `store.clear_failed` | 5 | The clearing job failed | Nothing | Yes | Tried again |

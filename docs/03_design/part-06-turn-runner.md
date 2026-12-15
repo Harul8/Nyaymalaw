@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.6, for the owner's review. DQ-21 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Status | Draft 0.7, for the owner's review. DQ-21 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 6), sections 6 and 7, AD-7, AD-8, AD-13, AD-20 |
@@ -275,8 +275,9 @@ minutes. The starting values below sit well above that, and are set again from t
 
 ## 9. Reuse
 
-02 section 12 names these candidates: `app/step_jobs.py`, `step_worker.py` and `activity.py`, which ran steps as jobs in a
-worker process. They are inspected in the reuse file against this design, and none is taken before then (AD-14).
+Inspected in [reuse.md](reuse.md), section 3.6. Proposed, if the owner agrees (DQ-24): `app/activity.py`, which knows what is at work and lets NM stop in an orderly way.
+`step_jobs.py` and `step_worker.py` are guides: the rule for who is next, and how often a worker says that it is alive. Their line of waiting
+work was kept in memory, and NM's is in the store (AD-7).
 
 ## 10. Done
 

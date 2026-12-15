@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review. DQ-6 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
+| Status | Draft 0.4, for the owner's review. DQ-6 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 5 and 10, AD-5, AD-6; DR-007, DR-011 |
@@ -27,19 +27,21 @@ and the agents never touch a store directly.*
 
 ## 2. The held library
 
-**What is there.** On 15 December 2026, the library folder (`legal_database`, about 15 GB) held, by name:
-- `raw_data`: the original texts, in `BareActs`, `CaseLaws` and `IndiaCode`;
-- `vector_store`: the stores searched, `acts_v5`, `judgments_v4`, `caselaws_v2.index`, `caselaws_bm25s` and `chunks.db`;
-- `succession_map.csv`: a map from the old criminal laws' sections to the new ones (dated 25 August 2026).
+**What is there.** The folder `legal_database` (about 15 GB) holds the original texts, the stores that are searched, and a map from the old criminal laws'
+sections to the new ones. NM opens three things in it, by name, and nothing else: the stores `acts_v5` and `judgments_v4`, and `succession_map.csv`.
+- What they hold was measured on 14 December 2026, and its home is 01, Appendix A.
+- How that meets each need below was looked at on 15 December 2026, and is in [reuse.md](reuse.md), section 6. In short: the Acts, the judgments and the old sections'
+  successors are held; the earlier wording of an amended section, a judgment's full date and its later treatment are not.
+- The search by meaning also needs a small model and two records that are kept outside this folder (DQ-25). A small index of the judgments, also outside it,
+  has their dates, and pointers to later treatment (DQ-26).
 
-Only their names were looked at. What each holds, and whether it holds what this part needs, is **not assessed** until the
-reuse file inspects it. The library is opened read-only, and nothing in this design writes to it.
+Everything is opened read-only, and nothing in this design writes to it.
 
 **What this part needs from it, and what it does where it is missing:**
 
 | Need | Serves | Where the library does not hold it |
 |---|---|---|
-| Each Act's sections, with their text | FR-10, FR-11 | — |
+| Each Act's sections, with their text | FR-10, FR-11 | Held |
 | The version of a section in force on a given date | FR-41 | Read exactly says it holds only the text as of a date, and the lead tells the advocate |
 | Up to what date each store is current | FR-41 | NM says it does not know, rather than guess |
 | The old criminal laws' sections and their successors | FR-41 | Read exactly says the map has no entry |
@@ -65,8 +67,8 @@ model reads ([shared.md](shared.md), section 7).
 | Purpose | Find passages in the held library and in the documents admitted in this matter. Ask in plain words, as you would ask a librarian; narrow by kind, court, Act or dates where it helps. |
 | Input | **What to look for** *(free)*. Optional *(strict)*: the kind (Acts, judgments, admitted documents), the court, the Act, a range of dates, and the date on which the law must be in force. Example: *notice to quit served by email, under a lease requiring notice in writing; judgments; High Courts; from 2010.* |
 | Task | Searches the library's stores, by meaning and by words, as they are held. Gives each passage its label (H23). |
-| Output | Passages, best first, each with its label, a short piece of its text, where it is from, and for a judgment its court and date. If nothing is held: none, which is a true answer, not a failure. |
-| Failures | `library.unavailable`. `handover.refused` (a filter it cannot read). |
+| Output | Acts, judgments and admitted documents each in a list of their own, best first: scores from different stores cannot be compared, so one list would let one push out the other. Each passage has its label, a short piece of its text, where it is from, and for a judgment its court and date. If nothing is held: none, which is a true answer, not a failure. |
+| Failures | `library.unavailable`, also when only one of the stores asked for answers: what it found is given, and the other is named. `handover.refused` (a filter it cannot read). |
 | Side effects | Labels given out are recorded (H23). |
 | Bound | 5 seconds a search, as an assumption. |
 
@@ -143,7 +145,7 @@ H46 (saving).
 
 | Setting | Starting value | Why | Measured by |
 |---|---|---|---|
-| Passages a search returns | 10 | Enough to choose from; more costs the agent reading time | Test questions with known answers |
+| Passages a search returns, of each kind | 10 | Enough to choose from; more costs the agent reading time | Test questions with known answers |
 | Paragraphs around a passage when asked | 2 each side | Enough to tell the court's reasoning from what it quoted | Test questions on FR-43 |
 | Results a web search returns | 8 | As for the library | Test searches |
 | The approved list of official sites | As in section 4 | AD-6 | — |
@@ -171,13 +173,9 @@ H46 (saving).
 
 ## 9. Reuse
 
-02 section 12 names `core_engine/retrieval.py` (2,185 lines), `engine/library.py` and `engine/library_tools.py` (searching
-the held stores, exact reads, the exact identity of Acts and judgments), and `shared/citation_contracts.py` with
-`core_engine/citations.py` (reading provision references). They are inspected in the reuse file against this design, and
-none is taken before then (AD-14).
-
-The earlier engine also kept a checked list of Acts' short names, such as "IPC" for the Indian Penal Code. It is not on 02's
-list, so it is reused only if the owner adds it.
+Inspected in [reuse.md](reuse.md), sections 3.10 and 6. Proposed, if the owner agrees (DQ-24): from `core_engine/retrieval.py`, opening a store safely, the two searches and the exact
+reads; from `shared/citation_contracts.py`, matching an Act's name and a provision. `engine/library.py` is a guide. The second model that put results in
+order is not used. The checked list of Acts' short names, such as *IPC*, is DQ-27.
 
 ## 10. Done
 

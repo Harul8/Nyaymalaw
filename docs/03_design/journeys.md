@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review. DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Status | Draft 0.3, for the owner's review. DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -234,7 +234,7 @@ right.
 | F18 | New instructions wait for the owner, or one in use is withdrawn | `gateway.instructions_not_approved` | Before a turn starts (H12), and at each call | The turn keeps its place and goes on by itself once the owner approves | Advocate; owner by email |
 | F19 | The account is suspended | `access.suspended` | The gateway, before each model call; the front door, at each request | Everything. Once it is lifted, Continue goes on | Advocate |
 | F20 | The matter is deleted while NM works on it | None: it is the advocate's own wish | Before each step or page (H49), and when a call comes back | Nothing more is saved or started. The deletion job waits until no worker holds the matter | Nobody else |
-| F21 | NM cannot open its store | `store.key_missing`, `store.version_unknown` | At start | Nothing is changed. NM answers every request with one plain page saying it is unavailable, and tells the outside check that it is not working | Anyone who opens NM; owner by email |
+| F21 | NM cannot open its store | `store.key_missing`, `store.file_missing`, `store.version_unknown` | At start | Nothing is changed. NM answers every request with one plain page saying it is unavailable, and tells the outside check that it is not working | Anyone who opens NM; owner by email |
 | F22 | A save fails, or something saved cannot be read | `store.busy`, `store.write_failed`, `store.file_damaged` | The store itself, at that moment | What was saved before. Busy: tried again. Not written: the turn pauses. Damaged: not read, and restored from a backup if needed | Advocate; owner by email, except for *busy* |
 | F23 | The records cannot be written | `records.unwritable` | The write fails | The work goes on. Each event goes to the program's own emergency file, and moves across later | Owner by email |
 | F24 | A file for download cannot be made as asked | `export.failed`, `export.pdf_failed`, `export.template_not_used` | Export reads its own file back, word for word | The reply is safe. A plain layout, or the Word file, is offered where that is the answer | Advocate; owner by email for the first, and for the second if it repeats |

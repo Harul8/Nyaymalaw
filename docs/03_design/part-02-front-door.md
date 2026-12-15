@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.10, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)) |
+| Status | Draft 0.11, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
@@ -433,7 +433,8 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
 
 ## 8. Reuse
 
-Under `Archived/nm/`. Each piece is inspected before it is taken (AD-14), and brings only its mechanical work.
+Under `Archived/nm/`. Each piece was inspected, and [reuse.md](reuse.md), section 3.2, gives the verdicts. Nothing is taken until the owner agrees (DQ-24), and
+each brings only its mechanical work (AD-14).
 
 | Archived code | What it does | Candidate for |
 |---|---|---|

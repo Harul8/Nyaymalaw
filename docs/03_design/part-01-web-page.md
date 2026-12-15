@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.19, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). DQ-21 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Status | Draft 0.20, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). DQ-21 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: nineteen boards, covering most of the screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016. A draft's own sheet, its download step by step, and both on a phone were drawn the same day from part 4, and accepted by the owner, with the workspace's reply now offering a PDF too. Not drawn: starting a matter, the list of all matters with the archive, and the public pages other than Home, which keep the archive's pages (section 3.1) |
 | Part of | [03 Design](README.md) |
@@ -286,7 +286,7 @@ The page offers no stand-in of its own: the front door's tests drive it through 
 ## 12. Reuse
 
 Under `Archived/nm/`. Only the look and the markup are candidates (D486's rule: the mechanical work, nothing of the old
-features). Each is inspected before it is taken (AD-14).
+features). Each was inspected, and [reuse.md](reuse.md), section 3.1, gives the verdicts. Nothing is taken until the owner agrees (DQ-24).
 
 | Archived file | What it is | Candidate for |
 |---|---|---|

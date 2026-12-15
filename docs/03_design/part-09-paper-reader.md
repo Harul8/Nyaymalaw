@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.7, for the owner's review |
+| Status | Draft 0.8, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 6, 7 and 10, AD-18 |
@@ -56,9 +56,13 @@ and says plainly how each page was read.*
   advocate can see what was refused, and is deleted with the matter.
 - **The checker is unavailable:** the file waits, unread, and the advocate is told (`upload.unchecked`). It is checked when
   the checker is back. The owner is emailed.
-- **A point for the owner's computer.** Windows' own Defender also scans files as NM writes them. Its *automatic sample
-  submission* can send a suspicious file to Microsoft, which is not an approved processor (FR-35). It must be turned off on
-  the computer NM runs on. This is an install step, and the health check confirms it.
+- **The checker's own size limit is above NM's largest file** (section 5). A checker has limits of its own, and a file above them is never checked.
+  It would wait for ever.
+- **A point for the owner's computer.** An antivirus program also scans files as NM writes them, and it may send a suspicious file, or
+  facts about it, to its maker, which is not an approved processor (FR-35). On this computer Windows' own Defender is switched off, and Norton
+  does that work (checked on 15 December 2026). Whichever is live, its sending of files must be turned off on the computer NM runs on.
+  This is an install step, and the health check confirms which checker is live and, for Defender, that sending is off. Norton also opens NM's
+  encrypted connections: what to do about that is DQ-28 ([reuse.md](reuse.md), section 8).
 
 ### 3.2 Kinds of file
 
@@ -83,6 +87,10 @@ show when printed:
 - in a colour that stands out from what is behind it;
 - above a smallest size;
 - not in a layer that is switched off, and not covered by an image.
+
+**A scanner's own invisible text.** Many scans carry the scanner's reading of the page as invisible text over the picture. It does not show, so it is
+left out like any other, and the page is read by the model from its image. *Why:* it is a place to hide words that the advocate would never see, and
+scanners misread.
 
 What is left out is counted in the page's record, never kept as text (data.md, section 5.1). A page read by the model is
 read from its image, so it shows only what is visible.
@@ -148,9 +156,9 @@ read from its image, so it shows only what is visible.
 ## 7. Tests
 
 - **Malware.** The standard harmless test file is found; nothing reads it. With the checker unavailable, the file waits, and
-  no model sees it.
+  no model sees it. A file of the largest size NM takes is checked, not left waiting.
 - **Hidden text.** Test papers with white text, tiny text, text outside the page and text in a hidden layer: none of it
-  reaches the page's text (FR-03).
+  reaches the page's text (FR-03). A scan that carries a scanner's invisible text over its picture is read from the picture.
 - **Each kind** in section 3.2 is read, and each refusal gives its code.
 - **A reading cut off halfway** carries on from its last saved page, with no page read twice.
 - **Translation.** A page in each language keeps its original, and is marked as NM's translation.
@@ -162,9 +170,9 @@ read from its image, so it shows only what is visible.
 
 ## 8. Reuse
 
-02 section 12 names `core_engine/page_reading.py`, `documents.py` and `voice.py`, which read scans, documents and voice
-notes, and `open_matter/clamav_check.py`, the malware check. They are inspected in the reuse file against this design, and
-none is taken before then (AD-14).
+Inspected in [reuse.md](reuse.md), section 3.9. Proposed, if the owner agrees (DQ-24): the malware check; opening a file in a separate program with limits; checking that a Word
+file is sound; reading a PDF's pages without the text that does not show; drawing a page as an image; and telling a file's kind from its
+first bytes. The instruction for reading a page, and the one for voice notes, are first drafts for the owner's approval (FR-36).
 
 ## 9. Done
 
@@ -172,7 +180,7 @@ The part counts as built when:
 - its card works as written, checked on both sides;
 - the tests above pass;
 - D-5's measurement is done for each script before NM relies on reading it;
-- Defender's sample submission is confirmed off on NM's computer.
+- the live antivirus program's sending of files is confirmed off on NM's computer.
 
 ## 10. Traces
 
@@ -182,7 +190,7 @@ The part counts as built when:
 | FR-03 | Section 3.3 |
 | FR-04 | Section 3.4 (the evidence block); tests |
 | FR-23 | Section 3.2, a locked file |
-| FR-35 | Section 3.1, Defender's sample submission |
+| FR-35 | Section 3.1, the antivirus program's sending of files |
 | FR-38 | Section 3.4 |
 | FR-39 | Section 3.2: a judgment or Act among the papers is read as a paper |
 | FR-60 | Section 3.1 |

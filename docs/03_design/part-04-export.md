@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review. DQ-18 to DQ-20 answered by the owner ([DR-017](../decisions/DR-017-export.md)) |
+| Status | Draft 0.5, for the owner's review. DQ-18 to DQ-20 answered by the owner ([DR-017](../decisions/DR-017-export.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 4) and section 8; AD-5, AD-14; [DR-010](../decisions/DR-010-advocates-own-folder.md), [DR-011](../decisions/DR-011-engine-decisions.md), [DR-017](../decisions/DR-017-export.md) |
@@ -218,8 +218,8 @@ one-page file kept for this is made into a Word file and a PDF, and read back.
 
 ## 8. Reuse
 
-02 section 12 names nothing for export. Looking for this part's work in the archive found two pieces that it did not list. The reuse
-file inspects both, and neither is taken before then (AD-14):
+02 section 12 names nothing for export. Looking for this part's work in the archive found two pieces that it did not list. Both are
+inspected in [reuse.md](reuse.md), sections 3.4 and 3.9: the first is a guide, and the second is proposed (DQ-24):
 - [`core_engine/research_note.py`](../../Archived/nm/core_engine/research_note.py) (429 lines) turned a saved answer into a Word
   file, with its sources quoted at the end. Its layout and its rule that the same answer always gives the same file are worth keeping.
   It wrote files from nothing, and cannot open a template. Its PDF was the browser's own print.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.22, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)); the list of deletions, and the last days that hold, with DQ-22 and DQ-23 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Status | Draft 0.23, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)); the list of deletions, and the last days that hold, with DQ-22 and DQ-23 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 8 (what is kept, where, and for how long), section 7 (saving work), AD-7, AD-8, AD-10, AD-12, AD-19 |
@@ -98,6 +98,12 @@ the log.
      `step.ended_without_record`.
    - The turn resumes from the saved work, so nothing is done twice (FR-32).
 
+9. **A database file that is missing is never made again by itself.** This kind of database, left to itself, answers a missing file with a new,
+   empty one. Every matter would then seem to be gone, and the next backup would be a backup of nothing.
+   - Only the installation and a restore make a database file. It is made complete beside its place, then put there in one step.
+   - At every other time NM opens a file only if it is there. If it is not, nothing is opened, NM says that it is unavailable, and the owner is
+     emailed (`store.file_missing`).
+
 **How it is shown to work** (section 11): both programs write ten thousand events and saved steps at the same moment, and
 every one must arrive whole. The programs are then killed at random points mid-write, and the store must open with every
 entry either whole or absent.
@@ -163,7 +169,7 @@ section 4. Every record also carries the version stamps of [shared.md](shared.md
 | Research question | The order's identifier; the turn; the dispute's X label; the question *(locked)*; its outcome status (02 section 5), with its date and the version of the library it was asked of; the reason in plain words *(locked)*; the labels relied on, each with why it matters *(locked)*; what was not found, not read or dropped | The engine's code, after it validates the hand-back (AD-9), with the step's saving (H28) | The lead; the reviewer | The research ledger is these records, grouped by dispute. Code writes them, never a model. |
 | Turn | Its identifier; the matter and the account; the entry that started it; its state (waiting, running, paused, stopped, done); the code of its last pause; when it was queued, started and ended; which worker holds it, until when, and the hold's number (H48); when Stop was pressed; since the last Continue, its model calls, cost, running time and the lead's rounds, for the safety stops; and its total cost | Front door (queued, H4; Stop and Continue, H6); turn runner | Turn runner; front door (progress, and that a turn is waiting) | A matter has at most one open turn: waiting, running, paused or stopped (AD-13; [part-06-turn-runner.md](part-06-turn-runner.md), H4). The counts for the safety stops are added to in the same transaction as each saved step (H28). Waiting turns are records, not memory, so a restart loses none (AD-7). A worker's hold on a turn runs out if it is not renewed, so a turn held by a worker that died is found and resumed. |
 | Inbox read | The entry; the turn; the step at which the lead read it | Engine (H16) | The lead | An entry never changes, so whether the lead has read it is recorded here, beside it (AD-13). |
-| Saved step | The turn; the step's stable name (shared.md, section 2); the attempt number; started, done or failed with its code; what the step produced *(locked)*; tokens, cost and times | The engine and the turn runner (H28) | Turn runner, to resume | Saved at every model call (AD-8). The lead's orders are saved before any agent starts. A step saved as done is never run again (FR-32). A call that finishes after Stop is still saved (02 section 6). |
+| Saved step | The turn; the step's stable name (shared.md, section 2); the attempt number; started, done or failed with its code; what the step produced *(locked)*; for a call to a model, its own working, which the provider locked so that only its models can read it, kept for the turn's next rounds *(locked again by NM)*; tokens, cost and times | The engine and the turn runner (H28) | Turn runner, to resume | Saved at every model call (AD-8). The lead's orders are saved before any agent starts. A step saved as done is never run again (FR-32). A call that finishes after Stop is still saved (02 section 6). |
 | Progress line | The turn; its number among the matter's changes; the identifier of the event it goes with; the words the advocate sees *(locked)* | Engine; turn runner; paper reader | The page (H5) | Kept with the matter, with its event's identifier, so the owner can follow a turn without seeing its words (AD-10, point 10). |
 | Export | The entry; the reply itself, or which of its drafts; Word or PDF; the template used, if any, with its version; the version of export that made it; the file; when it was made | Export | The page (download) | The file is kept in the files folder with the matter. The same request gives the same file again ([part-04-export.md](part-04-export.md), section 3.8). |
 | Request | The caller's request number; the card; the answer given; when | Matter store, on every write | Matter store | Kept a day, so that a repeated request gets the first answer and changes nothing ([part-05-matter-store.md](part-05-matter-store.md), section 2.1) |
@@ -389,6 +395,7 @@ entered in full, with what the advocate is told and whether the owner is emailed
 - `store.write_failed`: a write could not be saved;
 - `store.file_damaged`: a file or locked field failed its check;
 - `store.key_missing`: the store key could not be found or did not fit;
+- `store.file_missing`: a database file is not in its place;
 - `store.version_unknown`: a database file's version is not one this code knows;
 - `store.delete_failed`, `store.archive_failed` and `store.clear_failed`: one of the store's own jobs failed;
 - `records.unwritable`: the records file could not be written.
@@ -413,7 +420,7 @@ Each runs alone, in seconds where it can, with no paid calls.
 - **Expiry and archiving,** run with the clock set forward (shared.md, section 1): records older than a year are removed and
   the monthly totals stay; a matter a year without a message is archived, and a new message brings it back.
 - **Jobs run twice.** Every job, run twice or cut off halfway and run again, ends in the same state as one clean run.
-- **Damaged and missing.** A damaged file, a damaged locked field, a missing key, an unknown version and a full disk each
+- **Damaged and missing.** A damaged file, a damaged locked field, a missing key, a missing database file, an unknown version and a full disk each
   produce their code and reach whoever section 10 says is told.
 - **Backups.** A backup taken while turns are writing opens on another machine, consistent. No backup older than 30 days is
   left.
@@ -435,13 +442,9 @@ Each starts as a stated assumption and is measured (principle 6).
 
 ## 13. Reuse
 
-02 section 12 names three candidates from the archive for the matter store:
-- `core_engine/conversation.py`: the sealed conversation and its receipts;
-- `shared/store_sealing.py` and `store_envelope.py`: locking what is saved;
-- the store modules.
-
-Each is inspected in the reuse file, against this design, before anything is taken (AD-14). Only code is reused, never data
-(DR-002).
+Inspected in [reuse.md](reuse.md), section 3.5. Two small pieces are proposed: how a new database file is put in place whole, and, as a guide, how a locked field is
+tied to its matter. The sealed conversation and the old file stores are not taken. One key for each matter was looked at and is not proposed
+([reuse.md](reuse.md), section 6). Only code is reused, never data (DR-002).
 
 ## 14. Traces
 

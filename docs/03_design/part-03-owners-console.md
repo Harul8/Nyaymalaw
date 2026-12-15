@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review. DQ-14 to DQ-17 answered by the owner ([DR-016](../decisions/DR-016-owners-console.md)). Its screens accepted by the owner on 15 December 2026 ([part 1](part-01-web-page.md), section 3.4) |
+| Status | Draft 0.5, for the owner's review. DQ-14 to DQ-17 answered by the owner ([DR-016](../decisions/DR-016-owners-console.md)). Its screens accepted by the owner on 15 December 2026 ([part 1](part-01-web-page.md), section 3.4) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 3), sections 8 and 10; AD-10, AD-15; [DR-009](../decisions/DR-009-data-decisions.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-016](../decisions/DR-016-owners-console.md) |
@@ -268,7 +268,8 @@ None of these codes is new ([shared.md](shared.md), section 5).
 
 ## 10. Reuse
 
-Under `Archived/nm/`. Each piece is inspected before it is taken (AD-14), and brings only its mechanical work.
+Under `Archived/nm/`. Each piece was inspected, and [reuse.md](reuse.md), section 3.3, gives the verdicts. Nothing is taken until the owner agrees (DQ-24), and
+each brings only its mechanical work (AD-14).
 
 | Archived code | What it does | Candidate for |
 |---|---|---|

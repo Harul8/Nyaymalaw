@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.6, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
+| Status | Draft 0.7, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 4 and 10, AD-3, AD-5, AD-9; DR-011 |
@@ -55,7 +55,7 @@ section 3.2 are added. Each is handed back apart from the reply's words, with it
 |---|---|
 | Used by | The lead, as a tool |
 | Purpose | Work out a last day or an amount exactly, so the reply can show working that can be checked (FR-17, FR-18). Use it for every time limit and every sum, rather than working it out yourself. |
-| Input | **What it is for** *(free)*, such as *the last day for a suit for specific performance*: the board shows it. **For a date:** the starting date, and the page, message or earlier calculation it comes from, by label *(strict)*; what happened that day *(free)*; the period in days, months or years, and its provision, by label *(strict)*; whether the starting day counts *(strict)*; and, where the lead has them, the provisions on counting it and on a last day when the court is closed, by label *(strict)*. **For an amount:** the figures, each with its label *(strict)*, and the working: added, taken away, multiplied, or simple interest at a rate for a period *(strict)*. Example: *the last day to reply to the notice; from 3 March 2025 [D2.1], when it was received; 30 days [P5]; the starting day not counted [P6].* |
+| Input | **What it is for** *(free)*, such as *the last day for a suit for specific performance*: the board shows it. **For a date:** the starting date, with its year in full, and the page, message or earlier calculation it comes from, by label *(strict)*; what happened that day *(free)*; the period in days, months or years, and its provision, by label *(strict)*; whether the starting day counts *(strict)*; and, where the lead has them, the provisions on counting it and on a last day when the court is closed, by label *(strict)*. **For an amount:** the figures, each with its label *(strict)*, and the working: added, taken away, multiplied, or simple interest at a rate for a period *(strict)*. Example: *the last day to reply to the notice; from 3 March 2025 [D2.1], when it was received; 30 days [P5]; the starting day not counted [P6].* |
 | Task | Works it out in Indian time, by the calendar (a month after 31 January is the last day of February). Gives the result a C label. |
 | Output | **The result**, **the working in words**, each step with its source, and **its C label** *(strict)*. For a date, the day of the week, and a plain statement that court holidays are not taken into account, because NM does not hold the courts' calendars. |
 | Failures | `handover.refused` (a figure without its label, a period it cannot read). |
@@ -76,7 +76,7 @@ label scheme of AD-5 (DQ-5, accepted in DR-011).
 |---|---|---|
 | Every label is real and was given | Each label in the reply is in the matter's register, and was given to the lead or to an agent of this matter. A W label stands for something found on the web: it is shown as such, never as law | FR-11, FR-68, AD-5 |
 | Every quotation is word for word | Words in quotation marks, followed by a label, must be found in that label's text. Spacing, line breaks and the style of quotation marks do not count. A quotation with no label is a fault. A quotation from a translated page may give the original or the translation, and is shown with both | FR-11, FR-38 |
-| Figures and dates match their page | Each date and amount in a sentence that cites a page or a message must appear on that page or in that message. Formats are read as the same: *3 March 2025* and *03.03.2025*; *Rs. 5,00,000* and *₹500000*. On a translated page, the original or the translation will do, and the figures of Hindi, Telugu and Urdu are read as the same as ours: *०३.०३.२०२५* is *03.03.2025* | FR-18 |
+| Figures and dates match their page | Each date and amount in a sentence that cites a page or a message must appear on that page or in that message. Formats are read as the same: *3 March 2025* and *03.03.2025*; *Rs. 5,00,000* and *₹500000*. On a translated page, the original or the translation will do, and the figures of Hindi, Telugu and Urdu are read as the same as ours: *०३.०३.२०२५* is *03.03.2025*. Where a page writes the year with two figures, as in *12.05.98*, the day, the month and those two figures must match: code does not guess the century | FR-18 |
 | Working adds up | A date or amount stated beside a C label must be that calculation's result | FR-17, FR-18 |
 | The last days for the board | Each last day the lead names as holding (H15) is a date code worked out in this matter, and not an amount. Whether the lead named the right ones is not something code can see: the board shows each with what it is for and its working (DR-018) | FR-17 |
 | No link, no address | No web address or email address in the lead's own words. Citations, which code writes, are not links to the outside | FR-23 |
@@ -141,7 +141,8 @@ A reply is never shown because a check could not run. If the checks cannot run, 
 - **Each check catches its fault:** a label never given, a label given to another matter, a quotation one word out, a date
   that is not on its page, an amount in another format that is on its page (no fault), a web address in the reply.
 - **No false faults** on a set of correct replies, including quotations with curly quotation marks and line breaks, and
-  section numbers that are not amounts, and a date that stands on its page in Hindi, Telugu or Urdu figures.
+  section numbers that are not amounts, a date that stands on its page in Hindi, Telugu or Urdu figures, and *12 May 1998* for a page that says
+  *12.05.98*.
 - **The review table** (section 3.3), each row.
 - **Withholding.** A point that still fails is taken out, and the note says so; nothing else changes.
 - **The notes.** FR-58's note is on every reply to a user who is not an advocate, and never on one to an advocate. The
@@ -152,14 +153,9 @@ A reply is never shown because a check could not run. If the checks cannot run, 
 
 ## 8. Reuse
 
-02 section 12 names:
-- `engine/checks.py` (833 lines): the earlier checks of each message;
-- `shared/citation_contracts.py` (1,131 lines) and `core_engine/citations.py`: the parser of free-written citations;
-- `shared/clock_contracts.py`: the one clock in Indian time.
-
-With labels, the parser of free-written citations is mostly not needed (AD-5). The reuse file inspects these for what this
-design needs only: matching quotations, reading dates and amounts in their Indian forms, and the clock. None is taken before
-then (AD-14).
+Inspected in [reuse.md](reuse.md), section 3.8. This is the best fit in the archive. Proposed, if the owner agrees (DQ-24): from `engine/checks.py`, finding a quotation in its
+source, adding days and months to a date, and reading dates and amounts in their Indian forms; and from `shared/clock_contracts.py`, today's date in
+Indian time. The reader of citations written freely is not taken, because labels replaced them (AD-5).
 
 ## 9. Done
 

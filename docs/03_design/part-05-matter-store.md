@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.10, for the owner's review. DQ-22 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Status | Draft 0.11, for the owner's review. DQ-22 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md); [DR-018](../decisions/DR-018-late-papers-restores-last-days.md) |
@@ -281,7 +281,7 @@ cannot be written ([data.md](data.md), section 3). A page that followed them cou
 | `store.write_failed` | The disk is full, or the file is damaged | The turn pauses; the owner is emailed |
 | `access.not_yours` | A call named a matter or item the account does not own | Answered as "not found"; the owner is emailed at once if it belongs to another account, and otherwise if it repeats |
 | `store.file_damaged` | A file or locked field failed its check | Not read; the owner is emailed |
-| `store.key_missing`, `store.version_unknown` | At start | The store is not opened, and nothing is changed. Everyone who comes is told that NM is unavailable ([part-02-front-door.md](part-02-front-door.md), section 3.8); the owner is emailed |
+| `store.key_missing`, `store.file_missing`, `store.version_unknown` | At start | The store is not opened, and nothing is changed. Everyone who comes is told that NM is unavailable ([part-02-front-door.md](part-02-front-door.md), section 3.8); the owner is emailed |
 | `store.backup_failed`, `store.delete_failed`, `store.archive_failed`, `store.clear_failed` | A job failed | Tried again; the owner is emailed |
 | `handover.refused` | A strict field did not fit its card | Refused, naming the field |
 
@@ -339,12 +339,8 @@ files, backups. This part adds:
 
 ## 8. Reuse
 
-02 section 12 names three candidates for this part:
-- `core_engine/conversation.py`: the sealed conversation and its receipts;
-- `shared/store_sealing.py` and `store_envelope.py`: locking what is saved;
-- the store modules.
-
-They are inspected in the reuse file against this design, and none is taken before then (AD-14).
+Inspected in [reuse.md](reuse.md), section 3.5. Proposed, if the owner agrees (DQ-24): how a new database file is put in place whole. The archive's locking and its small
+database stores are guides only. The sealed conversation (`core_engine/conversation.py`) and the file stores are not taken.
 
 ## 9. Done
 
