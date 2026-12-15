@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review. Proposed decisions AD-1 to AD-14 (section 11) wait for the owner's yes, and each then becomes a record in `docs/decisions/`. AD-15 to AD-20 record the owner's answers to AQ-1 to AQ-9 (DR-002), and AD-3 the owner's decision on review (DR-003); only their details are proposed. No question is open (section 13). |
+| Status | Draft 0.5, for the owner's review. Proposed decisions AD-1 to AD-14 (section 11) wait for the owner's yes, and each then becomes a record in `docs/decisions/`. AD-15 to AD-20 record the owner's answers to AQ-1 to AQ-9 (DR-002), and AD-3 the owner's decisions on review (DR-003, DR-004); only their details are proposed. No question is open (section 13). |
 | Date | 15 December 2026 |
-| Built on | 01 Requirements, version 1.3 (version 1.0 accepted 14 December 2026; DR-001 to DR-003 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Built on | 01 Requirements, version 1.4 (version 1.0 accepted 14 December 2026; DR-001 to DR-004 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | Once accepted, 03 Design details each part: its contracts, its data and the words its model is given. |
 
 | Version | Date | Change |
@@ -13,6 +13,7 @@
 | 0.2 | 15 Dec 2026 | AQ-4 answered by the owner and added to 01 as FR-60 to FR-63 ([DR-001](decisions/DR-001-malware-records-backups.md)). Backups are kept 30 days, so AD-12 no longer needs a key per matter: it now deletes the files and lets the backups expire. Sections 1, 3, 7 to 10, 12, 14 and 15 and figure 2 follow. |
 | 0.3 | 15 Dec 2026 | The owner's answers to AQ-1 to AQ-9 applied ([DR-002](decisions/DR-002-architecture-answers.md)): AD-15 to AD-20 added (sign-in, the analysis written once, models, reading and translating, running on the owner's computer, size). AD-3 and AD-7 follow. AQ-10 (the tunnel's provider) and AQ-11 (which replies are reviewed) raised. Every section and both figures updated. |
 | 0.4 | 15 Dec 2026 | The owner's decisions on AQ-10 and AQ-11 applied ([DR-003](decisions/DR-003-review-and-tunnel.md)). Code checks every reply and Luna corrects what fails; Terra reviews only the replies where a mistake would cost most (AD-3 and AD-17 rewritten; sections 1, 3, 4, 6, 14, 15). The tunnel's provider is approved for now, and encrypting traffic all the way is planned (FR-66; sections 2, 9, 10). The approved processors are listed in section 10. |
+| 0.5 | 15 Dec 2026 | Replies that work out a time limit leave Terra's review list ([DR-004](decisions/DR-004-time-limits-not-reviewed.md); sections 4, 11). The status line, which still said draft 0.3, corrected. |
 
 ## How to read this document
 
@@ -125,8 +126,7 @@ objective, format and boundary.*
 3. Where a check fails, the failed points go back to Luna, which reworks the reply, and code checks it again. This repeats
    within a bound set by code.
 4. If the reply is one FR-25 names, Terra reviews it once: NM's statement of the disputes and any change to it, full advice,
-   every draft, and any reply that works out a time limit. Code decides this from what the reply is and contains, never from
-   its wording (AD-3).
+   and every draft. Code decides this from what the reply is, never from its wording (AD-3).
 5. Luna corrects what Terra found, and code checks the corrected reply again.
 6. What still cannot be put right is withheld, with a plain note saying so.
 
@@ -395,15 +395,17 @@ The owner's decision on AQ-11 (DR-003).
   - (c) code's checks on every reply, and an independent review of the replies where a mistake would cost most.
 - *Decided:* (c).
   - Code checks every reply. What fails goes back to Luna, which reworks it.
-  - Terra reviews, once, NM's statement of the disputes and any change to it, full advice, every draft, and any reply that
-    works out a time limit. Its review is a separate call with the whole conversation, the papers, the ledger and the
-    passages.
+  - Terra reviews, once, NM's statement of the disputes and any change to it, full advice, and every draft. Its review is
+    a separate call with the whole conversation, the papers, the ledger and the passages.
   - Code decides which replies go to review from facts it holds, never from wording: the reply's form as the lead gives it
-    (FR-26); a dispute added, removed or redefined; a time limit worked out.
+    (FR-26); a dispute added, removed or redefined.
+  - A time limit is checked by code (FR-17) and by the advocate, and is reviewed only inside full advice or a draft
+    (DR-004).
 - *Consequences:*
   - Most turns make no review call, which saves cost and time.
-  - A reply outside the list, such as a short answer citing a judgment, is checked by code only. Code confirms that the
-    passage exists and the quotation matches, not that the passage says what the reply claims.
+  - A reply outside the list, such as a short answer citing a judgment or working out a date, is checked by code only.
+    Code confirms that the passage exists, the quotation matches and the working adds up. It does not confirm that the
+    passage says what the reply claims, or that the right provision and starting event were chosen.
   - Test matters measure what that misses (section 15). If faults slip through, the list is widened by a decision record.
 
 **AD-4. Opposing counsel stays on trial, off until measured.**
@@ -606,10 +608,10 @@ Only code may be reused, never data: conversations saved by the archived engine 
 | AQ-8 | Is feedback the only way the owner sees matter content? | Left to Claude: yes. | 01 FR-64 |
 | AQ-9 | Who reads scans and voice notes, and translates? | Left to Claude: the approved model provider, measured early script by script. | AD-18 |
 | AQ-10 | Approve the tunnel's provider, which can see the traffic, or keep the traffic encrypted all the way? | Approve it for now; encrypt all the traffic later. | 01 FR-66; section 9; section 10 |
-| AQ-11 | Which replies are independently reviewed? | Not every reply. Code checks every reply, and Luna reworks what fails. Review only where NM cannot afford to be wrong, such as the disputes, final drafts and final advice. | 01 FR-25; AD-3, AD-17 |
+| AQ-11 | Which replies are independently reviewed? | Not every reply. Code checks every reply, and Luna reworks what fails. Review only where NM cannot afford to be wrong, such as the disputes, final drafts and final advice. | 01 FR-25; AD-3, AD-17. Time-limit replies struck out later (DR-004). |
 
 AQ-1 to AQ-9 are recorded in [DR-002](decisions/DR-002-architecture-answers.md), and AQ-10 and AQ-11 in
-[DR-003](decisions/DR-003-review-and-tunnel.md).
+[DR-003](decisions/DR-003-review-and-tunnel.md), changed in part by [DR-004](decisions/DR-004-time-limits-not-reviewed.md).
 
 ### Still open
 
@@ -669,7 +671,7 @@ build.*
 - **Measuring the reviewer.** Known faults are planted in test replies, and the share it catches is counted. A review that
   finds nothing could otherwise mean it did not look.
 - **What goes unreviewed (FR-25).** Test matters include replies outside the review list, such as short answers that cite
-  judgments, to measure the faults that code's checks alone let through.
+  judgments or work out a date, to measure the faults that code's checks alone let through.
 - **Real matters.** A small set of real matters with answer keys written first (Q-4), and bounded paid runs on the owner's word.
 
 ## Glossary

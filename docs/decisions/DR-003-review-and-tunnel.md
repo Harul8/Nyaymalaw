@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner, 15 December 2026 |
+| Status | Accepted by the owner, 15 December 2026. Replies that work out a time limit were later struck from the review list by [DR-004](DR-004-time-limits-not-reviewed.md). |
 | Changes | 01 Requirements, version 1.2 to 1.3: FR-25 changed; FR-66 added (planned for later); section 3 changed. 02 Architecture, draft 0.4. |
 | Raised by | 02 Architecture, draft 0.3, questions AQ-11 and AQ-10 |
 
