@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, and version 1.2 applies DR-002. |
 | Date | 15 December 2026 |
 | Next | 02 Architecture designs the parts that meet these requirements. It is in draft. |
 
@@ -15,6 +15,7 @@
 | 0.5 | 14 Dec 2026 | The owner's answers to OQ-19 and OQ-20 applied. A deleted matter is gone within 30 days, backups included (FR-51 changed). Matters are kept until the advocate deletes them, with nothing more done for data protection (FR-51 and FR-59 stand). No question is left open. |
 | 1.0 | 14 Dec 2026 | Accepted by the owner. The *new* and *changed* marks of 0.3 to 0.5 removed; no requirement changed. |
 | 1.1 | 15 Dec 2026 | [DR-001](decisions/DR-001-malware-records-backups.md) applied: files are checked for malware before they are read (FR-60); the owner's records are kept for one year (FR-61); at most a day's work is lost if the machine is lost, and NM works again within a day (FR-62); each backup is kept for 30 days (FR-63). Feedback is deleted with its matter (FR-54 changed). Q-5 points to FR-62 for the loss of the machine. |
+| 1.2 | 15 Dec 2026 | [DR-002](decisions/DR-002-architecture-answers.md) applied: users sign in with a Google or Microsoft account, and NM keeps no passwords (FR-34 changed); the owner sees a matter's content only through feedback (FR-64); NM serves at least 50 users from the start, with no fixed limit (FR-65); conversations saved by the archived engine stay with the archive (section 3). |
 
 ## How to read this document
 
@@ -59,7 +60,7 @@ one lawyer with another. Anyone may use NM: it takes a user's own statement of t
 works with every user in the same way (OQ-9). The one difference: a user who has not stated that they are an advocate is told
 that NM is built for lawyers, and that its replies are not advice to act on without one (FR-58, OQ-16).
 
-Version 1 serves many users. Each works alone, on their own matters (OQ-13).
+Version 1 serves many users, at least 50 from the start (FR-65). Each works alone, on their own matters (OQ-13).
 
 | Who | Relationship | What they need from NM |
 |---|---|---|
@@ -91,6 +92,7 @@ Version 1 serves many users. Each works alone, on their own matters (OQ-13).
 - Replies and drafts in any language other than English (OQ-12).
 - Sharing a matter with others, such as colleagues in chambers. Planned for a later version (FR-52).
 - Building the held-law library. That is a separate job; NM depends on its result (section 8, Appendix A).
+- Conversations saved by the earlier, archived engine. They stay with the archive, and NM does not open them (DR-002).
 
 ## 4. User journeys
 
@@ -207,7 +209,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-34 | Users sign in, and each sees only their own matters. | Must | All |
+| FR-34 | Users sign in with their Google or Microsoft account, and each sees only their own matters. NM keeps no passwords (DR-002). | Must | All |
 | FR-35 | Only processors the owner has approved receive matter material, and what is sent where is logged. | Must | All |
 | FR-36 | The owner approves the exact instructions given to models, and any change to them can be detected. | Must | UJ7 |
 | FR-37 | For every turn, the owner can see the calls made, their cost and time, and every failure with its reason. The diagnostic record carries no matter content. | Must | UJ7 |
@@ -217,6 +219,8 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-57 | The owner can see each user's account with its usage and cost, and can suspend or close it. | Should | All |
 | FR-58 | A user who has not stated at sign-up that they are an advocate is told that NM is built for lawyers, and that its replies and drafts are not advice to act on without one. They are told at sign-up, and each reply and draft they receive carries a short note saying so. A user who has stated that they are an advocate sees no such note (OQ-16). | Must | UJ1, UJ6 |
 | FR-61 | The record of each turn (FR-37), with its costs, and the log of what was sent where (FR-35) are kept for one year, then deleted (DR-001). | Must | UJ7 |
+| FR-64 | The owner sees the content of a matter only when the advocate sends it as feedback (FR-54). NM gives the owner no other way to open a matter (DR-002). | Must | All |
+| FR-65 | NM serves at least 50 users from the start, and sets no fixed limit on how many can use it. When more turns are asked for than NM can work at once, a turn waits, and the advocate sees that it is waiting (DR-002). | Must | All |
 
 ## 6. Quality requirements, ranked
 
