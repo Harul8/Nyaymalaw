@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.6, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
@@ -258,7 +258,8 @@ So two other rules guard the trial until SMS comes.
 *Why it needs more care than Google or Microsoft: with those, the provider guards the password, notices a strange sign-in and
 asks for a second proof. With NM's own passwords, all of that is NM's work, and behind the password are privileged matters.*
 
-- **Joining.** The address comes first, and a code proves it before a password is chosen. If the address already has an NM
+- **Joining.** The address comes first. The code and the password chosen are then sent together, and NM looks at the password only
+  once the code has shown that the address is theirs. If the address already has an NM
   account, the page says the same thing as for a new one, and the mail says instead that there is an account and which way to
   sign in. So the page never tells a stranger who uses NM.
 - **The password** must be long, and not one that many people use. There is no rule about capitals, numbers or symbols, and no
@@ -272,7 +273,9 @@ asks for a second proof. With NM's own passwords, all of that is NM's work, and 
   device someone joins on counts as known.
 - **A forgotten password** is replaced with a code sent to the email address. NM sends a code, never a link (FR-23). Every
   session then ends, every known device is forgotten, and the next sign-in shows on the page when the password was changed. An
-  account that has no password is not given one this way; the mail says which way to sign in.
+  account that has no password is not given one this way; the mail says which way to sign in. An address with no account is sent
+  nothing. So the page says that *if* the address has an account, a message is on its way: that is true either way, and tells a
+  stranger nothing.
 - **In version 1 the mailbox is the key.** Whoever controls a user's mailbox can set a new password and sign in. The page
   therefore offers Google and Microsoft first, and asks a person who chooses a password to turn on two-step sign-in at their mail
   service. Version 2's second proof, which does not depend on the mailbox, closes this (FR-77).

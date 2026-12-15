@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.8, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.9, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
-| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: nine boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right |
+| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: eleven boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and awaiting the owner's yes: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
 
@@ -93,9 +93,10 @@ anyone, is signed in, so the top bar can show them.
 
 | Screen | What it shows | Cards | Serves |
 |---|---|---|---|
-| Sign in | Two buttons first: continue with Google, continue with Microsoft. Below them, an email address and password, with *Join* and *Forgot password*, and a button to show the password (DR-015; not yet on the mock-up). On a device NM does not know, the code sent to that address. When the day's new accounts are used up, a new person is told that joining opens again tomorrow (DR-015) | H1, H56 | FR-34 |
-| Forgot password | The address; then the code sent to it and the new password, with what a good one needs said beside it (DR-015; not yet on the mock-up) | H56 | FR-76 |
-| Register | Shown once, after the first sign-in: the name; where the email address is not yet confirmed, the code sent to it (DR-015; not yet on the mock-up); whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use and the privacy notice, each with its version. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
+| Sign in | Two buttons first: continue with Google, continue with Microsoft. Below them, an email address and password, with *Join* and *Forgot password*, and a button to show the password (DR-015). On a device NM does not know, the code sent to that address. When the day's new accounts are used up, a new person is told that joining opens again tomorrow (DR-015) | H1, H56 | FR-34 |
+| Forgot password | The address; then the code sent to it and the new password, with what a good one needs said beside it. After the address, the page says that if it has an account, a message is on its way (DR-015) | H56 | FR-76 |
+| When signing in or joining cannot go on | One plain message for each failure of part 2, section 4, with what to do next. Also, at the next sign-in after a new password, when it was changed; and, for an address that has had its trial, that the account is open without a new one | H1, H51, H56 | FR-34, FR-67, FR-72 |
+| Register | Shown once, after the first sign-in: the name; where the email address is not yet confirmed, the code sent to it (DR-015); whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use and the privacy notice, each with its version. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
 | Profile | The user's details, to see and change; the email address, shown but not changed; the ways they sign in, to add one, remove one or change the password (DR-015); how much allowance is left, and how to ask for more; each device signed in to the account, named as its browser names it, and signing one out (DR-014); closing the account, after the page says plainly what will be deleted | H51, H52, H41, H56 | FR-57, FR-70, FR-73 |
 
 ### 3.3 The advocate's workspace
@@ -146,7 +147,8 @@ They start from the archive's (DR-013): `Archived/nm/site/legal.html`, which hol
 The owner approves the words, and should have them checked by a lawyer before launch.
 
 What must change from the archive's words:
-- **Signing in.** NM learns from Google or Microsoft only the user's email address (AD-15). For those who choose a password, NM
+- **Signing in.** NM learns from Google or Microsoft only which account is the user's, its email address and whether they have
+  confirmed it (AD-15). For those who choose a password, NM
   keeps it only in a form that cannot be read back, and sends codes, never a link. To stop guessing, it keeps for one day a
   coded mark of the network address a wrong password came from, not the address itself (DR-015). For a year after an account is
   closed, it keeps a coded mark of the email address, so that a trial is given once (FR-57).

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.7, for the owner's review. H55 and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.8, for the owner's review. H55 and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
@@ -136,11 +136,15 @@ With fixed words and a code, there is none.
 |---|---|
 | Used by | Front door (H51, H56) |
 | Purpose | Send a code that proves an email address is the user's, or tell a user of something done to their account. By SMS too in version 2. |
-| Input | The email address; which message, *a code*, *you already have an account* (and which way to sign in), or *your password was changed*; the code, for the first *(all strict)*. |
+| Input | The email address; which message, *a code*, with what it is for *(joining, a new device, a new password, another way in; proposed)*, *you already have an account* (and which way to sign in), or *your password was changed*; the code, for the first *(all strict)*. |
 | Task | Writes the message from fixed words and the code. Nothing else can be put in, and there is no link. Sends it through the owner's mail account. The outgoing-data entry records which message was sent, without the address or the code. |
 | Output | Taken by the service, or failed. It does not say the message arrived; only the code typed back shows that. |
 | Failures | `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.mail_failed`, `gateway.not_allowed`, `gateway.key_missing`. |
 | Bound | 30 seconds. |
+
+*Why the mail says what the code is for (proposed, 15 December 2026, while drawing the screens):* a code for a new device is sent only
+after the right password was given. Someone who gets one they did not ask for learns from it that their password is known, and is
+told to set a new one. A mail that said only "your code" would look like a mistake, and be ignored.
 
 **H12. Model instructions**
 

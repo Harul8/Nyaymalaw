@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.21, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.22, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
 | Built on | [01 Requirements](../01_requirements.md), version 1.12, and [02 Architecture](../02_architecture.md), version 1.8, with the decision records DR-001 to DR-015. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
@@ -30,6 +30,7 @@
 | 0.19 | 15 Dec 2026 | DQ-13 answered by the owner: people may also join and sign in with an email address and password (H56). With it: a code to the mobile number on a device NM does not know, two confirmations out of three for a new password, long passwords with no rule about symbols, and the owner's account through Google or Microsoft only. FR-34 reworded and one new requirement proposed. |
 | 0.20 | 15 Dec 2026 | The owner's answer on the cost of codes: by email only in version 1, with SMS in version 2. No mobile number is asked for in version 1. In its place, one trial for each email address and a daily number of new accounts guard the trial. A new password needs a code by email, so the mailbox is the key until version 2. |
 | 0.21 | 15 Dec 2026 | DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) and applied to 01 (version 1.12, with FR-76 and FR-77) and 02 (version 1.8). Part 2 has no open question. |
+| 0.22 | 15 Dec 2026 | The sign-in and joining mock-ups redrawn for DR-015, with two new boards, for the owner's yes. Found while drawing: the home page still said NM never asks for a password; the forgotten-password page must not claim to have written to an address that has no account; and the mail with a code should say what the code is for (H55, proposed). |
 
 ## How to read this design
 
@@ -51,14 +52,14 @@ The design is split into files, so that each part can be designed, reviewed and 
 | [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.15 |
 | [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.4 |
 | [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | Draft 0.4 |
-| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.7 |
+| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.8 |
 | [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.2 |
 | [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.2 |
 | [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.2 |
 | [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.2 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.2 |
-| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.8 |
-| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56), account states, sessions, requests from elsewhere, failures, tests | Draft 0.5 |
+| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.9 |
+| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56), account states, sessions, requests from elsewhere, failures, tests | Draft 0.6 |
 | One file each for parts 3 and 4 | Each part to the template below | Not started |
 | Journeys and failures | The nine journeys traced through the parts; the failure table | Not started |
 | Reuse | Each candidate from the archive inspected: reused, rewritten or dropped, and why | Not started |
