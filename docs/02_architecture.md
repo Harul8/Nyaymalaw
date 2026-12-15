@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 and 1.2 apply DR-007 and DR-008. Every decision in section 11 is the owner's (DR-002 to DR-008). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.3 apply DR-007 to DR-009. Every decision in section 11 is the owner's (DR-002 to DR-008). No question is open (section 13). |
 | Date | 15 December 2026 |
-| Built on | 01 Requirements, version 1.6 (version 1.0 accepted 14 December 2026; DR-001 to DR-005 and DR-007 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Built on | 01 Requirements, version 1.7 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007 and DR-009 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
 
 | Version | Date | Change |
@@ -19,6 +19,7 @@
 | 1.0 | 15 Dec 2026 | Accepted by the owner. The content is draft 0.7's, unchanged. |
 | 1.1 | 15 Dec 2026 | AQ-12 answered ([DR-007](decisions/DR-007-web-search-on-request.md)): web search only when the advocate asks, never law by itself, an official copy relied on once the advocate admits it under FR-56 (FR-68). AD-6, sections 2, 3, 5, 10, 13 to 15 and figures 1 and 2 follow. |
 | 1.2 | 15 Dec 2026 | The gateway is shared code that both processes use, so signing in also leaves NM only through it ([DR-008](decisions/DR-008-gateway-shared-code.md)). Part 11, section 3, AD-11 and figure 2 follow; figure 2 also now shows that backups leave through the gateway. |
+| 1.3 | 15 Dec 2026 | Only the user can close their own account, and closing deletes its matters; the owner can suspend ([DR-009](decisions/DR-009-data-decisions.md)). Section 8 follows. DR-009's other decisions (the database, locking, web queries in the log) belong to 03 and change nothing here. |
 
 ## How to read this document
 
@@ -284,8 +285,8 @@ of data lives and who can read it.*
 
 | What | Where | Locked | Who can read it | Kept |
 |---|---|---|---|---|
-| Accounts: the Google or Microsoft identity (an email address), the stated qualification, advocate or not | Account store | Yes | The user; the owner (FR-57) | Until the account is closed |
-| Conversations | Matter store | Yes | The user only | Until the advocate deletes the matter (FR-51). Archived after a year with no message (FR-59). |
+| Accounts: the Google or Microsoft identity (an email address), the stated qualification, advocate or not | Account store | Yes | The user; the owner (FR-57) | Until the user closes the account (FR-57) |
+| Conversations | Matter store | Yes | The user only | Until the advocate deletes the matter or closes their account (FR-51, FR-57). Archived after a year with no message (FR-59). |
 | Papers, their readings and their translations | Matter store | Yes | The user only | With the matter |
 | The dispute list, research ledger, turn checkpoints and progress text | Matter store | Yes | The user sees progress; the engine uses the rest | With the matter |
 | Drafts and exported files | Matter store | Yes | The user only | With the matter |

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, and version 1.6 applies DR-007. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, and version 1.7 applies DR-009. |
 | Date | 15 December 2026 |
 | Next | 02 Architecture designs the parts that meet these requirements. It was accepted on 15 December 2026. |
 
@@ -20,6 +20,7 @@
 | 1.4 | 15 Dec 2026 | [DR-004](decisions/DR-004-time-limits-not-reviewed.md) applied: replies that work out a time limit leave the review list; code and the advocate check them (FR-25 changed). |
 | 1.5 | 15 Dec 2026 | [DR-005](decisions/DR-005-architecture-decisions-accepted.md) applied: no failure is silent; the advocate is told of failures that affect their work, and the owner promptly of failures that need them (FR-67 added). |
 | 1.6 | 15 Dec 2026 | [DR-007](decisions/DR-007-web-search-on-request.md) applied: NM searches the web only when the advocate asks, shows what it found as not held law, and relies on a result only once the advocate admits it under FR-56 (FR-68 added; section 3 changed). |
+| 1.7 | 15 Dec 2026 | [DR-009](decisions/DR-009-data-decisions.md) applied: the owner can suspend an account, which keeps everything; only the user can close their own account, and closing deletes it and all its matters as FR-51 deletes a matter (FR-51 and FR-57 changed). |
 
 ## How to read this document
 
@@ -208,7 +209,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-32 | Interrupted work resumes from where it stopped, without redoing work already paid for. | Must | UJ5 |
 | FR-33 | Each reply records which model instructions and which version of the library produced it. | Must | UJ7 |
 | FR-50 | The advocate can see a list of their matters and reopen any of them. | Must | UJ2 |
-| FR-51 | The advocate can delete a matter. It leaves their list at once, and its papers and work, backups included, are gone within 30 days (OQ-19). NM never deletes a matter otherwise: a matter is kept until the advocate deletes it (OQ-17, OQ-20). | Must | UJ9 |
+| FR-51 | The advocate can delete a matter. It leaves their list at once, and its papers and work, backups included, are gone within 30 days (OQ-19). NM never deletes a matter otherwise: a matter is kept until the advocate deletes it or closes their account (FR-57; OQ-17, OQ-20). | Must | UJ9 |
 | FR-59 | A matter with no message for a year is archived. It leaves the advocate's list of current matters and moves to their archive, where they can still find it, open it and carry on with it (OQ-17). | Should | UJ2 |
 | FR-62 | If the machine NM runs on is lost, at most one day's work is lost, and NM is working again within a day (DR-001). | Must | All |
 | FR-63 | Each backup is kept for 30 days, then deleted (DR-001). | Must | UJ9 |
@@ -226,7 +227,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-66 | Traffic between the advocate and NM is encrypted all the way to NM's own computer, so that no service it passes through can read it. Planned for a later version (DR-003). | Won't | All |
 | FR-53 | At sign-up the user states whether they are an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any. NM takes the statement as given and does not check it, and a user without legal training may still use NM (OQ-9, OQ-16). | Must | All |
 | FR-54 | The advocate can mark a reply or draft as wrong or helpful, with a note, and the owner sees it. The feedback is part of the matter, so it is deleted with the matter (FR-51; DR-001). | Should | UJ7 |
-| FR-57 | The owner can see each user's account with its usage and cost, and can suspend or close it. | Should | All |
+| FR-57 | The owner can see each user's account with its usage and cost, and can suspend it or lift the suspension. A suspended account keeps everything. Only the user can close their own account; closing deletes the account and all its matters, as FR-51 deletes a matter (DR-009). | Should | All |
 | FR-58 | A user who has not stated at sign-up that they are an advocate is told that NM is built for lawyers, and that its replies and drafts are not advice to act on without one. They are told at sign-up, and each reply and draft they receive carries a short note saying so. A user who has stated that they are an advocate sees no such note (OQ-16). | Must | UJ1, UJ6 |
 | FR-61 | The record of each turn (FR-37), with its costs, and the log of what was sent where (FR-35) are kept for one year, then deleted (DR-001). | Must | UJ7 |
 | FR-64 | The owner sees the content of a matter only when the advocate sends it as feedback (FR-54). NM gives the owner no other way to open a matter (DR-002). | Must | All |

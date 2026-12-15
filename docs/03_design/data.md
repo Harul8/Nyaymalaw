@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review |
+| Status | Draft 0.2, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 proposed |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 8 (what is kept, where, and for how long), section 7 (saving work), AD-7, AD-8, AD-10, AD-12, AD-19 |
@@ -13,18 +13,19 @@ how it is locked and how long it is kept.*
 
 ## 1. What this file proposes
 
-Most of this file follows from 02. Four points are new, and each needs the owner's yes:
+Most of this file follows from 02. These points are new:
 
-| # | Proposal | Section |
-|---|---|---|
-| DD-1 | The store is kept in SQLite, in three database files and one folder of files | 2 |
-| DD-2 | NM locks matter content itself, with a store key; backups are locked again with a backup key whose unlocking half never stays on the computer | 4 |
-| DD-3 | The outgoing-data log records each web search by its number; the words of the query stay with the matter, locked | 6 |
-| DQ-2 | What happens to the matters of a closed account | 7 |
+| # | Point | Section | Status |
+|---|---|---|---|
+| DD-1 | The store is kept in SQLite, in three database files and one folder of files | 2 | Accepted (DR-009) |
+| DD-2 | NM locks matter content itself, with a store key; backups are locked again with a backup key whose unlocking half never stays on the computer | 4 | Accepted (DR-009) |
+| DD-3 | The outgoing-data log records each web search by its number; the words of the query stay with the matter, locked | 6 | Accepted (DR-009) |
+| DQ-2 | The owner suspends; only the user closes their own account, and closing deletes its matters | 7 | Accepted (DR-009) |
+| DQ-3 | The advocate's own folder: templates for drafts and standing instructions, used in all their matters | 5.4 | Proposed |
 
 ## 2. Where data lives
 
-**The store engine (DD-1, proposed).** The store is kept in SQLite.
+**The store engine (DD-1, accepted).** The store is kept in SQLite.
 - *What it is:* a database that lives in one ordinary file on the computer. No separate database server has to be installed,
   started or looked after. It is among the most widely used and most tested databases there is.
 - *Why it fits:*
@@ -43,10 +44,10 @@ Most of this file follows from 02. Four points are new, and each needs the owner
 
 | File | What it holds | Locked | Kept |
 |---|---|---|---|
-| Matters | Everything that belongs to a matter: the conversation, papers, labels, disputes, the research ledger, turns, saved steps, progress, exports, feedback (section 5.1) | Matter content, yes (section 4) | With the matter, until the advocate deletes it (FR-51) |
-| Accounts | Accounts, signed-in sessions, and the versions of model instructions the owner approved (section 5.2) | Email addresses, yes | Until the account is closed; approved versions always |
+| Matters | Everything that belongs to a matter: the conversation, papers, labels, disputes, the research ledger, turns, saved steps, progress, exports, feedback (section 5.1). If DQ-3 is accepted, also the advocate's own folder (section 5.4) | Matter content, yes (section 4) | With the matter, until the advocate deletes it or closes their account (FR-51, FR-57) |
+| Accounts | Accounts, signed-in sessions, and the versions of model instructions the owner approved (section 5.2) | Email addresses, yes | Until the user closes the account (FR-57); approved versions always |
 | Records | The event log, the outgoing-data log, alerts sent, and each account's monthly totals (section 5.3) | No: it holds no matter content | One year (FR-61); monthly totals stay with the account (FR-57) |
-| The files folder | The papers as sent, and the exported Word and PDF files, one folder per matter | Yes, every file | With the matter |
+| The files folder | The papers as sent, and the exported Word and PDF files, one folder per matter; and, with DQ-3, one folder per account for the advocate's own files | Yes, every file | With the matter, or with the account |
 
 *Why three files and not one:*
 - **Privacy that can be tested.** Only the matter store's code opens the matters file (section 6). The owner's console works
@@ -100,7 +101,7 @@ the log.
 every one must arrive whole. The programs are then killed at random points mid-write, and the store must open with every
 entry either whole or absent.
 
-## 4. Locking (DD-2, proposed)
+## 4. Locking (DD-2, accepted)
 
 *Locked* means stored encrypted: unreadable without the right key (02 glossary).
 
@@ -169,7 +170,7 @@ section 4. Every record also carries the version stamps of [shared.md](shared.md
 
 | Record | What it holds | Written by | Read by | Rules |
 |---|---|---|---|---|
-| Account | Its identifier; Google or Microsoft; a keyed fingerprint of the provider's account number; the email address *(locked)*; the statement made at sign-up (FR-53) and when; whether this is the owner's account; active, suspended or closed, with each change, who made it and when | Front door (sign-up, H1); owner's console, through the front door (H11) | Front door; owner's console; code's checks (whether to add FR-58's notice) | An account is found at sign-in by the keyed fingerprint, so the email is never searched in the clear. A change of state is a new line, and earlier lines are kept. |
+| Account | Its identifier; Google or Microsoft; a keyed fingerprint of the provider's account number; the email address *(locked)*; the statement made at sign-up (FR-53) and when; whether this is the owner's account; active, suspended or closed, with each change, who made it and when | Front door (sign-up, H1; closing, H41); owner's console, through the front door (suspending, H11) | Front door; owner's console; code's checks (whether to add FR-58's notice) | An account is found at sign-in by the keyed fingerprint, so the email is never searched in the clear. A change of state is a new line, and earlier lines are kept. |
 | Signed-in session | A fingerprint of the session's secret, never the secret; the account; when it began, when it was last used and when it ends | Front door | Front door | A suspended or closed account's sessions end at once. |
 | Approved version | Which job it serves (the lead, a search agent, the reviewer, the other-side tool, reading, translating); the model; how hard it reasons; the instructions; one fingerprint of all of these together; when the owner approved it, and when it was withdrawn | Gateway, when the owner approves in the console (H12) | Gateway, which refuses any call whose fingerprint is not approved (FR-36) | Never removed. The model, how hard it reasons and the instructions are approved together. Changing any one of them is a new version, so a reply's fingerprint says exactly what produced it (FR-33). |
 
@@ -184,6 +185,53 @@ section 4. Every record also carries the version stamps of [shared.md](shared.md
 
 Health checks need no record of their own: each check writes an event (AD-10, point 8).
 
+### 5.4 The advocate's own folder (proposed, DQ-3)
+
+*Why: the owner asked for a place, apart from any matter, where an advocate keeps what they want NM to use in all their
+matters: templates for drafts, and standing instructions on how they want the work done, like the skills feature of Claude.
+The owner asked for it to stay flexible, so that other kinds of material can be kept there later.*
+
+**How it stays flexible.** The folder has one kind of entry, an *item*, and no fixed list of what an item may be. Each item
+has:
+- a name;
+- when to use it, in the advocate's own words;
+- its contents, in the advocate's own words;
+- any files it needs, such as a Word template.
+
+A template, a standing instruction, a set of standard clauses or a checklist is each just an item. A new kind of material
+needs no change to the store. Nothing in an item is held to a format, by the owner's rule on models
+([README.md](README.md), method 4).
+
+**How NM uses it: only the item that is needed, when it is needed.** This is how Claude's skills work, and it keeps the cost
+low:
+- With every turn, the lead is given the list of the advocate's items: each one's name and when to use it. That is a few
+  lines, however large the folder grows.
+- When the work calls for an item, the lead opens it and reads its contents and files (H43). Only then do its words enter
+  the call.
+- When the lead drafts in a template from the folder, it names the item and the file. That name is the one strict field,
+  because export acts on it (H9).
+- Each reply records which items, and which versions of them, were opened for it. The advocate can see what shaped the
+  reply, just as FR-33 records the instructions and the library.
+
+**What an item can and cannot do.**
+- It is the advocate's own instruction, like a message from them. Unlike a paper, it is not evidence to be weighed (FR-04).
+- It cannot widen what NM can do. Agents can still only read, ask and write (AD-6). An item cannot send, fetch or open
+  anything.
+- It cannot set aside NM's requirements, for example that law comes only from the held library and admitted documents
+  (Q-1), or that nothing is said to be done before it is confirmed (FR-24). Where an item asks for something NM must not do,
+  NM says so plainly, and does the rest.
+
+| Record | What it holds | Written by | Read by | Rules |
+|---|---|---|---|---|
+| Folder item | Its identifier; the account; its version; its name, when to use it, and its contents *(all locked)*; when it was made and changed | Matter store, from the advocate's page (H42) | The lead (the list with each turn; an item when opened, H43); the page | Each change is a new version, and earlier versions are kept until the advocate removes the item. The account is named in every read, and no other account can reach it. |
+| Folder file | The item; the file's name *(locked)*, kind, size and fingerprint; the malware check and the reading, as for a paper | Matter store and paper reader | The lead; export, for a template | Kept in the files folder, under the account's own folder, by identifier. Checked for malware before anything reads it (FR-60). |
+| Item opened | The turn; the step; the item and its version | Matter store, when the lead opens an item | Code; the page, which shows the advocate what was used | This is how a reply records what shaped it. |
+
+**Where it lives, and who sees it.**
+- In the matters file, behind the matter store's one door, locked like matter content.
+- Only the advocate sees and changes their folder. The owner never sees it, as with a matter (FR-64).
+- It is in the daily backup, and it is deleted when the user closes their account (DQ-2).
+
 ## 6. Rules for every record
 
 - **One owning part per record.** Only the part that owns a record writes it. Other parts ask through the cards on the map
@@ -195,24 +243,24 @@ Health checks need no record of their own: each check writes an event (AD-10, po
 - **The accounts and records files never hold matter content.** A test sends a matter with a unique made-up phrase in its
   papers and messages through whole turns. It then searches every file outside the matters file for the phrase. It also
   searches the matters file and the files folder as they lie on the disk, where locking must have hidden it.
-- **A web search in the outgoing-data log (DD-3, proposed).** 02 AD-6 says every query is written in the outgoing-data log;
+- **A web search in the outgoing-data log (DD-3, accepted).** 02 AD-6 says every query is written in the outgoing-data log;
   02 section 8 says that log holds no matter content; and a query may carry matter details (02 section 10). Read together,
   the log records each query by its search number, service, time and size, and the query's words are kept with the matter,
   locked, under that number. The owner sees that a query went out and where it went; the words stay with the matter, as
-  FR-64 requires. If the owner wants the words themselves in the log, the records would hold matter details, and 02 would
-  need a decision record.
+  FR-64 requires.
 - **Identifiers, times and version stamps** follow [shared.md](shared.md). Times are saved in Indian time, with the offset.
 
 ## 7. How long each thing is kept, and the jobs that keep it so
 
 | What | Kept | Removed by | When the job runs |
 |---|---|---|---|
-| A matter and all it holds, its files included | Until the advocate deletes it (FR-51) | The deletion job | Within minutes of the deletion, and again each day |
+| A matter and all it holds, its files included | Until the advocate deletes it, or closes their account (FR-51, FR-57) | The deletion job | Within minutes of the deletion, and again each day |
+| A closed account, with its monthly totals | Until its matters are gone | The deletion job | After its matters |
 | A matter with no message for a year | Moved to the advocate's archive, still theirs to open and carry on (FR-59) | The archiving job | Each day |
 | A file with no record (left by a crash) | Not kept | The clearing job | Each day |
 | A signed-in session | Until it ends, or the user signs out | The clearing job | Each day |
 | Events, outgoing-data entries and alerts | One year (FR-61) | The expiry job | Each day |
-| Monthly totals | While the account lasts (FR-57) | With the account | — |
+| Monthly totals | While the account lasts (FR-57) | The deletion job, with the account | After its matters |
 | Approved versions | Always | — | — |
 | Backups | 30 days each (FR-63) | The storage's own expiry rule, with a daily check by NM | Each day |
 
@@ -232,18 +280,18 @@ therefore put right by running it again. Every run writes its events, and a fail
 **Archiving (FR-59).** Archiving changes the matter's state, not where it is kept. A new message from the advocate brings it
 back to their current matters.
 
-**DQ-2. What happens to the matters of a closed account?**
-- FR-57 lets the owner suspend or close an account.
-- FR-51 says NM never deletes a matter except when the advocate deletes it.
-- 02 section 8 keeps an account until it is closed.
-- So the matters of a closed account would be kept for ever, with no one able to open them.
-
-*Proposed:*
-- **Suspending** is the owner's step against misuse. It keeps everything, and can be undone.
-- **Closing** is done at the user's own request. The user is told plainly that their matters will be deleted. Their matters
-  are then deleted as in FR-51, and the account record is removed within the same 30 days. Its monthly totals go with it.
-
-Because 01 is accepted, this needs a decision record that says what FR-57's "close" means.
+**Suspending and closing an account (DQ-2, accepted: FR-57 as changed by DR-009).**
+- **Suspending** is the owner's step against misuse (H11). The account's sessions end at once, and nothing is deleted. Lifting
+  the suspension restores everything.
+- **Closing** is the user's own step (H41).
+  1. The page says plainly what will be deleted, and the user confirms.
+  2. In one transaction the account is marked closed, its sessions end, and every one of its matters is marked deleted.
+  3. The deletion job then removes each matter as above, and, with DQ-3, the advocate's own folder.
+  4. Once its matters are gone, the account record and its monthly totals are removed.
+  5. Events keep only the account's number, for their year (FR-61). Backups made before the closing still hold it, locked,
+     until they expire within 30 days.
+- Before the closing, the owner could see the account in the console. After it, nothing of the account remains for the owner
+  to see.
 
 ## 8. Backups and restoring
 
@@ -352,7 +400,7 @@ Each is inspected in the reuse file, against this design, before anything is tak
 | FR-37, FR-61, FR-67, AD-10 | Event and alert (5.3); section 3, rule 6; section 10 |
 | FR-45 | Paper (template), export (5.1) |
 | FR-50, FR-51, FR-59 | Matter (5.1); section 7 |
-| FR-53, FR-57, FR-58 | Account and monthly totals (5.2, 5.3); DQ-2 |
+| FR-53, FR-57, FR-58 | Account and monthly totals (5.2, 5.3); section 7, suspending and closing |
 | FR-54, FR-64 | Feedback (5.1); section 2, why three files |
 | FR-56, FR-68, AD-6 | Admitted document and web search (5.1); DD-3 |
 | FR-62, FR-63, AD-19 | Sections 4 and 8 |
@@ -360,3 +408,4 @@ Each is inspected in the reuse file, against this design, before anything is tak
 | AD-13 | Turn and inbox read (5.1) |
 | AD-16 | Dispute (5.1) |
 | Q-2 | Sections 2, 4 and 6 |
+| DQ-3 (proposed) | The advocate's own folder (5.4) |
