@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.15, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.16, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
-| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: sixteen boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016. A draft's own sheet, and what the page says before its download (part 4), are not drawn yet |
+| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: nineteen boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016. A draft's own sheet, its download step by step, and both on a phone were drawn the same day from part 4, for the owner's yes, and the workspace's reply now offers a PDF too |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
 
@@ -198,10 +198,19 @@ H51 to H53 are new; their cards are written with part 2.
   result the advocate asked for, marked as such (FR-68).
 - **Code's notes look like code's notes.** Research not completed, a point withheld, and Terra's concern are shown in their own
   plain style beside the point they concern, never mixed into the reply's words.
-- **Downloading a draft** ([part-04-export.md](part-04-export.md), section 3.3). Before it, the page says what is still open: blanks,
-  passages withheld, the reviewer's concerns, and research that was not complete, each leading to its place. With it stands
-  the sentence DR-017 gives on checking the draft and on declaring the use of AI. After the file is made, the page says whether the
-  template was used, and shows the words that came from the template's header and footer.
+- **A draft on its sheet** ([the mock-up](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Draft)). The screen
+  is the one place a draft is checked, because its file holds the document alone (DR-017). So:
+  - What is still open is listed above the sheet as well as before a download, so that nobody has to press Download to see it.
+  - Each paragraph's sources stand beside it, and so do the reviewer's concern and the note on a passage left out. Pressing a source
+    opens it in the reading pane, which says which paragraph it was opened from. On a phone they fold under the paragraph
+    ([the mock-up](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-DraftPhone)).
+  - The template's name stands under the draft's name, and opens the paper or the folder item it came from.
+  - A draft that a later one revises folds to one line in the conversation. It opens whole, with its own sources and its own download.
+- **Downloading a draft** ([the mock-up](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-DraftDownload); [part-04-export.md](part-04-export.md), section
+  3.3). Before it, the page says what is still open: blanks, passages withheld, the reviewer's concerns, and research that was not
+  complete, each leading to its place. With it stands the sentence DR-017 gives on checking the draft and on declaring the use of
+  AI. After the file is made, the page says whether the template was used, and shows the words that came from the template's header
+  and footer.
 - **The layout of a reply** is read as [shared.md](shared.md), section 9, says, the same way as in a file.
 - **Failures in plain words.** For each failure code the front door sends, the page shows the words the shared list gives for
   the advocate ([shared.md](shared.md), section 5), never the code itself (FR-67).
@@ -243,7 +252,8 @@ The page offers no stand-in of its own: the front door's tests drive it through 
 - NM needs something (UJ3): a question appears while work goes on; answering it continues the turn.
 - A correction mid-work (UJ4): the message box stays open while NM works.
 - Interrupted (UJ5): Stop, then Continue; a pause at a safety stop, then Continue.
-- A draft (UJ6): the blanks and the reviewer's concerns are counted before the download, and each leads to its place; download as
+- A draft (UJ6): each source beside a paragraph opens its passage. After a revision the first draft is folded, and still opens whole.
+  The blanks and the reviewer's concerns are counted before the download, and each leads to its place; download as
   Word; a template that could not be used is said so; a PDF that fails offers the Word file.
 - A paper in another language (UJ8): the translated page opens beside its original.
 - Coming back and finishing (UJ2, UJ9): reopen a matter from the archive; delete one, and it leaves the list at once.

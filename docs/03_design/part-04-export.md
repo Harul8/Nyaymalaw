@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review. DQ-18 to DQ-20 answered by the owner ([DR-017](../decisions/DR-017-export.md)) |
+| Status | Draft 0.3, for the owner's review. DQ-18 to DQ-20 answered by the owner ([DR-017](../decisions/DR-017-export.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 4) and section 8; AD-5, AD-14; [DR-010](../decisions/DR-010-advocates-own-folder.md), [DR-011](../decisions/DR-011-engine-decisions.md), [DR-017](../decisions/DR-017-export.md) |
@@ -80,7 +80,8 @@ with the reply, or the reader cannot check it.
 - **No labels, and no list of sources.** One safeguard: the lead names each authority in the draft's own words, as a court document
   does. Code looks in the paragraph for that name: the Act and the section, or a party's name or a citation, as the held record gives
   them. Where it is not there, code writes the citation out in the label's place. So an authority is never lost with its label.
-- **Each blank** (FR-46) is shown in square brackets and highlighted, for example *[date the notice was received]*.
+- **Each blank** (FR-46) is shown in square brackets and highlighted, for example *[date the notice was received]*. The word that marks
+  it for code, *blank* ([part-08-checks.md](part-08-checks.md), section 3.1), is not shown.
 - **A passage NM withheld** (FR-25) leaves a highlighted gap that says so. It never just disappears.
 - **FR-58's note** stays at the top, for a user who has not stated that they are an advocate.
 - **Nothing else.** The reviewer's concerns and the notes on research do not go into a document that may be filed.
@@ -128,7 +129,8 @@ Word, or to give NM once as a template.
 ### 3.5 The words are checked after the file is made
 
 - **Code opens the finished Word file, reads its words, and compares them with the saved ones.** Only what this section says may
-  differ: marks turned into styles, labels written out or left out, code's notes, and what the template's header and footer hold.
+  differ: marks turned into styles, the words that mark a blank or a gap for code, labels written out or left
+  out, code's notes, and what the template's header and footer hold.
 - **If anything else differs, no file is given** (`export.failed`). A missing paragraph in a petition is worse than no petition.
 
 ### 3.6 The tools, and the PDF (DR-017)

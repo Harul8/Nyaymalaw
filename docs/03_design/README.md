@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.28, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.29, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
 | Built on | [01 Requirements](../01_requirements.md), version 1.12, and [02 Architecture](../02_architecture.md), version 1.9, with the decision records DR-001 to DR-017. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
@@ -37,6 +37,7 @@
 | 0.26 | 15 Dec 2026 | The owner accepted the console's screens, and the rule that a health check that goes on failing is mailed when it starts, once a day while it lasts, and when it works again (part 12). |
 | 0.27 | 15 Dec 2026 | Part 4, export: one card (H9), what a reply's and a draft's file hold, how the advocate's template is filled and cleaned, the PDF, and a check that every file reads back word for word. With it, all twelve parts are written. Found while writing it: a draft was not kept apart from the lead's words about it, so a file could not have held the document alone (H15, H26); nothing said how headings, lists and tables in a reply are read (shared.md, section 9); an authority could have been lost from a draft with its label; and no tool was named for finding a Word file's printed pages (part 9). DQ-18 (the tools for Word and PDF files), DQ-19 (a checking copy of a draft) and DQ-20 (whether a draft says that AI was used) proposed. |
 | 0.28 | 15 Dec 2026 | The owner's answers on export ([DR-017](../decisions/DR-017-export.md)). DQ-18: python-docx and LibreOffice, which joins 02 section 9 (version 1.9). DQ-19: the clean draft only, so the checking copy is removed. DQ-20: nothing in a draft about AI, and a sentence to the advocate with each download. Part 4 has no open question. |
+| 0.29 | 15 Dec 2026 | The draft's screens drawn on the canvas, for the owner's yes: its own sheet with its sources beside it, its download step by step, and both on a phone (part 1). Found while drawing: nothing recorded that one draft revises another, so the page could not fold the earlier one away (H15, H26 and the data now say it); and nothing said how code tells a passage left out of a draft from a blank, so the count before a download could have been wrong (parts 4 and 8). |
 
 ## How to read this design
 
@@ -55,19 +56,19 @@ The design is split into files, so that each part can be designed, reviewed and 
 | This file | The method, the principles, and the template every part follows | Draft 0.1 |
 | [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins, the layout of what the lead writes | Draft 0.12 |
 | [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.18 |
-| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.19 |
-| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.7 |
+| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.20 |
+| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.8 |
 | [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | Draft 0.8 |
 | [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.10 |
 | [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.4 |
-| [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.3 |
-| [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.3 |
+| [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.4 |
+| [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.4 |
 | [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.6 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.2 |
-| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.15 |
+| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.16 |
 | [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56), account states, sessions, requests from elsewhere, failures, tests | Draft 0.8 |
 | [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | Draft 0.3 |
-| [Part 4: export](part-04-export.md) | Its card (H9), what a reply's and a draft's file hold, the advocate's template, the check on every file, the PDF | Draft 0.2 |
+| [Part 4: export](part-04-export.md) | Its card (H9), what a reply's and a draft's file hold, the advocate's template, the check on every file, the PDF | Draft 0.3 |
 | Journeys and failures | The nine journeys traced through the parts; the failure table | Not started |
 | Reuse | Each candidate from the archive inspected: reused, rewritten or dropped, and why | Not started |
 

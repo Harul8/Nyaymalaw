@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
+| Status | Draft 0.4, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 4 and 10, AD-3, AD-5, AD-9; DR-011 |
@@ -44,7 +44,9 @@ honest about what it cannot check.*
 
 After the last round, the engine calls H24 once more with *withhold*: each point that still fails is taken out, and a plain
 note says what was withheld and why (FR-25). In a draft, a marked gap is left in its place, and the note stands with the reply's
-words, so that the document never loses a passage unseen (part 4, section 3.3). Then the notes of section 3.2 are added.
+words, so that the document never loses a passage unseen (part 4, section 3.3). Code writes the gap as *[withheld: what was left out,
+and why]*. The lead's blanks begin with *blank* (section 3.1), so the page and export can count the two apart. Then the notes of
+section 3.2 are added.
 
 **H50. Work out a date or an amount**
 
