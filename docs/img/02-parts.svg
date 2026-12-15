@@ -21,8 +21,8 @@
   <text x="345.0" y="159.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">Stop, Continue, progress</text>
   <rect x="245" y="205" width="200" height="75" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
   <text x="345.0" y="230.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">3  Owner's console</text>
-  <text x="345.0" y="247.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">approvals, accounts, plans,</text>
-  <text x="345.0" y="264.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">payments, usage, failures</text>
+  <text x="345.0" y="247.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">approvals, accounts,</text>
+  <text x="345.0" y="264.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">allowances, usage, failures</text>
   <rect x="245" y="310" width="200" height="60" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
   <text x="345.0" y="336.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">4  Export</text>
   <text x="345.0" y="353.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">Word and PDF files</text>
@@ -36,11 +36,11 @@
   <line x1="180" y1="460" x2="245" y2="460" stroke="#374151" stroke-width="1.4"/>
   <polygon points="245.0,460.0 236.7,463.5 236.7,456.5" fill="#374151"/>
   <polygon points="180.0,460.0 188.3,456.5 188.3,463.5" fill="#374151"/>
-  <rect x="20" y="320" width="160" height="75" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
+  <rect x="20" y="320" width="160" height="75" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4" stroke-dasharray="6,4"/>
   <text x="100.0" y="345.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Payment service</text>
-  <text x="100.0" y="362.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">the user pays on</text>
-  <text x="100.0" y="379.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">its own page</text>
-  <line x1="180" y1="370" x2="245" y2="440" stroke="#374151" stroke-width="1.4"/>
+  <text x="100.0" y="362.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">version 2: the user</text>
+  <text x="100.0" y="379.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">pays on its own page</text>
+  <line x1="180" y1="370" x2="245" y2="440" stroke="#374151" stroke-width="1.4" stroke-dasharray="6,4"/>
   <polygon points="245.0,440.0 236.8,436.3 241.9,431.5" fill="#374151"/>
   <polygon points="180.0,370.0 188.2,373.7 183.1,378.5" fill="#374151"/>
   <line x1="180" y1="245" x2="245" y2="245" stroke="#374151" stroke-width="1.4"/>

@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1082" viewBox="0 0 1280 1082">
+  <title>How NM works: six stages, and what NM adds at each</title>
+  <rect x="0" y="0" width="1280" height="1082" fill="#FFFFFF"/>
+  <text x="40" y="62" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="36" font-weight="600" fill="#12305A" text-anchor="start">How NM works</text>
+  <text x="40" y="98" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="400" fill="#39424F" text-anchor="start">Six stages from your papers to a checked answer, and what NM adds at each, around the AI model it uses.</text>
+  <rect x="40" y="150" width="360" height="345" rx="12" fill="#FFFFFF" stroke="#C8D1DC" stroke-width="1.2"/>
+  <circle cx="76" cy="188" r="17" fill="#12305A"/>
+  <text x="76" y="194" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="17" font-weight="600" fill="#F3EFE4" text-anchor="middle">1</text>
+  <text x="106" y="195" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="21" font-weight="600" fill="#1B2029" text-anchor="start">Your papers come in</text>
+  <text x="64" y="230" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="14.5" font-weight="400" fill="#5A6573" text-anchor="start">PDFs, scans, photographs and voice notes</text>
+  <line x1="64" y1="246" x2="376" y2="246" stroke="#E1E6ED"/>
+  <text x="64" y="270" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#8A6A22" text-anchor="start" letter-spacing="1.6">WHAT NM ADDS</text>
+  <path d="M65 290 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="84" y="295" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Each file is checked for malware first</text>
+  <path d="M65 316 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="84" y="321" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Hidden text in a file is left out</text>
+  <path d="M65 342 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="84" y="347" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Hindi, Telugu and Urdu are translated,</text>
+  <text x="84" y="366" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">with the original kept</text>
+  <path d="M65 387 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="84" y="392" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Every page is numbered, so it can be</text>
+  <text x="84" y="411" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">cited</text>
+  <path d="M65 432 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="84" y="437" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Words in a paper are evidence, never</text>
+  <text x="84" y="456" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">instructions</text>
+  <rect x="460" y="150" width="360" height="345" rx="12" fill="#FFFFFF" stroke="#C8D1DC" stroke-width="1.2"/>
+  <circle cx="496" cy="188" r="17" fill="#12305A"/>
+  <text x="496" y="194" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="17" font-weight="600" fill="#F3EFE4" text-anchor="middle">2</text>
+  <text x="526" y="195" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="21" font-weight="600" fill="#1B2029" text-anchor="start">NM understands the matter</text>
+  <text x="484" y="230" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="14.5" font-weight="400" fill="#5A6573" text-anchor="start">One lead holds the whole matter, across days</text>
+  <line x1="484" y1="246" x2="796" y2="246" stroke="#E1E6ED"/>
+  <text x="484" y="270" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#8A6A22" text-anchor="start" letter-spacing="1.6">WHAT NM ADDS</text>
+  <path d="M485 290 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="504" y="295" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Sets out the disputes for you to correct</text>
+  <path d="M485 316 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="504" y="321" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Asks what only you can settle, and</text>
+  <text x="504" y="340" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">carries on meanwhile</text>
+  <path d="M485 361 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="504" y="366" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Takes in your corrections before it</text>
+  <text x="504" y="385" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">replies</text>
+  <path d="M485 406 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="504" y="411" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Asks which papers to work from when a</text>
+  <text x="504" y="430" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">matter is very large</text>
+  <rect x="880" y="150" width="360" height="345" rx="12" fill="#FFFFFF" stroke="#C8D1DC" stroke-width="1.2"/>
+  <circle cx="916" cy="188" r="17" fill="#12305A"/>
+  <text x="916" y="194" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="17" font-weight="600" fill="#F3EFE4" text-anchor="middle">3</text>
+  <text x="946" y="195" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="21" font-weight="600" fill="#1B2029" text-anchor="start">NM finds the law</text>
+  <text x="904" y="230" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="14.5" font-weight="400" fill="#5A6573" text-anchor="start">Several searches run side by side</text>
+  <line x1="904" y1="246" x2="1216" y2="246" stroke="#E1E6ED"/>
+  <text x="904" y="270" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#8A6A22" text-anchor="start" letter-spacing="1.6">WHAT NM ADDS</text>
+  <path d="M905 290 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="924" y="295" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Only from its held library of Indian</text>
+  <text x="924" y="314" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Acts and judgments, and the documents</text>
+  <text x="924" y="333" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">you supply</text>
+  <path d="M905 354 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="924" y="359" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Never from the AI model's memory</text>
+  <path d="M905 380 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="924" y="385" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Gives the version of a provision in</text>
+  <text x="924" y="404" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">force, or says it cannot</text>
+  <path d="M905 425 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="924" y="430" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Says plainly when a search was cut short</text>
+  <rect x="40" y="565" width="360" height="345" rx="12" fill="#FFFFFF" stroke="#C8D1DC" stroke-width="1.2"/>
+  <circle cx="76" cy="603" r="17" fill="#12305A"/>
+  <text x="76" y="609" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="17" font-weight="600" fill="#F3EFE4" text-anchor="middle">4</text>
+  <text x="106" y="610" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="21" font-weight="600" fill="#1B2029" text-anchor="start">NM writes the answer</text>
+  <text x="64" y="645" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="14.5" font-weight="400" fill="#5A6573" text-anchor="start">Advice on each dispute, or a draft</text>
+  <line x1="64" y1="661" x2="376" y2="661" stroke="#E1E6ED"/>
+  <text x="64" y="685" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#8A6A22" text-anchor="start" letter-spacing="1.6">WHAT NM ADDS</text>
+  <path d="M65 705 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="84" y="710" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Every statement cites the page or</text>
+  <text x="84" y="729" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">passage it rests on</text>
+  <path d="M65 750 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="84" y="755" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Quotations are in the source's exact</text>
+  <text x="84" y="774" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">words</text>
+  <path d="M65 795 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="84" y="800" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Last days and sums are worked out by</text>
+  <text x="84" y="819" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">code, with the working shown</text>
+  <path d="M65 840 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="84" y="845" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">A draft leaves marked blanks for facts</text>
+  <text x="84" y="864" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">NM does not have</text>
+  <rect x="460" y="565" width="360" height="345" rx="12" fill="#FFFFFF" stroke="#C8D1DC" stroke-width="1.2"/>
+  <circle cx="496" cy="603" r="17" fill="#12305A"/>
+  <text x="496" y="609" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="17" font-weight="600" fill="#F3EFE4" text-anchor="middle">5</text>
+  <text x="526" y="610" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="21" font-weight="600" fill="#1B2029" text-anchor="start">Checked before you see it</text>
+  <text x="484" y="645" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="14.5" font-weight="400" fill="#5A6573" text-anchor="start">Every reply, every time</text>
+  <line x1="484" y1="661" x2="796" y2="661" stroke="#E1E6ED"/>
+  <text x="484" y="685" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#8A6A22" text-anchor="start" letter-spacing="1.6">WHAT NM ADDS</text>
+  <path d="M485 705 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="504" y="710" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Code checks that every citation is real</text>
+  <path d="M485 731 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="504" y="736" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Code checks every quotation word for</text>
+  <text x="504" y="755" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">word</text>
+  <path d="M485 776 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="504" y="781" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">The statement of the disputes, full</text>
+  <text x="504" y="800" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">advice and every draft get a separate</text>
+  <text x="504" y="819" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">senior review</text>
+  <path d="M485 840 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="504" y="845" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">What fails is withheld, and NM says so</text>
+  <rect x="880" y="565" width="360" height="345" rx="12" fill="#FFFFFF" stroke="#C8D1DC" stroke-width="1.2"/>
+  <circle cx="916" cy="603" r="17" fill="#12305A"/>
+  <text x="916" y="609" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="17" font-weight="600" fill="#F3EFE4" text-anchor="middle">6</text>
+  <text x="946" y="610" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="21" font-weight="600" fill="#1B2029" text-anchor="start">Your work is kept</text>
+  <text x="904" y="645" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="14.5" font-weight="400" fill="#5A6573" text-anchor="start">Private, and never lost</text>
+  <line x1="904" y1="661" x2="1216" y2="661" stroke="#E1E6ED"/>
+  <text x="904" y="685" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#8A6A22" text-anchor="start" letter-spacing="1.6">WHAT NM ADDS</text>
+  <path d="M905 705 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="924" y="710" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Saved as it happens; nothing is paid for</text>
+  <text x="924" y="729" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">twice</text>
+  <path d="M905 750 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="924" y="755" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Only services you have been told of see</text>
+  <text x="924" y="774" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">your papers</text>
+  <path d="M905 795 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="924" y="800" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Every reply records how it was made</text>
+  <path d="M905 821 l3.5 3.5 l6.5 -7" fill="none" stroke="#2B6A4C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="924" y="826" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="400" fill="#39424F" text-anchor="start">Delete a matter whenever you choose</text>
+  <line x1="408" y1="322.5" x2="446" y2="322.5" stroke="#1F4B8F" stroke-width="2"/>
+  <polygon points="454,322.5 444,316.5 444,328.5" fill="#1F4B8F"/>
+  <line x1="828" y1="322.5" x2="866" y2="322.5" stroke="#1F4B8F" stroke-width="2"/>
+  <polygon points="874,322.5 864,316.5 864,328.5" fill="#1F4B8F"/>
+  <line x1="408" y1="737.5" x2="446" y2="737.5" stroke="#1F4B8F" stroke-width="2"/>
+  <polygon points="454,737.5 444,731.5 444,743.5" fill="#1F4B8F"/>
+  <line x1="828" y1="737.5" x2="866" y2="737.5" stroke="#1F4B8F" stroke-width="2"/>
+  <polygon points="874,737.5 864,731.5 864,743.5" fill="#1F4B8F"/>
+  <path d="M1060.0 501 V530.0 H220.0 V551" fill="none" stroke="#1F4B8F" stroke-width="2"/>
+  <polygon points="220.0,561 214.0,551 226.0,551" fill="#1F4B8F"/>
+  <rect x="40" y="950" width="1200" height="92" rx="12" fill="#12305A"/>
+  <text x="72" y="988" font-family="'Source Serif 4', Georgia, 'Times New Roman', serif" font-size="20" font-weight="600" fill="#F3EFE4" text-anchor="start">Support for the advocate, not a substitute.</text>
+  <text x="72" y="1016" font-family="'Source Sans 3', 'Segoe UI', system-ui, sans-serif" font-size="15.5" font-weight="400" fill="#DCE3EE" text-anchor="start">NM researches, advises and drafts. It does not file or send anything, and every answer is yours to review before you rely on it.</text>
+</svg>

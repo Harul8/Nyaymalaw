@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.8, for the owner's review |
+| Status | Draft 0.9, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -35,18 +35,21 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H4 | Queue a turn | Front door → turn runner | Start a turn for the matter, or put the message in the inbox of the matter's open turn, continuing it if it was paused or stopped (02 AD-13). Written with the message, in one transaction (H3), and kept in the store, so a restart loses none (02 AD-7) | Record | 6 Turn runner |
 | H5 | Progress | Front door → web page | What NM is doing; that a turn is waiting; failures in plain words (FR-29, FR-65, FR-67) | Stream | 2 Front door |
 | H6 | Stop and Continue | Web page → front door → turn runner | Stop or continue the matter's open turn. Written through the store (H48); the worker sees it before its next step (H49) | Call, then record | 6 Turn runner |
-| H7 | Matters and the board | Web page → front door → matter store | The list of matters; one matter; the board; archive or delete | Call | 5 Matter store |
+| H7 | Matters and the board | Web page → front door → matter store | The list of matters; one matter; the board; a cited passage, for the reading pane; archive or delete | Call | 5 Matter store |
 | H8 | Feedback | Web page → front door → matter store | A reply or draft marked wrong or helpful, with a note (FR-54) | Call | 5 Matter store |
 | H9 | Download | Web page → front door → export | A reply or draft as a Word or PDF file, in the template the lead named: one of the matter's papers, or a file in the advocate's own folder (FR-69) | Call | 4 Export |
 | H41 | Close my account | Web page → front door | The user's own request to close their account, confirmed after the page says what will be deleted (FR-57, DR-009) | Call | 2 Front door |
 | H42 | The advocate's own folder | Web page → front door → matter store | Add, change or remove an item and its files (FR-69) | Call | 5 Matter store |
+| H51 | Register and the profile | Web page → front door | At the first sign-in, the user's registration; later, their details to see and change (FR-53, FR-58, FR-70; DR-012) | Call | 2 Front door |
+| H52 | The allowance | Web page → front door | How much of the user's allowance is left, and whether a new turn may start (FR-72, FR-73; DR-013) | Call | 2 Front door |
+| H53 | Dictate a message | Web page → front door → gateway → AI model provider | A recording from the message box, turned into words for the advocate to correct before sending. Proposed: DQ-10 | Call | 2 Front door |
 
 ## B. The owner
 
 | # | Name | From → to | What passes | Kind | Card in |
 |---|---|---|---|---|---|
 | H10 | Turns and failures | Owner's console → records | Each turn's timeline, failures, costs, and the daily summary (FR-37, FR-67) | Call | 12 Records |
-| H11 | Accounts | Owner's console → front door | List accounts, suspend one, or lift a suspension (FR-57, DR-009) | Call | 2 Front door |
+| H11 | Accounts | Owner's console → front door | List accounts, suspend one, or lift a suspension; give an account more allowance, or a plan of its own (FR-57, FR-72; DR-009, DR-013) | Call | 2 Front door |
 | H12 | Model instructions | Owner's console → gateway | Approve a version of the instructions a model is given (FR-36) | Call | 11 Gateway |
 | H13 | Feedback sent | Owner's console → matter store | Only what advocates chose to send as feedback (FR-64) | Call | 5 Matter store |
 

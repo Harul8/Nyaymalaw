@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.6 apply DR-007 to DR-012. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.7 apply DR-007 to DR-013. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012). No question is open (section 13). |
 | Date | 15 December 2026 |
-| Built on | 01 Requirements, version 1.10 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007 and DR-009 to DR-012 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Built on | 01 Requirements, version 1.11 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007 and DR-009 to DR-013 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
 
 | Version | Date | Change |
@@ -23,6 +23,7 @@
 | 1.4 | 15 Dec 2026 | The advocate's own folder (FR-69, [DR-010](decisions/DR-010-advocates-own-folder.md)): the matter store keeps it, export can use its templates, the lead sees its list with each turn and opens an item when needed. Parts 4 and 5, sections 4, 8, 14 and 15 follow. |
 | 1.5 | 15 Dec 2026 | The engine's decisions ([DR-011](decisions/DR-011-engine-decisions.md)): the lead answers each of Terra's faults, and may keep a point it holds is right, with Terra's concern shown beside it (FR-25); code works out dates and amounts, cited by a new label, C. Section 3 (part 8), sections 4, 5, 11, 14 and 15, AD-3 and AD-5 follow. The web search service is chosen in 03, as 02 already said. |
 | 1.6 | 15 Dec 2026 | Joining NM ([DR-012](decisions/DR-012-joining-plans-and-payment.md)): registration and the profile (FR-70), the public website (FR-71), plans, the allowance and payment through an approved payment service (FR-72 to FR-74), and payment and tax records kept permanently for the owner (FR-75). Signing in stays Google and Microsoft only. Sections 2, 3, 6, 8, 10, 11, 12, 14 and 15, AD-15 and figures 1 and 2 follow. |
+| 1.7 | 15 Dec 2026 | Paying online and plans with prices move to version 2 ([DR-013](decisions/DR-013-payment-in-version-2.md)); the owner gives more allowance by hand. Sections 2, 3, 6, 8, 10, 14 and 15 and figures 1 and 2 follow. |
 
 ## How to read this document
 
@@ -78,12 +79,12 @@ the design must say what happens when it does.*
 |---|---|---|
 | The advocate's browser, on a computer or a phone (FR-55), through the tunnel | Messages, papers and answers in; replies, questions, progress and downloads out | Work carries on. The page catches up when it reconnects (FR-29). |
 | Anyone's browser, through the tunnel | The public pages (FR-71), which hold nothing about any matter | The pages cannot be read until NM can be reached again. |
-| The owner, through the owner's console | Approvals of model instructions, accounts, plans and payments, usage, failures, feedback (FR-36, FR-37, FR-54, FR-57, FR-72, FR-75) | Nothing waits on the owner during a turn. |
+| The owner, through the owner's console | Approvals of model instructions, accounts and their allowances, usage, failures, feedback (FR-36, FR-37, FR-54, FR-57, FR-72) | Nothing waits on the owner during a turn. |
 | The AI model provider, an approved processor: Luna, Terra and its speech model (AD-17, AD-18) | For each call, the matter text it needs and the approved instructions; proposed work, page readings and translations back | The turn pauses with the reason, and Continue resumes it without repeating paid calls (FR-32). A paper that cannot be read just now is marked unread, and NM says so (Q-3). |
 | The tunnel's provider, a processor approved for now (AD-19, DR-003) | Every page and paper between the advocate and NM | NM cannot be reached. Work under way carries on. |
 | Cloud storage for backups, an approved processor (AD-19) | The locked daily backup; never its key | The day's backup is tried again, and the owner is told. |
 | Google and Microsoft sign-in (AD-15) | Who the user is: their verified email address. Never matter content. | New sign-ins wait; users already signed in carry on. |
-| A payment service, once approved (FR-74) | Who pays, for which plan and how much, never matter content. The user pays on its own page, and it tells NM when a payment is made | Users cannot pay for the moment, and NM says so. Work, and plans already paid for, carry on. |
+| A payment service, in version 2 (FR-74, DR-013) | Who pays, for which plan and how much, never matter content. The user pays on its own page, and it tells NM when a payment is made | Users cannot pay for the moment, and NM says so. Work, and plans already paid for, carry on. |
 | Mail to the owner, through a Gmail account (AD-10) | Alerts about failures that need the owner: a code and a time, never matter content, and no link | The alert waits and is sent again; the console still shows it. |
 | An outside check of NM's address (AD-10) | Only whether NM answers | If NM does not answer, the check emails the owner. If the check itself fails, nothing is lost but that warning. |
 | A web search service, once approved (AD-6, FR-68) | Search queries, only when the advocate asks; results and pages back | NM says the web could not be searched. Nothing else waits on it. |
@@ -105,9 +106,9 @@ everything leaving NM, signing in included, passes through it (DR-008).
 
 | # | Part | Owns | Never does | Serves |
 |---|---|---|---|---|
-| 1 | Web page | The public pages (FR-71), which read no matter; the conversation view, uploads, progress, the board and downloads, on a computer or a phone; registering, the profile and plans | Keeps no state of its own beyond the screen | FR-01, FR-29, FR-30, FR-50, FR-55, FR-70, FR-71, FR-73 |
-| 2 | Front door (in the web server) | Signing in through Google or Microsoft, registration, the profile and accounts; plans, the allowance and payment (FR-72 to FR-74); receiving messages and papers; starting, stopping and continuing turns; passing on progress, including that a turn is waiting; downloads | Any model work, or reading papers | FR-01, FR-05, FR-22, FR-34, FR-53, FR-65, FR-70, FR-72, FR-73, FR-74 |
-| 3 | Owner's console (in the web server) | Approving model instructions; accounts; setting plans; every payment and its tax details (FR-75); usage and cost; failures; feedback | Opening a matter. It sees matter content only in feedback the advocate chose to send (FR-64). | FR-36, FR-37, FR-54, FR-57, FR-64, FR-72, FR-75 |
+| 1 | Web page | The public pages (FR-71), which read no matter; the conversation view, uploads, progress, the board and downloads, on a computer or a phone; registering, the profile and the allowance | Keeps no state of its own beyond the screen | FR-01, FR-29, FR-30, FR-50, FR-55, FR-70, FR-71, FR-73 |
+| 2 | Front door (in the web server) | Signing in through Google or Microsoft, registration, the profile and accounts; the allowance (FR-72, FR-73), and payment in version 2 (FR-74); receiving messages and papers; starting, stopping and continuing turns; passing on progress, including that a turn is waiting; downloads | Any model work, or reading papers | FR-01, FR-05, FR-22, FR-34, FR-53, FR-65, FR-70, FR-72, FR-73 |
+| 3 | Owner's console (in the web server) | Approving model instructions; accounts; giving users allowance (FR-72), and in version 2 every payment and its tax details (FR-75); usage and cost; failures; feedback | Opening a matter. It sees matter content only in feedback the advocate chose to send (FR-64). | FR-36, FR-37, FR-54, FR-57, FR-64, FR-72 |
 | 4 | Export (in the web server) | Turning a reply or draft into a Word or PDF file, in the advocate's own template where they give one, from the matter's papers or their own folder | Changing the words | FR-28, FR-45, FR-47, FR-69 |
 | 5 | Matter store | Conversations, which are only ever added to; papers and their readings; drafts; feedback; the dispute list; turn checkpoints; the advocate's own folder; archiving, deleting and backups | Deciding anything about law or facts | FR-05, FR-31, FR-32, FR-50, FR-51, FR-54, FR-59, FR-62, FR-63, FR-69 |
 | 6 | Turn runner (the worker process) | Running each turn as a job: one turn at a time for a matter, several at once across matters, the rest waiting in order; Stop, Continue and recovery | Answering web requests | FR-21, FR-22, FR-32, FR-65 |
@@ -208,7 +209,7 @@ that says "no authority" when the search was in fact cut short (FR-14, Q-3).
 The advocate sends a new matter (UJ1):
 1. **Received.** The advocate sends a message, perhaps with papers. The front door adds it to the conversation (saved), and only
    then tells the page it was received (FR-24). A turn is queued for the matter, once the front door has checked that the user's allowance is not used up; if it is, NM
-   says so and offers a plan (FR-73). If the computer is busy, the turn waits, and the
+   says so and tells the user how to ask for more (FR-73). If the computer is busy, the turn waits, and the
    advocate sees that it is waiting (FR-65).
 2. **Papers read.** Each paper is read as it arrives, before the turn needs it: page text, translations, hidden text left out
    (each reading saved). A paper that cannot be read is marked so.
@@ -294,7 +295,7 @@ of data lives and who can read it.*
 | What | Where | Locked | Who can read it | Kept |
 |---|---|---|---|---|
 | Accounts: the Google or Microsoft identity (an email address), the stated qualification, advocate or not; the name and other details given at registration (FR-70); the plan and the allowance used | Account store | Yes | The user; the owner (FR-57) | Until the user closes the account (FR-57) |
-| Payment and tax records: each payment, its plan, its tax details, its receipt and any tax invoice (FR-75) | Account store | Yes | The user, their own; the owner, all of them | Permanently, even after the account is closed (FR-75) |
+| In version 2, payment and tax records: each payment, its plan, its tax details, its receipt and any tax invoice (FR-75) | Account store | Yes | The user, their own; the owner, all of them | Permanently, even after the account is closed (FR-75) |
 | Conversations | Matter store | Yes | The user only | Until the advocate deletes the matter or closes their account (FR-51, FR-57). Archived after a year with no message (FR-59). |
 | Papers, their readings and their translations | Matter store | Yes | The user only | With the matter |
 | The dispute list, research ledger, turn checkpoints and progress text | Matter store | Yes | The user sees progress; the engine uses the rest | With the matter |
@@ -368,7 +369,7 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
 
   Google and Microsoft sign-in learn only who the user is (AD-15), so they receive no matter material. The payment service
   learns only who pays, for which plan and how much (FR-74), so it receives none either. It is approved by the owner before
-  payment is switched on, and is on the gateway's list. A notice from it that a payment was made is checked as genuine
+  payment is switched on, in version 2 (DR-013), and is on the gateway's list. A notice from it that a payment was made is checked as genuine
   before any plan changes.
 - **Uploads (FR-60).** Every file is checked for malware before the paper reader or any model sees it. NM needs a malware
   checker wherever it runs; while the checker is unavailable, files wait unread.
@@ -757,10 +758,10 @@ None.
 | FR-34, FR-53, FR-57 | Front door, owner's console | AD-15 |
 | FR-70 | Front door, web page | AD-15 |
 | FR-71 | Web page | — |
-| FR-72 to FR-75 | Front door, owner's console, web page, gateway | AD-11 |
+| FR-72, FR-73 | Front door, owner's console, web page | — |
 | FR-35, FR-36, FR-37, FR-61 | Gateway, records, owner's console | AD-10, AD-11 |
 | FR-67 | Records, every part, the owner's console, mail to the owner | AD-10 |
-| FR-49, FR-52 | None: Won't in version 1 | — |
+| FR-49, FR-52, FR-74, FR-75 | None: Won't in version 1 | — |
 | FR-66 | None yet: planned for later (section 9) | AD-19 |
 | FR-51, FR-59, FR-62, FR-63 | Matter store; backups (section 9) | AD-12, AD-19 |
 | FR-69 | Matter store, lead, export | AD-1, AD-6 |
@@ -786,8 +787,8 @@ build.*
   - Every label in a reply shown to the advocate resolves to a source an agent was given, and every quotation matches.
   - A date or amount cited by a C label is the result code worked out (DR-011).
   - A user can never read another user's matter.
-  - A plan changes only on a payment notice the payment service genuinely sent (FR-74).
-  - Closing an account leaves only its payment and tax records (FR-57, FR-75).
+  - In version 2: a plan changes only on a payment notice the payment service genuinely sent (FR-74), and closing an
+    account leaves only its payment and tax records (FR-57, FR-75).
   - An item in the advocate's own folder cannot widen what NM can do, and no one but that advocate can open their folder
     (FR-69).
   - A web search runs only when it names the advocate's own message in the same turn. A paper that asks for one is

@@ -1,0 +1,286 @@
+# 03 Design: part 1, the web page
+
+| | |
+|---|---|
+| Status | Draft 0.1, for the owner's review. DQ-10 proposed |
+| Date | 15 December 2026 |
+| Part of | [03 Design](README.md) |
+| Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md) |
+
+*Why this part exists: everything the advocate and the owner see is drawn here, and nothing else. Keeping the screens apart
+from the work means a screen can be redrawn without touching how NM thinks, and the work can change without breaking a screen.
+The owner's instruction (DD-4) is to keep the archived look, which was already signed off, and to change its content only where
+the requirements have changed.*
+
+## 1. Purpose
+
+- **It owns** every screen:
+  - the public pages, which anyone can read before signing up (FR-71);
+  - joining: signing in, registering, and the profile (FR-34, FR-53, FR-58, FR-70, FR-73);
+  - the advocate's workspace: the list of matters, the conversation, progress, the matter board, the reading pane and the
+    advocate's own folder;
+  - the owner's console screens. What the console does is part 3's; how it looks is here.
+- **It never:**
+  - keeps state of its own beyond the screen. A reload, or a second device, shows the same thing, because everything comes
+    from the front door (02 section 3);
+  - decides anything. It shows what the front door sends, and sends what the user does;
+  - shows a label. Code writes every citation out in full, linked to its passage (AD-5);
+  - loads anything from another website. Its fonts, styles and scripts all come from NM's own server, so no outside service
+    learns who is reading what (Q-2).
+- **It is served by the web server** (02 figure 2), and works in a phone's browser as well as on a computer (FR-55).
+
+## 2. The look (DD-4)
+
+The look is the archive's, unchanged: `Archived/nm/app/app.css` for the app and the console, and `Archived/nm/site/site.css`
+for the public pages. Its main values are held here, so that the screens agree.
+
+| Name | Value | Used for |
+|---|---|---|
+| Ink | #1B2029; softer #39424F and #5A6573 | Text, from main to quiet |
+| Blue | #1F4B8F; darker #163A70; wash #E6EEF8; border #B9CBE6 | Links, buttons, the advocate's own messages, the citation that is open |
+| Deep blue | #12305A | Headings on the public pages, the closing bands |
+| Brass | #8A6A22; wash #F4ECD6 | Small labels, and points that need the advocate's attention |
+| Ivory | #F3EFE4 | Text and buttons on deep blue |
+| Signal red | #9A3328; wash #F7E6E2 | Something failed or was withheld |
+| Amber | #7A5A12; wash #F6ECD2 | Something is waiting, or a time limit is close |
+| Green | #2B6A4C; wash #DCEBE2 | Done, checked, in time |
+| Rules | #E1E6ED (site) and #E4DECF (app); stronger #C8D1DC | Lines and borders |
+| Paper tiles | PDF #A8443A, Word #2F5D9A, image #2F6B4F, audio #6A4E1F, other #5D6366 | The tile beside each paper |
+| Fonts | Source Serif 4 for headings; Source Sans 3 for text; served from NM's own server, under their open licence (`Archived/nm/app/fonts/`) | Every screen |
+
+**Kept from the archive:** the top bar that stays in place; the list of recent work on the left; the conversation in the
+middle, with the advocate's messages in the blue wash; the matter board, which opens beside the conversation; the reading pane,
+which opens a passage beside the reply that cites it, with the words that matter marked; the public pages' layout, with the
+sample answer whose parts are numbered and explained.
+
+**Changed, because the requirements changed:**
+- **Signing in** is by a Google or Microsoft account only (FR-34). The archive's email and password screens (sign in, register
+  with a password, forgot password, set a new password, confirm by code) are not carried over.
+- **The matter board** shows each dispute and the sentence that says where it now stands (FR-30, AD-16).
+- **The reading pane** also shows a web result marked as found on the web and not held law (FR-68); code's working for a date or
+  sum (H50); and a translated page beside its original (FR-38).
+- **New on screen:** Stop and Continue (FR-22); that a turn is waiting in line (FR-65); a pause at a safety stop with Continue
+  (02 AD-8); NM's questions as they come, while it carries on (FR-19); code's notes in a reply: research not completed (FR-14),
+  Terra's concern beside a point the lead kept (FR-25), a point withheld (FR-25), and the notice of FR-58; the advocate's own
+  folder (FR-69); the archive of older matters (FR-59); how much allowance is left (FR-73).
+- **"Advice preferences"** become items in the advocate's own folder (FR-69), which can hold standing instructions of any kind.
+- **Not carried over:** "Recently deleted", because a deleted matter leaves the list at once and is not brought back (FR-51);
+  choosing and paying for a plan, which comes in version 2 (DR-013); the "Particulars" panel, which no requirement now asks for;
+  the warnings for the archive's test and rehearsal modes.
+
+## 3. Screens
+
+### 3.1 The public pages (FR-71)
+
+Each page is the archive's page, with its words brought up to date. They read no matter, and ask the front door only who, if
+anyone, is signed in, so the top bar can show them.
+
+| Page | What it says | Archived page |
+|---|---|---|
+| Home | What NM is for, a sample answer with its parts explained, what it holds, how matters are kept private, the trial, and what advocates ask first | `site/home.html` |
+| How it works | The picture of how NM works (section 4), the sample answer, the checks on every reply, and what NM does not do | `site/how-it-works.html` |
+| What it holds | The law NM holds, from the library's own description; what NM says when its law or the facts run out (FR-12, FR-14) | `site/what-it-holds.html` |
+| Trust | How matters are kept: locked, seen by no one else, the services that receive them, how long things are kept, and the user's rights | `site/trust.html` |
+| Plans | What the trial allowance gives, and how to ask for more (FR-72). Plans with prices come in version 2 | `site/plans.html` |
+| About | Who NM is for, and what it is | `site/about.html` |
+| Legal | The privacy notice, the notice on sharing with the AI model provider, and the terms of use (section 5) | `site/legal.html` |
+
+### 3.2 Joining and the profile
+
+| Screen | What it shows | Cards | Serves |
+|---|---|---|---|
+| Sign in | Two buttons: continue with Google, continue with Microsoft. Nothing else is asked for | H1 | FR-34 |
+| Register | Shown once, after the first sign-in: the name; whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use and the privacy notice, each with its version. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
+| Profile | The user's details, to see and change; the email address, from Google or Microsoft, shown but not changed; how much allowance is left, and how to ask for more; closing the account, after the page says plainly what will be deleted | H51, H52, H41 | FR-57, FR-70, FR-73 |
+
+### 3.3 The advocate's workspace
+
+| Screen or element | What it shows | Cards | Serves |
+|---|---|---|---|
+| Recent work | The advocate's current matters, newest first, and their archive, each to open and carry on | H7 | FR-50, FR-59 |
+| Start a matter | One message box, to write the matter in their own words and attach papers, photographs or voice notes | H2 | FR-01, FR-02 |
+| The conversation | The advocate's messages and NM's replies and questions, in order. A reply shows its citations written out in full; code's notes beside the points they concern; the FR-58 notice where it applies. Each reply can be marked wrong or helpful, with a note, and downloaded | H7, H8, H9 | FR-05, FR-19, FR-25, FR-26, FR-28, FR-47, FR-54, FR-58 |
+| The message box | Always open, even while NM works (FR-21). Papers show their state as they go: sent, checking for malware, reading, read, or not read and why | H2, H5 | FR-01, FR-21, FR-60 |
+| Progress | What NM is doing now, in plain words; that a turn is waiting in line; that NM is paused, and why, with Continue; Stop while it works | H5, H6 | FR-22, FR-29, FR-65, FR-67 |
+| The matter board | Each dispute, and the sentence that says where it now stands | H7 | FR-30, AD-16 |
+| The reading pane | Opened from a citation: the passage, with the words relied on marked; for a provision or judgment, the whole of it to scroll; for a page of the papers, the page, and beside a translated page its original; for a web result, the page as found, marked as not held law; for a date or sum, code's working | H7 | FR-11, FR-38, FR-68 |
+| The advocate's own folder | The items, each with its name and when to use it; add, change or remove an item and its files | H42 | FR-69 |
+| Usage | How much allowance is left; when it is used up, a plain message before a new turn, and how to ask for more | H52 | FR-73 |
+
+### 3.4 The owner's console screens
+
+What each screen does is designed in part 3. Its look is the archive's admin area (`Archived/nm/app/admin.html`, `admin.css`).
+
+| Screen | What it shows | Cards |
+|---|---|---|
+| Instructions | Each version of the model instructions, its fingerprint, and approving or withdrawing it (FR-36) | H12 |
+| Turns and failures | Each turn's calls, cost and time, and every failure with its reason, with no matter content (FR-37, FR-67) | H10 |
+| Accounts | Each account with its usage and cost; suspending and lifting; giving more allowance, or a plan of the user's own (FR-57, FR-72) | H11 |
+| Feedback | Replies and drafts the advocates sent as feedback, the only matter content the owner sees (FR-54, FR-64) | H13 |
+
+## 4. How NM works: the picture
+
+![How NM works: six stages, and what NM adds at each](../img/03-how-nm-works.svg)
+
+The picture is drawn once and used in two places: on the public "How it works" page, and inside the app, from the help in
+the top bar. Its words follow the owner's rules (DR-012):
+- **No other product is named.** Each line says what NM does, so nothing on it is a claim about someone else's product.
+- **What NM does well, compared with general-purpose and legal AI tools,** is said as what NM adds around the AI model it uses:
+  the held library, sources cited for every statement, checks by code, a separate review, and a full record.
+- **Every line is true of NM as built** (FR-71). For example, it says that the statement of the disputes, full advice and
+  drafts get a separate review, not every reply (DR-003). It does not mention web search, which stays off until a service is
+  approved (DR-011).
+- **When NM changes, the picture changes with it.** It is drawn from a short script, kept with the design, whose stages and lines
+  are checked against the requirements at each review.
+
+## 5. The privacy notice and the terms of use
+
+They start from the archive's (DR-013): `Archived/nm/site/legal.html`, which holds the privacy notice (version of
+21 September 2026), the notice on sharing with the AI model provider (15 October 2026) and the terms of use, and
+`Archived/nm/site/trust.html`. Each new version is dated, and the registration records which version a user accepted (FR-70).
+The owner approves the words, and should have them checked by a lawyer before launch.
+
+What must change from the archive's words:
+- **Signing in.** NM keeps no password, sends no reset link, and keeps no network address of sign-in attempts. It learns from
+  Google or Microsoft only the user's email address (AD-15).
+- **What NM keeps about the user:** the email address, the name, the statement of FR-53, which notices were accepted and when,
+  signed-in sessions, and how much allowance has been used (FR-70, FR-73).
+- **Where matters are kept and who sees them:** on NM's own computer, locked (DD-2); daily backups, locked, in cloud storage;
+  seen by no one but the user, and by the owner only when the user sends feedback (FR-64).
+- **The services that receive matter material,** as 02 section 10 lists them: the AI model provider, the tunnel's provider and
+  the backup storage, each named; the web search service once it is approved, and only when the user asks (FR-68). Google and
+  Microsoft learn only who the user is.
+- **How long things are kept:** a matter until the user deletes it, archived after a year without a message (FR-51, FR-59); a
+  deleted matter gone within 30 days, backups included; NM's records of its work one year, with no matter content (FR-61).
+- **The user's rights:** to see and correct their details on the profile (FR-70); to delete a matter or close the account
+  (FR-51, FR-57); the grievance contact, as in the archive; and complaint to the Data Protection Board of India.
+- **The terms:** NM supports an advocate's work and is not advice to act on without one (FR-58); the user must be 18 or older and
+  entitled to share the matter material they send, as the archive's terms said; the trial allowance and asking for more (FR-72).
+- **From version 2:** payment, and payment records kept permanently (DR-012, DR-013).
+
+## 6. Cards
+
+This part provides no cards: it only uses the front door's.
+
+**Cards it uses:** H1 (sign in), H2 (send a message), H5 (progress), H6 (Stop and Continue), H7 (matters, the board and the
+reading pane's passages), H8 (feedback), H9 (download), H41 (close my account), H42 (the advocate's own folder), H51 (register
+and the profile), H52 (the allowance), and, if DQ-10 is accepted, H53 (dictate a message). The console screens use H10 to H13.
+H51 to H53 are new; their cards are written with part 2.
+
+## 7. Stages and rules
+
+- **"Received" only when it is saved** (FR-24). The page shows a message as sent only once the front door confirms it is saved.
+  If the answer never comes, the page asks the front door for the conversation and shows what is there, rather than guessing.
+- **Progress catches up** (FR-29). If the connection drops, the page says it is reconnecting, and on reconnecting shows what
+  happened meanwhile. Work never depends on the page being open.
+- **A citation opens its passage, not a website.** The reading pane shows what NM holds. A link out of NM appears only for a web
+  result the advocate asked for, marked as such (FR-68).
+- **Code's notes look like code's notes.** Research not completed, a point withheld, and Terra's concern are shown in their own
+  plain style beside the point they concern, never mixed into the reply's words.
+- **Failures in plain words.** For each failure code the front door sends, the page shows the words the shared list gives for
+  the advocate ([shared.md](shared.md), section 5), never the code itself (FR-67).
+- **Nothing outside NM is loaded,** and the page's security settings tell the browser to refuse anything that tries.
+- **Phones** (FR-55). The archive's layouts for narrow screens are kept: the board and the reading pane open over the
+  conversation instead of beside it.
+
+## 8. Failures
+
+| What happens | What the page shows |
+|---|---|
+| The connection to NM drops | That it is reconnecting; then what happened meanwhile |
+| A message's receipt never comes | "Checking whether your message was saved", then the conversation as the front door has it |
+| Google or Microsoft refuses or the user cancels | The sign-in screen again, saying sign-in did not finish |
+| A file is larger than NM reads | Refused before it is sent, with the limit ([part-09-paper-reader.md](part-09-paper-reader.md), section 5) |
+| A failure code from the front door | The plain words for that code (section 7) |
+
+## 9. Settings
+
+| Setting | Starting value | Why | Measured by |
+|---|---|---|---|
+| Accessibility | The Web Content Accessibility Guidelines, version 2.2, level AA | Advocates of every age read long replies on small screens | An automated check on every screen in the Playwright runs |
+| Trying to reconnect | After 2 seconds, then doubling to every 30 seconds | Quick after a blip, gentle during an outage | Reconnection times in the runs |
+| Text size | 17 points of body text, as the archive | Long replies are read in full | The owner's review of the mock-ups |
+
+## 10. Running it alone
+
+The page runs against a stand-in front door that answers every card from a script: a matter with papers, a reply with
+citations, a question, a pause, a failure. The screens can therefore be built, shown and tested before any other part exists.
+The page offers no stand-in of its own: the front door's tests drive it through the cards, not through the screens.
+
+## 11. Tests
+
+**Playwright scenarios,** against the stand-in front door, on a computer's screen and a phone's:
+- Joining (UJ10): sign in with a stand-in Google account, register, and, as a user who is not an advocate, see the notice.
+- A new matter (UJ1): send a message with papers; "received" appears only after the receipt; progress shows; the reply's
+  citations open their passages; the board shows each dispute and where it stands.
+- NM needs something (UJ3): a question appears while work goes on; answering it continues the turn.
+- A correction mid-work (UJ4): the message box stays open while NM works.
+- Interrupted (UJ5): Stop, then Continue; a pause at a safety stop, then Continue.
+- A draft (UJ6): download as Word.
+- A paper in another language (UJ8): the translated page opens beside its original.
+- Coming back and finishing (UJ2, UJ9): reopen a matter from the archive; delete one, and it leaves the list at once.
+- The allowance used up: the plain message, before a new turn.
+- The folder: add an item with a file, change it, remove it.
+- Code's notes and failures: each note, and each failure code's words, as the shared list gives them.
+- The owner's console: approve an instruction version, give an account more allowance, read a turn's failures.
+- **Nothing leaves for another site:** every request in every scenario goes to NM's own address.
+- **Accessibility:** the automated check passes on every screen.
+
+## 12. Reuse
+
+Under `Archived/nm/`. Only the look and the markup are candidates (D486's rule: the mechanical work, nothing of the old
+features). Each is inspected before it is taken (AD-14).
+
+| Archived file | What it is | Candidate for |
+|---|---|---|
+| `site/*.html` (7 pages), `site/site.css` (250 lines), `site/site.js` (236), `app/person.js` (18) | The public pages, their style, and the top bar's "who is signed in" | The public pages, with their words brought up to date |
+| `app/fonts/` | Source Serif 4 and Source Sans 3, with their open licence | Every screen |
+| `app/index.html` (873 lines), `app/app.css` (1,731) | The app's markup and style | The workspace, joining and the profile |
+| `app/app.js` (8,756 lines) | The app's behaviour, written for the archive's routes | Not taken whole. Small pieces of screen behaviour (the message box, the reading pane's marking) only if inspected and clean |
+| `app/brain-sources.js` (930 lines) | The archive's source pane | The reading pane's markup |
+| `app/admin.html`, `admin.css`, `admin.js` (46, 142 and 765 lines) | The admin area | The console screens' look |
+
+## 13. Done
+
+The part counts as built when:
+- every screen above works against the stand-in front door, and then against the real one;
+- the Playwright scenarios pass on a computer's screen and a phone's;
+- the owner has seen the mock-ups and the built screens, and accepted them;
+- the privacy notice and the terms of use are approved by the owner;
+- the public pages have been checked, line by line, against NM as built (FR-71).
+
+## 14. Traces
+
+| Requirement or decision | Where |
+|---|---|
+| FR-01, FR-02, FR-21, FR-60 | Section 3.3, start a matter and the message box |
+| FR-05, FR-19, FR-26, FR-47, FR-28, FR-54 | Section 3.3, the conversation |
+| FR-11, FR-38, FR-68, AD-5 | Section 3.3, the reading pane; section 7 |
+| FR-14, FR-25, FR-58 | Section 3.3, the conversation; section 7, code's notes |
+| FR-22, FR-29, FR-65, FR-67 | Section 3.3, progress; sections 7 and 8 |
+| FR-24 | Section 7, "received" only when saved |
+| FR-30, AD-16 | Section 3.3, the matter board |
+| FR-34, FR-53, FR-57, FR-58, FR-70, AD-15 | Section 3.2 |
+| FR-36, FR-37, FR-54, FR-64, FR-72 | Section 3.4 |
+| FR-50, FR-51, FR-59 | Section 3.3, recent work |
+| FR-55 | Section 7, phones; section 11 |
+| FR-69 | Section 3.3, the folder |
+| FR-71 | Sections 3.1, 4 and 5 |
+| FR-72, FR-73 | Sections 3.1, 3.2 and 3.3 |
+| Q-2 | Section 1, nothing loaded from another website |
+| DD-4 | Section 2 |
+
+## 15. Proposed: DQ-10, four things carried over from the archive
+
+The owner asked for anything that could be better to be proposed. These four were in the archive, and are not required by 01;
+each fits the new design without changing 01 or 02.
+1. **Dictation.** The microphone in the message box records, the approved speech model (AD-18) turns it into words, and the words
+   appear in the box for the advocate to correct before sending. It goes through the gateway like any other model call, as a new
+   hand-over (H53). Only the archive's first mode is kept, where the words appear when the advocate stops speaking. Its live
+   mode, which streamed the voice while speaking, is left out to keep it simple.
+2. **"How NM checked this reply,"** folded under each reply. It says what code checked, whether Terra reviewed the reply, and
+   whether any research was not completed. Everything in it is already saved with the reply (H26), so nothing new is worked out.
+3. **Time limits on the board.** Beside the disputes, each last day code worked out (H50), with its working, nearest first. The
+   archive had a "Time limits" panel; with the C label, each date on it is code's own.
+4. **Signed-in devices on the profile,** where the user can see each device signed in and sign one out. The archive had it, and
+   the signed-in session record already holds what it needs ([data.md](data.md), section 5.2).
