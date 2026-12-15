@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.3, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
 | Built on | [01 Requirements](../01_requirements.md), version 1.6, and [02 Architecture](../02_architecture.md), version 1.2, with the decision records DR-001 to DR-008. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
@@ -11,6 +11,7 @@
 |---|---|---|
 | 0.1 | 15 Dec 2026 | First draft: the method, the principles, the template every part follows, the shared conventions and the map of hand-overs. |
 | 0.2 | 15 Dec 2026 | DQ-1 answered: the gateway is shared code that both processes use ([DR-008](../decisions/DR-008-gateway-shared-code.md)). |
+| 0.3 | 15 Dec 2026 | The data: every record NM keeps, writing safely from both programs, locking, keeping and deleting, backups. Proposes DD-1 to DD-3 and asks DQ-2. Shared conventions gain the data's failure codes and the voice-note label; the map gains H40. |
 
 ## How to read this design
 
@@ -27,9 +28,9 @@ The design is split into files, so that each part can be designed, reviewed and 
 | File | What it holds | Status |
 |---|---|---|
 | This file | The method, the principles, and the template every part follows | Draft 0.1 |
-| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins | Draft 0.1 |
-| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.1 |
-| The data | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Not started |
+| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins | Draft 0.2 |
+| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.2 |
+| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.1 |
 | One file per part, parts 1 to 12 | Each part to the template below | Not started |
 | Journeys and failures | The nine journeys traced through the parts; the failure table | Not started |
 | Reuse | Each candidate from the archive inspected: reused, rewritten or dropped, and why | Not started |
@@ -127,3 +128,7 @@ recorded in [`docs/decisions/`](../decisions/).
 | # | Question | Raised in | Answer |
 |---|---|---|---|
 | DQ-1 | **Sign-in leaves NM from the web server, but the gateway sits in the worker.** 02 AD-11 says everything that leaves NM goes through the gateway. 02 figure 2 places the gateway in the worker process. Signing in, through Google or Microsoft, happens in the web server. Proposed: the gateway becomes one shared piece of code that both processes use, with one approved list and one outgoing-data log. Its rules do not change, only where it runs. Because 02 is accepted, this needs a decision record. | [handovers.md](handovers.md) | Yes: the gateway is shared code that both processes use ([DR-008](../decisions/DR-008-gateway-shared-code.md)) |
+| DD-1 | **The store is kept in SQLite,** a database held in one ordinary file, with no server to run: three database files (matters, accounts, records) and one folder of files. Several programs write to it safely, each change whole or not at all. At AD-20's last step, more workers, only the owning parts change, to a database server. | [data.md](data.md), section 2 | Open |
+| DD-2 | **NM locks matter content itself, with a store key,** so locking works on any computer NM is restored to. Backups are locked again with a backup key whose unlocking half is kept only in the owner's password manager, so getting into the computer does not open old backups. | [data.md](data.md), section 4 | Open |
+| DD-3 | **A web search appears in the outgoing-data log by its number; the words of the query stay with the matter, locked.** This reads 02 AD-6 with section 8, which says that log holds no matter content. No change to 02. | [data.md](data.md), section 6 | Open |
+| DQ-2 | **What happens to the matters of a closed account?** FR-51 says NM deletes a matter only when the advocate does, so a closed account's matters would be kept for ever, unreachable. Proposed: suspending is the owner's step against misuse and keeps everything; closing is at the user's own request and deletes their matters as FR-51 does. Needs a decision record for 01 (FR-57). | [data.md](data.md), section 7 | Open |

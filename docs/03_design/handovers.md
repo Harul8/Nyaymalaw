@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review |
+| Status | Draft 0.2, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -73,7 +73,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 |---|---|---|---|---|---|
 | H29 | A model call | Any part with a model → gateway → AI model provider | Approved instructions and the matter text the call needs. Model | Call | 11 Gateway |
 | H30 | A web search | Authority sources → gateway → web search service | The search, and the pages it returns (AD-6) | Call | 11 Gateway |
-| H31 | A backup | Matter store → gateway → backup storage | The locked daily backup, never its key (AD-19) | Call | 11 Gateway |
+| H31 | A backup | Matter store → gateway → backup storage | The locked daily backup, never its key (AD-19); and the daily check that no copy older than 30 days is left (FR-63) | Call | 11 Gateway |
 | H32 | An alert | Records → gateway → mail | A code and a time, never matter content and no link (AD-10) | Call | 11 Gateway |
 | H33 | Signing in | Front door → gateway → Google or Microsoft | Who the user is (AD-15). The web server uses the gateway's shared code (DR-008) | Call | 11 Gateway |
 
@@ -85,8 +85,9 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H35 | Outgoing data | Gateway → records | What was sent where, for the outgoing-data log (FR-35) | Record | 12 Records |
 | H36 | A health check | Records → every part | "Are you working?" (AD-10) | Call | Every part |
 | H37 | Are you there? | The outside check → front door | Whether NM answers, and nothing else | Call | 2 Front door |
-| H38 | Run a job | Turn runner → matter store | The daily backup, archiving after a year, and removing what has expired (FR-59, FR-63) | Call | 5 Matter store |
+| H38 | Run a job | Turn runner → matter store | The daily backup, deleting matters the advocate deleted, archiving after a year, and clearing files left with no record (FR-51, FR-59, FR-63; [data.md](data.md), section 7) | Call | 5 Matter store |
 | H39 | The library | Authority sources → the held-law library | Searches and exact reads, with the store's version. The library is built by a separate job, and this is its own interface | Call | The library |
+| H40 | Keep the records | Turn runner → records | Removing events, outgoing-data entries and alerts older than a year (FR-61), and adding each day's costs to each account's monthly totals (FR-57) | Call | 12 Records |
 
 ## What the map showed
 

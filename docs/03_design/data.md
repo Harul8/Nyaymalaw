@@ -1,0 +1,362 @@
+# 03 Design: the data
+
+| | |
+|---|---|
+| Status | Draft 0.1, for the owner's review |
+| Date | 15 December 2026 |
+| Part of | [03 Design](README.md) |
+| Built on | 02 section 8 (what is kept, where, and for how long), section 7 (saving work), AD-7, AD-8, AD-10, AD-12, AD-19 |
+
+*Why this file exists: every part saves or reads something. If two parts understand a record differently, the fault shows up
+far from its cause. So every record NM keeps is set out here once: what it holds, which part writes it, which parts read it,
+how it is locked and how long it is kept.*
+
+## 1. What this file proposes
+
+Most of this file follows from 02. Four points are new, and each needs the owner's yes:
+
+| # | Proposal | Section |
+|---|---|---|
+| DD-1 | The store is kept in SQLite, in three database files and one folder of files | 2 |
+| DD-2 | NM locks matter content itself, with a store key; backups are locked again with a backup key whose unlocking half never stays on the computer | 4 |
+| DD-3 | The outgoing-data log records each web search by its number; the words of the query stay with the matter, locked | 6 |
+| DQ-2 | What happens to the matters of a closed account | 7 |
+
+## 2. Where data lives
+
+**The store engine (DD-1, proposed).** The store is kept in SQLite.
+- *What it is:* a database that lives in one ordinary file on the computer. No separate database server has to be installed,
+  started or looked after. It is among the most widely used and most tested databases there is.
+- *Why it fits:*
+  - NM runs on one computer (AD-19), and a very small team looks after it (D-3).
+  - It saves each change whole or not at all, and several programs can read and write the same file safely (section 3).
+  - It copies itself consistently while NM is running, which the daily backup needs (section 8).
+- *What it cannot do:* several machines cannot write to one SQLite file. That matters only at the last of AD-20's three
+  steps, running more workers. Every read and write already goes through its owning part (section 6), so at that step only
+  those parts change, to a database server.
+- *Options considered:*
+  - a database server, such as PostgreSQL: more than one machine needs, and one more program to run, update and back up;
+  - plain files: lines added at the same moment by several programs to one text file have been seen to go missing on this
+    computer (measured on 10 November 2026).
+
+**Three database files and one folder.** Records are grouped by how they are kept and how they are locked:
+
+| File | What it holds | Locked | Kept |
+|---|---|---|---|
+| Matters | Everything that belongs to a matter: the conversation, papers, labels, disputes, the research ledger, turns, saved steps, progress, exports, feedback (section 5.1) | Matter content, yes (section 4) | With the matter, until the advocate deletes it (FR-51) |
+| Accounts | Accounts, signed-in sessions, and the versions of model instructions the owner approved (section 5.2) | Email addresses, yes | Until the account is closed; approved versions always |
+| Records | The event log, the outgoing-data log, alerts sent, and each account's monthly totals (section 5.3) | No: it holds no matter content | One year (FR-61); monthly totals stay with the account (FR-57) |
+| The files folder | The papers as sent, and the exported Word and PDF files, one folder per matter | Yes, every file | With the matter |
+
+*Why three files and not one:*
+- **Privacy that can be tested.** Only the matter store's code opens the matters file (section 6). The owner's console works
+  from the accounts and records files. A test can show that nothing else ever opens the matters file, which keeps FR-64 true
+  by construction, not by care.
+- **Different lives.** A matter lasts until the advocate deletes it, a record for one year, an approved version for ever.
+  Each file's clearing job then works on one file.
+- **A fault stays small.** A damaged records file cannot touch a matter.
+
+**Where on the computer.**
+- The data folder sits outside any folder that OneDrive or a similar service keeps in step. Such a service copies files while
+  they are being written, and can hold them open.
+- It also sits outside the user's AppData folder. On 3 December 2026, a copy placed there was visible only inside the Claude
+  app, and the pilot went down.
+- The health check (AD-10) confirms the folder's place and its free space.
+- The library copy (02 section 9) stays where it is, read-only, and is not part of the store.
+
+## 3. Writing safely when both programs write
+
+The owner asked how both programs' entries reach the one log without loss. These rules answer that for every record, not only
+the log.
+
+1. **Every change is a transaction.** A *transaction* is a group of changes the database saves whole or not at all. A crash
+   halfway leaves the record as it was before, never half-written.
+2. **Writers take turns.** SQLite runs in its write-ahead mode: any number of readers at once, and one writer at a time.
+   - A writer that finds another writing waits its turn, up to a bound (section 12).
+   - Readers never wait for writers.
+   - Past the bound, the write fails with `store.busy`. That is treated as a temporary failure: the step is tried again.
+3. **"Saved" means on the disk.** A transaction counts as done only when the disk holds it, so a power cut straight after
+   cannot undo it. Until then, NM tells no one that anything was saved (FR-24).
+4. **No model call and no network call inside a transaction.** Writes are short, so no one waits behind a slow provider.
+5. **No program adds lines to a text file that another program also writes.** That is how lines went missing before.
+6. **When the records file cannot be written** (the disk is full, or the file is damaged):
+   - each program writes its events to an emergency file of its own, which no other program writes;
+   - the owner is emailed with the code `records.unwritable`;
+   - once the records file can be written again, the emergency entries are moved into it and the emergency file is
+     emptied.
+
+   An event is therefore never lost because the log could not take it (AD-10, point 5).
+7. **A file is written whole before its record.** A paper is written in full under a new name, its fingerprint is taken, and
+   only then is its record saved. Only after that is the page told the paper was received (FR-24).
+   - A crash before the record leaves a file with no record. The clearing job removes it (section 7).
+   - A file is never changed once written, so it is never renamed a second time.
+8. **Across files, the matters file is the truth.** A step saves its work in the matters file first, and then writes its
+   event in the records file.
+   - If a crash comes between the two, the step has a start with no end. The watchdog finds it (AD-10, point 2) and records
+     `step.ended_without_record`.
+   - The turn resumes from the saved work, so nothing is done twice (FR-32).
+
+**How it is shown to work** (section 11): both programs write ten thousand events and saved steps at the same moment, and
+every one must arrive whole. The programs are then killed at random points mid-write, and the store must open with every
+entry either whole or absent.
+
+## 4. Locking (DD-2, proposed)
+
+*Locked* means stored encrypted: unreadable without the right key (02 glossary).
+
+**What is locked, and what is plain.**
+- **Locked:** every field that holds matter content or a person's details. That covers:
+  - the words of messages and replies;
+  - page text, readings and translations;
+  - passages copied into the matter, dispute names and standing sentences;
+  - questions, reasons and notes;
+  - web queries and pages;
+  - original file names;
+  - every file in the files folder;
+  - email addresses.
+- **Plain:** identifiers, times, statuses, codes, numbers and labels. Code must find, sort and count by these without
+  unlocking anything. None of them carries matter content (shared.md, section 2).
+- Each locked field and file carries its own check, so a field that was damaged or tampered with is found when it is read,
+  not misread (`store.file_damaged`).
+
+**Locked by NM itself, not by the disk.** Windows can lock a whole disk, but not on every edition. This computer runs Windows
+11 Home. Locking by NM works the same on any computer NM is restored to.
+
+**The keys.**
+- **The store key** locks matter content.
+  - On the computer, it is kept protected by Windows for the account NM runs under.
+  - A second copy is kept in the owner's password manager, so that NM can be restored on another machine (FR-62).
+- **The backup key** locks each daily backup as a whole (section 8). It comes in two halves:
+  - the half that locks is kept on the computer;
+  - the half that unlocks is kept only in the owner's password manager.
+
+  Someone who gets into the computer therefore still cannot open the backups held in cloud storage. That matters because a
+  deleted matter stays in those backups for up to 30 days (FR-51).
+
+**What locking protects against, and what it does not.**
+- It protects against a copy of the store, the files folder or a backup being read elsewhere: a stolen disk, a leaked backup,
+  or a file sent by mistake.
+- It does not protect against someone using the owner's computer while signed in to the account NM runs under, because NM
+  itself must be able to read the matters. That is guarded by the computer's own sign-in.
+
+## 5. The records
+
+Each record below names the part that writes it and the parts that read it. Fields marked *(locked)* are locked as in
+section 4. Every record also carries the version stamps of [shared.md](shared.md), section 4.
+
+### 5.1 The matters file (part 5, the matter store)
+
+| Record | What it holds | Written by | Read by | Rules |
+|---|---|---|---|---|
+| Matter | Its identifier; the account it belongs to; its title *(locked)*; when it began; when the last message came; current, archived or deleted | Matter store | Front door (the list, FR-50); turn runner; NM's own jobs | Every read names the account, and a matter is shown only to that account (FR-34). Deleted means gone from every list at once (section 7). |
+| Conversation entry | Its M number; whose it is (the advocate's message, NM's reply, or NM's question); the words *(locked)*; when; the turn; the papers sent with it. For NM's reply also: its form as the lead gives it (FR-26); the fingerprints of the instructions, the models used and the library's version (FR-33); whether Terra reviewed it; what was withheld, if anything | Front door (messages); the engine, through H26 and H27 (replies and questions) | The lead; the reviewer; the page; export | Only ever added to (FR-31, AD-12). The database itself refuses any change to a saved entry. Only the deletion of the whole matter removes entries. |
+| Paper | Its D number; the entry it came with; its original file name *(locked)*; its kind (text PDF, scan, photograph, voice note); its size and fingerprint; the malware check (waiting, passed, malware found, could not be checked) and when; its reading (unread, read, cannot be read now, failed) | Front door, on arrival; paper reader | The lead; the paper reader; export, for a template | The file itself is in the files folder, under the paper's identifier, never under the name it was sent with, because a file name can carry a person's name. A paper the advocate gives as a template for drafts (FR-45) is a paper like any other, marked as a template. |
+| Page | The paper and the page number; the text as read *(locked)*; how it was read (from its own text, read by the model, or heard by the speech model); the original language; the English translation where there is one *(locked)*; how much hidden text was left out (FR-03), as a count, never the text | Paper reader | The lead; code's checks (labels and quotations) | The original reading is kept beside its translation (FR-38). For a voice note, its parts by time stand in for pages, and each part keeps its start and end times (FR-02). |
+| Label | The label (shared.md, section 3) and what it points to: a page, an entry, a library provision or judgment paragraph with the library's version, a part of an admitted document, a dispute, or a web result. For a library passage, the passage's words are copied in *(locked)* | Matter store, when authority sources or the matter store give a label out (H23) | Code's checks; the lead; the reviewer | A label resolves to the same words for the life of the matter, even after the library changes, because the words were copied when the label was given. |
+| Label shown | The label; the turn; the step that showed it to an agent | Matter store, whenever a label is put in front of an agent | Code's checks | This is how code knows that an agent was given a label before citing it (FR-11). |
+| Admitted document | Its S number; where it came from (a paper, or a web result the advocate admitted); what it is (a judgment, an Act, rules, a notification, an order); how it qualifies (a copy from the issuing body's own website, the body's seal or signature, or the advocate's word after NM's warning); the entries holding the warning and the advocate's word | Authority sources (H22) | The lead; search agents; code's checks; the reviewer | It is relied on only as FR-56 allows. Its parts get S labels like any other source. |
+| Web search | Its number; the turn; the advocate's own message that asked for it (FR-68); the query *(locked)*; the search service; when. Each result: its W number, address, title and summary *(locked)*, and the page's text if it was opened *(locked)* | Authority sources (H21) | The lead; the page; code's checks | A search with no message of the advocate's in the same turn is refused before anything is sent (AD-6). The outgoing-data log refers to the search by its number (DD-3). |
+| Dispute | Its X number; its name *(locked)*; where it now stands *(locked)*, with the reply that said so; whether it is current or was removed | Matter store, from the reply the lead saves (H26, AD-16) | The lead; the board; code's checks, to decide on review (FR-25) | Each change is a new version, kept, and earlier versions are never changed. The board shows the latest. A dispute added, removed or redefined is what sends a reply to review (AD-3). |
+| Research question | The order's identifier; the turn; the dispute's X label; the question *(locked)*; its outcome status (02 section 5); the reason in plain words *(locked)*; the labels relied on, each with why it matters *(locked)*; what was not found, not read or dropped | The engine's code, after it validates the hand-back (AD-9) | The lead; the reviewer | The research ledger is these records, grouped by dispute. Code writes them, never a model. |
+| Turn | Its identifier; the matter and the account; the entry that started it; its state (waiting, running, paused, stopped, done); the code of its last pause; when it was queued, started and ended; which worker holds it, and until when; when Stop was asked | Front door (queued, H4; Stop and Continue, H6); turn runner | Turn runner; front door (progress, and that a turn is waiting) | A matter has at most one turn running (AD-13). Waiting turns are records, not memory, so a restart loses none (AD-7). A worker's hold on a turn runs out if it is not renewed, so a turn held by a worker that died is found and resumed. |
+| Inbox read | The entry; the turn; the step at which the lead read it | Engine (H16) | The lead | An entry never changes, so whether the lead has read it is recorded here, beside it (AD-13). |
+| Saved step | The turn; the step's stable name (shared.md, section 2); the attempt number; started, done or failed with its code; what the step produced *(locked)*; tokens, cost and times | The engine and the turn runner (H28) | Turn runner, to resume | Saved at every model call (AD-8). The lead's orders are saved before any agent starts. A step saved as done is never run again (FR-32). A call that finishes after Stop is still saved (02 section 6). |
+| Progress line | The turn; the number of the event it goes with; the words the advocate sees *(locked)* | Engine; turn runner; paper reader | The page (H5) | Kept with the matter, under the same number as its event, so the owner can follow a turn without seeing its words (AD-10, point 10). |
+| Export | The entry; Word or PDF; the template paper, if one was used; the file; when it was made | Export | The page (download) | The file is kept in the files folder with the matter. |
+| Feedback | The entry it is about; wrong or helpful; the note *(locked)*; when | Front door (H8) | The owner's console (H13) | The owner sees the reply that was marked and the note, nothing else of the matter (FR-64). The advocate is shown exactly that before they send it. It is deleted with the matter (FR-54). |
+
+### 5.2 The accounts file
+
+| Record | What it holds | Written by | Read by | Rules |
+|---|---|---|---|---|
+| Account | Its identifier; Google or Microsoft; a keyed fingerprint of the provider's account number; the email address *(locked)*; the statement made at sign-up (FR-53) and when; whether this is the owner's account; active, suspended or closed, with each change, who made it and when | Front door (sign-up, H1); owner's console, through the front door (H11) | Front door; owner's console; code's checks (whether to add FR-58's notice) | An account is found at sign-in by the keyed fingerprint, so the email is never searched in the clear. A change of state is a new line, and earlier lines are kept. |
+| Signed-in session | A fingerprint of the session's secret, never the secret; the account; when it began, when it was last used and when it ends | Front door | Front door | A suspended or closed account's sessions end at once. |
+| Approved version | Which job it serves (the lead, a search agent, the reviewer, the other-side tool, reading, translating); the model; how hard it reasons; the instructions; one fingerprint of all of these together; when the owner approved it, and when it was withdrawn | Gateway, when the owner approves in the console (H12) | Gateway, which refuses any call whose fingerprint is not approved (FR-36) | Never removed. The model, how hard it reasons and the instructions are approved together. Changing any one of them is a new version, so a reply's fingerprint says exactly what produced it (FR-33). |
+
+### 5.3 The records file (part 12, records)
+
+| Record | What it holds | Written by | Read by | Rules |
+|---|---|---|---|---|
+| Event | The time; the turn or job; the step's stable name; the part and the agent; the model and the instructions' fingerprint; start or end; the outcome (done, paused, refused, stopped, failed) and its code; tokens, cost and duration; the account and the matter as numbers only; labels where useful | Every part (H34), through records' shared code, in either program | Owner's console (H10); the watchdog; the alert sender; the daily summary | It holds no words from the matter (Q-2). For a failure it keeps the kind of error and the place in the code where it happened, never the error's message, because a message can quote the data that caused it. |
+| Outgoing-data entry | The time; the turn or job and the step; the processor; what kind of material went (matter text, page images, a recording, a search query, a backup, an alert, a sign-in); its size; which papers, pages or search it was, by identifier and label; the instructions' fingerprint; the provider's own request number; the outcome | Gateway (H35), in either program | Owner's console | It shows what went where, never the material itself (FR-35). A web search appears by its number (DD-3). |
+| Alert | The code; the event it came from; when it was sent; whether the mail went or failed, and each retry | Records | Owner's console; the daily summary | It carries a code and a time, never matter content and no link (AD-10, point 7). |
+| Monthly totals | The account; the month; turns, model calls, tokens and cost | Records, by a daily job that adds up the day's events | Owner's console (FR-57) | Kept while the account lasts, after the events themselves expire. Each day is added once, and is marked as added, so a job that runs twice adds nothing twice. |
+
+Health checks need no record of their own: each check writes an event (AD-10, point 8).
+
+## 6. Rules for every record
+
+- **One owning part per record.** Only the part that owns a record writes it. Other parts ask through the cards on the map
+  ([handovers.md](handovers.md)).
+- **Only the matter store opens the matters file.** It is the one door to it, and the backup copies the whole file without
+  reading it. A test checks the code for any other opening.
+- **Every read and write of a matter names the account and the matter** (02 section 10). The matter store refuses one that
+  does not match.
+- **The accounts and records files never hold matter content.** A test sends a matter with a unique made-up phrase in its
+  papers and messages through whole turns. It then searches every file outside the matters file for the phrase. It also
+  searches the matters file and the files folder as they lie on the disk, where locking must have hidden it.
+- **A web search in the outgoing-data log (DD-3, proposed).** 02 AD-6 says every query is written in the outgoing-data log;
+  02 section 8 says that log holds no matter content; and a query may carry matter details (02 section 10). Read together,
+  the log records each query by its search number, service, time and size, and the query's words are kept with the matter,
+  locked, under that number. The owner sees that a query went out and where it went; the words stay with the matter, as
+  FR-64 requires. If the owner wants the words themselves in the log, the records would hold matter details, and 02 would
+  need a decision record.
+- **Identifiers, times and version stamps** follow [shared.md](shared.md). Times are saved in Indian time, with the offset.
+
+## 7. How long each thing is kept, and the jobs that keep it so
+
+| What | Kept | Removed by | When the job runs |
+|---|---|---|---|
+| A matter and all it holds, its files included | Until the advocate deletes it (FR-51) | The deletion job | Within minutes of the deletion, and again each day |
+| A matter with no message for a year | Moved to the advocate's archive, still theirs to open and carry on (FR-59) | The archiving job | Each day |
+| A file with no record (left by a crash) | Not kept | The clearing job | Each day |
+| A signed-in session | Until it ends, or the user signs out | The clearing job | Each day |
+| Events, outgoing-data entries and alerts | One year (FR-61) | The expiry job | Each day |
+| Monthly totals | While the account lasts (FR-57) | With the account | — |
+| Approved versions | Always | — | — |
+| Backups | 30 days each (FR-63) | The storage's own expiry rule, with a daily check by NM | Each day |
+
+**Jobs keep no state of their own.** Each time it runs, a job finds its work in the store: matters marked deleted, matters a
+year without a message, records more than a year old, backups more than 30 days old. A job that fails or is cut off halfway is
+therefore put right by running it again. Every run writes its events, and a failed run emails the owner (AD-10).
+
+**Deleting a matter, step by step (FR-51, AD-12).**
+1. The advocate deletes the matter. It is marked deleted in one transaction, and from that moment it is in no list and opens
+   for no one. The advocate is told it is gone only after that is saved (FR-24).
+2. The deletion job removes the matter's files, then all its records.
+3. If the job fails, it is tried again, and the owner is emailed (`store.delete_failed`).
+4. Events and outgoing-data entries about the matter stay for their year (FR-61). They hold only its number, never its
+   content.
+5. Backups made before the deletion still hold the matter, locked, until they expire within 30 days.
+
+**Archiving (FR-59).** Archiving changes the matter's state, not where it is kept. A new message from the advocate brings it
+back to their current matters.
+
+**DQ-2. What happens to the matters of a closed account?**
+- FR-57 lets the owner suspend or close an account.
+- FR-51 says NM never deletes a matter except when the advocate deletes it.
+- 02 section 8 keeps an account until it is closed.
+- So the matters of a closed account would be kept for ever, with no one able to open them.
+
+*Proposed:*
+- **Suspending** is the owner's step against misuse. It keeps everything, and can be undone.
+- **Closing** is done at the user's own request. The user is told plainly that their matters will be deleted. Their matters
+  are then deleted as in FR-51, and the account record is removed within the same 30 days. Its monthly totals go with it.
+
+Because 01 is accepted, this needs a decision record that says what FR-57's "close" means.
+
+## 8. Backups and restoring
+
+**Each day, at a quiet hour (FR-62, AD-19):**
+1. A consistent copy is taken of each database file while NM runs. SQLite makes such a copy without stopping either program.
+2. The copies and the files folder are packed together and locked with the backup key's locking half (section 4).
+3. The package is sent through the gateway to the approved cloud storage (H31), and the outgoing-data log records it.
+4. The latest package is also kept on the computer, so that a damaged store can be restored without downloading.
+5. Each package is removed after 30 days (FR-63). The storage's own expiry rule is set to 30 days, and NM checks each day that
+   nothing older is left.
+6. A failure at any step is tried again within a bound, and the owner is emailed (`store.backup_failed`). The health check
+   also reports the age of the last good backup (AD-10, point 8).
+
+**The library copy** is not in the daily backup. One copy is kept off the computer and refreshed when the library changes
+(02 section 9).
+
+**Restoring.** NM is installed on the new machine. The two keys are taken from the owner's password manager, the latest
+package is fetched and opened, and the files are put in place. NM then starts, and turns that were running resume from their
+last save. The restore drill (02 section 15) times this against the day FR-62 allows, before NM is offered to users.
+
+## 9. When the shape of the data changes
+
+- **Each database file records its own version.**
+- **An update that changes a file's shape brings a step that converts it.** It runs when the update is installed, after a
+  fresh backup, and is tested first on a copy of the real store.
+- **NM will not start against a file whose version it does not know.** The owner is told (`store.version_unknown`), and
+  nothing is changed.
+- **Saved work inside a file** follows [shared.md](shared.md), section 4: it is converted by a written step, or the step is done
+  again and the advocate is told why (`store.version_mismatch`).
+
+## 10. Failures
+
+The data raises these codes, besides `store.backup_failed` and `store.version_mismatch`, which were already listed. Each is
+entered in full, with what the advocate is told and whether the owner is emailed, in the one list of codes
+([shared.md](shared.md), section 5):
+- `store.busy`: a write waited past its bound;
+- `store.write_failed`: a write could not be saved;
+- `store.file_damaged`: a file or locked field failed its check;
+- `store.key_missing`: the store key could not be found or did not fit;
+- `store.version_unknown`: a database file's version is not one this code knows;
+- `store.delete_failed` and `store.archive_failed`: a deletion or archiving job failed;
+- `records.unwritable`: the records file could not be written.
+
+## 11. Tests
+
+Each runs alone, in seconds where it can, with no paid calls.
+
+- **Two writers at once.** Both programs write ten thousand events and saved steps at the same moment; every one arrives,
+  whole.
+- **Killed mid-write.** A program is killed at random points while writing, many times over. The store opens each time, every
+  entry is whole or absent, and the watchdog finds each step left open.
+- **Entries never change.** Changing a saved conversation entry is refused, both through NM's code and directly in the
+  database.
+- **One user, one set of matters.** With two accounts, no read or write by one reaches the other's matters (FR-34).
+- **No matter content outside the matters file,** and none readable in it on the disk: the made-up phrase test of section 6.
+- **Only the matter store opens the matters file:** a check of the code.
+- **Deletion.** A deleted matter is gone from every list at once, and its records and files are gone after the job runs.
+  Restoring a backup made after the deletion does not bring it back.
+- **Expiry and archiving,** run with the clock set forward (shared.md, section 1): records older than a year are removed and
+  the monthly totals stay; a matter a year without a message is archived, and a new message brings it back.
+- **Jobs run twice.** Every job, run twice or cut off halfway and run again, ends in the same state as one clean run.
+- **Damaged and missing.** A damaged file, a damaged locked field, a missing key, an unknown version and a full disk each
+  produce their code and reach whoever section 10 says is told.
+- **Backups.** A backup taken while turns are writing opens on another machine, consistent. No backup older than 30 days is
+  left.
+- **Measured, not assumed:** the time of a save at each model call (AD-8), the time of an event write, and how much the store
+  grows per matter and per day.
+
+**The stand-in.** The matter store offers a stand-in held in memory, with the same cards and the same refusals, so other parts
+are tested without a database. A test checks that it and the real store agree (shared.md, section 8).
+
+## 12. Settings
+
+Each starts as a stated assumption and is measured (principle 6).
+
+| Setting | Starting value | Why | Measured by |
+|---|---|---|---|
+| How long a writer waits for its turn | 5 seconds | Writes are short (section 3, rule 4), so a longer wait means something is wrong | The two-writer test, and the load test (02 section 15) |
+| How long a worker's hold on a turn lasts unless renewed | 2 minutes | Long enough for a slow model call; short enough that a dead worker's turn resumes soon | Crash tests |
+| The hour of the daily backup | 3 am Indian time | Few turns then | The backup's own duration, from its events |
+| How soon the deletion job runs after a deletion | Within 5 minutes | FR-51 allows 30 days; sooner is simply better | The deletion test |
+
+## 13. Reuse
+
+02 section 12 names three candidates from the archive for the matter store:
+- `core_engine/conversation.py`: the sealed conversation and its receipts;
+- `shared/store_sealing.py` and `store_envelope.py`: locking what is saved;
+- the store modules.
+
+Each is inspected in the reuse file, against this design, before anything is taken (AD-14). Only code is reused, never data
+(DR-002).
+
+## 14. Traces
+
+| Requirement or decision | Where it is met here |
+|---|---|
+| FR-02, FR-03, FR-38 | Page (5.1) |
+| FR-11 | Label shown (5.1) |
+| FR-14, AD-9 | Research question (5.1) |
+| FR-24 | Section 3, rules 3 and 7; section 7, deletion step 1 |
+| FR-26, FR-33, FR-36 | Conversation entry (5.1); approved version (5.2) |
+| FR-31, AD-12 | Conversation entry (5.1); section 11 |
+| FR-32, AD-7, AD-8 | Turn and saved step (5.1); section 3, rule 8 |
+| FR-34 | Section 6; section 11 |
+| FR-35, AD-11 | Outgoing-data entry (5.3); DD-3 |
+| FR-37, FR-61, FR-67, AD-10 | Event and alert (5.3); section 3, rule 6; section 10 |
+| FR-45 | Paper (template), export (5.1) |
+| FR-50, FR-51, FR-59 | Matter (5.1); section 7 |
+| FR-53, FR-57, FR-58 | Account and monthly totals (5.2, 5.3); DQ-2 |
+| FR-54, FR-64 | Feedback (5.1); section 2, why three files |
+| FR-56, FR-68, AD-6 | Admitted document and web search (5.1); DD-3 |
+| FR-62, FR-63, AD-19 | Sections 4 and 8 |
+| FR-65, AD-20 | Turn (5.1); section 2, what SQLite cannot do |
+| AD-13 | Turn and inbox read (5.1) |
+| AD-16 | Dispute (5.1) |
+| Q-2 | Sections 2, 4 and 6 |

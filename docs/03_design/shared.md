@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review |
+| Status | Draft 0.2, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -44,7 +44,7 @@ each one back into the exact text (02 section 5, AD-5).
 
 | Label | Source | Form | Example |
 |---|---|---|---|
-| D | A page of the advocate's papers | D, the paper's number, a point, the page | D3.12: paper 3, page 12 |
+| D | A page of the advocate's papers. For a voice note, its parts by time stand in for pages (FR-02) | D, the paper's number, a point, the page | D3.12: paper 3, page 12 |
 | M | A message in the conversation | M and its number | M14 |
 | P | A provision in the held library | P and its number | P5 |
 | J | A passage of a judgment in the held library | J, the judgment's number, a point, the paragraph as the judgment numbers it | J4.17: judgment 4, paragraph 17 |
@@ -117,6 +117,14 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `step.ended_without_record` | 12 | A step started and never ended: a crash, or a process killed | NM was interrupted, and is carrying on from its last save | Yes | The turn resumes from its last save |
 | `store.backup_failed` | 5 | The daily backup failed | Nothing | Yes | Tried again within a bound |
 | `store.version_mismatch` | 5 | Saved work came from another version of the code, with no conversion | This step must start again after an update | No | The step is done again |
+| `store.busy` | 5 | A write waited past its bound for another write to finish ([data.md](data.md), section 3) | Nothing, unless it repeats | No; in the daily summary | The step is tried again |
+| `store.write_failed` | 5 | A write could not be saved: the disk is full, or the file is damaged | NM could not save this, and has paused until it can | Yes | The turn pauses |
+| `store.file_damaged` | 5 | A file or a locked field failed its check when read | This paper cannot be read just now | Yes | Not read; restored from a backup if needed |
+| `store.key_missing` | 5 | The store key could not be found, or did not fit | NM is unavailable | Yes | NM does not start |
+| `store.version_unknown` | 5 | A database file's version is not one this code knows | NM is unavailable | Yes | NM does not start, and nothing is changed |
+| `store.delete_failed` | 5 | The deletion job failed | Nothing: the matter is already gone from their list | Yes | Tried again |
+| `store.archive_failed` | 5 | The archiving job failed | Nothing | Yes | Tried again |
+| `records.unwritable` | 12 | The records file could not be written | Nothing | Yes | Events go to each program's own emergency file, and move across later |
 | `health.check_failed` | 12 | A health check failed: the worker, the gateway's reach, the malware checker, the tunnel, disk space or the last backup | Only if it affects their work | Yes | The check repeats; the owner acts |
 | `unclassified` | Any | A failure with no code of its own | Something went wrong, and the owner has been told | Yes | The step pauses |
 
