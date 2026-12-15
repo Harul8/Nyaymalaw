@@ -8,7 +8,7 @@ where it fits the new design, and each reuse is named where it is made.
 | # | Document | Answers | Status |
 |---|---|---|---|
 | 01 | [Requirements](01_requirements.md) | What NM must do, for whom, how well, and within what limits | Accepted 14 December 2026 (version 1.0) |
-| 02 | Architecture | The parts, how they talk to each other, how they fail and recover, and why | Not started |
+| 02 | [Architecture](02_architecture.md) | The parts, how they talk to each other, how they fail and recover, and why | Draft 0.1, 15 December 2026, for the owner's review |
 | 03 | Design | Each part in detail: its contracts, its data, the words its model is given | Not started |
 | 04 | Build plan | The phases and thin slices, each with the checks that show it works | Not started |
 | — | `decisions/` | One short record per decision: its context, the options, the choice, its consequences | None yet |

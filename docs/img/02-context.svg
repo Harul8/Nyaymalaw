@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="560" viewBox="0 0 1020 560">
+  <title>Figure 1. NM and its neighbours</title>
+  <rect x="0" y="0" width="1020" height="560" fill="#FFFFFF"/>
+  <rect x="390" y="220" width="220" height="110" rx="8" fill="#D9E2F3" stroke="#374151" stroke-width="1.4"/>
+  <text x="500.0" y="260.6" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="16" fill="#1F2937" text-anchor="middle" font-weight="bold">NM</text>
+  <text x="500.0" y="280.6" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="14.5" fill="#4B5563" text-anchor="middle">works the matter</text>
+  <text x="500.0" y="300.6" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="14.5" fill="#4B5563" text-anchor="middle">with the advocate</text>
+  <rect x="30" y="225" width="200" height="100" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
+  <text x="130.0" y="262.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Advocate</text>
+  <text x="130.0" y="279.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">in a browser, on a</text>
+  <text x="130.0" y="296.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">computer or a phone</text>
+  <line x1="230" y1="258" x2="390" y2="258" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="390.0,258.0 381.7,261.5 381.7,254.5" fill="#374151"/>
+  <text x="310.0" y="232" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">messages, papers,</text>
+  <text x="310.0" y="247" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">answers</text>
+  <line x1="390" y1="298" x2="230" y2="298" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="230.0,298.0 238.3,294.5 238.3,301.5" fill="#374151"/>
+  <text x="310.0" y="316" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">replies, questions,</text>
+  <text x="310.0" y="331" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">progress, downloads</text>
+  <rect x="400" y="30" width="200" height="80" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
+  <text x="500.0" y="66.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Owner</text>
+  <text x="500.0" y="83.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">through the owner's console</text>
+  <line x1="500" y1="110" x2="500" y2="220" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="500.0,220.0 496.5,211.7 503.5,211.7" fill="#374151"/>
+  <polygon points="500.0,110.0 503.5,118.3 496.5,118.3" fill="#374151"/>
+  <text x="512" y="152" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="start">approvals, accounts,</text>
+  <text x="512" y="167" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="start">usage, failures, feedback</text>
+  <rect x="30" y="30" width="200" height="80" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4" stroke-dasharray="6,4"/>
+  <text x="130.0" y="57.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Mail service</text>
+  <text x="130.0" y="74.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">only if signing in</text>
+  <text x="130.0" y="91.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">needs one (AQ-3)</text>
+  <line x1="420" y1="220" x2="230" y2="95" stroke="#374151" stroke-width="1.4" stroke-dasharray="6,4"/>
+  <polygon points="230.0,95.0 238.9,96.6 235.0,102.5" fill="#374151"/>
+  <text x="40" y="145" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="start">account messages only,</text>
+  <text x="40" y="160" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="start">never matter content</text>
+  <rect x="770" y="150" width="240" height="260" rx="12" fill="#FFFFFF" stroke="#374151" stroke-width="1.4" stroke-dasharray="6,4"/>
+  <text x="890" y="172" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12" fill="#4B5563" text-anchor="middle" font-weight="bold">Approved processors only</text>
+  <rect x="790" y="185" width="200" height="85" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
+  <text x="890.0" y="223.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">AI model providers</text>
+  <text x="890.0" y="240.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">the agents' calls</text>
+  <rect x="790" y="290" width="200" height="100" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
+  <text x="890.0" y="319.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Reading services</text>
+  <text x="890.0" y="336.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">scans, photographs,</text>
+  <text x="890.0" y="353.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">voice notes, translation</text>
+  <text x="890.0" y="370.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">(may be the same provider)</text>
+  <line x1="610" y1="250" x2="770" y2="250" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="770.0,250.0 761.7,253.5 761.7,246.5" fill="#374151"/>
+  <text x="690.0" y="222" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">matter text and</text>
+  <text x="690.0" y="237" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">approved instructions</text>
+  <line x1="770" y1="300" x2="610" y2="300" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="610.0,300.0 618.3,296.5 618.3,303.5" fill="#374151"/>
+  <text x="690.0" y="318" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">proposed work,</text>
+  <text x="690.0" y="333" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">text and translations</text>
+  <rect x="390" y="440" width="220" height="90" rx="8" fill="#FFF4D6" stroke="#374151" stroke-width="1.4"/>
+  <text x="500.0" y="472.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Held-law library</text>
+  <text x="500.0" y="489.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">Acts and judgments</text>
+  <text x="500.0" y="506.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">read-only</text>
+  <line x1="470" y1="330" x2="470" y2="440" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="470.0,440.0 466.5,431.7 473.5,431.7" fill="#374151"/>
+  <text x="462" y="378" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="end">searches,</text>
+  <text x="462" y="393" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="end">exact reads</text>
+  <line x1="530" y1="440" x2="530" y2="330" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="530.0,330.0 533.5,338.3 526.5,338.3" fill="#374151"/>
+  <text x="538" y="378" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="start">passages, with the</text>
+  <text x="538" y="393" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="start">store's version</text>
+  <rect x="790" y="445" width="200" height="80" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
+  <text x="890.0" y="481.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Official sources</text>
+  <text x="890.0" y="498.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">of Acts and judgments</text>
+  <line x1="790" y1="485" x2="610" y2="485" stroke="#374151" stroke-width="1.4" stroke-dasharray="6,4"/>
+  <polygon points="610.0,485.0 618.3,481.5 618.3,488.5" fill="#374151"/>
+  <text x="700.0" y="458" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">a separate job,</text>
+  <text x="700.0" y="473" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">not part of NM</text>
+</svg>

@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="700" viewBox="0 0 1060 700">
+  <title>Figure 2. The parts of NM</title>
+  <rect x="0" y="0" width="1060" height="700" fill="#FFFFFF"/>
+  <rect x="20" y="95" width="160" height="80" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
+  <text x="100.0" y="131.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Advocate</text>
+  <text x="100.0" y="148.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">web page (part 1)</text>
+  <rect x="20" y="215" width="160" height="80" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
+  <text x="100.0" y="251.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Owner</text>
+  <text x="100.0" y="268.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">web page (part 1)</text>
+  <rect x="210" y="20" width="610" height="660" rx="14" fill="#FFFFFF" stroke="#374151" stroke-width="1.4" stroke-dasharray="6,4"/>
+  <text x="515" y="44" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="14" fill="#4B5563" text-anchor="middle" font-weight="bold">One machine (AD-7)</text>
+  <rect x="230" y="60" width="230" height="330" rx="10" fill="#EEF3FA" stroke="#374151" stroke-width="1.4"/>
+  <text x="345" y="84" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13.5" fill="#1F2937" text-anchor="middle" font-weight="bold">Web server process</text>
+  <rect x="245" y="100" width="200" height="75" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
+  <text x="345.0" y="125.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">2  Front door</text>
+  <text x="345.0" y="142.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">sign-in, messages, papers,</text>
+  <text x="345.0" y="159.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">Stop, Continue, progress</text>
+  <rect x="245" y="205" width="200" height="75" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
+  <text x="345.0" y="230.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">3  Owner's console</text>
+  <text x="345.0" y="247.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">approvals, accounts,</text>
+  <text x="345.0" y="264.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">usage, failures</text>
+  <rect x="245" y="310" width="200" height="60" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
+  <text x="345.0" y="336.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">4  Export</text>
+  <text x="345.0" y="353.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">Word and PDF files</text>
+  <line x1="180" y1="135" x2="245" y2="135" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="245.0,135.0 236.7,138.5 236.7,131.5" fill="#374151"/>
+  <polygon points="180.0,135.0 188.3,131.5 188.3,138.5" fill="#374151"/>
+  <line x1="180" y1="245" x2="245" y2="245" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="245.0,245.0 236.7,248.5 236.7,241.5" fill="#374151"/>
+  <polygon points="180.0,245.0 188.3,241.5 188.3,248.5" fill="#374151"/>
+  <rect x="490" y="60" width="310" height="450" rx="10" fill="#EEF3FA" stroke="#374151" stroke-width="1.4"/>
+  <text x="645" y="84" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13.5" fill="#1F2937" text-anchor="middle" font-weight="bold">Worker process</text>
+  <rect x="505" y="100" width="280" height="55" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
+  <text x="645.0" y="123.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">6  Turn runner</text>
+  <text x="645.0" y="140.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">one turn at a time per matter</text>
+  <rect x="505" y="170" width="280" height="150" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
+  <text x="645" y="192" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">7  Engine: the agent team</text>
+  <text x="645" y="212" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">lead, search agents side by side,</text>
+  <text x="645" y="228" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">reviewer, opposing counsel (on trial)</text>
+  <rect x="520" y="245" width="250" height="60" rx="8" fill="#F7F9FC" stroke="#374151" stroke-width="1.4"/>
+  <text x="645.0" y="271.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">8  Code's checks</text>
+  <text x="645.0" y="288.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">labels, quotations, dates, figures</text>
+  <rect x="505" y="335" width="135" height="75" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
+  <text x="572.5" y="360.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">9  Paper reader</text>
+  <text x="572.5" y="377.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">pages, scans,</text>
+  <text x="572.5" y="394.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">translation</text>
+  <rect x="650" y="335" width="135" height="75" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
+  <text x="717.5" y="360.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">10  Authority</text>
+  <text x="717.5" y="377.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">sources: library and</text>
+  <text x="717.5" y="394.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">FR-56 documents</text>
+  <rect x="505" y="425" width="280" height="70" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
+  <text x="645.0" y="447.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">11  Gateway</text>
+  <text x="645.0" y="464.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">the only way out: approved list,</text>
+  <text x="645.0" y="481.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">outgoing-data log, metering</text>
+  <line x1="645" y1="155" x2="645" y2="170" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="645.0,170.0 641.5,161.7 648.5,161.7" fill="#374151"/>
+  <line x1="572" y1="320" x2="572" y2="335" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="572.0,335.0 568.5,326.7 575.5,326.7" fill="#374151"/>
+  <line x1="717" y1="320" x2="717" y2="335" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="717.0,335.0 713.5,326.7 720.5,326.7" fill="#374151"/>
+  <rect x="230" y="560" width="280" height="100" rx="8" fill="#FFF4D6" stroke="#374151" stroke-width="1.4"/>
+  <text x="370.0" y="589.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">5  Matter store</text>
+  <text x="370.0" y="606.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">conversations, papers, drafts,</text>
+  <text x="370.0" y="623.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">checkpoints; each matter</text>
+  <text x="370.0" y="640.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">locked with its own key</text>
+  <rect x="530" y="560" width="270" height="100" rx="8" fill="#FFF4D6" stroke="#374151" stroke-width="1.4"/>
+  <text x="665.0" y="597.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">12  Records</text>
+  <text x="665.0" y="614.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">event log, costs, outgoing-data</text>
+  <text x="665.0" y="631.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">log; no matter content</text>
+  <line x1="345" y1="390" x2="345" y2="560" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="345.0,560.0 341.5,551.7 348.5,551.7" fill="#374151"/>
+  <polygon points="345.0,390.0 348.5,398.3 341.5,398.3" fill="#374151"/>
+  <text x="355" y="470" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="start">turns queued,</text>
+  <text x="355" y="485" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="start">results read</text>
+  <line x1="560" y1="510" x2="430" y2="560" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="430.0,560.0 436.5,553.8 439.0,560.3" fill="#374151"/>
+  <polygon points="560.0,510.0 553.5,516.2 551.0,509.7" fill="#374151"/>
+  <text x="470" y="522" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="end">saved at every</text>
+  <text x="470" y="537" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="end">model call</text>
+  <line x1="700" y1="510" x2="700" y2="560" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="700.0,560.0 696.5,551.7 703.5,551.7" fill="#374151"/>
+  <polygon points="700.0,510.0 703.5,518.3 696.5,518.3" fill="#374151"/>
+  <rect x="860" y="395" width="180" height="70" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
+  <text x="950.0" y="426.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">AI model providers</text>
+  <text x="950.0" y="443.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">approved only</text>
+  <rect x="860" y="480" width="180" height="70" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
+  <text x="950.0" y="511.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Reading services</text>
+  <text x="950.0" y="528.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">approved only</text>
+  <line x1="785" y1="450" x2="860" y2="430" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="860.0,430.0 852.9,435.5 851.1,428.7" fill="#374151"/>
+  <polygon points="785.0,450.0 792.1,444.5 793.9,451.3" fill="#374151"/>
+  <line x1="785" y1="470" x2="860" y2="512" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="860.0,512.0 851.1,511.0 854.5,504.9" fill="#374151"/>
+  <polygon points="785.0,470.0 793.9,471.0 790.5,477.1" fill="#374151"/>
+  <rect x="860" y="290" width="180" height="80" rx="8" fill="#FFF4D6" stroke="#374151" stroke-width="1.4"/>
+  <text x="950.0" y="317.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Held-law library</text>
+  <text x="950.0" y="334.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">read-only, built by</text>
+  <text x="950.0" y="351.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">a separate job</text>
+  <line x1="785" y1="365" x2="860" y2="335" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="860.0,335.0 853.6,341.3 851.0,334.8" fill="#374151"/>
+  <text x="822" y="340" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">reads</text>
+</svg>
