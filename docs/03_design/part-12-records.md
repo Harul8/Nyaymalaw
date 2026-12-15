@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review |
+| Status | Draft 0.6, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 12), section 7, AD-10; [data.md](data.md), section 5.3 |
@@ -119,6 +119,10 @@ Every part provides this card, in the shape above. That is why the map says its 
   link.
 - If the same code repeats within an hour, one more mail goes at the end of the hour with the count, so a repeating fault
   does not flood the owner's inbox.
+- **A health check that goes on failing is one failure,** not a new one every five minutes. The owner is mailed when it starts, once a day
+  while it lasts, and when it works again. Each check is counted apart from the others. *Why: every check shares one code. Without
+  this, an old backup would send a mail every hour all night, and a worker that stopped meanwhile would be hidden inside that
+  mail's count.*
 - A mail that cannot be sent (`gateway.mail_failed`) is tried again. Every alert not sent is shown at the top of the
   console, and is named in the next mail that does go.
 
@@ -158,6 +162,7 @@ of a program without a code is recorded as `unclassified`, with its kind and its
 | How often the watchdog runs | Every minute | A step left open is found within minutes of its bound | Crash tests |
 | How often the health checks run | Every five minutes | "Every few minutes" (AD-10); cheap checks | Their own events |
 | The window for repeated alerts | One hour | One mail per fault, then a count | Alert tests |
+| How often a health check that goes on failing is mailed again | Once a day | Enough to remind, too few to be ignored | Alert tests |
 | Free disk space that raises an alert | Below 10 GB | The library copy alone takes about 15 GB (02 section 9), and the store grows | The store's measured growth |
 | Age of the last good backup that raises an alert | Over 26 hours | A daily backup, with two hours' grace | The backup's own events |
 | Age of the malware checker's list that raises an alert | Over 3 days, as the archive | A checker with an old list still says "clean", so nothing else would show it | The list's own dates |
@@ -180,7 +185,8 @@ of a program without a code is recorded as `unclassified`, with its kind and its
 - **An unknown error is reported** as `unclassified`, with its kind and its place in the code, and without its message.
 - **One turn, end to end.** A turn's events from the web server, the worker and the gateway read in order under one number.
 - **Alerts.** One mail per fault, then one with a count; nothing in the mail but the code, its meaning, the time and the
-  count. A mail that fails is retried and shown in the console.
+  count. A mail that fails is retried and shown in the console. A health check failing all night sends one mail, a second check failing
+  in that time sends its own, and each sends one when it works again.
 - **The emergency file.** With the records file made unwritable, events go to each program's own file, and move across in
   order afterwards. None is lost or doubled.
 - **Keeping.** With the clock set forward, a year's records are removed, and the monthly totals stay. Run twice, the totals

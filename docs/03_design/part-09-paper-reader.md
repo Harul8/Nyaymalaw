@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review |
+| Status | Draft 0.4, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 6, 7 and 10, AD-18 |
@@ -128,6 +128,7 @@ read from its image, so it shows only what is visible.
 | Length of a voice note's parts | About a minute, cut at a pause | Short enough to cite, long enough to keep a thought whole | Test voice notes |
 | Largest file taken | 100 MB, or 60 minutes of voice | Larger files are rare and slow | Files refused for size |
 | How sure the reading of a script must be before NM relies on it | Set from D-5's measurement | D-5 | D-5 |
+| How hard the model reasons when it reads a page, and when it translates | To be set | It decides speed and cost for every page, and no test has been made of it yet. The other jobs have theirs ([part-07-engine.md](part-07-engine.md), section 6) | The same test pages read at each level, compared for mistakes, time and cost |
 
 ## 6. Running it alone
 

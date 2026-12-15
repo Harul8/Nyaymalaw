@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.11, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.12, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
-| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: eleven boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile |
+| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: sixteen boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, for the owner's yes: its other four screens, and Accounts redrawn for DR-016 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
 
@@ -127,7 +127,14 @@ does goes through H59.
 | Instructions | Each version of the model instructions, what changed, and approving or withdrawing it (FR-36) |
 | Feedback | Replies and drafts the advocates sent as feedback, the only matter content the owner sees (FR-54, FR-64) |
 
-Of these, the mock-ups show only Accounts. The other four are drawn once part 3 is accepted.
+All five are in the mock-ups, on their last row: [Today](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-ConsoleToday), Turns and failures on two boards
+([turns](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-ConsoleTurns); [failures, what left NM and costs](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-ConsoleFailures)), [Accounts](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Console),
+[Instructions](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-ConsoleInstructions) and [Feedback](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-ConsoleFeedback). They show one invented afternoon, the same one on every board, so the
+owner can follow a fault from one screen to the next.
+
+- **The first thing named in a row opens it:** a turn's time, an account's name, a version's date. What opens is shown below the list,
+  not inside it. *Why: on a phone a wide list scrolls sideways, and a button at its far end, or a form inside it, would be out of
+  sight.*
 
 ## 4. How NM works: the picture
 
