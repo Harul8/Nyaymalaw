@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. From now on it changes only through a decision record in `docs/decisions/`, which says what it replaces. |
-| Date | 14 December 2026 |
-| Next | 02 Architecture designs the parts that meet these requirements. It starts when the owner says so. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001. |
+| Date | 15 December 2026 |
+| Next | 02 Architecture designs the parts that meet these requirements. It is in draft. |
 
 | Version | Date | Change |
 |---|---|---|
@@ -14,6 +14,7 @@
 | 0.4 | 14 Dec 2026 | The owner's answers to OQ-16 to OQ-18 applied. A user who has not stated that they are an advocate is told that NM is built for lawyers (FR-58 added; FR-53 made a Must). Nothing is deleted unless the advocate deletes it, and a matter is archived a year after its last message (FR-51 changed, replacing the five years of 0.3; FR-59 added). A judgment, Act or other official document the advocate supplies can be relied on when it is the issuing body's website copy or bears its seal or signature, and otherwise on the advocate's word after a warning (FR-56 changed; FR-10, FR-11, FR-39, FR-46 and Q-1 follow it). OQ-19 and OQ-20 added. |
 | 0.5 | 14 Dec 2026 | The owner's answers to OQ-19 and OQ-20 applied. A deleted matter is gone within 30 days, backups included (FR-51 changed). Matters are kept until the advocate deletes them, with nothing more done for data protection (FR-51 and FR-59 stand). No question is left open. |
 | 1.0 | 14 Dec 2026 | Accepted by the owner. The *new* and *changed* marks of 0.3 to 0.5 removed; no requirement changed. |
+| 1.1 | 15 Dec 2026 | [DR-001](decisions/DR-001-malware-records-backups.md) applied: files are checked for malware before they are read (FR-60); the owner's records are kept for one year (FR-61); at most a day's work is lost if the machine is lost, and NM works again within a day (FR-62); each backup is kept for 30 days (FR-63). Feedback is deleted with its matter (FR-54 changed). Q-5 points to FR-62 for the loss of the machine. |
 
 ## How to read this document
 
@@ -121,6 +122,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-06 | Where a matter is too large to read whole, NM says so and asks which papers to work from. It never silently cuts or summarises the papers. | Must | UJ1 |
 | FR-38 | Papers and voice notes in Hindi, Telugu or Urdu are translated into English for NM to read. The translation is labelled as NM's own; the original is kept; a citation points to the original page; a quotation gives the original words with the translation beside them. | Must | UJ8 |
 | FR-39 | A judgment, Act or other document the advocate supplies among their papers is treated as one of their papers. NM can read and discuss it, and says it is not from the held library. A judgment, Act or other official document can also be relied on as authority (FR-56). | Must | UJ1 |
+| FR-60 | Every file the advocate sends is checked for malware before NM reads it. A file found to carry malware is not read, and the advocate is told. A file that cannot be checked is not read until it has been, and the advocate is told (DR-001). | Must | UJ1, UJ2 |
 
 ### B. Understanding the matter
 
@@ -198,6 +200,8 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-50 | The advocate can see a list of their matters and reopen any of them. | Must | UJ2 |
 | FR-51 | The advocate can delete a matter. It leaves their list at once, and its papers and work, backups included, are gone within 30 days (OQ-19). NM never deletes a matter otherwise: a matter is kept until the advocate deletes it (OQ-17, OQ-20). | Must | UJ9 |
 | FR-59 | A matter with no message for a year is archived. It leaves the advocate's list of current matters and moves to their archive, where they can still find it, open it and carry on with it (OQ-17). | Should | UJ2 |
+| FR-62 | If the machine NM runs on is lost, at most one day's work is lost, and NM is working again within a day (DR-001). | Must | All |
+| FR-63 | Each backup is kept for 30 days, then deleted (DR-001). | Must | UJ9 |
 
 ### I. Access and governance
 
@@ -209,9 +213,10 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-37 | For every turn, the owner can see the calls made, their cost and time, and every failure with its reason. The diagnostic record carries no matter content. | Must | UJ7 |
 | FR-52 | A matter can be shared with others, such as colleagues in chambers. Planned for a later version (OQ-5). | Won't | — |
 | FR-53 | At sign-up the user states whether they are an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any. NM takes the statement as given and does not check it, and a user without legal training may still use NM (OQ-9, OQ-16). | Must | All |
-| FR-54 | The advocate can mark a reply or draft as wrong or helpful, with a note, and the owner sees it. | Should | UJ7 |
+| FR-54 | The advocate can mark a reply or draft as wrong or helpful, with a note, and the owner sees it. The feedback is part of the matter, so it is deleted with the matter (FR-51; DR-001). | Should | UJ7 |
 | FR-57 | The owner can see each user's account with its usage and cost, and can suspend or close it. | Should | All |
 | FR-58 | A user who has not stated at sign-up that they are an advocate is told that NM is built for lawyers, and that its replies and drafts are not advice to act on without one. They are told at sign-up, and each reply and draft they receive carries a short note saying so. A user who has stated that they are an advocate sees no such note (OQ-16). | Must | UJ1, UJ6 |
+| FR-61 | The record of each turn (FR-37), with its costs, and the log of what was sent where (FR-35) are kept for one year, then deleted (DR-001). | Must | UJ7 |
 
 ## 6. Quality requirements, ranked
 
@@ -225,7 +230,7 @@ chosen before anything has been measured is a guess (OQ-7).
 | 2 | Q-2 | Confidential | Matter material reaches only approved processors; diagnostic records carry none. | Matter text sent to an unapproved processor, according to the outgoing-data log | None |
 | 3 | Q-3 | Honest about limits | What was not found, read or checked is said. "Not assessed" is never shown as "no authority". | Test matters with the governing law deliberately absent | Set from the first measured run |
 | 4 | Q-4 | Useful | Advice and drafts cover each dispute, the other side, the risks and the dates. | Points a good advocate must catch that NM catches, on test matters with answer keys written first, graded A to F | Set from the first measured run |
-| 5 | Q-5 | Dependable | No work lost; no paid work redone; saved conversations unchanged. | Tests that force a crash at each save point | No repeated calls; no lost turns |
+| 5 | Q-5 | Dependable | No work lost; no paid work redone; saved conversations unchanged. If the machine itself is lost, FR-62 sets how much may be lost (DR-001). | Tests that force a crash at each save point | No repeated calls; no lost turns |
 | 6 | Q-6 | Diagnosable | Every failure is explained by the record alone. | Pauses and refusals that carry a reason | All |
 | 7 | Q-7 | Affordable | The cost of each turn and each matter is known, and bounded against runaway. | Cost per turn and per matter, at small, medium and large sizes | Set from the first measured run |
 | 8 | Q-8 | Responsive | Useful words arrive soon, and progress shows while NM works. | Time to first useful words; time to full advice | Set from the first measured run |

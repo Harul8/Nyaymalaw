@@ -2,14 +2,15 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review. It decides nothing yet. Each proposed decision (AD-1 to AD-14, section 11) waits for the owner's yes, and then becomes a record in `docs/decisions/`. Open questions are AQ-1 to AQ-9 (section 13). |
+| Status | Draft 0.2, for the owner's review. It decides nothing yet. Each proposed decision (AD-1 to AD-14, section 11) waits for the owner's yes, and then becomes a record in `docs/decisions/`. Open questions are AQ-1 to AQ-9 (section 13); AQ-4 is answered. |
 | Date | 15 December 2026 |
-| Built on | 01 Requirements, version 1.0, accepted 14 December 2026. The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Built on | 01 Requirements, version 1.1 (version 1.0 accepted 14 December 2026; DR-001 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | Once accepted, 03 Design details each part: its contracts, its data and the words its model is given. |
 
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 15 Dec 2026 | First draft. |
+| 0.2 | 15 Dec 2026 | AQ-4 answered by the owner and added to 01 as FR-60 to FR-63 ([DR-001](decisions/DR-001-malware-records-backups.md)). Backups are kept 30 days, so AD-12 no longer needs a key per matter: it now deletes the files and lets the backups expire. Sections 1, 3, 7 to 10, 12, 14 and 15 and figure 2 follow. |
 
 ## How to read this document
 
@@ -43,7 +44,7 @@ easier to follow.*
 | What 01 asks | What it forces in the design | Where |
 |---|---|---|
 | Q-1 Grounded (FR-10, FR-11, FR-25) | Law reaches the advocate by one path only. Every passage the library returns, and every document admitted under FR-56, gets a label. Agents cite labels, and code checks every label and quotation before anything is shown. | AD-5; section 5 |
-| Q-2 Confidential (FR-35, FR-37) | Everything that leaves NM passes through one gateway, which knows the approved processors and logs what went where. Diagnostic records carry codes, never matter content. Each matter is locked with its own key. | AD-10, AD-11, AD-12 |
+| Q-2 Confidential (FR-35, FR-37) | Everything that leaves NM passes through one gateway, which knows the approved processors and logs what went where. Diagnostic records carry codes, never matter content. Everything saved is locked. | AD-10, AD-11, AD-12 |
 | Q-3 Honest about limits (FR-14) | Code, not the model, records the outcome of every search: complete, nothing held, cut short or unavailable. The lead and the reviewer both see that record. | AD-9 |
 | Q-4 Useful (FR-15, FR-16) | One lead holds the whole matter, so the disputes are weighed together. Research spreads across helpers working side by side, and an independent reviewer reads every reply. | AD-1, AD-2, AD-3 |
 | Q-5 Dependable (FR-31, FR-32) | Work is saved at every model call, and the intent is saved before the action. A saved conversation is only ever added to. | AD-8, AD-12 |
@@ -86,14 +87,14 @@ can be restarted without stopping the other.
 | 2 | Front door (in the web server) | Signing in and accounts; receiving messages and papers; starting, stopping and continuing turns; passing on progress; downloads | Any model work, or reading papers | FR-01, FR-05, FR-22, FR-34, FR-53 |
 | 3 | Owner's console (in the web server) | Approving model instructions; accounts; usage and cost; failures; feedback | Showing matter content, apart from a reply or draft the advocate chose to send as feedback (AQ-8) | FR-36, FR-37, FR-54, FR-57 |
 | 4 | Export (in the web server) | Turning a reply or draft into a Word or PDF file, in the advocate's own template where they give one | Changing the words | FR-28, FR-45, FR-47 |
-| 5 | Matter store | Conversations, which are only ever added to; papers and their readings; drafts; the case file; turn checkpoints; archiving and deleting | Deciding anything about law or facts | FR-05, FR-31, FR-32, FR-50, FR-51, FR-59 |
+| 5 | Matter store | Conversations, which are only ever added to; papers and their readings; drafts; feedback; the case file; turn checkpoints; archiving, deleting and backups | Deciding anything about law or facts | FR-05, FR-31, FR-32, FR-50, FR-51, FR-54, FR-59, FR-62, FR-63 |
 | 6 | Turn runner (the worker process) | Running each turn as a job: one turn at a time for a matter, several at once across matters; Stop, Continue and recovery | Answering web requests | FR-21, FR-22, FR-32 |
 | 7 | The engine (in the worker) | The agent team: the lead, search agents, the reviewer, and opposing counsel on trial (section 4) | Anything beyond reading, asking the advocate and writing the reply (AD-6) | FR-06 to FR-27, FR-40 to FR-48, FR-56 |
 | 8 | Code's checks (in the engine) | The mechanical checks on every message before it is shown; adding the notice of FR-58 | Judging a question of law or fact | FR-11, FR-17, FR-18, FR-23, FR-24, FR-25, FR-58 |
-| 9 | Paper reader (in the worker) | Turning each paper into numbered page text: text PDFs locally; scans, photographs and voice notes through an approved service; translation of Hindi, Telugu and Urdu; hidden text left out | Interpreting the papers | FR-02, FR-03, FR-38, FR-39 |
+| 9 | Paper reader (in the worker) | Checking each paper for malware before anything reads it (FR-60); turning each paper into numbered page text: text PDFs locally; scans, photographs and voice notes through an approved service; translation of Hindi, Telugu and Urdu; hidden text left out | Interpreting the papers | FR-02, FR-03, FR-38, FR-39, FR-60 |
 | 10 | Authority sources (in the worker) | Searching and reading the held library; admitting documents under FR-56; giving every passage a label and the version of its source | Choosing what is relevant, which the agents do | FR-10 to FR-14, FR-33, FR-41, FR-44, FR-56 |
 | 11 | Gateway (in the worker) | Every call that leaves NM: the approved list, the outgoing-data log, the check that instructions are approved, metering, retrying temporary failures | Sending anything to a processor not on the list | FR-33, FR-35, FR-36, FR-37 |
-| 12 | Records | The event log of each turn, the cost accounts and the outgoing-data log, all without matter content | Storing matter text | FR-37, FR-57; Q-6, Q-7 |
+| 12 | Records | The event log of each turn, the cost accounts and the outgoing-data log, all without matter content | Storing matter text | FR-37, FR-57, FR-61; Q-6, Q-7 |
 
 ## 4. The engine: the agent team
 
@@ -211,6 +212,8 @@ S7) and its gaps in saving work (C1 to C5) are the evidence for each rule.*
 | The model's output does not fit what was asked | One round to correct it, with the fault named. Then the step pauses with the reason "output did not fit". |
 | The library or a reading service is unavailable | The research outcome says so (FR-14). The reply cannot say "nothing held". |
 | A programming error inside one agent | That agent's work fails with a code error. Its siblings' finished work is kept. |
+| A file carries malware, or cannot be checked | It is not read, and the advocate is told. A file that could not be checked waits, unread, and is checked again when the checker is back (FR-60). |
+| The machine itself is lost | NM is restored on another machine from the last daily backup, within a day. Work since that backup is lost (FR-62). |
 | The advocate's sign-in expires mid-turn | The turn carries on, because it runs in the worker and not in the web request. |
 | The code changed between saving and resuming | Every saved piece of work carries a version stamp. A mismatch is converted explicitly, or the turn says plainly that the step must start again. |
 
@@ -252,21 +255,20 @@ of data lives and who can read it.*
 | What | Where | Locked | Who can read it | Kept |
 |---|---|---|---|---|
 | Accounts: sign-in details, the stated qualification, advocate or not | Account store | Yes | The user; the owner (FR-57) | Until the account is closed |
-| Conversations | Matter store | With the matter's own key | The user only | Until the advocate deletes the matter (FR-51). Archived after a year with no message (FR-59). |
-| Papers, their readings and their translations | Matter store | With the matter's own key | The user only | With the matter |
-| The case file, research ledger, turn checkpoints and progress text | Matter store | With the matter's own key | The user sees progress; the engine uses the rest | With the matter |
-| Drafts and exported files | Matter store | With the matter's own key | The user only | With the matter |
-| Feedback on a reply or draft (FR-54) | Records | Yes | The owner | AQ-4 |
-| Event logs and cost accounts | Records | Contain no matter content | The owner | AQ-4 |
-| Outgoing-data log | Records | Contains no matter content | The owner | AQ-4 |
+| Conversations | Matter store | Yes | The user only | Until the advocate deletes the matter (FR-51). Archived after a year with no message (FR-59). |
+| Papers, their readings and their translations | Matter store | Yes | The user only | With the matter |
+| The case file, research ledger, turn checkpoints and progress text | Matter store | Yes | The user sees progress; the engine uses the rest | With the matter |
+| Drafts and exported files | Matter store | Yes | The user only | With the matter |
+| Feedback on a reply or draft (FR-54) | Matter store, with its matter | Yes | The user; the owner | With the matter (FR-54) |
+| Event logs and cost accounts | Records | Contain no matter content | The owner | One year (FR-61). An account's running totals stay with the account (FR-57). |
+| Outgoing-data log | Records | Contains no matter content | The owner | One year (FR-61) |
 | Approved model instructions | The code repository, each version fingerprinted | — | The owner approves them | Every version kept |
 | The held library | Outside NM, read-only | — | The agents, through authority sources | Its own life cycle |
-| Backups | Off the machine | Locked copies | The owner, to restore | AQ-4 |
+| Backups, made every day (FR-62) | Off the machine | Locked copies | The owner, to restore | 30 days each (FR-63) |
 
-**Deleting a matter (FR-51, AD-12).** Each matter is locked with its own key, and those keys are themselves locked with one
-master key. Deleting a matter destroys its key. At that moment every copy of the matter, backups included, becomes unreadable.
-The matter's files are then removed from the store within 30 days. Copies in older backups stay, unreadable, until those
-backups expire.
+**Deleting a matter (FR-51, AD-12).** The matter leaves the advocate's list at once, and its files, feedback included, are
+removed from the store. Each backup is kept for 30 days (FR-63), so the last backup that still holds the matter expires within
+the 30 days FR-51 allows.
 
 ## 9. Where NM runs
 
@@ -279,7 +281,8 @@ For version 1 this draft proposes **one machine**:
 - a read-only copy of the two stores NM searches, about 15 GB on disk (`judgments_v4` 11 GB and `acts_v5` 3.6 GB, measured
   on 15 December 2026), and the search models;
 - a web proxy in front that provides HTTPS;
-- backups kept off the machine.
+- a backup every day, kept off the machine for 30 days, and a written, tried way to restore NM on another machine within a day
+  (FR-62, FR-63).
 
 The design grows by letting the worker run more turns at once before it needs a second machine.
 
@@ -296,7 +299,8 @@ work on hosting is kept for reference in `Archived/docs/HOSTING.md`.
   - The reader leaves hidden text out.
   - Papers reach a model only inside a block marked as evidence.
   - Agents can only read, ask and write (AD-6). Words in a paper therefore cannot make NM send, fetch or do anything (FR-23).
-- **Uploads.** Whether uploaded files are checked for malware before they are read is a gap in 01 (AQ-4).
+- **Uploads (FR-60).** Every file is checked for malware before the paper reader or any model sees it. NM needs a malware
+  checker wherever it runs; while the checker is unavailable, files wait unread.
 - **Governing the models (FR-33, FR-36).**
   - The instructions to models are files in the code repository, and the owner approves each version.
   - The gateway refuses a call whose instructions are not an approved version.
@@ -407,18 +411,16 @@ out for the owner's yes. Once accepted, each becomes a short record in `docs/dec
 - *Proposed:* (b). One place keeps the approved list, writes the outgoing-data log, refuses unapproved instructions, meters
   cost and retries temporary failures. A test can then prove that nothing leaves any other way.
 
-**AD-12. Conversations are only ever added to, and each matter is locked with its own key.**
-- *Serves:* Q-2, Q-5; FR-31, FR-51, FR-59.
+**AD-12. Conversations are only ever added to; a deleted matter is removed, and leaves the backups as they expire.**
+- *Serves:* Q-2, Q-5; FR-31, FR-51, FR-54, FR-59, FR-63.
 - *Options for deleting:*
-  - (a) remove the files, and wait for the backups to age out;
-  - (b) destroy the matter's key at once, then remove the files.
-- *Proposed:* (b). Every copy, backups included, becomes unreadable the moment the advocate deletes the matter. The files go
-  from the store within 30 days. Backups can then be kept as long as the owner chooses.
-- *Consequences:* this reads "gone" in FR-51 as "unreadable by anyone, NM included". That is the usual practice, called
-  crypto-shredding, but it is a reading of FR-51 the owner must accept. If "gone" must mean the files themselves, backups must
-  be kept no longer than 30 days, and option (a) is then enough. Either way, the matter keys live in a small key store of their
-  own. Its backups are kept no longer than 30 days, so that a destroyed key is gone everywhere within the 30 days. And losing
-  that key store would lose every matter, so it is the most carefully backed-up thing NM has.
+  - (a) remove the matter's files from the store, and let the backups that still hold it expire;
+  - (b) lock each matter with its own key and destroy the key, so every copy becomes unreadable at once.
+- *Proposed:* (a), changed in draft 0.2. Each backup is now kept for 30 days (FR-63), so the last backup that holds a deleted
+  matter expires within the 30 days of FR-51. Option (b) would only be needed if backups were kept longer. It adds a key
+  store that must itself be backed up with great care, which is more than a very small team needs to run (D-3).
+- *Consequences:* deleting is simple and can be tested by restoring a backup made after the deletion. If backups are ever
+  kept longer than 30 days, this decision must be revisited.
 
 **AD-13. Messages that arrive during a turn go to the turn's inbox.**
 - *Serves:* FR-19, FR-21; UJ3, UJ4.
@@ -441,7 +443,7 @@ Line counts show the size of each module (under `Archived/nm/`). They are candid
 | Archived module | What it did | Candidate for |
 |---|---|---|
 | `core_engine/conversation.py` (762 lines) | The sealed conversation and atomic receipts | Matter store |
-| `shared/store_sealing.py`, `store_envelope.py` and the store modules | Locking what is saved | Matter store (AD-12 asks for a key per matter, which is new) |
+| `shared/store_sealing.py`, `store_envelope.py` and the store modules | Locking what is saved | Matter store |
 | `shared/egress_contracts.py`, `egress_policy.py`, `egress_log_store.py` | The approved processors and the outgoing-data log | Gateway |
 | `shared/model_openai_adapter.py`, `model_metered.py`, `model_traced.py`, `model_policed.py` | Calls to the model provider, metered and traced | Gateway |
 | `shared/model_scripted.py`, `model_replay.py` | A scripted stand-in for the model, and recorded calls | Testing (section 15) |
@@ -466,7 +468,7 @@ features that are now retired.
 | AQ-1 | **Old conversations.** Must conversations saved by the archived engine open in the new NM, read-only, or do they stay with the archive? |
 | AQ-2 | **Where NM runs for version 1.** On the owner's computer through a tunnel, as the pilot did, or on a hosted machine? If hosted, in which country? |
 | AQ-3 | **Signing in.** By password with a reset sent by email, by a link sent by email, or by Google sign-in? The first two need a mail service. |
-| AQ-4 | **Gaps in 01 found while designing.** Should these be added as requirements, through a decision record? (a) Uploaded files are checked for malware before they are read. (b) How long the event logs, the outgoing-data log and feedback are kept; the earlier engine kept its outgoing-data log for a year. (c) How often backups are made, and how long they are kept. |
+| AQ-4 | **Gaps in 01 found while designing.** Answered by the owner on 15 December 2026: added to 01 as FR-60 (malware checks), FR-61 (the owner's records kept one year), FR-62 (at most a day lost; back within a day) and FR-63 (backups kept 30 days); feedback goes with its matter (FR-54). See DR-001. |
 | AQ-5 | **The lead's record and the reply.** The earlier engine made the lead write its analysis twice: once in the case file and again in the reply (review item 1 in `Archived/docs/NIMBLE_NM_REVIEW.md`). Should the lead write its analysis once, with the board and the reply drawing on it, or keep both and let the reviewer check that they agree? |
 | AQ-6 | **Models for each role.** Which approved models do the lead, the search agents and the reviewer use? Should the reviewer use a different model from the writer? A different model costs more; the same model gives no second view. |
 | AQ-7 | **Size.** How many users, and how many turns at the same time, should version 1 be built for? |
@@ -478,7 +480,7 @@ features that are now retired.
 | Requirements | Parts | Decisions |
 |---|---|---|
 | FR-01, FR-05, FR-50 | Web page, front door, matter store | AD-7, AD-12 |
-| FR-02, FR-03, FR-38, FR-39 | Paper reader, gateway | AD-11 |
+| FR-02, FR-03, FR-38, FR-39, FR-60 | Paper reader, gateway | AD-11 |
 | FR-04, FR-23, FR-24 | Engine, code's checks | AD-6, AD-3 |
 | FR-06 | Lead | AD-1 |
 | FR-07, FR-08, FR-09, FR-40 | Lead, code's checks | AD-1, AD-5 |
@@ -492,10 +494,10 @@ features that are now retired.
 | FR-31, FR-32 | Matter store, turn runner | AD-8, AD-12 |
 | FR-33 | Gateway, authority sources, records | AD-11 |
 | FR-34, FR-53, FR-57 | Front door, owner's console | — |
-| FR-35, FR-36, FR-37 | Gateway, records, owner's console | AD-10, AD-11 |
+| FR-35, FR-36, FR-37, FR-61 | Gateway, records, owner's console | AD-10, AD-11 |
 | FR-49, FR-52 | None: Won't in version 1 | — |
-| FR-51, FR-59 | Matter store | AD-12 |
-| FR-54 | Front door, owner's console | AQ-8 |
+| FR-51, FR-59, FR-62, FR-63 | Matter store; backups (section 9) | AD-12 |
+| FR-54 | Front door, owner's console, matter store | AD-12, AQ-8 |
 | FR-58 | Code's checks | — |
 | Q-1 to Q-9 | Section 1 | — |
 
@@ -513,6 +515,8 @@ build.*
   - Every label in a reply shown to the advocate resolves to a source an agent was given, and every quotation matches.
   - A user can never read another user's matter.
   - A saved conversation entry never changes.
+- **A restore drill.** Before NM is offered to users, it is restored from a backup onto another machine, timed against the
+  day FR-62 allows. The drill also checks that no backup older than 30 days is left (FR-63).
 - **Crash tests.** The scripted stand-in replaces the model provider, and a crash is forced at each save point. The resumed
   turn must match an uninterrupted one.
 - **Measuring the reviewer.** Known faults are planted in test replies, and the share it catches is counted. A review that
