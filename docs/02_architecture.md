@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-007. Every decision in section 11 is the owner's (DR-002 to DR-007). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 and 1.2 apply DR-007 and DR-008. Every decision in section 11 is the owner's (DR-002 to DR-008). No question is open (section 13). |
 | Date | 15 December 2026 |
 | Built on | 01 Requirements, version 1.6 (version 1.0 accepted 14 December 2026; DR-001 to DR-005 and DR-007 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
@@ -18,6 +18,7 @@
 | 0.7 | 15 Dec 2026 | The owner accepted AD-5 (labels) and AD-6 (read, ask, write, and web search under its rules) ([DR-006](decisions/DR-006-labels-and-web-search.md)). Label W added to section 5; the search service added to the processors in section 10. |
 | 1.0 | 15 Dec 2026 | Accepted by the owner. The content is draft 0.7's, unchanged. |
 | 1.1 | 15 Dec 2026 | AQ-12 answered ([DR-007](decisions/DR-007-web-search-on-request.md)): web search only when the advocate asks, never law by itself, an official copy relied on once the advocate admits it under FR-56 (FR-68). AD-6, sections 2, 3, 5, 10, 13 to 15 and figures 1 and 2 follow. |
+| 1.2 | 15 Dec 2026 | The gateway is shared code that both processes use, so signing in also leaves NM only through it ([DR-008](decisions/DR-008-gateway-shared-code.md)). Part 11, section 3, AD-11 and figure 2 follow; figure 2 also now shows that backups leave through the gateway. |
 
 ## How to read this document
 
@@ -93,7 +94,8 @@ job with two owners goes wrong between them.*
 ![Figure 2. The parts of NM](img/02-parts.svg)
 
 The parts run as two processes on the owner's computer, sharing one store (AD-7, AD-19). A *process* is a program that runs on its own, so one
-can be restarted without stopping the other.
+can be restarted without stopping the other. The gateway (part 11) is one piece of code that both processes use, so that
+everything leaving NM, signing in included, passes through it (DR-008).
 
 | # | Part | Owns | Never does | Serves |
 |---|---|---|---|---|
@@ -107,7 +109,7 @@ can be restarted without stopping the other.
 | 8 | Code's checks (in the engine) | The mechanical checks on every message before it is shown; deciding which replies go to review (FR-25); adding the notice of FR-58 | Judging a question of law or fact | FR-11, FR-17, FR-18, FR-23, FR-24, FR-25, FR-58 |
 | 9 | Paper reader (in the worker) | Checking each paper for malware before anything reads it (FR-60); turning each paper into numbered page text: text PDFs locally; scans and photographs read by Luna, and voice notes heard by the provider's speech model (AD-18); translation of Hindi, Telugu and Urdu by Luna; hidden text left out | Interpreting the papers | FR-02, FR-03, FR-38, FR-39, FR-60 |
 | 10 | Authority sources (in the worker) | Searching and reading the held library; admitting documents under FR-56; searching the web when the advocate asks; giving every passage and page a label and the version of its source | Choosing what is relevant, which the agents do | FR-10 to FR-14, FR-33, FR-41, FR-44, FR-56, FR-68 |
-| 11 | Gateway (in the worker) | Every call that leaves NM: the approved list, the outgoing-data log, the check that instructions are approved, metering, retrying temporary failures | Sending anything to a processor not on the list | FR-33, FR-35, FR-36, FR-37 |
+| 11 | Gateway (shared code, used by both processes; DR-008) | Every call that leaves NM, from either process, signing in included: one approved list, one outgoing-data log, the check that instructions are approved, metering, retrying temporary failures | Sending anything to a processor not on the list | FR-33, FR-35, FR-36, FR-37 |
 | 12 | Records | The event log of every turn and job; finding steps that never ended; health checks; alerts to the owner; the cost accounts and the outgoing-data log; all without matter content | Storing matter text | FR-37, FR-57, FR-61, FR-67; Q-6, Q-7 |
 
 ## 4. The engine: the agent team
@@ -555,6 +557,8 @@ Accepted by the owner, who left the details to Claude (DR-005).
   - (b) every outgoing call goes through one gateway.
 - *Decided:* (b). One place keeps the approved list, writes the outgoing-data log, refuses unapproved instructions, meters
   cost and retries temporary failures. A test can then prove that nothing leaves any other way.
+- *Where it runs:* the gateway is one piece of code that both processes use, with one approved list and one outgoing-data
+  log. Signing in, which happens in the web server, therefore also leaves NM only through it (DR-008).
 
 **AD-12. Conversations are only ever added to; a deleted matter is removed, and leaves the backups as they expire.**
 Accepted by the owner (DR-005).

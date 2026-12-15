@@ -75,7 +75,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H30 | A web search | Authority sources → gateway → web search service | The search, and the pages it returns (AD-6) | Call | 11 Gateway |
 | H31 | A backup | Matter store → gateway → backup storage | The locked daily backup, never its key (AD-19) | Call | 11 Gateway |
 | H32 | An alert | Records → gateway → mail | A code and a time, never matter content and no link (AD-10) | Call | 11 Gateway |
-| H33 | Signing in | Front door → gateway → Google or Microsoft | Who the user is (AD-15). Where the gateway runs for this: DQ-1 | Call | 11 Gateway |
+| H33 | Signing in | Front door → gateway → Google or Microsoft | Who the user is (AD-15). The web server uses the gateway's shared code (DR-008) | Call | 11 Gateway |
 
 ## E. Records, health and NM's own jobs
 
@@ -90,7 +90,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 
 ## What the map showed
 
-- **Signing in leaves NM from the web server, but the gateway runs in the worker.** This is raised as DQ-1 in
-  [README.md](README.md).
+- **Signing in left NM from the web server, but the gateway ran only in the worker.** Raised as DQ-1, and settled by
+  [DR-008](../decisions/DR-008-gateway-shared-code.md): the gateway is shared code that both processes use.
 - **Who starts NM's own jobs.** The worker runs them as well as turns: the turn runner starts each job on its schedule (H38).
   The turn runner's file sets this out.

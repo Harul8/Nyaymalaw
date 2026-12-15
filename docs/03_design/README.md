@@ -2,14 +2,15 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.2, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
-| Built on | [01 Requirements](../01_requirements.md), version 1.6, and [02 Architecture](../02_architecture.md), version 1.1, with the decision records DR-001 to DR-007. |
+| Built on | [01 Requirements](../01_requirements.md), version 1.6, and [02 Architecture](../02_architecture.md), version 1.2, with the decision records DR-001 to DR-008. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
 
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 15 Dec 2026 | First draft: the method, the principles, the template every part follows, the shared conventions and the map of hand-overs. |
+| 0.2 | 15 Dec 2026 | DQ-1 answered: the gateway is shared code that both processes use ([DR-008](../decisions/DR-008-gateway-shared-code.md)). |
 
 ## How to read this design
 
@@ -123,6 +124,6 @@ The owner set this method on 15 December 2026.
 Proposed design decisions (DD-n) and open questions (DQ-n) are listed here as they arise. Each one the owner accepts is
 recorded in [`docs/decisions/`](../decisions/).
 
-| # | Question | Raised in |
-|---|---|---|
-| DQ-1 | **Sign-in leaves NM from the web server, but the gateway sits in the worker.** 02 AD-11 says everything that leaves NM goes through the gateway. 02 figure 2 places the gateway in the worker process. Signing in, through Google or Microsoft, happens in the web server. Proposed: the gateway becomes one shared piece of code that both processes use, with one approved list and one outgoing-data log. Its rules do not change, only where it runs. Because 02 is accepted, this needs a decision record. | [handovers.md](handovers.md) |
+| # | Question | Raised in | Answer |
+|---|---|---|---|
+| DQ-1 | **Sign-in leaves NM from the web server, but the gateway sits in the worker.** 02 AD-11 says everything that leaves NM goes through the gateway. 02 figure 2 places the gateway in the worker process. Signing in, through Google or Microsoft, happens in the web server. Proposed: the gateway becomes one shared piece of code that both processes use, with one approved list and one outgoing-data log. Its rules do not change, only where it runs. Because 02 is accepted, this needs a decision record. | [handovers.md](handovers.md) | Yes: the gateway is shared code that both processes use ([DR-008](../decisions/DR-008-gateway-shared-code.md)) |
