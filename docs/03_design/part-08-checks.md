@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
+| Status | Draft 0.6, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 4 and 10, AD-3, AD-5, AD-9; DR-011 |
@@ -78,6 +78,7 @@ label scheme of AD-5 (DQ-5, accepted in DR-011).
 | Every quotation is word for word | Words in quotation marks, followed by a label, must be found in that label's text. Spacing, line breaks and the style of quotation marks do not count. A quotation with no label is a fault. A quotation from a translated page may give the original or the translation, and is shown with both | FR-11, FR-38 |
 | Figures and dates match their page | Each date and amount in a sentence that cites a page or a message must appear on that page or in that message. Formats are read as the same: *3 March 2025* and *03.03.2025*; *Rs. 5,00,000* and *₹500000*. On a translated page, the original or the translation will do, and the figures of Hindi, Telugu and Urdu are read as the same as ours: *०३.०३.२०२५* is *03.03.2025* | FR-18 |
 | Working adds up | A date or amount stated beside a C label must be that calculation's result | FR-17, FR-18 |
+| The last days for the board | Each last day the lead names as holding (H15) is a date code worked out in this matter, and not an amount. Whether the lead named the right ones is not something code can see: the board shows each with what it is for and its working (DR-018) | FR-17 |
 | No link, no address | No web address or email address in the lead's own words. Citations, which code writes, are not links to the outside | FR-23 |
 | Blanks in drafts | A blank is written as *[blank: what is missing]*, and is not a fault | FR-46 |
 

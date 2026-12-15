@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.9, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)) |
+| Status | Draft 0.10, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
@@ -149,7 +149,7 @@ connection carries on where it was.
 | Used by | Web page |
 | Purpose | Carry out the user's own request to close their account (FR-57, DR-009). |
 | Input | *Confirm* *(strict)*, sent only after the page has said what will be deleted. The request number. |
-| Task | 1. Marks the account *closing*, and ends all its sessions. 2. Marks every matter and the advocate's own folder deleted (H7, *delete all*). 3. Marks the account *closed*. The deletion job then removes everything ([data.md](data.md), section 7). |
+| Task | 1. Marks the account *closing*, and ends all its sessions. 2. Marks every matter and the advocate's own folder deleted (H7, *delete all*). 3. Marks the account *closed*. The deletion job then removes everything ([data.md](data.md), section 7), and the account's number joins the list of deletions, so that a restore does not bring it back (DR-018). |
 | Output | Closed, once saved. |
 | Side effects | As the task. If NM stops between the steps, the daily job finds the account marked *closing* and finishes it. |
 
@@ -193,10 +193,11 @@ when its matters are gone.
 
 | | |
 |---|---|
-| Used by | The turn runner, each day |
+| Used by | The turn runner, each day; the restore steps, before NM starts ([data.md](data.md), section 8) |
 | Purpose | Clear what the accounts file no longer needs, and finish what was left half done ([data.md](data.md), section 7). |
-| Input | None. |
+| Input | None; or *after a restore*, with the accounts on the list of deletions *(strict)*. |
 | Task | Finishes closing any account still marked *closing* (H41). Once a closed account's matters are gone, asks records to remove its monthly totals (H40), and then removes the account. Removes sessions that have ended, codes and wrong tries a day old, devices not used for their time, accounts left *registering* for a day, and the marks of trials a year after their account closed. It finds its work in the file each time it runs, so running it twice is safe. It is the front door's own shared code, run in the worker, because only the front door writes these records. |
+| After a restore | Ends every session, forgets every known device, and marks each account on the list *closing*, so that nobody can sign in to it (DR-018). The daily run then finishes closing it. |
 | Output | How many of each were removed, and how many closings were finished. |
 | Failures | `access.keeping_failed`: tried again within a bound; the owner is emailed. |
 

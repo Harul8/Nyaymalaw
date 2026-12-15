@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Status | Draft 0.18, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.19, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). DQ-21 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: nineteen boards, covering most of the screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016. A draft's own sheet, its download step by step, and both on a phone were drawn the same day from part 4, and accepted by the owner, with the workspace's reply now offering a PDF too. Not drawn: starting a matter, the list of all matters with the archive, and the public pages other than Home, which keep the archive's pages (section 3.1) |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
+| Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-018](../decisions/DR-018-late-papers-restores-last-days.md) |
 
 *Why this part exists: everything the advocate and the owner see is drawn here, and nothing else. Keeping the screens apart
 from the work means a screen can be redrawn without touching how NM thinks, and the work can change without breaking a screen.
@@ -103,12 +103,12 @@ anyone, is signed in, so the top bar can show them.
 
 | Screen or element | What it shows | Cards | Serves |
 |---|---|---|---|
-| Recent work | In a strip under the top bar: the advocate's latest matters, newest first, the open one marked; all their matters and the archive one step away, each to open and carry on. A mark shows where something waits: a question of NM's with no answer, a reply not yet opened, a pause; and where NM is at work ([journeys.md](journeys.md), finding 22) | H7 | FR-50, FR-59 |
+| Recent work | In a strip under the top bar: the advocate's latest matters, newest first, the open one marked; all their matters and the archive one step away, each to open and carry on. A mark shows where something waits: a question of NM's with no answer, a reply not yet opened, a paper read since the last reply, a pause; and where NM is at work ([journeys.md](journeys.md), finding 22) | H7 | FR-50, FR-59 |
 | Start a matter | One message box, to write the matter in their own words and attach papers, photographs or voice notes | H2 | FR-01, FR-02 |
-| The conversation | The advocate's messages and NM's replies and questions, in order. A reply shows its citations written out in full; code's notes beside the points they concern; the FR-58 notice where it applies. Under each reply, folded, "How NM checked this reply": what code checked, whether Terra reviewed it, and whether any research was not completed, from what is saved with the reply (DR-014). Each reply can be marked wrong or helpful, with a note, and downloaded as a Word file or a PDF. A draft stands apart from what NM says about it, as a sheet of its own, with its blanks highlighted, its sources beside it and its own download | H7, H8, H9 | FR-05, FR-19, FR-25, FR-26, FR-28, FR-47, FR-54, FR-58 |
-| The message box | Always open, even while NM works (FR-21). *Answer* and *Agree* beside a question of NM's write a message that names that question; choosing which papers to work from writes one that names them. Each file goes up as soon as it is attached, with how far it has gone. Papers show their state as they go: sent, checking for malware, reading, read, read in part and which pages are missing, waiting and why, or not read and why. The microphone dictates: the words appear in the box for the advocate to correct before sending (DR-014) | H2, H5, H53 | FR-01, FR-21, FR-60 |
+| The conversation | The advocate's messages and NM's replies and questions, in order. When a paper that had to wait is read after NM has replied, a line says so and offers *Take it in* (DR-018). A reply shows its citations written out in full; code's notes beside the points they concern; the FR-58 notice where it applies. Under each reply, folded, "How NM checked this reply": what code checked, whether Terra reviewed it, and whether any research was not completed, from what is saved with the reply (DR-014). Each reply can be marked wrong or helpful, with a note, and downloaded as a Word file or a PDF. A draft stands apart from what NM says about it, as a sheet of its own, with its blanks highlighted, its sources beside it and its own download | H7, H8, H9 | FR-05, FR-19, FR-25, FR-26, FR-28, FR-47, FR-54, FR-58 |
+| The message box | Always open, even while NM works (FR-21). *Answer* and *Agree* beside a question of NM's write a message that names that question; choosing which papers to work from writes one that names them, and so does *Take it in*. Each file goes up as soon as it is attached, with how far it has gone. Papers show their state as they go: sent, checking for malware, reading, read, read in part and which pages are missing, waiting and why, or not read and why. The microphone dictates: the words appear in the box for the advocate to correct before sending (DR-014) | H2, H5, H53 | FR-01, FR-21, FR-60 |
 | Progress | What NM is doing now, in plain words; that a turn is waiting in line; that NM is paused, and why, with Continue; Stop while it works | H5, H6 | FR-22, FR-29, FR-65, FR-67 |
-| The matter board | On the left of the conversation: each dispute, and the sentence that says where it now stands; then the time limits code worked out (H50), nearest first, each opening its working in the reading pane (DR-014). A Papers button lists the matter's papers in the reading pane, as the archive's Files button did | H7 | FR-30, AD-16 |
+| The matter board | On the left of the conversation: each dispute, and the sentence that says where it now stands; then the last days that still hold, as the latest replies name them, nearest first, each with what it is for, and opening code's working in the reading pane (DR-014, DR-018). One that a correction replaced is not shown. A Papers button lists the matter's papers in the reading pane, as the archive's Files button did | H7 | FR-30, AD-16 |
 | The reading pane | On the right of the conversation. Opened from a citation, or from the board: the passage, with the words relied on marked; for a provision or judgment, the whole of it to scroll; for a page of the papers, the page, and beside a translated page its original; for a web result, the page as found, marked as not held law; for a date or sum, code's working | H7 | FR-11, FR-38, FR-68 |
 | The advocate's own folder | The items, each with its name and when to use it; add, change or remove an item and its files | H42 | FR-69 |
 | Usage | How much allowance is left, brought up to date after every message; a warning when little is left; when it is used up, a plain message, a turn under way shown as paused, and how to ask for more (DR-015) | H52 | FR-73 |
@@ -166,7 +166,8 @@ What must change from the archive's words:
   closed, it keeps a coded mark of the email address, so that a trial is given once (FR-57).
 - **What NM keeps about the user:** the email address, the name, the statement of FR-53, which notices were accepted and when,
   signed-in sessions, and how much allowance has been used (FR-70, FR-73).
-- **Where matters are kept and who sees them:** on NM's own computer, locked (DD-2); daily backups, locked, in cloud storage;
+- **Where matters are kept and who sees them:** on NM's own computer, locked (DD-2); daily backups, locked, in cloud storage, with a locked list
+  of what was deleted in the last 30 days, by number only, so that a restore does not bring it back (DR-018);
   seen by no one but the user, and by the owner only when the user sends feedback (FR-64).
 - **The services that receive matter material,** as 02 section 10 lists them: the AI model provider, the tunnel's provider and
   the backup storage, each named, and that dictation sends the advocate's voice to the AI model provider (DR-014); the web search service once it is approved, and only when the user asks (FR-68). Google and
@@ -196,8 +197,8 @@ H51 to H53 are new; their cards are written with part 2.
   in a small window of its own. What was typed, and the files attached, are still there afterwards. If someone else signs in, the page
   starts afresh and shows nothing of the first person's. Nothing typed is kept in the browser's own storage, because chambers share
   computers.
-- **After a restore,** every user sees one notice, until they close it: up to when their work is there, and that anything later must be sent
-  again ([data.md](data.md), section 8).
+- **After a restore,** every user sees one notice, until they close it: up to when their work is there, that anything later must be sent
+  again, and that they should check anything deleted shortly before ([data.md](data.md), section 8).
 - **Progress catches up** (FR-29). If the connection drops, the page says it is reconnecting, and on reconnecting shows what
   happened meanwhile. Work never depends on the page being open.
 - **A citation opens its passage, not a website.** The reading pane shows what NM holds. A link out of NM appears only for a web
@@ -261,6 +262,8 @@ The page offers no stand-in of its own: the front door's tests drive it through 
 - NM needs something (UJ3): a question appears while work goes on; answering it continues the turn. With two questions open, *Agree* beside
   one answers that one. With the page closed, the list of matters shows that a question waits.
 - A correction mid-work (UJ4): the message box stays open while NM works.
+- A paper read late (DR-018): after the reply, a line offers *Take it in*, and the list of matters shows it. Pressing it sends a message that names
+  the paper. Sending any other message instead also takes the offer away.
 - Interrupted (UJ5): Stop, then Continue; a pause at a safety stop, then Continue.
 - A draft (UJ6): each source beside a paragraph opens its passage. After a revision the first draft is folded, and still opens whole.
   The blanks and the reviewer's concerns are counted before the download, and each leads to its place; download as
@@ -274,7 +277,7 @@ The page offers no stand-in of its own: the front door's tests drive it through 
   the code; a password added to a Google account; joining on a day when it is full.
 - The folder: add an item with a file, change it, remove it.
 - From the archive (DR-014): dictate a message and correct it before sending; open "How NM checked this reply"; the
-  board's time limits match code's worked-out dates; sign out another device from the profile.
+  board's last days match code's worked-out dates, and after a correction the one it replaced is gone; sign out another device from the profile.
 - Code's notes and failures: each note, and each failure code's words, as the shared list gives them.
 - The owner's console: approve an instruction version, give an account more allowance, read a turn's failures.
 - **Nothing leaves for another site:** every request in every scenario goes to NM's own address.
@@ -324,6 +327,7 @@ The part counts as built when:
 | Q-2 | Section 1, nothing loaded from another website |
 | DD-4 | Section 2 |
 | DR-014 | Sections 3.2 and 3.3: dictation, the fold under each reply, time limits on the board, signed-in devices |
+| DR-018 | Section 3.3: *Take it in*, and the last days on the board; section 5, the privacy notice; section 7, the notice after a restore |
 | DR-015 | Section 3.2: an email address and password, the code, a forgotten password; section 3.3: the usage screen |
 
 ## 15. Four things carried over from the archive (DQ-10, accepted)
@@ -337,7 +341,7 @@ section 3.
    mode, which streamed the voice while speaking, is left out to keep it simple.
 2. **"How NM checked this reply,"** folded under each reply. It says what code checked, whether Terra reviewed the reply, and
    whether any research was not completed. Everything in it is already saved with the reply (H26), so nothing new is worked out.
-3. **Time limits on the board.** Beside the disputes, each last day code worked out (H50), with its working, nearest first. The
+3. **Time limits on the board.** Beside the disputes, each last day code worked out (H50) that still holds (DR-018), with its working, nearest first. The
    archive had a "Time limits" panel; with the C label, each date on it is code's own.
 4. **Signed-in devices on the profile,** where the user can see each device signed in and sign one out. The archive had it, and
    the signed-in session record already holds what it needs ([data.md](data.md), section 5.2).

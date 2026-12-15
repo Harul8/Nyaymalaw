@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.13, for the owner's review |
+| Status | Draft 0.14, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -126,7 +126,7 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `web.not_asked` | 10 | A web search did not name the advocate's own message in this turn (02 AD-6) | Nothing directly; the lead is told why | No | Refused |
 | `upload.unchecked` | 9 | The malware checker is unavailable | This file is waiting for its safety check | Yes | Waits unread; checked when the checker is back |
 | `step.ended_without_record` | 12 | A step started and never ended: a crash, or a process killed | NM was interrupted, and is carrying on from its last save | Yes | The turn resumes from its last save |
-| `store.backup_failed` | 5 | The daily backup failed | Nothing | Yes | Tried again within a bound |
+| `store.backup_failed` | 5 | The daily backup failed, or the list of deletions could not be sent to the backup storage | Nothing | Yes | Tried again within a bound |
 | `store.version_mismatch` | 5 | Saved work came from another version of the code, with no conversion | This step must start again after an update | No | The turn pauses; Continue does that step again |
 | `store.busy` | 5 | A write waited past its bound for another write to finish ([data.md](data.md), section 3) | Nothing, unless it repeats | No; in the daily summary | The step is tried again |
 | `store.write_failed` | 5 | A write could not be saved: the disk is full, or the file is damaged | NM could not save this, and has paused until it can | Yes | The turn pauses |
@@ -153,7 +153,7 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `access.other_site` | 2 | A change came from another website, or without the page's own check value | Nothing, or to reload the page | Only if it repeats | Refused |
 | `upload.too_large` | 2 | A file is over the size limit | The limit | No | Not taken in |
 | `gateway.provider_refused` | 11 | The provider refused the call as made, for example as too long | This step could not be completed, and why | Only if it repeats | The step fails; not tried again |
-| `gateway.not_allowed` | 11 | A processor or kind of material not on the approved list, or a backup that is not locked | Only if it stops the work | Yes | Refused |
+| `gateway.not_allowed` | 11 | A processor or kind of material not on the approved list, or a backup or list of deletions that is not locked | Only if it stops the work | Yes | Refused |
 | `gateway.instructions_not_approved` | 11 | A model's instructions are not an approved version, were withdrawn, or were changed under an approved one | NM is being updated, and will carry on once that is done | Yes | Refused; the turn waits in its place, and carries on by itself once a version is approved (DR-016) |
 | `gateway.page_not_allowed` | 11 | A web page not returned by a search in this turn, nor on the official list | Nothing directly; the lead says what it could not open | No | Refused, with the reason given to the lead |
 | `gateway.key_missing` | 11 | A key to an outside service is missing or was refused | NM cannot reach that service just now | Yes | Refused |

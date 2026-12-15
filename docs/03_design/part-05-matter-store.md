@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.9, for the owner's review |
+| Status | Draft 0.10, for the owner's review. DQ-22 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md) |
+| Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md); [DR-018](../decisions/DR-018-late-papers-restores-last-days.md) |
 
 *Why this part exists: every piece of an advocate's work is kept here, and only here. If it is kept well, no turn, message or
 paid step is ever lost, and no one sees a matter that is not theirs.*
@@ -79,7 +79,7 @@ without its message would run on nothing. Saving both in one transaction means n
 | Used by | Front door |
 | Purpose | Everything the advocate's page shows or does with whole matters. |
 | Input | The account. What is wanted *(strict)*: *list* (current or archived matters); *open* (one matter; whole, or only what changed after a given number, so the page can follow the work); *board*; *passage* (the source behind a citation in a reply); *rename*; *delete*; *delete all* (when the user closes their account, H41). The matter, where one is needed. A new name *(free)*, to rename. The request number, for a write. |
-| Task | *list:* each matter's name, the time of its last message, whether it is current or archived, and what the advocate should know before opening it: that NM is at work on it, waiting in line, paused or stopped; that a question of NM's has no answer yet; that there is a reply they have not opened. Until NM has named a matter, the first words of its first message stand in. *open:* the entries in order, each with everything saved with it ([data.md](data.md), section 5.1): for a reply, its drafts, code's notes and what was checked; each paper's name, D number and state, and for one not read, or read in part, why and which pages; the open turn's state, why it is paused, and how many turns wait ahead of it; the progress lines. It records that the matter was opened. *board:* each current dispute, its name, where it now stands, and the reply that said so (AD-16); and, proposed, the last days that now hold, nearest first, each with what it is for and its C label (DQ-23, [journeys.md](journeys.md), section 8). *passage:* turns the citation's label back into its exact text (H23) with what surrounds it: the rest of the provision or judgment, or the page of a paper with its translation beside it. *rename:* a new name. *delete:* marks the matter deleted, and ends its open turn, in one transaction ([data.md](data.md), section 7). *delete all:* the same for every matter of the account and for its own folder, in one transaction. |
+| Task | *list:* each matter's name, the time of its last message, whether it is current or archived, and what the advocate should know before opening it: that NM is at work on it, waiting in line, paused or stopped; that a question of NM's has no answer yet; that there is a reply they have not opened; that a paper has been read since the last reply. Until NM has named a matter, the first words of its first message stand in. *open:* the entries in order, each with everything saved with it ([data.md](data.md), section 5.1): for a reply, its drafts, code's notes and what was checked; each paper's name, D number and state, and for one not read, or read in part, why and which pages; whether it was read only after the last turn ended, so that the page can offer *Take it in* (DR-018); the open turn's state, why it is paused, and how many turns wait ahead of it; the progress lines. It records that the matter was opened. *board:* each current dispute, its name, where it now stands, and the reply that said so (AD-16); and the last days that now hold, for each current dispute and for the matter as a whole, nearest first, each with what it is for and its C label (DR-018). *passage:* turns the citation's label back into its exact text (H23) with what surrounds it: the rest of the provision or judgment, or the page of a paper with its translation beside it. *rename:* a new name. *delete:* marks the matter deleted, and ends its open turn, in one transaction ([data.md](data.md), section 7). *delete all:* the same for every matter of the account and for its own folder, in one transaction. |
 | Output | As asked. For *delete* and *delete all*: done, once saved. |
 | Side effects | *delete* and *delete all* start the deletion job within minutes (H38). |
 
@@ -131,8 +131,8 @@ without its message would run on nothing. Saving both in one transaction means n
 |---|---|
 | Used by | The engine |
 | Purpose | Save NM's reply, and what it changes, at the end of a turn. Only after this is the reply shown (02 section 6, step 8). |
-| Input | The turn, and the worker's hold on it *(strict; H48)*. The words *(free)*. The form, as the lead gives it *(strict: read-back, short answer, full advice, chronology or draft; FR-26)*. Each draft, apart from the words: its name and its text *(free)*, and the template it was made in and the earlier draft it revises, if any *(strict)*. The fingerprints of the approved versions used, the models and the library's version *(strict; FR-33)*. Whether Terra reviewed it *(strict)*, and each fault Terra found with the lead's answer: corrected, withheld or kept, and why. Code's notes, as H24 gives them: each one's kind *(strict)*, its words and the sentence it stands beside. What code checked, as counts *(strict)*. The disputes it changes *(strict list: add, by its X label; remove; rename, with a name)*. For each dispute it discusses, the sentence that says where it now stands *(the X label strict; the sentence free)*, and, proposed, the C labels of the last days that now hold for it *(strict; DQ-23)*. The folder items it used *(strict; FR-69)*. The papers to work from, once the advocate has chosen them *(strict; FR-06)*. The matter's name, with the first reply *(free)*. The request number. |
-| Task | 1. Checks that each standing sentence appears word for word in the reply (AD-16), that each dispute exists or is being added, that a draft named as revised is in this matter, that the turn is still running, and that this worker still holds it. If the advocate has pressed Stop, the reply is not shown: the hand-in is already saved as a step, and Continue saves it as the reply at once. 2. In one transaction: adds the entry with the next M number; saves the new versions of the disputes; marks the turn done; and, if any inbox entry was never read, queues a new turn for it at once. |
+| Input | The turn, and the worker's hold on it *(strict; H48)*. The words *(free)*. The form, as the lead gives it *(strict: read-back, short answer, full advice, chronology or draft; FR-26)*. Each draft, apart from the words: its name and its text *(free)*, and the template it was made in and the earlier draft it revises, if any *(strict)*. The fingerprints of the approved versions used, the models and the library's version *(strict; FR-33)*. Whether Terra reviewed it *(strict)*, and each fault Terra found with the lead's answer: corrected, withheld or kept, and why. Code's notes, as H24 gives them: each one's kind *(strict)*, its words and the sentence it stands beside. What code checked, as counts *(strict)*. The disputes it changes *(strict list: add, by its X label; remove; rename, with a name)*. For each dispute it discusses, the sentence that says where it now stands *(the X label strict; the sentence free)*, and the C labels of the last days that now hold for it, or *none* *(strict; DR-018)*. The same for the matter as a whole. The folder items it used *(strict; FR-69)*. The papers to work from, once the advocate has chosen them *(strict; FR-06)*. The matter's name, with the first reply *(free)*. The request number. |
+| Task | 1. Checks that each standing sentence appears word for word in the reply (AD-16), that each dispute exists or is being added, that a draft named as revised is in this matter, that each last day named is a date code worked out in this matter, that the turn is still running, and that this worker still holds it. If the advocate has pressed Stop, the reply is not shown: the hand-in is already saved as a step, and Continue saves it as the reply at once. 2. In one transaction: adds the entry with the next M number; saves the new versions of the disputes; marks the turn done; and, if any inbox entry was never read, queues a new turn for it at once. |
 | Output | The entry and its M number; and a new turn, if one was queued. |
 
 *Why the unread inbox is checked here as well:* the engine reads the inbox just before saving ([part-07-engine.md](part-07-engine.md),
@@ -163,10 +163,10 @@ in a finished turn's inbox, unread (FR-21).
 
 | | |
 |---|---|
-| Used by | The turn runner, on each job's schedule |
+| Used by | The turn runner, on each job's schedule; the restore steps, before NM starts ([data.md](data.md), section 8) |
 | Purpose | NM's own work on the store: the daily backup, deleting, archiving and clearing ([data.md](data.md), sections 7 and 8). |
-| Input | The job *(strict: backup, delete, archive or clear)*. |
-| Task | Each job finds its work in the store each time it runs, so running it twice, or again after it was cut off, is safe. The backup sends its package through the gateway (H31). |
+| Input | The job *(strict: backup, delete, archive or clear)*; or *after a restore*, with the list of deletions *(strict)*. |
+| Task | Each job finds its work in the store each time it runs, so running it twice, or again after it was cut off, is safe. The backup sends its package through the gateway (H31), and the list of deletions with it, even when the list is empty. The deletion job sends the list first and then removes; if the list cannot go, it removes all the same and the list is tried again (DR-018; [data.md](data.md), sections 7 and 8). *After a restore:* puts the list's lines back into the store, and marks each matter and folder item on it deleted. |
 | Output | What was done: matters deleted or archived, files cleared, the backup's size and fingerprint. |
 | Failures | `store.backup_failed`, `store.delete_failed`, `store.archive_failed`, `store.clear_failed`; each is tried again within a bound, and the owner is emailed. |
 | Bound | The backup within an hour; the others within minutes. Both are assumptions, to be measured. |
@@ -178,7 +178,7 @@ in a finished turn's inbox, unread (FR-21).
 | Used by | Front door |
 | Purpose | Let the advocate keep their own items: templates, standing instructions and anything else they want NM to use in all their matters (FR-69). |
 | Input | The account. What is wanted *(strict: list, add, change, remove, add a file, remove a file)*. The item's name, when to use it, and its contents *(free)*. A file, with its name. The request number. |
-| Task | A change saves a new version and keeps the earlier ones ([data.md](data.md), section 5.4). A file is written and checked as a paper is: the paper reader checks it for malware and reads it (H14, H45). |
+| Task | A change saves a new version and keeps the earlier ones ([data.md](data.md), section 5.4). A removed item's number joins the list of deletions, in the same transaction (DR-018). A file is written and checked as a paper is: the paper reader checks it for malware and reads it (H14, H45). |
 | Output | The item and its version. |
 
 **H43. Open a folder item**
@@ -316,6 +316,10 @@ files, backups. This part adds:
 - **No message left unread.** A message that arrives while H26 saves the reply starts a new turn.
 - **A resumed step reads the same inbox.** H16 asked twice for the same step returns the same entries.
 - **Standing sentences.** H26 refuses a standing sentence that is not in the reply word for word.
+- **Last days.** The board shows those the latest reply about each dispute named, and no others. A date that code did not work out in this matter is
+  refused. A dispute that is removed takes its last days off the board.
+- **The list of deletions.** Deleting a matter, removing a folder item and closing an account each put a number on it, in the same transaction. With
+  the storage unreachable, the deletion still finishes, the owner is emailed, and the list goes out when the storage answers.
 - **Labels.** The same source always gets the same label; numbers follow the order of first use; a label resolves to the
   same words after the library changes.
 - **Claims.** Two workers claiming the same turn at the same moment: exactly one succeeds. A worker paused past its hold, while another
@@ -369,5 +373,6 @@ The part counts as built when:
 | FR-06, FR-20 | H27, H3 (the question answered; the papers chosen) |
 | FR-56, FR-68, AD-6 | H46 |
 | FR-62, FR-63 | H38 |
+| DR-018 | H7, H26, H38, H42 |
 | FR-65, AD-20 | H3, H48 |
 | FR-69 | H42, H43 |

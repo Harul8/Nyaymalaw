@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.19, for the owner's review |
+| Status | Draft 0.20, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -73,7 +73,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H23 | Labels | Matter store, authority sources, the engine and code's checks give out; code's checks resolve | Give out a label; turn a label back into its exact text | Call | 5 Matter store |
 | H24 | Check a reply | The lead → code's checks | A draft reply. Back: faults, each with its place and label, or "passed" | Call | 8 Code's checks |
 | H25 | Review a reply | Code's checks → the reviewer (Terra) | A reply FR-25 names. Back: faults, each tied to a sentence and a label. Model | Order | 7 Engine |
-| H26 | Save the reply | The engine → matter store | The reply, the changes to the dispute list, and the marked board lines (AD-16) | Record | 5 Matter store |
+| H26 | Save the reply | The engine → matter store | The reply, the changes to the dispute list, the marked board lines (AD-16), and the last days that now hold (DR-018) | Record | 5 Matter store |
 | H27 | Ask the advocate | The engine, and authority sources for a warning → matter store → front door | A question, shown at once (FR-19, AD-13) | Record | 5 Matter store |
 | H28 | Save a step | The engine, the turn runner, and authority sources for the look at a paper's seal → matter store | A checkpoint after each model call, with its stable name (AD-8), and with it any new research-ledger records and a progress line | Record | 5 Matter store |
 | H43 | Open a folder item | The lead → matter store | One item's contents and files (FR-69). The list of items, each with its name and when to use it, comes with the lead's view (H15). Model | Call | 5 Matter store |
@@ -92,7 +92,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 |---|---|---|---|---|---|
 | H29 | A model call | Any part with a model → gateway → AI model provider | Approved instructions and the matter text the call needs. Model | Call | 11 Gateway |
 | H30 | A web search | Authority sources → gateway → web search service | The search, and the pages it returns (AD-6) | Call | 11 Gateway |
-| H31 | A backup | Matter store → gateway → backup storage | The locked daily backup, never its key (AD-19); and the daily check that no copy older than 30 days is left (FR-63) | Call | 11 Gateway |
+| H31 | A backup, and the list of deletions | Matter store → gateway → backup storage | The locked daily backup, and the locked list of what was deleted in the last 30 days, by number (DR-018); never their key (AD-19); and the daily check that no copy older than 30 days is left (FR-63) | Call | 11 Gateway |
 | H32 | An alert | Records → gateway → mail | A code and a time, never matter content and no link (AD-10) | Call | 11 Gateway |
 | H33 | Signing in | Front door → gateway → Google or Microsoft | Who the user is (AD-15). The web server uses the gateway's shared code (DR-008) | Call | 11 Gateway |
 | H55 | A one-time code or account notice | Front door → gateway → mail | A code, or a fixed notice about the account, to a user's own email address (DR-015). By SMS too in version 2 (FR-77) | Call | 11 Gateway |
@@ -105,9 +105,9 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H35 | Outgoing data | Gateway → records | What was sent where, for the outgoing-data log (FR-35) | Record | 12 Records |
 | H36 | A health check | Records → every part | "Are you working?" (AD-10) | Call | Every part |
 | H37 | Are you there? | The outside check → front door | Whether NM answers, and nothing else | Call | 2 Front door |
-| H38 | Run a job | Turn runner → matter store | The daily backup, deleting matters the advocate deleted, archiving after a year, and clearing files left with no record (FR-51, FR-59, FR-63; [data.md](data.md), section 7) | Call | 5 Matter store |
+| H38 | Run a job | Turn runner, and the restore steps → matter store | The daily backup, deleting matters the advocate deleted, archiving after a year, and clearing files left with no record; after a restore, deleting again what was deleted since the backup (DR-018) (FR-51, FR-59, FR-63; [data.md](data.md), section 7) | Call | 5 Matter store |
 | H39 | The library | Authority sources → the held-law library | Searches and exact reads, with the store's version. The library is built by a separate job, and this is its own interface | Call | The library |
-| H61 | Keep the accounts | Turn runner → front door's shared code | Clearing ended sessions, old codes and wrong tries, finishing an account left half closed, and removing a closed one once its matters are gone (FR-57; [data.md](data.md), section 7) | Call | 2 Front door |
+| H61 | Keep the accounts | Turn runner, and the restore steps → front door's shared code | Clearing ended sessions, old codes and wrong tries, finishing an account left half closed, and removing a closed one once its matters are gone (FR-57; [data.md](data.md), section 7) | Call | 2 Front door |
 | H40 | Keep the records | Turn runner, and the accounts job → records | Removing events, outgoing-data entries and alerts older than a year (FR-61), and adding each day's costs to each account's monthly totals (FR-57) | Call | 12 Records |
 | H54 | Check the balances | Turn runner → records | Whether each account's balance agrees with the recorded costs of its calls (FR-73, DR-015) | Call | 12 Records |
 

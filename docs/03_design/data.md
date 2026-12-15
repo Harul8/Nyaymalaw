@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.21, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
+| Status | Draft 0.22, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)); the list of deletions, and the last days that hold, with DQ-22 and DQ-23 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 8 (what is kept, where, and for how long), section 7 (saving work), AD-7, AD-8, AD-10, AD-12, AD-19 |
@@ -151,15 +151,15 @@ section 4. Every record also carries the version stamps of [shared.md](shared.md
 | Record | What it holds | Written by | Read by | Rules |
 |---|---|---|---|---|
 | Matter | Its identifier; the account it belongs to; its title *(locked)*, once NM has given it one; when it began; when the last message came; when the advocate last opened it; the number of its last change, which the page follows ([part-05-matter-store.md](part-05-matter-store.md), section 3); current, archived or deleted; the papers to work from, once the advocate has chosen them because the matter is too large to read whole (FR-06; [part-07-engine.md](part-07-engine.md), section 2.2) | Matter store | Front door (the list, FR-50); turn runner; NM's own jobs | Every read names the account, and a matter is shown only to that account (FR-34). Deleted means gone from every list at once (section 7). |
-| Conversation entry | Its M number; whose it is (the advocate's message, NM's reply, or NM's question); the words *(locked)*; when; the turn; the papers sent with it; for a message, the question it answers, if it names one; for a question, the step that asked it. For NM's reply also: its form as the lead gives it (FR-26); each draft it holds, apart from its words, with the draft's name and text *(locked)*, the template it was made in, if any (FR-45), and the earlier draft it revises, if any (FR-48); the fingerprints of the instructions, the models used and the library's version (FR-33); what code checked, as counts; code's notes, each with its kind and the sentence it stands beside *(locked)*; whether Terra reviewed it; what was withheld, if anything; each of Terra's faults with the lead's answer (corrected, withheld or kept, and why), and the concern shown beside a point kept (DR-011) | Front door (messages); the engine, through H26 and H27 (replies and questions) | The lead; the reviewer; the page; export | Only ever added to (FR-31, AD-12). The database itself refuses any change to a saved entry. Only the deletion of the whole matter removes entries. |
-| Paper | Its D number; the entry it came with; its original file name *(locked)*; its kind (text PDF, scan, photograph, voice note); its size and fingerprint; the malware check (waiting, passed, malware found, could not be checked) and when; its reading (unread, read, read in part, waiting, or not read) with why, how often it was tried and when it is next; which worker is reading it, and its hold | Front door, on arrival; paper reader | The lead; the paper reader; export, for a template | The file itself is in the files folder, under the paper's identifier, never under the name it was sent with, because a file name can carry a person's name. A paper the advocate gives as a template for drafts (FR-45) is a paper like any other. The draft that uses it names it. |
+| Conversation entry | Its M number; whose it is (the advocate's message, NM's reply, or NM's question); the words *(locked)*; when; the turn; the papers sent with it; for a message, the question it answers, if it names one; for a question, the step that asked it. For NM's reply also: its form as the lead gives it (FR-26); each draft it holds, apart from its words, with the draft's name and text *(locked)*, the template it was made in, if any (FR-45), and the earlier draft it revises, if any (FR-48); the fingerprints of the instructions, the models used and the library's version (FR-33); what code checked, as counts; code's notes, each with its kind and the sentence it stands beside *(locked)*; the last days that hold for the matter as a whole, by C label (DR-018); whether Terra reviewed it; what was withheld, if anything; each of Terra's faults with the lead's answer (corrected, withheld or kept, and why), and the concern shown beside a point kept (DR-011) | Front door (messages); the engine, through H26 and H27 (replies and questions) | The lead; the reviewer; the page; export | Only ever added to (FR-31, AD-12). The database itself refuses any change to a saved entry. Only the deletion of the whole matter removes entries. |
+| Paper | Its D number; the entry it came with; its original file name *(locked)*; its kind (text PDF, scan, photograph, voice note); its size and fingerprint; the malware check (waiting, passed, malware found, could not be checked) and when; its reading (unread, read, read in part, waiting, or not read) with why, how often it was tried, when it is next, and when its reading ended; which worker is reading it, and its hold | Front door, on arrival; paper reader | The lead; the paper reader; export, for a template | The file itself is in the files folder, under the paper's identifier, never under the name it was sent with, because a file name can carry a person's name. A paper the advocate gives as a template for drafts (FR-45) is a paper like any other. The draft that uses it names it. |
 | Page | The paper and the page number; the text as read *(locked)*; how it was read (from its own text, read by the model, or heard by the speech model); the original language; the English translation where there is one *(locked)*; how much hidden text was left out (FR-03), as a count, never the text; what its model calls cost; or why it could not be read | Paper reader | The lead; code's checks (labels and quotations) | The original reading is kept beside its translation (FR-38). For a voice note, its parts by time stand in for pages, and each part keeps its start and end times (FR-02). |
 | Label | The label (shared.md, section 3) and what it points to: a page, an entry, a library provision or judgment paragraph with the library's version, a part of an admitted document, a dispute, a web result, or a calculation (DR-011). For a library passage, the passage's words are copied in *(locked)* | Matter store, when authority sources, code's checks, the engine or the matter store give a label out (H23) | Code's checks; the lead; the reviewer | A label resolves to the same words for the life of the matter, even after the library changes, because the words were copied when the label was given. |
 | Calculation | Its C label; the turn; what it is for *(locked)*; what was asked (the starting date with its source, the period with its provision and whether the starting day counts, or the figures with their labels and the working); the result; the working in words *(locked)* | Matter store, when code's checks ask for its label (H50, H23) | The lead; code's checks; the page | Never changes once saved |
 | Label shown | The label; the turn; the step that showed it to an agent | Matter store, whenever a label is put in front of an agent | Code's checks | This is how code knows that an agent was given a label before citing it (FR-11). |
 | Admitted document | Its S number; where it came from (a paper, or a web result the advocate admitted); what it is (a judgment, an Act, rules, a notification, an order); how it qualifies (a copy from the issuing body's own website, the body's seal or signature, or the advocate's word after NM's warning); the entries holding the warning and the advocate's word | Authority sources (H22) | The lead; search agents; code's checks; the reviewer | It is relied on only as FR-56 allows. Its parts get S labels like any other source. |
 | Web search | Its number; the turn; the advocate's own message that asked for it (FR-68); the query *(locked)*; the search service; when. Each result: its W number, address, title and summary *(locked)*, and, if it was opened, the page's text *(locked)*, or the file, with its malware check and its pages as for a paper | Authority sources (H21); paper reader, for a file | The lead; the page; code's checks | A search with no message of the advocate's in the same turn is refused before anything is sent (AD-6). The outgoing-data log refers to the search by its number (DD-3). |
-| Dispute | Its X number; its name *(locked)*; where it now stands *(locked)*, with the reply that said so, and, proposed, the last days that now hold for it, by C label (DQ-23); whether it is proposed, current or removed | Matter store: its label and name when the lead first names it (H23), the rest from the reply the lead saves (H26, AD-16) | The lead; the board; code's checks, to decide on review (FR-25) | Each change is a new version, kept, and earlier versions are never changed. The board shows the latest. A dispute added, removed or redefined is what sends a reply to review (AD-3). |
+| Dispute | Its X number; its name *(locked)*; where it now stands *(locked)*, with the reply that said so, and the last days that now hold for it, by C label (DR-018); whether it is proposed, current or removed | Matter store: its label and name when the lead first names it (H23), the rest from the reply the lead saves (H26, AD-16) | The lead; the board; code's checks, to decide on review (FR-25) | Each change is a new version, kept, and earlier versions are never changed. The board shows the latest. A dispute added, removed or redefined is what sends a reply to review (AD-3). |
 | Research question | The order's identifier; the turn; the dispute's X label; the question *(locked)*; its outcome status (02 section 5), with its date and the version of the library it was asked of; the reason in plain words *(locked)*; the labels relied on, each with why it matters *(locked)*; what was not found, not read or dropped | The engine's code, after it validates the hand-back (AD-9), with the step's saving (H28) | The lead; the reviewer | The research ledger is these records, grouped by dispute. Code writes them, never a model. |
 | Turn | Its identifier; the matter and the account; the entry that started it; its state (waiting, running, paused, stopped, done); the code of its last pause; when it was queued, started and ended; which worker holds it, until when, and the hold's number (H48); when Stop was pressed; since the last Continue, its model calls, cost, running time and the lead's rounds, for the safety stops; and its total cost | Front door (queued, H4; Stop and Continue, H6); turn runner | Turn runner; front door (progress, and that a turn is waiting) | A matter has at most one open turn: waiting, running, paused or stopped (AD-13; [part-06-turn-runner.md](part-06-turn-runner.md), H4). The counts for the safety stops are added to in the same transaction as each saved step (H28). Waiting turns are records, not memory, so a restart loses none (AD-7). A worker's hold on a turn runs out if it is not renewed, so a turn held by a worker that died is found and resumed. |
 | Inbox read | The entry; the turn; the step at which the lead read it | Engine (H16) | The lead | An entry never changes, so whether the lead has read it is recorded here, beside it (AD-13). |
@@ -168,6 +168,7 @@ section 4. Every record also carries the version stamps of [shared.md](shared.md
 | Export | The entry; the reply itself, or which of its drafts; Word or PDF; the template used, if any, with its version; the version of export that made it; the file; when it was made | Export | The page (download) | The file is kept in the files folder with the matter. The same request gives the same file again ([part-04-export.md](part-04-export.md), section 3.8). |
 | Request | The caller's request number; the card; the answer given; when | Matter store, on every write | Matter store | Kept a day, so that a repeated request gets the first answer and changes nothing ([part-05-matter-store.md](part-05-matter-store.md), section 2.1) |
 | Feedback | The entry it is about, and which of its drafts, if it is a draft; wrong or helpful; the note *(locked)*; when | Front door (H8) | The owner's console (H13) | The owner sees the reply that was marked and the note, nothing else of the matter (FR-64). The advocate is shown exactly that before they send it. It is deleted with the matter (FR-54). |
+| Deletion | The number of a matter, of an item of the advocate's own folder, or of an account; which of the three it is; when it was deleted | Matter store, in the same transaction as the deletion (H7, H42) | The backup and deletion jobs; restoring | The list that goes to the backup storage is made from these (section 8). A number only: no name, and nothing of what was deleted (DR-018). |
 
 ### 5.2 The accounts file
 
@@ -269,6 +270,7 @@ low:
 | Payments, with their receipts and tax invoices *(version 2)* | Permanently, even after the account is closed (FR-75) | — | — |
 | A matter with no message for a year | Moved to the advocate's archive, still theirs to open and carry on (FR-59) | The archiving job | Each day |
 | A file with no record (left by a crash, or sent up and never used) | One day | The clearing job | Each day |
+| A line of the list of deletions | 30 days. The last backup that still held what was deleted has gone by then | The clearing job | Each day |
 | A signed-in session | Until it ends, or the user signs out | The accounts job (H61) | Each day |
 | An account left registering | One day | The accounts job | Each day |
 | A one-time code | One day | The accounts job | Each day |
@@ -289,12 +291,16 @@ therefore put right by running it again. Every run writes its events, and a fail
    for no one. The advocate is told it is gone only after that is saved (FR-24). Its open turn, if any, ends in the same transaction. NM
    starts no new step and reads no new page for it, and an answer still on its way is not saved
    ([part-06-turn-runner.md](part-06-turn-runner.md), section 4).
-2. The deletion job waits until no worker holds the matter's turn or papers: ten minutes at most, the longest a call may take. Then it
+2. The matter's number joins the list of deletions, in the same transaction. The deletion job sends the list to the backup storage first
+   (section 8).
+3. Then it waits until no worker holds the matter's turn or papers: ten minutes at most, the longest a call may take. It
    removes the matter's files, and then all its records. So nothing can be written after it has passed.
-3. If the job fails, it is tried again, and the owner is emailed (`store.delete_failed`).
-4. Events and outgoing-data entries about the matter stay for their year (FR-61). They hold only its number, never its
+4. If the job fails, it is tried again, and the owner is emailed (`store.delete_failed`). If only the list could not be sent, the matter is removed all
+   the same, and the list is tried again (`store.backup_failed`).
+5. Events and outgoing-data entries about the matter stay for their year (FR-61). They hold only its number, never its
    content.
-5. Backups made before the deletion still hold the matter, locked, until they expire within 30 days.
+6. Backups made before the deletion still hold the matter, locked, until they expire within 30 days. If NM is restored from one, the list keeps the
+   matter deleted.
 
 **Archiving (FR-59).** Archiving changes the matter's state, not where it is kept. A new message from the advocate brings it
 back to their current matters.
@@ -321,7 +327,8 @@ back to their current matters.
 **Each day, at a quiet hour (FR-62, AD-19):**
 1. A consistent copy is taken of each database file while NM runs. SQLite makes such a copy without stopping either program.
 2. The copies and the files folder are packed together and locked with the backup key's locking half (section 4).
-3. The package is sent through the gateway to the approved cloud storage (H31), and the outgoing-data log records it.
+3. The package is sent through the gateway to the approved cloud storage (H31), and the outgoing-data log records it. The list of deletions goes with it,
+   even when it is empty.
 4. The latest package is also kept on the computer, so that a damaged store can be restored without downloading.
 5. Each package is removed after 30 days (FR-63). The storage's own expiry rule is set to 30 days, and NM checks each day that
    nothing older is left.
@@ -332,22 +339,35 @@ back to their current matters.
 (02 section 9).
 
 **Restoring.** NM is installed on the new machine. The two keys are taken from the owner's password manager, the latest
-package is fetched and opened, and the files are put in place. NM then starts, and turns that were running resume from their
+package is fetched and opened, and the files are put in place. What must be put right first is put right (below). NM then starts, and turns that were running resume from their
 last save. The restore drill (02 section 15) times this against the day FR-62 allows, before NM is offered to users.
 
 **What a restore brings back that should not come back.** The backup is NM as it was in the night. What has happened since is gone, and what
-was undone since is there again. So, before anyone can sign in:
+was undone since is there again.
+
+*Before NM starts,* the owner runs the restore steps of the install guide at the computer. They do two things, through the parts' own code, because
+only the front door writes the accounts (H61) and only the matter store the matters (H38):
 - **Every session is ended and every known device forgotten.** A password replaced that day, perhaps because it was stolen, is the old one
   again. With no device known, a password alone opens nothing: a code goes to the mailbox first
   ([part-02-front-door.md](part-02-front-door.md), section 3.7).
+- **What was deleted since is deleted again** (DR-018). Beside the backups, the storage keeps one small locked list: the numbers of the matters
+  and folder items deleted, and of the accounts closed, in the last 30 days, and when. It goes out within minutes of each deletion, and
+  with each daily backup. It goes through the gateway as a backup does (H31), locked with the same key, and each one takes the place of the last.
+  The restore steps:
+  1. fetch the list and open it. It must be at least as new as the backup. A list that is missing, older or will not open stops the restore, and
+     the owner is told: it never counts as "nothing was deleted";
+  2. put its lines back into the store, so that the next list NM sends is not short of them;
+  3. mark each matter and folder item on it deleted, and each account on it *closing*. From then on nobody can open them. Once NM runs, the
+     deletion job and the accounts job finish the work as they always do.
+
+  *What this cannot cover:* something deleted in the last minutes before the computer was lost, or while the storage could not be reached.
+
+*Once NM runs:*
 - **The owner looks again** at accounts suspended or let back in, allowance given, and instructions approved or withdrawn since the backup. NM
-  cannot know what they were, because its records went back too, so the steps for restoring ask the owner.
+  cannot know what they were, because its records went back too, so the restore steps ask the owner.
 - **Every user is told,** at the next sign-in and until they close the notice: *"NM was restored on [date]. Your work up to [time of the
-  backup] is here. Anything you sent or received after that is lost: please send it again."* NM said *received* to those messages, so it
-  must also say that they are gone (FR-24, FR-67).
-- **What was deleted since must not come back** *(DQ-22, proposed)*. Each time a matter is deleted or an account closed, NM also sends the
-  backup storage a small locked list: the numbers of what was deleted in the last 30 days, and when. Restoring removes them again before
-  anyone can sign in. The list goes through the gateway as a backup does (H31), locked with the same key, and each one replaces the last.
+  backup] is here. Anything you sent or received after that is lost: please send it again. If you deleted anything shortly before [date of
+  the loss], please check that it is gone."* NM said *received* to those messages, so it must also say that they are gone (FR-24, FR-67).
 
 ## 9. When the shape of the data changes
 
@@ -387,7 +407,8 @@ Each runs alone, in seconds where it can, with no paid calls.
 - **No matter content outside the matters file,** and none readable in it on the disk: the made-up phrase test of section 6.
 - **Only the matter store opens the matters file:** a check of the code.
 - **Deletion.** A deleted matter is gone from every list at once, and its records and files are gone after the job runs.
-  Restoring a backup made after the deletion does not bring it back; nor, if DQ-22 is accepted, does one made before.
+  Restoring a backup does not bring it back, whether it was made before the deletion or after. The same holds for a folder item and a closed
+  account. A second restore, from an older backup, does not bring it back either. With the list missing, the restore stops and says so.
 - **After a restore,** no old session and no old device opens anything, and every user sees up to when their work is there.
 - **Expiry and archiving,** run with the clock set forward (shared.md, section 1): records older than a year are removed and
   the monthly totals stay; a matter a year without a message is archived, and a new message brings it back.

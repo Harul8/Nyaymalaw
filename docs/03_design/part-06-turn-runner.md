@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review |
+| Status | Draft 0.6, for the owner's review. DQ-21 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 6), sections 6 and 7, AD-7, AD-8, AD-13, AD-20 |
@@ -151,8 +151,9 @@ waiting, and the papers waiting to be read.
   this, a turn paused because the allowance ran out while a paper was being read would go on without that paper.*
 - **A paper sent while a turn runs** is read at once. The lead is told at its next round that it is being read, and again when it has
   been (H16). The reply is not saved until it has been read, or is marked with why not ([part-07-engine.md](part-07-engine.md), section 2.4).
-- **A paper that is read only after NM has replied** *(DQ-21, proposed)*. The page says in the conversation that the paper has now been read,
-  and offers *Take it in*, which starts a turn. The list of matters shows that something waits. Nothing is spent until the advocate asks.
+- **A paper that is read only after NM has replied** (DR-018). The page says in the conversation that the paper has now been read, and offers
+  *Take it in*: a message that names the paper, which starts a turn like any other. The list of matters shows that something waits. Nothing is
+  spent until the advocate asks. Any other message does the same, because the lead sees every paper of the matter, and the offer then goes.
 
 **Steps that keep failing (02 section 7; C4).**
 - Each time a step starts again after failing or being cut off, its attempt count goes up (H28).

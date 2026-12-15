@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner, 15 December 2026 |
+| Status | Accepted by the owner, 15 December 2026. Decision 3 was later changed by [DR-018](DR-018-late-papers-restores-last-days.md): the board shows only the last days that still hold. |
 | Changes | 03 Design only: [part-01-web-page.md](../03_design/part-01-web-page.md), sections 3, 6, 11 and 15; [handovers.md](../03_design/handovers.md), H53; [data.md](../03_design/data.md), the signed-in session. 01 and 02 do not change. |
 | Raised by | 03 Design draft 0.13, as DQ-10, after the owner asked that anything in the archive that could make the screens better be proposed |
 

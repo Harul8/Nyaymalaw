@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.31, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.32, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
-| Built on | [01 Requirements](../01_requirements.md), version 1.12, and [02 Architecture](../02_architecture.md), version 1.9, with the decision records DR-001 to DR-017. |
+| Built on | [01 Requirements](../01_requirements.md), version 1.13, and [02 Architecture](../02_architecture.md), version 1.10, with the decision records DR-001 to DR-018. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
 
 | Version | Date | Change |
@@ -40,6 +40,7 @@
 | 0.29 | 15 Dec 2026 | The draft's screens drawn on the canvas, for the owner's yes: its own sheet with its sources beside it, its download step by step, and both on a phone (part 1). Found while drawing: nothing recorded that one draft revises another, so the page could not fold the earlier one away (H15, H26 and the data now say it); and nothing said how code tells a passage left out of a draft from a blank, so the count before a download could have been wrong (parts 4 and 8). |
 | 0.30 | 15 Dec 2026 | The owner accepted the draft's screens, a PDF beside Word under a reply, and the two fixes found while drawing: the lead names the draft it revises, and a passage left out of a draft has its own mark. Part 1 now lists the screens that have no mock-up: starting a matter, the list of all matters with the archive, and the public pages other than Home. |
 | 0.31 | 15 Dec 2026 | Journeys and failures ([journeys.md](journeys.md)): the ten journeys followed from card to card through all twelve parts, one table of everything that can fail, and the four journeys that become tests of the whole. It found 44 places where the parts did not fit, among them: in a new matter no question could have been sent for research, because a dispute had no label yet; a large file would have been refused by the tunnel with NM knowing nothing of it; a correction that came while a reply was being reviewed was read too late; and a computer waking from sleep could have run a turn twice. Every part's file, the data, the shared conventions and the map (H60, H61) follow. Three questions for the owner: DQ-21 to DQ-23. |
+| 0.32 | 15 Dec 2026 | DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)): a paper read after the reply is offered with *Take it in*; a locked list of recent deletions is kept beside the backups, so that a restore does not bring back what was deleted; and the board shows only the last days that still hold, for each dispute and for the matter as a whole. 02 follows (version 1.10), and 01 and 02 now name ten journeys (01 version 1.13). No question is open. |
 
 ## How to read this design
 
@@ -56,22 +57,22 @@ The design is split into files, so that each part can be designed, reviewed and 
 | File | What it holds | Status |
 |---|---|---|
 | This file | The method, the principles, and the template every part follows | Draft 0.1 |
-| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins, the layout of what the lead writes | Draft 0.13 |
-| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.19 |
-| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.21 |
-| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.9 |
+| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins, the layout of what the lead writes | Draft 0.14 |
+| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.20 |
+| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.22 |
+| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.10 |
 | [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | Draft 0.9 |
-| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.11 |
-| [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.5 |
-| [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.5 |
-| [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.5 |
+| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.12 |
+| [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.6 |
+| [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.6 |
+| [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.6 |
 | [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.7 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.3 |
-| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.18 |
-| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H60, H61), account states, sessions, requests from elsewhere, failures, tests | Draft 0.9 |
+| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.19 |
+| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H60, H61), account states, sessions, requests from elsewhere, failures, tests | Draft 0.10 |
 | [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | Draft 0.4 |
 | [Part 4: export](part-04-export.md) | Its card (H9), what a reply's and a draft's file hold, the advocate's template, the check on every file, the PDF | Draft 0.4 |
-| [Journeys and failures](journeys.md) | The ten journeys followed through the parts, what can fail, the journeys that become tests of the whole, and what the tracing showed | Draft 0.1 |
+| [Journeys and failures](journeys.md) | The ten journeys followed through the parts, what can fail, the journeys that become tests of the whole, and what the tracing showed | Draft 0.2 |
 | Reuse | Each candidate from the archive inspected: reused, rewritten or dropped, and why | Not started |
 
 They are written in that order, because each depends on the ones before it.
@@ -190,6 +191,6 @@ recorded in [`docs/decisions/`](../decisions/).
 | DQ-18 | **The tools that make files.** Proposed: python-docx, to write Word files and fill templates; LibreOffice, to make PDFs from them on NM's own computer. Adds LibreOffice to 02 section 9. | [part-04-export.md](part-04-export.md), section 3.6 | Accepted ([DR-017](../decisions/DR-017-export.md)) |
 | DQ-19 | **A checking copy of a draft.** Proposed: a second download, with each source, concern and note as a comment in Word's margin. | [part-04-export.md](part-04-export.md), section 3.3 | Not taken: the clean draft only ([DR-017](../decisions/DR-017-export.md)) |
 | DQ-20 | **Whether a draft says that AI helped to write it.** Proposed: nothing in the file, and a plain sentence to the advocate with each download. | [part-04-export.md](part-04-export.md), section 3.3 | Accepted ([DR-017](../decisions/DR-017-export.md)) |
-| DQ-21 | **A paper that had to wait is read after NM has replied.** Proposed: NM says so in the conversation and offers a button, *Take it in*, so that nothing is spent until the advocate asks. The other way: NM starts a new turn by itself. | [journeys.md](journeys.md), section 8 | Open |
-| DQ-22 | **How deleted matters stay deleted when NM is restored from a backup.** Proposed: with each deletion, NM also sends the backup storage a short locked list of what was deleted in the last 30 days, numbers only, and restoring applies it. The other way: after a restore, users are asked to delete again. Needs a decision record for 02 (section 10, AD-19). | [journeys.md](journeys.md), section 8 | Open |
-| DQ-23 | **Which last days the board shows.** Proposed: only those that still hold, named by the lead with each dispute, so that one worked out from a date later corrected does not stay on the board. DR-014 says every last day worked out. | [journeys.md](journeys.md), section 8 | Open |
+| DQ-21 | **A paper that had to wait is read after NM has replied.** Proposed: NM says so in the conversation and offers a button, *Take it in*, so that nothing is spent until the advocate asks. The other way: NM starts a new turn by itself. | [journeys.md](journeys.md), section 8 | Accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| DQ-22 | **How deleted matters stay deleted when NM is restored from a backup.** Proposed: with each deletion, NM also sends the backup storage a short locked list of what was deleted in the last 30 days, numbers only, and restoring applies it. The other way: after a restore, users are asked to delete again. Changes 02 (section 10, AD-12, AD-19). | [journeys.md](journeys.md), section 8 | Accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| DQ-23 | **Which last days the board shows.** Proposed: only those that still hold, named by the lead with each dispute, so that one worked out from a date later corrected does not stay on the board. Changes DR-014, which said every last day worked out. | [journeys.md](journeys.md), section 8 | Accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |

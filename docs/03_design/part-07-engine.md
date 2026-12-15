@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review. DQ-4 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
+| Status | Draft 0.6, for the owner's review. DQ-4 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)); DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3 to 6, AD-1 to AD-6, AD-9, AD-16, AD-17; DR-011 |
@@ -58,7 +58,7 @@ This is the heart of the part, so it comes before the cards.
 | The matter's papers: each page's text with its D label, saying how it was read (its own text, read by the model, or translated: FR-38), all inside a block marked as evidence (FR-04) | Matter store (H44) |
 | The papers that cannot be read, or are waiting, by name, with the reason; and for one read in part, which pages are missing. The lead never goes on as if they did not exist (Q-3) | Matter store (H44) |
 | The conversation: every message and earlier reply, with its M label | Matter store (H44) |
-| The dispute list: each dispute's X label, name and latest standing sentence (AD-16). One that the lead has named but no reply has added yet is marked *proposed* | Matter store (H44) |
+| The dispute list: each dispute's X label, name, latest standing sentence (AD-16) and the last days that now hold for it; and those that hold for the matter as a whole (DR-018). One that the lead has named but no reply has added yet is marked *proposed* | Matter store (H44) |
 | The research ledger (AD-9), each answer with its date and the version of the library it was found in. "Nothing held" from an earlier library may no longer be true | Matter store (H44) |
 | The list of the advocate's own items: each one's name and when to use it (FR-69) | Matter store (H44) |
 | Within the turn: its earlier rounds, the results of its tools, and the new messages | The turn's saved steps |
@@ -139,7 +139,7 @@ written as plain explanations with an example ([shared.md](shared.md), section 7
 | Purpose | Do the matter's work for this turn: understand, research, ask and answer. |
 | Input | The turn *(strict)*. The engine reads the matter itself (H44). |
 | Task | Runs the lead's rounds (section 2.1) and the reply's safety loop (section 2.4). Asks the turn runner before every step (H49). |
-| Output, the lead's hand-in | **The reply** *(free)*, citing labels (section 2.3). **Its form** *(strict)*: read-back, short answer, full advice, chronology or draft (FR-26, FR-27). **Each draft it writes,** apart from the reply's words: its name and its full text *(free)*, and the template used, a paper's D number or a file of a folder item, or none, and the earlier draft it revises, by its M number and its name, or none *(strict)*. **The matter's name,** with the first reply *(free)*: a few words the advocate will know it by. **Changes to the dispute list** *(strict)*: a dispute added, by its X label or, if it has none yet, its name; removed; or redefined with its new name. **For each dispute it discussed:** its X label and the sentence in the reply that says where it now stands, quoted *(strict)* (AD-16); and, proposed, the C labels of the worked-out last days that now hold for it *(strict; DQ-23)*, because the board shows them. **The folder items it used** *(strict)* (FR-69). **The papers to work from**, once settled (FR-06) *(strict)*. **After a review, for each of Terra's faults:** corrected, withheld or kept *(strict)*, and for one it keeps, why *(free)*, which is saved for the measures on test matters (DR-011). |
+| Output, the lead's hand-in | **The reply** *(free)*, citing labels (section 2.3). **Its form** *(strict)*: read-back, short answer, full advice, chronology or draft (FR-26, FR-27). **Each draft it writes,** apart from the reply's words: its name and its full text *(free)*, and the template used, a paper's D number or a file of a folder item, or none, and the earlier draft it revises, by its M number and its name, or none *(strict)*. **The matter's name,** with the first reply *(free)*: a few words the advocate will know it by. **Changes to the dispute list** *(strict)*: a dispute added, by its X label or, if it has none yet, its name; removed; or redefined with its new name. **For each dispute it discussed:** its X label and the sentence in the reply that says where it now stands, quoted *(strict)* (AD-16); and the C labels of the worked-out last days that now hold for it, or *none* *(strict; DR-018)*. **For the matter as a whole:** the same, for a last day that belongs to no one dispute, such as the one for filing a written statement. The board shows these and no others, so a last day replaced by a correction is simply no longer named. **The folder items it used** *(strict)* (FR-69). **The papers to work from**, once settled (FR-06) *(strict)*. **After a review, for each of Terra's faults:** corrected, withheld or kept *(strict)*, and for one it keeps, why *(free)*, which is saved for the measures on test matters (DR-011). |
 | Failures | Any code from the steps it runs. `model.output_did_not_fit` when the hand-in's strict fields do not fit, after one round to correct them. |
 | Side effects | Saves its steps (H28), its questions to the advocate (H27) and the reply (H26). |
 | Bound | The turn's safety stops (part 6). |
@@ -269,6 +269,8 @@ under way finish and are saved. Continue carries on from there.
 - A label an agent was never shown is sent back once, then dropped and recorded.
 - A reply is never shown before code's checks pass; what still fails is withheld with a note.
 - Review happens exactly for the replies FR-25 names, and once.
+- **A corrected date.** The lead works the last day out again and names only the new one. A hand-in that discusses a dispute and says nothing of its last
+  days, not even *none*, is sent back once, as any hand-in with a strict field missing.
 - **In a new matter,** the first round's questions name disputes that have no label yet. Each gets one, and each question goes out.
 - A message that comes during code's checks, or during Terra's reading, is read before any reply is shown. A reply it changes is checked
   and read again.
@@ -312,7 +314,7 @@ The part counts as built when:
 | FR-19, FR-20, FR-21, AD-13 | Section 2.1; asking the advocate |
 | FR-25, AD-3, AD-17, DR-011 | Section 2.4; H25; H15's output (the answer to each fault) |
 | FR-26, FR-27, FR-45, FR-46, FR-48 | H15's output; section 2.3 |
-| FR-30, AD-16 | H15's output (the standing sentences) |
+| FR-30, AD-16, DR-018 | H15's output (the standing sentences, and the last days that hold) |
 | FR-36 | Section 4, instructions |
 | FR-56, FR-68 | The web and admitting a document |
 | FR-69 | Section 2.2; H15's output |

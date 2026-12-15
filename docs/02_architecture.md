@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.9 apply DR-007 to DR-013, DR-015 and DR-017. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.10 apply DR-007 to DR-013, DR-015, DR-017 and DR-018. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018). No question is open (section 13). |
 | Date | 15 December 2026 |
-| Built on | 01 Requirements, version 1.12 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 to DR-013 and DR-015 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Built on | 01 Requirements, version 1.13 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 to DR-013, DR-015 and DR-018 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
 
 | Version | Date | Change |
@@ -26,6 +26,7 @@
 | 1.7 | 15 Dec 2026 | Paying online and plans with prices move to version 2 ([DR-013](decisions/DR-013-payment-in-version-2.md)); the owner gives more allowance by hand. Sections 2, 3, 6, 8, 10, 14 and 15 and figures 1 and 2 follow. |
 | 1.8 | 15 Dec 2026 | Signing in and the allowance ([DR-015](decisions/DR-015-sign-in-codes-and-allowance.md)): an email address and password as a third way to sign in, with codes by email (FR-34, FR-70, FR-76); the gateway checks the allowance before every model call, and a turn pauses when it runs out (FR-73); SMS is planned for version 2 (FR-77). Sections 2, 3, 6, 7, 8, 10, 12, 14 and 15, AD-11, AD-15 and figure 1 follow. |
 | 1.9 | 15 Dec 2026 | Export's tools ([DR-017](decisions/DR-017-export.md)): LibreOffice, a free office program, joins what runs on NM's computer, to make PDFs and to find a Word paper's printed pages. Section 9 follows. |
+| 1.10 | 15 Dec 2026 | What was deleted stays deleted after a restore ([DR-018](decisions/DR-018-late-papers-restores-last-days.md)): a locked list of recent deletions, numbers only, also goes to the backup storage, and restoring applies it. Sections 2, 7, 8, 9, 10 and 15, AD-12 and AD-19 follow. Section 15 names ten journeys. |
 
 ## How to read this document
 
@@ -84,7 +85,7 @@ the design must say what happens when it does.*
 | The owner, through the owner's console | Approvals of model instructions, accounts and their allowances, usage, failures, feedback (FR-36, FR-37, FR-54, FR-57, FR-72) | Nothing waits on the owner during a turn. |
 | The AI model provider, an approved processor: Luna, Terra and its speech model (AD-17, AD-18) | For each call, the matter text it needs and the approved instructions; proposed work, page readings and translations back | The turn pauses with the reason, and Continue resumes it without repeating paid calls (FR-32). A paper that cannot be read just now is marked unread, and NM says so (Q-3). |
 | The tunnel's provider, a processor approved for now (AD-19, DR-003) | Every page and paper between the advocate and NM | NM cannot be reached. Work under way carries on. |
-| Cloud storage for backups, an approved processor (AD-19) | The locked daily backup; never its key | The day's backup is tried again, and the owner is told. |
+| Cloud storage for backups, an approved processor (AD-19) | The locked daily backup, and the locked list of recent deletions; never their key | The backup or the list is tried again, and the owner is told. |
 | Google and Microsoft sign-in (AD-15) | Who the user is: their email address, and whether the provider has confirmed it. Never matter content. | New sign-ins through that provider wait; users already signed in carry on. |
 | A payment service, in version 2 (FR-74, DR-013) | Who pays, for which plan and how much, never matter content. The user pays on its own page, and it tells NM when a payment is made | Users cannot pay for the moment, and NM says so. Work, and plans already paid for, carry on. |
 | Mail, through the owner's Gmail account (AD-10, AD-15) | To the owner: alerts about failures that need them, a code and a time. To a user: a one-time code, or a notice about their own account. Never matter content, and no link | An alert waits and is sent again; the console still shows it. A code can be asked for again, and signing in through Google or Microsoft does not need one. |
@@ -256,7 +257,7 @@ S7) and its gaps in saving work (C1 to C5) are the evidence for each rule.*
 | A step stops and leaves no end: a crash, or a process killed | Code finds every step with a start and no end, after a restart and at regular intervals, and records it as a failure. The turn resumes from its last save, and the owner is told. |
 | A job NM runs on its own fails: a backup, archiving, deleting, a health check | It is recorded with its code, tried again within a bound, and the owner is emailed at once (FR-67). |
 | A failure that has no code of its own | It is recorded as *unclassified*, with where it happened, and the owner is told, so that it gets a code of its own. |
-| The machine itself is lost | NM is restored on another machine from the last daily backup, within a day. Work since that backup is lost (FR-62). |
+| The machine itself is lost | NM is restored on another machine from the last daily backup, within a day. Work since that backup is lost (FR-62), and users are told so. What they deleted since does not come back (AD-12). |
 | The advocate's sign-in expires mid-turn | The turn carries on, because it runs in the worker and not in the web request. |
 | The code changed between saving and resuming | Every saved piece of work carries a version stamp. A mismatch is converted explicitly, or the turn says plainly that the step must start again. |
 
@@ -314,7 +315,8 @@ of data lives and who can read it.*
 
 **Deleting a matter (FR-51, AD-12).** The matter leaves the advocate's list at once, and its files, feedback included, are
 removed from the store. Each backup is kept for 30 days (FR-63), so the last backup that still holds the matter expires within
-the 30 days FR-51 allows.
+the 30 days FR-51 allows. Should NM be restored from one of them before then, the matter does not come back: a locked list of what was
+deleted in the last 30 days, numbers only, is kept beside the backups and applied before anyone can sign in (DR-018).
 
 ## 9. Where NM runs
 
@@ -342,6 +344,8 @@ traffic is to be encrypted all the way to the owner's computer, so that the tunn
 - **Backups (FR-62, FR-63).**
   - Every day the store and records are locked on the computer, then copied to cloud storage the owner approves (FR-35). Each
     copy is kept for 30 days.
+  - A short locked list of recent deletions goes to the same storage after each deletion, and with each backup. Restoring applies it
+    before anyone can sign in (DR-018).
   - The key that unlocks them is kept apart from both the computer and the storage, for example in the owner's password
     manager. A backup without its key is useless once the computer is lost.
 - **The library copy** does not change from day to day, so it is not in the daily backup. One copy is kept off the computer
@@ -371,7 +375,7 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   |---|---|---|
   | OpenAI: Luna, Terra and its speech model | Matter text, page images and recordings, for each call | Approved (DR-002) |
   | Cloudflare: the tunnel the pilot used | Every page and paper between the advocate and NM | Approved for now (DR-003), until FR-66 |
-  | Cloud storage for backups | Locked daily backups only, never their key | To be chosen and approved before launch (AD-19) |
+  | Cloud storage for backups | Locked daily backups, and the locked list of recent deletions (DR-018); never their key | To be chosen and approved before launch (AD-19) |
   | A web search service | Search queries, which may carry matter details | To be chosen in 03 and approved by the owner before web search is switched on (AD-6) |
 
   Google and Microsoft sign-in learn only who the user is (AD-15), so they receive no matter material. The owner's mail account
@@ -598,8 +602,10 @@ Accepted by the owner (DR-005).
 - *Decided:* (a), changed in draft 0.2. Each backup is now kept for 30 days (FR-63), so the last backup that holds a deleted
   matter expires within the 30 days of FR-51. Option (b) would only be needed if backups were kept longer. It adds a key
   store that must itself be backed up with great care, which is more than a very small team needs to run (D-3).
-- *Consequences:* deleting is simple and can be tested by restoring a backup made after the deletion. If backups are ever
-  kept longer than 30 days, this decision must be revisited.
+- *After a restore (DR-018):* a backup made before a deletion still holds the matter. So NM also keeps a locked list of the last 30 days'
+  deletions beside the backups, by number only, and restoring applies it before anyone can sign in.
+- *Consequences:* deleting is simple and can be tested by restoring a backup, whether it was made before the deletion or after. If backups
+  are ever kept longer than 30 days, this decision must be revisited, and the list with it.
 
 **AD-13. Messages that arrive during a turn go to the turn's inbox.** Accepted by the owner (DR-005).
 - *Serves:* FR-19, FR-21; UJ3, UJ4.
@@ -678,7 +684,7 @@ AQ-2 and on backups (DR-002).
 - *Decided:*
   - As the pilot did, the two processes run on the owner's computer, reached through a tunnel that gives HTTPS.
   - Each day's backup is locked on the computer and copied to a cloud storage service the owner approves, which holds only
-    locked copies.
+    locked copies, and the locked list of recent deletions (DR-018).
 - *Consequences:* section 9 sets them out. The owner approved the tunnel's provider for now (DR-003); encrypting the traffic
   all the way is planned (FR-66).
 
@@ -794,7 +800,7 @@ None.
 *Why this section exists: a design on paper can look right and still fail. These checks find the gaps before and during the
 build.*
 
-- **Journeys on paper.** In 03, each journey (UJ1 to UJ9) is traced through the parts before anything is built.
+- **Journeys on paper.** In 03, each journey (UJ1 to UJ10) is traced through the parts before anything is built.
 - **A failure table.** Each failure in section 7, with how it is detected, its effect, the recovery, and who is told.
 - **Permanent tests that guard the architecture.**
   - A resume never repeats a model call.
@@ -817,7 +823,8 @@ build.*
     refused, and a web page is never cited as law.
   - A saved conversation entry never changes.
 - **A restore drill.** Before NM is offered to users, it is restored from a backup onto another machine, timed against the
-  day FR-62 allows. The drill also checks that no backup older than 30 days is left (FR-63).
+  day FR-62 allows. The drill also checks that no backup older than 30 days is left (FR-63), and that a matter
+  deleted after the backup was made does not come back (DR-018).
 - **Reading each script (D-5, AD-18).** Before NM relies on reading scans, a small set of real pages in Devanagari, Telugu and
   Urdu is read and checked by someone who reads each script.
 - **Load (FR-65).** Before launch, the owner's computer is given the turns of 50 users, using the scripted stand-in for the

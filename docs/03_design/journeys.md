@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review |
+| Status | Draft 0.2, for the owner's review. DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -58,6 +58,10 @@ A journey that repeats another says so, and gives only what is different.
 **If the advocate closes the page** at any step after 2, nothing changes. The work does not depend on the page. When they come back, the
 list of matters shows that there is a reply they have not opened (H7).
 
+**If a paper had to wait,** because the malware checker was down or the AI service was busy, the reply says that NM did not have it. When it has been
+read, the conversation says so and offers *Take it in*, a message that names the paper, and the list of matters shows it (H7, H2; DR-018). Nothing is
+spent until the advocate presses it, or writes.
+
 ### UJ2. Coming back
 
 *Days later, the advocate opens the matter and sends the other side's reply.*
@@ -94,7 +98,7 @@ list of matters shows that there is a reply they have not opened (H7).
 | 3 | Before its next round the lead reads the correction. It says where it differs from the paper, and works the last day out again | H16, H50 | C2. C1 stays on record | F28 |
 | 4 | **The correction comes late,** while code or Terra is checking the finished reply. The reply is not shown: the lead reads the message first. If it changes the reply, the new one is checked again from the start, Terra included | H16, H24, H25 | Each round | As UJ1 |
 | 5 | **It comes in the very moment the reply is saved.** The reply is shown, and a new turn starts for the message at once | H26 | The reply, a new turn | As UJ1 |
-| 6 | The board shows the last day that now holds, and not the one it replaced (DQ-23) | H7 | — | — |
+| 6 | The board shows the last day that now holds, and not the one it replaced (DR-018) | H7 | — | — |
 
 ### UJ5. Interrupted
 
@@ -161,11 +165,11 @@ from their balance ([part-11-gateway.md](part-11-gateway.md), section 4). The ow
 | # | What happens | Hand-overs | Saved | Can fail |
 |---|---|---|---|---|
 | 1 | The page says what will go, and asks. They confirm | H7 | — | — |
-| 2 | In one transaction the matter is marked deleted and its open turn, if any, is ended. Only then does the page say it is gone. It is in no list, and opens for no one | H7 | The mark | F22 |
+| 2 | In one transaction the matter is marked deleted and its open turn, if any, is ended. Only then does the page say it is gone. It is in no list, and opens for no one | H7 | The mark, and the matter's number on the list of deletions | F22 |
 | 3 | **If NM was working on it,** no new step starts, and no new page is read. A call under way finishes, and nothing of it is saved. Its cost is still recorded | H49, H29 | — | F20 |
-| 4 | Within minutes, once no worker holds the matter, the deletion job removes its files and then its records | H38 | — | F10 |
+| 4 | Within minutes, the deletion job sends the list of deletions to the backup storage. Once no worker holds the matter, it removes its files and then its records | H38, H31 | — | F10 |
 | 5 | The same matter, still open in another window, says that it could not be found. Nobody is alarmed by that | H5, H7 | — | F27 |
-| 6 | Each backup that still holds it expires within 30 days. Should NM be restored from one of them meanwhile, the matter must not come back (DQ-22) | H31 | — | F10, F12 |
+| 6 | Each backup that still holds it expires within 30 days. Should NM be restored from one of them meanwhile, the list keeps the matter deleted (DR-018; [data.md](data.md), section 8) | H31, H38 | — | F10, F12 |
 
 ### UJ10. Joining
 
@@ -219,9 +223,9 @@ right.
 | F7 | A file carries malware, or cannot be checked | `upload.malware`, `upload.unchecked` | The checker, before anything else reads the file | Malware: never read. Not checked: waits, and is checked when the checker is back | Advocate; owner by email when the checker is down |
 | F8 | NM's computer is off, asleep or restarting | `step.ended_without_record`, for what was under way | The outside check (H37) gets no answer | All finished steps. On its return NM carries on by itself. The page, if open, says it is reconnecting; a page opened fresh shows the tunnel's own error, which NM cannot word | The advocate, if the page is open; owner by email, from the outside check |
 | F9 | A step stops and leaves no end | `step.ended_without_record` | The watchdog, every minute and at each start | All finished steps. The turn goes on from its last save | Advocate; owner by email |
-| F10 | One of NM's own jobs fails | `store.backup_failed`, `store.delete_failed`, `store.archive_failed`, `store.clear_failed`, `access.keeping_failed`, `records.keeping_failed` | The job's own end event; the age of the last good backup | Nothing is half done: the job finds its work again when it next runs | Owner by email |
+| F10 | One of NM's own jobs fails | `store.backup_failed`, `store.delete_failed`, `store.archive_failed`, `store.clear_failed`, `access.keeping_failed`, `records.keeping_failed` | The job's own end event; the age of the last good backup | Nothing is half done, and a deletion goes on even if the list of deletions cannot be sent: the job finds its work again when it next runs | Owner by email |
 | F11 | A failure nobody foresaw | `unclassified` | It reaches the top of the program with no code | All finished steps. The turn pauses. The failure is then given a code of its own | Advocate; owner by email |
-| F12 | The computer itself is lost | None: NM is not there to give one | The outside check | Everything up to the last daily backup. NM is restored elsewhere within a day ([data.md](data.md), section 8) | Owner by email, from the outside check. Every user, when NM is back: up to when their work is there |
+| F12 | The computer itself is lost | None: NM is not there to give one | The outside check | Everything up to the last daily backup, less what was deleted since (DR-018). NM is restored elsewhere within a day ([data.md](data.md), section 8) | Owner by email, from the outside check. Every user, when NM is back: up to when their work is there |
 | F13 | The sign-in ends while NM works | `access.not_signed_in` | The front door, at the next request | The turn goes on. The page stays as it is, covered, with what was being written, until the same person signs in again | Advocate |
 | F14 | NM was updated between a save and its use | `store.version_mismatch` | The version stamp on the saved step | The work is converted, where the update says how. Otherwise the turn pauses, and Continue does that one step again | Advocate |
 | F15 | Sending breaks off, or a file is too large | `upload.too_large` | The page gets no receipt; the front door counts the size | What was typed, and the pieces that arrived. The page looks at what was saved before it says anything. The same send, repeated, is saved once | Advocate |
@@ -258,14 +262,14 @@ few, because they are slow to run and to mend.
 | **1. From a stranger to a reply** | UJ10, UJ1, UJ3 | Join; register as someone who is not an advocate; send two papers, one of them larger than one request may be; be asked a question, and agree; get full advice with its note; open a citation; see the board |
 | **2. The matter goes on** | UJ2, UJ8, UJ4, UJ6 | Come back; send a Hindi page; correct a date while the reply is being reviewed, and see it taken in and the old last day gone from the board; ask for a draft in a template; download it; ask for a change; mark the draft *wrong*, and find exactly that in the owner's console |
 | **3. Everything that can stop it** | UJ5, UJ10, UJ7 | One turn that meets, one after another: a busy service, Stop, a killed worker, the allowance running out while a paper is read, more being given, and new instructions waiting for the owner. Its reply is the same as that of a turn nobody disturbed; no finished call was made twice; and the owner's console shows every stop in its place |
-| **4. Gone means gone** | UJ9, and FR-34 | Two users. One deletes a matter while NM works on it, with the same matter open in a second window. It is gone from every list, every file and every record; nobody is alarmed; the other user sees nothing of it. Then NM is restored from a backup made before the deletion, and the matter does not come back (DQ-22) |
+| **4. Gone means gone** | UJ9, and FR-34 | Two users. One deletes a matter while NM works on it, with the same matter open in a second window. It is gone from every list, every file and every record; nobody is alarmed; the other user sees nothing of it. Then NM is restored from a backup made before the deletion, and the matter does not come back (DR-018) |
 
 Beside them, 02 section 15's check that nothing fails silently forces each row of section 4 but F31, one at a time, and looks for its
 code, its event and whoever is told.
 
 ## 6. What the tracing showed
 
-Each was put right in the part named, unless it says that it waits for the owner.
+Each was put right in the part named. Three were the owner's to decide: 13, 17 and 21 (DR-018).
 
 ### A. A journey would have broken
 
@@ -283,7 +287,7 @@ Each was put right in the part named, unless it says that it waits for the owner
 | 10 | UJ5 | An update waited two minutes for calls under way, though one call may take ten. The longest and dearest calls would have been cut off and paid for twice | It waits until they finish, at most ten minutes (part 6, section 6) |
 | 11 | UJ3, UJ5 | A repeated save is recognised for a day. A turn continued after a week would have asked its questions a second time | Anything saved by a step is found by the step's name, for as long as the turn is kept (part 5, section 2.1) |
 | 12 | UJ9 | Nothing said what happens to a running turn when its matter is deleted. The worker could have saved a page or a file after the deletion job had passed | Deleting ends the turn, and the job waits until no worker holds the matter ([data.md](data.md), section 7) |
-| 13 | UJ9, and all | A restored backup brings back what was deleted, and any password replaced, since it was made. And nobody was told that a day's work was missing | Every session ends and every device is forgotten; every user is told up to when their work is there ([data.md](data.md), section 8). Deleted matters: **DQ-22** |
+| 13 | UJ9, and all | A restored backup brings back what was deleted, and any password replaced, since it was made. And nobody was told that a day's work was missing | Every session ends and every device is forgotten; every user is told up to when their work is there; and a locked list kept beside the backups keeps deleted matters deleted (DR-018; [data.md](data.md), section 8) |
 | 14 | UJ5 | What happens when a step keeps failing was set for a search and for the lead, not for Terra, the other side's case, or the look at a paper's seal | Each now has its answer. A reply that needs Terra is never shown without it (part 6, section 4) |
 
 ### B. Someone would have been told something untrue, or nothing
@@ -292,11 +296,11 @@ Each was put right in the part named, unless it says that it waits for the owner
 |---|---|---|---|
 | 15 | UJ10 | Money set aside for calls under way counted as spent. With several searches running and little left, the page would have said "used up" when it was not | The call waits for one under way to end, and is refused only when nothing is left (part 11, section 4) |
 | 16 | UJ9 | Every deletion would have emailed the owner as if an intruder had called: the page asks once more about the matter, and any matter not found was treated as someone else's | The owner is emailed when the matter belongs to another account. A number that belongs to no one is only recorded, unless it repeats (part 5, section 2.1) |
-| 17 | UJ4 | The board was to show every last day code had worked out, so also the one worked out from the wrong date. An advocate could have relied on it | **DQ-23**: only the last days that still hold |
+| 17 | UJ4 | The board was to show every last day code had worked out, so also the one worked out from the wrong date. An advocate could have relied on it | The board shows only the last days that still hold, as the lead names them (DR-018; H15, H26, H7) |
 | 18 | UJ8 | Nothing said what happens to a page in a language NM does not read, such as Marathi, which shares its script with Hindi | It is marked, and the advocate is told which page and which languages (`paper.language_not_read`; part 9, section 3.4) |
 | 19 | UJ1, UJ8 | A paper was read or not read. One with two pages that could not be read had no state of its own, and the lead would not have known | *Read in part*, with the pages named to the advocate and to the lead (parts 5, 7 and 9, data) |
 | 20 | All | When NM cannot open its store it does not start, and the advocate was to be told so, by a program that was not running | NM answers with one plain page, and tells the outside check that it is not working (part 2, section 3.8) |
-| 21 | UJ1 | A paper that had to wait, and is read after NM has replied, was read for nobody | **DQ-21** |
+| 21 | UJ1 | A paper that had to wait, and is read after NM has replied, was read for nobody | The conversation says that it has been read, and offers *Take it in* (DR-018; part 6, section 4) |
 | 22 | UJ3 | With the page closed, nothing showed that NM had asked something | The list of matters shows a waiting question, a reply not opened, and a pause (H7) |
 | 23 | UJ5 | Three files gave three answers on saved work that an update can no longer use: pause, do it again, or say so | The turn pauses and says why, and Continue does that step again (shared, data) |
 | 24 | UJ2 | The lead would have read "nothing held" from months ago as if it were about today's library | Each answer in the ledger carries its date and the library's version (data) |
@@ -351,43 +355,36 @@ well. The tests of section 5 show the first once the parts are built; the measur
   accepted.
 
 **To add to the accepted boards, when those are drawn:** the plain page of finding 20; the notice after a restore; signing in again over the
-page; a paper read in part; and, if the owner says yes, a paper read after the reply (DQ-21).
+page; a paper read in part; and a paper read after the reply, with *Take it in* (DR-018).
 
 **One accepted board is out of step.** On the board of pauses and failures, a locked file stops the turn. In the design it does not: the
 advocate is asked for an unlocked copy, and the turn goes on without that paper. The board needs another example.
 
-## 8. Questions for the owner
+## 8. The three questions, and the owner's answers
 
-**DQ-21. A paper that had to wait is read after NM has replied. What then?** The checker was down, say, or the AI service was busy, and
-the reply said that the paper had not been read.
-- *(a) Proposed:* NM says in the conversation that the paper has now been read, and offers a button, *Take it in*. The list of matters shows
-  that something waits. Nothing is spent until the advocate asks.
-- *(b)* NM starts a new turn by itself. The advocate may find the answer ready, but their allowance has been spent on something they did
-  not press for, and the reply may come at a time they have moved on.
+The options are kept as they were put. The owner took (a) for each, on 15 December 2026 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)).
+
+**DQ-21. A paper that had to wait is read after NM has replied. What then?**
+- *(a) Accepted:* NM says in the conversation that the paper has now been read, and offers a button, *Take it in*. Nothing is spent until the
+  advocate asks.
+- *(b)* NM starts a new turn by itself.
 
 *Where:* [part-06-turn-runner.md](part-06-turn-runner.md), section 4.
 
-**DQ-22. When NM is restored from a backup, how do deleted matters stay deleted?** A backup made at 3 in the morning still holds a matter
-deleted at noon. If the computer is lost that afternoon, restoring would bring it back, though the advocate was told it was gone (FR-51).
-- *(a) Proposed:* each time something is deleted, NM also sends the backup storage a short locked list of what was deleted in the last 30
-  days: numbers only, no names. Restoring applies the list before anyone can sign in. It adds one small thing to what the storage receives,
-  so 02 section 10 and AD-19 would say "locked daily backups, and the locked list of deletions".
-- *(b)* Nothing more is sent. After a restore, every user is told that what they deleted since that backup may be back, and is asked to
-  delete it again.
+**DQ-22. When NM is restored from a backup, how do deleted matters stay deleted?**
+- *(a) Accepted:* each time something is deleted, NM also sends the backup storage a short locked list of what was deleted in the last 30 days:
+  numbers only, no names. Restoring applies the list before anyone can sign in.
+- *(b)* Nothing more is sent. After a restore, every user is asked to delete again what they deleted since that backup.
 
-*Where:* [data.md](data.md), section 8.
+*Where:* [data.md](data.md), section 8; 02 sections 8 to 10, AD-12 and AD-19.
 
-**DQ-23. Which last days does the board show?** DR-014 says each last day code worked out. But the lead may work one out twice, when a date
-is corrected or when it tries two starting events. The board would then show a last day that is wrong beside the one that is right.
-- *(a) Proposed:* only those that still hold. With each dispute it discusses, the lead names the worked-out last days that now hold for it,
-  as it already names the sentence that says where the dispute stands. The board takes the latest. Earlier ones stay in the replies that
-  gave them.
-- *(b)* Every one, as DR-014 says, nearest first, with its working. Nothing is left out, and the advocate works out which still holds.
+**DQ-23. Which last days does the board show?**
+- *(a) Accepted:* only those that still hold, as the lead names them. Earlier ones stay in the replies that gave them.
+- *(b)* Every one, as DR-014 said, nearest first, with its working.
 
 *Where:* [part-05-matter-store.md](part-05-matter-store.md), H7 and H26; [part-07-engine.md](part-07-engine.md), H15.
 
-**A correction to 01 and 02, with the next decision record.** 01 ("How to read this document") and 02 (section 15) still say "UJ1 to UJ9". UJ10
-was added by DR-012. Only the number changes.
+01 and 02 now say "UJ1 to UJ10" where they still said "UJ1 to UJ9".
 
 ## 9. Traces
 
@@ -397,5 +394,6 @@ was added by DR-012. Only the number changes.
 | 02 section 15, a failure table; 02 section 7 | Section 4 |
 | FR-56, FR-57, FR-68, FR-69, DR-014 | The end of section 2 |
 | FR-67, AD-10 | Section 4 |
+| DR-018 | Sections 2, 6 and 8 |
 | FR-21, FR-24, FR-31, FR-32, FR-51, FR-62, FR-73 | Sections 2, 3 and 6 |
 | The method, point 5: a few journeys end to end | Section 5 |

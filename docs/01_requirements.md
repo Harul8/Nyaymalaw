@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, version 1.8 applies DR-010, version 1.9 applies DR-011, version 1.10 applies DR-012, version 1.11 applies DR-013, and version 1.12 applies DR-015. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, version 1.8 applies DR-010, version 1.9 applies DR-011, version 1.10 applies DR-012, version 1.11 applies DR-013, version 1.12 applies DR-015, and version 1.13 applies DR-018. |
 | Date | 15 December 2026 |
 | Next | 02 Architecture designs the parts that meet these requirements. It was accepted on 15 December 2026. |
 
@@ -26,6 +26,7 @@
 | 1.10 | 15 Dec 2026 | [DR-012](decisions/DR-012-joining-plans-and-payment.md) applied: users register at their first sign-in and keep their details on a profile page (FR-70); a public website explains NM (FR-71); a trial allowance, plans set by the owner, usage, and payment online through an approved payment service (FR-72 to FR-74); payment and tax records kept permanently and gathered for the owner (FR-75). Signing in stays Google and Microsoft only. FR-23 and FR-57 changed; UJ10 added; section 3 and the glossary follow. |
 | 1.11 | 15 Dec 2026 | [DR-013](decisions/DR-013-payment-in-version-2.md) applied: paying online and plans with prices move to version 2 (FR-74 and FR-75 made Won't); in version 1 the owner gives more allowance by hand (FR-70 to FR-73, UJ10, section 3 and the glossary changed). |
 | 1.12 | 15 Dec 2026 | [DR-015](decisions/DR-015-sign-in-codes-and-allowance.md) applied: users may also sign in with an email address and password, which NM never keeps in a form that can be read back (FR-34), and set a new one with a code by email (FR-76 added); an email address is confirmed (FR-70); the trial is given once for each email address (FR-57, FR-72); the allowance is checked before every model call, and a turn pauses when it runs out (FR-73). A mobile number confirmed by SMS is planned for version 2 (FR-77 added, a Won't). UJ10, section 3 and the glossary follow. |
+| 1.13 | 15 Dec 2026 | [DR-018](decisions/DR-018-late-papers-restores-last-days.md) applied: "How to read this document" now names ten journeys, as section 4 has since version 1.10. No requirement changes. |
 
 ## How to read this document
 
@@ -38,7 +39,7 @@ A requirement says **what** NM must do or how well, never **how** it is built. E
   - **Should:** important, but version 1 could go without it.
   - **Could:** desirable if it is cheap.
   - **Won't:** deliberately not in version 1.
-- **traces to a user journey** (UJ1 to UJ9, section 4), which shows why it exists.
+- **traces to a user journey** (UJ1 to UJ10, section 4), which shows why it exists.
 
 An example of the difference. "NM should be accurate" cannot be tested, so it is not a requirement. "Every quotation of a
 passage is word for word" (FR-11) can be tested, so it is.

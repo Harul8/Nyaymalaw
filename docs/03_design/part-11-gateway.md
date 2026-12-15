@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.11, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)) |
+| Status | Draft 0.12, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)). DQ-22 accepted: H31 also carries the list of deletions ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
+| Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-018](../decisions/DR-018-late-papers-restores-last-days.md) |
 
 *Why this part exists: confidentiality is decided by what leaves NM. If every call that leaves passes through one place, that
 place can refuse what is not allowed, record what went where, and a test can prove nothing leaves any other way (AD-11).*
@@ -37,7 +37,7 @@ The list also says what kind of material each processor may receive. The gateway
 | Processor | May receive | Approved |
 |---|---|---|
 | OpenAI: Luna, Terra and its speech model | Matter text, page images and recordings, for each call | DR-002 |
-| Cloud storage for backups | Locked backups only | To be chosen and approved before launch (AD-19) |
+| Cloud storage for backups | Locked backups, and the locked list of recent deletions (DR-018) | To be chosen and approved before launch (AD-19) |
 | A web search service | Search queries, and requests to open a page | A separate service, chosen as [part-10-authority-sources.md](part-10-authority-sources.md) section 4 says (DQ-6, DR-011), and approved by the owner before web search is switched on (AD-6) |
 | The owner's Gmail account | Alerts: a code, its meaning, a time and a count | DR-002, AD-10 |
 | The owner's Gmail account, for a user | To the user's own email address, in fixed words: a one-time code, or a notice about their account | DR-015 |
@@ -91,17 +91,17 @@ The check that the search was asked for by the advocate's own message in the sam
 again by the matter store when it saves the search (H46). The gateway cannot read the matter, so it makes the checks it can
 make itself: the processor, the kind, and that a page was returned by a search.
 
-**H31. A backup**
+**H31. A backup, and the list of deletions**
 
 | | |
 |---|---|
-| Used by | The matter store's backup job (H38) |
-| Purpose | Send each day's locked backup to cloud storage, and check that no copy older than 30 days is left (FR-62, FR-63). |
-| Input | *Send* (the package and its date), *list*, or *remove* (a copy) *(strict)*. |
-| Task | *Send:* refuses a package that does not carry the backup lock's mark, so an unlocked store can never leave. Sends it, then checks that the storage holds it whole, by size and fingerprint. *List* and *remove:* as named. |
+| Used by | The matter store's backup and deletion jobs (H38) |
+| Purpose | Send each day's locked backup to cloud storage, and check that no copy older than 30 days is left (FR-62, FR-63). Send the locked list of recent deletions, so that a restore does not bring back what was deleted (DR-018). |
+| Input | *Send* (the package and its date), *send the list of deletions* (the locked list and when it was made), *list*, or *remove* (a copy) *(strict)*. |
+| Task | *Send*, for either: refuses anything that does not carry the backup lock's mark, so nothing unlocked can ever leave. Sends it, then checks that the storage holds it whole, by size and fingerprint. A new list of deletions takes the old one's place only once it is there whole. *List* and *remove:* as named, for backups only. |
 | Output | Stored, with its fingerprint; or the list of copies. |
 | Failures | `gateway.not_allowed` (not locked), `gateway.provider_temporary`. |
-| Bound | One hour to send, as an assumption. |
+| Bound | One hour to send a backup, as an assumption; one minute for the list. |
 
 **H32. An alert**
 
@@ -243,7 +243,8 @@ What the advocate is told for each is in [shared.md](shared.md), section 5.
 - **Temporary and lasting.** A scripted busy spell is retried and then reported. A refused call is not retried.
 - **Pages.** A page not returned by a search in this turn, nor on the official list, is refused.
 - **Alerts.** The made-up phrase never reaches a mail; the mail holds only the fixed words, code, meaning, time and count.
-- **Backups.** An unlocked package is refused. A sent package is checked whole at the storage.
+- **Backups.** An unlocked package is refused, and so is an unlocked list of deletions. A sent package is checked whole at the storage. A list cut off
+  while it was being sent leaves the one before it in place.
 - **Every call is in the log,** including those refused and failed, with no matter words (the made-up phrase test of
   [data.md](data.md), section 6).
 - **Metering.** The cost recorded matches the tokens reported times the price list.
@@ -279,7 +280,7 @@ The part counts as built when:
 | FR-73, DR-015 | The balance (section 4) |
 | FR-35, AD-11, DR-008 | Sections 1 to 3 |
 | FR-37, FR-57 | Metering (section 4) |
-| FR-62, FR-63, AD-19 | H31 |
+| FR-62, FR-63, AD-19, DR-018 | H31 |
 | FR-67, AD-10 | H32 |
 | FR-68, AD-6, DD-3 | H30 |
 | Q-2 | H29 (the provider keeps nothing), H32 (fixed words), section 4 |
