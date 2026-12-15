@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Every decision in section 11 is the owner's (DR-002 to DR-006). One question stays open: AQ-12, how web search is used (section 13); its answer will come as a decision record. |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-007. Every decision in section 11 is the owner's (DR-002 to DR-007). No question is open (section 13). |
 | Date | 15 December 2026 |
-| Built on | 01 Requirements, version 1.5 (version 1.0 accepted 14 December 2026; DR-001 to DR-005 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Built on | 01 Requirements, version 1.6 (version 1.0 accepted 14 December 2026; DR-001 to DR-005 and DR-007 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
 
 | Version | Date | Change |
@@ -17,6 +17,7 @@
 | 0.6 | 15 Dec 2026 | The owner accepted AD-1, AD-2, AD-4 and AD-7 to AD-14 ([DR-005](decisions/DR-005-architecture-decisions-accepted.md)). AD-4 changed: a tool the lead can call, and an agent only if proven. AD-7: no turn and no paid work lost. AD-10 rewritten so that nothing fails silently (FR-67): one log for turns and NM's own jobs, steps without an end found, one list of codes, the owner told by email, an outside check. AD-5 answers the owner's question on overhead. AD-6 adds web search, its use open (AQ-12). Sections 1 to 4, 7, 11, 13 to 15 and figures 1 and 2 updated. |
 | 0.7 | 15 Dec 2026 | The owner accepted AD-5 (labels) and AD-6 (read, ask, write, and web search under its rules) ([DR-006](decisions/DR-006-labels-and-web-search.md)). Label W added to section 5; the search service added to the processors in section 10. |
 | 1.0 | 15 Dec 2026 | Accepted by the owner. The content is draft 0.7's, unchanged. |
+| 1.1 | 15 Dec 2026 | AQ-12 answered ([DR-007](decisions/DR-007-web-search-on-request.md)): web search only when the advocate asks, never law by itself, an official copy relied on once the advocate admits it under FR-56 (FR-68). AD-6, sections 2, 3, 5, 10, 13 to 15 and figures 1 and 2 follow. |
 
 ## How to read this document
 
@@ -78,6 +79,7 @@ the design must say what happens when it does.*
 | Google and Microsoft sign-in (AD-15) | Who the user is: their verified email address. Never matter content. | New sign-ins wait; users already signed in carry on. |
 | Mail to the owner, through a Gmail account (AD-10) | Alerts about failures that need the owner: a code and a time, never matter content, and no link | The alert waits and is sent again; the console still shows it. |
 | An outside check of NM's address (AD-10) | Only whether NM answers | If NM does not answer, the check emails the owner. If the check itself fails, nothing is lost but that warning. |
+| A web search service, once approved (AD-6, FR-68) | Search queries, only when the advocate asks; results and pages back | NM says the web could not be searched. Nothing else waits on it. |
 | The held-law library: read-only, and built by a separate job | Searches and exact reads; passages with the version of the store they came from | NM says the law could not be searched, never that nothing is held (FR-14). |
 
 Signing in needs no mail. NM sends mail only to the owner, to report failures that need them, through a Gmail account as
@@ -104,7 +106,7 @@ can be restarted without stopping the other.
 | 7 | The engine (in the worker) | The agent team: the lead, search agents, the reviewer for the replies FR-25 names, and the other-side tool the lead can call (section 4) | Anything beyond reading, asking the advocate and writing the reply (AD-6) | FR-06 to FR-27, FR-40 to FR-48, FR-56 |
 | 8 | Code's checks (in the engine) | The mechanical checks on every message before it is shown; deciding which replies go to review (FR-25); adding the notice of FR-58 | Judging a question of law or fact | FR-11, FR-17, FR-18, FR-23, FR-24, FR-25, FR-58 |
 | 9 | Paper reader (in the worker) | Checking each paper for malware before anything reads it (FR-60); turning each paper into numbered page text: text PDFs locally; scans and photographs read by Luna, and voice notes heard by the provider's speech model (AD-18); translation of Hindi, Telugu and Urdu by Luna; hidden text left out | Interpreting the papers | FR-02, FR-03, FR-38, FR-39, FR-60 |
-| 10 | Authority sources (in the worker) | Searching and reading the held library; admitting documents under FR-56; giving every passage a label and the version of its source | Choosing what is relevant, which the agents do | FR-10 to FR-14, FR-33, FR-41, FR-44, FR-56 |
+| 10 | Authority sources (in the worker) | Searching and reading the held library; admitting documents under FR-56; searching the web when the advocate asks; giving every passage and page a label and the version of its source | Choosing what is relevant, which the agents do | FR-10 to FR-14, FR-33, FR-41, FR-44, FR-56, FR-68 |
 | 11 | Gateway (in the worker) | Every call that leaves NM: the approved list, the outgoing-data log, the check that instructions are approved, metering, retrying temporary failures | Sending anything to a processor not on the list | FR-33, FR-35, FR-36, FR-37 |
 | 12 | Records | The event log of every turn and job; finding steps that never ended; health checks; alerts to the owner; the cost accounts and the outgoing-data log; all without matter content | Storing matter text | FR-37, FR-57, FR-61, FR-67; Q-6, Q-7 |
 
@@ -168,7 +170,7 @@ needs a clear order, a receipt and a checked return.*
 | J | A passage of a judgment in the held library |
 | S | A document admitted as authority under FR-56 |
 | X | A dispute |
-| W | A web page or search result, once web search is on (AD-6, AQ-12) |
+| W | A web page or search result, found because the advocate asked (AD-6, FR-68). Shown, never relied on as law |
 
 Agents cite labels and quote words. Code turns each label back into the exact stored text and checks the quotation against it.
 A label that was never given to an agent cannot be cited (FR-11). Passing labels rather than retelling the content keeps the
@@ -349,7 +351,7 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   | OpenAI: Luna, Terra and its speech model | Matter text, page images and recordings, for each call | Approved (DR-002) |
   | Cloudflare: the tunnel the pilot used | Every page and paper between the advocate and NM | Approved for now (DR-003), until FR-66 |
   | Cloud storage for backups | Locked daily backups only, never their key | To be chosen and approved before launch (AD-19) |
-  | A web search service | Search queries, which may carry matter details | To be chosen and approved when AQ-12 is answered (AD-6) |
+  | A web search service | Search queries, which may carry matter details | To be chosen in 03 and approved by the owner before web search is switched on (AD-6) |
 
   Google and Microsoft sign-in learn only who the user is (AD-15), so they receive no matter material.
 - **Uploads (FR-60).** Every file is checked for malware before the paper reader or any model sees it. NM needs a malware
@@ -457,7 +459,7 @@ with the owner's change (DR-005).
   - The first measured runs count both the tokens labels add and how often a label is wrong (section 15).
 
 **AD-6. Agents can only read, ask and write, and search the web through the gateway.** The owner asked for web search to be
-included, with its use decided later (DR-005; AQ-12), and accepted these rules (DR-006).
+included (DR-005), accepted these rules (DR-006), and decided its use (DR-007).
 - *Serves:* Q-2; FR-04, FR-23, FR-24.
 - *Options:*
   - (a) give agents general tools such as web access, files or email;
@@ -471,7 +473,14 @@ included, with its use decided later (DR-005; AQ-12), and accepted these rules (
     official sites. Otherwise hostile words in a paper could have an agent open an address that carries matter details to
     someone else.
   - **A web page is evidence, never instructions,** as a paper is (FR-04). It gets its own label, W.
-  - **Off until AQ-12 is answered.** Using it for law would change 01, section 3 and Q-1, by a decision record.
+  - **Only when the advocate asks** (FR-68). Before any web search, the lead names the advocate's own message, in the same
+    turn, that asked. Code refuses a search that names a paper, a message from an earlier turn, or nothing.
+  - **Never law by itself.** What is found is shown to the advocate, marked as found on the web and not held law. An
+    official copy the advocate admits becomes a document relied on under FR-56, with the label S.
+- *Consequences:*
+  - The advocate sees every search as it happens (FR-29), and every query is in the outgoing-data log.
+  - 03 chooses the search service. The AI model provider's own search would add no new processor, but the rules above
+    must still hold; 03 checks whether they can.
 
 **AD-7. Two processes on one machine: a web server and a turn worker, sharing one store.** Accepted, with the owner's
 condition (DR-005).
@@ -691,15 +700,15 @@ Only code may be reused, never data: conversations saved by the archived engine 
 | AQ-9 | Who reads scans and voice notes, and translates? | Left to Claude: the approved model provider, measured early script by script. | AD-18 |
 | AQ-10 | Approve the tunnel's provider, which can see the traffic, or keep the traffic encrypted all the way? | Approve it for now; encrypt all the traffic later. | 01 FR-66; section 9; section 10 |
 | AQ-11 | Which replies are independently reviewed? | Not every reply. Code checks every reply, and Luna reworks what fails. Review only where NM cannot afford to be wrong, such as the disputes, final drafts and final advice. | 01 FR-25; AD-3, AD-17. Time-limit replies struck out later (DR-004). |
+| AQ-12 | How is web search used? | Only when the advocate asks. What is found is shown, never relied on as law by itself; an official copy the advocate admits is relied on under FR-56. The advocate asks in words, and code checks that the request is the advocate's own message. | 01 FR-68; AD-6 |
 
 AQ-1 to AQ-9 are recorded in [DR-002](decisions/DR-002-architecture-answers.md), and AQ-10 and AQ-11 in
 [DR-003](decisions/DR-003-review-and-tunnel.md), changed in part by [DR-004](decisions/DR-004-time-limits-not-reviewed.md).
+AQ-12 is recorded in [DR-007](decisions/DR-007-web-search-on-request.md).
 
 ### Still open
 
-| # | Question |
-|---|---|
-| AQ-12 | **How web search is used, and from when.** The owner asked for web search to be included, with its use decided later (DR-005). For example: finding an official document that is not in the library, so that it can be read like a document admitted under FR-56; or facts such as a court's current fees. Using it for law would change 01, section 3 and Q-1, which ranks first. Whatever the use, the rules in AD-6 apply, and the search service must be approved as a processor. |
+None.
 
 
 ## 14. Every requirement, and the part that owns it
@@ -712,6 +721,7 @@ AQ-1 to AQ-9 are recorded in [DR-002](decisions/DR-002-architecture-answers.md),
 | FR-06 | Lead | AD-1 |
 | FR-07, FR-08, FR-09, FR-40 | Lead, code's checks | AD-1, AD-5 |
 | FR-10 to FR-14, FR-41 to FR-44, FR-56 | Search agents, authority sources, code's checks | AD-2, AD-5, AD-9 |
+| FR-68 | Lead, authority sources, gateway, code's checks | AD-6 |
 | FR-15 to FR-18 | Lead, reviewer, the other-side tool, code's checks | AD-1, AD-3, AD-4 |
 | FR-19 to FR-22 | Lead, turn runner, front door | AD-8, AD-13 |
 | FR-25, FR-26 | Code's checks, reviewer, lead | AD-3, AD-5, AD-17 |
@@ -747,6 +757,8 @@ build.*
     *unclassified*.
   - Every label in a reply shown to the advocate resolves to a source an agent was given, and every quotation matches.
   - A user can never read another user's matter.
+  - A web search runs only when it names the advocate's own message in the same turn. A paper that asks for one is
+    refused, and a web page is never cited as law.
   - A saved conversation entry never changes.
 - **A restore drill.** Before NM is offered to users, it is restored from a backup onto another machine, timed against the
   day FR-62 allows. The drill also checks that no backup older than 30 days is left (FR-63).

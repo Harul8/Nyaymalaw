@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, and version 1.5 applies DR-005. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, and version 1.6 applies DR-007. |
 | Date | 15 December 2026 |
-| Next | 02 Architecture designs the parts that meet these requirements. It is in draft. |
+| Next | 02 Architecture designs the parts that meet these requirements. It was accepted on 15 December 2026. |
 
 | Version | Date | Change |
 |---|---|---|
@@ -19,6 +19,7 @@
 | 1.3 | 15 Dec 2026 | [DR-003](decisions/DR-003-review-and-tunnel.md) applied: only the replies where a mistake would cost most are independently read; every reply is still checked (FR-25 changed). Encrypting traffic all the way to NM's computer is planned for a later version (FR-66 added; section 3). |
 | 1.4 | 15 Dec 2026 | [DR-004](decisions/DR-004-time-limits-not-reviewed.md) applied: replies that work out a time limit leave the review list; code and the advocate check them (FR-25 changed). |
 | 1.5 | 15 Dec 2026 | [DR-005](decisions/DR-005-architecture-decisions-accepted.md) applied: no failure is silent; the advocate is told of failures that affect their work, and the owner promptly of failures that need them (FR-67 added). |
+| 1.6 | 15 Dec 2026 | [DR-007](decisions/DR-007-web-search-on-request.md) applied: NM searches the web only when the advocate asks, shows what it found as not held law, and relies on a result only once the advocate admits it under FR-56 (FR-68 added; section 3 changed). |
 
 ## How to read this document
 
@@ -87,7 +88,8 @@ Version 1 serves many users, at least 50 from the start (FR-65). Each works alon
 
 **Out of scope (Won't).**
 - Replacing the advocate's judgment, or acting for the client.
-- Law from a model's memory, or from anything outside the held library and the advocate's papers.
+- Law from a model's memory, or from anything outside the held library and the documents the advocate supplies. A web page
+  found at the advocate's request is shown, not relied on as law (FR-68).
 - Filing, sending or contacting anyone.
 - Case management, billing or a diary.
 - Adapting NM for people without legal training. Anyone may use NM, but beyond the notice in FR-58 it works with every user as it
@@ -154,6 +156,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-43 | NM tells apart the court's own reasoning from what counsel argued, what the court quoted and any dissent. It states as the court's holding only the reasoning of the court, or of the majority. | Must | UJ1 |
 | FR-44 | Each judgment cited is named with its parties, court, date and the citations the library holds, so that the advocate can cite it in court. | Must | UJ1, UJ6 |
 | FR-56 | A judgment, Act or other official document (such as rules, a notification or a government order) that the advocate supplies can be relied on as authority, as held law would be. It qualifies when it is the copy published on the issuing court's or authority's own website, or bears that body's seal or signature. Where NM cannot see either, it warns the advocate, and then relies on the document on the advocate's word. NM marks the document as supplied by the advocate and not held in the library, says when it relies on the advocate's word, and for a judgment says whether it binds the forum (FR-42). | Must | UJ1, UJ2 |
+| FR-68 | NM searches the web only when the advocate asks for it in a message. It shows what it found and where, marked as found on the web and not held law, and never relies on a web page as authority by itself. A result the advocate admits is treated as a document the advocate supplies, and is relied on only under FR-56 (DR-007). | Should | UJ1 |
 
 ### D. Analysis and advice
 

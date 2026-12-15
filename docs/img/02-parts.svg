@@ -53,8 +53,8 @@
   <text x="572.5" y="394.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">translation</text>
   <rect x="650" y="335" width="135" height="75" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
   <text x="717.5" y="360.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">10  Authority</text>
-  <text x="717.5" y="377.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">sources: library and</text>
-  <text x="717.5" y="394.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">FR-56 documents</text>
+  <text x="717.5" y="377.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">library, FR-56 papers;</text>
+  <text x="717.5" y="394.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">web, when asked</text>
   <rect x="505" y="425" width="280" height="70" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
   <text x="645.0" y="447.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">11  Gateway</text>
   <text x="645.0" y="464.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">the only way out: approved list,</text>
@@ -94,6 +94,13 @@
   <line x1="785" y1="460" x2="860" y2="460" stroke="#374151" stroke-width="1.4"/>
   <polygon points="860.0,460.0 851.7,463.5 851.7,456.5" fill="#374151"/>
   <polygon points="785.0,460.0 793.3,456.5 793.3,463.5" fill="#374151"/>
+  <rect x="860" y="530" width="180" height="80" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
+  <text x="950.0" y="557.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Web search service</text>
+  <text x="950.0" y="574.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">only when the</text>
+  <text x="950.0" y="591.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">advocate asks</text>
+  <line x1="785" y1="495" x2="860" y2="560" stroke="#374151" stroke-width="1.4"/>
+  <polygon points="860.0,560.0 851.4,557.2 856.0,551.9" fill="#374151"/>
+  <polygon points="785.0,495.0 793.6,497.8 789.0,503.1" fill="#374151"/>
   <rect x="20" y="575" width="160" height="80" rx="8" fill="#F2F2F2" stroke="#374151" stroke-width="1.4"/>
   <text x="100.0" y="602.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">Backup storage</text>
   <text x="100.0" y="619.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">locked daily copies,</text>
