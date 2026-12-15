@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.5, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
-| Built on | [01 Requirements](../01_requirements.md), version 1.7, and [02 Architecture](../02_architecture.md), version 1.3, with the decision records DR-001 to DR-009. |
+| Built on | [01 Requirements](../01_requirements.md), version 1.8, and [02 Architecture](../02_architecture.md), version 1.4, with the decision records DR-001 to DR-010. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
 
 | Version | Date | Change |
@@ -13,6 +13,7 @@
 | 0.2 | 15 Dec 2026 | DQ-1 answered: the gateway is shared code that both processes use ([DR-008](../decisions/DR-008-gateway-shared-code.md)). |
 | 0.3 | 15 Dec 2026 | The data: every record NM keeps, writing safely from both programs, locking, keeping and deleting, backups. Proposes DD-1 to DD-3 and asks DQ-2. Shared conventions gain the data's failure codes and the voice-note label; the map gains H40. |
 | 0.4 | 15 Dec 2026 | The owner accepted DD-1 to DD-3 and the answer to DQ-2 ([DR-009](../decisions/DR-009-data-decisions.md)). The data sets out suspending and closing; the map gains H41. The advocate's own folder is proposed as DQ-3 (data, section 5.4; H42 and H43). |
+| 0.5 | 15 Dec 2026 | DQ-3 accepted: the advocate's own folder is FR-69, a Should for version 1 ([DR-010](../decisions/DR-010-advocates-own-folder.md)). |
 
 ## How to read this design
 
@@ -30,8 +31,8 @@ The design is split into files, so that each part can be designed, reviewed and 
 |---|---|---|
 | This file | The method, the principles, and the template every part follows | Draft 0.1 |
 | [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins | Draft 0.2 |
-| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.3 |
-| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.2 |
+| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.4 |
+| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.3 |
 | One file per part, parts 1 to 12 | Each part to the template below | Not started |
 | Journeys and failures | The nine journeys traced through the parts; the failure table | Not started |
 | Reuse | Each candidate from the archive inspected: reused, rewritten or dropped, and why | Not started |
@@ -133,4 +134,4 @@ recorded in [`docs/decisions/`](../decisions/).
 | DD-2 | **NM locks matter content itself, with a store key,** so locking works on any computer NM is restored to. Backups are locked again with a backup key whose unlocking half is kept only in the owner's password manager, so getting into the computer does not open old backups. | [data.md](data.md), section 4 | Accepted ([DR-009](../decisions/DR-009-data-decisions.md)) |
 | DD-3 | **A web search appears in the outgoing-data log by its number; the words of the query stay with the matter, locked.** This reads 02 AD-6 with section 8, which says that log holds no matter content. No change to 02. | [data.md](data.md), section 6 | Accepted ([DR-009](../decisions/DR-009-data-decisions.md)) |
 | DQ-2 | **What happens to the matters of a closed account?** FR-51 says NM deletes a matter only when the advocate does, so a closed account's matters would be kept for ever, unreachable. Proposed: suspending is the owner's step against misuse and keeps everything; closing is at the user's own request and deletes their matters as FR-51 does. Needs a decision record for 01 (FR-57). | [data.md](data.md), section 7 | Accepted: FR-51 and FR-57 changed ([DR-009](../decisions/DR-009-data-decisions.md)) |
-| DQ-3 | **The advocate's own folder,** asked for by the owner when accepting DR-009: templates for drafts and standing instructions, used in all the advocate's matters, like Claude's skills, and flexible enough to hold other material later. Proposed: one kind of entry, an item, with a name, when to use it, its contents and any files. The lead sees only the list of names with each turn, and opens an item when the work needs it, so a large folder costs little. An item is the advocate's instruction, but cannot widen what NM can do or set aside its requirements. Only the advocate sees it. It needs a new requirement, proposed as FR-69, a Should: *"The advocate can keep a folder of their own, apart from their matters, of material NM uses in all their matters, such as templates for drafts and standing instructions on how they want the work done. NM uses an item where it applies and shows which it used. An item never sets aside NM's rules on law and confidentiality. Only the advocate sees their folder."* | [data.md](data.md), section 5.4 | Open |
+| DQ-3 | **The advocate's own folder,** asked for by the owner when accepting DR-009: templates for drafts and standing instructions, used in all the advocate's matters, like Claude's skills, and flexible enough to hold other material later. Proposed: one kind of entry, an item, with a name, when to use it, its contents and any files. The lead sees only the list of names with each turn, and opens an item when the work needs it, so a large folder costs little. An item is the advocate's instruction, but cannot widen what NM can do or set aside its requirements. Only the advocate sees it. It needs a new requirement, proposed as FR-69, a Should: *"The advocate can keep a folder of their own, apart from their matters, of material NM uses in all their matters, such as templates for drafts and standing instructions on how they want the work done. NM uses an item where it applies and shows which it used. An item never sets aside NM's rules on law and confidentiality. Only the advocate sees their folder."* | [data.md](data.md), section 5.4 | Accepted: FR-69, a Should for version 1 ([DR-010](../decisions/DR-010-advocates-own-folder.md)) |

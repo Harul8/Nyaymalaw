@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, and version 1.7 applies DR-009. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, and version 1.8 applies DR-010. |
 | Date | 15 December 2026 |
 | Next | 02 Architecture designs the parts that meet these requirements. It was accepted on 15 December 2026. |
 
@@ -21,6 +21,7 @@
 | 1.5 | 15 Dec 2026 | [DR-005](decisions/DR-005-architecture-decisions-accepted.md) applied: no failure is silent; the advocate is told of failures that affect their work, and the owner promptly of failures that need them (FR-67 added). |
 | 1.6 | 15 Dec 2026 | [DR-007](decisions/DR-007-web-search-on-request.md) applied: NM searches the web only when the advocate asks, shows what it found as not held law, and relies on a result only once the advocate admits it under FR-56 (FR-68 added; section 3 changed). |
 | 1.7 | 15 Dec 2026 | [DR-009](decisions/DR-009-data-decisions.md) applied: the owner can suspend an account, which keeps everything; only the user can close their own account, and closing deletes it and all its matters as FR-51 deletes a matter (FR-51 and FR-57 changed). |
+| 1.8 | 15 Dec 2026 | [DR-010](decisions/DR-010-advocates-own-folder.md) applied: the advocate can keep a folder of their own, with templates for drafts and standing instructions, used in all their matters (FR-69 added, a Should; section 3). |
 
 ## How to read this document
 
@@ -85,6 +86,7 @@ Version 1 serves many users, at least 50 from the start (FR-65). Each works alon
 - Drafting.
 - Questions to the advocate.
 - Keeping and resuming the work.
+- The advocate's own folder of templates and standing instructions, used in all their matters (FR-69).
 - What the owner needs to govern and diagnose NM.
 
 **Out of scope (Won't).**
@@ -178,6 +180,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-22 | The advocate can stop NM at any time and continue later. | Must | UJ5 |
 | FR-23 | NM never asks for a password, a code or a card number, and never sends a link. | Must | UJ3 |
 | FR-24 | NM never says that anything was done, saved, sent or filed unless the system has confirmed it. | Must | All |
+| FR-69 | The advocate can keep a folder of their own, apart from their matters, of material NM uses in all their matters, such as templates for drafts and standing instructions on how they want the work done. NM uses an item where it applies and shows which it used. An item never sets aside NM's rules on law and confidentiality. Only the advocate sees their folder (DR-010). | Should | UJ1, UJ6 |
 
 ### F. Replies and outputs
 

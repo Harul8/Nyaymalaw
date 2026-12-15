@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 proposed |
+| Status | Draft 0.3, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 8 (what is kept, where, and for how long), section 7 (saving work), AD-7, AD-8, AD-10, AD-12, AD-19 |
@@ -21,7 +21,7 @@ Most of this file follows from 02. These points are new:
 | DD-2 | NM locks matter content itself, with a store key; backups are locked again with a backup key whose unlocking half never stays on the computer | 4 | Accepted (DR-009) |
 | DD-3 | The outgoing-data log records each web search by its number; the words of the query stay with the matter, locked | 6 | Accepted (DR-009) |
 | DQ-2 | The owner suspends; only the user closes their own account, and closing deletes its matters | 7 | Accepted (DR-009) |
-| DQ-3 | The advocate's own folder: templates for drafts and standing instructions, used in all their matters | 5.4 | Proposed |
+| DQ-3 | The advocate's own folder: templates for drafts and standing instructions, used in all their matters | 5.4 | Accepted: FR-69, a Should (DR-010) |
 
 ## 2. Where data lives
 
@@ -44,10 +44,10 @@ Most of this file follows from 02. These points are new:
 
 | File | What it holds | Locked | Kept |
 |---|---|---|---|
-| Matters | Everything that belongs to a matter: the conversation, papers, labels, disputes, the research ledger, turns, saved steps, progress, exports, feedback (section 5.1). If DQ-3 is accepted, also the advocate's own folder (section 5.4) | Matter content, yes (section 4) | With the matter, until the advocate deletes it or closes their account (FR-51, FR-57) |
+| Matters | Everything that belongs to a matter: the conversation, papers, labels, disputes, the research ledger, turns, saved steps, progress, exports, feedback (section 5.1); and the advocate's own folder (section 5.4, FR-69) | Matter content, yes (section 4) | With the matter, until the advocate deletes it or closes their account (FR-51, FR-57) |
 | Accounts | Accounts, signed-in sessions, and the versions of model instructions the owner approved (section 5.2) | Email addresses, yes | Until the user closes the account (FR-57); approved versions always |
 | Records | The event log, the outgoing-data log, alerts sent, and each account's monthly totals (section 5.3) | No: it holds no matter content | One year (FR-61); monthly totals stay with the account (FR-57) |
-| The files folder | The papers as sent, and the exported Word and PDF files, one folder per matter; and, with DQ-3, one folder per account for the advocate's own files | Yes, every file | With the matter, or with the account |
+| The files folder | The papers as sent, and the exported Word and PDF files, one folder per matter; and one folder per account for the advocate's own files (FR-69) | Yes, every file | With the matter, or with the account |
 
 *Why three files and not one:*
 - **Privacy that can be tested.** Only the matter store's code opens the matters file (section 6). The owner's console works
@@ -185,9 +185,9 @@ section 4. Every record also carries the version stamps of [shared.md](shared.md
 
 Health checks need no record of their own: each check writes an event (AD-10, point 8).
 
-### 5.4 The advocate's own folder (proposed, DQ-3)
+### 5.4 The advocate's own folder (FR-69)
 
-*Why: the owner asked for a place, apart from any matter, where an advocate keeps what they want NM to use in all their
+*Why (FR-69, DR-010): the owner asked for a place, apart from any matter, where an advocate keeps what they want NM to use in all their
 matters: templates for drafts, and standing instructions on how they want the work done, like the skills feature of Claude.
 The owner asked for it to stay flexible, so that other kinds of material can be kept there later.*
 
@@ -286,7 +286,7 @@ back to their current matters.
 - **Closing** is the user's own step (H41).
   1. The page says plainly what will be deleted, and the user confirms.
   2. In one transaction the account is marked closed, its sessions end, and every one of its matters is marked deleted.
-  3. The deletion job then removes each matter as above, and, with DQ-3, the advocate's own folder.
+  3. The deletion job then removes each matter as above, and the advocate's own folder (FR-69).
   4. Once its matters are gone, the account record and its monthly totals are removed.
   5. Events keep only the account's number, for their year (FR-61). Backups made before the closing still hold it, locked,
      until they expire within 30 days.
@@ -408,4 +408,4 @@ Each is inspected in the reuse file, against this design, before anything is tak
 | AD-13 | Turn and inbox read (5.1) |
 | AD-16 | Dispute (5.1) |
 | Q-2 | Sections 2, 4 and 6 |
-| DQ-3 (proposed) | The advocate's own folder (5.4) |
+| FR-69 | The advocate's own folder (5.4) |

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review |
+| Status | Draft 0.4, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -37,9 +37,9 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H6 | Stop and Continue | Web page → front door → turn runner | Stop or continue the matter's turn | Call, then record | 6 Turn runner |
 | H7 | Matters and the board | Web page → front door → matter store | The list of matters; one matter; the board; archive or delete | Call | 5 Matter store |
 | H8 | Feedback | Web page → front door → matter store | A reply or draft marked wrong or helpful, with a note (FR-54) | Call | 5 Matter store |
-| H9 | Download | Web page → front door → export | A reply or draft as a Word or PDF file, in the template the lead named: one of the matter's papers, or, with DQ-3, a file in the advocate's own folder | Call | 4 Export |
+| H9 | Download | Web page → front door → export | A reply or draft as a Word or PDF file, in the template the lead named: one of the matter's papers, or a file in the advocate's own folder (FR-69) | Call | 4 Export |
 | H41 | Close my account | Web page → front door | The user's own request to close their account, confirmed after the page says what will be deleted (FR-57, DR-009) | Call | 2 Front door |
-| H42 | The advocate's own folder (proposed, DQ-3) | Web page → front door → matter store | Add, change or remove an item and its files | Call | 5 Matter store |
+| H42 | The advocate's own folder | Web page → front door → matter store | Add, change or remove an item and its files (FR-69) | Call | 5 Matter store |
 
 ## B. The owner
 
@@ -69,7 +69,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H26 | Save the reply | The engine → matter store | The reply, the changes to the dispute list, and the marked board lines (AD-16) | Record | 5 Matter store |
 | H27 | Ask the advocate | The engine → matter store → front door | A question, shown at once (FR-19, AD-13) | Record | 5 Matter store |
 | H28 | Save a step | The engine and the turn runner → matter store | A checkpoint after each model call, with its stable name (AD-8) | Record | 5 Matter store |
-| H43 | Open a folder item (proposed, DQ-3) | The lead → matter store | One item's contents and files. The list of items, each with its name and when to use it, comes with the lead's view (H15). Model | Call | 5 Matter store |
+| H43 | Open a folder item | The lead → matter store | One item's contents and files (FR-69). The list of items, each with its name and when to use it, comes with the lead's view (H15). Model | Call | 5 Matter store |
 
 ## D. Leaving NM, always through the gateway
 

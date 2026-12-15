@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.3 apply DR-007 to DR-009. Every decision in section 11 is the owner's (DR-002 to DR-008). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.4 apply DR-007 to DR-010. Every decision in section 11 is the owner's (DR-002 to DR-008). No question is open (section 13). |
 | Date | 15 December 2026 |
-| Built on | 01 Requirements, version 1.7 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007 and DR-009 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Built on | 01 Requirements, version 1.8 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 and DR-010 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
 
 | Version | Date | Change |
@@ -20,6 +20,7 @@
 | 1.1 | 15 Dec 2026 | AQ-12 answered ([DR-007](decisions/DR-007-web-search-on-request.md)): web search only when the advocate asks, never law by itself, an official copy relied on once the advocate admits it under FR-56 (FR-68). AD-6, sections 2, 3, 5, 10, 13 to 15 and figures 1 and 2 follow. |
 | 1.2 | 15 Dec 2026 | The gateway is shared code that both processes use, so signing in also leaves NM only through it ([DR-008](decisions/DR-008-gateway-shared-code.md)). Part 11, section 3, AD-11 and figure 2 follow; figure 2 also now shows that backups leave through the gateway. |
 | 1.3 | 15 Dec 2026 | Only the user can close their own account, and closing deletes its matters; the owner can suspend ([DR-009](decisions/DR-009-data-decisions.md)). Section 8 follows. DR-009's other decisions (the database, locking, web queries in the log) belong to 03 and change nothing here. |
+| 1.4 | 15 Dec 2026 | The advocate's own folder (FR-69, [DR-010](decisions/DR-010-advocates-own-folder.md)): the matter store keeps it, export can use its templates, the lead sees its list with each turn and opens an item when needed. Parts 4 and 5, sections 4, 8, 14 and 15 follow. |
 
 ## How to read this document
 
@@ -103,8 +104,8 @@ everything leaving NM, signing in included, passes through it (DR-008).
 | 1 | Web page | The conversation view, uploads, progress, the board and downloads, on a computer or a phone | Keeps no state of its own beyond the screen | FR-01, FR-29, FR-30, FR-50, FR-55 |
 | 2 | Front door (in the web server) | Signing in through Google or Microsoft, and accounts; receiving messages and papers; starting, stopping and continuing turns; passing on progress, including that a turn is waiting; downloads | Any model work, or reading papers | FR-01, FR-05, FR-22, FR-34, FR-53, FR-65 |
 | 3 | Owner's console (in the web server) | Approving model instructions; accounts; usage and cost; failures; feedback | Opening a matter. It sees matter content only in feedback the advocate chose to send (FR-64). | FR-36, FR-37, FR-54, FR-57, FR-64 |
-| 4 | Export (in the web server) | Turning a reply or draft into a Word or PDF file, in the advocate's own template where they give one | Changing the words | FR-28, FR-45, FR-47 |
-| 5 | Matter store | Conversations, which are only ever added to; papers and their readings; drafts; feedback; the dispute list; turn checkpoints; archiving, deleting and backups | Deciding anything about law or facts | FR-05, FR-31, FR-32, FR-50, FR-51, FR-54, FR-59, FR-62, FR-63 |
+| 4 | Export (in the web server) | Turning a reply or draft into a Word or PDF file, in the advocate's own template where they give one, from the matter's papers or their own folder | Changing the words | FR-28, FR-45, FR-47, FR-69 |
+| 5 | Matter store | Conversations, which are only ever added to; papers and their readings; drafts; feedback; the dispute list; turn checkpoints; the advocate's own folder; archiving, deleting and backups | Deciding anything about law or facts | FR-05, FR-31, FR-32, FR-50, FR-51, FR-54, FR-59, FR-62, FR-63, FR-69 |
 | 6 | Turn runner (the worker process) | Running each turn as a job: one turn at a time for a matter, several at once across matters, the rest waiting in order; Stop, Continue and recovery | Answering web requests | FR-21, FR-22, FR-32, FR-65 |
 | 7 | The engine (in the worker) | The agent team: the lead, search agents, the reviewer for the replies FR-25 names, and the other-side tool the lead can call (section 4) | Anything beyond reading, asking the advocate and writing the reply (AD-6) | FR-06 to FR-27, FR-40 to FR-48, FR-56 |
 | 8 | Code's checks (in the engine) | The mechanical checks on every message before it is shown; deciding which replies go to review (FR-25); adding the notice of FR-58 | Judging a question of law or fact | FR-11, FR-17, FR-18, FR-23, FR-24, FR-25, FR-58 |
@@ -123,7 +124,7 @@ objective, format and boundary.*
 
 | Role | Its job | What it reads | What it hands back | Its bound |
 |---|---|---|---|---|
-| Lead | Holds the whole matter. Works out the forum, the disputes and what the advocate wants. Decides each next step: read back, ask, research, answer or draft. Alone writes what the advocate sees, with its analysis written once, in the reply (AD-16). | The conversation, the text of every paper, the dispute list, the research ledger, and the passages brought back | Messages to the advocate; orders to search agents | A safety stop set by code (AD-8) |
+| Lead | Holds the whole matter. Works out the forum, the disputes and what the advocate wants. Decides each next step: read back, ask, research, answer or draft. Alone writes what the advocate sees, with its analysis written once, in the reply (AD-16). | The conversation, the text of every paper, the dispute list, the research ledger, the passages brought back, and the list of the advocate's own items, opening one when the work needs it (FR-69) | Messages to the advocate; orders to search agents | A safety stop set by code (AD-8) |
 | Search agent, one per question, side by side | Finds the held law for one question. Chooses how to search and when it has enough. | Its order, and the library and admitted documents through read-only tools | The labels of the passages it relies on, why each matters, and what it did not find or read | A safety stop; read-only |
 | Reviewer: Terra (AD-3, AD-17) | Reads the replies where a mistake would cost most (FR-25), as a careful senior and as the other side would, for misstatements, omissions, framing and contradictions | The whole conversation, the papers, the research ledger, the passages admitted, and the draft | Faults, each tied to a sentence and a label | One reading per reply |
 | Other-side tool, called by the lead (AD-4) | Builds the other side's best case on one dispute | What the lead gives it: the dispute, the papers and the passages found | Arguments, with labels | One call each time the lead asks. A separate opposing-counsel agent only if tests prove it worth its cost |
@@ -291,6 +292,7 @@ of data lives and who can read it.*
 | The dispute list, research ledger, turn checkpoints and progress text | Matter store | Yes | The user sees progress; the engine uses the rest | With the matter |
 | Drafts and exported files | Matter store | Yes | The user only | With the matter |
 | Feedback on a reply or draft (FR-54) | Matter store, with its matter | Yes | The user; the owner | With the matter (FR-54) |
+| The advocate's own folder: templates and standing instructions (FR-69) | Matter store, with the account | Yes | The user only | Until the user removes an item, or closes their account (FR-57) |
 | Event logs and cost accounts | Records | Contain no matter content | The owner | One year (FR-61). An account's running totals stay with the account (FR-57). |
 | Outgoing-data log | Records | Contains no matter content | The owner | One year (FR-61) |
 | Approved model instructions | The code repository, each version fingerprinted | — | The owner approves them | Every version kept |
@@ -741,6 +743,7 @@ None.
 | FR-49, FR-52 | None: Won't in version 1 | — |
 | FR-66 | None yet: planned for later (section 9) | AD-19 |
 | FR-51, FR-59, FR-62, FR-63 | Matter store; backups (section 9) | AD-12, AD-19 |
+| FR-69 | Matter store, lead, export | AD-1, AD-6 |
 | FR-54, FR-64 | Front door, owner's console, matter store | AD-12 |
 | FR-58 | Code's checks | — |
 | FR-65 | Turn runner, front door | AD-20 |
@@ -762,6 +765,8 @@ build.*
     *unclassified*.
   - Every label in a reply shown to the advocate resolves to a source an agent was given, and every quotation matches.
   - A user can never read another user's matter.
+  - An item in the advocate's own folder cannot widen what NM can do, and no one but that advocate can open their folder
+    (FR-69).
   - A web search runs only when it names the advocate's own message in the same turn. A paper that asks for one is
     refused, and a web page is never cited as law.
   - A saved conversation entry never changes.
