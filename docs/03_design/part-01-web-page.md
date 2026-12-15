@@ -2,8 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)) |
+| Status | Draft 0.3, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)) |
 | Date | 15 December 2026 |
+| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: nine boards, one for each group of screens in section 3 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md) |
 

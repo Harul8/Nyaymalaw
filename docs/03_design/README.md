@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.14, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.15, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
 | Built on | [01 Requirements](../01_requirements.md), version 1.11, and [02 Architecture](../02_architecture.md), version 1.7, with the decision records DR-001 to DR-014. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
@@ -23,6 +23,7 @@
 | 0.12 | 15 Dec 2026 | The owner accepted DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), asking also that every payment and its tax details be gathered in the owner's console and kept permanently (FR-75). The data gains the registration details, plans and payments. |
 | 0.13 | 15 Dec 2026 | Paying online and plans with prices move to version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)). Part 1, the web page: the archived look kept (DD-4), every screen, the picture of how NM works, and what the privacy notice and terms must change from the archive's. The map gains H51 to H53. DQ-10 proposes four things carried over from the archive. |
 | 0.14 | 15 Dec 2026 | DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)): dictation, "How NM checked this reply", time limits on the board and signed-in devices take their places in part 1. |
+| 0.15 | 15 Dec 2026 | Mock-ups of part 1's screens, in the archived look, on a private design canvas linked from part 1. |
 
 ## How to read this design
 
@@ -50,7 +51,7 @@ The design is split into files, so that each part can be designed, reviewed and 
 | [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.2 |
 | [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.1 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.2 |
-| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms | Draft 0.2 |
+| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.3 |
 | One file each for parts 2 to 4 | Each part to the template below | Not started |
 | Journeys and failures | The nine journeys traced through the parts; the failure table | Not started |
 | Reuse | Each candidate from the archive inspected: reused, rewritten or dropped, and why | Not started |
