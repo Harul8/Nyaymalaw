@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.6, for the owner's review |
+| Status | Draft 0.7, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -76,6 +76,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H47 | Save an export | Export → matter store | The Word or PDF file made from a reply or draft | Record | 5 Matter store |
 | H48 | Keep the turns | The turn runner, and the front door for Stop and Continue → matter store | The turns waiting in order, claiming a turn, renewing a worker's hold, a turn's state, the turns whose hold ran out | Call | 5 Matter store |
 | H49 | May I go on? | The engine → turn runner | Before each step: has the advocate pressed Stop, has a safety stop been reached, may the step be tried again; and the worker's hold renewed (AD-8) | Call | 6 Turn runner |
+| H50 | Work out a date or an amount | The lead → code's checks | A last day or a sum, worked out by code and cited by its C label (FR-17, FR-18). Proposed: DQ-5 | Call | 8 Code's checks |
 
 ## D. Leaving NM, always through the gateway
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.7, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.8, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 15 December 2026 |
 | Built on | [01 Requirements](../01_requirements.md), version 1.8, and [02 Architecture](../02_architecture.md), version 1.4, with the decision records DR-001 to DR-010. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
@@ -16,6 +16,7 @@
 | 0.5 | 15 Dec 2026 | DQ-3 accepted: the advocate's own folder is FR-69, a Should for version 1 ([DR-010](../decisions/DR-010-advocates-own-folder.md)). |
 | 0.6 | 15 Dec 2026 | The foundation parts: the matter store (part 5), records (part 12) and the gateway (part 11), each to the template. The map gains five hand-overs that were missing (H44 to H48); the shared list gains the access and gateway codes; the data gains the request record and each step's bound. |
 | 0.7 | 15 Dec 2026 | Part 6, the turn runner: resuming by running the turn again over its saved steps; one open turn per matter, which a new message continues; H49, one check before each step for Stop, the safety stops and the worker's hold. The matter store, the data and the map follow. |
+| 0.8 | 15 Dec 2026 | The engine and its tools: the engine (part 7), code's checks (part 8), the paper reader (part 9) and authority sources (part 10). The map gains H50; the shared conventions gain the way a model writes a label and five codes; the data gains the papers to work from. Three new questions for the owner: DQ-4 to DQ-6. |
 
 ## How to read this design
 
@@ -32,14 +33,18 @@ The design is split into files, so that each part can be designed, reviewed and 
 | File | What it holds | Status |
 |---|---|---|
 | This file | The method, the principles, and the template every part follows | Draft 0.1 |
-| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins | Draft 0.3 |
-| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.6 |
-| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.5 |
-| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.2 |
-| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the watchdog, health checks, alerts | Draft 0.1 |
-| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.1 |
+| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins | Draft 0.4 |
+| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.7 |
+| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.6 |
+| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.3 |
+| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the watchdog, health checks, alerts | Draft 0.2 |
+| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.2 |
 | [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.1 |
-| One file each for parts 7 to 10, and 1 to 4 | Each part to the template below: the engine and its tools next, then the screens | Not started |
+| [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.1 |
+| [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.1 |
+| [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.1 |
+| [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.1 |
+| One file each for parts 1 to 4 | Each part to the template below: the screens next | Not started |
 | Journeys and failures | The nine journeys traced through the parts; the failure table | Not started |
 | Reuse | Each candidate from the archive inspected: reused, rewritten or dropped, and why | Not started |
 
@@ -141,3 +146,6 @@ recorded in [`docs/decisions/`](../decisions/).
 | DD-3 | **A web search appears in the outgoing-data log by its number; the words of the query stay with the matter, locked.** This reads 02 AD-6 with section 8, which says that log holds no matter content. No change to 02. | [data.md](data.md), section 6 | Accepted ([DR-009](../decisions/DR-009-data-decisions.md)) |
 | DQ-2 | **What happens to the matters of a closed account?** FR-51 says NM deletes a matter only when the advocate does, so a closed account's matters would be kept for ever, unreachable. Proposed: suspending is the owner's step against misuse and keeps everything; closing is at the user's own request and deletes their matters as FR-51 does. Needs a decision record for 01 (FR-57). | [data.md](data.md), section 7 | Accepted: FR-51 and FR-57 changed ([DR-009](../decisions/DR-009-data-decisions.md)) |
 | DQ-3 | **The advocate's own folder,** asked for by the owner when accepting DR-009: templates for drafts and standing instructions, used in all the advocate's matters, like Claude's skills, and flexible enough to hold other material later. Proposed: one kind of entry, an item, with a name, when to use it, its contents and any files. The lead sees only the list of names with each turn, and opens an item when the work needs it, so a large folder costs little. An item is the advocate's instruction, but cannot widen what NM can do or set aside its requirements. Only the advocate sees it. It needs a new requirement, proposed as FR-69, a Should: *"The advocate can keep a folder of their own, apart from their matters, of material NM uses in all their matters, such as templates for drafts and standing instructions on how they want the work done. NM uses an item where it applies and shows which it used. An item never sets aside NM's rules on law and confidentiality. Only the advocate sees their folder."* | [data.md](data.md), section 5.4 | Accepted: FR-69, a Should for version 1 ([DR-010](../decisions/DR-010-advocates-own-folder.md)) |
+| DQ-4 | **When the lead holds that a point Terra faulted is right.** FR-25 says faults are corrected, or withheld where they cannot be. But a reviewer can be wrong too. Proposed: the lead answers each fault in one round. It corrects it; or withholds the point, with a plain note; or keeps it, and the advocate is shown Terra's concern beside the point, as a note. No fault is then dropped unseen, and a real disagreement is put to the advocate to judge. The alternative: every fault Terra raises is corrected or withheld, whatever the lead thinks. | [part-07-engine.md](part-07-engine.md), section 2.4 | Proposed |
+| DQ-5 | **A tool that works out dates and amounts, cited by a new label, C.** FR-17 and FR-18 ask for working that can be checked, and 02 AD-3 says code checks that it adds up. But code cannot reliably read working a model writes in its own words. Proposed: the lead works out every last day and every sum with a tool (H50), and cites the result by its C label; code then checks that the date or amount beside the label is the tool's result. It adds a label to AD-5's scheme, so it needs a decision record changing 02 section 5 and AD-5. Without it, code checks only that figures and dates match their pages, and the working is left to Terra and the advocate. | [part-08-checks.md](part-08-checks.md), H50 | Proposed |
+| DQ-6 | **The web search service,** which 02 AD-6 leaves to 03. Two ways: (a) the model provider's own web search, which adds no new processor, but runs inside the provider, where NM may not be able to check each page against its search, record each query before it goes, or refuse a search the advocate did not ask for; (b) a separate search service, approved as a processor and called through the gateway, with NM opening the pages itself, so that every rule of AD-6 is NM's own to enforce. Proposed: (b). The service is chosen by comparing a few on their terms for keeping queries, their price, and how well they find Indian legal sources, and the owner approves it before web search is switched on. Until then, web search stays off (FR-68 is a Should). | [part-10-authority-sources.md](part-10-authority-sources.md), section 4 | Proposed |

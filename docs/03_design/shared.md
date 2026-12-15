@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review |
+| Status | Draft 0.4, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -51,6 +51,7 @@ each one back into the exact text (02 section 5, AD-5).
 | S | A passage of a document admitted under FR-56 | S, the document's number, a point, the page or paragraph | S2.4 |
 | X | A dispute | X and its number | X2 |
 | W | A web page or search result the advocate asked for (FR-68) | W and its number | W3 |
+| C | *Proposed (DQ-5):* a date or amount worked out by code (H50) | C and its number | C2 |
 
 **Why some labels have two numbers.** Papers, admitted documents and judgments are documents with pages or paragraphs. "J4.17"
 and "J4.18" read naturally to a model as neighbouring paragraphs of one judgment, and "D3.12" as page 12 of paper 3. That helps
@@ -67,6 +68,9 @@ the model reason without any extra rule. Provisions, messages, disputes and web 
   The register is how code knows that a label was given to an agent (FR-11).
 - **A label resolves to the same text for the life of the matter.** If the library changes later, the passage keeps the
   version it was read from.
+- **How a model writes a label.** In square brackets, as *[D3.12]* or *[J4.17]*. A quotation is the words in quotation
+  marks, followed by its label. This is the only form asked of a model's writing, because code must find each label and
+  quotation to check it ([part-08-checks.md](part-08-checks.md)).
 - **The advocate never sees a label.** Code writes each one out as a proper citation: the paper and page, the Act and section,
   or the case and paragraph (02 AD-5).
 
@@ -113,6 +117,10 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `library.unavailable` | 10 | The library could not be searched | The research says so (FR-14) | Yes | The search's status is "library unavailable" |
 | `paper.unreadable_now` | 9 | A paper could not be read just now | This paper will be read again | No | Marked unread, and read again later |
 | `upload.malware` | 9 | A file appears to carry malware | This file was not read, and why | No | Not read (FR-60) |
+| `paper.locked` | 9 | The file is locked with a password | This paper is locked; please send an unlocked copy. NM never asks for the password (FR-23) | No | Not read |
+| `paper.damaged` | 9 | The file cannot be opened | This paper could not be opened | No | Not read |
+| `paper.kind_not_read` | 9 | A kind of file NM does not read | This kind of file is not read, and which kinds are | No | Not read |
+| `web.not_asked` | 10 | A web search did not name the advocate's own message in this turn (02 AD-6) | Nothing directly; the lead is told why | No | Refused |
 | `upload.unchecked` | 9 | The malware checker is unavailable | This file is waiting for its safety check | Yes | Waits unread; checked when the checker is back |
 | `step.ended_without_record` | 12 | A step started and never ended: a crash, or a process killed | NM was interrupted, and is carrying on from its last save | Yes | The turn resumes from its last save |
 | `store.backup_failed` | 5 | The daily backup failed | Nothing | Yes | Tried again within a bound |

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review |
+| Status | Draft 0.2, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 12), section 7, AD-10; [data.md](data.md), section 5.3 |
@@ -73,7 +73,7 @@ matter. The kind of error and the place in the code are enough to find the fault
 | Used by | Records asks; every part answers |
 | Purpose | Find a part that has stopped working before an advocate does (AD-10, point 8). |
 | Input | None. |
-| Task | The part checks itself and answers. Each part's file says what it checks. Records checks the free disk space, the age of the last good backup, and that the data folder is where [data.md](data.md), section 2, says. |
+| Task | The part checks itself and answers. Each part's file says what it checks. Records checks the free disk space, the age of the last good backup, that the data folder is where [data.md](data.md), section 2, says, and that Windows' automatic sample submission is off ([part-09-paper-reader.md](part-09-paper-reader.md), section 3.1). |
 | Output | *Working*, or *not working* with its code; and the measure, where there is one, such as the free space. |
 | Bound | 10 seconds. No answer counts as *not working*. |
 
@@ -111,7 +111,7 @@ Every part provides this card, in the shape above. That is why the map says its 
 **Health checks (AD-10, point 8).**
 - They run every five minutes in the web server.
 - They cover the worker, the gateway's reach to the provider, the malware checker, the tunnel, free disk space, the age of
-  the last backup, and the data folder's place.
+  the last backup, the data folder's place, and Windows' automatic sample submission being off.
 - Each writes an event. A check that fails writes `health.check_failed`, and the owner is emailed.
 - The outside check (H37) covers what no check on the computer can: that the computer itself is off.
 

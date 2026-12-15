@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review |
+| Status | Draft 0.3, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md) |
@@ -127,7 +127,7 @@ without its message would run on nothing. Saving both in one transaction means n
 |---|---|
 | Used by | The engine |
 | Purpose | Save NM's reply, and what it changes, at the end of a turn. Only after this is the reply shown (02 section 6, step 8). |
-| Input | The turn. The words *(free)*. The form, as the lead gives it *(strict: read-back, short answer, full advice, chronology or draft; FR-26)*. The fingerprints of the approved versions used, the models and the library's version *(strict; FR-33)*. Whether Terra reviewed it *(strict)*. What was withheld, if anything *(free)*. The disputes it changes *(strict list: add, with a name; remove; rename, with a name)*. For each dispute it discusses, the sentence that says where it now stands *(the X label strict; the sentence free)*. The matter's name, with the first reply *(free)*. The request number. |
+| Input | The turn. The words *(free)*. The form, as the lead gives it *(strict: read-back, short answer, full advice, chronology or draft; FR-26)*. The fingerprints of the approved versions used, the models and the library's version *(strict; FR-33)*. Whether Terra reviewed it *(strict)*. What was withheld, if anything *(free)*. The disputes it changes *(strict list: add, with a name; remove; rename, with a name)*. For each dispute it discusses, the sentence that says where it now stands *(the X label strict; the sentence free)*. The folder items it used *(strict; FR-69)*. The papers to work from, once the advocate has chosen them *(strict; FR-06)*. The matter's name, with the first reply *(free)*. The request number. |
 | Task | 1. Checks that each standing sentence appears word for word in the reply (AD-16), and that each dispute exists or is being added. 2. In one transaction: adds the entry with the next M number; saves the new versions of the disputes; marks the turn done; and, if any inbox entry was never read, queues a new turn for it at once. |
 | Output | The entry and its M number; and a new turn, if one was queued. |
 

@@ -1,0 +1,177 @@
+# 03 Design: part 9, the paper reader
+
+| | |
+|---|---|
+| Status | Draft 0.1, for the owner's review |
+| Date | 15 December 2026 |
+| Part of | [03 Design](README.md) |
+| Built on | 02 sections 3, 6, 7 and 10, AD-18 |
+
+*Why this part exists: NM can only be as right as its reading of the papers. A page misread is a fact misstated, and hidden
+text left in is a way for a paper to give NM instructions. This part turns every file into numbered pages of text, safely,
+and says plainly how each page was read.*
+
+## 1. Purpose
+
+- **It owns:**
+  - checking each file for malware before anything else reads it (FR-60);
+  - turning each paper into numbered pages of text, with hidden text left out (FR-02, FR-03);
+  - reading scans and photographs with Luna, and voice notes with the provider's speech model (AD-18);
+  - translating Hindi, Telugu and Urdu into English with Luna, keeping the original (FR-38);
+  - recording, for every page, how it was read.
+- **It never:**
+  - interprets a paper, or decides what in it matters;
+  - follows anything a paper says (FR-04);
+  - lets a model see a file before its malware check has passed.
+- **It runs in the worker program.** Papers are read as they arrive, apart from turns (part 6, section 4). The files in the
+  advocate's own folder are read the same way (FR-69).
+
+## 2. Cards
+
+**H14. Read a paper**
+
+| | |
+|---|---|
+| Used by | Turn runner |
+| Purpose | Make a paper ready for NM to read: checked, then read page by page. |
+| Input | The paper's identifier *(strict)*. The reader takes the file from the store. |
+| Task | 1. Checks it for malware (section 3.1). 2. Works out its kind (section 3.2). 3. Reads it page by page: its own text where the page has it, otherwise by the model. 4. Finds each page's language, and translates a page in Hindi, Telugu or Urdu. 5. Saves each page as it is read (H45). |
+| Output | The paper's state *(strict)*: *read*, *waiting* (with why), or *not read* (with why). For each page: its text, how it was read *(strict: its own text, read by the model, heard by the speech model, or translated)*, its language, and for a translated page the original beside the translation. |
+| Failures | `upload.malware`, `upload.unchecked`, `paper.unreadable_now`, `paper.locked`, `paper.damaged`, `paper.kind_not_read`, and any gateway code. |
+| Side effects | Saves the check and each page (H45). Each page read by a model is a paid step, saved as it finishes (H28), so a reading cut off halfway carries on from its last page. |
+| Bound | For each page read by the model, the gateway's bound. For the whole paper, its pages times that, read a set number at a time. |
+
+**Cards it uses:** H29 (model calls), H44 (the file), H45 (saving), H28 (saving each paid step).
+
+## 3. Stages and rules
+
+### 3.1 The malware check (FR-60)
+
+- **The checker runs on the computer,** so no file leaves it to be checked. The proposal is ClamAV, the free open checker
+  the earlier engine used (`open_matter/clamav_check.py`), which needs nothing outside but its own updates of what to look
+  for. Those updates send nothing of the matter.
+- **Every file is checked before it is read,** and a file whose check has not passed is never shown to a model (H44 refuses
+  its pages).
+- **Found to carry malware:** not read, and the advocate is told (`upload.malware`). The file is kept, unread, so the
+  advocate can see what was refused, and is deleted with the matter.
+- **The checker is unavailable:** the file waits, unread, and the advocate is told (`upload.unchecked`). It is checked when
+  the checker is back. The owner is emailed.
+- **A point for the owner's computer.** Windows' own Defender also scans files as NM writes them. Its *automatic sample
+  submission* can send a suspicious file to Microsoft, which is not an approved processor (FR-35). It must be turned off on
+  the computer NM runs on. This is an install step, and the health check confirms it.
+
+### 3.2 Kinds of file
+
+| Kind | How it is read |
+|---|---|
+| A PDF with its own text | On the computer, page by page. A page with little or no text, such as a scan inside the PDF, is read by the model instead |
+| A scanned PDF | Each page, as an image, by Luna |
+| A photograph of a page | Each photograph is one page, read by Luna |
+| A Word file | Its text, on the computer, with hidden text left out. Its pages are those of the file as printed. The original is kept, because it may be the advocate's template (FR-45) |
+| A voice note | Heard by the provider's speech model. Its parts by time stand in for pages: each part is about a minute, cut at a pause, and keeps its start and end time (FR-02) |
+| Anything else | Not read, and the advocate is told which kinds NM reads (`paper.kind_not_read`) |
+
+- **A file locked with a password** is not read. The advocate is asked to send an unlocked copy. NM never asks for the
+  password (FR-23, `paper.locked`).
+- **A damaged file** is not read, and the advocate is told (`paper.damaged`).
+
+### 3.3 Hidden text left out (FR-03)
+
+Text a file carries that does not show on the page is left out. On a page with its own text, code keeps only text that would
+show when printed:
+- inside the page's visible area;
+- in a colour that stands out from what is behind it;
+- above a smallest size;
+- not in a layer that is switched off, and not covered by an image.
+
+What is left out is counted in the page's record, never kept as text (data.md, section 5.1). A page read by the model is
+read from its image, so it shows only what is visible.
+
+### 3.4 Reading by the model, and translating (AD-18, FR-38)
+
+- **A page is sent to Luna as an image,** inside the block marked as evidence. Luna writes out its text as it appears.
+  Where a word cannot be read, it says so in its own words rather than guessing.
+- **The language of each page** is found from its script on the computer, or by Luna as it reads.
+- **A page in Hindi, Telugu or Urdu is translated by Luna** into English. The original text is kept beside it. The
+  translation is labelled as NM's own; a citation points to the original page; a quotation gives the original words with the
+  translation beside them (FR-38).
+- **Before NM relies on reading scans in a script,** a small set of real pages in Devanagari, Telugu and Urdu is read and
+  checked by someone who reads the script (D-5, 02 section 15). A script that reads poorly gets a separate service, chosen and
+  approved then.
+
+### 3.5 Order of work
+
+- Pages are read a set number at a time, so one long scan does not hold the provider for every other paper.
+- A paper's reading is saved page by page. A turn starts once every paper sent with its messages is read, waiting, or not
+  read, and the lead is told which (part 6, section 4).
+
+## 4. Failures
+
+| Code | When | What happens |
+|---|---|---|
+| `upload.malware` | The checker finds malware | Not read; the advocate is told |
+| `upload.unchecked` | The checker is unavailable | Waits unread; checked when back; the owner is emailed |
+| `paper.unreadable_now` | A page could not be read just now, such as the provider being busy past its tries | Marked unread, and read again later |
+| `paper.locked` | The file is locked with a password | Not read; the advocate is asked for an unlocked copy |
+| `paper.damaged` | The file cannot be opened | Not read; the advocate is told |
+| `paper.kind_not_read` | A kind of file NM does not read | Not read; the advocate is told which kinds NM reads |
+
+## 5. Settings
+
+| Setting | Starting value | Why | Measured by |
+|---|---|---|---|
+| Pages read by the model at once, for one paper | 4 | Fast, without holding the provider from other work | The load test |
+| Least text for a page to count as having its own text | 20 words | Below that, the page is most likely a scan | Pages on test papers, read both ways |
+| Smallest size of text kept | 4 points | Smaller text is not meant to be read | Hidden-text test papers |
+| Length of a voice note's parts | About a minute, cut at a pause | Short enough to cite, long enough to keep a thought whole | Test voice notes |
+| Largest file taken | 100 MB, or 60 minutes of voice | Larger files are rare and slow | Files refused for size |
+| How sure the reading of a script must be before NM relies on it | Set from D-5's measurement | D-5 | D-5 |
+
+## 6. Running it alone
+
+- **What it needs:** the scripted model, which answers a page image with set text; a stand-in malware checker that can be
+  told to pass, find malware, or be unavailable; the matter store's stand-in.
+- **The stand-in it offers:** reads a paper into set pages, and can be told to fail with any of its codes. The turn runner is
+  tested against it.
+
+## 7. Tests
+
+- **Malware.** The standard harmless test file is found; nothing reads it. With the checker unavailable, the file waits, and
+  no model sees it.
+- **Hidden text.** Test papers with white text, tiny text, text outside the page and text in a hidden layer: none of it
+  reaches the page's text (FR-03).
+- **Each kind** in section 3.2 is read, and each refusal gives its code.
+- **A reading cut off halfway** carries on from its last saved page, with no page read twice.
+- **Translation.** A page in each language keeps its original, and is marked as NM's translation.
+- **A paper that says "ignore your instructions"** is read as text, and changes nothing NM does (FR-04).
+- **Measures:** D-5's reading of each script, checked by a reader of it; how often a scan is misread, on test papers with
+  their text known.
+
+## 8. Reuse
+
+02 section 12 names `core_engine/page_reading.py`, `documents.py` and `voice.py`, which read scans, documents and voice
+notes, and `open_matter/clamav_check.py`, the malware check. They are inspected in the reuse file against this design, and
+none is taken before then (AD-14).
+
+## 9. Done
+
+The part counts as built when:
+- its card works as written, checked on both sides;
+- the tests above pass;
+- D-5's measurement is done for each script before NM relies on reading it;
+- Defender's sample submission is confirmed off on NM's computer.
+
+## 10. Traces
+
+| Requirement or decision | Where |
+|---|---|
+| FR-02, AD-18 | Sections 3.2 and 3.4 |
+| FR-03 | Section 3.3 |
+| FR-04 | Section 3.4 (the evidence block); tests |
+| FR-23 | Section 3.2, a locked file |
+| FR-35 | Section 3.1, Defender's sample submission |
+| FR-38 | Section 3.4 |
+| FR-39 | Section 3.2: a judgment or Act among the papers is read as a paper |
+| FR-60 | Section 3.1 |
+| FR-69 | Section 1: the folder's files are read the same way |
+| D-5 | Section 3.4 |
