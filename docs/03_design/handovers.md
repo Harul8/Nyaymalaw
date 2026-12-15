@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.12, for the owner's review |
+| Status | Draft 0.13, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -43,13 +43,14 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H51 | Register and the profile | Web page → front door | At the first sign-in, the user's registration, with the one-time code that confirms a mobile number (DQ-12); later, their details to see and change (FR-53, FR-58, FR-70; DR-012) | Call | 2 Front door |
 | H52 | The allowance | Web page → front door | How much of the user's allowance is left, and whether NM may go on (FR-72, FR-73; DR-013) | Call | 2 Front door |
 | H53 | Dictate a message | Web page → front door → gateway → AI model provider | A recording from the message box, turned into words for the advocate to correct before sending (DR-014) | Call | 2 Front door |
+| H56 | Email and password | Web page → front door | Joining, signing in and setting a new password with an email address (FR-34; proposed, DQ-13) | Call | 2 Front door |
 
 ## B. The owner
 
 | # | Name | From → to | What passes | Kind | Card in |
 |---|---|---|---|---|---|
 | H10 | Turns and failures | Owner's console → records | Each turn's timeline, failures, costs, and the daily summary (FR-37, FR-67) | Call | 12 Records |
-| H11 | Accounts | Owner's console → front door | List accounts, suspend one, or lift a suspension; give an account more allowance, or a plan of its own (FR-57, FR-72; DR-009, DR-013) | Call | 2 Front door |
+| H11 | Accounts | Owner's console → front door | List accounts, suspend one, or lift a suspension; let a user back in who has lost their way to sign in (DQ-13); give an account more allowance, or a plan of its own (FR-57, FR-72; DR-009, DR-013) | Call | 2 Front door |
 | H12 | Model instructions | Owner's console → gateway | Approve a version of the instructions a model is given (FR-36) | Call | 11 Gateway |
 | H13 | Feedback sent | Owner's console → matter store | Only what advocates chose to send as feedback (FR-64) | Call | 5 Matter store |
 
@@ -90,7 +91,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H31 | A backup | Matter store → gateway → backup storage | The locked daily backup, never its key (AD-19); and the daily check that no copy older than 30 days is left (FR-63) | Call | 11 Gateway |
 | H32 | An alert | Records → gateway → mail | A code and a time, never matter content and no link (AD-10) | Call | 11 Gateway |
 | H33 | Signing in | Front door → gateway → Google or Microsoft | Who the user is (AD-15). The web server uses the gateway's shared code (DR-008) | Call | 11 Gateway |
-| H55 | A one-time code | Front door → gateway → SMS service, or mail | A code to a user's own mobile number or email address, in fixed words (proposed, DQ-12) | Call | 11 Gateway |
+| H55 | A one-time code or account notice | Front door → gateway → SMS service, or mail | A code, or a fixed notice about the account, to a user's own mobile number or email address (proposed, DQ-12, DQ-13) | Call | 11 Gateway |
 
 ## E. Records, health and NM's own jobs
 

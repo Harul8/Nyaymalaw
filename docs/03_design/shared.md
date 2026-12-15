@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.7, for the owner's review |
+| Status | Draft 0.8, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -136,7 +136,9 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `records.balance_differs` | 12 | An account's balance does not agree with the recorded costs of its calls | Nothing | Yes | Nothing is changed by itself; the owner puts it right |
 | `access.not_yours` | Any | A call named a matter, item or record the account may not see ([part-05-matter-store.md](part-05-matter-store.md), section 2.1) | This could not be found | Yes | Answered as "not found" |
 | `access.not_signed_in` | 2 | A request came with no live session | Please sign in | No | Refused; the page keeps what was being written |
-| `access.signin_failed` | 2 | The provider refused, the person cancelled, or the check value did not match | Sign-in did not finish | Only if it repeats | The sign-in page again |
+| `access.signin_failed` | 2 | The provider refused, the person cancelled, the check value did not match, or the email address or password was wrong | Sign-in did not finish; for a password, that the address or the password is not right, never which | Only if it repeats | The sign-in page again |
+| `access.password_weak` | 2 | A new password is too short, or one that many people use | Which of the two, and what would do | No | Nothing is changed |
+| `access.too_many_tries` | 2 | Too many wrong passwords for one address, or from one place | When to try again, and that nothing is locked | Only if it repeats | No password is checked until the pause has passed |
 | `access.suspended` | 2 | A suspended account tried to do more than see that it is suspended | That it is suspended, and how to ask why | No | Refused, apart from closing the account |
 | `access.allowance_used` | 2, 11 | A message, a dictation or a model call was asked for with no allowance left | That it is used up, and how to ask for more | No; the console shows it | A new message is not taken, and stays in the box. A turn under way pauses with its work kept; Continue resumes it once there is more |
 | `access.code_refused` | 2 | A one-time code was wrong, had run out, or was tried too often | That it did not match or has run out, and that a new one can be sent | Only if it repeats | Nothing is confirmed |

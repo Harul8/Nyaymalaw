@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review. DQ-11 and DQ-12 rewritten on the owner's answers of 15 December 2026; DQ-13 proposed |
+| Status | Draft 0.3, for the owner's review. DQ-11 to DQ-13 rewritten on the owner's answers of 15 December 2026; their wording awaits the owner's yes |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md) |
@@ -14,7 +14,8 @@ for every request, and the parts behind it never face the internet.*
 ## 1. Purpose
 
 - **It owns:**
-  - signing in through Google or Microsoft, signed-in devices, and signing out (FR-34, AD-15);
+  - signing in through Google or Microsoft, or with an email address and password (DQ-13); signed-in devices, and signing out
+    (FR-34, AD-15);
   - registration, the profile and closing an account (FR-53, FR-57, FR-58, FR-70);
   - confirming a mobile number, and where needed an email address, with a one-time code (DQ-12);
   - the allowance: what has been given, how much is left, and whether NM may go on (FR-72, FR-73);
@@ -36,12 +37,13 @@ Every card here is at version 1. What every card shares is written once, in 2.1.
 
 1. **Who is asking comes from the signed-in session, never from the request.** A request that names an account is ignored; the
    account is the session's.
-2. **Before anything else, the front door checks, in this order:** that the session is live; that the account may do what is
+2. **Before anything else, the front door checks, in this order:** that the session is live (except for signing in, H1 and H56,
+   and H37); that the account may do what is
    asked (section 3.2); and, for anything that changes NM, that the request came from NM's own page (section 3.3).
 3. **Every refusal reads the same to the outside** where telling more would help an intruder. A matter that does not exist and
    a matter that is someone else's both answer "not found" ([part-05-matter-store.md](part-05-matter-store.md), section 2.1).
 4. **Every call writes its start and end as events** (H34), with the account's number, the card and the outcome, and never a
-   name, an email address or a word of a matter.
+   name, an email address, a password, a code or a word of a matter.
 5. **Bound:** answers within one second, apart from uploads, downloads, dictation and the progress stream. To be measured
    with 50 users.
 
@@ -52,7 +54,7 @@ Every card here is at version 1. What every card shares is written once, in 2.1.
 | | |
 |---|---|
 | Used by | Web page |
-| Purpose | Let a person in through their Google or Microsoft account, and nobody else (FR-34, AD-15). |
+| Purpose | Let a person in through their Google or Microsoft account (FR-34, AD-15). With an email address and password: H56. |
 | Input | *Start*, with the provider *(strict: Google or Microsoft)*. *Return*, with what the provider gave the browser *(strict)*. *Sign out.* |
 | Task | *Start:* sets a one-use check value in a short-lived cookie, and sends the browser to the provider's own sign-in page. *Return:* checks the value, asks the gateway who the person is (H33), and finds their account by the provider's account number, as a keyed fingerprint ([data.md](data.md), section 5.2). If there is none, starts an account in the state *registering*. Then opens a session, with the browser and system it was opened from (DR-014). *Sign out:* ends this session. |
 | Output | The session, in a cookie the page's scripts cannot read; and whether the account still needs to register, is suspended, or is ready. |
@@ -63,6 +65,18 @@ Every card here is at version 1. What every card shares is written once, in 2.1.
 *Why the account number and not the email address:* an email address can change hands, and Microsoft does not promise that
 every work account's address is checked. The provider's account number stays the same for the life of the account. So the
 number says who a person is, and the address is only kept and shown.
+
+**H56. Email and password** *(DQ-13)*
+
+| | |
+|---|---|
+| Used by | Web page |
+| Purpose | Let a person join, sign in and set a new password with an email address, without Google or Microsoft (FR-34). |
+| Input | *Join:* the email address; then the code sent to it, with the password chosen *(all strict)*. *Sign in:* the address and the password; and, on a device NM does not know, the code sent to the mobile number *(strict)*. *Forgot:* the address; then two confirmations and the new password *(strict)*. *Change* or *add* a password, from the profile. *Add* or *remove* a Google or Microsoft account, from the profile. |
+| Task | As section 3.7. *Join* starts an account in the state *registering*, once the code has shown the address is theirs; registration then goes on as for anyone (H51). *Sign in* opens a session exactly as H1 does. |
+| Output | As H1. Every answer about an address is the same whether NM knows the address or not. |
+| Failures | `access.signin_failed`, `access.password_weak`, `access.too_many_tries`, `access.code_refused`, `access.codes_limit`; those of H55. |
+| Side effects | An account, a session or a new password saved. After a new password, every session of the account ends, and its user is told by email. |
 
 **H51. Register and the profile**
 
@@ -143,8 +157,8 @@ when its matters are gone.
 |---|---|
 | Used by | Owner's console |
 | Purpose | Let the owner see every account, and act on one (FR-57, FR-72). |
-| Input | The owner's account *(strict)*. *List.* *Suspend* or *lift*, with the account *(strict)* and a note *(free)*. *Give*, with the account, and either more allowance or a plan of its own: an amount, and, for a plan, its period, at most a year *(strict)*; and a note *(free)*. The request number, for a write. |
-| Task | *List:* each account's name, email address, advocate statement, state, when it joined and last signed in, its allowance and how much is left. *Suspend:* ends its sessions at once; nothing is deleted. *Give:* adds to what the account has been given, as a new line. Every act records who, when and why. |
+| Input | The owner's account *(strict)*. *List.* *Suspend* or *lift*, with the account *(strict)* and a note *(free)*. *Let back in*, with the account and a note, for a user who has lost their way in (section 3.7). *Give*, with the account, and either more allowance or a plan of its own: an amount, and, for a plan, its period, at most a year *(strict)*; and a note *(free)*. The request number, for a write. |
+| Task | *List:* each account's name, email address, advocate statement, state, when it joined and last signed in, its allowance and how much is left. *Suspend:* ends its sessions at once; nothing is deleted. *Let back in:* counts as one of the two confirmations a new password needs, for a day; it opens nothing by itself. *Give:* adds to what the account has been given, as a new line. Every act records who, when and why. |
 | Output | As asked. |
 | Failures | Any account other than the owner's is refused (`access.not_yours`), and the owner is emailed. |
 
@@ -184,7 +198,7 @@ that away.
   or closed (section 5). An open progress stream counts as use, so a long turn does not sign anyone out.
 - **A restart signs no one out,** because sessions are kept in the store.
 - **The owner's account is marked once, on the computer itself,** and never from the web, so no sign-in can make someone the
-  owner.
+  owner. It is opened only through Google or Microsoft, never with a password, because it reaches every account.
 
 ### 3.3 Requests from elsewhere
 
@@ -204,8 +218,9 @@ is what keeps trials from being taken over and over at the owner's cost.*
 - **The mobile number** is confirmed once, at registration, by a code sent by SMS. Only Indian numbers are taken at first. A
   person with another number, or whom the SMS does not reach, writes to NM's support address, and the owner can help them by
   hand.
-- **The email address** gets a code only when Google or Microsoft has not itself confirmed it, which can happen with a
-  Microsoft work account. For the rest, the provider has already done what the code would do.
+- **The email address** gets a code when someone joins with it (section 3.7), and when Google or Microsoft has not itself
+  confirmed it, which can happen with a Microsoft work account. For the rest, the provider has already done what the code
+  would do.
 - **One trial for each number.** A number that has had a trial may register again, but with no allowance until the owner gives
   some. NM remembers the number by a keyed fingerprint, which cannot be turned back into the number without NM's key.
 - **A code** has six digits, works once, and runs out (section 5). NM keeps only its keyed fingerprint. After a few wrong tries
@@ -235,12 +250,43 @@ is what keeps trials from being taken over and over at the owner's cost.*
 - A download is served as a file to save, never opened inside NM's own page. A paper someone uploaded could otherwise run as a
   page with the advocate's own access.
 
+### 3.7 Email and password
+
+*Why it needs more care than Google or Microsoft: with those, the provider guards the password, notices a strange sign-in and
+asks for a second proof. With NM's own passwords, all of that is NM's work, and behind the password are privileged matters.*
+
+- **Joining.** The address comes first, and a code proves it before a password is chosen. If the address already has an NM
+  account, the page says the same thing as for a new one, and the mail says instead that there is an account and which way to
+  sign in. So the page never tells a stranger who uses NM.
+- **The password** must be long, and not one that many people use. There is no rule about capitals, numbers or symbols, and no
+  forced change. The current standard says to impose neither
+  ([NIST](https://pages.nist.gov/800-63-4/sp800-63b/authenticators), read 15 December 2026). Pasting one from a password manager
+  always works.
+- **What NM keeps** is a one-way result of the password, made slowly on purpose, so that guessing
+  is slow and costly even for someone who stole the store. Nobody can read the password back, the owner included.
+- **A device NM does not know** also needs a code sent to the confirmed mobile number. A stolen password alone therefore opens
+  nothing. A known device is remembered for a time by a secret of its own (section 5). The device someone joins on counts as
+  known.
+- **A forgotten password** is replaced only with two confirmations out of three: a code to the email address, a code to the
+  mobile number, and the owner's *let back in* after speaking to the person. One alone is never enough: a mailbox can be broken
+  into, and a mobile number can be taken over. The owner cannot open anyone's account, because at least one code always goes to
+  the user. For the same reason, someone who can receive neither code cannot be let back in. NM sends a code, never a link (FR-23).
+- **Wrong tries are limited,** for each address and for each place they come from. Nothing is locked: the pause passes by itself,
+  and the page says when. Tries from a known device are counted apart, so a stranger's guesses cannot keep the user out.
+- **The same words, in the same time,** whether the address or the password was wrong.
+- **More than one way in.** From the profile, with a code to the mobile number, a user may add a password to a Google or
+  Microsoft account, or the other way round. Someone who loses one way then still has the other. The last one cannot be removed.
+- **Accounts are never joined by themselves** because two addresses match. If they were, someone who set up an account with
+  another person's address could wait for that person to arrive in it.
+
 ## 4. Failures
 
 | Code | When | The user is told |
 |---|---|---|
 | `access.not_signed_in` | There is no live session | Please sign in. What was being written stays in the box |
-| `access.signin_failed` | The provider refused, the person cancelled, or the check value did not match | Sign-in did not finish |
+| `access.signin_failed` | The provider refused, the person cancelled, the check value did not match, or the email address or password was wrong | Sign-in did not finish; for a password, that the address or the password is not right, never which |
+| `access.password_weak` | A new password is too short, or one that many people use | Which of the two, and what would do |
+| `access.too_many_tries` | Too many wrong passwords for one address, or from one place | That there were too many tries, when to try again, and that nothing is locked |
 | `access.suspended` | The account is suspended | That it is, how to ask why, and that it can still be closed |
 | `access.allowance_used` | A message or a dictation is sent, or a model call is about to start, with nothing left | That the allowance is used up, and how to ask for more. A message stays in the box; a turn under way is paused |
 | `access.code_refused` | The code typed is wrong, has run out, or was tried too often | That it did not match or has run out, and that a new one can be sent |
@@ -263,6 +309,11 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
 | Longest dictation | 5 minutes, as the archive's page | A message, not a hearing; longer recordings are voice notes | Recordings cut short |
 | An account left registering | Removed after a day | It holds a person's address for nothing | — |
 | When the allowance counts as low | 20% left | Time to ask for more before a turn pauses | How often turns pause for it |
+| Shortest password | 12 characters; up to 256 taken | The standard asks for 15 with no second check and 8 with one. NM's second check comes only on a new device, so it sits between | Passwords refused; what users say |
+| Passwords refused as common | A list kept with the installed code; also the user's own name and address | These are tried first by anyone guessing | Passwords refused |
+| How passwords are made one-way | Argon2id, 19 MB of memory, 2 passes | The least that OWASP recommends ([its guide](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), read 15 December 2026). The archive's setting is below today's least | Time for one sign-in |
+| Wrong passwords before a pause | 5 for one address, 20 from one place, in 15 minutes, as the archive | A slip or two is normal, and chambers share one connection | Pauses |
+| How long a known device is remembered | 30 days since its last use, as the archive | A lost or sold device should not stay known | Codes asked for |
 | How long a code lasts | 15 minutes, as the archive | Long enough for a slow SMS | Codes that run out |
 | Tries for one code | 5, as the archive | A slip or two is normal; guessing is hopeless | Codes that die |
 | Codes one number or one account may ask for | One a minute, 5 a day | A lost SMS can be sent again | The limit being reached |
@@ -286,6 +337,10 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
   take it past zero by one call at most. A turn that runs out pauses, and after more is given it finishes with no call repeated.
 - **Codes.** A wrong, old or used code confirms nothing. The same number on a second account gets no second trial. No code and
   no number appears in any event or log.
+- **Passwords.** An address NM knows and one it does not get the same words in the same time. A right password on an unknown
+  device opens nothing without the code. Each single confirmation, the owner's included, fails to set a new password; each pair
+  works. A new password ends every session. The pause passes by itself, and a stranger's tries do not stop a known device. The
+  password is in no event, log, file or answer.
 - **Both sides of each card,** against the stand-ins above.
 - **Each failure, forced:**
   - a session that has ended in the middle of a progress stream;
@@ -313,9 +368,11 @@ Under `Archived/nm/`. Each piece is inspected before it is taken (AD-14), and br
 | `arrive/advocate_contracts.py`, lines 532 to 609 | A session: only the fingerprint kept, a longest length, an idle limit, and the reason it ended | Section 3.2 |
 | `app/api.py`, from line 2932 | Dictation in the mode where words appear when the speaker stops | H53. The live mode and the settings page for it are not taken (DR-014) |
 | `arrive/store_pending_accounts.py` (230 lines) and `arrive/account_confirmation_contracts.py` | Six-digit codes: made, sent again, tried at most five times, gone after 15 minutes | Section 3.4. It keeps the code itself, locked; NM keeps only a fingerprint |
-| `arrive/attempts_contracts.py` (112 lines) | Limits on wrong tries, for one person and for one place | Section 3.4's limits |
+| `arrive/attempts_contracts.py` (112 lines) | Limits on wrong tries, for one person and for one place, that pass by themselves | Sections 3.4 and 3.7 |
 | `arrive/mail_gmail.py` (105 lines) | Mail through the owner's Gmail account | H55, for an email code |
-| `arrive/` (the rest) | Passwords, reset links, approving professionals | Not taken: none of it is needed (AD-15, DR-012), unless DQ-13 is decided the other way |
+| `arrive/advocate_contracts.py`, lines 221 to 300 and 465 to 471 | A password made one-way with its settings kept beside it; a compare that takes the same time; the same work done for an address nobody has | Section 3.7, with today's settings. Its rule (8 characters with four kinds of character) is not taken |
+| `app/api.py`, lines 1193 to 1257 | Asking for a new password: the same answer either way, every try counted, all sessions ended | Section 3.7. Its emailed link is replaced by codes (FR-23) |
+| `arrive/` (the rest) | Emailed reset links, approving professionals, the file-based account store | Not taken (DR-012, DD-1) |
 | `app/api.py` (the rest, 3,163 lines) | Routes for the archived engine | Not taken (02 section 12) |
 
 ## 9. Done
@@ -324,6 +381,7 @@ The part counts as built when:
 - every card above passes its tests from both sides;
 - the stand-in front door drives part 1's screens through every Playwright scenario;
 - the owner has registered NM with Google and with Microsoft, and signed in with each;
+- a test user has joined with an email address, signed in on a second device, and set a new password;
 - the load test passes with 50 people connected;
 - the SMS service is chosen, approved and registered (DQ-12), and a code has reached a real phone;
 - the owner has set the support address and the trial allowance.
@@ -336,7 +394,8 @@ The part counts as built when:
 | FR-05, FR-50 | Through H2 and H7 |
 | FR-22 | Through H6 |
 | FR-29, FR-65, FR-67 | H5 |
-| FR-34, AD-15 | H1; sections 3.1 and 3.2 |
+| FR-23 | Sections 3.4 and 3.7 |
+| FR-34, AD-15 | H1, H56; sections 3.1, 3.2 and 3.7; DQ-13 |
 | FR-53, FR-58, FR-70 | H51 |
 | FR-57, DR-009 | H11, H41; section 3.1 |
 | FR-31, FR-32 | Section 3.5 |
@@ -386,14 +445,26 @@ The part counts as built when:
     provider's page, seen only in search results, gives the same fee as yearly, so it must be confirmed;
   - pay for each SMS: about 10 to 45 paise on providers' own pages, seen only in search results that day, and to be confirmed.
 
-**DQ-13. Passwords.**
-- *The owner's idea, 15 December 2026:* the codes could also be used to reset a password.
-- *The difficulty:* NM has no passwords to reset. Users sign in only through Google or Microsoft (FR-34, AD-15), as the owner
-  decided in DR-002 and again in DR-012. A forgotten password is reset at Google or Microsoft.
-- *Proposed:* keep it so, and use the codes for the nearest need NM does have. **Someone who loses their Google or Microsoft
-  account would lose their matters with it.** They could sign in with a new one and ask for their old NM account: a code to its
-  confirmed mobile number, and the owner's yes after speaking to them, would move it across. The code alone is not enough,
-  because a mobile number can be taken over by someone else, and the account holds privileged matters.
-- *The other way:* add an email address and password as a third way to sign in. It would let in people with neither account.
-  It would also make NM keep passwords, guard them against guessing and theft, and run resets, and it would change FR-34 and
-  AD-15.
+**DQ-13. Email and password, as a third way to sign in.**
+- *The owner's answer, 15 December 2026:* people may also register with an email address and password, along with Google and
+  Microsoft. This replaces the answer in DR-002 and DR-012 that NM keeps no passwords.
+- *How it works:* section 3.7. The codes of DQ-12 are used to set a new password, as the owner asked.
+- *What NM takes on:* guarding passwords and noticing guesses, which Google and Microsoft otherwise do. The sign-in page
+  therefore still offers those two first.
+- *Added for the owner to accept:*
+  - a code to the mobile number on every new device. The standard counts SMS as a weaker, restricted kind of proof, so it is
+    never the only proof;
+  - two confirmations out of three for a new password. The same standard does not accept email for sign-in codes;
+  - long passwords with no rule about symbols. This replaces the owner's rule of 6 September 2026 in the archive (8 characters
+    with four kinds of character), which the standard now says not to impose;
+  - the owner's own account stays with Google or Microsoft only.
+- *Proposed FR-34, a Must:* "Users sign in with their Google or Microsoft account, or with an email address and password, and each
+  sees only their own matters. NM never keeps a password in a form that can be read back."
+- *Proposed, a new requirement, a Must:* "A user who has forgotten their password, or lost their way to sign in, can set a new
+  password after two separate confirmations that the account is theirs."
+- *FR-23 stands as written:* NM still never asks for a password or a code in a reply, a draft or a question, and sends no link.
+- *In 02:* AD-15; section 3, the front door's row; section 8, the accounts row; section 10, signing in; and section 12, where the
+  archive's password code becomes a candidate.
+- *Mail:* codes go out through the owner's Gmail account, which also carries NM's alerts. Other companies' guides give a personal
+  account's limit as about 500 mails a day; Google's own page for it was not found. That is enough to start. With more users,
+  NM will need a mail service of its own.
