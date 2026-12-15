@@ -7,11 +7,11 @@ where it fits the new design, and each reuse is named where it is made.
 
 | # | Document | Answers | Status |
 |---|---|---|---|
-| 01 | [Requirements](01_requirements.md) | What NM must do, for whom, how well, and within what limits | Accepted 14 December 2026 (version 1.0); versions 1.1 and 1.2 apply DR-001 and DR-002 |
-| 02 | [Architecture](02_architecture.md) | The parts, how they talk to each other, how they fail and recover, and why | Draft 0.3, 15 December 2026, for the owner's review |
+| 01 | [Requirements](01_requirements.md) | What NM must do, for whom, how well, and within what limits | Accepted 14 December 2026 (version 1.0); versions 1.1 to 1.3 apply DR-001 to DR-003 |
+| 02 | [Architecture](02_architecture.md) | The parts, how they talk to each other, how they fail and recover, and why | Draft 0.4, 15 December 2026, for the owner's review |
 | 03 | Design | Each part in detail: its contracts, its data, the words its model is given | Not started |
 | 04 | Build plan | The phases and thin slices, each with the checks that show it works | Not started |
-| — | [`decisions/`](decisions/) | One short record per decision: its context, the options, the choice, its consequences | [DR-001](decisions/DR-001-malware-records-backups.md) malware checks, how long records are kept, and backups; [DR-002](decisions/DR-002-architecture-answers.md) the owner's answers to the architecture questions AQ-1 to AQ-9 (both 15 December 2026) |
+| — | [`decisions/`](decisions/) | One short record per decision: its context, the options, the choice, its consequences | [DR-001](decisions/DR-001-malware-records-backups.md) malware checks, how long records are kept, and backups; [DR-002](decisions/DR-002-architecture-answers.md) the owner's answers to the architecture questions AQ-1 to AQ-9; [DR-003](decisions/DR-003-review-and-tunnel.md) which replies are reviewed, and the tunnel's provider (all 15 December 2026) |
 
 ## The method
 

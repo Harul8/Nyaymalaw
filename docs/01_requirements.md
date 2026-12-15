@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, and version 1.2 applies DR-002. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, and version 1.3 applies DR-003. |
 | Date | 15 December 2026 |
 | Next | 02 Architecture designs the parts that meet these requirements. It is in draft. |
 
@@ -16,6 +16,7 @@
 | 1.0 | 14 Dec 2026 | Accepted by the owner. The *new* and *changed* marks of 0.3 to 0.5 removed; no requirement changed. |
 | 1.1 | 15 Dec 2026 | [DR-001](decisions/DR-001-malware-records-backups.md) applied: files are checked for malware before they are read (FR-60); the owner's records are kept for one year (FR-61); at most a day's work is lost if the machine is lost, and NM works again within a day (FR-62); each backup is kept for 30 days (FR-63). Feedback is deleted with its matter (FR-54 changed). Q-5 points to FR-62 for the loss of the machine. |
 | 1.2 | 15 Dec 2026 | [DR-002](decisions/DR-002-architecture-answers.md) applied: users sign in with a Google or Microsoft account, and NM keeps no passwords (FR-34 changed); the owner sees a matter's content only through feedback (FR-64); NM serves at least 50 users from the start, with no fixed limit (FR-65); conversations saved by the archived engine stay with the archive (section 3). |
+| 1.3 | 15 Dec 2026 | [DR-003](decisions/DR-003-review-and-tunnel.md) applied: only the replies where a mistake would cost most are independently read; every reply is still checked (FR-25 changed). Encrypting traffic all the way to NM's computer is planned for a later version (FR-66 added; section 3). |
 
 ## How to read this document
 
@@ -91,6 +92,8 @@ Version 1 serves many users, at least 50 from the start (FR-65). Each works alon
   would with an advocate (OQ-9).
 - Replies and drafts in any language other than English (OQ-12).
 - Sharing a matter with others, such as colleagues in chambers. Planned for a later version (FR-52).
+- Encrypting traffic all the way to NM's own computer, so that no service it passes through can read it. Planned for a later
+  version (FR-66).
 - Building the held-law library. That is a separate job; NM depends on its result (section 8, Appendix A).
 - Conversations saved by the earlier, archived engine. They stay with the archive, and NM does not open them (DR-002).
 
@@ -174,7 +177,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-25 | Before any reply or draft is shown, its citations, quotations, names, figures and dates are checked, and it is independently read for misstatements and omissions. Faults are corrected; where one cannot be, the faulty point is withheld with a plain note. | Must | All |
+| FR-25 | Before any reply or draft is shown, its citations, quotations, names, figures and dates are checked. The replies where a mistake would cost most are also independently read for misstatements and omissions before they are shown: NM's statement of the disputes and any change to it, full advice, every draft, and any reply that works out a time limit. Faults are corrected; where one cannot be, the faulty point is withheld with a plain note (DR-003). | Must | All |
 | FR-26 | A reply takes the form that fits what was asked: a read-back, a short answer, full advice or a chronology. | Must | UJ1, UJ2 |
 | FR-28 | A reply can be downloaded as a Word file or a PDF. | Should | UJ1 |
 | FR-29 | While NM works, the advocate sees what it is doing. | Should | UJ1 |
@@ -214,6 +217,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-36 | The owner approves the exact instructions given to models, and any change to them can be detected. | Must | UJ7 |
 | FR-37 | For every turn, the owner can see the calls made, their cost and time, and every failure with its reason. The diagnostic record carries no matter content. | Must | UJ7 |
 | FR-52 | A matter can be shared with others, such as colleagues in chambers. Planned for a later version (OQ-5). | Won't | — |
+| FR-66 | Traffic between the advocate and NM is encrypted all the way to NM's own computer, so that no service it passes through can read it. Planned for a later version (DR-003). | Won't | All |
 | FR-53 | At sign-up the user states whether they are an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any. NM takes the statement as given and does not check it, and a user without legal training may still use NM (OQ-9, OQ-16). | Must | All |
 | FR-54 | The advocate can mark a reply or draft as wrong or helpful, with a note, and the owner sees it. The feedback is part of the matter, so it is deleted with the matter (FR-51; DR-001). | Should | UJ7 |
 | FR-57 | The owner can see each user's account with its usage and cost, and can suspend or close it. | Should | All |

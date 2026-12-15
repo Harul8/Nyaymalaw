@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review. Proposed decisions AD-1 to AD-14 (section 11) wait for the owner's yes, and each then becomes a record in `docs/decisions/`. AD-15 to AD-20 record the owner's answers to AQ-1 to AQ-9 (DR-002); only their details are proposed. Open questions: AQ-10 and AQ-11 (section 13). |
+| Status | Draft 0.3, for the owner's review. Proposed decisions AD-1 to AD-14 (section 11) wait for the owner's yes, and each then becomes a record in `docs/decisions/`. AD-15 to AD-20 record the owner's answers to AQ-1 to AQ-9 (DR-002), and AD-3 the owner's decision on review (DR-003); only their details are proposed. No question is open (section 13). |
 | Date | 15 December 2026 |
-| Built on | 01 Requirements, version 1.2 (version 1.0 accepted 14 December 2026; DR-001 and DR-002 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Built on | 01 Requirements, version 1.3 (version 1.0 accepted 14 December 2026; DR-001 to DR-003 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | Once accepted, 03 Design details each part: its contracts, its data and the words its model is given. |
 
 | Version | Date | Change |
@@ -12,6 +12,7 @@
 | 0.1 | 15 Dec 2026 | First draft. |
 | 0.2 | 15 Dec 2026 | AQ-4 answered by the owner and added to 01 as FR-60 to FR-63 ([DR-001](decisions/DR-001-malware-records-backups.md)). Backups are kept 30 days, so AD-12 no longer needs a key per matter: it now deletes the files and lets the backups expire. Sections 1, 3, 7 to 10, 12, 14 and 15 and figure 2 follow. |
 | 0.3 | 15 Dec 2026 | The owner's answers to AQ-1 to AQ-9 applied ([DR-002](decisions/DR-002-architecture-answers.md)): AD-15 to AD-20 added (sign-in, the analysis written once, models, reading and translating, running on the owner's computer, size). AD-3 and AD-7 follow. AQ-10 (the tunnel's provider) and AQ-11 (which replies are reviewed) raised. Every section and both figures updated. |
+| 0.4 | 15 Dec 2026 | The owner's decisions on AQ-10 and AQ-11 applied ([DR-003](decisions/DR-003-review-and-tunnel.md)). Code checks every reply and Luna corrects what fails; Terra reviews only the replies where a mistake would cost most (AD-3 and AD-17 rewritten; sections 1, 3, 4, 6, 14, 15). The tunnel's provider is approved for now, and encrypting traffic all the way is planned (FR-66; sections 2, 9, 10). The approved processors are listed in section 10. |
 
 ## How to read this document
 
@@ -47,10 +48,10 @@ easier to follow.*
 | Q-1 Grounded (FR-10, FR-11, FR-25) | Law reaches the advocate by one path only. Every passage the library returns, and every document admitted under FR-56, gets a label. Agents cite labels, and code checks every label and quotation before anything is shown. | AD-5; section 5 |
 | Q-2 Confidential (FR-35, FR-37) | Everything that leaves NM passes through one gateway, which knows the approved processors and logs what went where. Diagnostic records carry codes, never matter content. Everything saved is locked. | AD-10, AD-11, AD-12 |
 | Q-3 Honest about limits (FR-14) | Code, not the model, records the outcome of every search: complete, nothing held, cut short or unavailable. The lead and the reviewer both see that record. | AD-9 |
-| Q-4 Useful (FR-15, FR-16) | One lead holds the whole matter, so the disputes are weighed together. Research spreads across helpers working side by side, and an independent review reads the reply (which replies: AQ-11). | AD-1, AD-2, AD-3, AD-17 |
+| Q-4 Useful (FR-15, FR-16) | One lead holds the whole matter, so the disputes are weighed together. Research spreads across helpers working side by side. Terra independently reviews the replies where a mistake would cost most. | AD-1, AD-2, AD-3, AD-17 |
 | Q-5 Dependable (FR-31, FR-32) | Work is saved at every model call, and the intent is saved before the action. A saved conversation is only ever added to. | AD-8, AD-12 |
 | Q-6 Diagnosable (FR-37) | One event log per turn, with a coded reason for every pause and refusal. | AD-10 |
-| Q-7 Affordable | Every call is metered at the gateway. Runaway is stopped by safety stops that code sets and the models are never told about. | AD-8, AD-11 |
+| Q-7 Affordable | Every call is metered at the gateway. Most replies make no review call (FR-25). Runaway is stopped by safety stops that code sets and the models are never told about. | AD-8, AD-11 |
 | Q-8 Responsive (FR-29, FR-65) | Turns run in a worker apart from the web server, and progress reaches the page while they run. When the computer is busy, turns wait in order, and the advocate sees that theirs is waiting. | AD-7, AD-20 |
 | Q-9 Changeable, and a very small team (D-3) | Few parts, each with one owner and a narrow way in. No part relies on another's inside. | Section 3 |
 | The model does the legal work, and code checks it (section 7 of 01) | Agents decide what to research and how to answer. Code does only mechanical checks, saving and permissions. | AD-1, AD-3, AD-5 |
@@ -68,7 +69,7 @@ the design must say what happens when it does.*
 | The advocate's browser, on a computer or a phone (FR-55), through the tunnel | Messages, papers and answers in; replies, questions, progress and downloads out | Work carries on. The page catches up when it reconnects (FR-29). |
 | The owner, through the owner's console | Approvals of model instructions, accounts, usage, failures, feedback (FR-36, FR-37, FR-54, FR-57) | Nothing waits on the owner during a turn. |
 | The AI model provider, an approved processor: Luna, Terra and its speech model (AD-17, AD-18) | For each call, the matter text it needs and the approved instructions; proposed work, page readings and translations back | The turn pauses with the reason, and Continue resumes it without repeating paid calls (FR-32). A paper that cannot be read just now is marked unread, and NM says so (Q-3). |
-| The tunnel's provider, a processor (AD-19, AQ-10) | Every page and paper between the advocate and NM | NM cannot be reached. Work under way carries on. |
+| The tunnel's provider, a processor approved for now (AD-19, DR-003) | Every page and paper between the advocate and NM | NM cannot be reached. Work under way carries on. |
 | Cloud storage for backups, an approved processor (AD-19) | The locked daily backup; never its key | The day's backup is tried again, and the owner is told. |
 | Google and Microsoft sign-in (AD-15) | Who the user is: their verified email address. Never matter content. | New sign-ins wait; users already signed in carry on. |
 | The held-law library: read-only, and built by a separate job | Searches and exact reads; passages with the version of the store they came from | NM says the law could not be searched, never that nothing is held (FR-14). |
@@ -93,8 +94,8 @@ can be restarted without stopping the other.
 | 4 | Export (in the web server) | Turning a reply or draft into a Word or PDF file, in the advocate's own template where they give one | Changing the words | FR-28, FR-45, FR-47 |
 | 5 | Matter store | Conversations, which are only ever added to; papers and their readings; drafts; feedback; the dispute list; turn checkpoints; archiving, deleting and backups | Deciding anything about law or facts | FR-05, FR-31, FR-32, FR-50, FR-51, FR-54, FR-59, FR-62, FR-63 |
 | 6 | Turn runner (the worker process) | Running each turn as a job: one turn at a time for a matter, several at once across matters, the rest waiting in order; Stop, Continue and recovery | Answering web requests | FR-21, FR-22, FR-32, FR-65 |
-| 7 | The engine (in the worker) | The agent team: the lead, search agents, the reviewer, and opposing counsel on trial (section 4) | Anything beyond reading, asking the advocate and writing the reply (AD-6) | FR-06 to FR-27, FR-40 to FR-48, FR-56 |
-| 8 | Code's checks (in the engine) | The mechanical checks on every message before it is shown; adding the notice of FR-58 | Judging a question of law or fact | FR-11, FR-17, FR-18, FR-23, FR-24, FR-25, FR-58 |
+| 7 | The engine (in the worker) | The agent team: the lead, search agents, the reviewer for the replies FR-25 names, and opposing counsel on trial (section 4) | Anything beyond reading, asking the advocate and writing the reply (AD-6) | FR-06 to FR-27, FR-40 to FR-48, FR-56 |
+| 8 | Code's checks (in the engine) | The mechanical checks on every message before it is shown; deciding which replies go to review (FR-25); adding the notice of FR-58 | Judging a question of law or fact | FR-11, FR-17, FR-18, FR-23, FR-24, FR-25, FR-58 |
 | 9 | Paper reader (in the worker) | Checking each paper for malware before anything reads it (FR-60); turning each paper into numbered page text: text PDFs locally; scans and photographs read by Luna, and voice notes heard by the provider's speech model (AD-18); translation of Hindi, Telugu and Urdu by Luna; hidden text left out | Interpreting the papers | FR-02, FR-03, FR-38, FR-39, FR-60 |
 | 10 | Authority sources (in the worker) | Searching and reading the held library; admitting documents under FR-56; giving every passage a label and the version of its source | Choosing what is relevant, which the agents do | FR-10 to FR-14, FR-33, FR-41, FR-44, FR-56 |
 | 11 | Gateway (in the worker) | Every call that leaves NM: the approved list, the outgoing-data log, the check that instructions are approved, metering, retrying temporary failures | Sending anything to a processor not on the list | FR-33, FR-35, FR-36, FR-37 |
@@ -112,19 +113,24 @@ objective, format and boundary.*
 |---|---|---|---|---|
 | Lead | Holds the whole matter. Works out the forum, the disputes and what the advocate wants. Decides each next step: read back, ask, research, answer or draft. Alone writes what the advocate sees, with its analysis written once, in the reply (AD-16). | The conversation, the text of every paper, the dispute list, the research ledger, and the passages brought back | Messages to the advocate; orders to search agents | A safety stop set by code (AD-8) |
 | Search agent, one per question, side by side | Finds the held law for one question. Chooses how to search and when it has enough. | Its order, and the library and admitted documents through read-only tools | The labels of the passages it relies on, why each matters, and what it did not find or read | A safety stop; read-only |
-| Reviewer: Luna, with Terra as a second review when needed (AD-17) | Reads each reply or draft FR-25 asks it to (which ones: AQ-11) as a careful senior and as the other side would, for misstatements, omissions, framing and contradictions | The whole conversation, the papers, the research ledger, the passages admitted, and the draft | Faults, each tied to a sentence and a label | One call per round; the rounds bounded by code |
+| Reviewer: Terra (AD-3, AD-17) | Reads the replies where a mistake would cost most (FR-25), as a careful senior and as the other side would, for misstatements, omissions, framing and contradictions | The whole conversation, the papers, the research ledger, the passages admitted, and the draft | Faults, each tied to a sentence and a label | One reading per reply |
 | Opposing counsel, on trial (AD-4) | Builds the other side's best case on each dispute | What the lead reads | Arguments, with labels | Off until it is measured |
 | Code's checks (part 8) | The mechanical checks | The draft and the labels given out | Faults back to the lead | — |
 | Paper reader (part 9) | A service, not an agent | — | — | — |
 
 **How a reply is made safe before it is shown (FR-25).**
-1. The lead drafts the reply.
+1. The lead (Luna) drafts the reply.
 2. Code checks it: every label was given out, every quotation is word for word, every time limit's working adds up, every
    figure and date matches its page.
-3. Faults go back to the lead, which corrects them.
-4. The reviewer reads the corrected reply. Where it cannot settle a point, Terra may read it too (AD-17; when: AQ-11).
-5. The lead corrects what the reviewer found. A substantial rewrite is checked by code and read by the reviewer again.
-6. What still cannot be put right within the bound is withheld, with a plain note saying so.
+3. Where a check fails, the failed points go back to Luna, which reworks the reply, and code checks it again. This repeats
+   within a bound set by code.
+4. If the reply is one FR-25 names, Terra reviews it once: NM's statement of the disputes and any change to it, full advice,
+   every draft, and any reply that works out a time limit. Code decides this from what the reply is and contains, never from
+   its wording (AD-3).
+5. Luna corrects what Terra found, and code checks the corrected reply again.
+6. What still cannot be put right is withheld, with a plain note saying so.
+
+Most replies therefore pass through steps 1 to 3 only.
 
 **Roles considered and not proposed** (X2):
 
@@ -136,8 +142,8 @@ objective, format and boundary.*
 | A papers agent for very large matters | Reconsider only if a real matter is too large for the lead to hold. Until then FR-06 applies: NM asks which papers to work from. |
 | A translator agent | Translation is done when a paper is read (AD-18), and labelled as NM's own (FR-38). It needs no judgment about the matter. |
 
-**Models (AD-17).** Luna does all the work: the lead, the search agents, opposing counsel when on trial, the review, reading
-scans and translating. Terra gives a second review, sparingly, only when needed. Voice notes are heard by the same provider's
+**Models (AD-17).** Luna does all the work: the lead, the search agents, opposing counsel when on trial, correcting, reading
+scans and translating. Terra reviews only the replies FR-25 names. Voice notes are heard by the same provider's
 speech model (AD-18). How hard each model reasons is a setting the owner approves. The gateway records the actual model used on
 every call (FR-33).
 
@@ -196,7 +202,8 @@ The advocate sends a new matter (UJ1):
    the answer. The answer arrives in the turn's inbox (AD-13, UJ3).
 7. **Messages meanwhile.** Anything else the advocate writes also goes to the inbox. The lead reads it before its next step
    (FR-21, UJ4).
-8. **The reply.** The lead drafts it, then code checks it and the reviewer reads it, with corrections as in section 4 (saved
+8. **The reply.** The lead drafts it; code checks it and Luna reworks what fails; Terra reviews it if FR-25 names it; all as in
+   section 4 (saved
    after each call). With the reply, the lead marks where each dispute it discussed now stands, and the board takes those lines
    (AD-16). The reply is added to the conversation (saved). Only then does the page show it and the turn end.
 9. **Progress.** Each step adds an event. The page shows the advocate what is happening as it happens (FR-29).
@@ -295,7 +302,8 @@ machine.*
 
 **Reaching it.** A tunnel gives NM a public address with HTTPS, without opening the computer to the internet. The tunnel the
 pilot used decrypts what passes through it on its provider's servers. Its provider can therefore see every page and paper sent
-between the advocate and NM, which makes it a processor under FR-35 (AQ-10).
+between the advocate and NM, which makes it a processor under FR-35. The owner has approved it for now (DR-003). Later,
+traffic is to be encrypted all the way to the owner's computer, so that the tunnel's provider reads nothing (FR-66).
 
 **What this means.**
 - **NM is reachable only while the computer is on, awake and connected.** A restart for updates takes NM down while it lasts.
@@ -323,6 +331,16 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   - The reader leaves hidden text out.
   - Papers reach a model only inside a block marked as evidence.
   - Agents can only read, ask and write (AD-6). Words in a paper therefore cannot make NM send, fetch or do anything (FR-23).
+- **Approved processors (FR-35).** This list is the one home for which outside services may receive matter material. The
+  gateway holds the same list, and refuses anything else.
+
+  | Processor | What it receives | Status |
+  |---|---|---|
+  | OpenAI: Luna, Terra and its speech model | Matter text, page images and recordings, for each call | Approved (DR-002) |
+  | Cloudflare: the tunnel the pilot used | Every page and paper between the advocate and NM | Approved for now (DR-003), until FR-66 |
+  | Cloud storage for backups | Locked daily backups only, never their key | To be chosen and approved before launch (AD-19) |
+
+  Google and Microsoft sign-in learn only who the user is (AD-15), so they receive no matter material.
 - **Uploads (FR-60).** Every file is checked for malware before the paper reader or any model sees it. NM needs a malware
   checker wherever it runs; while the checker is unavailable, files wait unread.
 - **Governing the models (FR-33, FR-36).**
@@ -342,7 +360,8 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
 
 *Why this section exists: each of these choices shapes much of what follows, and each has realistic alternatives. They are set
 out for the owner's yes. Once accepted, each becomes a short record in `docs/decisions/`. AD-15 to AD-20 record the
-owner's answers to AQ-1 to AQ-9 (DR-002); only their details are proposed.*
+owner's answers to AQ-1 to AQ-9 (DR-002), and AD-3 the owner's decision on review (DR-003); only their details are
+proposed.*
 
 **AD-1. One lead owns the matter.**
 - *Serves:* Q-4; FR-09, FR-15, FR-16, FR-26.
@@ -367,17 +386,25 @@ owner's answers to AQ-1 to AQ-9 (DR-002); only their details are proposed.*
 - *Consequences:* more tokens per turn, bounded against runaway (Q-7). Each order must be clear enough to stand on its own
   (section 5).
 
-**AD-3. Code checks every reply first, then an independent reviewer reads it.**
-- *Serves:* Q-1, Q-3; FR-25.
+**AD-3. Code checks every reply; Luna corrects what fails; Terra reviews only the replies where a mistake would cost most.**
+The owner's decision on AQ-11 (DR-003).
+- *Serves:* Q-1, Q-3, Q-7, Q-8; FR-25.
 - *Options:*
-  - (a) the writer checks its own work only;
-  - (b) code's mechanical checks only;
-  - (c) code's checks, then a separate review call.
-- *Proposed:* (c). Code is certain about what is mechanical, and the reviewer judges what code cannot. The review is a
-  separate call with the whole conversation, the papers, the ledger and the passages. It runs on Luna; Terra gives a second
-  review only when needed (AD-17). Which replies are reviewed is AQ-11.
-- *Consequences:* one more call per reviewed reply, and more time (Grounded outranks Responsive). The reviewer itself must be measured
-  (section 15).
+  - (a) code's checks only;
+  - (b) code's checks, then an independent review of every reply;
+  - (c) code's checks on every reply, and an independent review of the replies where a mistake would cost most.
+- *Decided:* (c).
+  - Code checks every reply. What fails goes back to Luna, which reworks it.
+  - Terra reviews, once, NM's statement of the disputes and any change to it, full advice, every draft, and any reply that
+    works out a time limit. Its review is a separate call with the whole conversation, the papers, the ledger and the
+    passages.
+  - Code decides which replies go to review from facts it holds, never from wording: the reply's form as the lead gives it
+    (FR-26); a dispute added, removed or redefined; a time limit worked out.
+- *Consequences:*
+  - Most turns make no review call, which saves cost and time.
+  - A reply outside the list, such as a short answer citing a judgment, is checked by code only. Code confirms that the
+    passage exists and the quotation matches, not that the passage says what the reply claims.
+  - Test matters measure what that misses (section 15). If faults slip through, the list is widened by a decision record.
 
 **AD-4. Opposing counsel stays on trial, off until measured.**
 - *Serves:* Q-4, Q-7; FR-15.
@@ -483,14 +510,15 @@ owner's answers to AQ-1 to AQ-9 (DR-002); only their details are proposed.*
   - The board is as current as the last reply about each dispute.
   - Code keeps the dispute list: each dispute's label, name and latest standing sentence.
 
-**AD-17. Luna does the work; Terra gives a second review, sparingly.** The owner's answer to AQ-6 (DR-002).
+**AD-17. Luna does the work; Terra reviews, sparingly.** The owner's answers to AQ-6 and AQ-11 (DR-002, DR-003).
 - *Serves:* Q-1, Q-7; FR-25, FR-33.
-- *Decided:* Luna is the lead, the search agents, opposing counsel when on trial, and the review. It also reads scans and
-  translates (AD-18). Terra reads a reply only when needed, never as a matter of course; when exactly is AQ-11.
+- *Decided:*
+  - Luna is the lead, the search agents and opposing counsel when on trial. It corrects what fails code's checks or Terra's
+    review, reads scans and translates (AD-18).
+  - Terra reviews only the replies FR-25 names (AD-3).
 - *Consequences:*
   - One model for all the work keeps cost down and behaviour consistent.
-  - A review by the writer's own model is a separate reading with a different job, but it can share the writer's blind
-    spots. Terra is the second view where that matters.
+  - Where a review is made, a different model reads the writer's work, so it is a true second view.
 
 **AD-18. The approved model provider reads scans, hears voice notes and translates.** Left to Claude by the owner (AQ-9;
 DR-002).
@@ -515,7 +543,8 @@ AQ-2 and on backups (DR-002).
   - As the pilot did, the two processes run on the owner's computer, reached through a tunnel that gives HTTPS.
   - Each day's backup is locked on the computer and copied to a cloud storage service the owner approves, which holds only
     locked copies.
-- *Consequences:* section 9 sets them out. The tunnel's provider is AQ-10.
+- *Consequences:* section 9 sets them out. The owner approved the tunnel's provider for now (DR-003); encrypting the traffic
+  all the way is planned (FR-66).
 
 **AD-20. No fixed limit on users; turns wait their turn.** The owner's answer to AQ-7 (DR-002).
 - *Serves:* Q-8, Q-9; FR-65.
@@ -572,19 +601,20 @@ Only code may be reused, never data: conversations saved by the archived engine 
 | AQ-3 | How do users sign in? | With a Google (Gmail) or Microsoft (Outlook) account. | 01 FR-34; AD-15 |
 | AQ-4 | Gaps in 01 found while designing | Add them all; back up daily. | DR-001: 01 FR-60 to FR-63 |
 | AQ-5 | Should the lead write its analysis once, or twice? | Once. | AD-16 |
-| AQ-6 | Which models? | Luna for everything; Terra for review, sparingly, only when needed. | AD-17; AQ-11 |
+| AQ-6 | Which models? | Luna for everything; Terra for review, sparingly, only when needed. | AD-17 |
 | AQ-7 | How many users? | No hard limit; 50 to begin with. | 01 FR-65; AD-20 |
 | AQ-8 | Is feedback the only way the owner sees matter content? | Left to Claude: yes. | 01 FR-64 |
 | AQ-9 | Who reads scans and voice notes, and translates? | Left to Claude: the approved model provider, measured early script by script. | AD-18 |
+| AQ-10 | Approve the tunnel's provider, which can see the traffic, or keep the traffic encrypted all the way? | Approve it for now; encrypt all the traffic later. | 01 FR-66; section 9; section 10 |
+| AQ-11 | Which replies are independently reviewed? | Not every reply. Code checks every reply, and Luna reworks what fails. Review only where NM cannot afford to be wrong, such as the disputes, final drafts and final advice. | 01 FR-25; AD-3, AD-17 |
 
-The answers are recorded in [DR-002](decisions/DR-002-architecture-answers.md).
+AQ-1 to AQ-9 are recorded in [DR-002](decisions/DR-002-architecture-answers.md), and AQ-10 and AQ-11 in
+[DR-003](decisions/DR-003-review-and-tunnel.md).
 
 ### Still open
 
-| # | Question |
-|---|---|
-| AQ-10 | **The tunnel's provider.** The tunnel the pilot used decrypts traffic on its provider's servers, so that provider can see every page and paper between the advocate and NM. Should it be approved as a processor (FR-35), or should NM use a way in that keeps the traffic encrypted all the way to the owner's computer, which is more to set up? |
-| AQ-11 | **Which replies are independently reviewed, and when Terra reads.** FR-25 asks that every reply and draft is independently read before it is shown. The owner has asked why every reply needs this. |
+None.
+
 
 ## 14. Every requirement, and the part that owns it
 
@@ -598,7 +628,7 @@ The answers are recorded in [DR-002](decisions/DR-002-architecture-answers.md).
 | FR-10 to FR-14, FR-41 to FR-44, FR-56 | Search agents, authority sources, code's checks | AD-2, AD-5, AD-9 |
 | FR-15 to FR-18 | Lead, reviewer, opposing counsel on trial, code's checks | AD-1, AD-3, AD-4 |
 | FR-19 to FR-22 | Lead, turn runner, front door | AD-8, AD-13 |
-| FR-25, FR-26 | Code's checks, reviewer, lead | AD-3, AD-5, AD-17; AQ-11 |
+| FR-25, FR-26 | Code's checks, reviewer, lead | AD-3, AD-5, AD-17 |
 | FR-27, FR-45, FR-46, FR-48 | Lead, export | AD-1 |
 | FR-28, FR-47 | Export | — |
 | FR-29, FR-30, FR-55 | Web page, records, lead | AD-10, AD-16 |
@@ -607,6 +637,7 @@ The answers are recorded in [DR-002](decisions/DR-002-architecture-answers.md).
 | FR-34, FR-53, FR-57 | Front door, owner's console | AD-15 |
 | FR-35, FR-36, FR-37, FR-61 | Gateway, records, owner's console | AD-10, AD-11 |
 | FR-49, FR-52 | None: Won't in version 1 | — |
+| FR-66 | None yet: planned for later (section 9) | AD-19 |
 | FR-51, FR-59, FR-62, FR-63 | Matter store; backups (section 9) | AD-12, AD-19 |
 | FR-54, FR-64 | Front door, owner's console, matter store | AD-12 |
 | FR-58 | Code's checks | — |
@@ -637,6 +668,8 @@ build.*
   turn must match an uninterrupted one.
 - **Measuring the reviewer.** Known faults are planted in test replies, and the share it catches is counted. A review that
   finds nothing could otherwise mean it did not look.
+- **What goes unreviewed (FR-25).** Test matters include replies outside the review list, such as short answers that cite
+  judgments, to measure the faults that code's checks alone let through.
 - **Real matters.** A small set of real matters with answer keys written first (Q-4), and bounded paid runs on the owner's word.
 
 ## Glossary
@@ -648,7 +681,7 @@ build.*
 | Process | A program running on its own, which can be restarted without stopping the others |
 | Lead | The agent that holds the whole matter, decides what to do, and alone speaks to the advocate |
 | Search agent | A helper sent to find the held law for one question |
-| Reviewer | The independent agent that reads a reply before the advocate sees it (which replies: AQ-11) |
+| Reviewer | Terra, reading the replies where a mistake would cost most before the advocate sees them (FR-25) |
 | Dispute list | Code's list of the matter's disputes: each one's label, name and the latest sentence saying where it stands |
 | Board | The page that shows each dispute and where it stands (FR-30), drawn from the dispute list |
 | Hand-back | What a search agent returns to the lead |

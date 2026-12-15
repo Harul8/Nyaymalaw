@@ -42,8 +42,8 @@
   <text x="645.0" y="140.55" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">turns at once; the rest wait in order</text>
   <rect x="505" y="170" width="280" height="150" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
   <text x="645" y="192" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">7  Engine: the agent team</text>
-  <text x="645" y="212" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">lead, search agents, reviewer: Luna;</text>
-  <text x="645" y="228" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">Terra for a second review when needed</text>
+  <text x="645" y="212" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">lead and search agents: Luna;</text>
+  <text x="645" y="228" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">Terra reviews the replies that matter most</text>
   <rect x="520" y="245" width="250" height="60" rx="8" fill="#F7F9FC" stroke="#374151" stroke-width="1.4"/>
   <text x="645.0" y="271.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">8  Code's checks</text>
   <text x="645.0" y="288.05" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">labels, quotations, dates, figures</text>
