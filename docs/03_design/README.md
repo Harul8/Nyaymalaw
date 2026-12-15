@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.34, for the owner's review. Each file is reviewed and accepted on its own. |
-| Date | 15 December 2026 |
-| Built on | [01 Requirements](../01_requirements.md), version 1.13, and [02 Architecture](../02_architecture.md), version 1.10, with the decision records DR-001 to DR-018. |
+| Status | Draft 0.35, for the owner's review. Each file is reviewed and accepted on its own. |
+| Date | 16 December 2026 |
+| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.11, with the decision records DR-001 to DR-019. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
 
 | Version | Date | Change |
@@ -43,6 +43,7 @@
 | 0.32 | 15 Dec 2026 | DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)): a paper read after the reply is offered with *Take it in*; a locked list of recent deletions is kept beside the backups, so that a restore does not bring back what was deleted; and the board shows only the last days that still hold, for each dispute and for the matter as a whole. 02 follows (version 1.10), and 01 and 02 now name ten journeys (01 version 1.13). No question is open. |
 | 0.33 | 15 Dec 2026 | The archive inspected ([reuse.md](reuse.md)): each candidate gets a verdict, *take*, *guide* or *drop*, with what changes and what is left behind; the library is set against what part 10 needs; and the search is timed on the owner's computer. Reading the archive showed eight gaps in the new design, now covered, among them: the lead would have lost its own reasoning between rounds; a call cut off before its answer would have looked free; and a missing database file would have been replaced by an empty one. Five questions for the owner: DQ-24 to DQ-28. |
 | 0.34 | 15 Dec 2026 | The last screens drawn, on ten new boards: starting a matter, moment by moment; all matters, with the archive; papers read late or in part, signing in again, and NM not available; both on a phone; and the six public pages other than Home, with the privacy notice and the terms of use in draft. One rule added: Send waits for the files. Found while drafting: registration does not ask about sharing with the AI model provider, and nothing said what happens when the words change (DQ-29); and how users are told of a leak is still to be settled, with a lawyer, before launch (part 1, section 5). |
+| 0.35 | 16 Dec 2026 | DQ-24 to DQ-29 and the ten boards drawn last accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)): the pieces that may be taken from the archive; the search by meaning, and the case index, as part of the library; Acts' names; a connection that nothing opens on the way; and three texts to accept at registration, and again when one changes. 01 (version 1.14) and 02 (version 1.11) follow, and four boards with them. Found while writing it in: if NM refuses a connection that has been opened, its own warning mail is refused too, so the outside check now tells the owner; unlocked copies of papers lay on the disk while they were checked and converted, with nothing said about removing them; and Norton says that it goes on sending some things even when told not to (DQ-30, the one question now open). |
 
 ## How to read this design
 
@@ -59,23 +60,23 @@ The design is split into files, so that each part can be designed, reviewed and 
 | File | What it holds | Status |
 |---|---|---|
 | This file | The method, the principles, and the template every part follows | Draft 0.1 |
-| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins, the layout of what the lead writes | Draft 0.15 |
-| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.20 |
-| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.23 |
-| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.11 |
-| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | Draft 0.10 |
-| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.13 |
-| [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.7 |
-| [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.7 |
-| [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.7 |
-| [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.8 |
-| [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.4 |
-| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.21 |
-| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H60, H61), account states, sessions, requests from elsewhere, failures, tests | Draft 0.11 |
-| [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | Draft 0.5 |
-| [Part 4: export](part-04-export.md) | Its card (H9), what a reply's and a draft's file hold, the advocate's template, the check on every file, the PDF | Draft 0.5 |
-| [Journeys and failures](journeys.md) | The ten journeys followed through the parts, what can fail, the journeys that become tests of the whole, and what the tracing showed | Draft 0.4 |
-| [Reuse](reuse.md) | Each candidate from the archive, with its verdict; what the library holds against what part 10 needs; what was measured | Draft 0.1 |
+| [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins, the layout of what the lead writes | Draft 0.16 |
+| [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.21 |
+| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.24 |
+| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.12 |
+| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | Draft 0.11 |
+| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.14 |
+| [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.8 |
+| [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.8 |
+| [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.8 |
+| [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.9 |
+| [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.5 |
+| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.22 |
+| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H60, H61), account states, sessions, requests from elsewhere, failures, tests | Draft 0.12 |
+| [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | Draft 0.6 |
+| [Part 4: export](part-04-export.md) | Its card (H9), what a reply's and a draft's file hold, the advocate's template, the check on every file, the PDF | Draft 0.6 |
+| [Journeys and failures](journeys.md) | The ten journeys followed through the parts, what can fail, the journeys that become tests of the whole, and what the tracing showed | Draft 0.5 |
+| [Reuse](reuse.md) | Each candidate from the archive, with its verdict; what the library holds against what part 10 needs; what was measured | Draft 0.2 |
 
 They are written in that order, because each depends on the ones before it.
 
@@ -196,9 +197,10 @@ recorded in [`docs/decisions/`](../decisions/).
 | DQ-21 | **A paper that had to wait is read after NM has replied.** Proposed: NM says so in the conversation and offers a button, *Take it in*, so that nothing is spent until the advocate asks. The other way: NM starts a new turn by itself. | [journeys.md](journeys.md), section 8 | Accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | DQ-22 | **How deleted matters stay deleted when NM is restored from a backup.** Proposed: with each deletion, NM also sends the backup storage a short locked list of what was deleted in the last 30 days, numbers only, and restoring applies it. The other way: after a restore, users are asked to delete again. Changes 02 (section 10, AD-12, AD-19). | [journeys.md](journeys.md), section 8 | Accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | DQ-23 | **Which last days the board shows.** Proposed: only those that still hold, named by the lead with each dispute, so that one worked out from a date later corrected does not stay on the board. Changes DR-014, which said every last day worked out. | [journeys.md](journeys.md), section 8 | Accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
-| DQ-24 | **Which pieces of the archive may be taken.** AD-14 asks for the owner's yes. Proposed: every piece marked *take* in the reuse file, with the changes named beside it. | [reuse.md](reuse.md), section 8 | Open |
-| DQ-25 | **The search by meaning, on NM's own computer.** Proposed: one model, the one both indexes were made with, and the free software it needs; about 8 GB of memory, and nothing leaves the computer. Names what 02 section 9 calls *the search models*. | [reuse.md](reuse.md), section 8 | Open |
-| DQ-26 | **The case index,** a small database made from the library's own judgments, with dates, judges, citations and pointers to later treatment. Proposed: use it, read-only, as part of the library; a pointer is always read before anything is said. | [reuse.md](reuse.md), section 8 | Open |
-| DQ-27 | **Acts' names.** Proposed: the checked list of short names, corrected in two places; an Act always shown under the title it is held by; and both named where one Act is held under both States' names. | [reuse.md](reuse.md), section 8 | Open |
-| DQ-28 | **The antivirus program on the owner's computer opens NM's encrypted connections.** Proposed: the owner sets it not to, and not to send files to its maker, before any real matter is worked on; NM then accepts only the provider's true certificate. | [reuse.md](reuse.md), section 8 | Open |
-| DQ-29 | **Agreeing to the sharing with the AI model provider, and what happens when the terms or a notice change.** Proposed: a box of its own at registration, and a user accepts a new version before sending anything more; their matters stay open to them meanwhile. Changes 01 (FR-70). | [part-01-web-page.md](part-01-web-page.md), section 16 | Open |
+| DQ-24 | **Which pieces of the archive may be taken.** AD-14 asks for the owner's yes. Proposed: every piece marked *take* in the reuse file, with the changes named beside it. | [reuse.md](reuse.md), section 8 | Accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| DQ-25 | **The search by meaning, on NM's own computer.** Proposed: one model, the one both indexes were made with, and the free software it needs; about 8 GB of memory, and nothing leaves the computer. Names what 02 section 9 calls *the search models*. | [reuse.md](reuse.md), section 8 | Accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| DQ-26 | **The case index,** a small database made from the library's own judgments, with dates, judges, citations and pointers to later treatment. Proposed: use it, read-only, as part of the library; a pointer is always read before anything is said. | [reuse.md](reuse.md), section 8 | Accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| DQ-27 | **Acts' names.** Proposed: the checked list of short names, corrected in two places; an Act always shown under the title it is held by; and both named where one Act is held under both States' names. | [reuse.md](reuse.md), section 8 | Accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| DQ-28 | **The antivirus program on the owner's computer opens NM's encrypted connections.** Proposed: the owner sets it not to, and not to send files to its maker, before any real matter is worked on; NM then accepts only the provider's true certificate. | [reuse.md](reuse.md), section 8 | Accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| DQ-29 | **Agreeing to the sharing with the AI model provider, and what happens when the terms or a notice change.** Proposed: a box of its own at registration, and a user accepts a new version before sending anything more; their matters stay open to them meanwhile. Changes 01 (FR-70). | [part-01-web-page.md](part-01-web-page.md), section 16 | Accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| DQ-30 | **Which antivirus program runs on NM's computer.** Norton says that it still sends some "critical data" to its maker when told not to, so with it DR-019's rule cannot be promised by a setting. Proposed: Windows' own Defender in its place, with its sending of files set to *never*, which NM's health check can read. The other way: keep Norton, and name it in the privacy notice. Needed before any real matter; it does not hold up 04. | [part-09-paper-reader.md](part-09-paper-reader.md), section 11 | Open |

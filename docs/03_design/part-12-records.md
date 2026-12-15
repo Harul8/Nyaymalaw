@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Draft 0.10, for the owner's review. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026 |
-| Date | 15 December 2026 |
+| Status | Draft 0.11, for the owner's review. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026. The outside check is told when an alert cannot be sent ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 12), section 7, AD-10; [data.md](data.md), section 5.3 |
 
@@ -123,8 +123,11 @@ Every part provides this card, in the shape above. That is why the map says its 
   while it lasts, and when it works again. Each check is counted apart from the others. *Why: every check shares one code. Without
   this, an old backup would send a mail every hour all night, and a worker that stopped meanwhile would be hidden inside that
   mail's count.*
-- A mail that cannot be sent (`gateway.mail_failed`) is tried again. Every alert not sent is shown at the top of the
+- A mail that cannot be sent (`gateway.mail_failed`, `gateway.connection_opened`) is tried again. Every alert not sent is shown at the top of the
   console, and is named in the next mail that does go.
+- **An alert that has waited too long unsent** (section 5) makes NM tell the outside check that it is not working (H37), and that check emails the
+  owner from outside (DR-019). *Why: what stops NM's work can also stop its mail, as when something on the computer opens both connections. Without
+  this, nobody would be told.* Once the alert has gone, NM answers as before.
 
 **Health checks (AD-10, point 8).**
 - They run every five minutes in the web server.
@@ -164,6 +167,7 @@ of a program without a code is recorded as `unclassified`, with its kind and its
 | How often the watchdog runs | Every minute | A step left open is found within minutes of its bound | Crash tests |
 | How often the health checks run | Every five minutes | "Every few minutes" (AD-10); cheap checks | Their own events |
 | The window for repeated alerts | One hour | One mail per fault, then a count | Alert tests |
+| How long an alert may wait unsent before the outside check is told | One hour | Long enough for a short break in the mail, short enough for a working day | Alert tests |
 | How often a health check that goes on failing is mailed again | Once a day | Enough to remind, too few to be ignored | Alert tests |
 | Free disk space that raises an alert | Below 10 GB | The library copy alone takes about 15 GB (02 section 9), and the store grows | The store's measured growth |
 | Age of the last good backup that raises an alert | Over 26 hours | A daily backup, with two hours' grace | The backup's own events |
@@ -189,6 +193,7 @@ of a program without a code is recorded as `unclassified`, with its kind and its
 - **Alerts.** One mail per fault, then one with a count; nothing in the mail but the code, its meaning, the time and the
   count. A mail that fails is retried and shown in the console. A health check failing all night sends one mail, a second check failing
   in that time sends its own, and each sends one when it works again.
+- **No way to mail.** With mail refused for over an hour, H37 says that NM is not working; once the mail has gone, it says that it is.
 - **The emergency file.** With the records file made unwritable, events go to each program's own file, and move across in
   order afterwards. None is lost or doubled.
 - **Keeping.** With the clock set forward, a year's records are removed, and the monthly totals stay. Run twice, the totals
@@ -198,8 +203,8 @@ of a program without a code is recorded as `unclassified`, with its kind and its
 ## 8. Reuse
 
 02 section 12 names no candidate for this part. While part 3 was written, one was found: `Archived/nm/arrive/admin_checks.py`, lines 100
-to 112 and 140 to 152, which read the free disk space and the age of the malware checker's list. It is proposed in [reuse.md](reuse.md), section 3.3
-(DQ-24). The rest is new.
+to 112 and 140 to 152, which read the free disk space and the age of the malware checker's list. It is taken (DR-019; [reuse.md](reuse.md), section 3.3).
+The rest is new.
 
 ## 9. Done
 

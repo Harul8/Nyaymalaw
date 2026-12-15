@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.11, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)) |
-| Date | 15 December 2026 |
+| Status | Draft 0.12, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)). DQ-29 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)): three texts to accept, and again when one changes |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
+| Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md) |
 
 *Why this part exists: everything that reaches NM from outside comes through one place, and that place decides whether to let
 it in. If every part had to check who was asking, one of them would one day forget. The front door checks once, the same way,
@@ -84,9 +84,9 @@ number says who a person is, and the address is only kept and shown.
 |---|---|
 | Used by | Web page |
 | Purpose | Register a new user once, and let every user see and change their own details (FR-53, FR-58, FR-70). |
-| Input | *Send a code:* to the account's own email address. *Confirm:* the code *(strict)*. *Register:* the name *(free)*; whether they are an advocate enrolled with a Bar Council *(strict)*; if so, the Bar Council and enrolment number *(free)*; if not, their legal qualification, if any *(free)*; the versions of the terms of use and the privacy notice they accepted *(strict)*. *See.* *Change:* any of the details. *Devices:* list the account's sessions, or sign one out *(strict)*. The request number, for a write. |
-| Task | *Send a code* and *confirm:* as section 3.4. *Register:* refuses until the email address is confirmed, by Google or Microsoft or by a code. Refuses if either version is not the one now in force. Saves the details and makes the account active. Gives the trial allowance (FR-72), unless this email address has already had one. *Change:* saves the change as a new line; the old line is kept. Code's checks read the advocate statement to decide whether to add the notice of FR-58. |
-| Output | The details as saved, and whether a trial was given. *Devices:* each session with its browser, system and last use, and which one is this one. |
+| Input | *Send a code:* to the account's own email address. *Confirm:* the code *(strict)*. *Register:* the name *(free)*; whether they are an advocate enrolled with a Bar Council *(strict)*; if so, the Bar Council and enrolment number *(free)*; if not, their legal qualification, if any *(free)*; the versions of the terms of use, the privacy notice and the notice on sharing with the AI model provider they accepted, each on its own *(strict)*. *Accept:* the new version of any of these that has changed *(strict)* (DR-019). *See.* *Change:* any of the details. *Devices:* list the account's sessions, or sign one out *(strict)*. The request number, for a write. |
+| Task | *Send a code* and *confirm:* as section 3.4. *Register:* refuses until the email address is confirmed, by Google or Microsoft or by a code. Refuses unless all three are accepted, each in the version now in force. Saves the details and makes the account active. Gives the trial allowance (FR-72), unless this email address has already had one. *Accept:* as section 3.9. *Change:* saves the change as a new line; the old line is kept. Code's checks read the advocate statement to decide whether to add the notice of FR-58. |
+| Output | The details as saved, which versions of the three texts were accepted and when, any that waits for the user's yes with what changed in it, and whether a trial was given. *Devices:* each session with its browser, system and last use, and which one is this one. |
 | Failures | `handover.refused`, naming what is missing; `access.code_refused`; `access.codes_limit`; those of H55. |
 
 **H2. Send a message**
@@ -98,7 +98,7 @@ number says who a person is, and the address is only kept and shown.
 | Input | *A piece* of a file: the file's number, its whole size, which piece this is, and the piece *(strict)*. *Send:* the matter, or *new* *(strict)*; the words *(free; may be empty when papers are sent)*; each file that has gone up, by its number and fingerprint *(strict)*, with its name; the question of NM's that this answers, if any *(strict)*; the request number *(strict)*. |
 | Task | *A piece:* refuses a file over the size limit at its first piece ([part-09-paper-reader.md](part-09-paper-reader.md), section 5), and passes the piece on (H3). *Send:* 1. Checks that some allowance is left (H52). 2. Passes the message, and the files by their numbers, to the matter store (H3), which saves them and queues or continues the turn. |
 | Output | *A piece:* how much has arrived. *Send:* as H3: the matter; the entry; each paper; and whether a turn started, joined the open one, or waits in line (FR-65). |
-| Failures | `access.allowance_used`, with how to ask for more; `upload.too_large`; those of H3. On any failure nothing is saved, and the page keeps the words in the message box. |
+| Failures | `access.allowance_used`, with how to ask for more; `access.terms_changed` (section 3.9); `upload.too_large`; those of H3. On any failure nothing is saved, and the page keeps the words in the message box. |
 | Side effects | As H3. |
 
 *Why in pieces:* the tunnel refuses any one request over 100 MB on the plans NM is likely to use
@@ -128,7 +128,7 @@ connection carries on where it was.
 | Input | One recording, up to the limit in section 5. |
 | Task | Passes it to the approved speech model through the gateway (H29), and gives back the words. Saves neither the recording nor the words. The outgoing-data entry records its size, its length and the time. |
 | Output | The words *(free)*, for the advocate to correct before sending. |
-| Failures | `access.allowance_used`; those of H29. The page keeps the recording until its words are in the box, and offers to try again. |
+| Failures | `access.allowance_used`; `access.terms_changed` (section 3.9); those of H29. The page keeps the recording until its words are in the box, and offers to try again. |
 | Side effects | The call's cost comes off the balance, as every model call's does. |
 
 **H52. The allowance**
@@ -175,7 +175,7 @@ when its matters are gone.
 | Used by | The outside check ([part-12-records.md](part-12-records.md)) |
 | Purpose | Let something outside the computer know that NM answers (AD-10). |
 | Input | None. No session is needed. |
-| Output | That NM is working; or that it is not, when the front door is closed (section 3.8). Nothing else: no version, no count, no name. |
+| Output | That NM is working; or that it is not: when the front door is closed (section 3.8), or when an alert to the owner has waited too long unsent ([part-12-records.md](part-12-records.md), section 3; DR-019). Nothing else: not which of the two, no version, no count, no name. |
 
 **H60. What the user stated**
 
@@ -343,6 +343,22 @@ has to say so. So the web server starts *closed*:
 When the computer itself is off, nothing of NM's can answer. A page already open says that it is reconnecting; one opened fresh shows the
 tunnel's own error, in words NM cannot choose.
 
+### 3.9 The three texts, and when one changes (FR-70, DR-019)
+
+A user accepts three texts: the terms of use, the privacy notice, and the notice on sharing with the AI model provider. Their words, and where they are kept,
+are in [part-01-web-page.md](part-01-web-page.md), section 5.
+
+- **When a new version comes into force,** every user whose account holds an older one has something to accept. The page shows it at their next
+  visit: which text, and what changed, with the whole of it one press away.
+- **Until they accept,** whatever would send something of theirs to the AI model provider is refused with `access.terms_changed`: sending a message (H2),
+  Continue (H6), dictating (H53), and adding to their own folder (H42).
+- **Everything else stays open:** reading, the board, downloads, deleting a matter, the profile, and closing the account. *Why: what is theirs must
+  never be held back to obtain a yes.*
+- **A page that was open all along** learns of it from the refusal. What was typed stays in the box, and goes once the user has accepted and
+  pressed Send again.
+- **A turn already under way or in line goes on.** It was asked for under words the user had accepted.
+- **Each acceptance is a new line,** with the version and when. Earlier lines are kept.
+
 ## 4. Failures
 
 | Code | When | The user is told |
@@ -353,6 +369,7 @@ tunnel's own error, in words NM cannot choose.
 | `access.too_many_tries` | Too many wrong passwords for one address, or from one place | That there were too many tries, when to try again, and that nothing is locked |
 | `access.suspended` | The account is suspended, including when a model call is about to start | That it is, how to ask why, and that it can still be closed |
 | `access.allowance_used` | A message or a dictation is sent, or a model call is about to start, with nothing left | That the allowance is used up, and how to ask for more. A message stays in the box; a turn under way is paused |
+| `access.terms_changed` | A message, Continue, a dictation or something for the folder is sent while a new version of one of the three texts waits for the user's yes (section 3.9) | What changed, and that everything of theirs stays open meanwhile. What was being written stays in the box |
 | `access.code_refused` | The code typed is wrong, has run out, or was tried too often | That it did not match or has run out, and that a new one can be sent |
 | `access.codes_limit` | Too many codes were asked for | When to try again |
 | `access.joining_full` | The day's number of new accounts is reached | That joining opens again tomorrow |
@@ -412,6 +429,9 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
   password is in no event, log, file or answer.
 - **Suspending.** An account suspended while a turn runs gets no further model call; the turn pauses, and finishes after the suspension
   is lifted, with no call repeated.
+- **A text that changes** (DR-019). With a new version in force, a message, Continue, a dictation and an item for the folder are each refused, and
+  everything else works. Accepting lets them through, and is saved once. A turn that was under way finishes. Registering with two of the three boxes is
+  refused.
 - **A plan's month.** A balance below the plan's amount is brought up to it once, however many calls read it at the same moment; one above
   it does not change; nothing is added after the last month.
 - **Both sides of each card,** against the stand-ins above.
@@ -433,7 +453,7 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
 
 ## 8. Reuse
 
-Under `Archived/nm/`. Each piece was inspected, and [reuse.md](reuse.md), section 3.2, gives the verdicts. Nothing is taken until the owner agrees (DQ-24), and
+Under `Archived/nm/`. Each piece was inspected, and [reuse.md](reuse.md), section 3.2, gives the verdicts. The owner agreed to those marked *take* (DR-019), and
 each brings only its mechanical work (AD-14).
 
 | Archived code | What it does | Candidate for |
@@ -472,12 +492,13 @@ The part counts as built when:
 | FR-29, FR-65, FR-67 | H5 |
 | FR-23 | Sections 3.4 and 3.7 |
 | FR-34, FR-76, AD-15 | H1, H56; sections 3.1, 3.2 and 3.7 |
-| FR-53, FR-58, FR-70 | H51, H60; section 3.4 |
+| FR-53, FR-58, FR-70 | H51, H60; sections 3.4 and 3.9 |
 | FR-57, DR-009 | H11, H41, H61; sections 3.1, 3.4 and 3.5 |
 | FR-31, FR-32 | Section 3.5 |
 | FR-72, FR-73, DR-012 | H52, H2, H11; sections 3.4 and 3.5 |
 | DR-015 | Sections 3.4, 3.5 and 3.7 |
 | AD-10 | H37; section 2.1 |
+| DR-019 | Section 3.9; H37; H51 |
 | AD-20 | Through H3 and H5 |
 | DR-014 | H53; the devices in H51 |
 | Q-2 | Sections 2.1 and 3.3 |

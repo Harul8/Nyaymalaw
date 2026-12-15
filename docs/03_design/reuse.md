@@ -2,14 +2,14 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review. DQ-24 to DQ-28 are open (section 8) |
-| Date | 15 December 2026 |
+| Status | Draft 0.2, for the owner's review. DQ-24 to DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md); section 8) |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 12 (the candidates), AD-14 (reuse only what is named, inspected and agreed), DR-002 (code only, never data) |
 
 *Why this file exists: the archive holds pieces that were built, tested and corrected in real use. Taking a good one saves time and
 keeps its lessons. Taking one that does not fit brings back its old limits and assumptions. So each candidate was opened and read
-against the part it would serve, and gets one of three verdicts here. Nothing is taken until the owner says yes (DQ-24).*
+against the part it would serve, and gets one of three verdicts here. The owner agreed on 16 December 2026 to the pieces marked *take* (DQ-24, DR-019).*
 
 ## 1. How this was done
 
@@ -40,7 +40,7 @@ old decisions; and names that mean nothing here. Each piece is cut to the few fu
   service; sessions, passwords and the limits on wrong tries; the fonts; and the console's small pieces of screen.
 - **Not worth taking:** the old conversation store, the old engine's steps and queue, the front door as a whole, the page's script, and the
   four wrappers around the AI service. One gateway does their work in the new design.
-- **Five questions** need the owner's answer (section 8). One is about this computer, not about code: its antivirus program opens NM's
+- **Five questions** went to the owner, who answered them on 16 December 2026 (section 8). One is about this computer, not about code: its antivirus program opens NM's
   encrypted connections.
 - **Reading the archive also showed eight gaps in the new design.** Section 7 lists them, with what was changed.
 
@@ -136,7 +136,7 @@ This is the best fit in the archive. The pieces are in `engine/checks.py` (833),
 
 | Piece | Verdict | What comes across, and what changes |
 |---|---|---|
-| `open_matter/clamav_check.py` (335): the malware check | **Take** | The checker stays in memory, hears from this computer only, is sent the file's bytes so that no copy is written, stops when NM stops, and updates its list every day. One measured setting: without its comparing of pictures, a 20-page scan took 3 seconds and not 38. **Changed:** its largest file was 40 MB, so a larger one would have waited for ever; it must be above NM's 100 MB (section 7, gap 8) |
+| `open_matter/clamav_check.py` (335): the malware check | **Take** | The checker stays in memory, hears from this computer only, is sent the file's bytes, and writes its own working copy while it looks, which NM keeps in one folder and empties (DR-019), stops when NM stops, and updates its list every day. One measured setting: without its comparing of pictures, a 20-page scan took 3 seconds and not 38. **Changed:** its largest file was 40 MB, so a larger one would have waited for ever; it must be above NM's 100 MB (section 7, gap 8) |
 | `open_matter/document_isolation.py` (75) and `document_local.py`, 555 to 578: opens a file in a separate program with a limit on memory and time, so a harmful or broken file cannot take NM down | **Take** | The limits are made larger: 256 MB and 10 seconds were for files of 16 MB |
 | `document_local.py`, 120 to 212: checks that a Word file is sound, then reads its text | **Take** | Refuses a file with a locked part, a program inside, unsafe inner names or a trick that swells when opened. **Changed:** its limits, which photographs in a file would pass; and it reads text marked as hidden, which FR-03 leaves out. Export uses the same check on a template |
 | `document_local.py`, 215 to 426: reads each page of a PDF, and leaves out text that would not show | **Take** | It draws the page and compares each word with what is under it, so white on white, tiny, outside the page and covered text are all caught. **Changed:** it read the invisible text that scanners put over a picture as if it showed. That is a place to hide an instruction, so NM sends such a page to be read from its image (part 9, section 3.3). Its smallest size was 2 points; the design says 4 |
@@ -153,8 +153,8 @@ This is the best fit in the archive. The pieces are in `engine/checks.py` (833),
 | `retrieval.py`, 898 to 966: reads one provision of one Act by its number | **Take** | For H20 |
 | `engine/library.py` (1,226): the last version of the library's tools, written in December | **Guide** | Keep: a search that cannot reach one store never answers from the other alone; "nothing held" is said only when the store answered. It had eight tools for the model. NM has two, H19 and H20 |
 | `engine/library_tools.py` (227) | **Guide** | Wording for the model |
-| `shared/citation_contracts.py` (1,131), 83 to 213 and 306 to 343: an Act's name without the store's own prefix, held Acts of that name, and a list of provisions split into each one | **Take** | A name with a year that is not held reads nothing, rather than another year's Act. DQ-27 asks about the names of State Acts |
-| `citation_contracts.py`, `reporter_key` and the reporters' spellings | **Take** | *AIR 1973 SC 1461* and *AIR 1973 SUPREME COURT 1461* are one citation, measured on the case index. Needed only if DQ-26 is accepted |
+| `shared/citation_contracts.py` (1,131), 83 to 213 and 306 to 343: an Act's name without the store's own prefix, held Acts of that name, and a list of provisions split into each one | **Take** | A name with a year that is not held reads nothing, rather than another year's Act. State Acts keep the title they are held by (DQ-27) |
+| `citation_contracts.py`, `reporter_key` and the reporters' spellings | **Take** | *AIR 1973 SC 1461* and *AIR 1973 SUPREME COURT 1461* are one citation, measured on the case index. Used with the case index (DQ-26) |
 | The rest of `citation_contracts.py`, and `core_engine/citations.py` (590) | **Drop** | They read citations written freely. Labels replaced those (AD-5). From `citations.py` the rule stays that a name is matched exactly, and anything near is only offered |
 | `engine/citing_index.py` (174), `shared/held_acts.py` (43) | **Drop** | Not asked for |
 
@@ -236,7 +236,7 @@ Settings the earlier engine arrived at by measuring, which NM starts from:
 **The search needs three things that are not in the library's folder.** They sit in `.nm/`, which Git does not keep:
 1. the small model that turns words into meaning (1.3 GB). Both indexes were made with it, and can be searched by meaning only with it;
 2. the two records that say how each index was made, which is how NM knows that a store's files belong together;
-3. the case index, if DQ-26 is accepted.
+3. the case index (DQ-26).
 
 NM's copy of the library, its version (FR-33) and the copy kept off the computer (02 section 9) must include them. Otherwise a restored NM
 could not search.
@@ -279,32 +279,32 @@ Each is a gap in the new design that the older code had already met. The design 
 | 4 | **A database file that has gone missing would have been made again, empty.** That is how this kind of database behaves unless told otherwise. Every matter would have seemed to be gone, and the next backup would have been of nothing | NM stops and says so: `store.file_missing`. Only the installation and a restore make a store ([data.md](data.md), section 3) |
 | 5 | **A year written with two figures** (*12.05.98*) was not thought of | The check compares the day, the month and the two figures, and does not guess the century. A date to be worked out must have its full year (part 8, sections 3.1 and 5) |
 | 6 | **One list of results, best first, across Acts and judgments.** Scores from the two stores cannot be compared, so one would have pushed the other out | Each kind has its own list (H19) |
-| 7 | **Windows' own checker was the only one thought of.** On this computer it is switched off, and Norton does the work | Part 9, section 3.1, and the health check now name whichever checker is live. DQ-28 asks what to do |
+| 7 | **Windows' own checker was the only one thought of.** On this computer it is switched off, and Norton does the work | Part 9, section 3.1, and the health check now name whichever checker is live. What to do about it is decided (DQ-28), but for one point (DQ-30) |
 | 8 | **The malware checker has size limits of its own.** A file above them is never checked | They are set above NM's largest file, and a test sends a file of that size (part 9) |
 
-## 8. Questions for the owner
+## 8. The five questions, and the owner's answers
 
-Each has a recommendation. Nothing below is settled until the owner answers.
+The options are kept as they were put. The owner took (a) for each, on 16 December 2026 ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)).
 
 **DQ-24. May these pieces be taken?** AD-14 asks for the owner's yes.
-- (a) *Recommended:* yes to every piece marked **Take** in section 3, with the changes named beside it. Pieces marked **Guide** are read, not copied.
+- (a) *Accepted:* yes to every piece marked **Take** in section 3, with the changes named beside it. Pieces marked **Guide** are read, not copied.
 - (b) Build everything new. Slower, and the mistakes that the archive's code already corrected may be made again.
 
 **DQ-25. The search by meaning, on NM's own computer.** 02 section 9 says that the computer holds "the search models", without naming them or
 what they need.
-- (a) *Recommended:* one model, `bge-large-en-v1.5`, because both indexes were made with it, with the free software it needs (PyTorch, sentence-transformers, faiss, bm25s). It runs on the computer, so nothing leaves
+- (a) *Accepted:* one model, `bge-large-en-v1.5`, because both indexes were made with it, with the free software it needs (PyTorch, sentence-transformers, faiss, bm25s). It runs on the computer, so nothing leaves
   it. It takes about 8 GB of memory with both stores open. The larger second model that the archive used to put results in order is not used: the
   search agents read the passages and judge for themselves.
 - (b) Search by words only. Lighter, but a search for *notice by email* would miss a judgment that says *electronic communication*.
 
 **DQ-26. The case index.** It gives what FR-44 and FR-13 ask for and the store does not hold.
-- (a) *Recommended:* use it, read-only, as part of the library. Its dates, judges and citations are given as the library's own. Its records
+- (a) *Accepted:* use it, read-only, as part of the library. Its dates, judges and citations are given as the library's own. Its records
   of later treatment are given only as pointers: *a later judgment says "overruled" near this one; here is the passage*. The agent reads it before
   the reply says anything. Where there is none, NM says that the library records none, not that there is none.
 - (b) Do without it. NM then gives a judgment's year only, and says that it has no record of later treatment.
 
 **DQ-27. Acts' names.**
-- (a) *Recommended:* three things. The checked list of short names is taken, with its two mistakes corrected. An Act is always shown under the title
+- (a) *Accepted:* three things. The checked list of short names is taken, with its two mistakes corrected. An Act is always shown under the title
   it is held by, never renamed by code. Where the same Act is held under both States' names, NM says so, and the lead uses the name and text that fit the
   matter's forum (FR-40).
 - (b) As the earlier engine did: every *Andhra Pradesh* State Act is shown as a *Telangana* Act. That is right for a matter in Telangana and wrong for one
@@ -313,10 +313,13 @@ what they need.
 **DQ-28. Norton can read what NM sends.** On this computer, the certificate shown for the AI provider is signed by *Norton Web/Mail Shield*, not
 by the provider's own authority (checked on 15 December 2026).
 - *What that means:* Norton opens NM's encrypted connection on the computer, can read what passes, and then locks it again. Norton calls it
-  [HTTPS scanning](https://support.norton.com/sp/en/us/home/current/solutions/v2024011619403099), and its purpose is to find malware. Norton also has a setting,
-  [Community Watch](https://support.norton.com/sp/en/in/norton-security/22.14.0.54/solutions/v15462173_ns_retail_en_us), that sends information about possible risks to
-  Norton. Whether any matter text could leave this way was **not assessed**. Norton is not an approved processor (FR-35).
-- (a) *Recommended:* before any real matter is worked on, the owner sets Norton not to open NM's connections and not to send files or information
+  [HTTPS scanning](https://support.norton.com/sp/en/us/home/current/solutions/v23920640), and its purpose is to find malware. Measured again on 16 December 2026, it opens the
+  connection to the mail service too. Norton also has a setting, [Community Watch](https://support.norton.com/sp/en/us/home/current/solutions/v5312602), that sends information about possible risks to
+  Norton. Whether any matter text has left this way was **not assessed**. Norton is not an approved processor (FR-35).
+- *Corrected on 16 December 2026:* draft 0.1 of this file cited two other Norton pages, and neither supported what was said: one is for the Mac, and the other now shows a
+  different article. The two above are Norton's pages for Windows. The second says that some "critical data" is still sent when Community Watch is off, so a setting cannot do all that (a) asks. That is DQ-30
+  ([part-09-paper-reader.md](part-09-paper-reader.md), section 11).
+- (a) *Accepted:* before any real matter is worked on, the owner sets Norton not to open NM's connections and not to send files or information
   to its maker. NM then accepts only the provider's true certificate. If anything on the computer opens the connection again, for example after an
   update, NM refuses to send, and the owner is emailed.
 - (b) Approve Norton as a processor that can see matter text, and say so in the privacy notice.

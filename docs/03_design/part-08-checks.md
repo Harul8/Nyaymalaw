@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Draft 0.7, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
-| Date | 15 December 2026 |
+| Status | Draft 0.8, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 4 and 10, AD-3, AD-5, AD-9; DR-011 |
 
@@ -153,7 +153,7 @@ A reply is never shown because a check could not run. If the checks cannot run, 
 
 ## 8. Reuse
 
-Inspected in [reuse.md](reuse.md), section 3.8. This is the best fit in the archive. Proposed, if the owner agrees (DQ-24): from `engine/checks.py`, finding a quotation in its
+Inspected in [reuse.md](reuse.md), section 3.8. This is the best fit in the archive. Taken (DR-019): from `engine/checks.py`, finding a quotation in its
 source, adding days and months to a date, and reading dates and amounts in their Indian forms; and from `shared/clock_contracts.py`, today's date in
 Indian time. The reader of citations written freely is not taken, because labels replaced them (AD-5).
 

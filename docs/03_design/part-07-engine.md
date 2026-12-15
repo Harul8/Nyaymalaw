@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Draft 0.7, for the owner's review. DQ-4 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)); DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
-| Date | 15 December 2026 |
+| Status | Draft 0.8, for the owner's review. DQ-4 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)); DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). H17 says what a pointer to later treatment amounts to ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3 to 6, AD-1 to AD-6, AD-9, AD-16, AD-17; DR-011 |
 
@@ -160,7 +160,7 @@ written as plain explanations with an example ([shared.md](shared.md), section 7
 | Input | **The dispute** it serves, by X label, or by name if it is a new one *(strict)*. Code gives a new one its label at once (H23), and tells the lead. **The question**, **what must be established**, **the facts it turns on**, and **any leads**, such as an Act or judgment already in mind, and the date that matters for the law in force (FR-41) *(all free, in the lead's own words)*. Example: *X2. Whether the tenant's notice was valid when served by email; must establish whether the lease's notice clause allows email; facts: the lease of 2019 requires notice "in writing"; the notice was emailed on 3 March 2025; leads: the Transfer of Property Act, section 106.* |
 | Receipt | Code checks that the dispute exists and that the question is not empty. Labels named in it must be ones the lead was given. Anything else is the lead's to judge. |
 | Task | The search agent (Luna) searches the library and the admitted documents with its tools (H19, H20), and decides how to search and when it has enough. It is given its order, and not the papers. |
-| Output | **The labels relied on** *(strict)*, each with **why it matters** *(free)*. **What was not found, and what was not read** *(free)*. The order's outcome status is set by code (section 4). |
+| Output | **The labels relied on** *(strict)*, each with **why it matters** *(free)*. For a judgment that came with a pointer to later treatment, **what the later passage says of it** *(free)*, with that passage's label *(strict)* (FR-13, DR-019). **What was not found, and what was not read** *(free)*. The order's outcome status is set by code (section 4). |
 | Failures | `handover.refused` (the order did not fit, with what failed). `agent.code_error`. `library.unavailable`. |
 | Side effects | Its rounds and hand-back are saved (H28), and the ledger is brought up to date. |
 | Bound | A safety stop on the agent's rounds, never mentioned to it. When reached, the outcome is *cut short*. |

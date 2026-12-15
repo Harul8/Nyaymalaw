@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Draft 0.7, for the owner's review. DQ-21 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
-| Date | 15 December 2026 |
+| Status | Draft 0.8, for the owner's review. DQ-21 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). H6 and updates changed by DQ-29 ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 6), sections 6 and 7, AD-7, AD-8, AD-13, AD-20 |
 
@@ -89,7 +89,7 @@ the correction (FR-21, FR-22). Starting a new turn instead would leave the stopp
 | Input | The account and the matter; *stop* or *continue* *(strict)*; the request number. |
 | Task | *Stop:* marks the matter's open turn *stopped*, in one transaction (H48). From that moment the page shows it stopped, no new step starts, and no new page of the matter's papers is read. Calls already under way finish, and their results are saved, because they are paid for either way (02 section 6). *Continue:* marks a paused or stopped turn *waiting*. It takes its place in line by when Continue was pressed. The matter's papers that are *waiting* go back to be read, and the turn waits for them as it does at its start (section 4). Its safety stops start again from zero; its cost totals and each step's resume count carry on (AD-8). |
 | Output | The turn's state. |
-| Failures | `handover.refused` if the matter has no open turn, or the turn is already in the state asked for. `turn.step_repeats` for *continue*, if the turn waits for the advocate to write (section 4); the page then offers the message box, not Continue. `access.allowance_used` for *continue*, if nothing is left. `access.not_yours`. |
+| Failures | `handover.refused` if the matter has no open turn, or the turn is already in the state asked for. `turn.step_repeats` for *continue*, if the turn waits for the advocate to write (section 4); the page then offers the message box, not Continue. `access.allowance_used` for *continue*, if nothing is left. `access.terms_changed` for *continue*, if a new version of a text waits for the user's yes (part 2, section 3.9); the front door looks before it passes the request on. `access.not_yours`. |
 
 **H49. May I go on?**
 
@@ -175,6 +175,8 @@ waiting, and the papers waiting to be read.
   2. It lets calls under way finish, and saves them. The longest a call may take is the gateway's bound, so this ends.
   3. It puts its running turns back to *waiting*, in their places.
   4. It stops. After the restart, those turns carry on by themselves; no one has to press Continue.
+- *An update that sends matter material to a service the accepted words do not name* (DR-019) is installed only once no turn is under way or in line. The installation
+  looks, and waits. *Why: those turns were asked for under the earlier words. A paused turn needs no such care, because its user accepts the new words before Continue.*
 - *Unplanned* (a crash, a power cut): the worker's holds run out. When it starts again, it finds those turns (H48) and puts
   them back to *waiting* in their places. The watchdog records each step left open (`step.ended_without_record`).
 - *A computer that slept.* On waking, the worker finds that its own holds have run out. It does not go on where it was: it claims each
@@ -275,7 +277,7 @@ minutes. The starting values below sit well above that, and are set again from t
 
 ## 9. Reuse
 
-Inspected in [reuse.md](reuse.md), section 3.6. Proposed, if the owner agrees (DQ-24): `app/activity.py`, which knows what is at work and lets NM stop in an orderly way.
+Inspected in [reuse.md](reuse.md), section 3.6. Taken (DR-019): `app/activity.py`, which knows what is at work and lets NM stop in an orderly way.
 `step_jobs.py` and `step_worker.py` are guides: the rule for who is next, and how often a worker says that it is alive. Their line of waiting
 work was kept in memory, and NM's is in the store (AD-7).
 

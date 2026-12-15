@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Draft 0.8, for the owner's review |
-| Date | 15 December 2026 |
+| Status | Draft 0.9, for the owner's review. DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); DQ-30 is open (section 11) |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 6, 7 and 10, AD-18 |
 
@@ -58,11 +58,18 @@ and says plainly how each page was read.*
   the checker is back. The owner is emailed.
 - **The checker's own size limit is above NM's largest file** (section 5). A checker has limits of its own, and a file above them is never checked.
   It would wait for ever.
-- **A point for the owner's computer.** An antivirus program also scans files as NM writes them, and it may send a suspicious file, or
-  facts about it, to its maker, which is not an approved processor (FR-35). On this computer Windows' own Defender is switched off, and Norton
-  does that work (checked on 15 December 2026). Whichever is live, its sending of files must be turned off on the computer NM runs on.
-  This is an install step, and the health check confirms which checker is live and, for Defender, that sending is off. Norton also opens NM's
-  encrypted connections: what to do about that is DQ-28 ([reuse.md](reuse.md), section 8).
+- **Unlocked copies on the disk are few and brief (DR-019).** Papers pass from program to program in memory. Two programs need a file of their own while they
+  work: the checker, which writes out what it is looking at, and the converter (section 3.2). Both use one working folder of NM's, emptied after
+  each use and each time NM starts ([data.md](data.md), section 2).
+- **The antivirus program on the owner's computer (DR-019).** It also looks at files as they are written, may open NM's connections, and may send a
+  suspicious file, or facts about it, to its maker, which is not an approved processor (FR-35). On this computer Windows' own Defender is switched off, and Norton
+  does that work (checked on 15 December 2026). Before any real matter is worked on, whichever is live is set:
+  - not to open encrypted connections. In Norton for Windows the setting is *HTTPS scanning*, under *Security*, *Advanced Security*, *Web*, *Safe Web*
+    ([Norton](https://support.norton.com/sp/en/us/home/current/solutions/v23920640), read 16 December 2026). Its pages do not say how to leave out one program or one service, nor how to stop it
+    opening the mail connection. The gateway's own check shows whether the setting worked;
+  - not to send files or information to its maker. In Norton that is *Community Watch*, which does not stop everything (DQ-30, section 11).
+
+  This is an install step. The health check confirms which program is live and, for Defender, that sending is off.
 
 ### 3.2 Kinds of file
 
@@ -170,7 +177,7 @@ read from its image, so it shows only what is visible.
 
 ## 8. Reuse
 
-Inspected in [reuse.md](reuse.md), section 3.9. Proposed, if the owner agrees (DQ-24): the malware check; opening a file in a separate program with limits; checking that a Word
+Inspected in [reuse.md](reuse.md), section 3.9. Taken (DR-019): the malware check; opening a file in a separate program with limits; checking that a Word
 file is sound; reading a PDF's pages without the text that does not show; drawing a page as an image; and telling a file's kind from its
 first bytes. The instruction for reading a page, and the one for voice notes, are first drafts for the owner's approval (FR-36).
 
@@ -180,7 +187,7 @@ The part counts as built when:
 - its card works as written, checked on both sides;
 - the tests above pass;
 - D-5's measurement is done for each script before NM relies on reading it;
-- the live antivirus program's sending of files is confirmed off on NM's computer.
+- the live antivirus program's sending of files is confirmed off on NM's computer, or the owner has decided otherwise (DQ-30).
 
 ## 10. Traces
 
@@ -196,3 +203,23 @@ The part counts as built when:
 | FR-60 | Section 3.1 |
 | FR-69 | Section 1: the folder's files are read the same way |
 | D-5 | Section 3.4 |
+
+## 11. One question for the owner (DQ-30)
+
+**DQ-30. Which antivirus program runs on NM's computer?**
+
+The owner decided that the antivirus program must not send files or information to its maker (DR-019). Writing that in showed that with Norton a setting cannot
+promise it: Norton's page for Windows says that some "critical data" is still sent when *Community Watch* is off
+([Norton](https://support.norton.com/sp/en/us/home/current/solutions/v5312602), read 16 December 2026). It does not say what that data is.
+
+*How much could reach Norton:* with NM's connections no longer opened, only what it sees on the computer itself. Papers are locked on the disk. For a few seconds an
+unlocked copy lies in the working folder, while it is checked or converted. So the risk is small, but it is not nothing.
+
+- *(a) Recommended:* Windows' own Defender in place of Norton on this computer, with its sending of files set to *never*. NM's health check can read that setting each
+  time, so a change would be noticed. Microsoft says that it then looks only at facts about a file, not the file itself
+  ([Microsoft](https://learn.microsoft.com/en-us/defender-endpoint/cloud-protection-microsoft-antivirus-sample-submission), read in a search result on 16 December 2026). *The cost:* Norton's other features are gone from this computer, and Defender
+  recognises brand-new malware a little later. NM's own checker still looks at every paper.
+- *(b)* Keep Norton, with both settings off, and say in the privacy notice that it may receive facts about files on NM's computer. *The cost:* one more company named
+  to every user, and nobody can say exactly what it receives.
+
+*When it is needed:* before any real matter is worked on. It does not hold up 04. Changing the program is the owner's own step: NM and its builders do not do it.

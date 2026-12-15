@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Status | Draft 0.21, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). DQ-21 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-29 is open (section 16), and so are the ten boards drawn last |
-| Date | 15 December 2026 |
-| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: twenty-nine boards, covering the screens in section 3. The first were accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016. A draft's own sheet, its download step by step, and both on a phone were drawn the same day from part 4, and accepted by the owner, with the workspace's reply now offering a PDF too. Drawn last, the same day, and waiting for the owner: starting a matter; all matters, with the archive; what can happen around a matter; both on a phone; and the six public pages other than Home (sections 3.1, 3.3 and 7). With them, two changes to accepted boards: the strip of recent work carries its marks, and the board of pauses and failures has another example in place of the locked file |
+| Status | Draft 0.22, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). DQ-21 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-29 accepted, and the ten boards drawn last ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); the registration screen and three others changed with it wait for the owner's look |
+| Date | 16 December 2026 |
+| Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: twenty-nine boards, covering the screens in section 3. The first were accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016. A draft's own sheet, its download step by step, and both on a phone were drawn the same day from part 4, and accepted by the owner, with the workspace's reply now offering a PDF too. Drawn last, the same day, and accepted by the owner on 16 December: starting a matter; all matters, with the archive; what can happen around a matter; both on a phone; and the six public pages other than Home (sections 3.1, 3.3 and 7). With them, two changes to accepted boards: the strip of recent work carries its marks, and the board of pauses and failures has another example in place of the locked file. On 16 December four boards were changed for DR-019: registration has its third box, the profile lists the three texts accepted, the Legal page gives the notice on sharing a version of its own, and *What can happen around a matter* shows what a user sees when a text has changed |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-018](../decisions/DR-018-late-papers-restores-last-days.md) |
+| Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-018](../decisions/DR-018-late-papers-restores-last-days.md), [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md) |
 
 *Why this part exists: everything the advocate and the owner see is drawn here, and nothing else. Keeping the screens apart
 from the work means a screen can be redrawn without touching how NM thinks, and the work can change without breaking a screen.
@@ -105,8 +105,9 @@ All seven are in the mock-ups: [Home](https://claude.ai/artifact/1hLmeAaiHT3qZ1w
 | Sign in | Two buttons first: continue with Google, continue with Microsoft. Below them, an email address and password, with *Join* and *Forgot password*, and a button to show the password (DR-015). On a device NM does not know, the code sent to that address. When the day's new accounts are used up, a new person is told that joining opens again tomorrow (DR-015) | H1, H56 | FR-34 |
 | Forgot password | The address; then the code sent to it and the new password, with what a good one needs said beside it. After the address, the page says that if it has an account, a message is on its way (DR-015) | H56 | FR-76 |
 | When signing in or joining cannot go on | One plain message for each failure of part 2, section 4, with what to do next. Also, at the next sign-in after a new password, when it was changed; and, for an address that has had its trial, that the account is open without a new one | H1, H51, H56 | FR-34, FR-67, FR-72 |
-| Register | Shown once, after the first sign-in: the name; where the email address is not yet confirmed, the code sent to it (DR-015); whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use and the privacy notice, each with its version. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
-| Profile | The user's details, to see and change; the email address, shown but not changed; the ways they sign in, to add one, remove one or change the password (DR-015); how much allowance is left, and how to ask for more; each device signed in to the account, named as its browser names it, and signing one out (DR-014); closing the account, after the page says plainly what will be deleted | H51, H52, H41, H56 | FR-57, FR-70, FR-73 |
+| Register | Shown once, after the first sign-in: the name; where the email address is not yet confirmed, the code sent to it (DR-015); whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use, the privacy notice and the notice on sharing with the AI model provider, each with a box of its own and its version (DR-019). None is ticked beforehand. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
+| Profile | The user's details, to see and change; the email address, shown but not changed; the ways they sign in, to add one, remove one or change the password (DR-015); which versions of the three texts they accepted, and when; how much allowance is left, and how to ask for more; each device signed in to the account, named as its browser names it, and signing one out (DR-014); closing the account, after the page says plainly what will be deleted | H51, H52, H41, H56 | FR-57, FR-70, FR-73 |
+| A text has changed | At the next visit after a new version of any of the three comes into force: which text, in a sentence or two what changed, and the whole of it one press away; a box, and *Accept and go on*. *Not now* leaves everything open to read, download and delete, with a line above the message box saying why nothing can be sent yet (DR-019; [the mock-up](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Moments)) | H51 | FR-70 |
 
 ### 3.3 The advocate's workspace
 
@@ -168,6 +169,10 @@ They start from the archive's (DR-013): `Archived/nm/site/legal.html`, which hol
 `Archived/nm/site/trust.html`. Each new version is dated, and the registration records which version a user accepted (FR-70).
 The owner approves the words, and should have them checked by a lawyer before launch.
 
+**How they are kept (DR-019).** The three texts, the terms of use, the privacy notice and the notice on sharing, are files in NM's installed code. Each version has its date, and a
+sentence or two on what changed, which is what a user is shown. The owner approves both before they are installed. Earlier versions can still be read from the Legal
+page, because some user accepted each of them. A correction that changes no meaning, such as a spelling, is not a new version; the owner says which it is.
+
 What must change from the archive's words:
 - **Signing in.** NM learns from Google or Microsoft only which account is the user's, its email address and whether they have
   confirmed it (AD-15). For those who choose a password, NM
@@ -198,7 +203,7 @@ who is responsible and where, the grievance contact, the dates, and the backup s
 - within how many days a grievance is answered. The Digital Personal Data Protection Rules, 2025 allow at most 90;
 - what NM must do if personal data leaks. Those rules ask that the people affected, and the Data Protection Board, be told. NM can write to a
   user only in fixed words (H55), and has no way yet to write to all of them, so the owner would have to. Who writes, and how, must be settled before launch;
-- whether sharing with the AI model provider needs an agreement of its own (DQ-29, section 16).
+- whether three boxes at registration, and asking again when a text changes (DR-019), are what the law asks for, given that nobody can use NM without accepting the notice on sharing.
 
 *Read on the web on 15 December 2026, and to be read again before launch:* [what OpenAI says it keeps](https://developers.openai.com/api/docs/guides/your-data)
 (up to 30 days to watch for misuse, longer where the law requires; no training unless the customer agrees), and
@@ -303,7 +308,9 @@ The page offers no stand-in of its own: the front door's tests drive it through 
 - Coming back and finishing (UJ2, UJ9): reopen a matter from the archive; delete one, and it leaves the list at once.
 - The allowance: the warning when little is left; a message refused with nothing left, its words still in the box; a turn paused
   when it runs out, and continued after the owner gives more.
-- Joining: a code typed wrong, one that has run out, and the right one.
+- Joining: a code typed wrong, one that has run out, and the right one. *Continue* waits for all three boxes.
+- A text that changes (DR-019): with a new version in force, the page shows what changed. *Not now* leaves the matters open to read and download, and a message typed then
+  stays in its box. After *Accept and go on* the same message goes. A page that was open all along shows it when Send is pressed.
 - Email and password (DR-015): join; sign in on a second device with a code; a wrong password, then a pause; forgot password with
   the code; a password added to a Google account; joining on a day when it is full.
 - The folder: add an item with a file, change it, remove it.
@@ -317,7 +324,7 @@ The page offers no stand-in of its own: the front door's tests drive it through 
 ## 12. Reuse
 
 Under `Archived/nm/`. Only the look and the markup are candidates (D486's rule: the mechanical work, nothing of the old
-features). Each was inspected, and [reuse.md](reuse.md), section 3.1, gives the verdicts. Nothing is taken until the owner agrees (DQ-24).
+features). Each was inspected, and [reuse.md](reuse.md), section 3.1, gives the verdicts. The owner agreed to those marked *take* (DR-019).
 
 | Archived file | What it is | Candidate for |
 |---|---|---|
@@ -334,7 +341,7 @@ The part counts as built when:
 - every screen above works against the stand-in front door, and then against the real one;
 - the Playwright scenarios pass on a computer's screen and a phone's;
 - the owner has seen the mock-ups and the built screens, and accepted them;
-- the privacy notice and the terms of use are approved by the owner;
+- the privacy notice, the notice on sharing and the terms of use are approved by the owner;
 - the public pages have been checked, line by line, against NM as built (FR-71).
 
 ## 14. Traces
@@ -357,6 +364,7 @@ The part counts as built when:
 | FR-72, FR-73 | Sections 3.1, 3.2 and 3.3 |
 | Q-2 | Section 1, nothing loaded from another website |
 | DD-4 | Section 2 |
+| DR-019 | Section 3.2: the three boxes, the profile, a text that has changed; section 5, how the texts are kept |
 | DR-014 | Sections 3.2 and 3.3: dictation, the fold under each reply, time limits on the board, signed-in devices |
 | DR-018 | Section 3.3: *Take it in*, and the last days on the board; section 5, the privacy notice; section 7, the notice after a restore |
 | DR-015 | Section 3.2: an email address and password, the code, a forgotten password; section 3.3: the usage screen |
@@ -377,24 +385,21 @@ section 3.
 4. **Signed-in devices on the profile,** where the user can see each device signed in and sign one out. The archive had it, and
    the signed-in session record already holds what it needs ([data.md](data.md), section 5.2).
 
-## 16. One question for the owner (DQ-29)
+## 16. What a user agrees to (DQ-29, accepted)
+
+The options are kept as they were put. The owner took (a) on 16 December 2026 ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)), and it now has its place in sections 3.2 and 5, and in
+[part-02-front-door.md](part-02-front-door.md), section 3.9.
 
 **DQ-29. What does a user agree to about the AI model provider, and what happens when the words change?**
 
-Drafting the Legal page showed two gaps:
-- At registration a user accepts the terms of use and the privacy notice (FR-70). The notice on sharing with the AI model provider, which the
-  archive asked for separately, is not among them. Yet it is what an advocate most needs to have agreed to: their client's papers go to another
-  company, outside India.
-- Nothing says what happens to people already using NM when a new version comes into force.
-
-The two ways:
-- *(a) Recommended:* a third box at registration, for that notice, its version recorded like the other two. When a new version of any of the
+Drafting the Legal page showed two gaps. At registration a user accepted the terms of use and the privacy notice, but not the notice on sharing with the AI model
+provider, which is what an advocate most needs to have agreed to: their client's papers go to another company, outside India. And nothing said what happens to people
+already using NM when a new version comes into force.
+- *(a) Accepted:* a third box at registration, for that notice, its version recorded like the other two. When a new version of any of the
   three comes into force, each user is shown what changed at their next visit, and accepts it before they can send a message, press Continue or
   dictate. Until then they can still open, read, download and delete everything that is theirs. *The cost:* one more box for everyone, and one
   press when the words change.
-- *(b)* Two boxes, as now, with the notice on sharing as a part of the privacy notice. A new version is announced on the page, and going on using
-  NM counts as accepting it. *The cost:* silence is taken for a yes, on the point where a plain yes matters most.
+- *(b)* Two boxes, as before, with the notice on sharing as a part of the privacy notice. A new version is announced on the page, and going on using
+  NM counts as accepting it.
 
-*If (a):* 01 changes by a decision record (FR-70); H51 takes a third version; H2, H6 and H53 refuse with a plain reason while a version waits to be
-accepted; the account record keeps the third version ([data.md](data.md), section 5.2); and the registration mock-up gains the box. The Legal
-mock-up is already worded for (a). Either way, the lawyer is asked whether the choice meets the law.
+*Added while writing it in:* adding to the advocate's own folder waits too, because NM reads those files with the same provider.

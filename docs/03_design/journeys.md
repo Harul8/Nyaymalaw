@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review. DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
-| Date | 15 December 2026 |
+| Status | Draft 0.5, for the owner's review. DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). Two kinds of failure added, and the last screens accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 
 *Why this file exists: each of the twelve parts was designed on its own. This file follows one piece of work through all of them, to
@@ -179,7 +179,7 @@ from their balance ([part-11-gateway.md](part-11-gateway.md), section 4). The ow
 |---|---|---|---|---|
 | 1 | They read the public pages, which need no sign-in | — | — | F8, F21 |
 | 2 | They continue with Google or Microsoft, or join with an email address, a code and a password | H1, H33, or H56, H55 | An account that is *registering* | F25, F26 |
-| 3 | They register. If they have not stated that they are an advocate, they are told that NM is built for lawyers | H51, H55 | Their details, the notices accepted, the trial | F25, F28 |
+| 3 | They register. If they have not stated that they are an advocate, they are told that NM is built for lawyers | H51, H55 | Their details, the three texts accepted, the trial | F25, F28 |
 | 4 | Their first matter runs as UJ1. After each message the page shows how much is left, and warns when it is little | H52 | Each call's cost | As UJ1 |
 | 5 | **It runs out during a turn.** The next call is not sent, the turn pauses, and the page says how to ask for more. If a paper was being read, the pages already read are kept | H29, H48, H5 | Everything done | F3 |
 | 6 | They write to the owner. The owner gives more, with a note | H58, H59, H11 | The new balance | F28 |
@@ -195,6 +195,7 @@ from their balance ([part-11-gateway.md](part-11-gateway.md), section 4). The ow
 | **The advocate fills their folder** (FR-69) | An item is added, with a file. The file goes up in pieces, is checked and is read, with no matter and no turn. If the allowance runs out, it waits, and is looked at again every hour | H42, H48, H14, H45 | F3, F7, F15, F16 |
 | **A message is dictated** (DR-014) | The recording goes to the speech model, and its words come back into the box. The page keeps the recording until then, so that a failure costs the advocate nothing but a second press | H53, H52, H29 | F1, F3, F15 |
 | **An account is closed** (FR-57) | The page says what will go. All sessions end, every matter and the folder are marked deleted, with any turn under way ended as in UJ9, and then the account is marked closed. If NM stops between these steps, the daily job finishes them | H41, H7, H38, H61 | F10, F20, F22 |
+| **A text changes** (FR-70, DR-019) | A new version of the terms of use, the privacy notice or the notice on sharing comes into force with an update. At their next visit each user sees what changed. Until they accept, nothing new is taken from them, and everything of theirs stays open. A turn already under way goes on | H51, H2, H6, H42, H53 | F33 |
 | **NM looks after itself** | The health checks, the backup, deleting, archiving and clearing, the accounts, the records, the balances. Each writes its start and its end, and each can be run twice without harm | H36, H38, H31, H61, H40, H54, H37 | F8, F10, F23, F29, F30 |
 
 ## 3. What holds in every journey
@@ -208,7 +209,7 @@ from their balance ([part-11-gateway.md](part-11-gateway.md), section 4). The ow
 
 ## 4. What can fail
 
-The first fourteen rows are the kinds of failure in 02 section 7, in its order. The others were found by following the journeys. Every
+The first fourteen rows are the first fourteen kinds of failure in 02 section 7, in its order; its fifteenth is F32. The others were found by following the journeys. Every
 code in [shared.md](shared.md), section 5, is in one row or more. If this table and that list ever differ on who is told, the list is
 right.
 
@@ -218,7 +219,7 @@ right.
 | F2 | The same step fails every time | `turn.step_repeats` | The attempts are counted before each step (H49) | All finished steps. A search is given up and the lead goes on without it. The lead's own step, or Terra's, waits for the advocate to write | Advocate; owner by email |
 | F3 | The allowance runs out | `access.allowance_used` | The gateway looks before each model call; the front door before each message | All finished steps and pages. The owner gives more, and Continue goes on. A message not taken stays in its box | Advocate. The owner sees it in the console |
 | F4 | A model's answer does not fit what code needs of it | `model.output_did_not_fit` | Code checks the strict fields | One round to correct it, then the turn pauses. An answer from a search agent that still does not fit is dropped and recorded | Advocate |
-| F5 | The library cannot be searched, or a paper cannot be read just now | `library.unavailable`, `paper.unreadable_now` | The search or the reading fails | The question is marked *library unavailable*, and no reply can say "nothing held". The paper is tried again, less and less often, for a day | Advocate, in the reply and beside the paper; owner by email for the library |
+| F5 | The library cannot be searched, or a paper cannot be read just now | `library.unavailable`, `library.index_unusable`, `paper.unreadable_now` | The search or the reading fails | The question is marked *library unavailable*, and no reply can say "nothing held". Without the case index, the work goes on, and the reply says that full dates and later treatment could not be looked up. The paper is tried again, less and less often, for a day | Advocate, in the reply and beside the paper; owner by email for the library |
 | F6 | A programming error inside one agent | `agent.code_error` | The engine catches it at the agent's edge | The other agents' work. That question is marked *failed* | Advocate, in the reply; owner by email |
 | F7 | A file carries malware, or cannot be checked | `upload.malware`, `upload.unchecked` | The checker, before anything else reads the file | Malware: never read. Not checked: waits, and is checked when the checker is back | Advocate; owner by email when the checker is down |
 | F8 | NM's computer is off, asleep or restarting | `step.ended_without_record`, for what was under way | The outside check (H37) gets no answer | All finished steps. On its return NM carries on by itself. The page, if open, says it is reconnecting; a page opened fresh shows the tunnel's own error, which NM cannot word | The advocate, if the page is open; owner by email, from the outside check |
@@ -245,8 +246,10 @@ right.
 | F29 | A part stops working while nobody is using it | `health.check_failed` | The health checks, every five minutes | The work waits, and is taken up when the part is back | Owner by email |
 | F30 | A balance does not agree with the costs behind it | `records.balance_differs` | The daily check (H54) | Nothing changes by itself. The owner corrects it | Owner by email |
 | F31 | **The reply is well made, and wrong** | None | No code can see it. Terra may, for the replies it reads. The advocate may | The conversation, as it was. The advocate says so, or marks the reply *wrong* | The owner, only if the advocate sends it as feedback |
+| F32 | Something opens NM's encrypted connection on the way, such as an antivirus program (DR-019) | `gateway.connection_opened` | The gateway, from the certificate it is shown | All finished steps. Nothing is sent. The owner puts the computer right, and Continue goes on | Advocate; owner by email, or from the outside check, because mail fails the same way |
+| F33 | One of the three texts has changed, and the user has not accepted it yet (DR-019) | `access.terms_changed` | The front door, at the next thing sent | Everything, and it stays open. What was typed stays in its box | The user |
 
-**About F31.** Every other row ends with someone being told. This one may not. Code can show that a quotation is word for word, but not
+**About F31.** Every row but this one ends with someone being told. This one may not. Code can show that a quotation is word for word, but not
 that it is the right passage; that a date matches its page, but not that the scan was read rightly; that a search was complete, but not
 that it asked the right question. What guards against it is the separate review, the sources beside every point, and the measures on test
 matters with answer keys (02 section 15). That is also why NM tells the advocate to check a draft before it is used (DR-017).
@@ -349,7 +352,7 @@ well. The tests of section 5 show the first once the parts are built; the measur
 
 ## 7. What it means for the screens
 
-What the tracing asked of the screens is now drawn, for the owner's review:
+What the tracing asked of the screens is drawn, and was accepted by the owner on 16 December 2026 (DR-019):
 - *[Starting a matter](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Start):* each file going up, one that is refused, and a connection that comes back in the middle.
 - *[All matters, with the archive](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Matters):* the marks of finding 22. The strip of recent work carries the same marks, on the workspace boards too.
 - *[What can happen around a matter](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Moments):* the plain page of finding 20; the notice after a restore; signing in again over the page; a paper
@@ -394,5 +397,6 @@ The options are kept as they were put. The owner took (a) for each, on 15 Decemb
 | FR-56, FR-57, FR-68, FR-69, DR-014 | The end of section 2 |
 | FR-67, AD-10 | Section 4 |
 | DR-018 | Sections 2, 6 and 8 |
+| DR-019 | The end of section 2; section 4 |
 | FR-21, FR-24, FR-31, FR-32, FR-51, FR-62, FR-73 | Sections 2, 3 and 6 |
 | The method, point 5: a few journeys end to end | Section 5 |

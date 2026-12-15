@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Draft 0.20, for the owner's review |
-| Date | 15 December 2026 |
+| Status | Draft 0.21, for the owner's review |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 
 *Why this file exists: it lists every hand-over in NM, so that each one gets its card and nothing passes between parts any
@@ -40,7 +40,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H9 | Download | Web page → front door → export | A reply or a draft as a Word or PDF file, made and then fetched; a draft in the template the lead named: one of the matter's papers, or a file in the advocate's own folder (FR-69) | Call | 4 Export |
 | H41 | Close my account | Web page → front door | The user's own request to close their account, confirmed after the page says what will be deleted (FR-57, DR-009) | Call | 2 Front door |
 | H42 | The advocate's own folder | Web page → front door → matter store | Add, change or remove an item and its files (FR-69) | Call | 5 Matter store |
-| H51 | Register and the profile | Web page → front door | At the first sign-in, the user's registration, with a one-time code where the email address is not yet confirmed (DR-015); later, their details to see and change (FR-53, FR-58, FR-70; DR-012) | Call | 2 Front door |
+| H51 | Register and the profile | Web page → front door | At the first sign-in, the user's registration, with a one-time code where the email address is not yet confirmed (DR-015); later, their details to see and change, and a new version of the texts to accept (FR-53, FR-58, FR-70; DR-012, DR-019) | Call | 2 Front door |
 | H52 | The allowance | Web page → front door | How much of the user's allowance is left, and whether NM may go on (FR-72, FR-73; DR-013) | Call | 2 Front door |
 | H53 | Dictate a message | Web page → front door → gateway → AI model provider | A recording from the message box, turned into words for the advocate to correct before sending (DR-014) | Call | 2 Front door |
 | H56 | Email and password | Web page → front door | Joining, signing in and setting a new password with an email address (FR-34, FR-76; DR-015) | Call | 2 Front door |
@@ -104,7 +104,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H34 | An event | Every part → records | A step's start or end, its outcome and code; never matter content (AD-10) | Record | 12 Records |
 | H35 | Outgoing data | Gateway → records | What was sent where, for the outgoing-data log (FR-35) | Record | 12 Records |
 | H36 | A health check | Records → every part | "Are you working?" (AD-10) | Call | Every part |
-| H37 | Are you there? | The outside check → front door | Whether NM answers, and nothing else | Call | 2 Front door |
+| H37 | Are you there? | The outside check → front door | Whether NM is working, and nothing else; not working also while an alert to the owner cannot be sent (DR-019) | Call | 2 Front door |
 | H38 | Run a job | Turn runner, and the restore steps → matter store | The daily backup, deleting matters the advocate deleted, archiving after a year, and clearing files left with no record; after a restore, deleting again what was deleted since the backup (DR-018) (FR-51, FR-59, FR-63; [data.md](data.md), section 7) | Call | 5 Matter store |
 | H39 | The library | Authority sources → the held-law library | Searches and exact reads, with the store's version. The library is built by a separate job, and this is its own interface | Call | The library |
 | H61 | Keep the accounts | Turn runner, and the restore steps → front door's shared code | Clearing ended sessions, old codes and wrong tries, finishing an account left half closed, and removing a closed one once its matters are gone (FR-57; [data.md](data.md), section 7) | Call | 2 Front door |

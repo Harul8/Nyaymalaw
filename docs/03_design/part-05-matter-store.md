@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Draft 0.11, for the owner's review. DQ-22 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
-| Date | 15 December 2026 |
+| Status | Draft 0.12, for the owner's review. DQ-22 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md); [DR-018](../decisions/DR-018-late-papers-restores-last-days.md) |
 
@@ -180,6 +180,7 @@ in a finished turn's inbox, unread (FR-21).
 | Input | The account. What is wanted *(strict: list, add, change, remove, add a file, remove a file)*. The item's name, when to use it, and its contents *(free)*. A file, with its name. The request number. |
 | Task | A change saves a new version and keeps the earlier ones ([data.md](data.md), section 5.4). A removed item's number joins the list of deletions, in the same transaction (DR-018). A file is written and checked as a paper is: the paper reader checks it for malware and reads it (H14, H45). |
 | Output | The item and its version. |
+| Failures | For *add*, *change* and *add a file*, the front door first refuses with `access.terms_changed` while a new version of one of the three texts waits for the user's yes, because NM reads these with the AI model provider ([part-02-front-door.md](part-02-front-door.md), section 3.9; DR-019). *List*, *remove* and *remove a file* stay open. |
 
 **H43. Open a folder item**
 
@@ -339,7 +340,7 @@ files, backups. This part adds:
 
 ## 8. Reuse
 
-Inspected in [reuse.md](reuse.md), section 3.5. Proposed, if the owner agrees (DQ-24): how a new database file is put in place whole. The archive's locking and its small
+Inspected in [reuse.md](reuse.md), section 3.5. Taken (DR-019): how a new database file is put in place whole. The archive's locking and its small
 database stores are guides only. The sealed conversation (`core_engine/conversation.py`) and the file stores are not taken.
 
 ## 9. Done
@@ -370,5 +371,6 @@ The part counts as built when:
 | FR-56, FR-68, AD-6 | H46 |
 | FR-62, FR-63 | H38 |
 | DR-018 | H7, H26, H38, H42 |
+| DR-019 | H42 |
 | FR-65, AD-20 | H3, H48 |
 | FR-69 | H42, H43 |

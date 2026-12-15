@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.13, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)). DQ-22 accepted: H31 also carries the list of deletions ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
-| Date | 15 December 2026 |
+| Status | Draft 0.14, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)). DQ-22 accepted: H31 also carries the list of deletions ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-28 accepted: nothing opens a connection on the way ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-018](../decisions/DR-018-late-papers-restores-last-days.md) |
+| Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-018](../decisions/DR-018-late-papers-restores-last-days.md), [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md) |
 
 *Why this part exists: confidentiality is decided by what leaves NM. If every call that leaves passes through one place, that
 place can refuse what is not allowed, record what went where, and a test can prove nothing leaves any other way (AD-11).*
@@ -53,6 +53,7 @@ Every card here is at version 1. Every call through the gateway:
 - names its turn or job, its step, and the account and matter as numbers *(strict)*, so that the outgoing-data log and the
   events read under one number (AD-10, point 6);
 - is checked against the list: processor and kind (section 2);
+- goes only over a connection that nothing has opened on the way (section 4);
 - writes its outgoing-data entry (H35) and its events (H34), whether it succeeds, fails or is refused.
 
 **H29. A model call**
@@ -64,7 +65,7 @@ Every card here is at version 1. Every call through the gateway:
 | Input | The approved version's fingerprint *(strict)*. The instructions. The material: the matter's text, page images or recordings, with papers inside a block marked as evidence, as the calling part built it (02 section 10). In a turn's later rounds, the model's own working from the earlier ones, locked, as the provider gave it. The tools offered, by their card names *(strict)*. Where code will act on the output, the shape it must have *(strict)*. The numbers of the turn, step, account and matter *(strict)*. |
 | Task | 1. Checks the processor and the kind. 2. Works out the fingerprint itself, from the instructions, the model and how hard it reasons, and refuses the call unless that fingerprint is approved (FR-36). Instructions changed under an approved fingerprint are refused too. 3. Checks that the account is not suspended, and its balance, and sets aside the most the call could cost; with nothing left, refuses the call (section 4; DR-015). 4. Sends the call, asking the provider not to keep it, so matter text is not stored with the provider (Q-2, 02 section 7). 5. Tries temporary failures again (section 4). 6. Meters the tokens and cost, takes the cost off the balance, and records the model the provider actually used (FR-33). |
 | Output | The model's output, as it came. Its working, locked by the provider so that only its models can read it, for the caller to keep and send back (part 7, section 2.2). Tokens, cost, the model actually used, and the provider's own request number. |
-| Failures | `access.allowance_used`, `access.suspended`, `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.instructions_not_approved`, `gateway.not_allowed`, `gateway.key_missing`. |
+| Failures | `access.allowance_used`, `access.suspended`, `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.instructions_not_approved`, `gateway.not_allowed`, `gateway.key_missing`, `gateway.connection_opened`. |
 | Side effects | The provider is paid for the call. The caller saves the output at once (H28), because the provider keeps no copy. |
 | Bound | 10 minutes, as an assumption. Long reasoning can take minutes; past the bound, the call counts as a temporary failure. |
 
@@ -83,7 +84,7 @@ section 6).
 | Input | *Search* or *open a page* *(strict)*. The query *(free)*, or the page's address *(strict)*. The search's number *(strict)*. The numbers of the turn, step and matter. |
 | Task | Checks the processor and the kind. A page may be opened only if a search made through the gateway in this turn returned its address, or it is on the approved list of official sites (AD-6). The gateway keeps the addresses each search returned for the rest of the turn. After a restart that list is empty; opening an earlier result is then refused with that reason, and the search is run again. |
 | Output | For a search: each result's address, title and summary. For a page: the page as received, up to a size limit. Authority sources reads its text; a file, such as a PDF, goes to the paper reader first ([part-10-authority-sources.md](part-10-authority-sources.md), section 4). |
-| Failures | `gateway.page_not_allowed`, `gateway.provider_temporary`, `gateway.not_allowed`. |
+| Failures | `gateway.page_not_allowed`, `gateway.provider_temporary`, `gateway.not_allowed`, `gateway.connection_opened`. |
 | Side effects | The outgoing-data log records the search by its number. Its words stay with the matter (DD-3). |
 | Bound | 30 seconds a call. |
 
@@ -100,7 +101,7 @@ make itself: the processor, the kind, and that a page was returned by a search.
 | Input | *Send* (the package and its date), *send the list of deletions* (the locked list and when it was made), *list*, or *remove* (a copy) *(strict)*. |
 | Task | *Send*, for either: refuses anything that does not carry the backup lock's mark, so nothing unlocked can ever leave. Sends it, then checks that the storage holds it whole, by size and fingerprint. A new list of deletions takes the old one's place only once it is there whole. *List* and *remove:* as named, for backups only. |
 | Output | Stored, with its fingerprint; or the list of copies. |
-| Failures | `gateway.not_allowed` (not locked), `gateway.provider_temporary`. |
+| Failures | `gateway.not_allowed` (not locked), `gateway.provider_temporary`, `gateway.connection_opened`. |
 | Bound | One hour to send a backup, as an assumption; one minute for the list. |
 
 **H32. An alert**
@@ -112,7 +113,7 @@ make itself: the processor, the kind, and that a page was returned by a search.
 | Input | The code, the time and the count *(all strict)*. |
 | Task | Writes the mail from fixed words, the code, its meaning from the one list ([shared.md](shared.md), section 5), the time and the count. Nothing else can be put in. There is no link. Sends it through the owner's Gmail account to the owner. |
 | Output | Sent, or failed. |
-| Failures | `gateway.mail_failed`, `gateway.key_missing`. |
+| Failures | `gateway.mail_failed`, `gateway.key_missing`, `gateway.connection_opened`. |
 | Bound | 30 seconds. |
 
 *Why the mail is built from fixed words:* a field the caller could fill freely is a way for matter words to reach an inbox.
@@ -127,7 +128,7 @@ With fixed words and a code, there is none.
 | Input | The provider *(strict: Google or Microsoft)*; the code the provider gave the user's browser; and the check value NM set when the sign-in began *(strict)*. |
 | Task | Exchanges the code with the provider, and receives the email address, whether the provider has itself confirmed it, and the provider's account number, nothing more. The outgoing-data entry records a sign-in, without the email address. |
 | Output | The provider's account number, the email address and whether it is confirmed, to the front door only, which locks the address (data.md, section 5.2). |
-| Failures | `gateway.provider_temporary`, `gateway.provider_refused` (the provider refused the code), `gateway.key_missing`. |
+| Failures | `gateway.provider_temporary`, `gateway.provider_refused` (the provider refused the code), `gateway.key_missing`, `gateway.connection_opened`. |
 | Bound | 30 seconds. |
 
 **H55. A one-time code or account notice** *(DR-015)*
@@ -139,7 +140,7 @@ With fixed words and a code, there is none.
 | Input | The email address; which message, *a code*, with what it is for *(joining, a new device, a new password, another way in)*, *you already have an account* (and which way to sign in), or *your password was changed*; the code, for the first *(all strict)*. |
 | Task | Writes the message from fixed words and the code. Nothing else can be put in, and there is no link. Sends it through the owner's mail account. The outgoing-data entry records which message was sent, without the address or the code. |
 | Output | Taken by the service, or failed. It does not say the message arrived; only the code typed back shows that. |
-| Failures | `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.mail_failed`, `gateway.not_allowed`, `gateway.key_missing`. |
+| Failures | `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.mail_failed`, `gateway.not_allowed`, `gateway.key_missing`, `gateway.connection_opened`. |
 | Bound | 30 seconds. |
 
 *Why the mail says what the code is for (accepted by the owner, 15 December 2026):* a code for a new device is sent only
@@ -199,6 +200,17 @@ taken off the advocate's balance. The monthly comparison with the bill shows wha
   anything.
 - *After a crash,* what was set aside for a call that never ended is let go once the call's bound has passed.
 
+**Nothing opens the connection on the way (DR-019).** An encrypted connection begins with the service showing its certificate, which says who it is
+and who vouches for it. An antivirus program that looks inside such connections shows a certificate of its own in its place. On this computer Norton does that, for
+the AI model provider and for the mail service alike (measured on 16 December 2026).
+- The gateway accepts a certificate only if an authority on the public list vouches for it. That list is kept with NM's installed code. The computer's own list is
+  not used, because an antivirus program adds itself to it.
+- If the certificate does not pass, nothing is sent: `gateway.connection_opened`. It is not tried again by itself, because it would fail the same way.
+- The rule is the same for every service: models, mail, signing in, backups and the web.
+- Mail fails with the rest, so the owner is told another way: the outside check learns that an alert could not be sent
+  ([part-12-records.md](part-12-records.md), section 3).
+- What the owner sets on the computer, so that this does not happen, is in [part-09-paper-reader.md](part-09-paper-reader.md), section 3.1.
+
 **Nothing leaves any other way.** No code outside the gateway opens a network connection. A check reads the code for this.
 While tests run, any connection not made by the gateway fails the test (02 section 15).
 
@@ -212,6 +224,7 @@ While tests run, any connection not made by the gateway fails the test (02 secti
 | `gateway.instructions_not_approved` | Instructions not approved, withdrawn, or changed under an approved fingerprint | Refused; the turn waits until a version is approved; the owner is emailed |
 | `gateway.page_not_allowed` | A page not returned by a search in this turn, nor on the official list | Refused; the lead is told why |
 | `gateway.key_missing` | A key to an outside service is missing or refused | Refused; the owner is emailed |
+| `gateway.connection_opened` | The certificate shown is not the service's own (section 4) | Nothing is sent. A turn pauses, and Continue resumes it once the connection is put right; the owner is emailed, or told through the outside check |
 | `gateway.mail_failed` | An alert could not be sent | Tried again; shown in the console |
 | `access.allowance_used` | The account has nothing left before a call | The call is not sent. A turn pauses, and Continue resumes it once there is more |
 | `access.suspended` | The account was suspended before a call | The call is not sent. A turn pauses with its work kept, and Continue resumes it once the suspension is lifted |
@@ -230,6 +243,7 @@ What the advocate is told for each is in [shared.md](shared.md), section 5.
 | Bound for sending a backup | One hour | The store's size, over a home connection | The backup's own events |
 | The approved list of official sites | Chosen in part 10's file | AD-6 | — |
 | The price list | The provider's published prices, with their date | Metering | The monthly bill |
+| The public list of certificate authorities | Kept with the installed code, and brought up to date with each update of NM | The computer's own list can be added to by any program installed on it | Connections refused |
 
 ## 7. Running it alone
 
@@ -246,6 +260,8 @@ What the advocate is told for each is in [shared.md](shared.md), section 5.
   nothing is sent for a turn; a version turned down gives way to the last approved one; a withdrawn version is refused from the next
   call.
 - **Suspension.** A suspended account's call is refused, and nothing is sent.
+- **Nothing opens the connection.** A service that shows a certificate from an authority not on NM's list is sent nothing, though the computer trusts it. The turn
+  pauses, the alert waits, and after its time the outside check is told that NM is not working.
 - **The provider keeps nothing.** Every model call asks the provider not to keep it.
 - **Temporary and lasting.** A scripted busy spell is retried and then reported. A refused call is not retried. While one call waits out a busy spell, no
   other goes out.
@@ -264,7 +280,7 @@ What the advocate is told for each is in [shared.md](shared.md), section 5.
 
 ## 9. Reuse
 
-Inspected in [reuse.md](reuse.md), section 3.11. Proposed, if the owner agrees (DQ-24): the approved list's checks (`shared/egress_contracts.py`), what is tried again and how long NM
+Inspected in [reuse.md](reuse.md), section 3.11. Taken (DR-019): the approved list's checks (`shared/egress_contracts.py`), what is tried again and how long NM
 waits (`model_transport.py`), the price of a call (from `model_config.py`), and mail through Gmail (`arrive/mail_gmail.py`). The calls themselves
 (`model_openai_adapter.py`) are a guide. The wrappers that metered, traced and guarded each call are not taken: the gateway does that work in one place.
 
@@ -274,6 +290,7 @@ The part counts as built when:
 - every card works as written, from both programs;
 - the tests in section 8 pass, including the permanent test that nothing leaves any other way;
 - the stand-in agrees with the real gateway;
+- on NM's computer, each service has been reached and has shown its own certificate (DR-019);
 - metering has been compared with one month's bill.
 
 ## 11. Traces
@@ -284,6 +301,7 @@ The part counts as built when:
 | FR-34, FR-70, FR-76, AD-15 | H33, H55 |
 | FR-73, DR-015 | The balance (section 4) |
 | FR-35, AD-11, DR-008 | Sections 1 to 3 |
+| FR-35, DR-019 | Section 4, nothing opens the connection |
 | FR-37, FR-57 | Metering (section 4) |
 | FR-62, FR-63, AD-19, DR-018 | H31 |
 | FR-67, AD-10 | H32 |

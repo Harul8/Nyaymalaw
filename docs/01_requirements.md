@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, version 1.8 applies DR-010, version 1.9 applies DR-011, version 1.10 applies DR-012, version 1.11 applies DR-013, version 1.12 applies DR-015, and version 1.13 applies DR-018. |
-| Date | 15 December 2026 |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, version 1.8 applies DR-010, version 1.9 applies DR-011, version 1.10 applies DR-012, version 1.11 applies DR-013, version 1.12 applies DR-015, version 1.13 applies DR-018, and version 1.14 applies DR-019. |
+| Date | 16 December 2026 |
 | Next | 02 Architecture designs the parts that meet these requirements. It was accepted on 15 December 2026. |
 
 | Version | Date | Change |
@@ -27,6 +27,7 @@
 | 1.11 | 15 Dec 2026 | [DR-013](decisions/DR-013-payment-in-version-2.md) applied: paying online and plans with prices move to version 2 (FR-74 and FR-75 made Won't); in version 1 the owner gives more allowance by hand (FR-70 to FR-73, UJ10, section 3 and the glossary changed). |
 | 1.12 | 15 Dec 2026 | [DR-015](decisions/DR-015-sign-in-codes-and-allowance.md) applied: users may also sign in with an email address and password, which NM never keeps in a form that can be read back (FR-34), and set a new one with a code by email (FR-76 added); an email address is confirmed (FR-70); the trial is given once for each email address (FR-57, FR-72); the allowance is checked before every model call, and a turn pauses when it runs out (FR-73). A mobile number confirmed by SMS is planned for version 2 (FR-77 added, a Won't). UJ10, section 3 and the glossary follow. |
 | 1.13 | 15 Dec 2026 | [DR-018](decisions/DR-018-late-papers-restores-last-days.md) applied: "How to read this document" now names ten journeys, as section 4 has since version 1.10. No requirement changes. |
+| 1.14 | 16 Dec 2026 | [DR-019](decisions/DR-019-reuse-connections-and-agreeing.md) applied: at registration a user accepts the notice on sharing with the AI model provider as well, and accepts each of the three texts again when it changes (FR-70); the public pages name that notice (FR-71). Appendix A names the case index. |
 
 ## How to read this document
 
@@ -239,7 +240,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-52 | A matter can be shared with others, such as colleagues in chambers. Planned for a later version (OQ-5). | Won't | — |
 | FR-66 | Traffic between the advocate and NM is encrypted all the way to NM's own computer, so that no service it passes through can read it. Planned for a later version (DR-003). | Won't | All |
 | FR-53 | At sign-up the user states whether they are an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any. NM takes the statement as given and does not check it, and a user without legal training may still use NM (OQ-9, OQ-16). | Must | All |
-| FR-70 | At their first sign-in, a user registers: their name, the statement FR-53 asks for, and their acceptance of the terms of use and the privacy notice. An email address that Google or Microsoft has not confirmed is confirmed by a one-time code first. They can see and change their details at any time on their profile page. NM asks only for details it uses (DR-012, DR-013, DR-015). | Must | UJ10 |
+| FR-70 | At their first sign-in, a user registers: their name, the statement FR-53 asks for, and their acceptance, each on its own, of the terms of use, the privacy notice and the notice on sharing matter material with the AI model provider. An email address that Google or Microsoft has not confirmed is confirmed by a one-time code first. When any of the three changes, NM shows the user what changed, and they accept it before NM takes anything more from them or continues paused work; everything of theirs stays open to them meanwhile. They can see and change their details at any time on their profile page. NM asks only for details it uses (DR-012, DR-013, DR-015, DR-019). | Must | UJ10 |
 | FR-77 | A user confirms a mobile number with a code sent by SMS. It guards the trial allowance, and is a second proof for a new device and a new password. Planned for version 2 (DR-015). | Won't | UJ10 |
 | FR-54 | The advocate can mark a reply or draft as wrong or helpful, with a note, and the owner sees it. The feedback is part of the matter, so it is deleted with the matter (FR-51; DR-001). | Should | UJ7 |
 | FR-57 | The owner can see each user's account with its usage and cost, and can suspend it or lift the suspension. A suspended account keeps everything. Only the user can close their own account; closing deletes the account and all its matters, as FR-51 deletes a matter, and keeps only its payment and tax records (FR-75) and, for one year, a mark of an email address that had a trial (FR-72), from which the address cannot be read back (DR-009, DR-012, DR-015). | Should | All |
@@ -252,7 +253,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-71 | Anyone can read, before signing up, what NM does and does not do, how it works, what law it holds, how matters are kept private, what the trial allowance gives and how to get more, the privacy notice and the terms of use. What these pages say about NM is true of NM as built (DR-012, DR-013). | Must | UJ10 |
+| FR-71 | Anyone can read, before signing up, what NM does and does not do, how it works, what law it holds, how matters are kept private, what the trial allowance gives and how to get more, the privacy notice, the notice on sharing with the AI model provider, and the terms of use. What these pages say about NM is true of NM as built (DR-012, DR-013, DR-019). | Must | UJ10 |
 | FR-72 | Every new account starts with a trial allowance, given once for each email address. The owner can give any user more allowance, or a plan of their own, such as for chambers. Plans with prices that users choose and pay for themselves are planned for version 2 (FR-74) (DR-012, DR-013, DR-015). | Must | UJ10 |
 | FR-73 | The user can see how much of their allowance is left, brought up to date after every message. NM checks what is left before every model call. When it runs out, NM says so and tells them how to ask for more; a turn under way pauses with its work kept, and can be continued once there is more (DR-012, DR-013, DR-015). | Must | UJ10 |
 | FR-74 | A user pays for a plan online, through a payment service the owner has approved. NM never sees or keeps a card number. Each payment gets a receipt, and a tax invoice where the law requires one. A user can cancel, and the plan then runs to the end of the period paid for. Planned for version 2, with the plans' prices (DR-012, DR-013). | Won't | UJ10 |
@@ -406,6 +407,8 @@ Counted from the passage store of `judgments_v4`.
   (2024), 1,435 (2025) and 8 (2026).
 - **What the store records for each judgment.** Its year, but not its full date. A reporter citation is recorded for 23,486
   Supreme Court judgments (79%) and 3,299 High Court judgments (77%). None is recorded for the other 7,252.
+- **The case index** (DR-019). A small index made from these same judgments gives what the store lacks: a full date for each, and the judges and more
+  citations for most. What it holds was measured on 15 December 2026, in 03's [reuse.md](03_design/reuse.md), section 6.
 - **No other court.** No judgment of any other High Court is held. Nor is any judgment of the High Court for the State of
   Telangana or the High Court of Andhra Pradesh given since they separated on 1 January 2019.
 

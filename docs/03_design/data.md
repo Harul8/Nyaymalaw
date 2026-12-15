@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Draft 0.23, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)); the list of deletions, and the last days that hold, with DQ-22 and DQ-23 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
-| Date | 15 December 2026 |
+| Status | Draft 0.24, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)); the list of deletions, and the last days that hold, with DQ-22 and DQ-23 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)); the three texts accepted, and the working folder ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 8 (what is kept, where, and for how long), section 7 (saving work), AD-7, AD-8, AD-10, AD-12, AD-19 |
 
@@ -63,6 +63,9 @@ Most of this file follows from 02. These points are new:
 - It also sits outside the user's AppData folder. On 3 December 2026, a copy placed there was visible only inside the Claude
   app, and the pilot went down.
 - The health check (AD-10) confirms the folder's place and its free space.
+- **The working folder** is the one place where a file may lie unlocked (DR-019): the malware checker's own copy while it looks, and the converter's files while it works. It is not part of the store
+  or of any backup. It is emptied after each use, and each time NM starts, so that a crash leaves nothing in it. A test looks for a made-up phrase on the disk
+  after a paper has been read and a PDF made.
 - The library copy (02 section 9) stays where it is, read-only, and is not part of the store.
 
 ## 3. Writing safely when both programs write
@@ -180,7 +183,7 @@ section 4. Every record also carries the version stamps of [shared.md](shared.md
 
 | Record | What it holds | Written by | Read by | Rules |
 |---|---|---|---|---|
-| Account | Its identifier; each way the user signs in: Google or Microsoft, with a keyed fingerprint of the provider's account number, or a password, as its one-way result with the settings it was made with, never the password (FR-34, DR-015); the email address *(locked)* and a keyed fingerprint of it; the statement made at sign-up (FR-53) and when; the name and any other details given at registration or on the profile *(locked)*, and when the terms of use and the privacy notice were accepted, with their versions (FR-70); whether the email address was confirmed by the provider or by a code, and when (DR-015); when it was made, and when it last signed in; the plan; each amount of allowance given or taken back, when, and the owner's note *(locked)* (FR-72); the balance, what it was when it was last added to, and what is set aside for calls under way (FR-73, DR-015); whether this is the owner's account; registering, active, suspended, closing or closed, with each change, who made it, when, and the owner's note *(locked)* | Front door (sign-up, H1; closing, H41); owner's console, through the front door (suspending, H11); gateway (the balance, before and after each model call, H29) | Front door; owner's console; code's checks (whether to add FR-58's notice) | An account is found at sign-in by the keyed fingerprint, so the email is never searched in the clear. A change of state is a new line, and earlier lines are kept. |
+| Account | Its identifier; each way the user signs in: Google or Microsoft, with a keyed fingerprint of the provider's account number, or a password, as its one-way result with the settings it was made with, never the password (FR-34, DR-015); the email address *(locked)* and a keyed fingerprint of it; the statement made at sign-up (FR-53) and when; the name and any other details given at registration or on the profile *(locked)*, and each version of the terms of use, the privacy notice and the notice on sharing with the AI model provider that was accepted, with when, a later one being a new line (FR-70, DR-019); whether the email address was confirmed by the provider or by a code, and when (DR-015); when it was made, and when it last signed in; the plan; each amount of allowance given or taken back, when, and the owner's note *(locked)* (FR-72); the balance, what it was when it was last added to, and what is set aside for calls under way (FR-73, DR-015); whether this is the owner's account; registering, active, suspended, closing or closed, with each change, who made it, when, and the owner's note *(locked)* | Front door (sign-up, H1; closing, H41); owner's console, through the front door (suspending, H11); gateway (the balance, before and after each model call, H29) | Front door; owner's console; code's checks (whether to add FR-58's notice) | An account is found at sign-in by the keyed fingerprint, so the email is never searched in the clear. A change of state is a new line, and earlier lines are kept. |
 | Signed-in session | A fingerprint of the session's secret, never the secret; the account; the browser and system it was signed in from, as the browser names them, so the profile can show it (DR-014); when it began, when it was last used and when it ends | Front door | Front door | A suspended or closed account's sessions end at once. |
 | One-time code (DR-015) | What it is for (joining, a new device, a new password, another way in); a keyed fingerprint of the email address, one of the code, and one of the network address it was asked from; when it was sent and when it runs out; how many times it was tried; whether it was used | Front door | Front door | Never the code itself. |
 | Known device (DR-015) | The account; a fingerprint of the device's secret; when it was last used | Front door | Front door | All of an account's known devices are forgotten when its password is replaced. |
@@ -442,7 +445,7 @@ Each starts as a stated assumption and is measured (principle 6).
 
 ## 13. Reuse
 
-Inspected in [reuse.md](reuse.md), section 3.5. Two small pieces are proposed: how a new database file is put in place whole, and, as a guide, how a locked field is
+Inspected in [reuse.md](reuse.md), section 3.5. Two small pieces are agreed (DR-019): how a new database file is put in place whole, and, as a guide, how a locked field is
 tied to its matter. The sealed conversation and the old file stores are not taken. One key for each matter was looked at and is not proposed
 ([reuse.md](reuse.md), section 6). Only code is reused, never data (DR-002).
 

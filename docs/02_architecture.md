@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.10 apply DR-007 to DR-013, DR-015, DR-017 and DR-018. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018). No question is open (section 13). |
-| Date | 15 December 2026 |
-| Built on | 01 Requirements, version 1.13 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 to DR-013, DR-015 and DR-018 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.11 apply DR-007 to DR-013, DR-015 and DR-017 to DR-019. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018, DR-019). No question is open (section 13). |
+| Date | 16 December 2026 |
+| Built on | 01 Requirements, version 1.14 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 to DR-013, DR-015, DR-018 and DR-019 applied since). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
 
 | Version | Date | Change |
@@ -27,6 +27,7 @@
 | 1.8 | 15 Dec 2026 | Signing in and the allowance ([DR-015](decisions/DR-015-sign-in-codes-and-allowance.md)): an email address and password as a third way to sign in, with codes by email (FR-34, FR-70, FR-76); the gateway checks the allowance before every model call, and a turn pauses when it runs out (FR-73); SMS is planned for version 2 (FR-77). Sections 2, 3, 6, 7, 8, 10, 12, 14 and 15, AD-11, AD-15 and figure 1 follow. |
 | 1.9 | 15 Dec 2026 | Export's tools ([DR-017](decisions/DR-017-export.md)): LibreOffice, a free office program, joins what runs on NM's computer, to make PDFs and to find a Word paper's printed pages. Section 9 follows. |
 | 1.10 | 15 Dec 2026 | What was deleted stays deleted after a restore ([DR-018](decisions/DR-018-late-papers-restores-last-days.md)): a locked list of recent deletions, numbers only, also goes to the backup storage, and restoring applies it. Sections 2, 7, 8, 9, 10 and 15, AD-12 and AD-19 follow. Section 15 names ten journeys. |
+| 1.11 | 16 Dec 2026 | Reuse, connections and agreeing ([DR-019](decisions/DR-019-reuse-connections-and-agreeing.md)): what may be taken from the archive is decided (section 12, AD-14); the case index and the model that searches by meaning join the library (sections 8 and 9); NM sends only over a connection that nothing has opened on the way (sections 2, 7 and 10); and a user also accepts the notice on sharing, and accepts again when a text changes (AD-15). |
 
 ## How to read this document
 
@@ -88,8 +89,8 @@ the design must say what happens when it does.*
 | Cloud storage for backups, an approved processor (AD-19) | The locked daily backup, and the locked list of recent deletions; never their key | The backup or the list is tried again, and the owner is told. |
 | Google and Microsoft sign-in (AD-15) | Who the user is: their email address, and whether the provider has confirmed it. Never matter content. | New sign-ins through that provider wait; users already signed in carry on. |
 | A payment service, in version 2 (FR-74, DR-013) | Who pays, for which plan and how much, never matter content. The user pays on its own page, and it tells NM when a payment is made | Users cannot pay for the moment, and NM says so. Work, and plans already paid for, carry on. |
-| Mail, through the owner's Gmail account (AD-10, AD-15) | To the owner: alerts about failures that need them, a code and a time. To a user: a one-time code, or a notice about their own account. Never matter content, and no link | An alert waits and is sent again; the console still shows it. A code can be asked for again, and signing in through Google or Microsoft does not need one. |
-| An outside check of NM's address (AD-10) | Only whether NM answers | If NM does not answer, the check emails the owner. If the check itself fails, nothing is lost but that warning. |
+| Mail, through the owner's Gmail account (AD-10, AD-15) | To the owner: alerts about failures that need them, a code and a time. To a user: a one-time code, or a notice about their own account. Never matter content, and no link | An alert waits and is sent again; the console still shows it, and after an hour the outside check is told (DR-019). A code can be asked for again, and signing in through Google or Microsoft does not need one. |
+| An outside check of NM's address (AD-10) | Only whether NM is working, which NM also denies while an alert to the owner cannot be sent (DR-019) | If NM does not answer, or says that it is not working, the check emails the owner. If the check itself fails, nothing is lost but that warning. |
 | A web search service, once approved (AD-6, FR-68) | Search queries, only when the advocate asks; results and pages back | NM says the web could not be searched. Nothing else waits on it. |
 | The held-law library: read-only, and built by a separate job | Searches and exact reads; passages with the version of the store they came from | NM says the law could not be searched, never that nothing is held (FR-14). |
 
@@ -260,6 +261,7 @@ S7) and its gaps in saving work (C1 to C5) are the evidence for each rule.*
 | The machine itself is lost | NM is restored on another machine from the last daily backup, within a day. Work since that backup is lost (FR-62), and users are told so. What they deleted since does not come back (AD-12). |
 | The advocate's sign-in expires mid-turn | The turn carries on, because it runs in the worker and not in the web request. |
 | The code changed between saving and resuming | Every saved piece of work carries a version stamp. A mismatch is converted explicitly, or the turn says plainly that the step must start again. |
+| Something opens NM's encrypted connection on the way, such as an antivirus program | Nothing is sent. The turn pauses with its work kept, and the owner is told. If mail cannot go either, the outside check tells them (DR-019). |
 
 **Rules for saving work** (X5, adopted as proposed):
 1. **Intent before action.** Save the lead's orders before any agent starts.
@@ -298,7 +300,7 @@ of data lives and who can read it.*
 
 | What | Where | Locked | Who can read it | Kept |
 |---|---|---|---|---|
-| Accounts: the email address, and each way the user signs in: a Google or Microsoft identity, or a password in a form that cannot be read back (FR-34); the stated qualification, advocate or not; the name and other details given at registration (FR-70); the plan, the allowance given and the balance left (FR-73) | Account store | Yes | The user; the owner (FR-57) | Until the user closes the account (FR-57). A mark of an email address that had a trial stays one year more (FR-57, FR-72) |
+| Accounts: the email address, and each way the user signs in: a Google or Microsoft identity, or a password in a form that cannot be read back (FR-34); the stated qualification, advocate or not; the name and other details given at registration, and each version of the three texts the user accepted, with when (FR-70); the plan, the allowance given and the balance left (FR-73) | Account store | Yes | The user; the owner (FR-57) | Until the user closes the account (FR-57). A mark of an email address that had a trial stays one year more (FR-57, FR-72) |
 | In version 2, payment and tax records: each payment, its plan, its tax details, its receipt and any tax invoice (FR-75) | Account store | Yes | The user, their own; the owner, all of them | Permanently, even after the account is closed (FR-75) |
 | Conversations | Matter store | Yes | The user only | Until the advocate deletes the matter or closes their account (FR-51, FR-57). Archived after a year with no message (FR-59). |
 | Papers, their readings and their translations | Matter store | Yes | The user only | With the matter |
@@ -309,7 +311,7 @@ of data lives and who can read it.*
 | Event logs and cost accounts | Records | Contain no matter content | The owner | One year (FR-61). An account's running totals stay with the account (FR-57). |
 | Outgoing-data log | Records | Contains no matter content | The owner | One year (FR-61) |
 | Approved model instructions | The code repository, each version fingerprinted | — | The owner approves them | Every version kept |
-| The held library | Outside NM, read-only | — | The agents, through authority sources | Its own life cycle |
+| The held library: the two stores, the map of the old criminal laws, the case index, and the small model that searches by meaning (DR-019) | Outside NM, read-only | — | The agents, through authority sources | Its own life cycle |
 | Conversations saved by the archived engine | With the archive, outside NM (DR-002) | As the archive keeps them | NM does not open them | As the archive keeps them |
 | Backups, made every day (FR-62) | Cloud storage the owner approves (AD-19) | Locked before they leave the computer | The owner, to restore | 30 days each (FR-63) |
 
@@ -328,7 +330,8 @@ machine.*
   that work on the code never changes what users are served. An update is installed on purpose;
 - the matter store and records;
 - a read-only copy of the two stores NM searches, about 15 GB on disk (`judgments_v4` 11 GB and `acts_v5` 3.6 GB, measured
-  on 15 December 2026), and the search models;
+  on 15 December 2026); and, beside them, the small model that searches by meaning, the records of how the indexes were made, and the
+  case index (DR-019; 03, [reuse.md](03_design/reuse.md), section 6);
 - a malware checker (FR-60);
 - LibreOffice, a free office program, which turns Word files into PDFs for export and finds where a Word paper's printed pages
   fall (FR-28, FR-02; DR-017). Nothing it opens leaves the computer.
@@ -348,7 +351,7 @@ traffic is to be encrypted all the way to the owner's computer, so that the tunn
     before anyone can sign in (DR-018).
   - The key that unlocks them is kept apart from both the computer and the storage, for example in the owner's password
     manager. A backup without its key is useless once the computer is lost.
-- **The library copy** does not change from day to day, so it is not in the daily backup. One copy is kept off the computer
+- **The library copy** does not change from day to day, so it is not in the daily backup. One copy, with the model, the records and the case index, is kept off the computer
   and refreshed when the library changes, so that NM can be restored elsewhere within the day FR-62 allows.
 - **Size (FR-65).** How many turns the computer can work at once is measured before launch (AD-20).
 
@@ -383,6 +386,12 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   learns only who pays, for which plan and how much (FR-74), so it receives none either. It is approved by the owner before
   payment is switched on, in version 2 (DR-013), and is on the gateway's list. A notice from it that a payment was made is checked as genuine
   before any plan changes.
+- **Connections that nobody opens on the way (FR-35, DR-019).**
+  - Some antivirus programs open a computer's encrypted connections to look inside them. They could then read what NM sends, and their makers are
+    not approved processors.
+  - The gateway sends only when the certificate it is shown is the service's own. Otherwise it refuses, and the owner is told.
+  - On NM's computer the antivirus program is set not to open NM's connections, and not to send files or information to its maker, before any
+    real matter is worked on.
 - **Uploads (FR-60).** Every file is checked for malware before the paper reader or any model sees it. NM needs a malware
   checker wherever it runs; while the checker is unavailable, files wait unread.
 - **Governing the models (FR-33, FR-36).**
@@ -617,6 +626,7 @@ Accepted by the owner (DR-005).
 - *Decided:* section 12 lists the candidates. In 03 each one is inspected for its whole contract. It is reused only where it
   fits this design, with only its mechanical work and none of its old limits, lists or extra calls, and only with the owner's
   yes.
+- *Applied:* the owner agreed on 16 December 2026 to the pieces marked *take* in 03's [reuse.md](03_design/reuse.md) (DR-019).
 
 **AD-15. Sign-in with a Google or Microsoft account, or with an email address and password.** The owner's answer to AQ-3 (DR-002),
 changed by the owner in DR-015.
@@ -629,7 +639,8 @@ changed by the owner in DR-015.
   - A password is kept only in a form that cannot be read back. Used on a device NM does not know, it also needs a code by email. A
     forgotten one is replaced with a code by email.
   - At the first sign-in the user registers (FR-70): their name, the statement FR-53 asks for, and their acceptance of the terms of
-    use and the privacy notice (DR-012).
+    use, the privacy notice and the notice on sharing with the AI model provider (DR-012, DR-019). When one of these changes, they accept it
+    before NM takes anything more from them.
 - *Consequences:*
   - NM must guard passwords, limit guesses and run resets itself.
   - For those who choose a password, their mailbox is the key to their account until version 2 adds a second proof by SMS (FR-77).
@@ -707,7 +718,10 @@ AQ-2 and on backups (DR-002).
 *Why this section exists: the archived engine holds tested pieces of mechanical work. Reusing a good piece saves time;
 reusing a piece that does not fit brings its old assumptions with it. So each is named here and decided in 03.*
 
-Line counts show the size of each module (under `Archived/nm/`). They are candidates only.
+**Decided on 16 December 2026 (DR-019).** The table below is the list of candidates as it stood. What may be taken from each, and what is left behind, is
+in 03's [reuse.md](03_design/reuse.md), section 3.
+
+Line counts show the size of each module (under `Archived/nm/`).
 
 | Archived module | What it did | Candidate for |
 |---|---|---|

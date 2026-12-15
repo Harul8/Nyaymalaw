@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Draft 0.15, for the owner's review |
-| Date | 15 December 2026 |
+| Status | Draft 0.16, for the owner's review. Three codes added by [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md) |
+| Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 
 *Why this file exists: parts can be designed separately only if they agree on these few things first. Each is written here
@@ -117,6 +117,7 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `agent.code_error` | 7 | A programming error inside one agent | Part of the research could not be done | Yes | That agent's work fails; its siblings' finished work is kept |
 | `handover.refused` | Any | A hand-over did not fit its card (section 6) | Only if it stops the work | Only if it repeats | Refused, with the field named |
 | `library.unavailable` | 10 | The library could not be searched | The research says so (FR-14) | Yes | The search's status is "library unavailable" |
+| `library.index_unusable` | 10 | The case index is missing, damaged, or not made from the judgments now held | The reply says that full dates and later treatment could not be looked up | Yes | Work goes on without it |
 | `paper.unreadable_now` | 9 | A paper could not be read just now | This paper will be read again | No | It waits, and is tried again for a day; after that it is not read, and the advocate can send it again |
 | `upload.malware` | 9 | A file appears to carry malware | This file was not read, and why | No | Not read (FR-60) |
 | `paper.locked` | 9 | The file is locked with a password | This paper is locked; please send an unlocked copy. NM never asks for the password (FR-23) | No | Not read |
@@ -148,6 +149,7 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `access.too_many_tries` | 2 | Too many wrong passwords for one address, or from one place | When to try again, and that nothing is locked | Only if it repeats | No password is checked until the pause has passed |
 | `access.suspended` | 2, 11 | A suspended account tried to do more than see that it is suspended, or a model call was about to start for one | That it is suspended, and how to ask why | No | Refused, apart from closing the account. A turn under way pauses with its work kept |
 | `access.allowance_used` | 2, 11 | A message, a dictation or a model call was asked for with no allowance left | That it is used up, and how to ask for more | No; the console shows it | A new message is not taken, and stays in the box. A turn under way pauses with its work kept; Continue resumes it once there is more |
+| `access.terms_changed` | 2 | A new version of the terms of use, the privacy notice or the notice on sharing waits for the user's yes, and they tried to send, continue, dictate or add to their folder | What changed, and that everything of theirs stays open meanwhile | No | Refused until they accept; a message stays in the box |
 | `access.code_refused` | 2 | A one-time code was wrong, had run out, or was tried too often | That it did not match or has run out, and that a new one can be sent | Only if it repeats | Nothing is confirmed |
 | `access.codes_limit` | 2 | Too many one-time codes were asked for, for one address, from one place or in one day | When to try again | When the day's limit for all of NM is reached | No code is sent |
 | `access.joining_full` | 2 | The day's number of new accounts is reached | That joining opens again tomorrow | Yes | No account is started; people with accounts are not affected |
@@ -158,6 +160,7 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `gateway.instructions_not_approved` | 11 | A model's instructions are not an approved version, were withdrawn, or were changed under an approved one | NM is being updated, and will carry on once that is done | Yes | Refused; the turn waits in its place, and carries on by itself once a version is approved (DR-016) |
 | `gateway.page_not_allowed` | 11 | A web page not returned by a search in this turn, nor on the official list | Nothing directly; the lead says what it could not open | No | Refused, with the reason given to the lead |
 | `gateway.key_missing` | 11 | A key to an outside service is missing or was refused | NM cannot reach that service just now | Yes | Refused |
+| `gateway.connection_opened` | 11 | The certificate shown for a service is not its own: something between NM and the service is opening the connection | NM has stopped sending, to keep the matter private; everything is saved | Yes; through the outside check if mail cannot go either | Nothing is sent. The turn pauses; Continue resumes it once the connection is put right |
 | `gateway.mail_failed` | 11 | An alert to the owner could not be sent | Nothing | Shown in the console, and named in the next mail that goes | Tried again |
 | `export.failed` | 4 | A file could not be made, or its words did not read back the same as those saved | The file could not be made; the reply itself is safe | Yes | No file is given; they can try again |
 | `export.pdf_failed` | 4 | The PDF converter failed, or passed its time | The PDF could not be made; the Word file is offered | Only if it repeats | The Word file is given |
