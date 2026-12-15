@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)) |
+| Status | Draft 0.5, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)) |
 | Date | 15 December 2026 |
 | Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: nine boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right |
 | Part of | [03 Design](README.md) |
@@ -58,7 +58,8 @@ with the words that matter marked; the public pages' layout, with the sample ans
 - **Recent work** sits in a strip under the top bar, the open matter marked, with all matters and the archive one step
   away. The archive kept it in a list of its own on the left (the owner, 15 December 2026).
 - **Signing in** is by a Google or Microsoft account only (FR-34). The archive's email and password screens (sign in, register
-  with a password, forgot password, set a new password, confirm by code) are not carried over.
+  with a password, forgot password, set a new password) are not carried over. Its screen for confirming by code returns at
+  registration, for a mobile number (DQ-12, proposed).
 - **The matter board** shows each dispute and the sentence that says where it now stands (FR-30, AD-16).
 - **The reading pane** also shows a web result marked as found on the web and not held law (FR-68); code's working for a date or
   sum (H50); and a translated page beside its original (FR-38).
@@ -93,8 +94,8 @@ anyone, is signed in, so the top bar can show them.
 | Screen | What it shows | Cards | Serves |
 |---|---|---|---|
 | Sign in | Two buttons: continue with Google, continue with Microsoft. Nothing else is asked for | H1 | FR-34 |
-| Register | Shown once, after the first sign-in: the name; whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use and the privacy notice, each with its version. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
-| Profile | The user's details, to see and change; the email address, from Google or Microsoft, shown but not changed; how much allowance is left, and how to ask for more; each device signed in to the account, named as its browser names it, and signing one out (DR-014); closing the account, after the page says plainly what will be deleted | H51, H52, H41 | FR-57, FR-70, FR-73 |
+| Register | Shown once, after the first sign-in: the name; the mobile number, and the code sent to it (DQ-12, proposed; not yet on the mock-up); whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use and the privacy notice, each with its version. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
+| Profile | The user's details, to see and change; the email address, from Google or Microsoft, shown but not changed; the mobile number, changed only with a new code; how much allowance is left, and how to ask for more; each device signed in to the account, named as its browser names it, and signing one out (DR-014); closing the account, after the page says plainly what will be deleted | H51, H52, H41 | FR-57, FR-70, FR-73 |
 
 ### 3.3 The advocate's workspace
 
@@ -108,7 +109,7 @@ anyone, is signed in, so the top bar can show them.
 | The matter board | On the left of the conversation: each dispute, and the sentence that says where it now stands; then the time limits code worked out (H50), nearest first, each opening its working in the reading pane (DR-014). A Papers button lists the matter's papers in the reading pane, as the archive's Files button did | H7 | FR-30, AD-16 |
 | The reading pane | On the right of the conversation. Opened from a citation, or from the board: the passage, with the words relied on marked; for a provision or judgment, the whole of it to scroll; for a page of the papers, the page, and beside a translated page its original; for a web result, the page as found, marked as not held law; for a date or sum, code's working | H7 | FR-11, FR-38, FR-68 |
 | The advocate's own folder | The items, each with its name and when to use it; add, change or remove an item and its files | H42 | FR-69 |
-| Usage | How much allowance is left; when it is used up, a plain message before a new turn, and how to ask for more | H52 | FR-73 |
+| Usage | How much allowance is left, brought up to date after every message; a warning when little is left; when it is used up, a plain message, a turn under way shown as paused, and how to ask for more (DQ-11) | H52 | FR-73 |
 
 ### 3.4 The owner's console screens
 
@@ -146,7 +147,7 @@ The owner approves the words, and should have them checked by a lawyer before la
 What must change from the archive's words:
 - **Signing in.** NM keeps no password, sends no reset link, and keeps no network address of sign-in attempts. It learns from
   Google or Microsoft only the user's email address (AD-15).
-- **What NM keeps about the user:** the email address, the name, the statement of FR-53, which notices were accepted and when,
+- **What NM keeps about the user:** the email address, the name, the mobile number and why it is asked for (DQ-12), the statement of FR-53, which notices were accepted and when,
   signed-in sessions, and how much allowance has been used (FR-70, FR-73).
 - **Where matters are kept and who sees them:** on NM's own computer, locked (DD-2); daily backups, locked, in cloud storage;
   seen by no one but the user, and by the owner only when the user sends feedback (FR-64).
@@ -222,7 +223,9 @@ The page offers no stand-in of its own: the front door's tests drive it through 
 - A draft (UJ6): download as Word.
 - A paper in another language (UJ8): the translated page opens beside its original.
 - Coming back and finishing (UJ2, UJ9): reopen a matter from the archive; delete one, and it leaves the list at once.
-- The allowance used up: the plain message, before a new turn.
+- The allowance: the warning when little is left; a message refused with nothing left, its words still in the box; a turn paused
+  when it runs out, and continued after the owner gives more.
+- Joining: a code typed wrong, one that has run out, and the right one.
 - The folder: add an item with a file, change it, remove it.
 - From the archive (DR-014): dictate a message and correct it before sending; open "How NM checked this reply"; the
   board's time limits match code's worked-out dates; sign out another device from the profile.

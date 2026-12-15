@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review |
+| Status | Draft 0.2, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 6), sections 6 and 7, AD-7, AD-8, AD-13, AD-20 |
@@ -89,7 +89,7 @@ the correction (FR-21, FR-22). Starting a new turn instead would leave the stopp
 | Input | The account and the matter; *stop* or *continue* *(strict)*; the request number. |
 | Task | *Stop:* marks the matter's open turn *stopped*, in one transaction (H48). From that moment the page shows it stopped, and no new step starts. Calls already under way finish, and their results are saved, because they are paid for either way (02 section 6). *Continue:* marks a paused or stopped turn *waiting*. It takes its place in line by when Continue was pressed. Its safety stops start again from zero; its cost totals and each step's resume count carry on (AD-8). |
 | Output | The turn's state. |
-| Failures | `handover.refused` if the matter has no open turn, or the turn is already in the state asked for. `access.not_yours`. |
+| Failures | `handover.refused` if the matter has no open turn, or the turn is already in the state asked for. `access.allowance_used` for *continue*, if nothing is left. `access.not_yours`. |
 
 **H49. May I go on?**
 
@@ -119,7 +119,7 @@ waiting, and the papers waiting to be read.
 | *waiting* | *running* | A worker claims it (H48), by the order below |
 | *waiting* | *stopped* | The advocate presses Stop before it starts |
 | *running* | *done* | The reply is saved (H26) |
-| *running* | *paused* | A failure with a code pauses it, such as `gateway.provider_temporary`, `turn.safety_stop`, `turn.step_repeats`, `store.write_failed` or `unclassified`. The advocate is told why, in plain words |
+| *running* | *paused* | A failure with a code pauses it, such as `gateway.provider_temporary`, `turn.safety_stop`, `access.allowance_used` (DQ-11), `turn.step_repeats`, `store.write_failed` or `unclassified`. The advocate is told why, in plain words |
 | *running* | *stopped* | The advocate presses Stop |
 | *running* | *waiting* | The worker's hold runs out (a crash), or the worker is being restarted on purpose. The turn keeps its place in line |
 | *paused* or *stopped* | *waiting* | Continue, or a new message from the advocate |

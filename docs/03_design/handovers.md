@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.11, for the owner's review |
+| Status | Draft 0.12, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -40,8 +40,8 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H9 | Download | Web page → front door → export | A reply or draft as a Word or PDF file, in the template the lead named: one of the matter's papers, or a file in the advocate's own folder (FR-69) | Call | 4 Export |
 | H41 | Close my account | Web page → front door | The user's own request to close their account, confirmed after the page says what will be deleted (FR-57, DR-009) | Call | 2 Front door |
 | H42 | The advocate's own folder | Web page → front door → matter store | Add, change or remove an item and its files (FR-69) | Call | 5 Matter store |
-| H51 | Register and the profile | Web page → front door | At the first sign-in, the user's registration; later, their details to see and change (FR-53, FR-58, FR-70; DR-012) | Call | 2 Front door |
-| H52 | The allowance | Web page → front door | How much of the user's allowance is left, and whether a new turn may start (FR-72, FR-73; DR-013) | Call | 2 Front door |
+| H51 | Register and the profile | Web page → front door | At the first sign-in, the user's registration, with the one-time code that confirms a mobile number (DQ-12); later, their details to see and change (FR-53, FR-58, FR-70; DR-012) | Call | 2 Front door |
+| H52 | The allowance | Web page → front door | How much of the user's allowance is left, and whether NM may go on (FR-72, FR-73; DR-013) | Call | 2 Front door |
 | H53 | Dictate a message | Web page → front door → gateway → AI model provider | A recording from the message box, turned into words for the advocate to correct before sending (DR-014) | Call | 2 Front door |
 
 ## B. The owner
@@ -90,6 +90,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H31 | A backup | Matter store → gateway → backup storage | The locked daily backup, never its key (AD-19); and the daily check that no copy older than 30 days is left (FR-63) | Call | 11 Gateway |
 | H32 | An alert | Records → gateway → mail | A code and a time, never matter content and no link (AD-10) | Call | 11 Gateway |
 | H33 | Signing in | Front door → gateway → Google or Microsoft | Who the user is (AD-15). The web server uses the gateway's shared code (DR-008) | Call | 11 Gateway |
+| H55 | A one-time code | Front door → gateway → SMS service, or mail | A code to a user's own mobile number or email address, in fixed words (proposed, DQ-12) | Call | 11 Gateway |
 
 ## E. Records, health and NM's own jobs
 
@@ -102,7 +103,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H38 | Run a job | Turn runner → matter store | The daily backup, deleting matters the advocate deleted, archiving after a year, and clearing files left with no record (FR-51, FR-59, FR-63; [data.md](data.md), section 7) | Call | 5 Matter store |
 | H39 | The library | Authority sources → the held-law library | Searches and exact reads, with the store's version. The library is built by a separate job, and this is its own interface | Call | The library |
 | H40 | Keep the records | Turn runner → records | Removing events, outgoing-data entries and alerts older than a year (FR-61), and adding each day's costs to each account's monthly totals (FR-57) | Call | 12 Records |
-| H54 | What an account has spent | Front door → records | The cost of an account's calls since a given time, for its allowance (FR-73, H52) | Call | 12 Records |
+| H54 | Check the balances | Turn runner → records | Whether each account's balance agrees with the recorded costs of its calls (FR-73, DQ-11) | Call | 12 Records |
 
 ## What the map showed
 

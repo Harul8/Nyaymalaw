@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review |
+| Status | Draft 0.4, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 12), section 7, AD-10; [data.md](data.md), section 5.3 |
@@ -66,19 +66,19 @@ matter. The kind of error and the place in the code are enough to find the fault
 | Output | As asked. One turn reads from end to end across both programs and the gateway, because every event carries the turn's number (AD-10, point 6). |
 | Failures | Any account other than the owner's is refused (`access.not_yours`). |
 
-**H54. What an account has spent**
+**H54. Check the balances**
 
 | | |
 |---|---|
-| Used by | Front door (H52) |
-| Purpose | Say what an account's work has cost since its allowance began, so the front door can say how much is left (FR-73). |
-| Input | The account *(strict)*; the time to count from *(strict)*. |
-| Task | Adds up the cost of the account's calls since that time: whole months from the monthly totals (H40), and the part months at each end, and any day not yet added, from the events themselves. The cost of each call is the one the gateway worked out ([part-11-gateway.md](part-11-gateway.md)). |
-| Output | One amount. Nothing about any matter. |
-| Bound | A fraction of a second, because only part months are added from events. To be measured. |
+| Used by | The turn runner, each day, after H40 |
+| Purpose | Find any account whose balance does not agree with the recorded costs of its calls (DQ-11). |
+| Input | None. |
+| Task | For each account, adds up the recorded cost of the calls charged since the last check, and compares it with what came off the balance in that time ([part-11-gateway.md](part-11-gateway.md), section 4). |
+| Output | The accounts that differ, and by how much. |
+| Failures | `records.balance_differs`: the owner is emailed. Nothing is changed by itself; the owner can put it right with H11. |
 
-*Why a part month can always be counted:* events are kept a year (FR-61), and a plan's period is at most a year (H11). A trial has
-no period, but nothing was spent before its account began, so its first month is counted whole.
+*Why the cost is kept twice:* the balance has to be read before every model call, so it must be one number on the account, not
+a sum over a year of events. The events stay the full account of where it went, and this check keeps the two honest.
 
 **H36. A health check**
 
