@@ -1,0 +1,257 @@
+# 03 Design: part 6, the turn runner
+
+| | |
+|---|---|
+| Status | Draft 0.1, for the owner's review |
+| Date | 15 December 2026 |
+| Part of | [03 Design](README.md) |
+| Built on | 02 section 3 (part 6), sections 6 and 7, AD-7, AD-8, AD-13, AD-20 |
+
+*Why this part exists: the owner's condition on AD-7 is that no turn is lost and no paid work is lost. The turn runner is
+where that condition is kept. It decides which turn runs when, carries Stop and Continue, stops a runaway turn, and brings
+every interrupted turn back to where it was.*
+
+## 1. Purpose
+
+- **It owns:**
+  - the worker program's work loop;
+  - which waiting turn starts next, and how many run at once (AD-20);
+  - Stop, Continue and the safety stops (AD-8);
+  - resuming turns after a crash, a restart or a pause;
+  - starting the reading of papers as they arrive (02 section 6, step 2);
+  - starting NM's own jobs on their schedules (H38, H40).
+- **It never:**
+  - answers a web request;
+  - does legal work, which is the engine's;
+  - keeps a turn only in its memory. Every turn is a record in the store (H48), so a restart loses none (AD-7).
+- **It runs in the worker program** (AD-7).
+
+## 2. How a turn runs, and how it resumes
+
+This is the heart of the part, so it comes before the cards.
+
+**A turn is run by running the engine for it** (H15). The engine works in steps, each with a stable name
+([shared.md](shared.md), section 2), and saves each paid step as it finishes (H28).
+
+**Resuming a turn means running it again from its start.**
+- Every step that was already saved returns its saved result at once, with no model call (H28, *find*).
+- The first step not saved is where the work carries on.
+- A resumed turn and a fresh one therefore run the same code. There is no separate path for resuming, which would be
+  rarely used and so rarely tested.
+
+**For this to work, a step must see on resuming exactly what it saw the first time.** So everything a step uses that could
+change is saved with it:
+- the date it worked from;
+- the library's version;
+- the approved versions of instructions;
+- the inbox entries it read (H16 gives the same entries to the same step).
+
+A step resumed days later then repeats nothing and contradicts nothing. A new step, after the resume, uses today's date.
+This rule binds the engine too, and its file repeats it.
+
+**If NM was updated in between** (02 section 7), a saved step whose version stamp no longer matches is converted explicitly
+where its file says how. Otherwise the turn pauses with `store.version_mismatch`, and the advocate is told plainly that the
+step must start again. A saved step is never read as if it matched when it does not.
+
+**Before each step, the engine asks the turn runner whether it may go on** (H49). That one question covers:
+- whether the advocate has pressed Stop;
+- whether a safety stop has been reached;
+- renewing the worker's hold on the turn.
+
+**What a resume does with orders already given.** The lead's orders to search agents are saved before any agent starts (02
+section 7, rule 1). On a resume, orders already given are carried out first. The lead reads any new message at its next
+round.
+
+## 3. Cards
+
+Every card here is at version 1. The rules every write follows are the matter store's, section 2.1
+([part-05-matter-store.md](part-05-matter-store.md)).
+
+**H4. Queue a turn**
+
+| | |
+|---|---|
+| Kind | A record: the front door writes it, the turn runner reads it |
+| Purpose | Say that a matter has work for NM: a new message with no open turn. |
+| What it holds | The matter and the account; the entry that started the turn; its state, *waiting*; when it was queued ([data.md](data.md), section 5.1). |
+| Who writes it | The matter store, inside H3: the message and its turn are saved in one transaction. |
+| Rule | **A matter has at most one open turn:** one that is waiting, running, paused or stopped. A message to a matter that has an open turn goes to that turn's inbox. If that turn was paused or stopped, the message also continues it, as Continue would. |
+
+*Why a message continues a stopped turn:* an advocate who presses Stop and then writes a correction wants NM to carry on with
+the correction (FR-21, FR-22). Starting a new turn instead would leave the stopped turn's paid work unused (FR-32).
+
+**H6. Stop and Continue**
+
+| | |
+|---|---|
+| Used by | Front door |
+| Purpose | Let the advocate stop NM at any time, and continue later (FR-22). |
+| Input | The account and the matter; *stop* or *continue* *(strict)*; the request number. |
+| Task | *Stop:* marks the matter's open turn *stopped*, in one transaction (H48). From that moment the page shows it stopped, and no new step starts. Calls already under way finish, and their results are saved, because they are paid for either way (02 section 6). *Continue:* marks a paused or stopped turn *waiting*. It takes its place in line by when Continue was pressed. Its safety stops start again from zero; its cost totals and each step's resume count carry on (AD-8). |
+| Output | The turn's state. |
+| Failures | `handover.refused` if the matter has no open turn, or the turn is already in the state asked for. `access.not_yours`. |
+
+**H49. May I go on?**
+
+| | |
+|---|---|
+| Used by | The engine, before each step |
+| Purpose | One check before each step: Stop, the safety stops, and the worker's hold. |
+| Input | The turn; the name of the step about to start *(strict)*. |
+| Task | 1. Renews the worker's hold on the turn (H48). 2. If the turn is stopped, answers *stopped*. 3. Compares the turn's counts since the last Continue with the safety stops (section 6). If one is reached, marks the turn *paused* with `turn.safety_stop` and answers *paused*. 4. Counts the step's attempts. If they pass the limit, answers *give up* (section 4). 5. Otherwise answers *go on*. |
+| Output | *Go on*, *stopped*, *paused* or *give up*. |
+| Bound | A fraction of a second: one read and one write of the turn's record. |
+
+*The safety stops are never mentioned to a model* (AD-8). The engine sees only the answer, and stops; the model is not told
+why.
+
+**H36. A health check** (the shape is in [part-12-records.md](part-12-records.md))
+
+The worker answers *working* if its work loop has run within the last minute. With it go the number of turns running and
+waiting, and the papers waiting to be read.
+
+## 4. Stages and rules
+
+**A turn's states.**
+
+| From | To | When |
+|---|---|---|
+| *waiting* | *running* | A worker claims it (H48), by the order below |
+| *waiting* | *stopped* | The advocate presses Stop before it starts |
+| *running* | *done* | The reply is saved (H26) |
+| *running* | *paused* | A failure with a code pauses it, such as `gateway.provider_temporary`, `turn.safety_stop`, `turn.step_repeats`, `store.write_failed` or `unclassified`. The advocate is told why, in plain words |
+| *running* | *stopped* | The advocate presses Stop |
+| *running* | *waiting* | The worker's hold runs out (a crash), or the worker is being restarted on purpose. The turn keeps its place in line |
+| *paused* or *stopped* | *waiting* | Continue, or a new message from the advocate |
+
+**Which turn starts next (AD-20).**
+- Up to a set number of turns run at once (section 6).
+- One account may hold only part of those places, so no one waits behind another's many matters.
+- The next turn to start is the one that has waited longest, among accounts below their share.
+- While a turn waits, the page shows that it is waiting and how many are ahead (FR-65).
+
+**Papers before the turn.**
+- Papers are read as they arrive, apart from turns, a set number at a time (section 6).
+- Reading a scan is paid work, so it is saved page by page, as any step is (H28). A reading cut off halfway carries on from
+  its last saved page.
+- A turn starts once every paper sent with its messages has finished its check and its reading, or is marked as waiting,
+  with the reason (FR-60).
+- The lead is told which papers it does not have, and why. It never goes on as if they did not exist (Q-3).
+
+**Steps that keep failing (02 section 7; C4).**
+- Each time a step starts again after failing or being cut off, its attempt count goes up (H28).
+- Past the limit, H49 answers *give up*, and the turn pauses with `turn.step_repeats`. The advocate is told plainly that NM
+  cannot get past this step, and why. The owner is emailed.
+- After that, Continue does not replay the step:
+  - a search agent's step is recorded as *failed* in the research ledger, and the lead carries on without it;
+  - if it is the lead's own step, the turn stays paused until the advocate writes again. Their message gives the lead a new
+    round.
+
+**Restarts.**
+- *Planned* (an update, 02 section 9):
+  1. The worker stops starting new steps.
+  2. It lets calls under way finish, up to a bound, and saves them.
+  3. It puts its running turns back to *waiting*, in their places.
+  4. It stops. After the restart, those turns carry on by themselves; no one has to press Continue.
+- *Unplanned* (a crash, a power cut): the worker's holds run out. When it starts again, it finds those turns (H48) and puts
+  them back to *waiting* in their places. The watchdog records each step left open (`step.ended_without_record`).
+
+**NM's own jobs.**
+- The turn runner starts each job on its schedule ([data.md](data.md), sections 7, 8 and 12): the backup, deleting,
+  archiving, clearing (H38) and keeping the records (H40).
+- Like the jobs themselves, the schedule keeps no state of its own. When a job last ran well is read from its events.
+- A job missed while the computer was off runs as soon as NM starts.
+- Jobs do not take a turn's place.
+
+## 5. Failures
+
+| Code | When | What happens |
+|---|---|---|
+| `turn.safety_stop` | A turn reaches a safety stop | The turn pauses; Continue resets the stops |
+| `turn.step_repeats` | A step fails past its limit | The turn pauses; Continue does not replay the step; the owner is emailed |
+| `step.ended_without_record` | A step was left open by a crash | Recorded by the watchdog; the owner is emailed; the turn resumes from its last save |
+| Any code from the engine, the gateway or the store | During a step | The turn pauses with that code |
+| `unclassified` | An error with no code of its own reaches the turn runner | The turn pauses; the owner is emailed |
+
+What the advocate is told for each is in [shared.md](shared.md), section 5.
+
+## 6. Settings
+
+The safety stops must sit well above what normal turns use (AD-8). There is no measured turn of the new engine yet. For
+reference, turns of the earlier engine measured in November 2026 cost from about US$0.10 to US$0.64, and one took about 25
+minutes. The starting values below sit well above that, and are set again from the first measured runs.
+
+| Setting | Starting value | Why | Measured by |
+|---|---|---|---|
+| Turns at once | 4 | The owner's computer and the provider's rate limits (AD-20) | The load test of 50 users (02 section 15) |
+| Places one account may hold | 2 | No one waits behind another's many matters | The load test |
+| Papers read at once | 2 | Reading scans uses the same provider as turns | The load test |
+| How often the worker looks for new work | Every second | A turn starts at once when there is a place | The time from send to start |
+| How long the worker's hold lasts unless renewed | 2 minutes | Long enough for a slow model call; short enough that a dead worker's turn resumes soon | Crash tests |
+| How often the hold is renewed | Before each step, and every 30 seconds during a long call | The hold never runs out while the worker lives | Crash tests |
+| Safety stop: model calls since the last Continue | 300 | Well above a normal turn | The first measured turns |
+| Safety stop: cost since the last Continue | US$3 | Well above a normal turn | The first measured turns |
+| Safety stop: time running since the last Continue | 60 minutes | Well above a normal turn; time spent waiting does not count | The first measured turns |
+| Safety stop: the lead's rounds since the last Continue | 40 | A lead going round in circles | The first measured turns |
+| Attempts before a step is given up | 3 | A temporary failure passes in one or two; a lasting one fails every time | Failure tests |
+| How long a planned restart waits for calls under way | 2 minutes | Most calls finish within that | Restart tests |
+
+## 7. Running it alone
+
+- **What it needs:**
+  - the matter store's stand-in;
+  - records' stand-in;
+  - NM's clock, set by the test;
+  - an engine stand-in that runs set steps and can be told to fail, hang, take long, or ask to give up;
+  - a paper reader stand-in.
+- **The stand-in it offers:** answers H49 with set answers (*go on*, *stopped*, *paused*, *give up*), so the engine can be
+  tested against each; and carries out H6 on the store's stand-in.
+
+## 8. Tests
+
+- **Crash at every save point (02 section 15).** With the scripted model, a crash is forced at each save point of a turn.
+  The resumed turn must end exactly as an uninterrupted one, and the scripted model must count no call made twice.
+- **Stop.** The page shows *stopped* at once. No new step starts. Calls under way finish and are saved. Continue redoes
+  nothing.
+- **A message after Stop** continues the stopped turn, with the message in its inbox. No second turn opens for the matter.
+- **Safety stops.** Each one, when reached, pauses the turn with `turn.safety_stop`. Continue resets the stops, and the cost
+  totals carry on.
+- **A step that always fails** is given up after its attempts. Continue does not replay it. A search step's outcome is
+  *failed* and the lead carries on. A lead step waits for the advocate's next message.
+- **Fair places.** One account with ten matters holds no more than its places, and other accounts' turns start. Waiting turns
+  start in order, and the page shows how many are ahead.
+- **Papers first.** A turn starts only once its papers are read or marked waiting, and the lead is told which it does not
+  have.
+- **Restarts.** A planned restart puts turns back in their places, and they carry on by themselves. A killed worker's turns
+  are found and resumed when it starts again.
+- **Jobs.** Each runs on its schedule. A job missed while the computer was off runs when NM starts.
+- **A step resumed later sees what it saw.** A step saved on one date and replayed on a later date returns its saved result,
+  and a new step after it uses the later date.
+- **Load (02 section 15).** The turns of 50 users, with the scripted model, set the number of turns at once and show how
+  long a turn waits.
+
+## 9. Reuse
+
+02 section 12 names these candidates: `app/step_jobs.py`, `step_worker.py` and `activity.py`, which ran steps as jobs in a
+worker process. They are inspected in the reuse file against this design, and none is taken before then (AD-14).
+
+## 10. Done
+
+The part counts as built when:
+- its cards work as written, checked on both sides;
+- the tests in section 8 pass, the crash test at every save point above all;
+- the stand-in agrees with the real part;
+- the load test has set the number of turns at once.
+
+## 11. Traces
+
+| Requirement or decision | Where |
+|---|---|
+| FR-21, AD-13 | H4 (a message continues the open turn) |
+| FR-22 | H6 |
+| FR-29, FR-65, AD-20 | Section 4, which turn starts next |
+| FR-32, AD-7, AD-8 | Section 2; H49; section 4, restarts |
+| FR-60, Q-3 | Section 4, papers before the turn |
+| FR-61, FR-62, FR-63 | Section 4, NM's own jobs |
+| FR-67 | Section 5 |
+| Q-7 | The safety stops (section 6) |

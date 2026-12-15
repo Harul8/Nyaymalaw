@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review |
+| Status | Draft 0.6, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -32,9 +32,9 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H1 | Sign in | Web page → front door | Who the user is, through Google or Microsoft (FR-34). Leaving NM: H33 | Call | 2 Front door |
 | H2 | Send a message | Web page → front door | A message, with any papers or voice notes | Call | 2 Front door |
 | H3 | Add to the conversation | Front door → matter store | The message and its papers. They are saved before the page is told they were received (FR-24), in the same transaction as the turn that will take them up (H4) | Call | 5 Matter store |
-| H4 | Queue a turn | Front door → turn runner | Start a turn for the matter, or put the message in the running turn's inbox (02 AD-13). Kept in the store, so a restart loses none (02 AD-7) | Record | 6 Turn runner |
+| H4 | Queue a turn | Front door → turn runner | Start a turn for the matter, or put the message in the inbox of the matter's open turn, continuing it if it was paused or stopped (02 AD-13). Written with the message, in one transaction (H3), and kept in the store, so a restart loses none (02 AD-7) | Record | 6 Turn runner |
 | H5 | Progress | Front door → web page | What NM is doing; that a turn is waiting; failures in plain words (FR-29, FR-65, FR-67) | Stream | 2 Front door |
-| H6 | Stop and Continue | Web page → front door → turn runner | Stop or continue the matter's turn | Call, then record | 6 Turn runner |
+| H6 | Stop and Continue | Web page → front door → turn runner | Stop or continue the matter's open turn. Written through the store (H48); the worker sees it before its next step (H49) | Call, then record | 6 Turn runner |
 | H7 | Matters and the board | Web page → front door → matter store | The list of matters; one matter; the board; archive or delete | Call | 5 Matter store |
 | H8 | Feedback | Web page → front door → matter store | A reply or draft marked wrong or helpful, with a note (FR-54) | Call | 5 Matter store |
 | H9 | Download | Web page → front door → export | A reply or draft as a Word or PDF file, in the template the lead named: one of the matter's papers, or a file in the advocate's own folder (FR-69) | Call | 4 Export |
@@ -75,6 +75,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H46 | Save authority records | Authority sources → matter store | Documents admitted under FR-56, and web searches with their results | Record | 5 Matter store |
 | H47 | Save an export | Export → matter store | The Word or PDF file made from a reply or draft | Record | 5 Matter store |
 | H48 | Keep the turns | The turn runner, and the front door for Stop and Continue → matter store | The turns waiting in order, claiming a turn, renewing a worker's hold, a turn's state, the turns whose hold ran out | Call | 5 Matter store |
+| H49 | May I go on? | The engine → turn runner | Before each step: has the advocate pressed Stop, has a safety stop been reached, may the step be tried again; and the worker's hold renewed (AD-8) | Call | 6 Turn runner |
 
 ## D. Leaving NM, always through the gateway
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review |
+| Status | Draft 0.2, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md) |
@@ -60,8 +60,8 @@ Every card here is at version 1. What every card shares is written once, in 2.1.
 | Used by | Front door |
 | Purpose | Save what the advocate sent: a message, papers, or both. Used once for each send. Not for NM's own replies (H26) or questions (H27). |
 | Input | The account and the matter, or *new* to start one *(strict)*. The words *(free; may be empty when papers are sent)*. Each file, with the name it was sent with. The request number *(strict)*. |
-| Task | 1. Writes each file whole into the files folder under a new identifier, and takes its fingerprint ([data.md](data.md), section 3, rule 7). 2. In one transaction: starts the matter if it is new; adds the entry with the next M number; adds each paper with the next D number, its malware check *waiting* and its reading *unread*; sets the time of the last message, bringing an archived matter back (FR-59); and either puts the entry in the running turn's inbox (AD-13) or queues a new turn (H4). |
-| Output | The matter; the entry and its M number; each paper and its D number; and whether the message joined a running turn or started one, waiting in line (FR-65). |
+| Task | 1. Writes each file whole into the files folder under a new identifier, and takes its fingerprint ([data.md](data.md), section 3, rule 7). 2. In one transaction: starts the matter if it is new; adds the entry with the next M number; adds each paper with the next D number, its malware check *waiting* and its reading *unread*; sets the time of the last message, bringing an archived matter back (FR-59); and either puts the entry in the inbox of the matter's open turn, continuing that turn if it was paused or stopped, or queues a new turn (H4; [part-06-turn-runner.md](part-06-turn-runner.md)). |
+| Output | The matter; the entry and its M number; each paper and its D number; and whether the message joined the open turn or started one, waiting in line (FR-65). |
 | Failures | Those in 2.1. `handover.refused` if there are neither words nor papers. |
 | Side effects | Files written; the entry, papers and a turn saved. |
 
@@ -233,7 +233,7 @@ in a finished turn's inbox, unread (FR-21).
 |---|---|
 | Used by | The turn runner. The front door writes Stop and Continue through it (H6). |
 | Purpose | Hold the record of every turn, so that no turn is lost and two workers never run the same one (AD-7, AD-20). |
-| Input | What is wanted *(strict)*: the turns waiting, in order; *claim* a turn, naming the worker; *renew* the worker's hold; *set* a turn's state (running, paused with its code, stopped, done); *ask to stop*; *continue*; the turns whose hold has run out. The request number, for a write. |
+| Input | What is wanted *(strict)*: the turns waiting, in order; *claim* a turn, naming the worker; *renew* the worker's hold; *set* a turn's state (running, paused with its code, stopped, done, or back to waiting in its place); *stop*; *continue*; the turns whose hold has run out. The request number, for a write. |
 | Task | *Claim* succeeds for only one worker: the second gets "already taken". Which turn to claim is the turn runner's rule (fair shares, AD-20). The store only makes the claim safe. |
 | Output | As asked. |
 
