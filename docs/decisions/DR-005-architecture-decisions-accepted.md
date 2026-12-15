@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner, 15 December 2026. The details of AD-10 were left to Claude, and the owner can overturn them. |
+| Status | Accepted by the owner, 15 December 2026. The details of AD-10 were left to Claude, and the owner can overturn them. AD-5 and AD-6, left open here, were accepted later in [DR-006](DR-006-labels-and-web-search.md). |
 | Changes | 01 Requirements, version 1.4 to 1.5: FR-67 added. 02 Architecture, draft 0.6. |
 | Raised by | 02 Architecture, draft 0.5, section 11: decisions AD-1, AD-2 and AD-4 to AD-14 |
 

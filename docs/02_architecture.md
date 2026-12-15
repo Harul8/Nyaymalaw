@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.6, for the owner's review. Of the decisions in section 11, AD-5 and AD-6 still wait for the owner's yes; the rest are decided (DR-002 to DR-005). Open question: AQ-12, how web search is used (section 13). |
+| Status | Draft 0.7, for the owner's review. Every decision in section 11 is the owner's (DR-002 to DR-006). Open question: AQ-12, how web search is used (section 13). |
 | Date | 15 December 2026 |
 | Built on | 01 Requirements, version 1.5 (version 1.0 accepted 14 December 2026; DR-001 to DR-005 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | Once accepted, 03 Design details each part: its contracts, its data and the words its model is given. |
@@ -15,6 +15,7 @@
 | 0.4 | 15 Dec 2026 | The owner's decisions on AQ-10 and AQ-11 applied ([DR-003](decisions/DR-003-review-and-tunnel.md)). Code checks every reply and Luna corrects what fails; Terra reviews only the replies where a mistake would cost most (AD-3 and AD-17 rewritten; sections 1, 3, 4, 6, 14, 15). The tunnel's provider is approved for now, and encrypting traffic all the way is planned (FR-66; sections 2, 9, 10). The approved processors are listed in section 10. |
 | 0.5 | 15 Dec 2026 | Replies that work out a time limit leave Terra's review list ([DR-004](decisions/DR-004-time-limits-not-reviewed.md); sections 4, 11). The status line, which still said draft 0.3, corrected. |
 | 0.6 | 15 Dec 2026 | The owner accepted AD-1, AD-2, AD-4 and AD-7 to AD-14 ([DR-005](decisions/DR-005-architecture-decisions-accepted.md)). AD-4 changed: a tool the lead can call, and an agent only if proven. AD-7: no turn and no paid work lost. AD-10 rewritten so that nothing fails silently (FR-67): one log for turns and NM's own jobs, steps without an end found, one list of codes, the owner told by email, an outside check. AD-5 answers the owner's question on overhead. AD-6 adds web search, its use open (AQ-12). Sections 1 to 4, 7, 11, 13 to 15 and figures 1 and 2 updated. |
+| 0.7 | 15 Dec 2026 | The owner accepted AD-5 (labels) and AD-6 (read, ask, write, and web search under its rules) ([DR-006](decisions/DR-006-labels-and-web-search.md)). Label W added to section 5; the search service added to the processors in section 10. |
 
 ## How to read this document
 
@@ -166,6 +167,7 @@ needs a clear order, a receipt and a checked return.*
 | J | A passage of a judgment in the held library |
 | S | A document admitted as authority under FR-56 |
 | X | A dispute |
+| W | A web page or search result, once web search is on (AD-6, AQ-12) |
 
 Agents cite labels and quote words. Code turns each label back into the exact stored text and checks the quotation against it.
 A label that was never given to an agent cannot be cited (FR-11). Passing labels rather than retelling the content keeps the
@@ -346,6 +348,7 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   | OpenAI: Luna, Terra and its speech model | Matter text, page images and recordings, for each call | Approved (DR-002) |
   | Cloudflare: the tunnel the pilot used | Every page and paper between the advocate and NM | Approved for now (DR-003), until FR-66 |
   | Cloud storage for backups | Locked daily backups only, never their key | To be chosen and approved before launch (AD-19) |
+  | A web search service | Search queries, which may carry matter details | To be chosen and approved when AQ-12 is answered (AD-6) |
 
   Google and Microsoft sign-in learn only who the user is (AD-15), so they receive no matter material.
 - **Uploads (FR-60).** Every file is checked for malware before the paper reader or any model sees it. NM needs a malware
@@ -367,8 +370,8 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
 
 *Why this section exists: each of these choices shapes much of what follows, and each has realistic alternatives. They are set
 out for the owner's yes, and once accepted each is recorded in `docs/decisions/`. AD-1, AD-2, AD-4 and AD-7 to AD-14 were
-accepted in DR-005, AD-3 in DR-003 and DR-004, and AD-15 to AD-20 in DR-002; their details are worked out in 03. AD-5 and
-AD-6 still wait for the owner's yes.*
+accepted in DR-005, AD-5 and AD-6 in DR-006, AD-3 in DR-003 and DR-004, and AD-15 to AD-20 in DR-002. Their details are
+worked out in 03.*
 
 **AD-1. One lead owns the matter.** Accepted by the owner (DR-005).
 - *Serves:* Q-4; FR-09, FR-15, FR-16, FR-26.
@@ -434,9 +437,9 @@ with the owner's change (DR-005).
   - The tool does no research of its own, so it argues from what the lead's searches found. If tests show that the other
     side's best authority is often missing, that is the case for (d).
 
-**AD-5. Every source has a label; agents cite labels; code resolves them.**
+**AD-5. Every source has a label; agents cite labels; code resolves them.** Accepted by the owner (DR-006).
 - *Serves:* Q-1; FR-07, FR-11, FR-44, FR-56.
-- *Proposed:* the label scheme in section 5, including S for documents admitted under FR-56. The library and admitted
+- *Decided:* the label scheme in section 5, including S for documents admitted under FR-56. The library and admitted
   documents sit behind one interface, the authority sources, so every check works the same for both.
 - *Consequences:* a citation code cannot resolve is never shown. FR-56's warning and the advocate's word are recorded with
   the S label.
@@ -453,13 +456,13 @@ with the owner's change (DR-005).
   - The first measured runs count both the tokens labels add and how often a label is wrong (section 15).
 
 **AD-6. Agents can only read, ask and write, and search the web through the gateway.** The owner asked for web search to be
-included, with its use decided later (DR-005; AQ-12).
+included, with its use decided later (DR-005; AQ-12), and accepted these rules (DR-006).
 - *Serves:* Q-2; FR-04, FR-23, FR-24.
 - *Options:*
   - (a) give agents general tools such as web access, files or email;
   - (b) give them only reading the papers and the library, asking the advocate, and writing the reply;
   - (c) as (b), with web search added under the rules below.
-- *Proposed:* (c). A paper with hostile words in it can then do no harm, because nothing an agent can do sends or changes
+- *Decided:* (c). A paper with hostile words in it can then do no harm, because nothing an agent can do sends or changes
   anything outside the matter. Web search adds the one way out, so it is bound by these rules:
   - **Only through the gateway,** to a search service the owner approves as a processor (FR-35). Every query is written in
     the outgoing-data log.
