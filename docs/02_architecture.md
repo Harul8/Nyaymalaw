@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.7, for the owner's review. Every decision in section 11 is the owner's (DR-002 to DR-006). Open question: AQ-12, how web search is used (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Every decision in section 11 is the owner's (DR-002 to DR-006). One question stays open: AQ-12, how web search is used (section 13); its answer will come as a decision record. |
 | Date | 15 December 2026 |
 | Built on | 01 Requirements, version 1.5 (version 1.0 accepted 14 December 2026; DR-001 to DR-005 applied 15 December). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
-| Next | Once accepted, 03 Design details each part: its contracts, its data and the words its model is given. |
+| Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
 
 | Version | Date | Change |
 |---|---|---|
@@ -16,6 +16,7 @@
 | 0.5 | 15 Dec 2026 | Replies that work out a time limit leave Terra's review list ([DR-004](decisions/DR-004-time-limits-not-reviewed.md); sections 4, 11). The status line, which still said draft 0.3, corrected. |
 | 0.6 | 15 Dec 2026 | The owner accepted AD-1, AD-2, AD-4 and AD-7 to AD-14 ([DR-005](decisions/DR-005-architecture-decisions-accepted.md)). AD-4 changed: a tool the lead can call, and an agent only if proven. AD-7: no turn and no paid work lost. AD-10 rewritten so that nothing fails silently (FR-67): one log for turns and NM's own jobs, steps without an end found, one list of codes, the owner told by email, an outside check. AD-5 answers the owner's question on overhead. AD-6 adds web search, its use open (AQ-12). Sections 1 to 4, 7, 11, 13 to 15 and figures 1 and 2 updated. |
 | 0.7 | 15 Dec 2026 | The owner accepted AD-5 (labels) and AD-6 (read, ask, write, and web search under its rules) ([DR-006](decisions/DR-006-labels-and-web-search.md)). Label W added to section 5; the search service added to the processors in section 10. |
+| 1.0 | 15 Dec 2026 | Accepted by the owner. The content is draft 0.7's, unchanged. |
 
 ## How to read this document
 
