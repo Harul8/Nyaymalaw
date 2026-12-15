@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.9, for the owner's review |
+| Status | Draft 0.10, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -42,7 +42,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H42 | The advocate's own folder | Web page → front door → matter store | Add, change or remove an item and its files (FR-69) | Call | 5 Matter store |
 | H51 | Register and the profile | Web page → front door | At the first sign-in, the user's registration; later, their details to see and change (FR-53, FR-58, FR-70; DR-012) | Call | 2 Front door |
 | H52 | The allowance | Web page → front door | How much of the user's allowance is left, and whether a new turn may start (FR-72, FR-73; DR-013) | Call | 2 Front door |
-| H53 | Dictate a message | Web page → front door → gateway → AI model provider | A recording from the message box, turned into words for the advocate to correct before sending. Proposed: DQ-10 | Call | 2 Front door |
+| H53 | Dictate a message | Web page → front door → gateway → AI model provider | A recording from the message box, turned into words for the advocate to correct before sending (DR-014) | Call | 2 Front door |
 
 ## B. The owner
 

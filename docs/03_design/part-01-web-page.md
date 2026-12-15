@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review. DQ-10 proposed |
+| Status | Draft 0.2, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md) |
+| Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md) |
 
 *Why this part exists: everything the advocate and the owner see is drawn here, and nothing else. Keeping the screens apart
 from the work means a screen can be redrawn without touching how NM thinks, and the work can change without breaking a screen.
@@ -91,7 +91,7 @@ anyone, is signed in, so the top bar can show them.
 |---|---|---|---|
 | Sign in | Two buttons: continue with Google, continue with Microsoft. Nothing else is asked for | H1 | FR-34 |
 | Register | Shown once, after the first sign-in: the name; whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use and the privacy notice, each with its version. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
-| Profile | The user's details, to see and change; the email address, from Google or Microsoft, shown but not changed; how much allowance is left, and how to ask for more; closing the account, after the page says plainly what will be deleted | H51, H52, H41 | FR-57, FR-70, FR-73 |
+| Profile | The user's details, to see and change; the email address, from Google or Microsoft, shown but not changed; how much allowance is left, and how to ask for more; each device signed in to the account, named as its browser names it, and signing one out (DR-014); closing the account, after the page says plainly what will be deleted | H51, H52, H41 | FR-57, FR-70, FR-73 |
 
 ### 3.3 The advocate's workspace
 
@@ -99,10 +99,10 @@ anyone, is signed in, so the top bar can show them.
 |---|---|---|---|
 | Recent work | The advocate's current matters, newest first, and their archive, each to open and carry on | H7 | FR-50, FR-59 |
 | Start a matter | One message box, to write the matter in their own words and attach papers, photographs or voice notes | H2 | FR-01, FR-02 |
-| The conversation | The advocate's messages and NM's replies and questions, in order. A reply shows its citations written out in full; code's notes beside the points they concern; the FR-58 notice where it applies. Each reply can be marked wrong or helpful, with a note, and downloaded | H7, H8, H9 | FR-05, FR-19, FR-25, FR-26, FR-28, FR-47, FR-54, FR-58 |
-| The message box | Always open, even while NM works (FR-21). Papers show their state as they go: sent, checking for malware, reading, read, or not read and why | H2, H5 | FR-01, FR-21, FR-60 |
+| The conversation | The advocate's messages and NM's replies and questions, in order. A reply shows its citations written out in full; code's notes beside the points they concern; the FR-58 notice where it applies. Under each reply, folded, "How NM checked this reply": what code checked, whether Terra reviewed it, and whether any research was not completed, from what is saved with the reply (DR-014). Each reply can be marked wrong or helpful, with a note, and downloaded | H7, H8, H9 | FR-05, FR-19, FR-25, FR-26, FR-28, FR-47, FR-54, FR-58 |
+| The message box | Always open, even while NM works (FR-21). Papers show their state as they go: sent, checking for malware, reading, read, or not read and why. The microphone dictates: the words appear in the box for the advocate to correct before sending (DR-014) | H2, H5, H53 | FR-01, FR-21, FR-60 |
 | Progress | What NM is doing now, in plain words; that a turn is waiting in line; that NM is paused, and why, with Continue; Stop while it works | H5, H6 | FR-22, FR-29, FR-65, FR-67 |
-| The matter board | Each dispute, and the sentence that says where it now stands | H7 | FR-30, AD-16 |
+| The matter board | Each dispute, and the sentence that says where it now stands; then the time limits code worked out (H50), nearest first, each with its working (DR-014) | H7 | FR-30, AD-16 |
 | The reading pane | Opened from a citation: the passage, with the words relied on marked; for a provision or judgment, the whole of it to scroll; for a page of the papers, the page, and beside a translated page its original; for a web result, the page as found, marked as not held law; for a date or sum, code's working | H7 | FR-11, FR-38, FR-68 |
 | The advocate's own folder | The items, each with its name and when to use it; add, change or remove an item and its files | H42 | FR-69 |
 | Usage | How much allowance is left; when it is used up, a plain message before a new turn, and how to ask for more | H52 | FR-73 |
@@ -148,7 +148,7 @@ What must change from the archive's words:
 - **Where matters are kept and who sees them:** on NM's own computer, locked (DD-2); daily backups, locked, in cloud storage;
   seen by no one but the user, and by the owner only when the user sends feedback (FR-64).
 - **The services that receive matter material,** as 02 section 10 lists them: the AI model provider, the tunnel's provider and
-  the backup storage, each named; the web search service once it is approved, and only when the user asks (FR-68). Google and
+  the backup storage, each named, and that dictation sends the advocate's voice to the AI model provider (DR-014); the web search service once it is approved, and only when the user asks (FR-68). Google and
   Microsoft learn only who the user is.
 - **How long things are kept:** a matter until the user deletes it, archived after a year without a message (FR-51, FR-59); a
   deleted matter gone within 30 days, backups included; NM's records of its work one year, with no matter content (FR-61).
@@ -164,7 +164,7 @@ This part provides no cards: it only uses the front door's.
 
 **Cards it uses:** H1 (sign in), H2 (send a message), H5 (progress), H6 (Stop and Continue), H7 (matters, the board and the
 reading pane's passages), H8 (feedback), H9 (download), H41 (close my account), H42 (the advocate's own folder), H51 (register
-and the profile), H52 (the allowance), and, if DQ-10 is accepted, H53 (dictate a message). The console screens use H10 to H13.
+and the profile), H52 (the allowance), and H53 (dictate a message, DR-014). The console screens use H10 to H13.
 H51 to H53 are new; their cards are written with part 2.
 
 ## 7. Stages and rules
@@ -221,6 +221,8 @@ The page offers no stand-in of its own: the front door's tests drive it through 
 - Coming back and finishing (UJ2, UJ9): reopen a matter from the archive; delete one, and it leaves the list at once.
 - The allowance used up: the plain message, before a new turn.
 - The folder: add an item with a file, change it, remove it.
+- From the archive (DR-014): dictate a message and correct it before sending; open "How NM checked this reply"; the
+  board's time limits match code's worked-out dates; sign out another device from the profile.
 - Code's notes and failures: each note, and each failure code's words, as the shared list gives them.
 - The owner's console: approve an instruction version, give an account more allowance, read a turn's failures.
 - **Nothing leaves for another site:** every request in every scenario goes to NM's own address.
@@ -269,11 +271,13 @@ The part counts as built when:
 | FR-72, FR-73 | Sections 3.1, 3.2 and 3.3 |
 | Q-2 | Section 1, nothing loaded from another website |
 | DD-4 | Section 2 |
+| DR-014 | Sections 3.2 and 3.3: dictation, the fold under each reply, time limits on the board, signed-in devices |
 
-## 15. Proposed: DQ-10, four things carried over from the archive
+## 15. Four things carried over from the archive (DQ-10, accepted)
 
 The owner asked for anything that could be better to be proposed. These four were in the archive, and are not required by 01;
-each fits the new design without changing 01 or 02.
+each fits the new design without changing 01 or 02. The owner accepted all four ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and each now has its place in
+section 3.
 1. **Dictation.** The microphone in the message box records, the approved speech model (AD-18) turns it into words, and the words
    appear in the box for the advocate to correct before sending. It goes through the gateway like any other model call, as a new
    hand-over (H53). Only the archive's first mode is kept, where the words appear when the advocate stops speaking. Its live
