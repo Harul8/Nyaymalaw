@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review. DQ-6 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
+| Status | Draft 0.3, for the owner's review. DQ-6 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 5 and 10, AD-5, AD-6; DR-007, DR-011 |
@@ -90,8 +90,8 @@ model reads ([shared.md](shared.md), section 7).
 | Used by | The lead |
 | Purpose | Search the web, or open a result, only because the advocate asked in a message in this turn. What is found is shown to the advocate as found on the web, and is never held law. |
 | Input | **The advocate's message that asked**, by its M label *(strict)*. **What to search for** *(free)*, or **the result to open**, by its W label *(strict)*. |
-| Task | Code checks that the M label is a message from the advocate, received in this turn. It refuses a paper, a message from an earlier turn, or none (AD-6). Then searches, or opens the page, through the gateway (H30). Gives each result a W label. Reads a page's text for the lead, inside the block marked as evidence (FR-04). |
-| Output | Results, each with its W label, title, address and summary; or the page's text. |
+| Task | Code checks that the M label is a message from the advocate, received in this turn. It refuses a paper, a message from an earlier turn, or none (AD-6). Then searches, or opens the page, through the gateway (H30). Gives each result a W label. Reads a page's text for the lead, inside the block marked as evidence (FR-04). A result that is a file and not a page is kept, and read as a paper is (section 4). |
+| Output | Results, each with its W label, title, address and summary; or the page's text; or, for a file, that it is being read. |
 | Failures | `web.not_asked`. `gateway.page_not_allowed`, `gateway.provider_temporary`, `gateway.not_allowed`. |
 | Side effects | The search and its results are saved with the matter (H46), and the advocate sees the search as it happens (FR-29). The outgoing-data log records it by number (DD-3). |
 | Bound | 30 seconds a call (the gateway's). |
@@ -106,15 +106,20 @@ model reads ([shared.md](shared.md), section 7).
 | Task | Works out whether it qualifies (FR-56): a web result qualifies if its address is on the approved list of official sites; a paper qualifies if its pages show the issuing body's seal or signature, which Luna looks for on the page images. Where neither is seen, the advocate is warned, and the document is relied on on their word, which is recorded. Gives the document an S number, and its pages or paragraphs S labels. For a judgment, records its court, so the reply can say whether it binds the forum (FR-42). |
 | Output | **Its S number** and **how it qualified** *(strict: official site, seal or signature, or the advocate's word)*. |
 | Failures | `handover.refused` (the message is not the advocate's, or the document is unknown). Any gateway code (for the look at the pages). |
-| Side effects | Saved with the matter (H46). The warning, where there is one, is shown to the advocate (H27). |
+| Side effects | Saved with the matter (H46). The look at the pages is a paid step, saved as it finishes (H28), so a turn that resumes does not pay for it again. The warning, where there is one, is shown to the advocate (H27). |
 | Bound | One model call, if the pages must be looked at. |
 
-**Cards it uses:** H23 (labels), H29 (the look at a paper's pages), H30 (the web), H44 (the papers), H46 (saving).
+**Cards it uses:** H23 (labels), H27 (the warning), H28 (saving the look), H29 (the look at a paper's pages), H30 (the web), H44 (the papers),
+H46 (saving).
 
 ## 4. Stages and rules
 
 - **One door for law** (AD-5). Admitted documents are searched and read through the same cards as the library, and get the
   same checks.
+- **A file found on the web is read as a paper is.** Official judgments and gazettes are mostly PDF files, often scans. One that is opened is kept with
+  the matter, under its W label, and joins the papers to be read (H46, H48): checked for malware first, then read page by page by the paper
+  reader (part 9). *Why the check matters here too:* FR-60 speaks of files the advocate sends, but a file from a website deserves no more trust.
+  The lead is told when it has been read, as for a paper that arrives during a turn (H16).
 - **A W label is never law** (FR-68). It can be shown and discussed. It becomes an S label only when admitted.
 - **The approved list of official sites** (AD-6) holds the official websites of the Supreme Court, the High Courts, India
   Code, and the Gazette of India and the states' gazettes. Their exact addresses are kept in the code, and the owner
@@ -159,6 +164,7 @@ model reads ([shared.md](shared.md), section 7).
 - **The library is never written to:** it is opened read-only, and a test shows that a write fails.
 - **Web search:** refused without the advocate's message in this turn, with a paper, and with an earlier turn's message. A
   page not returned by a search is refused (with the gateway).
+- **A file from the web** is checked and read before a word of it reaches the lead. One with the harmless test file inside is never read.
 - **Admitting:** a result from an official site qualifies; a paper with a seal qualifies; otherwise the warning, and the
   advocate's word recorded.
 - **Measures:** how often a search finds the passage an answer key names, on test questions.

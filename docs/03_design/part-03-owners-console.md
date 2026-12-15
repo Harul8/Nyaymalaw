@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review. DQ-14 to DQ-17 answered by the owner ([DR-016](../decisions/DR-016-owners-console.md)). Its screens accepted by the owner on 15 December 2026 ([part 1](part-01-web-page.md), section 3.4) |
+| Status | Draft 0.4, for the owner's review. DQ-14 to DQ-17 answered by the owner ([DR-016](../decisions/DR-016-owners-console.md)). Its screens accepted by the owner on 15 December 2026 ([part 1](part-01-web-page.md), section 3.4) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 3), sections 8 and 10; AD-10, AD-15; [DR-009](../decisions/DR-009-data-decisions.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-016](../decisions/DR-016-owners-console.md) |
@@ -178,7 +178,7 @@ An example, invented, of what one turn looks like:
 
 *Why: FR-54. A reply marked wrong is the best evidence of where NM falls short.*
 
-- **The list,** newest first: when, whose account, the matter's number, *wrong* or *helpful*, the reply in full and the note. It can be
+- **The list,** newest first: when, whose account, the matter's number, *wrong* or *helpful*, the reply or the draft that was marked, in full, and the note. It can be
   narrowed to *wrong* or to a period.
 - **What produced the reply:** the versions of the instructions, the models and the library's version (FR-33), and a way into the turn's
   lines (3.2). So a wrong reply leads to what made it.

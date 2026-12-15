@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.18, for the owner's review |
+| Status | Draft 0.19, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -30,7 +30,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | # | Name | From → to | What passes | Kind | Card in |
 |---|---|---|---|---|---|
 | H1 | Sign in | Web page → front door | Who the user is, through Google or Microsoft (FR-34). Leaving NM: H33 | Call | 2 Front door |
-| H2 | Send a message | Web page → front door | A message, with any papers or voice notes | Call | 2 Front door |
+| H2 | Send a message | Web page → front door | Each paper or voice note, in pieces; then the message, with them, and which of NM's questions it answers | Call | 2 Front door |
 | H3 | Add to the conversation | Front door → matter store | The message and its papers. They are saved before the page is told they were received (FR-24), in the same transaction as the turn that will take them up (H4) | Call | 5 Matter store |
 | H4 | Queue a turn | Front door → turn runner | Start a turn for the matter, or put the message in the inbox of the matter's open turn, continuing it if it was paused or stopped (02 AD-13). Written with the message, in one transaction (H3), and kept in the store, so a restart loses none (02 AD-7) | Record | 6 Turn runner |
 | H5 | Progress | Front door → web page | What NM is doing; that a turn is waiting; failures in plain words (FR-29, FR-65, FR-67) | Stream | 2 Front door |
@@ -70,19 +70,20 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H20 | Read exactly | The lead or a search agent → authority sources | A named provision, a judgment's paragraph, or part of an admitted document | Call | 10 Authority sources |
 | H21 | Search the web | The lead → authority sources | Only when the advocate asked, naming that message (FR-68) | Call | 10 Authority sources |
 | H22 | Admit a document | The lead → authority sources | A document the advocate supplies, or a web result they admit, under FR-56 | Call | 10 Authority sources |
-| H23 | Labels | Matter store and authority sources give out; code's checks resolve | Give out a label; turn a label back into its exact text | Call | 5 Matter store |
+| H23 | Labels | Matter store, authority sources, the engine and code's checks give out; code's checks resolve | Give out a label; turn a label back into its exact text | Call | 5 Matter store |
 | H24 | Check a reply | The lead → code's checks | A draft reply. Back: faults, each with its place and label, or "passed" | Call | 8 Code's checks |
 | H25 | Review a reply | Code's checks → the reviewer (Terra) | A reply FR-25 names. Back: faults, each tied to a sentence and a label. Model | Order | 7 Engine |
 | H26 | Save the reply | The engine → matter store | The reply, the changes to the dispute list, and the marked board lines (AD-16) | Record | 5 Matter store |
-| H27 | Ask the advocate | The engine → matter store → front door | A question, shown at once (FR-19, AD-13) | Record | 5 Matter store |
-| H28 | Save a step | The engine and the turn runner → matter store | A checkpoint after each model call, with its stable name (AD-8), and with it any new research-ledger records and a progress line | Record | 5 Matter store |
+| H27 | Ask the advocate | The engine, and authority sources for a warning → matter store → front door | A question, shown at once (FR-19, AD-13) | Record | 5 Matter store |
+| H28 | Save a step | The engine, the turn runner, and authority sources for the look at a paper's seal → matter store | A checkpoint after each model call, with its stable name (AD-8), and with it any new research-ledger records and a progress line | Record | 5 Matter store |
 | H43 | Open a folder item | The lead → matter store | One item's contents and files (FR-69). The list of items, each with its name and when to use it, comes with the lead's view (H15). Model | Call | 5 Matter store |
 | H44 | Read the matter | The engine, code's checks and export → matter store | The conversation, papers' pages, disputes, ledger, an entry, or a file (a paper's, a folder item's or an export's), with labels; pages only once a paper has passed its malware check | Call | 5 Matter store |
 | H45 | Save a reading | Paper reader → matter store | A paper's malware check and its pages, readings and translations; also for files in the advocate's own folder | Record | 5 Matter store |
-| H46 | Save authority records | Authority sources → matter store | Documents admitted under FR-56, and web searches with their results | Record | 5 Matter store |
+| H46 | Save authority records | Authority sources → matter store | Documents admitted under FR-56, and web searches with their results, the files opened among them | Record | 5 Matter store |
 | H47 | Save an export | Export → matter store | The Word or PDF file made from a reply or draft | Record | 5 Matter store |
-| H48 | Keep the turns | The turn runner, and the front door for Stop and Continue → matter store | The turns waiting in order, claiming a turn, renewing a worker's hold, a turn's state, the turns whose hold ran out | Call | 5 Matter store |
-| H49 | May I go on? | The engine → turn runner | Before each step: has the advocate pressed Stop, has a safety stop been reached, may the step be tried again; and the worker's hold renewed (AD-8) | Call | 6 Turn runner |
+| H48 | Keep the turns | The turn runner, and the front door for Stop and Continue → matter store | The turns waiting in order, and the papers to be read, claiming one, renewing a worker's hold, a turn's state, the turns whose hold ran out | Call | 5 Matter store |
+| H49 | May I go on? | The engine and the paper reader → turn runner | Before each step or page: has the advocate pressed Stop, has a safety stop been reached, may the step be tried again; and the worker's hold renewed (AD-8) | Call | 6 Turn runner |
+| H60 | What the user stated | Code's checks → front door's shared code | Whether the user has stated that they are an advocate, so that FR-58's note is put in or left out | Call | 2 Front door |
 | H50 | Work out a date or an amount | The lead → code's checks | A last day or a sum, worked out by code and cited by its C label (FR-17, FR-18; DR-011) | Call | 8 Code's checks |
 
 ## D. Leaving NM, always through the gateway
@@ -106,7 +107,8 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H37 | Are you there? | The outside check → front door | Whether NM answers, and nothing else | Call | 2 Front door |
 | H38 | Run a job | Turn runner → matter store | The daily backup, deleting matters the advocate deleted, archiving after a year, and clearing files left with no record (FR-51, FR-59, FR-63; [data.md](data.md), section 7) | Call | 5 Matter store |
 | H39 | The library | Authority sources → the held-law library | Searches and exact reads, with the store's version. The library is built by a separate job, and this is its own interface | Call | The library |
-| H40 | Keep the records | Turn runner → records | Removing events, outgoing-data entries and alerts older than a year (FR-61), and adding each day's costs to each account's monthly totals (FR-57) | Call | 12 Records |
+| H61 | Keep the accounts | Turn runner → front door's shared code | Clearing ended sessions, old codes and wrong tries, finishing an account left half closed, and removing a closed one once its matters are gone (FR-57; [data.md](data.md), section 7) | Call | 2 Front door |
+| H40 | Keep the records | Turn runner, and the accounts job → records | Removing events, outgoing-data entries and alerts older than a year (FR-61), and adding each day's costs to each account's monthly totals (FR-57) | Call | 12 Records |
 | H54 | Check the balances | Turn runner → records | Whether each account's balance agrees with the recorded costs of its calls (FR-73, DR-015) | Call | 12 Records |
 
 ## What the map showed
@@ -122,3 +124,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 - **A draft had no place of its own,** found while writing part 4. The lead handed in one text, holding both the draft and what it said
   about the draft, so export could not have told which words belong in the file. The hand-in (H15) and the saved reply (H26) now keep
   each draft apart from the words about it.
+- **Following ten journeys from card to card found 44 places where the parts did not fit,** most of them at a hand-over:
+  [journeys.md](journeys.md), section 6. Two hand-overs were missing altogether: nothing told code's checks whether the user is an advocate
+  (H60), and nothing asked the front door to clear its old records or to finish an account left half closed (H61). The others lacked
+  something the next part needs, and their cards now carry it.

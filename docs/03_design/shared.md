@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.12, for the owner's review |
+| Status | Draft 0.13, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -86,7 +86,7 @@ Everything saved carries:
 
 When saved work is read back by code of a different version, one of two things happens:
 - it is converted by a step written for that change; or
-- the step is done again, and the advocate is told why.
+- the turn pauses, the advocate is told why, and Continue does that step again.
 
 Nothing is silently dropped (02 section 7, S7).
 
@@ -112,31 +112,35 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 |---|---|---|---|---|---|
 | `gateway.provider_temporary` | 11 | The provider was busy, a rate limit was hit, or the network failed, and the retries ran out | The AI service is busy; Continue tries again | No; in the daily summary | The turn pauses |
 | `turn.safety_stop` | 6 | The turn reached a safety stop set by code (02 AD-8) | NM has paused; Continue carries on | No | The turn pauses; the stop resets on Continue |
-| `turn.step_repeats` | 6 | The same step failed on each resume, past the set number | NM cannot get past this step, and why | Yes | The turn pauses; Continue does not replay the step |
+| `turn.step_repeats` | 6 | The same step failed on each resume, past the set number | NM cannot get past this step, and why | Yes | The turn pauses; Continue does not replay the step. What happens instead depends on the step ([part-06-turn-runner.md](part-06-turn-runner.md), section 4) |
 | `model.output_did_not_fit` | 7 | A model's output did not fit its card, after one round to correct it | This step could not be completed | No | The step pauses |
 | `agent.code_error` | 7 | A programming error inside one agent | Part of the research could not be done | Yes | That agent's work fails; its siblings' finished work is kept |
 | `handover.refused` | Any | A hand-over did not fit its card (section 6) | Only if it stops the work | Only if it repeats | Refused, with the field named |
 | `library.unavailable` | 10 | The library could not be searched | The research says so (FR-14) | Yes | The search's status is "library unavailable" |
-| `paper.unreadable_now` | 9 | A paper could not be read just now | This paper will be read again | No | Marked unread, and read again later |
+| `paper.unreadable_now` | 9 | A paper could not be read just now | This paper will be read again | No | It waits, and is tried again for a day; after that it is not read, and the advocate can send it again |
 | `upload.malware` | 9 | A file appears to carry malware | This file was not read, and why | No | Not read (FR-60) |
 | `paper.locked` | 9 | The file is locked with a password | This paper is locked; please send an unlocked copy. NM never asks for the password (FR-23) | No | Not read |
 | `paper.damaged` | 9 | The file cannot be opened | This paper could not be opened | No | Not read |
 | `paper.kind_not_read` | 9 | A kind of file NM does not read | This kind of file is not read, and which kinds are | No | Not read |
+| `paper.language_not_read` | 9 | A page is in a language NM does not read | Which page it is, and which languages NM reads | No | That page is not read; the rest of the paper is |
 | `web.not_asked` | 10 | A web search did not name the advocate's own message in this turn (02 AD-6) | Nothing directly; the lead is told why | No | Refused |
 | `upload.unchecked` | 9 | The malware checker is unavailable | This file is waiting for its safety check | Yes | Waits unread; checked when the checker is back |
 | `step.ended_without_record` | 12 | A step started and never ended: a crash, or a process killed | NM was interrupted, and is carrying on from its last save | Yes | The turn resumes from its last save |
 | `store.backup_failed` | 5 | The daily backup failed | Nothing | Yes | Tried again within a bound |
-| `store.version_mismatch` | 5 | Saved work came from another version of the code, with no conversion | This step must start again after an update | No | The step is done again |
+| `store.version_mismatch` | 5 | Saved work came from another version of the code, with no conversion | This step must start again after an update | No | The turn pauses; Continue does that step again |
 | `store.busy` | 5 | A write waited past its bound for another write to finish ([data.md](data.md), section 3) | Nothing, unless it repeats | No; in the daily summary | The step is tried again |
 | `store.write_failed` | 5 | A write could not be saved: the disk is full, or the file is damaged | NM could not save this, and has paused until it can | Yes | The turn pauses |
 | `store.file_damaged` | 5 | A file or a locked field failed its check when read | This paper cannot be read just now | Yes | Not read; restored from a backup if needed |
-| `store.key_missing` | 5 | The store key could not be found, or did not fit | NM is unavailable | Yes | NM does not start |
-| `store.version_unknown` | 5 | A database file's version is not one this code knows | NM is unavailable | Yes | NM does not start, and nothing is changed |
+| `store.key_missing` | 5 | The store key could not be found, or did not fit | NM is unavailable | Yes | NM does not open its store; every request gets one plain page ([part-02-front-door.md](part-02-front-door.md), section 3.8) |
+| `store.version_unknown` | 5 | A database file's version is not one this code knows | NM is unavailable | Yes | As above, and nothing is changed |
 | `store.delete_failed` | 5 | The deletion job failed | Nothing: the matter is already gone from their list | Yes | Tried again |
 | `store.archive_failed` | 5 | The archiving job failed | Nothing | Yes | Tried again |
+| `store.clear_failed` | 5 | The clearing job failed | Nothing | Yes | Tried again |
+| `access.keeping_failed` | 2 | The daily job on the accounts failed | Nothing | Yes | Tried again |
+| `records.keeping_failed` | 12 | The daily job on the records failed | Nothing | Yes | Tried again |
 | `records.unwritable` | 12 | The records file could not be written | Nothing | Yes | Events go to each program's own emergency file, and move across later |
 | `records.balance_differs` | 12 | An account's balance does not agree with the recorded costs of its calls | Nothing | Yes | Nothing is changed by itself; the owner puts it right |
-| `access.not_yours` | Any | A call named a matter, item or record the account may not see ([part-05-matter-store.md](part-05-matter-store.md), section 2.1) | This could not be found | Yes | Answered as "not found" |
+| `access.not_yours` | Any | A call named a matter, item or record the account may not see ([part-05-matter-store.md](part-05-matter-store.md), section 2.1) | This could not be found | Yes, when it belongs to another account, or someone else asks for the owner's console; otherwise only if it repeats | Answered as "not found" |
 | `access.not_signed_in` | 2 | A request came with no live session | Please sign in | No | Refused; the page keeps what was being written |
 | `access.signin_failed` | 2 | The provider refused, the person cancelled, the check value did not match, or the email address or password was wrong | Sign-in did not finish; for a password, that the address or the password is not right, never which | Only if it repeats | The sign-in page again |
 | `access.password_weak` | 2 | A new password is too short, or one that many people use | Which of the two, and what would do | No | Nothing is changed |

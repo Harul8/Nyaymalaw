@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.10, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)) |
+| Status | Draft 0.11, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
@@ -82,7 +82,7 @@ section 6).
 | Purpose | Search the web, or open a page, when the advocate has asked (FR-68, AD-6). |
 | Input | *Search* or *open a page* *(strict)*. The query *(free)*, or the page's address *(strict)*. The search's number *(strict)*. The numbers of the turn, step and matter. |
 | Task | Checks the processor and the kind. A page may be opened only if a search made through the gateway in this turn returned its address, or it is on the approved list of official sites (AD-6). The gateway keeps the addresses each search returned for the rest of the turn. After a restart that list is empty; opening an earlier result is then refused with that reason, and the search is run again. |
-| Output | For a search: each result's address, title and summary. For a page: the page as received, up to a size limit. Authority sources reads its text. |
+| Output | For a search: each result's address, title and summary. For a page: the page as received, up to a size limit. Authority sources reads its text; a file, such as a PDF, goes to the paper reader first ([part-10-authority-sources.md](part-10-authority-sources.md), section 4). |
 | Failures | `gateway.page_not_allowed`, `gateway.provider_temporary`, `gateway.not_allowed`. |
 | Side effects | The outgoing-data log records the search by its number. Its words stay with the matter (DD-3). |
 | Bound | 30 seconds a call. |
@@ -184,8 +184,10 @@ the safety stops (AD-8) and reads the cost from there. Each month the totals are
 
 **The balance (FR-73, DR-015).** Every model call passes through here, so this is the one place where the check cannot be missed.
 - *Before the call,* in one transaction on the accounts file: a suspended account is refused with `access.suspended`. If the balance, less what is already set aside for calls under
-  way, is above nothing, the most this call could cost is set aside. Otherwise the call is refused with
-  `access.allowance_used` and nothing is sent.
+  way, is above nothing, the most this call could cost is set aside. If all that is left is
+  set aside, the call waits for one of those under way to end, and looks again: most cost far less than was set aside for them, and
+  "used up" must not be said while there is some left. Only when nothing is left, and nothing is set aside, is the call refused with
+  `access.allowance_used`, and nothing is sent.
 - *After the call,* in one transaction: the true cost comes off, and what was set aside is let go. Each call has its number, so
   it is charged once, however often its end is recorded. A call that failed costs what the provider charged for it, if
   anything.
@@ -217,7 +219,7 @@ What the advocate is told for each is in [shared.md](shared.md), section 5.
 | Tries for a temporary failure | 3, waiting 2, 10 and 30 seconds, or longer if the provider asks | Most busy spells pass within a minute | The provider's rate-limit events |
 | Bound for a model call | 10 minutes | Long reasoning takes minutes | The calls' own durations |
 | Bound for a search or a page | 30 seconds | A search service answers in seconds | Their durations |
-| Largest page taken | 5 MB | A legal page is far smaller; larger ones are usually not text | Pages refused for size |
+| Largest page taken | 5 MB; for a file, 25 MB | A legal page is far smaller; larger ones are usually not text. A scanned judgment is larger | Pages and files refused for size |
 | Bound for sending a backup | One hour | The store's size, over a home connection | The backup's own events |
 | The approved list of official sites | Chosen in part 10's file | AD-6 | — |
 | The price list | The provider's published prices, with their date | Metering | The monthly bill |

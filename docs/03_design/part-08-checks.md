@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
+| Status | Draft 0.5, for the owner's review. DQ-5 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 4 and 10, AD-3, AD-5, AD-9; DR-011 |
@@ -35,9 +35,9 @@ honest about what it cannot check.*
 |---|---|
 | Used by | The engine |
 | Purpose | Check a reply or draft before it can be shown. |
-| Input | The turn; the hand-in (H15's output) *(as its card)*: the reply's words and each draft, checked alike. Code reads the label register, the ledger and the account (H23, H44). |
+| Input | The turn; the hand-in (H15's output) *(as its card)*: the reply's words and each draft, checked alike. Code reads the label register and the ledger (H23, H44), and asks whether the user has stated that they are an advocate (H60). |
 | Task | Makes every check in section 3.1. Decides whether the reply goes to review (section 3.3). |
-| Output | **Passed**, or **faults**, each with its place in the reply, the label, what is wrong and what the source says, in plain words the lead can act on. **Whether to review** *(strict)*. |
+| Output | **Passed**, or **faults**, each with its place in the reply, the label, what is wrong and what the source says, in plain words the lead can act on. **Whether to review** *(strict)*. **What was checked,** as counts, for "How NM checked this reply" *(strict)*. |
 | Failures | None of its own: a fault is an answer, not a failure. Store codes if the register cannot be read. |
 | Side effects | None. A check is an event (H34). |
 | Bound | One second for a long reply, as an assumption. No model call. |
@@ -46,7 +46,8 @@ After the last round, the engine calls H24 once more with *withhold*: each point
 note says what was withheld and why (FR-25). In a draft, a marked gap is left in its place, and the note stands with the reply's
 words, so that the document never loses a passage unseen (part 4, section 3.3). Code writes the gap as *[withheld: what was left out,
 and why]*. The lead's blanks begin with *blank* (section 3.1), so the page and export can count the two apart. Then the notes of
-section 3.2 are added.
+section 3.2 are added. Each is handed back apart from the reply's words, with its kind and the sentence it stands beside, and is saved so
+(H26): the page and export show it in a style of its own.
 
 **H50. Work out a date or an amount**
 
@@ -54,9 +55,9 @@ section 3.2 are added.
 |---|---|
 | Used by | The lead, as a tool |
 | Purpose | Work out a last day or an amount exactly, so the reply can show working that can be checked (FR-17, FR-18). Use it for every time limit and every sum, rather than working it out yourself. |
-| Input | **For a date:** the starting date *(strict)*, the period in days, months or years *(strict)*, whether the starting day counts *(strict)*, and the provision it comes from, by label *(strict)*. **For an amount:** the figures, each with its label *(strict)*, and the working: added, taken away, multiplied, or simple interest at a rate for a period *(strict)*. Example: *from 3 March 2025, 30 days, the starting day not counted, under [P5].* |
+| Input | **What it is for** *(free)*, such as *the last day for a suit for specific performance*: the board shows it. **For a date:** the starting date, and the page, message or earlier calculation it comes from, by label *(strict)*; what happened that day *(free)*; the period in days, months or years, and its provision, by label *(strict)*; whether the starting day counts *(strict)*; and, where the lead has them, the provisions on counting it and on a last day when the court is closed, by label *(strict)*. **For an amount:** the figures, each with its label *(strict)*, and the working: added, taken away, multiplied, or simple interest at a rate for a period *(strict)*. Example: *the last day to reply to the notice; from 3 March 2025 [D2.1], when it was received; 30 days [P5]; the starting day not counted [P6].* |
 | Task | Works it out in Indian time, by the calendar (a month after 31 January is the last day of February). Gives the result a C label. |
-| Output | **The result**, **the working in words**, and **its C label** *(strict)*. For a date, a plain statement that court holidays are not taken into account, because NM does not hold the courts' calendars. |
+| Output | **The result**, **the working in words**, each step with its source, and **its C label** *(strict)*. For a date, the day of the week, and a plain statement that court holidays are not taken into account, because NM does not hold the courts' calendars. |
 | Failures | `handover.refused` (a figure without its label, a period it cannot read). |
 | Side effects | The calculation is saved with the matter and its label (H23). |
 | Bound | No model call; a fraction of a second. |
@@ -65,7 +66,7 @@ section 3.2 are added.
 tool, the working is code's own, and the reply cites it like any other source. It needs a new label, C, which changes the
 label scheme of AD-5 (DQ-5, accepted in DR-011).
 
-**Cards it uses:** H23 (labels), H25 (review), H44 (reading the matter).
+**Cards it uses:** H23 (labels), H25 (review), H44 (reading the matter) and H60 (what the user stated).
 
 ## 3. Stages and rules
 
@@ -75,7 +76,7 @@ label scheme of AD-5 (DQ-5, accepted in DR-011).
 |---|---|---|
 | Every label is real and was given | Each label in the reply is in the matter's register, and was given to the lead or to an agent of this matter. A W label stands for something found on the web: it is shown as such, never as law | FR-11, FR-68, AD-5 |
 | Every quotation is word for word | Words in quotation marks, followed by a label, must be found in that label's text. Spacing, line breaks and the style of quotation marks do not count. A quotation with no label is a fault. A quotation from a translated page may give the original or the translation, and is shown with both | FR-11, FR-38 |
-| Figures and dates match their page | Each date and amount in a sentence that cites a page or a message must appear on that page or in that message. Formats are read as the same: *3 March 2025* and *03.03.2025*; *Rs. 5,00,000* and *₹500000* | FR-18 |
+| Figures and dates match their page | Each date and amount in a sentence that cites a page or a message must appear on that page or in that message. Formats are read as the same: *3 March 2025* and *03.03.2025*; *Rs. 5,00,000* and *₹500000*. On a translated page, the original or the translation will do, and the figures of Hindi, Telugu and Urdu are read as the same as ours: *०३.०३.२०२५* is *03.03.2025* | FR-18 |
 | Working adds up | A date or amount stated beside a C label must be that calculation's result | FR-17, FR-18 |
 | No link, no address | No web address or email address in the lead's own words. Citations, which code writes, are not links to the outside | FR-23 |
 | Blanks in drafts | A blank is written as *[blank: what is missing]*, and is not a fault | FR-46 |
@@ -139,7 +140,7 @@ A reply is never shown because a check could not run. If the checks cannot run, 
 - **Each check catches its fault:** a label never given, a label given to another matter, a quotation one word out, a date
   that is not on its page, an amount in another format that is on its page (no fault), a web address in the reply.
 - **No false faults** on a set of correct replies, including quotations with curly quotation marks and line breaks, and
-  section numbers that are not amounts.
+  section numbers that are not amounts, and a date that stands on its page in Hindi, Telugu or Urdu figures.
 - **The review table** (section 3.3), each row.
 - **Withholding.** A point that still fails is taken out, and the note says so; nothing else changes.
 - **The notes.** FR-58's note is on every reply to a user who is not an advocate, and never on one to an advocate. The

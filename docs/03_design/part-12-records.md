@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.8, for the owner's review. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026 |
+| Status | Draft 0.9, for the owner's review. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026 |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 12), section 7, AD-10; [data.md](data.md), section 5.3 |
@@ -37,9 +37,9 @@ own emergency file ([data.md](data.md), section 3, rule 6). It is never dropped.
 |---|---|
 | Used by | Every part, in either program |
 | Purpose | Record that a step started or ended, and how (AD-10, points 1 to 3). |
-| Input | All strict; there is no free field. The turn or job, and the step's stable name. The part and the agent. The model and the approved version's fingerprint, if a model was called. *Start* or *end*. For a start: the step's bound, in seconds, from its card. For an end: the outcome (done, paused, refused, stopped or failed) and its code. Tokens, cost and how long it took. The account and the matter, as numbers only. Labels, where useful. For a failure: the kind of error and the place in the code, never the error's message. |
+| Input | All strict; there is no free field. The event's own identifier, which the caller makes first. The turn, the job or the request it belongs to, and the step's stable name. The reading of a paper belongs to the turn the paper was sent to, so the console shows the two together; that of a file in the advocate's own folder is a job. The part and the agent. The model and the approved version's fingerprint, if a model was called. *Start* or *end*. For a start: the step's bound, in seconds, from its card. For an end: the outcome (done, paused, refused, stopped or failed) and its code. Tokens, cost and how long it took. The account and the matter, as numbers only. Labels, where useful. For a failure: the kind of error and the place in the code, never the error's message. |
 | Task | Takes the time from NM's one clock ([shared.md](shared.md), section 1), and writes the event. |
-| Output | The event's number. A progress line for the advocate carries the same number (AD-10, point 10). |
+| Output | Written. A progress line for the advocate carries the same identifier (AD-10, point 10). *The caller makes it, because the line is saved first, with the work, and must not wait for the records file, which may be busy or closed.* |
 | Failures | `records.unwritable`, after which the event goes to the emergency file. `handover.refused` for a field that does not fit. |
 
 *Why the error's message is not kept:* a message can quote the data that caused the error, and that may be the words of a
@@ -97,12 +97,12 @@ Every part provides this card, in the shape above. That is why the map says its 
 
 | | |
 |---|---|
-| Used by | The turn runner, each day |
+| Used by | The turn runner, each day; the accounts job (H61), for one account |
 | Purpose | Remove what has passed its year (FR-61), and keep each account's monthly totals (FR-57). |
-| Input | None. |
+| Input | None; or an account whose monthly totals are to go, because it was closed. |
 | Task | Adds each day's events to each account's monthly totals, once per day, marking the day as added ([data.md](data.md), section 5.3). Then removes events, outgoing-data entries and alerts older than a year. |
 | Output | Days added, and entries removed. |
-| Failures | Tried again; the owner is emailed. |
+| Failures | `records.keeping_failed`: tried again; the owner is emailed. |
 
 ## 3. Stages and rules
 
@@ -152,6 +152,7 @@ of a program without a code is recorded as `unclassified`, with its kind and its
 | `step.ended_without_record` | The watchdog finds a step with no end | Recorded; the owner is emailed; the turn runner resumes the turn |
 | `health.check_failed` | A health check fails | Recorded; the owner is emailed; the check repeats |
 | `records.unwritable` | The records file cannot be written | Events go to the emergency file; the owner is emailed |
+| `records.keeping_failed` | The daily job on the records failed (H40) | Tried again; the owner is emailed |
 | `unclassified` | An error with no code of its own | Recorded with its kind and place; the owner is emailed |
 | `gateway.mail_failed` | An alert could not be sent | Tried again; shown in the console |
 

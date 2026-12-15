@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.8, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)) |
+| Status | Draft 0.9, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
@@ -57,7 +57,7 @@ Every card here is at version 1. What every card shares is written once, in 2.1.
 | Purpose | Let a person in through their Google or Microsoft account (FR-34, AD-15). With an email address and password: H56. |
 | Input | *Start*, with the provider *(strict: Google or Microsoft)*. *Return*, with what the provider gave the browser *(strict)*. *Sign out.* |
 | Task | *Start:* sets a one-use check value in a short-lived cookie, and sends the browser to the provider's own sign-in page. *Return:* checks the value, asks the gateway who the person is (H33), and finds their account by the provider's account number, as a keyed fingerprint ([data.md](data.md), section 5.2). If there is none, starts an account in the state *registering*, unless the day's number of new accounts is reached (section 3.4). Then opens a session, with the browser and system it was opened from (DR-014). *Sign out:* ends this session. |
-| Output | The session, in a cookie the page's scripts cannot read; and whether the account still needs to register, is suspended, or is ready. |
+| Output | The session, in a cookie the page's scripts cannot read; and whether the account still needs to register, is suspended, is being closed, or is ready. |
 | Failures | `access.signin_failed`, `access.joining_full`; those of H33. |
 | Side effects | An account and a session saved. |
 | Bound | 30 seconds, most of it the provider's. |
@@ -95,11 +95,17 @@ number says who a person is, and the address is only kept and shown.
 |---|---|
 | Used by | Web page |
 | Purpose | Take what the advocate sent, and say it was received only once it is saved (FR-01, FR-24). |
-| Input | The matter, or *new* *(strict)*. The words *(free; may be empty when papers are sent)*. Each file, with its name. The request number *(strict)*. |
-| Task | 1. Refuses a file over the size limit before taking it in ([part-09-paper-reader.md](part-09-paper-reader.md), section 5). 2. Checks that some allowance is left (H52). 3. Passes the message and files to the matter store (H3), which saves them and queues or continues the turn. |
-| Output | As H3: the matter; the entry; each paper; and whether a turn started, joined the open one, or waits in line (FR-65). |
+| Input | *A piece* of a file: the file's number, its whole size, which piece this is, and the piece *(strict)*. *Send:* the matter, or *new* *(strict)*; the words *(free; may be empty when papers are sent)*; each file that has gone up, by its number and fingerprint *(strict)*, with its name; the question of NM's that this answers, if any *(strict)*; the request number *(strict)*. |
+| Task | *A piece:* refuses a file over the size limit at its first piece ([part-09-paper-reader.md](part-09-paper-reader.md), section 5), and passes the piece on (H3). *Send:* 1. Checks that some allowance is left (H52). 2. Passes the message, and the files by their numbers, to the matter store (H3), which saves them and queues or continues the turn. |
+| Output | *A piece:* how much has arrived. *Send:* as H3: the matter; the entry; each paper; and whether a turn started, joined the open one, or waits in line (FR-65). |
 | Failures | `access.allowance_used`, with how to ask for more; `upload.too_large`; those of H3. On any failure nothing is saved, and the page keeps the words in the message box. |
 | Side effects | As H3. |
+
+*Why in pieces:* the tunnel refuses any one request over 100 MB on the plans NM is likely to use
+([Cloudflare](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/), seen in search
+results on 15 December 2026), and it would refuse in its own words, with NM knowing nothing of it. NM takes one file of that size, and
+several at once. In pieces, no request comes near the limit, the page can show how far each file has gone, and a phone that loses its
+connection carries on where it was.
 
 **H5. Progress**
 
@@ -107,8 +113,8 @@ number says who a person is, and the address is only kept and shown.
 |---|---|
 | Used by | Web page |
 | Purpose | Show the advocate what NM is doing, as it happens, and catch up after a break (FR-29, FR-65). |
-| Input | The matter *(strict)*, and the number of the last event the page has shown. |
-| Task | Follows the matter through the matter store (H7, *open*, from that number onwards), and sends the page each new progress line, question, reply, or change of the turn's state, in order and with its number. Failures go in the plain words of the shared list ([shared.md](shared.md), section 5). Says it is still there every so often, checks that the session is still live, and ends after a set time, when the page asks again from where it was (section 5). |
+| Input | The matter *(strict)*, and the number of the last change the page has shown ([part-05-matter-store.md](part-05-matter-store.md), section 3). |
+| Task | Follows the matter through the matter store (H7, *open*, from that number onwards), and sends the page each new progress line, question, reply, change of a paper's state or of the turn's, in order and with its number. Failures go in the plain words of the shared list ([shared.md](shared.md), section 5). Says it is still there every so often, checks that the session is still live, and ends after a set time, when the page asks again from where it was (section 5). |
 | Output | A stream. Never a label, a code or an internal name. |
 | Failures | `access.not_signed_in`; `access.not_yours`. |
 | Side effects | None. |
@@ -122,7 +128,7 @@ number says who a person is, and the address is only kept and shown.
 | Input | One recording, up to the limit in section 5. |
 | Task | Passes it to the approved speech model through the gateway (H29), and gives back the words. Saves neither the recording nor the words. The outgoing-data entry records its size, its length and the time. |
 | Output | The words *(free)*, for the advocate to correct before sending. |
-| Failures | `access.allowance_used`; those of H29. |
+| Failures | `access.allowance_used`; those of H29. The page keeps the recording until its words are in the box, and offers to try again. |
 | Side effects | The call's cost comes off the balance, as every model call's does. |
 
 **H52. The allowance**
@@ -169,7 +175,30 @@ when its matters are gone.
 | Used by | The outside check ([part-12-records.md](part-12-records.md)) |
 | Purpose | Let something outside the computer know that NM answers (AD-10). |
 | Input | None. No session is needed. |
-| Output | That NM is there, and nothing else: no version, no count, no name. |
+| Output | That NM is working; or that it is not, when the front door is closed (section 3.8). Nothing else: no version, no count, no name. |
+
+**H60. What the user stated**
+
+| | |
+|---|---|
+| Used by | Code's checks (part 8), in the worker program |
+| Purpose | Say whether FR-58's note belongs on a reply or draft. The note is then saved with the reply (H26), and export finds it there. |
+| Input | The account *(strict)*. |
+| Task | Reads the statement of FR-53 as it stands now. It is the front door's own shared code, which the worker calls as the gateway does to read the balance. |
+| Output | Whether the user has stated that they are an advocate *(strict)*. Nothing else of the account. |
+| Failures | `store.busy`. If it cannot be read, the note is put in: one too many does no harm. |
+| Side effects | None. |
+
+**H61. Keep the accounts**
+
+| | |
+|---|---|
+| Used by | The turn runner, each day |
+| Purpose | Clear what the accounts file no longer needs, and finish what was left half done ([data.md](data.md), section 7). |
+| Input | None. |
+| Task | Finishes closing any account still marked *closing* (H41). Once a closed account's matters are gone, asks records to remove its monthly totals (H40), and then removes the account. Removes sessions that have ended, codes and wrong tries a day old, devices not used for their time, accounts left *registering* for a day, and the marks of trials a year after their account closed. It finds its work in the file each time it runs, so running it twice is safe. It is the front door's own shared code, run in the worker, because only the front door writes these records. |
+| Output | How many of each were removed, and how many closings were finished. |
+| Failures | `access.keeping_failed`: tried again within a bound; the owner is emailed. |
 
 **Cards it uses:** H3, H7, H8, H9 and H42 (matter store and export), H6 (turn runner), H13 (feedback, for the console), H33
 (sign in, gateway), H55 (a one-time code, gateway), H29 (the speech model, gateway), H34 (events) and H36 (its own
@@ -184,7 +213,7 @@ health check).
 | Registering | Register, or close | Registering makes it active. Left unfinished for a day, it is removed |
 | Active | Everything | The owner suspends it, or the user closes it |
 | Suspended | See that it is suspended and how to ask why; close it | The owner lifts the suspension |
-| Closing | Nothing | Becomes closed once its matters are marked deleted |
+| Closing | Nothing. Signing in says that the account is being closed | Becomes closed once its matters are marked deleted |
 | Closed | Nothing. It is gone once its matters are deleted | — |
 
 *Why a suspended user may still close:* only the user can close their own account (FR-57), and being suspended does not take
@@ -239,7 +268,8 @@ So two other rules guard the trial until SMS comes.
 
 - **The account keeps one balance:** what has been given, less what its work has cost.
 - **Before every model call,** the gateway checks it (H29). It sets aside the most the call could cost, so that several calls
-  at the same moment cannot all spend the same money. If nothing is left beyond what is set aside, the call is not sent.
+  at the same moment cannot all spend the same money. If all that is left is set aside, the call waits for one under way to end. If nothing
+  is left, it is not sent.
 - **After every call,** the true cost comes off the balance and what was set aside is let go. The page shows the new share when
   each message has been dealt with.
 - **When it runs out during a turn,** the turn pauses. Everything done is kept (FR-31). The page says so and how to ask for
@@ -258,8 +288,8 @@ So two other rules guard the trial until SMS comes.
 
 ### 3.6 Uploads and downloads
 
-- A file is passed to the matter store as it arrives, never held whole in memory, and is recorded only once written whole
-  ([data.md](data.md), section 3, rule 7).
+- A file comes in pieces (H2). Each is passed to the matter store as it arrives, never held whole in memory, and the file is recorded only
+  once it is whole ([data.md](data.md), section 3, rule 7). The files of the advocate's own folder (H42) go up the same way.
 - A download is served as a file to save, never opened inside NM's own page. A paper someone uploaded could otherwise run as a
   page with the advocate's own access.
 
@@ -300,6 +330,18 @@ asks for a second proof. With NM's own passwords, all of that is NM's work, and 
 - **Accounts are never joined by themselves** because two addresses match. If they were, someone who set up an account with
   another person's address could wait for that person to arrive in it.
 
+### 3.8 When NM cannot open its store
+
+If a key is missing, or a file's version is not one this NM knows ([data.md](data.md), section 9), NM must not touch its data. But somebody
+has to say so. So the web server starts *closed*:
+- it answers every request with one plain page, which needs nothing from the store: NM is unavailable, the owner has been told, and nothing
+  anyone saved has been changed;
+- it takes no message, no file and no sign-in;
+- it tells the outside check (H37) that NM is not working. The owner is then emailed from outside too, in case NM's own mail also fails.
+
+When the computer itself is off, nothing of NM's can answer. A page already open says that it is reconnecting; one opened fresh shows the
+tunnel's own error, in words NM cannot choose.
+
 ## 4. Failures
 
 | Code | When | The user is told |
@@ -313,6 +355,7 @@ asks for a second proof. With NM's own passwords, all of that is NM's work, and 
 | `access.code_refused` | The code typed is wrong, has run out, or was tried too often | That it did not match or has run out, and that a new one can be sent |
 | `access.codes_limit` | Too many codes were asked for | When to try again |
 | `access.joining_full` | The day's number of new accounts is reached | That joining opens again tomorrow |
+| `access.keeping_failed` | The daily job on the accounts failed | Nothing; the owner is emailed |
 | `access.other_site` | A change came from another site, or without the anti-forgery value | Nothing useful to an intruder; on NM's own page, to reload |
 | `upload.too_large` | A file is over the limit | The limit, before anything is sent |
 
@@ -358,7 +401,7 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
 - **Its own logic.** Each account state allows exactly what section 3.1 says. A message is refused when nothing is left,
   and stays in the box.
 - **The balance.** It falls by each call's cost, once, even when a step is replayed. Ten calls started together at a low balance
-  take it past zero by one call at most. A turn that runs out pauses, and after more is given it finishes with no call repeated.
+  take it past zero by one call at most, and none is refused while there is some left. A turn that runs out pauses, and after more is given it finishes with no call repeated.
 - **Codes.** A wrong, old or used code confirms nothing. The same address on a second account, or another form of it, gets no
   second trial. No code and no address appears in any event or log. When joining has used its share of the day's codes,
   or the day's new accounts are reached, the owner is emailed, alerts still go out, and people with accounts still get codes.
@@ -376,7 +419,9 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
   - an account suspended while a turn runs: its stream ends, and its turn pauses and is kept;
   - a change sent from another site, and one without the anti-forgery value;
   - a provider that refuses, is slow, or returns someone else's check value;
-  - an upload cut off halfway: nothing is recorded;
+  - an upload cut off halfway: nothing is recorded, and it carries on from its last piece; two files that together pass the tunnel's
+    limit both arrive;
+  - a store that will not open: every address gives the one plain page, nothing is taken, and the outside check is told;
   - NM stopped between each of the closing steps: the daily job finishes it.
 - **Keeping users apart.** Two accounts with the same email address, one from Google and one from Microsoft, see nothing of
   each other's. One account asking for another's matter gets the same answer, in the same time, as for a matter that does not
@@ -425,8 +470,8 @@ The part counts as built when:
 | FR-29, FR-65, FR-67 | H5 |
 | FR-23 | Sections 3.4 and 3.7 |
 | FR-34, FR-76, AD-15 | H1, H56; sections 3.1, 3.2 and 3.7 |
-| FR-53, FR-58, FR-70 | H51; section 3.4 |
-| FR-57, DR-009 | H11, H41; sections 3.1, 3.4 and 3.5 |
+| FR-53, FR-58, FR-70 | H51, H60; section 3.4 |
+| FR-57, DR-009 | H11, H41, H61; sections 3.1, 3.4 and 3.5 |
 | FR-31, FR-32 | Section 3.5 |
 | FR-72, FR-73, DR-012 | H52, H2, H11; sections 3.4 and 3.5 |
 | DR-015 | Sections 3.4, 3.5 and 3.7 |

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review |
+| Status | Draft 0.5, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 6), sections 6 and 7, AD-7, AD-8, AD-13, AD-20 |
@@ -87,18 +87,18 @@ the correction (FR-21, FR-22). Starting a new turn instead would leave the stopp
 | Used by | Front door |
 | Purpose | Let the advocate stop NM at any time, and continue later (FR-22). |
 | Input | The account and the matter; *stop* or *continue* *(strict)*; the request number. |
-| Task | *Stop:* marks the matter's open turn *stopped*, in one transaction (H48). From that moment the page shows it stopped, and no new step starts. Calls already under way finish, and their results are saved, because they are paid for either way (02 section 6). *Continue:* marks a paused or stopped turn *waiting*. It takes its place in line by when Continue was pressed. Its safety stops start again from zero; its cost totals and each step's resume count carry on (AD-8). |
+| Task | *Stop:* marks the matter's open turn *stopped*, in one transaction (H48). From that moment the page shows it stopped, no new step starts, and no new page of the matter's papers is read. Calls already under way finish, and their results are saved, because they are paid for either way (02 section 6). *Continue:* marks a paused or stopped turn *waiting*. It takes its place in line by when Continue was pressed. The matter's papers that are *waiting* go back to be read, and the turn waits for them as it does at its start (section 4). Its safety stops start again from zero; its cost totals and each step's resume count carry on (AD-8). |
 | Output | The turn's state. |
-| Failures | `handover.refused` if the matter has no open turn, or the turn is already in the state asked for. `access.allowance_used` for *continue*, if nothing is left. `access.not_yours`. |
+| Failures | `handover.refused` if the matter has no open turn, or the turn is already in the state asked for. `turn.step_repeats` for *continue*, if the turn waits for the advocate to write (section 4); the page then offers the message box, not Continue. `access.allowance_used` for *continue*, if nothing is left. `access.not_yours`. |
 
 **H49. May I go on?**
 
 | | |
 |---|---|
-| Used by | The engine, before each step |
+| Used by | The engine, before each step; the paper reader, before each page |
 | Purpose | One check before each step: Stop, the safety stops, and the worker's hold. |
-| Input | The turn; the name of the step about to start *(strict)*. |
-| Task | 1. Renews the worker's hold on the turn (H48). 2. If the turn is stopped, answers *stopped*. 3. Compares the turn's counts since the last Continue with the safety stops (section 6). If one is reached, marks the turn *paused* with `turn.safety_stop` and answers *paused*. 4. Counts the step's attempts. If they pass the limit, answers *give up* (section 4). 5. Otherwise answers *go on*. |
+| Input | The turn, or the paper being read; the worker's hold; the name of the step about to start *(all strict)*. |
+| Task | 1. Renews the worker's hold (H48). If another has claimed the turn or paper since, or the matter was deleted, answers *stopped*. 2. If the turn is stopped, or the turn the paper was sent to is, answers *stopped*. For a paper, the check ends here: the safety stops are a turn's. 3. Compares the turn's counts since the last Continue with the safety stops (section 6). If one is reached, marks the turn *paused* with `turn.safety_stop` and answers *paused*. 4. Counts the step's attempts. If they pass the limit, answers *give up* (section 4). 5. Otherwise answers *go on*. |
 | Output | *Go on*, *stopped*, *paused* or *give up*. |
 | Bound | A fraction of a second: one read and one write of the turn's record. |
 
@@ -123,6 +123,7 @@ waiting, and the papers waiting to be read.
 | *running* | *stopped* | The advocate presses Stop |
 | *running* | *waiting* | The worker's hold runs out (a crash), or the worker is being restarted on purpose, or a version of the instructions it needs was withdrawn (`gateway.instructions_not_approved`). The turn keeps its place in line |
 | *paused* or *stopped* | *waiting* | Continue, or a new message from the advocate |
+| Any of these but *done* | *done*, with no reply | The advocate deletes the matter. The turn's record goes with it |
 
 **Which turn starts next (AD-20).**
 - Up to a set number of turns run at once (section 6).
@@ -134,9 +135,24 @@ waiting, and the papers waiting to be read.
 - Papers are read as they arrive, apart from turns, a set number at a time (section 6).
 - Reading a scan is paid work, so it is saved page by page, as any step is (H28). A reading cut off halfway carries on from
   its last saved page.
+- **The store keeps the list of papers to be read,** as it keeps the turns (H48). The turn runner takes the next one, claims it, and
+  holds it while it is read. After a crash the hold runs out, and the reading goes on from its last saved page. The papers of a stopped turn
+  are passed over until it continues.
 - A turn starts once every paper sent with its messages has finished its check and its reading, or is marked as waiting,
   with the reason (FR-60).
 - The lead is told which papers it does not have, and why. It never goes on as if they did not exist (Q-3).
+- **A paper that waits is tried again:**
+  - when the AI service was busy, after a few minutes, then less and less often for a day (section 6). After that it is *not read*, and
+    the advocate is told that they can send it again;
+  - when the malware checker was down, as soon as it answers again;
+  - when the account had no allowance left, or was suspended, with Continue or the advocate's next message. A file in the advocate's own
+    folder has no turn to continue, so it is looked at again every hour; looking costs nothing.
+- **Continue sends every waiting paper of the matter to be read first,** and the turn waits for them as it does at its start. *Why: without
+  this, a turn paused because the allowance ran out while a paper was being read would go on without that paper.*
+- **A paper sent while a turn runs** is read at once. The lead is told at its next round that it is being read, and again when it has
+  been (H16). The reply is not saved until it has been read, or is marked with why not ([part-07-engine.md](part-07-engine.md), section 2.4).
+- **A paper that is read only after NM has replied** *(DQ-21, proposed)*. The page says in the conversation that the paper has now been read,
+  and offers *Take it in*, which starts a turn. The list of matters shows that something waits. Nothing is spent until the advocate asks.
 
 **Steps that keep failing (02 section 7; C4).**
 - Each time a step starts again after failing or being cut off, its attempt count goes up (H28).
@@ -145,16 +161,26 @@ waiting, and the papers waiting to be read.
 - After that, Continue does not replay the step:
   - a search agent's step is recorded as *failed* in the research ledger, and the lead carries on without it;
   - if it is the lead's own step, the turn stays paused until the advocate writes again. Their message gives the lead a new
-    round.
+    round;
+  - the same if it is Terra's reading of a reply. A reply that FR-25 names is never shown without that reading. It is kept, and the owner,
+    who is emailed, can see what stops it;
+  - if it is the other side's case (H18), or the look at a paper's seal (H22), the lead is told that it could not be had, and carries on
+    without it;
+  - if it is one page of a paper, that page is marked as not read, with why, and the paper is *read in part*.
 
 **Restarts.**
 - *Planned* (an update, 02 section 9):
   1. The worker stops starting new steps.
-  2. It lets calls under way finish, up to a bound, and saves them.
+  2. It lets calls under way finish, and saves them. The longest a call may take is the gateway's bound, so this ends.
   3. It puts its running turns back to *waiting*, in their places.
   4. It stops. After the restart, those turns carry on by themselves; no one has to press Continue.
 - *Unplanned* (a crash, a power cut): the worker's holds run out. When it starts again, it finds those turns (H48) and puts
   them back to *waiting* in their places. The watchdog records each step left open (`step.ended_without_record`).
+- *A computer that slept.* On waking, the worker finds that its own holds have run out. It does not go on where it was: it claims each
+  turn again, like any other, and an answer that comes back for the old claim is kept as a saved step, never as a second reply (H48).
+
+**A matter deleted while NM works on it.** H49 answers *stopped* before the next step or page, and nothing more starts. A call already under
+way finishes. Its cost is recorded and comes off the balance, but nothing of it is saved. The turn is over, and is never taken up again.
 
 **While new instructions wait for the owner (DR-016).**
 - Before it starts a turn, the turn runner asks which version each job uses (H12). If any job's version is not approved, no turn starts.
@@ -164,7 +190,7 @@ waiting, and the papers waiting to be read.
 
 **NM's own jobs.**
 - The turn runner starts each job on its schedule ([data.md](data.md), sections 7, 8 and 12): the backup, deleting,
-  archiving, clearing (H38) and keeping the records (H40).
+  archiving, clearing (H38), keeping the accounts (H61), keeping the records (H40) and checking the balances (H54).
 - Like the jobs themselves, the schedule keeps no state of its own. When a job last ran well is read from its events.
 - A job missed while the computer was off runs as soon as NM starts.
 - Jobs do not take a turn's place.
@@ -200,7 +226,8 @@ minutes. The starting values below sit well above that, and are set again from t
 | Safety stop: time running since the last Continue | 60 minutes | Well above a normal turn; time spent waiting does not count | The first measured turns |
 | Safety stop: the lead's rounds since the last Continue | 40 | A lead going round in circles | The first measured turns |
 | Attempts before a step is given up | 3 | A temporary failure passes in one or two; a lasting one fails every time | Failure tests |
-| How long a planned restart waits for calls under way | 2 minutes | Most calls finish within that | Restart tests |
+| How long a planned restart waits for calls under way | Until they finish: at most 10 minutes, the gateway's bound for a call | A call cut off is paid for and lost, and must be paid for again (FR-32) | Restart tests |
+| When a paper is tried again, after the AI service was busy | After 5 and 30 minutes, then every hour for a day | Most busy spells are short. After a day, the advocate should know | How long papers wait |
 
 ## 7. Running it alone
 
@@ -232,6 +259,13 @@ minutes. The starting values below sit well above that, and are set again from t
   in their order.
 - **Restarts.** A planned restart puts turns back in their places, and they carry on by themselves. A killed worker's turns
   are found and resumed when it starts again.
+- **Papers that waited.** The allowance runs out on page 5 of 9. After more is given, Continue reads pages 6 to 9, and only then does the turn
+  start. A busy service is tried again by itself. A paper sent during a turn is in the reply.
+- **Stop while a paper is read.** The page under way is kept, the next is not read, and Continue goes on from it.
+- **Asleep.** A worker paused for longer than its hold, while a second claims the turn: one reply is saved, and no finished call is made
+  twice.
+- **Deleted at every point.** The same turn is run many times, and its matter deleted before a different step each time. Nothing is saved afterwards, no file is left, and
+  nobody is emailed.
 - **Jobs.** Each runs on its schedule. A job missed while the computer was off runs when NM starts.
 - **A step resumed later sees what it saw.** A step saved on one date and replayed on a later date returns its saved result,
   and a new step after it uses the later date.

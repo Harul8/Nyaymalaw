@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.8, for the owner's review |
+| Status | Draft 0.9, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md) |
@@ -36,15 +36,19 @@ Every card here is at version 1. What every card shares is written once, in 2.1.
 
 1. **The account is named on every call, and the matter wherever there is one.** The store checks that the account owns the
    matter or item. A call that names someone else's matter gets exactly the answer a matter that does not exist would get, so
-   it reveals nothing. It is recorded as `access.not_yours`, and the owner is emailed, because in normal use it never happens.
+   it reveals nothing. It is recorded as `access.not_yours`. When the matter belongs to another account, the owner is emailed at once,
+   because in normal use that never happens. A number that belongs to no one, such as a matter the user has just deleted in another
+   window, is only recorded, and the owner is emailed if it repeats.
 2. **Every write is one transaction,** answered only once it is on the disk ([data.md](data.md), section 3). Nothing is
    reported as saved before then (FR-24).
 3. **Every write carries the caller's request number.** If the same request comes again within a day, the store gives the
    first answer and changes nothing. A write can therefore always be tried again safely: after a dropped connection, a
-   timeout or a crash.
+   timeout or a crash. **What a step of a turn saves is also kept under the step's stable name** ([shared.md](shared.md), section 2),
+   for as long as the turn. So a turn continued weeks later finds the question it already asked, and does not ask it again.
 4. **Strict fields are checked exactly, on both sides** ([shared.md](shared.md), section 6). Free fields hold words written by
    the advocate or a model. They are stored as given, locked, and never checked for form.
-5. **A deleted matter reads as not found** from the moment it is marked deleted.
+5. **A deleted matter reads as not found** to its user from the moment it is marked deleted. NM's own programs, when they come to
+   save work for it, are told *deleted* instead: they save nothing and stop, and nobody is emailed.
 6. **Failures every card can give:** `store.busy`, `store.write_failed`, `access.not_yours` and `handover.refused`. A read can
    also give `store.file_damaged` ([shared.md](shared.md), section 5).
 7. **Every call writes its start and end as events** (H34), with the part, the card and the outcome, and never the words.
@@ -58,12 +62,12 @@ Every card here is at version 1. What every card shares is written once, in 2.1.
 | | |
 |---|---|
 | Used by | Front door |
-| Purpose | Save what the advocate sent: a message, papers, or both. Used once for each send. Not for NM's own replies (H26) or questions (H27). |
-| Input | The account and the matter, or *new* to start one *(strict)*. The words *(free; may be empty when papers are sent)*. Each file, with the name it was sent with. The request number *(strict)*. |
-| Task | 1. Writes each file whole into the files folder under a new identifier, and takes its fingerprint ([data.md](data.md), section 3, rule 7). 2. In one transaction: starts the matter if it is new; adds the entry with the next M number; adds each paper with the next D number, its malware check *waiting* and its reading *unread*; sets the time of the last message, bringing an archived matter back (FR-59); and either puts the entry in the inbox of the matter's open turn, continuing that turn if it was paused or stopped, or queues a new turn (H4; [part-06-turn-runner.md](part-06-turn-runner.md)). |
-| Output | The matter; the entry and its M number; each paper and its D number; and whether the message joined the open turn or started one, waiting in line (FR-65). |
-| Failures | Those in 2.1. `handover.refused` if there are neither words nor papers. |
-| Side effects | Files written; the entry, papers and a turn saved. |
+| Purpose | Save what the advocate sent: a message, papers, or both. The files come first, each in pieces; then one *send* takes the message and them together. Not for NM's own replies (H26) or questions (H27). |
+| Input | *A piece:* the account; the number the page gave the file; which piece it is, and the piece *(strict)*. *Send:* the account and the matter, or *new* to start one *(strict)*. The words *(free; may be empty when papers are sent)*. Each file, by its number and fingerprint *(strict)*, with the name it was sent with. The question of NM's it answers, if any, by its M number *(strict)*. The request number *(strict)*. |
+| Task | *A piece:* adds it to the file, in the files folder, under a new identifier. A piece that comes twice is written once. *Send:* 1. Sees that every file named has arrived whole, by its fingerprint ([data.md](data.md), section 3, rule 7). 2. In one transaction: starts the matter if it is new; adds the entry with the next M number; adds each paper with the next D number, its malware check *waiting* and its reading *unread*; sets the time of the last message, bringing an archived matter back (FR-59); and either puts the entry in the inbox of the matter's open turn, continuing that turn if it was paused or stopped, or queues a new turn (H4; [part-06-turn-runner.md](part-06-turn-runner.md)). |
+| Output | *A piece:* how much of the file has arrived, so that a broken connection carries on from there. *Send:* the matter; the entry and its M number; each paper and its D number; and whether the message joined the open turn or started one, waiting in line (FR-65). |
+| Failures | Those in 2.1. `handover.refused` if there are neither words nor papers, or if a file named has not arrived whole. |
+| Side effects | Files written; the entry, papers and a turn saved. A file whose *send* never comes has no record, and is cleared after a day ([data.md](data.md), section 7). |
 
 *Why the message and its turn are saved together:* a message saved without its turn would wait for ever, and a turn saved
 without its message would run on nothing. Saving both in one transaction means neither can happen (AD-7).
@@ -74,8 +78,8 @@ without its message would run on nothing. Saving both in one transaction means n
 |---|---|
 | Used by | Front door |
 | Purpose | Everything the advocate's page shows or does with whole matters. |
-| Input | The account. What is wanted *(strict)*: *list* (current or archived matters); *open* (one matter, from a given event number onwards, so the page can follow progress); *board*; *passage* (the source behind a citation in a reply); *rename*; *delete*; *delete all* (when the user closes their account, H41). The matter, where one is needed. A new name *(free)*, to rename. The request number, for a write. |
-| Task | *list:* each matter's name, the time of its last message and its state. *open:* the entries in order with their words; each paper's name, D number and state; the progress lines after the given event. *board:* each current dispute, its name, where it now stands, and the reply that said so (AD-16). *passage:* turns the citation's label back into its exact text (H23) with what surrounds it: the rest of the provision or judgment, or the page of a paper with its translation beside it. *rename:* a new name. *delete:* marks the matter deleted in one transaction ([data.md](data.md), section 7). *delete all:* marks every matter of the account, and its own folder, deleted in one transaction. |
+| Input | The account. What is wanted *(strict)*: *list* (current or archived matters); *open* (one matter; whole, or only what changed after a given number, so the page can follow the work); *board*; *passage* (the source behind a citation in a reply); *rename*; *delete*; *delete all* (when the user closes their account, H41). The matter, where one is needed. A new name *(free)*, to rename. The request number, for a write. |
+| Task | *list:* each matter's name, the time of its last message, whether it is current or archived, and what the advocate should know before opening it: that NM is at work on it, waiting in line, paused or stopped; that a question of NM's has no answer yet; that there is a reply they have not opened. Until NM has named a matter, the first words of its first message stand in. *open:* the entries in order, each with everything saved with it ([data.md](data.md), section 5.1): for a reply, its drafts, code's notes and what was checked; each paper's name, D number and state, and for one not read, or read in part, why and which pages; the open turn's state, why it is paused, and how many turns wait ahead of it; the progress lines. It records that the matter was opened. *board:* each current dispute, its name, where it now stands, and the reply that said so (AD-16); and, proposed, the last days that now hold, nearest first, each with what it is for and its C label (DQ-23, [journeys.md](journeys.md), section 8). *passage:* turns the citation's label back into its exact text (H23) with what surrounds it: the rest of the provision or judgment, or the page of a paper with its translation beside it. *rename:* a new name. *delete:* marks the matter deleted, and ends its open turn, in one transaction ([data.md](data.md), section 7). *delete all:* the same for every matter of the account and for its own folder, in one transaction. |
 | Output | As asked. For *delete* and *delete all*: done, once saved. |
 | Side effects | *delete* and *delete all* start the deletion job within minutes (H38). |
 
@@ -85,8 +89,8 @@ without its message would run on nothing. Saving both in one transaction means n
 |---|---|
 | Used by | Front door |
 | Purpose | Save the advocate's mark on one of NM's replies or drafts (FR-54). |
-| Input | The account and the matter; the reply's entry *(strict: it must be one of NM's replies)*; *wrong* or *helpful* *(strict)*; the note *(free)*; the request number. |
-| Task | Saves the feedback. The page has already shown the advocate exactly what the owner will see: the reply and the note. |
+| Input | The account and the matter; the reply's entry *(strict: it must be one of NM's replies)*, and which of its drafts, when it is a draft that is marked *(strict)*; *wrong* or *helpful* *(strict)*; the note *(free)*; the request number. |
+| Task | Saves the feedback. The page has already shown the advocate exactly what the owner will see: the reply, or the draft, and the note. |
 | Output | The feedback's identifier. |
 
 **H13. Feedback sent**
@@ -96,28 +100,28 @@ without its message would run on nothing. Saving both in one transaction means n
 | Used by | Owner's console |
 | Purpose | Show the owner the feedback advocates sent. It is the only way the owner sees any matter's words (FR-64). |
 | Input | The owner's account *(strict: it must be marked as the owner's)*; from which date. |
-| Task | Returns each piece of feedback with the reply it marks. Nothing else of the matter. |
-| Output | For each: the time; the account's number; the matter's number; the reply's words; the mark; the note. And the turn's number, with the instructions, the models and the library's version that produced the reply (FR-33), so that a wrong reply leads the owner to what made it. None of these is a word of the matter. |
+| Task | Returns each piece of feedback with the reply, or the draft, it marks. Nothing else of the matter. |
+| Output | For each: the time; the account's number; the matter's number; the words of the reply, or the draft's name and words; the mark; the note. And the turn's number, with the instructions, the models and the library's version that produced the reply (FR-33), so that a wrong reply leads the owner to what made it. None of these is a word of the matter. |
 | Failures | Those in 2.1. Any account other than the owner's gets `access.not_yours`. |
 
 **H16. Read the inbox**
 
 | | |
 |---|---|
-| Used by | The engine, before each of the lead's steps |
+| Used by | The engine, before each of the lead's steps, and once more before the reply is saved |
 | Purpose | Give the lead what the advocate wrote while it worked: answers to its questions, and corrections (FR-21, AD-13). |
 | Input | The turn; the step's stable name *(strict; [shared.md](shared.md), section 2)*. |
-| Task | Returns the entries that came to this turn and were not read at an earlier step, and records them as read at this step. Asked again for the same step, it returns the same entries. A resumed step therefore sees exactly what it saw before. |
-| Output | Each entry: its M number, its words, and its papers with their D numbers. |
+| Task | Returns the entries that came to this turn and were not read at an earlier step, and the papers that have finished their reading since, and records both as read at this step. Asked again for the same step, it returns the same entries. A resumed step therefore sees exactly what it saw before. |
+| Output | Each entry: its M number, its words, the question it answers, if it names one, and its papers with their D numbers, each read, still being read, or not read and why. Each paper that has since been read. |
 
 **H23. Labels**
 
 | | |
 |---|---|
-| Used by | *Give out:* authority sources and the matter store itself. *Resolve:* code's checks and the engine. *Shown:* the engine. |
+| Used by | *Give out:* authority sources, code's checks (C), the engine (X) and the matter store itself. *Resolve:* code's checks and the engine. *Shown:* the engine. |
 | Purpose | Keep the matter's label register ([shared.md](shared.md), section 3), so that agents cite labels and code turns each one back into its exact words (AD-5). |
-| Input | The matter. *Give out:* the kind (D, M, P, J, S, X or W) and the source *(strict)*: the page, the entry, the library's own identifier with the library's version, the admitted document's part, the dispute, or the web result. For P and J, the passage's words. *Resolve:* the label. *Shown:* the turn, the step and the labels put before an agent. |
-| Task | *Give out:* if this source already has a label in this matter, returns it; otherwise gives the next number in the order of first use. For a judgment, the judgment takes its number when it is first used, and the point is the paragraph as the judgment numbers it. *Resolve:* returns where the label points and its exact words. *Shown:* records it. |
+| Input | The matter. *Give out:* the kind (D, M, P, J, S, X, W or C) and the source *(strict)*: the page, the entry, the library's own identifier with the library's version, the admitted document's part, the dispute's name, the web result, or the calculation, which is saved with its label ([data.md](data.md), section 5.1). For P and J, the passage's words. *Resolve:* the label. *Shown:* the turn, the step and the labels put before an agent. |
+| Task | *Give out:* if this source already has a label in this matter, returns it; otherwise gives the next number in the order of first use. For a judgment, the judgment takes its number when it is first used, and the point is the paragraph as the judgment numbers it. A dispute gets its label when the lead first names it, in a question for research or in its hand-in; it is then *proposed*, until a saved reply adds it (section 3). *Resolve:* returns where the label points and its exact words. *Shown:* records it. |
 | Output | *Give out:* the label, for example J4.17 for paragraph 17 of the fourth judgment used in the matter. *Resolve:* the kind, where it points, the words and the version. *Shown:* done. |
 | Failures | Those in 2.1. `handover.refused`, naming the label, for a label never given out in this matter. |
 
@@ -127,21 +131,22 @@ without its message would run on nothing. Saving both in one transaction means n
 |---|---|
 | Used by | The engine |
 | Purpose | Save NM's reply, and what it changes, at the end of a turn. Only after this is the reply shown (02 section 6, step 8). |
-| Input | The turn. The words *(free)*. The form, as the lead gives it *(strict: read-back, short answer, full advice, chronology or draft; FR-26)*. Each draft, apart from the words: its name and its text *(free)*, and the template it was made in and the earlier draft it revises, if any *(strict)*. The fingerprints of the approved versions used, the models and the library's version *(strict; FR-33)*. Whether Terra reviewed it *(strict)*. What was withheld, if anything *(free)*. The disputes it changes *(strict list: add, with a name; remove; rename, with a name)*. For each dispute it discusses, the sentence that says where it now stands *(the X label strict; the sentence free)*. The folder items it used *(strict; FR-69)*. The papers to work from, once the advocate has chosen them *(strict; FR-06)*. The matter's name, with the first reply *(free)*. The request number. |
-| Task | 1. Checks that each standing sentence appears word for word in the reply (AD-16), that each dispute exists or is being added, and that a draft named as revised is in this matter. 2. In one transaction: adds the entry with the next M number; saves the new versions of the disputes; marks the turn done; and, if any inbox entry was never read, queues a new turn for it at once. |
+| Input | The turn, and the worker's hold on it *(strict; H48)*. The words *(free)*. The form, as the lead gives it *(strict: read-back, short answer, full advice, chronology or draft; FR-26)*. Each draft, apart from the words: its name and its text *(free)*, and the template it was made in and the earlier draft it revises, if any *(strict)*. The fingerprints of the approved versions used, the models and the library's version *(strict; FR-33)*. Whether Terra reviewed it *(strict)*, and each fault Terra found with the lead's answer: corrected, withheld or kept, and why. Code's notes, as H24 gives them: each one's kind *(strict)*, its words and the sentence it stands beside. What code checked, as counts *(strict)*. The disputes it changes *(strict list: add, by its X label; remove; rename, with a name)*. For each dispute it discusses, the sentence that says where it now stands *(the X label strict; the sentence free)*, and, proposed, the C labels of the last days that now hold for it *(strict; DQ-23)*. The folder items it used *(strict; FR-69)*. The papers to work from, once the advocate has chosen them *(strict; FR-06)*. The matter's name, with the first reply *(free)*. The request number. |
+| Task | 1. Checks that each standing sentence appears word for word in the reply (AD-16), that each dispute exists or is being added, that a draft named as revised is in this matter, that the turn is still running, and that this worker still holds it. If the advocate has pressed Stop, the reply is not shown: the hand-in is already saved as a step, and Continue saves it as the reply at once. 2. In one transaction: adds the entry with the next M number; saves the new versions of the disputes; marks the turn done; and, if any inbox entry was never read, queues a new turn for it at once. |
 | Output | The entry and its M number; and a new turn, if one was queued. |
 
-*Why the unread inbox is checked here:* a message can arrive in the moment the reply is saved. Without this check, it would sit
+*Why the unread inbox is checked here as well:* the engine reads the inbox just before saving ([part-07-engine.md](part-07-engine.md),
+section 2.4), but a message can arrive in the moment the reply is saved. Without this check, it would sit
 in a finished turn's inbox, unread (FR-21).
 
 **H27. Ask the advocate**
 
 | | |
 |---|---|
-| Used by | The engine |
+| Used by | The engine; authority sources, for the warning of H22 |
 | Purpose | Put a question to the advocate at once, while the lead carries on with work that does not depend on the answer (FR-19, AD-13). |
-| Input | The turn; the question *(free)*; what NM would assume, if it says *(free; optional)*; the request number. |
-| Task | Adds the question as an entry. The page shows it at once. The answer arrives through the inbox (H16). |
+| Input | The turn, the step's stable name, and the worker's hold *(strict)*; the question *(free)*; what NM would assume, if it says *(free; optional)*, which the page offers to agree to; whether it asks which papers to work from *(strict; FR-06)*, so that the page lists them to choose; the request number. |
+| Task | Adds the question as an entry. The page shows it at once. Asked again for the same step, however much later, it gives the entry already saved. The answer arrives through the inbox (H16), naming the question. |
 | Output | The entry and its M number. |
 
 **H28. Save a step**
@@ -163,7 +168,7 @@ in a finished turn's inbox, unread (FR-21).
 | Input | The job *(strict: backup, delete, archive or clear)*. |
 | Task | Each job finds its work in the store each time it runs, so running it twice, or again after it was cut off, is safe. The backup sends its package through the gateway (H31). |
 | Output | What was done: matters deleted or archived, files cleared, the backup's size and fingerprint. |
-| Failures | `store.backup_failed`, `store.delete_failed`, `store.archive_failed`; each is tried again within a bound, and the owner is emailed. |
+| Failures | `store.backup_failed`, `store.delete_failed`, `store.archive_failed`, `store.clear_failed`; each is tried again within a bound, and the owner is emailed. |
 | Bound | The backup within an hour; the others within minutes. Both are assumptions, to be measured. |
 
 **H42. The advocate's own folder**
@@ -192,8 +197,8 @@ in a finished turn's inbox, unread (FR-21).
 |---|---|
 | Used by | The engine (the lead's view, the reviewer), code's checks, export |
 | Purpose | Give the parts that work on a matter what they need to read, and nothing they may not. |
-| Input | The matter, and the turn where there is one (a download has none). What is wanted *(strict)*: the conversation; the pages of some or all papers; the disputes; the research ledger; one entry; one file, which may be a paper's, a folder item's, or one export made. |
-| Task | Returns what was asked, with each source's label. A paper's pages are returned only once its malware check has passed and it has been read (FR-60). |
+| Input | The matter, and the turn where there is one (a download has none). What is wanted *(strict)*: the conversation; the list of papers; the pages of some or all papers; the disputes, proposed ones marked so; the research ledger; one entry; one file, which may be a paper's, a folder item's, or an export's, found by its identifier or by what it was made from. |
+| Task | Returns what was asked, with each source's label. *The list of papers:* each one's name, D number, kind, number of pages, size and state, and for one that is waiting, not read, or read in part, why and which pages. A paper's pages are returned only once its malware check has passed and it has been read (FR-60). |
 | Output | As asked. |
 | Side effects | None. It is a read. |
 
@@ -203,8 +208,8 @@ in a finished turn's inbox, unread (FR-21).
 |---|---|
 | Used by | Paper reader |
 | Purpose | Save the malware check and the reading of a paper, or of a file in the advocate's own folder (FR-02, FR-03, FR-38, FR-60). |
-| Input | The paper or file *(strict)*. The malware check's outcome *(strict)*. The reading's state *(strict)*. Each page: its number, its text *(free)*, how it was read *(strict)*, its language, its translation *(free)*, how much hidden text was left out *(a count)*, and its version stamps. A progress line *(free)*. The request number. |
-| Task | Saves the paper's check and all its pages in one transaction. The store refuses pages for a paper whose malware check has not passed. |
+| Input | The paper or file *(strict)*, and the worker's hold on it *(strict; H48)*. Then one or more of: the malware check's outcome *(strict)*; a page: its number, its text *(free)*, how it was read *(strict)*, its language, its translation *(free)*, how much hidden text was left out *(a count)*, or why it could not be read *(strict)*, with its version stamps and what its model calls cost; the state of the reading, and why *(strict)*. A progress line *(free)*. The request number. |
+| Task | Saves what it is given in one transaction. **Each page is saved as it is read,** and so is its translation, so a reading cut off halfway loses at most the page under way. A page already saved is not read again (FR-32). The store refuses pages for a paper whose malware check has not passed. |
 | Output | Saved. |
 
 **H46. Save authority records**
@@ -213,8 +218,8 @@ in a finished turn's inbox, unread (FR-21).
 |---|---|
 | Used by | Authority sources |
 | Purpose | Keep with the matter the documents admitted under FR-56, and the web searches made at the advocate's request (FR-68). |
-| Input | What it is *(strict)*: an admitted document ([data.md](data.md), section 5.1), a web search with its results, or the text of a result that was opened. Its fields as data.md gives them. The request number. |
-| Task | Saves it. A web search must name a message of the advocate's from the same turn (AD-6). Authority sources checks this before searching, and the store checks it again here. |
+| Input | What it is *(strict)*: an admitted document ([data.md](data.md), section 5.1), a web search with its results, the text of a result that was opened, or the file, when the result is one. Its fields as data.md gives them. The request number. |
+| Task | Saves it. A web search must name a message of the advocate's from the same turn (AD-6). Authority sources checks this before searching, and the store checks it again here. A file is kept as a paper's is, and joins the papers to be read (H48). |
 | Output | The record's number. Its labels are given out through H23. |
 
 **H47. Save an export**
@@ -232,9 +237,9 @@ in a finished turn's inbox, unread (FR-21).
 | | |
 |---|---|
 | Used by | The turn runner. The front door writes Stop and Continue through it (H6). |
-| Purpose | Hold the record of every turn, so that no turn is lost and two workers never run the same one (AD-7, AD-20). |
-| Input | What is wanted *(strict)*: the turns waiting, in order; *claim* a turn, naming the worker; *renew* the worker's hold; *set* a turn's state (running, paused with its code, stopped, done, or back to waiting in its place); *stop*; *continue*; the turns whose hold has run out. The request number, for a write. |
-| Task | *Claim* succeeds for only one worker: the second gets "already taken". Which turn to claim is the turn runner's rule (fair shares, AD-20). The store only makes the claim safe. |
+| Purpose | Hold the record of every turn, and of every paper to be read, so that none is lost and two workers never take the same one (AD-7, AD-20). |
+| Input | What is wanted *(strict)*: the turns waiting, in order; *claim* a turn, naming the worker; *renew* the worker's hold; *set* a turn's state (running, paused with its code, stopped, done, or back to waiting in its place); *stop*; *continue*; the turns whose hold has run out. And for the papers of matters, the files opened from the web and the files of folders: those *to be read*, in order; *claim* and *renew*, as for a turn; *wait*, with why and when to try again. The request number, for a write. |
+| Task | *Claim* succeeds for only one worker: the second gets "already taken". **Each claim has a number of its own, the hold.** A worker shows it whenever it renews, asks to go on (H49), asks the advocate (H27) or saves a reply (H26) or a reading (H45). If the turn or paper has been claimed again since, the older hold is refused. Which turn to claim is the turn runner's rule (fair shares, AD-20). The store only makes the claim safe. |
 | Output | As asked. |
 
 ## 3. Stages and rules
@@ -247,10 +252,24 @@ in a finished turn's inbox, unread (FR-21).
 **A paper.**
 - Its malware check goes from *waiting* to *passed*, *malware found*, or *could not be checked*. A paper that could not be
   checked goes back to *waiting* when the checker is back (FR-60).
-- Its reading goes from *unread* to *read*, *cannot be read now* or *failed*. A paper that cannot be read now goes back to
-  *unread*, to be read again later.
+- Its reading goes from *unread* to one of:
+  - *read*;
+  - *read in part*, when some pages could not be read: each of those says why;
+  - *not read*, with why, such as a file locked with a password;
+  - *waiting*, with why and when to try again: the checker is down, the AI service is busy, or the account may not spend just now. It
+    goes back to *unread* when that time comes, or with Continue ([part-06-turn-runner.md](part-06-turn-runner.md), section 4).
 
 **A turn.** Its states are the turn runner's, and are set out in its file. The store holds them.
+
+**A dispute** is *proposed* when the lead first names it, and gets its label then, because a question for research must name its dispute.
+It becomes *current* when a saved reply adds it, and *removed* when one removes it. The board shows only current ones, so no dispute is
+shown before the reply that sets it out has been checked and reviewed (FR-25). One that no reply ever adds stays proposed, with its
+research, and the lead sees it marked so.
+
+**What the page follows.** Every change the page shows takes the matter's own next number, in the same transaction as the change: an
+entry, a progress line, a paper's state, the state of the turn. The page asks for what came after the last number it has (H5, H7).
+*Why not the events' numbers:* events are in another file, are written after the work they record, and can be delayed when that file
+cannot be written ([data.md](data.md), section 3). A page that followed them could miss a reply that was already saved.
 
 **An item in the advocate's own folder.** Each change makes a new version. Removing the item removes all its versions.
 
@@ -260,10 +279,10 @@ in a finished turn's inbox, unread (FR-21).
 |---|---|---|
 | `store.busy` | A write waited past its bound | Tried again by the caller |
 | `store.write_failed` | The disk is full, or the file is damaged | The turn pauses; the owner is emailed |
-| `access.not_yours` | A call named a matter or item the account does not own | Answered as "not found"; the owner is emailed |
+| `access.not_yours` | A call named a matter or item the account does not own | Answered as "not found"; the owner is emailed at once if it belongs to another account, and otherwise if it repeats |
 | `store.file_damaged` | A file or locked field failed its check | Not read; the owner is emailed |
-| `store.key_missing`, `store.version_unknown` | At start | NM does not start; the owner is emailed |
-| `store.backup_failed`, `store.delete_failed`, `store.archive_failed` | A job failed | Tried again; the owner is emailed |
+| `store.key_missing`, `store.version_unknown` | At start | The store is not opened, and nothing is changed. Everyone who comes is told that NM is unavailable ([part-02-front-door.md](part-02-front-door.md), section 3.8); the owner is emailed |
+| `store.backup_failed`, `store.delete_failed`, `store.archive_failed`, `store.clear_failed` | A job failed | Tried again; the owner is emailed |
 | `handover.refused` | A strict field did not fit its card | Refused, naming the field |
 
 What the advocate is told for each is in [shared.md](shared.md), section 5.
@@ -299,7 +318,16 @@ files, backups. This part adds:
 - **Standing sentences.** H26 refuses a standing sentence that is not in the reply word for word.
 - **Labels.** The same source always gets the same label; numbers follow the order of first use; a label resolves to the
   same words after the library changes.
-- **Claims.** Two workers claiming the same turn at the same moment: exactly one succeeds.
+- **Claims.** Two workers claiming the same turn at the same moment: exactly one succeeds. A worker paused past its hold, while another
+  claims the turn, can then save no reply, ask no question and start no step.
+- **Files in pieces.** A file sent with a break after any piece arrives whole, with no piece doubled. A *send* that names a file with a
+  piece missing is refused, and saves nothing.
+- **Disputes named early.** A dispute named in a question for research has its label before the question is saved, and is not on the
+  board until a reply adds it.
+- **Long after.** A question asked by a step is found again by that step a month later, and is not asked twice.
+- **Deleted while in use.** A save for a matter just deleted is refused as *deleted*, with no email. A read of it by its user says *not
+  found*, with no email. A read of another account's matter emails the owner.
+- **Page by page.** A reading killed after any page goes on from the next.
 - **The owner sees only feedback.** H13 returns the marked reply and the note, nothing else, and refuses every account but
   the owner's.
 - **Pages only after the malware check.** H45 refuses pages for a paper that has not passed, and H44 never returns them.
@@ -338,6 +366,7 @@ The part counts as built when:
 | FR-34 | Section 2.1, point 1 |
 | FR-50, FR-51, FR-57, FR-59 | H7; section 3 |
 | FR-54, FR-64 | H8, H13 |
+| FR-06, FR-20 | H27, H3 (the question answered; the papers chosen) |
 | FR-56, FR-68, AD-6 | H46 |
 | FR-62, FR-63 | H38 |
 | FR-65, AD-20 | H3, H48 |

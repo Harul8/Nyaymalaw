@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review. DQ-18 to DQ-20 answered by the owner ([DR-017](../decisions/DR-017-export.md)) |
+| Status | Draft 0.4, for the owner's review. DQ-18 to DQ-20 answered by the owner ([DR-017](../decisions/DR-017-export.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 4) and section 8; AD-5, AD-14; [DR-010](../decisions/DR-010-advocates-own-folder.md), [DR-011](../decisions/DR-011-engine-decisions.md), [DR-017](../decisions/DR-017-export.md) |
@@ -34,7 +34,7 @@ show what is missing, and say nothing NM did not say.*
 | Used by | Web page, through the front door |
 | Purpose | Give the advocate a reply or a draft as a file they can keep, print, correct or send. |
 | Input | All strict. *Make:* the matter; the reply; for a draft, which of the reply's drafts; which file: *the reply* or *the draft*; *Word* or *PDF*; the request number. *Fetch:* the export's identifier. |
-| Task | *Make:* 1. If this file was already made from this reply, by this version of export, gives that one again. 2. Reads the reply, its sources and the template (H44, H23). 3. Lays out the Word file (sections 3.1 to 3.4). 4. Reads the file back and compares its words with those saved (section 3.5). 5. For a PDF, makes it from that Word file (section 3.6). 6. Saves the file with the matter (H47). *Fetch:* gives the saved file. |
+| Task | *Make:* 1. If this file was already made from this reply, by this version of export, gives that one again (H44 finds it). 2. Reads the reply, its sources and the template (H44, H23). 3. Lays out the Word file (sections 3.1 to 3.4). 4. Reads the file back and compares its words with those saved (section 3.5). 5. For a PDF, makes it from that Word file (section 3.6). 6. Saves the file with the matter (H47). *Fetch:* gives the saved file. |
 | Output | *Make:* the export's identifier; the file's name; and what the advocate should know: whether the template was used, and if not, why; and any words standing in the template's header or footer. *Fetch:* the file, to save and never to open inside NM's page ([part-02-front-door.md](part-02-front-door.md), section 3.6). |
 | Failures | `export.failed`, `export.pdf_failed`, `export.template_not_used`; those every store card can give. |
 | Side effects | The file is kept with the matter. Nothing else changes. |
@@ -43,7 +43,8 @@ show what is missing, and say nothing NM did not say.*
 *Why two calls, make and fetch:* making a file can fail, or can need something said about it. A browser that is already saving a
 file has nowhere to say it. So the page is told first, and then fetches.
 
-**Cards it uses:** H23 (what each label stands for), H34 (events), H44 (the reply, and the template's file), H47 (saving).
+**Cards it uses:** H23 (what each label stands for), H34 (events), H44 (the reply, the template's file, and a file made before) and H47
+(saving). FR-58's note, where there is one, is saved with the reply, like code's other notes.
 
 ## 3. Stages and rules
 

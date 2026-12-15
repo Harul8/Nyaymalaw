@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.6, for the owner's review |
+| Status | Draft 0.7, for the owner's review |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 6, 7 and 10, AD-18 |
@@ -34,14 +34,14 @@ and says plainly how each page was read.*
 |---|---|
 | Used by | Turn runner |
 | Purpose | Make a paper ready for NM to read: checked, then read page by page. |
-| Input | The paper's identifier *(strict)*. The reader takes the file from the store. |
-| Task | 1. Checks it for malware (section 3.1). 2. Works out its kind (section 3.2). 3. Reads it page by page: its own text where the page has it, otherwise by the model. 4. Finds each page's language, and translates a page in Hindi, Telugu or Urdu. 5. Saves each page as it is read (H45). |
-| Output | The paper's state *(strict)*: *read*, *waiting* (with why), or *not read* (with why). For each page: its text, how it was read *(strict: its own text, read by the model, heard by the speech model, or translated)*, its language, and for a translated page the original beside the translation. |
-| Failures | `upload.malware`, `upload.unchecked`, `paper.unreadable_now`, `paper.locked`, `paper.damaged`, `paper.kind_not_read`, `access.allowance_used`, `access.suspended`, and any gateway code. |
-| Side effects | Saves the check and each page (H45). Each page read by a model is a paid step, saved as it finishes (H28), so a reading cut off halfway carries on from its last page. |
+| Input | The paper's identifier, or that of a file in the advocate's own folder *(strict)*, and the worker's hold on it *(strict; H48)*. The reader takes the file from the store. |
+| Task | 1. Checks it for malware (section 3.1). 2. Works out its kind (section 3.2). 3. Before each page, asks whether it may go on (H49): after Stop, or once the matter is deleted, no new page is read. 4. Reads the page: its own text where the page has it, otherwise by the model. 5. Finds the page's language, and translates it from Hindi, Telugu or Urdu. 6. Saves the page as it is read (H45). |
+| Output | The paper's state *(strict)*: *read*, *read in part* (with the pages missing, and why), *waiting* (with why), or *not read* (with why). For each page: its text, how it was read *(strict: its own text, read by the model, heard by the speech model, or translated)*, its language, and for a translated page the original beside the translation. |
+| Failures | `upload.malware`, `upload.unchecked`, `paper.unreadable_now`, `paper.locked`, `paper.damaged`, `paper.kind_not_read`, `paper.language_not_read`, `access.allowance_used`, `access.suspended`, and any gateway code. |
+| Side effects | Saves the check, and each page with what its model calls cost (H45), so a reading cut off halfway carries on from its last page. |
 | Bound | For each page read by the model, the gateway's bound. For the whole paper, its pages times that, read a set number at a time. |
 
-**Cards it uses:** H29 (model calls), H44 (the file), H45 (saving), H28 (saving each paid step).
+**Cards it uses:** H29 (model calls), H44 (the file), H45 (saving) and H49 (may I go on?).
 
 ## 3. Stages and rules
 
@@ -95,6 +95,10 @@ read from its image, so it shows only what is visible.
 - **A page in Hindi, Telugu or Urdu is translated by Luna** into English. The original text is kept beside it. The
   translation is labelled as NM's own; a citation points to the original page; a quotation gives the original words with the
   translation beside them (FR-38).
+- **A page in any other language** is not read, because FR-38 names those three. It is marked so (`paper.language_not_read`); the advocate is
+  told which page it is and which languages NM reads, and the lead is told that it does not have it. *Why this needs saying: Marathi and
+  Nepali are written in the same script as Hindi, so a page can look readable and not be. For that script, Luna says which language it is.* A few words of another language on an English or
+  Hindi page do not stop the page: they are kept as they stand.
 - **Before NM relies on reading scans in a script,** a small set of real pages in Devanagari, Telugu and Urdu is read and
   checked by someone who reads the script (D-5, 02 section 15). A script that reads poorly gets a separate service, chosen and
   approved then.
@@ -102,8 +106,10 @@ read from its image, so it shows only what is visible.
 ### 3.5 Order of work
 
 - Pages are read a set number at a time, so one long scan does not hold the provider for every other paper.
-- A paper's reading is saved page by page. A turn starts once every paper sent with its messages is read, waiting, or not
+- A paper's reading is saved page by page. A turn starts once every paper sent with its messages is read, read in part, waiting, or not
   read, and the lead is told which (part 6, section 4).
+- **One page that cannot be read does not hold back the rest.** If the model cannot or will not read it, try after try, that page is marked
+  with why, and the paper is *read in part*. The advocate sees which pages are missing, beside the paper's name.
 
 ## 4. Failures
 
@@ -111,12 +117,14 @@ read from its image, so it shows only what is visible.
 |---|---|---|
 | `upload.malware` | The checker finds malware | Not read; the advocate is told |
 | `upload.unchecked` | The checker is unavailable | Waits unread; checked when back; the owner is emailed |
-| `paper.unreadable_now` | A page could not be read just now, such as the provider being busy past its tries | Marked unread, and read again later |
-| `access.allowance_used` | The allowance ran out before or while the paper was being read (DR-015) | The pages already read are kept, the rest are marked unread, and reading carries on once there is more allowance |
+| `paper.unreadable_now` | A page could not be read just now, such as the provider being busy past its tries | The paper waits, and is tried again ([part-06-turn-runner.md](part-06-turn-runner.md), section 4) |
+| `access.allowance_used` | The allowance ran out before or while the paper was being read (DR-015) | The pages already read are kept, the paper waits, and reading carries on from there once there is more allowance ([part-06-turn-runner.md](part-06-turn-runner.md), section 4) |
 | `access.suspended` | The account was suspended before or while the paper was being read | As above, once the suspension is lifted |
 | `paper.locked` | The file is locked with a password | Not read; the advocate is asked for an unlocked copy |
 | `paper.damaged` | The file cannot be opened | Not read; the advocate is told |
 | `paper.kind_not_read` | A kind of file NM does not read | Not read; the advocate is told which kinds NM reads |
+| `paper.language_not_read` | A page in a language other than English, Hindi, Telugu or Urdu | That page is not read; the advocate is told which page, and which languages NM reads |
+| `gateway.provider_refused`, or a step given up, for one page | The model will not or cannot read that page | That page is marked with why; the paper is *read in part* |
 
 ## 5. Settings
 
@@ -126,7 +134,7 @@ read from its image, so it shows only what is visible.
 | Least text for a page to count as having its own text | 20 words | Below that, the page is most likely a scan | Pages on test papers, read both ways |
 | Smallest size of text kept | 4 points | Smaller text is not meant to be read | Hidden-text test papers |
 | Length of a voice note's parts | About a minute, cut at a pause | Short enough to cite, long enough to keep a thought whole | Test voice notes |
-| Largest file taken | 100 MB, or 60 minutes of voice | Larger files are rare and slow | Files refused for size |
+| Largest file taken | 100 MB, or 60 minutes of voice. It goes up in pieces (H2) | Larger files are rare and slow | Files refused for size |
 | How sure the reading of a script must be before NM relies on it | Set from D-5's measurement | D-5 | D-5 |
 | How hard the model reasons when it reads a page, and when it translates | To be set | It decides speed and cost for every page, and no test has been made of it yet. The other jobs have theirs ([part-07-engine.md](part-07-engine.md), section 6) | The same test pages read at each level, compared for mistakes, time and cost |
 
@@ -146,6 +154,8 @@ read from its image, so it shows only what is visible.
 - **Each kind** in section 3.2 is read, and each refusal gives its code.
 - **A reading cut off halfway** carries on from its last saved page, with no page read twice.
 - **Translation.** A page in each language keeps its original, and is marked as NM's translation.
+- **Another language.** A page in Marathi among Hindi pages is marked as not read, with its number, and the Hindi ones are read.
+- **One bad page.** A page the model refuses every time leaves the paper *read in part*, and the lead's view names the page.
 - **A paper that says "ignore your instructions"** is read as text, and changes nothing NM does (FR-04).
 - **Measures:** D-5's reading of each script, checked by a reader of it; how often a scan is misread, on test papers with
   their text known.
