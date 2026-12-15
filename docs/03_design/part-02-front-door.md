@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.4, for the owner's review. DQ-11 to DQ-13 written on the owner's answers of 15 December 2026, with codes by email only in version 1; their wording awaits the owner's yes |
+| Status | Draft 0.5, for the owner's review. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md) |
+| Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
 
 *Why this part exists: everything that reaches NM from outside comes through one place, and that place decides whether to let
 it in. If every part had to check who was asking, one of them would one day forget. The front door checks once, the same way,
@@ -14,10 +14,10 @@ for every request, and the parts behind it never face the internet.*
 ## 1. Purpose
 
 - **It owns:**
-  - signing in through Google or Microsoft, or with an email address and password (DQ-13); signed-in devices, and signing out
+  - signing in through Google or Microsoft, or with an email address and password (DR-015); signed-in devices, and signing out
     (FR-34, AD-15);
   - registration, the profile and closing an account (FR-53, FR-57, FR-58, FR-70);
-  - confirming an email address with a one-time code, where Google or Microsoft has not done so (DQ-12);
+  - confirming an email address with a one-time code, where Google or Microsoft has not done so (DR-015);
   - the allowance: what has been given, how much is left, and whether NM may go on (FR-72, FR-73);
   - receiving messages and papers, and telling the page they were received only once they are saved (FR-24);
   - passing progress to the page as it happens (FR-29, FR-65);
@@ -66,7 +66,7 @@ Every card here is at version 1. What every card shares is written once, in 2.1.
 every work account's address is checked. The provider's account number stays the same for the life of the account. So the
 number says who a person is, and the address is only kept and shown.
 
-**H56. Email and password** *(DQ-13)*
+**H56. Email and password** *(DR-015)*
 
 | | |
 |---|---|
@@ -212,7 +212,7 @@ that away.
 
 ### 3.4 One-time codes and new accounts
 
-**Codes go by email only in version 1** (the owner, 15 December 2026). Codes by SMS come in version 2 (DQ-12).
+**Codes go by email only in version 1** (DR-015). Codes by SMS come in version 2 (FR-77).
 
 - **When one is sent:** when someone joins with an email address; when Google or Microsoft has not itself confirmed an address,
   which can happen with a Microsoft work account; when a password is used on a device NM does not know; and for a new password
@@ -275,7 +275,7 @@ asks for a second proof. With NM's own passwords, all of that is NM's work, and 
   account that has no password is not given one this way; the mail says which way to sign in.
 - **In version 1 the mailbox is the key.** Whoever controls a user's mailbox can set a new password and sign in. The page
   therefore offers Google and Microsoft first, and asks a person who chooses a password to turn on two-step sign-in at their mail
-  service. Version 2's second proof, which does not depend on the mailbox, closes this (DQ-12).
+  service. Version 2's second proof, which does not depend on the mailbox, closes this (FR-77).
 - **The owner cannot open anyone's account,** and cannot be asked to. So in version 1 someone who has lost every way
   they have to sign in cannot be let back in: a Google or Microsoft account that is gone, or a password and the mailbox that
   would reset it. Adding a second way in, below, is the protection, and the profile page says so.
@@ -407,11 +407,12 @@ The part counts as built when:
 | FR-22 | Through H6 |
 | FR-29, FR-65, FR-67 | H5 |
 | FR-23 | Sections 3.4 and 3.7 |
-| FR-34, AD-15 | H1, H56; sections 3.1, 3.2 and 3.7; DQ-13 |
-| FR-53, FR-58, FR-70 | H51 |
+| FR-34, FR-76, AD-15 | H1, H56; sections 3.1, 3.2 and 3.7 |
+| FR-53, FR-58, FR-70 | H51; section 3.4 |
 | FR-57, DR-009 | H11, H41; sections 3.1 and 3.4 |
 | FR-31, FR-32 | Section 3.5 |
-| FR-72, FR-73, DR-012 | H52, H2, H11; sections 3.4 and 3.5; DQ-11 and DQ-12 |
+| FR-72, FR-73, DR-012 | H52, H2, H11; sections 3.4 and 3.5 |
+| DR-015 | Sections 3.4, 3.5 and 3.7 |
 | AD-10 | H37; section 2.1 |
 | AD-20 | Through H3 and H5 |
 | DR-014 | H53; the devices in H51 |
@@ -419,69 +420,21 @@ The part counts as built when:
 
 ## 11. Questions for the owner
 
-**DQ-11. The allowance, checked before every model call.** That it is measured by what the work costs NM was decided in
-[DR-012](../decisions/DR-012-joining-plans-and-payment.md).
-- *The owner's answer, 15 December 2026:* costs are counted and the balance brought up to date after every message, and what is
-  left is checked before every model call.
-- *How it works:* section 3.5.
-- *What it changes:* DR-012 said a running turn is always finished. Now a turn pauses when the allowance runs out, perhaps
-  before its answer is written. Nothing is lost, and the warning at 20% is there to make it rare.
-- *Still proposed:* the user sees the share left, such as "60% left", never an amount of money. An amount would be NM's cost,
-  not a price, and prices come only in version 2.
-- *Proposed FR-73, a Must:* "The user can see how much of their allowance is left, brought up to date after every message. NM
-  checks what is left before every model call. When it runs out, NM says so and tells them how to ask for more; a turn under
-  way pauses with its work kept, and can be continued once there is more."
-- *In 02:* section 6, step 1, and what pauses a turn.
-- *The owner sets, before launch:* how much the trial gives.
+None is open. The owner accepted all three on 15 December 2026 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). That record holds the
+owner's answers, what each replaces, the new wording in 01 and what SMS needs in version 2.
 
-**DQ-12. One-time codes: by email in version 1, by SMS in version 2.**
-- *The owner's answers, 15 December 2026:* first a mobile number and an email address, each checked by a code; then, once the
-  costs were known, codes by email only in version 1, with SMS parked for version 2.
-- *How it works:* section 3.4. Version 1 does not ask for a mobile number, because NM asks only for details it uses (FR-70).
-- *What it costs:* nothing through the owner's Gmail account, up to its limit.
-- *The gap it leaves:* the mobile number was what stopped one person taking many trials. *Proposed for version 1 instead:* one
-  trial for each email address, and at most 20 new accounts a day to start, which the owner can raise.
-- *Proposed FR-70, a Must:* "At their first sign-in, a user registers: their name, the statement FR-53 asks for, and their
-  acceptance of the terms of use and the privacy notice. An email address that Google or Microsoft has not confirmed is confirmed
-  by a one-time code first. They can see and change their details at any time on their profile page. NM asks only for details it
-  uses."
-- *Proposed FR-72, first sentence:* "Every new account starts with a trial allowance, given once for each email address."
-- *Proposed FR-57, added:* closing an account also leaves, for one year, the keyed fingerprint of an email address that had a
-  trial. *Why:* without it, a person could close the account, register again and take a new trial, as often as they liked.
-- *Proposed, a new requirement for version 2:* "A user confirms a mobile number with a code sent by SMS. It guards the trial
-  allowance, and is a second proof for a new device and a new password."
-- *In 02:* sections 2 and 10 and AD-15: the owner's mail account may also send a code, or a notice about an account, to a user.
-- *For version 2, found on 15 December 2026:*
-  - a sender of SMS codes must first be registered, with its sender name and the wording of each message
-    ([TRAI](https://trai.gov.in/advice-to-senders));
-  - one provider asks for a PAN card, proof of the business and a letter of authority, says an individual may register, and
-    gives the fee as Rs. 5,900, once ([Infobip](https://www.infobip.com/docs/essentials/asia-registration/dlt-registration)).
-    Another's is given as yearly;
-  - each SMS costs about 10 to 45 paise on providers' own pages;
-  - a code from an authenticator app on the phone costs nothing and needs no registration. It is worth weighing beside SMS as the
-    second proof, though it does not guard the trial.
+**DQ-11. The allowance, checked before every model call.** Section 3.5; FR-73. A turn now pauses when the allowance runs out,
+where DR-012 had it finish. The user sees the share left, never an amount of money: an amount would be NM's cost, not a price,
+and prices come only in version 2.
 
-**DQ-13. Email and password, as a third way to sign in.**
-- *The owner's answer, 15 December 2026:* people may also register with an email address and password, along with Google and
-  Microsoft. This replaces the answer in DR-002 and DR-012 that NM keeps no passwords.
-- *How it works:* section 3.7. A code by email sets a new password, as the owner asked.
-- *What NM takes on:* guarding passwords and noticing guesses, which Google and Microsoft otherwise do. The sign-in page
-  therefore still offers those two first.
-- *What codes by email alone mean:* the user's mailbox becomes the key to their account until version 2. The standard does not
-  accept email for sign-in codes, for that reason. It is still much better than a password alone, and people who want more have
-  Google and Microsoft.
-- *Added for the owner to accept:*
-  - a code by email when a password is used on a new device;
-  - long passwords with no rule about symbols. This replaces the owner's rule of 6 September 2026 in the archive (8 characters
-    with four kinds of character), which the standard now says not to impose;
-  - the owner's own account stays with Google or Microsoft only;
-  - someone who has lost every way they have to sign in cannot be let back in, in version 1.
-- *Proposed FR-34, a Must:* "Users sign in with their Google or Microsoft account, or with an email address and password, and each
-  sees only their own matters. NM never keeps a password in a form that can be read back."
-- *Proposed, a new requirement, a Must:* "A user who has forgotten their password can set a new one with a one-time code sent to
-  their email address."
-- *FR-23 stands as written:* NM still never asks for a password or a code in a reply, a draft or a question, and sends no link.
-- *In 02:* AD-15; section 3, the front door's row; section 8, the accounts row; section 10, signing in; and section 12, where the
-  archive's password code becomes a candidate.
-- *Mail:* 200 codes a day is enough to start. Well before NM nears Gmail's limit it will need a mail service of its own, at about
-  1 to 3 paise a mail on the services' list prices of 15 December 2026.
+**DQ-12. One-time codes: by email in version 1, by SMS in version 2.** Section 3.4; FR-57, FR-70, FR-72 and FR-77. With no
+mobile number to guard it, the trial is guarded by one for each email address and a daily number of new accounts.
+
+**DQ-13. Email and password, as a third way to sign in.** Section 3.7; FR-34 and FR-76. With it the owner accepted:
+- a code by email when a password is used on a device NM does not know;
+- long passwords with no rule about symbols, in place of the archive's rule of 6 September 2026 (8 characters, with four kinds of
+  character);
+- the owner's own account through Google or Microsoft only;
+- that someone who has lost every way they have to sign in cannot be let back in, in version 1.
+
+**For the owner to set before launch:** how much the trial gives.

@@ -119,7 +119,7 @@ waiting, and the papers waiting to be read.
 | *waiting* | *running* | A worker claims it (H48), by the order below |
 | *waiting* | *stopped* | The advocate presses Stop before it starts |
 | *running* | *done* | The reply is saved (H26) |
-| *running* | *paused* | A failure with a code pauses it, such as `gateway.provider_temporary`, `turn.safety_stop`, `access.allowance_used` (DQ-11), `turn.step_repeats`, `store.write_failed` or `unclassified`. The advocate is told why, in plain words |
+| *running* | *paused* | A failure with a code pauses it, such as `gateway.provider_temporary`, `turn.safety_stop`, `access.allowance_used` (DR-015), `turn.step_repeats`, `store.write_failed` or `unclassified`. The advocate is told why, in plain words |
 | *running* | *stopped* | The advocate presses Stop |
 | *running* | *waiting* | The worker's hold runs out (a crash), or the worker is being restarted on purpose. The turn keeps its place in line |
 | *paused* or *stopped* | *waiting* | Continue, or a new message from the advocate |

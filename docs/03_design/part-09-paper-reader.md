@@ -112,7 +112,7 @@ read from its image, so it shows only what is visible.
 | `upload.malware` | The checker finds malware | Not read; the advocate is told |
 | `upload.unchecked` | The checker is unavailable | Waits unread; checked when back; the owner is emailed |
 | `paper.unreadable_now` | A page could not be read just now, such as the provider being busy past its tries | Marked unread, and read again later |
-| `access.allowance_used` | The allowance ran out before or while the paper was being read (DQ-11) | The pages already read are kept, the rest are marked unread, and reading carries on once there is more allowance |
+| `access.allowance_used` | The allowance ran out before or while the paper was being read (DR-015) | The pages already read are kept, the rest are marked unread, and reading carries on once there is more allowance |
 | `paper.locked` | The file is locked with a password | Not read; the advocate is asked for an unlocked copy |
 | `paper.damaged` | The file cannot be opened | Not read; the advocate is told |
 | `paper.kind_not_read` | A kind of file NM does not read | Not read; the advocate is told which kinds NM reads |

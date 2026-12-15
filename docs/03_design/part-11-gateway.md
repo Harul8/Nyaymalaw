@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.6, for the owner's review |
+| Status | Draft 0.7, for the owner's review. H55 and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md) |
+| Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
 
 *Why this part exists: confidentiality is decided by what leaves NM. If every call that leaves passes through one place, that
 place can refuse what is not allowed, record what went where, and a test can prove nothing leaves any other way (AD-11).*
@@ -40,8 +40,8 @@ The list also says what kind of material each processor may receive. The gateway
 | Cloud storage for backups | Locked backups only | To be chosen and approved before launch (AD-19) |
 | A web search service | Search queries, and requests to open a page | A separate service, chosen as [part-10-authority-sources.md](part-10-authority-sources.md) section 4 says (DQ-6, DR-011), and approved by the owner before web search is switched on (AD-6) |
 | The owner's Gmail account | Alerts: a code, its meaning, a time and a count | DR-002, AD-10 |
-| The owner's Gmail account, for a user | *(Proposed, DQ-12, DQ-13)* To the user's own email address, in fixed words: a one-time code, or a notice about their account | On acceptance of DQ-12 |
-| An SMS service *(version 2)* | A mobile number and a one-time code, in fixed words (DQ-12) | To be chosen and approved by the owner before version 2 |
+| The owner's Gmail account, for a user | To the user's own email address, in fixed words: a one-time code, or a notice about their account | DR-015 |
+| An SMS service *(version 2)* | A mobile number and a one-time code, in fixed words (FR-77) | To be chosen and approved by the owner before version 2 |
 | Google and Microsoft sign-in | The steps of signing in only | AD-15 |
 
 The tunnel (02 section 9) carries the page's traffic into NM. NM never calls it, so it is not on this list. It stays on 02's
@@ -62,7 +62,7 @@ Every card here is at version 1. Every call through the gateway:
 | Used by | The engine (the lead, search agents, the reviewer, the other-side tool) and the paper reader (reading scans, hearing voice notes, translating) |
 | Purpose | Every call to a model. |
 | Input | The approved version's fingerprint *(strict)*. The instructions. The material: the matter's text, page images or recordings, with papers inside a block marked as evidence, as the calling part built it (02 section 10). The tools offered, by their card names *(strict)*. Where code will act on the output, the shape it must have *(strict)*. The numbers of the turn, step, account and matter *(strict)*. |
-| Task | 1. Checks the processor and the kind. 2. Works out the fingerprint itself, from the instructions, the model and how hard it reasons, and refuses the call unless that fingerprint is approved (FR-36). Instructions changed under an approved fingerprint are refused too. 3. Checks the account's balance, and sets aside the most the call could cost; with nothing left, refuses the call (section 4; DQ-11). 4. Sends the call, asking the provider not to keep it, so matter text is not stored with the provider (Q-2, 02 section 7). 5. Tries temporary failures again (section 4). 6. Meters the tokens and cost, takes the cost off the balance, and records the model the provider actually used (FR-33). |
+| Task | 1. Checks the processor and the kind. 2. Works out the fingerprint itself, from the instructions, the model and how hard it reasons, and refuses the call unless that fingerprint is approved (FR-36). Instructions changed under an approved fingerprint are refused too. 3. Checks the account's balance, and sets aside the most the call could cost; with nothing left, refuses the call (section 4; DR-015). 4. Sends the call, asking the provider not to keep it, so matter text is not stored with the provider (Q-2, 02 section 7). 5. Tries temporary failures again (section 4). 6. Meters the tokens and cost, takes the cost off the balance, and records the model the provider actually used (FR-33). |
 | Output | The model's output, as it came. Tokens, cost, the model actually used, and the provider's own request number. |
 | Failures | `access.allowance_used`, `gateway.provider_temporary`, `gateway.provider_refused`, `gateway.instructions_not_approved`, `gateway.not_allowed`, `gateway.key_missing`. |
 | Side effects | The provider is paid for the call. The caller saves the output at once (H28), because the provider keeps no copy. |
@@ -130,7 +130,7 @@ With fixed words and a code, there is none.
 | Failures | `gateway.provider_temporary`, `gateway.provider_refused` (the provider refused the code), `gateway.key_missing`. |
 | Bound | 30 seconds. |
 
-**H55. A one-time code or account notice** *(proposed, DQ-12, DQ-13)*
+**H55. A one-time code or account notice** *(DR-015)*
 
 | | |
 |---|---|
@@ -170,7 +170,7 @@ new version and its changes, and NM uses none of them until approved. Until then
 code, with the date of its prices. The cost goes into the call's event and its outgoing-data entry. The turn runner holds
 the safety stops (AD-8) and reads the cost from there. Each month the totals are compared with the provider's bill.
 
-**The balance (DQ-11).** Every model call passes through here, so this is the one place where the check cannot be missed.
+**The balance (FR-73, DR-015).** Every model call passes through here, so this is the one place where the check cannot be missed.
 - *Before the call,* in one transaction on the accounts file: if the balance, less what is already set aside for calls under
   way, is above nothing, the most this call could cost is set aside. Otherwise the call is refused with
   `access.allowance_used` and nothing is sent.
@@ -257,7 +257,8 @@ The part counts as built when:
 | Requirement or decision | Where |
 |---|---|
 | FR-33, FR-36 | H29, H12 |
-| FR-34, AD-15 | H33 |
+| FR-34, FR-70, FR-76, AD-15 | H33, H55 |
+| FR-73, DR-015 | The balance (section 4) |
 | FR-35, AD-11, DR-008 | Sections 1 to 3 |
 | FR-37, FR-57 | Metering (section 4) |
 | FR-62, FR-63, AD-19 | H31 |

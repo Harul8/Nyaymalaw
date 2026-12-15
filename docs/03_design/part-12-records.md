@@ -71,7 +71,7 @@ matter. The kind of error and the place in the code are enough to find the fault
 | | |
 |---|---|
 | Used by | The turn runner, each day, after H40 |
-| Purpose | Find any account whose balance does not agree with the recorded costs of its calls (DQ-11). |
+| Purpose | Find any account whose balance does not agree with the recorded costs of its calls (FR-73, DR-015). |
 | Input | None. |
 | Task | For each account, adds up the recorded cost of the calls charged since the last check, and compares it with what came off the balance in that time ([part-11-gateway.md](part-11-gateway.md), section 4). |
 | Output | The accounts that differ, and by how much. |

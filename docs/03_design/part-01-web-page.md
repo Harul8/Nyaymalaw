@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Status | Draft 0.7, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)) |
+| Status | Draft 0.8, for the owner's review. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)) |
 | Date | 15 December 2026 |
 | Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: nine boards, one for each group of screens in section 3. Accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right |
 | Part of | [03 Design](README.md) |
-| Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md) |
+| Built on | 02 section 3 (part 1), sections 2 and 9; AD-5, AD-15, AD-16; DD-4; [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md) |
 
 *Why this part exists: everything the advocate and the owner see is drawn here, and nothing else. Keeping the screens apart
 from the work means a screen can be redrawn without touching how NM thinks, and the work can change without breaking a screen.
@@ -57,7 +57,7 @@ with the words that matter marked; the public pages' layout, with the sample ans
 **Changed, because the requirements changed:**
 - **Recent work** sits in a strip under the top bar, the open matter marked, with all matters and the archive one step
   away. The archive kept it in a list of its own on the left (the owner, 15 December 2026).
-- **Signing in** offers Google and Microsoft first, and an email address and password below them (DQ-13, proposed). The
+- **Signing in** offers Google and Microsoft first, and an email address and password below them (DR-015). The
   archive's screens for this return: sign in, join, forgot password, set a new password, confirm by code (`app/index.html`).
   Codes take the place of its emailed links.
 - **The matter board** shows each dispute and the sentence that says where it now stands (FR-30, AD-16).
@@ -93,10 +93,10 @@ anyone, is signed in, so the top bar can show them.
 
 | Screen | What it shows | Cards | Serves |
 |---|---|---|---|
-| Sign in | Two buttons first: continue with Google, continue with Microsoft. Below them, an email address and password, with *Join* and *Forgot password*, and a button to show the password (DQ-13, proposed; not yet on the mock-up). On a device NM does not know, the code sent to that address. When the day's new accounts are used up, a new person is told that joining opens again tomorrow (DQ-12) | H1, H56 | FR-34 |
-| Forgot password | The address; then the code sent to it and the new password, with what a good one needs said beside it (DQ-13, proposed; not yet on the mock-up) | H56 | FR-34 |
-| Register | Shown once, after the first sign-in: the name; where the email address is not yet confirmed, the code sent to it (DQ-12, proposed; not yet on the mock-up); whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use and the privacy notice, each with its version. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
-| Profile | The user's details, to see and change; the email address, shown but not changed; the ways they sign in, to add one, remove one or change the password (DQ-13); how much allowance is left, and how to ask for more; each device signed in to the account, named as its browser names it, and signing one out (DR-014); closing the account, after the page says plainly what will be deleted | H51, H52, H41, H56 | FR-57, FR-70, FR-73 |
+| Sign in | Two buttons first: continue with Google, continue with Microsoft. Below them, an email address and password, with *Join* and *Forgot password*, and a button to show the password (DR-015; not yet on the mock-up). On a device NM does not know, the code sent to that address. When the day's new accounts are used up, a new person is told that joining opens again tomorrow (DR-015) | H1, H56 | FR-34 |
+| Forgot password | The address; then the code sent to it and the new password, with what a good one needs said beside it (DR-015; not yet on the mock-up) | H56 | FR-76 |
+| Register | Shown once, after the first sign-in: the name; where the email address is not yet confirmed, the code sent to it (DR-015; not yet on the mock-up); whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use and the privacy notice, each with its version. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
+| Profile | The user's details, to see and change; the email address, shown but not changed; the ways they sign in, to add one, remove one or change the password (DR-015); how much allowance is left, and how to ask for more; each device signed in to the account, named as its browser names it, and signing one out (DR-014); closing the account, after the page says plainly what will be deleted | H51, H52, H41, H56 | FR-57, FR-70, FR-73 |
 
 ### 3.3 The advocate's workspace
 
@@ -110,7 +110,7 @@ anyone, is signed in, so the top bar can show them.
 | The matter board | On the left of the conversation: each dispute, and the sentence that says where it now stands; then the time limits code worked out (H50), nearest first, each opening its working in the reading pane (DR-014). A Papers button lists the matter's papers in the reading pane, as the archive's Files button did | H7 | FR-30, AD-16 |
 | The reading pane | On the right of the conversation. Opened from a citation, or from the board: the passage, with the words relied on marked; for a provision or judgment, the whole of it to scroll; for a page of the papers, the page, and beside a translated page its original; for a web result, the page as found, marked as not held law; for a date or sum, code's working | H7 | FR-11, FR-38, FR-68 |
 | The advocate's own folder | The items, each with its name and when to use it; add, change or remove an item and its files | H42 | FR-69 |
-| Usage | How much allowance is left, brought up to date after every message; a warning when little is left; when it is used up, a plain message, a turn under way shown as paused, and how to ask for more (DQ-11) | H52 | FR-73 |
+| Usage | How much allowance is left, brought up to date after every message; a warning when little is left; when it is used up, a plain message, a turn under way shown as paused, and how to ask for more (DR-015) | H52 | FR-73 |
 
 ### 3.4 The owner's console screens
 
@@ -148,8 +148,8 @@ The owner approves the words, and should have them checked by a lawyer before la
 What must change from the archive's words:
 - **Signing in.** NM learns from Google or Microsoft only the user's email address (AD-15). For those who choose a password, NM
   keeps it only in a form that cannot be read back, and sends codes, never a link. To stop guessing, it keeps for one day a
-  coded mark of the network address a wrong password came from, not the address itself (DQ-13). For a year after an account is
-  closed, it keeps a coded mark of the email address, so that a trial is given once (DQ-12).
+  coded mark of the network address a wrong password came from, not the address itself (DR-015). For a year after an account is
+  closed, it keeps a coded mark of the email address, so that a trial is given once (FR-57).
 - **What NM keeps about the user:** the email address, the name, the statement of FR-53, which notices were accepted and when,
   signed-in sessions, and how much allowance has been used (FR-70, FR-73).
 - **Where matters are kept and who sees them:** on NM's own computer, locked (DD-2); daily backups, locked, in cloud storage;
@@ -230,7 +230,7 @@ The page offers no stand-in of its own: the front door's tests drive it through 
 - The allowance: the warning when little is left; a message refused with nothing left, its words still in the box; a turn paused
   when it runs out, and continued after the owner gives more.
 - Joining: a code typed wrong, one that has run out, and the right one.
-- Email and password (DQ-13): join; sign in on a second device with a code; a wrong password, then a pause; forgot password with
+- Email and password (DR-015): join; sign in on a second device with a code; a wrong password, then a pause; forgot password with
   the code; a password added to a Google account; joining on a day when it is full.
 - The folder: add an item with a file, change it, remove it.
 - From the archive (DR-014): dictate a message and correct it before sending; open "How NM checked this reply"; the
@@ -274,7 +274,7 @@ The part counts as built when:
 | FR-22, FR-29, FR-65, FR-67 | Section 3.3, progress; sections 7 and 8 |
 | FR-24 | Section 7, "received" only when saved |
 | FR-30, AD-16 | Section 3.3, the matter board |
-| FR-34, FR-53, FR-57, FR-58, FR-70, AD-15 | Section 3.2 |
+| FR-34, FR-53, FR-57, FR-58, FR-70, FR-76, AD-15 | Section 3.2 |
 | FR-36, FR-37, FR-54, FR-64, FR-72 | Section 3.4 |
 | FR-50, FR-51, FR-59 | Section 3.3, recent work |
 | FR-55 | Section 7, phones; section 11 |
@@ -284,6 +284,7 @@ The part counts as built when:
 | Q-2 | Section 1, nothing loaded from another website |
 | DD-4 | Section 2 |
 | DR-014 | Sections 3.2 and 3.3: dictation, the fold under each reply, time limits on the board, signed-in devices |
+| DR-015 | Section 3.2: an email address and password, the code, a forgotten password; section 3.3: the usage screen |
 
 ## 15. Four things carried over from the archive (DQ-10, accepted)
 
