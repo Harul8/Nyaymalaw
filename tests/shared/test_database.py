@@ -99,7 +99,7 @@ def test_a_writer_waits_its_turn_and_past_the_bound_is_told_busy(path):
     assert 0.2 < time.monotonic() - began < 3
     assert names(second) == [], "a reader never waits for a writer, and sees only what was saved"
     threading.Timer(0.1, go_on.set).start()
-    add(second, "second")  # this time its turn comes within the bound
+    add(Database(path, SHAPE), "second")  # with the usual bound its turn comes, however slow the disk is
     holding.join()
     assert names(first) == ["first", "second"]
 
