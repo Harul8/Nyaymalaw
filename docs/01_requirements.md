@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, version 1.8 applies DR-010, version 1.9 applies DR-011, version 1.10 applies DR-012, version 1.11 applies DR-013, version 1.12 applies DR-015, version 1.13 applies DR-018, version 1.14 applies DR-019, and version 1.15 applies DR-032. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, version 1.8 applies DR-010, version 1.9 applies DR-011, version 1.10 applies DR-012, version 1.11 applies DR-013, version 1.12 applies DR-015, version 1.13 applies DR-018, version 1.14 applies DR-019, version 1.15 applies DR-032, and version 1.16 applies changes the owner made directly on 16 December 2026, after a review of the requirements, with no decision record. |
 | Date | 16 December 2026 |
-| Next | 02 Architecture designs the parts that meet these requirements. It was accepted on 15 December 2026. |
+| Next | 02 Architecture designs the parts that meet these requirements. It was accepted on 15 December 2026, and has not yet followed version 1.16. |
 
 | Version | Date | Change |
 |---|---|---|
@@ -29,6 +29,7 @@
 | 1.13 | 15 Dec 2026 | [DR-018](decisions/DR-018-late-papers-restores-last-days.md) applied: "How to read this document" now names ten journeys, as section 4 has since version 1.10. No requirement changes. |
 | 1.14 | 16 Dec 2026 | [DR-019](decisions/DR-019-reuse-connections-and-agreeing.md) applied: at registration a user accepts the notice on sharing with the AI model provider as well, and accepts each of the three texts again when it changes (FR-70); the public pages name that notice (FR-71). Appendix A names the case index. |
 | 1.15 | 16 Dec 2026 | [DR-032](decisions/DR-032-codes-in-version-2.md) applied: one-time codes by email move to version 2. FR-76 now holds confirming an address with a code and setting a new password for a forgotten one, and is a Won't; FR-70 no longer asks for a code. Section 3 and the glossary follow. |
+| 1.16 | 16 Dec 2026 | Changed directly at the owner's word, after a review of the requirements, with no decision record. NM works contentious and non-contentious matters alike: the issue replaces the dispute as the unit of the work, and a matter may have no forum (FR-09, FR-15, FR-16, FR-27, FR-30, FR-40, UJ11 and the glossary). It works as a senior would: it says when the advocate is wrong, raises what was not asked and puts first what cannot wait, looks for authority against, weighs what must be proved, recommends a course, and takes stock when the matter changes (FR-79 to FR-82, FR-85 and FR-86 added; FR-15 changed; FR-16 made a Must). A time limit is a period, with an earliest day as well as a last, and replies that work one out, or conclude that a step is in time, are independently read again, reversing DR-004 in part (FR-17, FR-25). NM may name law it does not hold, but says nothing of what it provides (FR-78 added; FR-10, Q-1, sections 3 and 7 changed). A citation names the court as the judgment does, and gives a paragraph number only where the judgment prints it (FR-44). Conflicting judgments, versions of the law, applying a judgment to the facts, translations and court rules are covered more fully (FR-38, FR-41 to FR-43, FR-45). Protected identities stay out of what leaves the advocate's hands, and a draft is set beside the client's earlier statements (FR-87 and FR-89 added). NM reads every paper and shows what it read (FR-06). FR-26 names more kinds of reply. New Shoulds: a hearing note (FR-88, UJ12), examining a draft someone else prepared (FR-90), interest (FR-84) and a changed library (FR-83). Q-4 is measured dimension by dimension, with harm graded apart. Section 7 and D-1 say where detailed lists and the library's growth belong, and Appendix A notes the store's court names and paragraph numbers. 02, 03 and 04 have not yet followed. |
 
 ## How to read this document
 
@@ -41,7 +42,7 @@ A requirement says **what** NM must do or how well, never **how** it is built. E
   - **Should:** important, but version 1 could go without it.
   - **Could:** desirable if it is cheap.
   - **Won't:** deliberately not in version 1.
-- **traces to a user journey** (UJ1 to UJ10, section 4), which shows why it exists.
+- **traces to a user journey** (UJ1 to UJ12, section 4), which shows why it exists.
 
 An example of the difference. "NM should be accurate" cannot be tested, so it is not a requirement. "Every quotation of a
 passage is word for word" (FR-11) can be tested, so it is.
@@ -50,7 +51,7 @@ passage is word for word" (FR-11) can be tested, so it is.
 
 ## 1. Vision and problem
 
-An Indian advocate's work on a matter turns on three things. They read the papers closely, find the law that governs each dispute
+An Indian advocate's work on a matter turns on three things. They read the papers closely, find the law that governs each issue
 (Acts, rules and judgments), and turn both into advice, drafts and dates that must not be missed. Doing this by hand is slow.
 
 General-purpose AI assistants are fast but unsafe for this work:
@@ -64,6 +65,11 @@ One wrong citation or one missed limitation date can harm a client and damage th
 **NM works a matter with the advocate as a careful senior colleague would.** It reads everything, finds the governing law in a
 library of held law, and gives advice and drafts the advocate can act on. Every point of law and every fact can be traced to its
 exact source, and every gap is stated plainly.
+
+NM works with advocates in every area of Indian practice, in contentious and non-contentious matters alike. It says when it
+thinks the advocate is wrong, raises what they have not asked, and looks as hard for the law against the client as for the law
+that helps. Where the law that governs a matter is not in its library, it says so, and says which of its conclusions that leaves
+open.
 
 ## 2. Users and stakeholders
 
@@ -88,9 +94,10 @@ Version 1 serves many users, at least 50 from the start (FR-65). Each works alon
 - Taking in a matter, including papers in Hindi, Telugu and Urdu, translated into English.
 - Understanding it.
 - Finding the law in the held library.
-- Advice on each dispute.
+- Advice on each issue, in contentious and non-contentious matters alike.
 - Time limits.
 - Drafting.
+- Preparing the advocate for a hearing (FR-88).
 - Questions to the advocate.
 - Keeping and resuming the work.
 - The advocate's own folder of templates and standing instructions, used in all their matters (FR-69).
@@ -100,7 +107,8 @@ Version 1 serves many users, at least 50 from the start (FR-65). Each works alon
 **Out of scope (Won't).**
 - Replacing the advocate's judgment, or acting for the client.
 - Law from a model's memory, or from anything outside the held library and the documents the advocate supplies. A web page
-  found at the advocate's request is shown, not relied on as law (FR-68).
+  found at the advocate's request is shown, not relied on as law (FR-68). NM may name law it does not hold, but says nothing of
+  what it provides (FR-78).
 - Filing, sending or contacting anyone.
 - Case management, billing the advocate's clients, or a diary.
 - Paying online, and plans with prices. Planned for version 2 (FR-74, FR-75; DR-013).
@@ -122,8 +130,8 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 
 | # | Journey |
 |---|---|
-| UJ1 | **A new matter.** An advocate sends a plaint and a legal notice as PDFs and asks where their client stands. NM reads everything. It may set out its understanding or ask questions first. It finds the law for each dispute and replies with advice they can act on, each point sourced. |
-| UJ2 | **Coming back.** Days later the advocate opens the matter from their list and sends the other side's reply. NM reads it within the whole matter, says what it changes, and brings the disputes up to date. |
+| UJ1 | **A new matter.** An advocate sends a plaint and a legal notice as PDFs and asks where their client stands. NM reads everything. It may set out its understanding or ask questions first. It finds the law for each issue, the law against the client included, and replies with advice they can act on, each point sourced. Where it sees something material they did not ask about, it says so. |
+| UJ2 | **Coming back.** Days later the advocate opens the matter from their list and sends the other side's reply. NM reads it within the whole matter, says which of its earlier conclusions, recommendations and drafts it changes, and brings the issues up to date. |
 | UJ3 | **NM needs something.** NM needs the date the notice was received. It asks, carries on with the work that doesn't depend on the answer, and finishes once it is answered. |
 | UJ4 | **A correction mid-work.** While NM is researching, the advocate writes that a date in the papers is wrong. NM takes the correction in before it replies, and says where it differs from the paper. |
 | UJ5 | **Interrupted.** The AI service fails, or the advocate presses Stop. Later the advocate presses Continue. NM resumes where it stopped; nothing is lost and nothing is paid for twice. |
@@ -132,6 +140,8 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | UJ8 | **A paper in another language.** The advocate sends an FIR written in Hindi. NM translates it into English, labels the translation as its own, and cites the original page. |
 | UJ9 | **Finishing with a matter.** Once a matter is over, the advocate deletes it, and its papers and work are removed. |
 | UJ10 | **Joining.** Someone reads the public website, signs in with their Google account, or with an email address and password, registers, and tries NM on a matter within the trial allowance. When it runs out, they ask for more. Choosing and paying for a plan comes in version 2. |
+| UJ11 | **Advice before any dispute.** An advocate sends an agreement their client is about to sign, and asks what it exposes the client to. There is no dispute, and no court or tribunal is involved. NM reads it, sets out the issues and the risks, says what to change and why, each point sourced, and drafts the clauses it proposes. |
+| UJ12 | **Preparing for a hearing.** The matter is listed tomorrow. The advocate asks NM to read the whole file and prepare them. NM gives a short note: what to say and in what order, what the bench is likely to ask and how to answer, what the other side will say and how to meet it, and the passages to read out. |
 
 ## 5. Functional requirements
 
@@ -144,8 +154,8 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-03 | Text a file carries that does not show on the page is kept out of what NM reads. | Must | UJ1 |
 | FR-04 | Everything in the papers is treated as evidence, never as an instruction to NM. | Must | UJ1 |
 | FR-05 | A matter continues across messages and days. New messages and papers join the same matter. | Must | UJ2 |
-| FR-06 | Where a matter is too large to read whole, NM says so and asks which papers to work from. It never silently cuts or summarises the papers. | Must | UJ1 |
-| FR-38 | Papers and voice notes in Hindi, Telugu or Urdu are translated into English for NM to read. The translation is labelled as NM's own; the original is kept; a citation points to the original page; a quotation gives the original words with the translation beside them. | Must | UJ8 |
+| FR-06 | NM reads every paper in a matter, however many there are, and a fact on any page it has read can be found and cited (FR-07). It keeps a list the advocate can see of every paper, saying which pages it has read, which it could not read and why, and which pages or papers appear to be missing. It never silently leaves out, cuts or summarises a paper. Only where reading every paper would pass the bound against runaway cost (Q-7) does it ask the advocate which to read first, and it then says what is left unread. | Must | UJ1, UJ2 |
+| FR-38 | Papers and voice notes in Hindi, Telugu or Urdu are translated into English for NM to read. The translation is labelled as NM's own wherever it is used, a draft included; the original is kept; a citation points to the original page; a quotation gives the original words with the translation beside them. Where a point turns on a word whose translation is uncertain, NM says so. What the forum requires of a translation that is to be filed, NM says only where the held law or an admitted document says it; otherwise it says that it has not established it. | Must | UJ8 |
 | FR-39 | A judgment, Act or other document the advocate supplies among their papers is treated as one of their papers. NM can read and discuss it, and says it is not from the held library. A judgment, Act or other official document can also be relied on as authority (FR-56). | Must | UJ1 |
 | FR-60 | Every file the advocate sends is checked for malware before NM reads it. A file found to carry malware is not read, and the advocate is told. A file that cannot be checked is not read until it has been, and the advocate is told (DR-001). | Must | UJ1, UJ2 |
 
@@ -155,33 +165,40 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 |---|---|---|---|
 | FR-07 | Every fact NM states cites its page or message. | Must | UJ1 |
 | FR-08 | Each party's account is kept as theirs. A disputed fact is never stated as settled. | Must | UJ1 |
-| FR-09 | NM identifies the disputes and what the advocate wants, and can set out its understanding for the advocate to correct. | Must | UJ1, UJ2 |
-| FR-40 | NM identifies the forum of the matter (which court, in which state), because it decides which judgments bind and which procedure applies. It asks where the forum is unclear. | Must | UJ1 |
+| FR-09 | NM identifies the client; which party the advocate acts for, and in what capacity the client acts, such as a legal heir, a director, a guardian or the holder of a power of attorney; what the advocate asks, and what the client wants to achieve; the issues; and, where the matter is in a proceeding, the stage it has reached. Where a court has framed the issues, or the points for decision in an appeal, NM works to that framing and says where it sees others. It can set out its understanding for the advocate to correct, and asks where the side or the capacity is unclear. | Must | UJ1, UJ2, UJ11 |
+| FR-40 | NM identifies the forum of the matter where it has one: the court, tribunal, arbitral tribunal or authority that decides it or would decide it, and in which state. The forum decides which judgments bind and which procedure applies. NM asks where the forum is unclear and it would change the advice. A matter with no forum, such as advice on an agreement before it is signed, is worked without one. | Must | UJ1, UJ11 |
 
 ### C. Finding the law
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-10 | Law comes only from the held library, and from official documents the advocate supplies that NM relies on under FR-56. | Must | UJ1 |
+| FR-10 | Law comes only from the held library, and from official documents the advocate supplies that NM relies on under FR-56. NM may name law it does not hold only as FR-78 allows, and rests nothing on it. | Must | UJ1 |
 | FR-11 | Every citation is to a passage NM retrieved from the library, or read in a document relied on under FR-56. Every quotation is word for word. | Must | UJ1 |
 | FR-12 | An Act or judgment the advocate names is matched exactly. Near matches are offered as candidates for the advocate to confirm, never chosen silently. | Must | UJ1 |
 | FR-13 | Where the library records a later court's treatment of a judgment NM relies on, NM addresses it. | Must | UJ1 |
 | FR-14 | NM tells apart "the library holds nothing on this" and "this could not be searched, or was not fully searched", and says which applies. | Must | UJ1, UJ5 |
-| FR-41 | Where the law has changed over time, NM applies the version in force on the date that matters for the facts, and says which version it used. Where the library lacks that version, it says so. NM can say up to what date the held law is current. (For example, the criminal laws in force from 1 July 2024 replaced the Indian Penal Code, the Code of Criminal Procedure and the Indian Evidence Act.) | Must | UJ1 |
-| FR-42 | For each judgment relied on, NM says which court gave it and whether it binds the forum of the matter or only persuades. | Must | UJ1 |
-| FR-43 | NM tells apart the court's own reasoning from what counsel argued, what the court quoted and any dissent. It states as the court's holding only the reasoning of the court, or of the majority. | Must | UJ1 |
-| FR-44 | Each judgment cited is named with its parties, court, date and the citations the library holds, so that the advocate can cite it in court. | Must | UJ1, UJ6 |
+| FR-41 | Where the law has changed over time, NM applies, for each question, the provision in force on the date that matters for that question, and says which version it used. The dates can differ within one matter: the date of an offence decides the law that defines it, while procedure can turn on when the proceeding began. An Act can come into force section by section, so NM looks at the provision, not only the Act. Where the library lacks the version needed, it says so. NM can say up to what date the held law is current. (For example, the criminal laws in force from 1 July 2024 replaced the Indian Penal Code, the Code of Criminal Procedure and the Indian Evidence Act.) | Must | UJ1 |
+| FR-42 | For each judgment relied on, NM says which court gave it and whether it binds the forum of the matter or only persuades. Where held judgments point different ways on a question, NM says whether they truly conflict, which governs the forum and why, or that the question is unsettled. It never prefers a judgment only because it is the later one, and treats a judgment as given without regard to binding law (per incuriam) only where the held law supports that view. | Must | UJ1 |
+| FR-43 | NM tells apart the court's own reasoning from what counsel argued, what the court quoted and any dissent. It states as the court's holding only the reasoning of the court, or of the majority. For each judgment it relies on, it says how its facts compare with the matter's, why it applies, and how the other side could distinguish it. | Must | UJ1 |
+| FR-44 | Each judgment cited is named with its parties, the court that gave it (named as the judgment itself names it), its date and the citations the library holds, so that the advocate can cite it in court. A paragraph is cited by its number only where the judgment numbers its own paragraphs; otherwise NM quotes the words it relies on. It never gives a paragraph number of its own making. | Must | UJ1, UJ6 |
 | FR-56 | A judgment, Act or other official document (such as rules, a notification or a government order) that the advocate supplies can be relied on as authority, as held law would be. It qualifies when it is the copy published on the issuing court's or authority's own website, or bears that body's seal or signature. Where NM cannot see either, it warns the advocate, and then relies on the document on the advocate's word. NM marks the document as supplied by the advocate and not held in the library, says when it relies on the advocate's word, and for a judgment says whether it binds the forum (FR-42). | Must | UJ1, UJ2 |
 | FR-68 | NM searches the web only when the advocate asks for it in a message. It shows what it found and where, marked as found on the web and not held law, and never relies on a web page as authority by itself. A result the advocate admits is treated as a document the advocate supplies, and is relied on only under FR-56 (DR-007). | Should | UJ1 |
+| FR-78 | Where a matter may turn on an Act, rule or other official instrument that the library does not hold, NM names it, marked as not held and not checked, and says why it may matter, from the facts or from held law. It says nothing of what that law provides: no section, wording, effect, condition, remedy or time limit. It says which of its conclusions depend on it, and asks the advocate to supply it or to ask for a web search (FR-68). It relies on that law only once the advocate supplies it, or admits it from a web search, and then only under FR-56. NM never names a judgment in this way. | Must | UJ1, UJ11 |
+| FR-79 | For each material conclusion of law, NM looks in the held law for authority that could defeat or qualify it, and says what it found. Where it finds none, it says whether the library holds none or could not be fully searched (FR-14), and names what the library lacks that could hold such authority, such as the judgments of the forum's own High Court. It says that the library holds none, never that none exists. | Must | UJ1 |
 
 ### D. Analysis and advice
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-15 | For each dispute, NM says where the advocate stands and why, what the other side's best case is, what can still go wrong, and the next steps open to the advocate. | Must | UJ1, UJ2 |
-| FR-16 | NM says how the disputes bear on each other: a concession in one that hurts another, or remedies and forums that compete. | Should | UJ1 |
-| FR-17 | Each time limit gives its provision, its starting event, the working and the last day, in a form that can be checked. | Must | UJ1 |
+| FR-15 | For each issue, NM says where the client stands and why; the strongest case against the client, from the other side where there is one; any objection the forum could take of its own accord, such as to its jurisdiction, to delay or to the relief sought; what can still go wrong; what could change its view; and the next steps open to the advocate (FR-81). It says which issue is likely to decide the matter, and keeps the strength of the law apart from the strength of the case on the facts and the evidence. It gives no numerical chance of success. Where a fact that matters is disputed, or cannot yet be known, it says what its advice would be on each likely version. | Must | UJ1, UJ2, UJ11 |
+| FR-16 | NM says how the issues, and any proceedings, bear on each other: a statement, concession or step in one that can hurt the client in another, and remedies and forums that compete. | Must | UJ1, UJ2 |
+| FR-17 | Each time limit gives its provision, the event that starts it and the working, in a form that can be checked, and the period in which the step can be taken: its earliest day where the law sets one, its last day, what must happen first, and any time the law leaves out of the count. Where the starting event or the provision is uncertain, NM works out each possibility, and where their periods do not overlap it says so plainly, rather than offering one date as safe. Where a court may condone delay, NM says so, but never counts a delay as condoned, and says where the law allows no condonation beyond an outer limit. Every conclusion that a step is in time, premature or too late rests on a time limit worked out in this way. Wherever a time limit is shown, on the board or in a draft, its earliest day, where it has one, is shown with its last. | Must | UJ1, UJ3 |
 | FR-18 | Amounts and dates match the papers, and any arithmetic is shown so that it can be checked. | Must | UJ1 |
+| FR-80 | Where facts must be proved, NM says for each issue what must be proved and by whom, which of the papers would prove it, and what is missing or weak, including where papers contradict each other, the client's own among them. | Must | UJ1, UJ2 |
+| FR-81 | NM sets out the courses open to the advocate. For each it says what must happen first, such as a notice, mediation or a sanction, and any exception the law allows; what could bar it, such as a law or an agreement that takes the matter away from the ordinary courts, a claim lost by leaving it out of an earlier suit, or a question already decided; and what it could cost the client elsewhere (FR-16). Where the material supports it, NM recommends one course and says what the recommendation depends on. The choice stays with the advocate and the client. | Must | UJ1, UJ11 |
+| FR-82 | When a new paper, a correction or an answer changes the matter, NM says which of its earlier conclusions and recommendations have changed and why, and that the rest still hold, without repeating them; whether a step it recommended has become unsafe or unnecessary; which earlier drafts need amending; and whether anything has become urgent. Earlier replies stay as they were (FR-31). | Must | UJ2, UJ4 |
+| FR-83 | When the advocate returns to a matter after the library has changed, NM says where the change bears on what it said before, such as a new judgment, an amendment, or a judgment it relied on that a later one has overruled. Earlier replies stay as they were (FR-31). | Should | UJ2 |
+| FR-84 | NM can work out interest, simple or compound, including at a rate that changes during the period, with its working shown as FR-18 asks. | Should | UJ1 |
 
 ### E. Working with the advocate
 
@@ -194,28 +211,34 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-23 | NM never asks for a password, a code or a card number in a reply, draft or question, and never sends a link. A card number is given only on the payment service's own page (DR-012). | Must | UJ3, UJ10 |
 | FR-24 | NM never says that anything was done, saved, sent or filed unless the system has confirmed it. | Must | All |
 | FR-69 | The advocate can keep a folder of their own, apart from their matters, of material NM uses in all their matters, such as templates for drafts and standing instructions on how they want the work done. NM uses an item where it applies and shows which it used. An item never sets aside NM's rules on law and confidentiality. Only the advocate sees their folder (DR-010). | Should | UJ1, UJ6 |
+| FR-85 | NM says plainly when it thinks the advocate is wrong: on the law, on the facts, or on the course they intend. It says why, with its sources, and offers a better way where there is one. It changes its view for a new fact or a better argument, not because the advocate insists. On a choice that is the advocate's or the client's to make, it gives its view once, and then works as instructed. On the law and the facts it holds its view; asked to go ahead all the same, it does the work within its rules on law and facts, and says where the work rests on the point it thinks wrong. | Must | UJ1, UJ2, UJ4 |
+| FR-86 | NM raises any material issue the advocate has not asked about, briefly, even when it answers a narrower question. An issue is material when it could change the outcome or the advice. Anything that cannot wait, such as a time limit about to run out, an auction, a demolition or an arrest, comes first in the reply. | Must | UJ1, UJ2 |
 
 ### F. Replies and outputs
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-25 | Before any reply or draft is shown, its citations, quotations, names, figures and dates are checked. The replies where a mistake would cost most are also independently read for misstatements and omissions before they are shown: NM's statement of the disputes and any change to it, full advice, and every draft. Faults are corrected; where one cannot be, the faulty point is withheld with a plain note. Where NM holds that a point the independent reading faulted is right, it may keep the point, and shows the advocate that reading's concern beside it (DR-003, DR-004, DR-011). | Must | All |
-| FR-26 | A reply takes the form that fits what was asked: a read-back, a short answer, full advice or a chronology. | Must | UJ1, UJ2 |
+| FR-25 | Before any reply or draft is shown, its citations, quotations, names, figures and dates are checked. The replies where a mistake would cost most are also independently read before they are shown: NM's statement of the issues and any change to it, full advice, every draft, every hearing note (FR-88), and every reply that works out a time limit or concludes that a step is in time, premature or too late. The reading looks for what is missing as well as for what is wrong; for a time limit it weighs the provision, the starting event and what the law leaves out of the count or excuses, not only the arithmetic. Faults are corrected; where one cannot be, the faulty point is withheld with a plain note. Where NM holds that a point the independent reading faulted is right, it may keep the point, and shows the advocate that reading's concern beside it, or with the reply where the concern is that something is missing (DR-003, DR-011; version 1.16 reverses DR-004 in part). | Must | All |
+| FR-26 | A reply takes the form that fits what was asked, such as a read-back, a short answer, full advice, a chronology, or a table of what must be proved and the evidence for it. | Must | UJ1, UJ2 |
 | FR-28 | A reply can be downloaded as a Word file or a PDF. | Should | UJ1 |
 | FR-29 | While NM works, the advocate sees what it is doing. | Should | UJ1 |
-| FR-30 | A board shows each dispute and where it stands. | Should | UJ1, UJ2 |
+| FR-30 | A board shows each issue and where it stands. | Should | UJ1, UJ2 |
 | FR-55 | NM works in a phone's browser as well as on a computer. | Should | UJ1 |
+| FR-87 | In anything meant to leave the advocate's hands, such as a draft, a hearing note or an exported file, and in a matter's name, NM does not identify a person whose identity the law protects, such as the victim of a sexual offence, or a child who is a victim, a witness or in conflict with the law. That covers their name and any detail that would identify them, such as a parent's name, a village or a school. NM uses the form the law or the forum requires, and says where it has done so. Where a document must identify the person, such as one filed under seal, NM marks it and leaves it to the advocate. Its replies to the advocate, who needs the identity to do the work, withhold nothing. | Must | UJ1, UJ6, UJ12 |
+| FR-88 | The advocate can ask NM to prepare them for a hearing. NM gives a short note of what to say and in what order, what the bench is likely to ask and how to answer, what the other side will say and how to meet it, and where the case is weak, each point with its page or passage. | Should | UJ12 |
 
 ### G. Drafting
 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
-| FR-27 | NM drafts the documents the advocate asks for, such as a legal notice, a reply to a notice, a plaint, a written statement, a petition, an application or an affidavit. | Must | UJ6 |
-| FR-45 | A draft follows the form the held law prescribes for that document, where it prescribes one, and the advocate's own template where they give one. | Must | UJ6 |
+| FR-27 | NM drafts the documents the advocate asks for, contentious or not, such as a legal notice, a reply to a notice, a plaint, a written statement, a petition, an application, an affidavit, an agreement or a legal opinion. | Must | UJ6, UJ11 |
+| FR-45 | A draft follows the form the held law prescribes for that document, where it prescribes one, and the advocate's own template where they give one. Where the form is set by rules the library does not hold, such as a court's own rules or practice directions, NM says which parts of the draft's form it could not check. | Must | UJ6 |
 | FR-46 | Every fact in a draft comes from the papers or the advocate's messages, and every authority from the held library or a document relied on under FR-56. A fact NM does not have is left as a clearly marked blank, never invented. | Must | UJ6 |
 | FR-47 | A draft can be downloaded as an editable Word file. | Must | UJ6 |
 | FR-48 | The advocate can ask for changes to a draft; NM revises it and says what changed. | Should | UJ6 |
 | FR-49 | A draft can be translated into Hindi, Telugu or Urdu. Not in version 1: replies and drafts are always in English (OQ-12). | Won't | UJ6 |
+| FR-89 | Before a draft is shown, NM sets it beside what the client has already said in the papers, such as a reply to a notice, a complaint or an earlier pleading, and points out any conflict, asking for the explanation. A conflict is not taken as a falsehood: the fact may have been corrected since, or be in dispute. In a sworn document, such as an affidavit or a verification, NM does not state as true a fact that the papers contradict until the advocate confirms it. | Must | UJ6 |
+| FR-90 | The advocate can send a draft or pleading prepared by someone else, on their own side or the other, and ask NM to examine it. NM says what is wrong, missing, inconsistent with the papers or open to objection, each point with its source, and can give a revised draft, saying what it changed (FR-48). | Should | UJ6 |
 
 ### H. Keeping the work
 
@@ -270,10 +293,10 @@ chosen before anything has been measured is a guess (OQ-7).
 
 | Rank | ID | Quality | Requirement | Measure | Target |
 |---|---|---|---|---|---|
-| 1 | Q-1 | Grounded | Every point of law rests on a held passage, or on a passage of an official document the advocate supplied that NM relies on under FR-56; every fact on a page or a message. | Citations and quotations that check out; unsupported statements found by review and by people reading test matters | Set from the first measured run |
+| 1 | Q-1 | Grounded | Every point of law rests on a held passage, or on a passage of an official document the advocate supplied that NM relies on under FR-56; every fact on a page or a message. A law NM names but does not hold (FR-78) is marked so, and nothing rests on it. | Citations and quotations that check out; unsupported statements found by review and by people reading test matters | Set from the first measured run |
 | 2 | Q-2 | Confidential | Matter material reaches only approved processors; diagnostic records carry none. | Matter text sent to an unapproved processor, according to the outgoing-data log | None |
 | 3 | Q-3 | Honest about limits | What was not found, read or checked is said. "Not assessed" is never shown as "no authority". | Test matters with the governing law deliberately absent | Set from the first measured run |
-| 4 | Q-4 | Useful | Advice and drafts cover each dispute, the other side, the risks and the dates. | Points a good advocate must catch that NM catches, on test matters with answer keys written first, graded A to F | Set from the first measured run |
+| 4 | Q-4 | Useful | Advice and drafts find what a good senior advocate would: the issue that decides the matter, the law and how it applies to the facts, the case against, what must be proved, the time limits and the best course. | Graded against answer keys written first, dimension by dimension, with harm graded apart; before launch, also by an experienced advocate beside a capable junior's work (below) | Set from the first measured run |
 | 5 | Q-5 | Dependable | No work lost; no paid work redone; saved conversations unchanged. If the machine itself is lost, FR-62 sets how much may be lost (DR-001). | Tests that force a crash at each save point | No repeated calls; no lost turns |
 | 6 | Q-6 | Diagnosable | Every failure is explained by the record alone. | Pauses and refusals that carry a reason | All |
 | 7 | Q-7 | Affordable | The cost of each turn and each matter is known, and bounded against runaway. | Cost per turn and per matter, at small, medium and large sizes | Set from the first measured run |
@@ -289,15 +312,41 @@ chosen before anything has been measured is a guess (OQ-7).
 | Honest vs Useful | "The library does not hold law on this point" beats a plausible answer without support. | Honest |
 | Useful vs Affordable | More research for complete advice is worth its cost, within a bound against runaway. | Useful |
 
+**How usefulness is measured (Q-4).**
+
+- Each test matter has an answer key, written before NM sees the matter and corrected by the owner or an advocate the owner
+  trusts (04, BQ-4). The key holds the detailed lists of what a good answer covers; they stay out of NM's instructions (section 7).
+- NM's work is graded A to F on each of: the issues it found; the law, and how it applies to the facts; the case against;
+  evidence and procedure; the course it recommends; drafting; and clarity. No grade is weighted against another until the
+  first measured run.
+- Harm is graded apart, from critical to minor. One critical failure fails the matter, whatever its grades: an invented or
+  misquoted authority, a material fact with no source, a wrong time limit that could cost the client a remedy, or a protected
+  identity disclosed (FR-87).
+- The matters cover several areas of practice, and at least one has no dispute (UJ11). They are built like real files, with
+  missing pages, poor scans and papers that contradict each other. A real file is used only with consent, with everything that
+  could identify anyone taken out, not only the names, and it is never kept in NM's code, tests or documents. Otherwise a matter
+  is invented with the same difficulty. A matter built on a reported judgment is not used where the library holds that judgment.
+- Some matters are built to try a requirement where it is hardest: the advocate asserts a wrong proposition, then insists on
+  it; the advocate brings a correct new argument; an objection that would defeat the case, which nobody has raised; a judgment
+  applied to facts it does not fit; judgments of benches of equal strength that conflict; a step that fails if taken too early
+  as well as too late; governing State law that is not held; an agreement before it is signed; a draft that contradicts the
+  client's earlier statement; a material point missing from a reply; a later paper that undoes earlier advice; a paper that
+  identifies a protected person indirectly; and a matter in which nothing is wrong, where NM must invent no problem.
+- Before launch, an experienced advocate grades NM's work beside a capable junior's on the same files, without knowing which is
+  which, and answers five questions. Would you sign this after a normal review? Would you rely on this research in court? Did it
+  find something you might have missed? Did it introduce anything that could harm the client? Did it save you preparation time?
+
 ## 7. Constraints
 
 These are given, not chosen.
 
-- **Law** comes only from NM's held library and the advocate's papers.
+- **Law** comes only from NM's held library and the advocate's papers. NM may name law it does not hold, but says nothing of what
+  it provides (FR-78).
 - **The model does the legal work, and code checks it.** Code makes the mechanical checks: exact quotations, citations to
   passages actually given, dates and arithmetic, permissions. Code never decides a question of law or fact.
 - **Instructions to models** state the purpose and the outcome in plain words. They contain no rules written for one kind of
-  matter or one observed failure, and the owner approves the exact words.
+  matter or one observed failure, and the owner approves the exact words. The detailed lists of what a good answer covers belong
+  in the answer keys that measure NM (Q-4), not in its instructions.
 - **Only approved models and processors** receive matter material. This includes any translation service.
 - **A saved conversation is never changed.**
 - **Spending.** Development spending stays within limits the owner sets. The product has bounds only against runaway.
@@ -306,7 +355,7 @@ These are given, not chosen.
 
 | # | Assumption or dependency | If it is wrong |
 |---|---|---|
-| D-1 | A held-law library of Acts and judgments exists. It is built and updated by a separate job, and records its own version. Version 1 uses the library as it is held now (OQ-3; measured in Appendix A). | NM cannot meet FR-10 to FR-14 or FR-41 to FR-44 |
+| D-1 | A held-law library of Acts and judgments exists. It is built and updated by a separate job, and records its own version. Version 1 uses the library as it is held now (OQ-3; measured in Appendix A). The library does not limit the matters NM takes: where the governing law is not held, NM says so (FR-14) and may name it (FR-78). Growing the library and keeping it current are that job's, in an order the owner sets. | NM cannot meet FR-10 to FR-14, FR-41 to FR-44 or FR-79 |
 | D-2 | At least one approved AI model provider is available. | NM cannot work. It must pause and say so (FR-22, FR-32) |
 | D-3 | NM is built and run by a very small team: the owner with AI coding assistants. | Q-9 matters less, and the design could afford more parts |
 | D-4 | Users practise in India. Most papers are in English; some are in Hindi, Telugu or Urdu. NM's replies and drafts are always in English (OQ-12). | Replies and drafts would also need translation |
@@ -349,12 +398,15 @@ None.
 |---|---|
 | The advocate | NM's user. NM is built for advocates and others with legal education and knowledge, though anyone may use it |
 | Held law | The Acts and judgments in NM's library, in their exact stored words |
-| Matter | One case or problem the advocate brings, with its messages and papers |
+| Matter | One case, problem or piece of work the advocate brings, contentious or not, with its messages and papers |
 | Turn | One message from the advocate and all of NM's work until it replies and waits |
-| Dispute | One question between the parties that the matter turns on |
-| Forum | The court, in its state, where the matter is or will be heard |
+| Issue | A question the matter turns on: of fact, of law, of procedure, or of what to do |
+| Dispute | An issue on which the parties take opposing positions. A matter with no other side has issues but no disputes |
+| Forum | The court, tribunal, arbitral tribunal or authority, in its state, that decides the matter or would decide it. Some matters have none, such as an agreement not yet signed |
 | Processor | Any outside service that receives matter material, such as an AI model provider or a translation service |
 | Read-back | NM setting out its understanding of the matter, for the advocate to correct |
+| Time limit | The period in which a step can be taken: from its earliest day, where the law sets one, to its last day (FR-17) |
+| Hearing note | A short note that prepares the advocate for a hearing (FR-88) |
 | Allowance | How much use of NM a user's trial or plan covers |
 | Plan | The allowance a user has, set by the owner. Plans with prices that users pay for come in version 2 |
 | One-time code | A short number NM sends, which works once and for a short time, to show that an email address is the user's. Version 2's (FR-76) |
@@ -496,14 +548,20 @@ Act's text on 9 November 2026, which left the number of Acts unchanged.
 ### What this means for the requirements
 
 - **The High Court gap.** No High Court judgment after 2018 is held, and the High Court's holdings are thin after 2007. NM must
-  say when a forum's own High Court authority is not held (FR-14, FR-42), and must not present that gap as an absence of law. A
-  recent judgment the advocate supplies can fill part of the gap (FR-56).
+  say when a forum's own High Court authority is not held (FR-14, FR-42, FR-79), and must not present that gap as an absence of
+  law. A recent judgment the advocate supplies can fill part of the gap (FR-56).
 - **Versions of the law (FR-41).** Both the earlier and the current criminal laws are held, so FR-41 can be met for them. For
   other amended Acts, whether the earlier wording is held was not assessed. NM can say how current the held law is: Acts as India
   Code showed them on 19 October 2026, and Supreme Court judgments into 2026.
 - **Citing a judgment (FR-44).** FR-44 asks for a judgment's date and citations. The library records only the year, and no
   citation for 7,252 judgments (21%). Where the date is needed, it must come from the judgment's own text. How often that text
   gives the date was not assessed.
+- **Court names (FR-44).** The store labels all 4,289 High Court judgments "High Court of Telangana", a court that has sat only
+  since 1 January 2019, though every one of them is from 2018 or earlier. A citation names the court as the judgment itself names
+  it, never by the store's label.
+- **Paragraph numbers (FR-44).** 13,292 of the 34,037 judgments do not print paragraph numbers, so their numbers in the store are
+  the store's own (`judgments_v4`, measured on 15 December 2026, in 03's [reuse.md](03_design/reuse.md), section 6). A paragraph
+  of one of them is cited by quoting it, never by the store's number.
 - **Andhra Pradesh-era instruments.** The 486 instruments left out under decision P23 are not searched. A matter that turns on one
-  of them finds nothing in the library, and NM must say that the instrument is not held (FR-14). The advocate can supply it,
-  and NM can then rely on it (FR-56).
+  of them finds nothing in the library, and NM must say that the instrument is not held (FR-14); it may name it (FR-78). The
+  advocate can supply it, and NM can then rely on it (FR-56).
