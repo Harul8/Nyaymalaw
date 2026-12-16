@@ -19,6 +19,7 @@ def test_sign_in_write_watch_and_read_the_reply(folder):  # noqa: F811
     with sync_playwright() as play, play.chromium.launch() as browser:
         page = browser.new_page()
         page.goto(f"http://127.0.0.1:{port}/")
+        page.get_by_role("link", name="Sign in").click()
         page.get_by_role("link", name="Continue with Google").click()
         page.get_by_role("link", name="first.advocate@example.com").click()
         page.get_by_label("Write to NM").fill(WORDS)

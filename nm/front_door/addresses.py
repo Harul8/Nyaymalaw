@@ -20,6 +20,7 @@ from nm.front_door.door import Door
 from nm.front_door.words import told
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
+from nm.web_page import WORKSPACE
 
 #: A browser takes a cookie with this name only over a secure connection, from this address alone.
 SESSION, CHECK = "__Host-nm", "__Host-nm-sign-in"
@@ -63,7 +64,7 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
     def not_signed_in(code: str) -> Response:
         # The page says which of the two it was, and offers the buttons again.
         what = "not-open" if code == "access.joining_full" else "did-not-finish"
-        return _without(RedirectResponse(f"/?sign-in={what}", status_code=303), CHECK)
+        return _without(RedirectResponse(f"{WORKSPACE}?sign-in={what}", status_code=303), CHECK)
 
     @router.get("/sign-in/return")
     def came_back(request: Request, code: str = "", check: str = "") -> Response:
@@ -71,7 +72,7 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
 
         def enter() -> Response:
             session = door.return_(provider=provider, code=code, check=check, kept=kept)["session"]
-            return _with(_without(RedirectResponse("/", status_code=303), CHECK), SESSION, session, round(LONGEST_SESSION.total_seconds()))
+            return _with(_without(RedirectResponse(WORKSPACE, status_code=303), CHECK), SESSION, session, round(LONGEST_SESSION.total_seconds()))
         return answer(request, "H1 return", H1.bound, enter, signed_in=False, otherwise=not_signed_in)
 
     @router.get("/sign-in/{provider}")

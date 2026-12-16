@@ -9,6 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from nm.front_door.server import closed
 from nm.shared.failures import Failure
+from nm.web_page import PAGES, WORKSPACE
 from standins.gateway import asks, hand_in, in_order
 
 pytestmark = pytest.mark.browser
@@ -28,7 +29,7 @@ def person(request, browser):
     width, height = request.param
     opened = []
 
-    def arrive(served, code="first-advocate"):
+    def arrive(served, code="first-advocate", at=WORKSPACE):
         context = browser.new_context(viewport={"width": width, "height": height})
         page = context.new_page()
         said, asked = [], []
@@ -36,7 +37,7 @@ def person(request, browser):
         page.on("pageerror", lambda one: said.append(f"error: {one}"))
         context.on("request", lambda one: asked.append(one.url))
         opened.append((context, page, served.address, said, asked))
-        page.goto(served.address)
+        page.goto(served.address + at)
         if code:
             page.get_by_role("link", name="Continue with Google").click()
             page.get_by_role("link", name=code.replace("-", ".") + "@example.com").click()
@@ -67,6 +68,31 @@ def fits_and_is_accessible(page):
 def write(page, words):
     page.get_by_label("Write to NM").fill(words)
     page.get_by_role("button", name="Send").click()
+
+
+@pytest.mark.parametrize("address", [one for one in PAGES if one != WORKSPACE])
+def test_a_public_page_fits_and_can_be_read_by_anyone(served, person, address):
+    page = person(served(working=False), code=None, at=address)
+    expect(page.get_by_role("heading", level=1)).to_be_visible()
+    person.check(page)
+
+
+def test_from_home_to_the_workspace_and_back(served, person):
+    nm = served(working=False)
+    page = person(nm, code=None, at="/")
+    page.get_by_role("link", name="Sign in", exact=True).click()
+    expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
+    page.get_by_role("link", name="Nyaymalaw").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text(re.compile("^Research, advice and drafts"))
+    page.get_by_role("link", name="Start with the trial").first.click()
+    page.get_by_role("link", name="Continue with Google").click()
+    page.get_by_role("link", name="first.advocate@example.com").click()
+    expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+    page.get_by_role("link", name="Nyaymalaw").click()
+    expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+    page.goto(nm.address + "/trust")
+    page.get_by_role("link", name="Your workspace", exact=True).click()
+    expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
 
 
 def test_signing_in(served, person):

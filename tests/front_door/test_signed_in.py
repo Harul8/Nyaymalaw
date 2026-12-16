@@ -10,6 +10,7 @@ from nm.front_door.addresses import CHECK, SESSION
 from nm.front_door.words import TOLD, told
 from nm.shared import clock, identifiers
 from nm.shared.failures import CODES, Failure
+from nm.web_page import WORKSPACE
 from standins.gateway import asks, hand_in, in_order
 
 HOME = "https://testserver"
@@ -59,7 +60,7 @@ def test_a_person_signs_in_and_finds_the_same_account_again(nm):
     one, same, other = Person(nm), Person(nm), Person(nm)
     assert one.me() == {"signed_in": False, "ways_in": ["google", "microsoft"]}
     back = one.sign_in()
-    assert back.headers["location"] == "/" and one.me()["signed_in"]
+    assert back.headers["location"] == WORKSPACE and one.me()["signed_in"]
     same.sign_in()
     other.sign_in("second-advocate")
     assert one.me()["person"] == same.me()["person"] != other.me()["person"]
@@ -96,18 +97,18 @@ def test_a_sign_in_that_does_not_finish_opens_nothing_and_says_so(nm, what):
         answer = one.web.get("/sign-in/return", params={"check": "x" * 43, "code": "first-advocate"}, follow_redirects=False)
     else:
         answer = one.web.get("/sign-in/elsewhere", follow_redirects=False)
-    assert answer.headers["location"] == "/?sign-in=did-not-finish" and not one.me()["signed_in"]
+    assert answer.headers["location"] == WORKSPACE + "?sign-in=did-not-finish" and not one.me()["signed_in"]
 
 
 def test_until_joining_is_built_only_someone_named_on_the_computer_gets_an_account(nm):
     nm.accounts._anyone = False
     one = Person(nm)
-    assert one.sign_in().headers["location"] == "/?sign-in=not-open" and not one.me()["signed_in"]
+    assert one.sign_in().headers["location"] == WORKSPACE + "?sign-in=not-open" and not one.me()["signed_in"]
     with nm.accounts._database.reading() as db:
         assert db.execute("SELECT count(*) FROM account").fetchone()[0] == 0
     nm.accounts.let_in(" First.Advocate@Example.com ")
-    assert one.sign_in().headers["location"] == "/" and one.me()["signed_in"]
-    assert Person(nm).sign_in("second-advocate").headers["location"] == "/?sign-in=not-open"
+    assert one.sign_in().headers["location"] == WORKSPACE and one.me()["signed_in"]
+    assert Person(nm).sign_in("second-advocate").headers["location"] == WORKSPACE + "?sign-in=not-open"
     with pytest.raises(Failure) as caught:
         nm.accounts.enter("google", "another-number", "first.advocate@example.com", confirmed=False)
     assert caught.value.code == "access.joining_full", "an address that the provider has not confirmed lets nobody in"
@@ -121,7 +122,7 @@ def test_a_check_value_works_once(nm):
     there = one.web.get("/sign-in/google", follow_redirects=False)
     check = there.headers["location"].partition("check=")[2]
     back = {"check": check, "code": "first-advocate"}
-    assert one.web.get("/sign-in/return", params=back, follow_redirects=False).headers["location"] == "/"
+    assert one.web.get("/sign-in/return", params=back, follow_redirects=False).headers["location"] == WORKSPACE
     assert CHECK not in one.web.cookies
     assert "did-not-finish" in one.web.get("/sign-in/return", params=back, follow_redirects=False).headers["location"]
 

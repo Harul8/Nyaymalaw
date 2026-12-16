@@ -1,0 +1,166 @@
+/* The public pages (docs/03_design/part-01-web-page.md, section 3.1). Their colours and fonts come from look.css, which each page asks for first. */
+
+html { scroll-padding-top: 5.5rem; }
+.site { line-height: 1.6; }
+.site :is(h1, h2, h3, p, ul, ol) { margin: 0; }
+.site h1 { max-width: 54rem; font-size: clamp(2.1rem, 4.2vw, 2.75rem); line-height: 1.14; overflow-wrap: break-word; }
+.site h2 { color: var(--blue-deep); font: 600 1.875rem/1.2 var(--serif); }
+.site h3 { color: var(--ink); font: 600 1.25rem/1.3 var(--serif); }
+.site :is(li, td) { color: var(--ink-soft); }
+.site strong { color: var(--ink); }
+.site .button { min-height: 48px; padding: .6rem 1.35rem; border-radius: 8px; }
+.site .button.plain { border-color: var(--rule-strong); background: #FFFFFF; color: var(--ink); }
+.site .button.plain:hover { background: var(--shade); }
+.label { color: var(--brass); font: 700 .81rem/1.4 var(--sans); letter-spacing: .12em; text-transform: uppercase; }
+.site .label + h2 { margin-top: .4rem; }
+.lead { max-width: 45rem; font-size: 1.12rem; }
+.prose { max-width: 47.5rem; }
+/* A detail the owner has still to give. */
+.to-come { padding: .05em .3em; border-radius: 3px; background: var(--amber-wash); box-decoration-break: clone; -webkit-box-decoration-break: clone; color: var(--amber); }
+
+/* ------------------------------------------------------------------------------------------------------- what frames every page --- */
+.being-built { padding: .6rem 1.5rem; background: var(--amber-wash); }
+.being-built p { max-width: 69.5rem; margin-inline: auto; color: var(--ink-soft); font-size: .94rem; line-height: 1.45; }
+.site .top { display: block; padding: 0; border-color: var(--rule); }
+.top > div { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.75rem; max-width: 72.5rem; margin: 0 auto; padding: .6rem 1.5rem; }
+.top nav { display: flex; flex: 1; gap: 1.4rem; }
+.top nav a { padding: .6rem 0; border-block: 2px solid transparent; color: var(--ink-soft); font-size: 1rem; text-decoration: none; white-space: nowrap; }
+.top nav a:hover { color: var(--blue-dark); }
+.top nav a[aria-current] { border-bottom-color: var(--brass); color: var(--blue-deep); font-weight: 600; }
+.site .top .button { min-height: 44px; padding-block: .5rem; }
+.band { background: var(--blue-deep); }
+.band > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem; max-width: 72.5rem; margin: 0 auto; padding: 2.75rem 1.5rem; }
+.band > div > div { flex: 1 1 19rem; min-width: 0; }
+.band p { color: #D9DEE6; }
+.band .big { margin-bottom: .35rem; color: var(--ivory); font: 600 1.625rem/1.3 var(--serif); }
+.band .button { border-color: var(--ivory); background: var(--ivory); color: var(--blue-deep); font-weight: 700; }
+.band .button:hover { background: #FFFFFF; }
+.band :focus-visible { outline-color: var(--ivory); }
+.site > footer { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; max-width: 72.5rem; margin: 0 auto; padding: 1rem 1.5rem 1.5rem; }
+.site > footer a { padding: .4rem 0; color: var(--ink-soft); font-size: .94rem; }
+
+/* ----------------------------------------------------------------------------------------------------------- the parts of a page --- */
+.opening, .part { display: flex; flex-direction: column; gap: 1.25rem; padding: 3rem max(1.5rem, calc((100% - 69.5rem) / 2)) 3.25rem; }
+.opening { gap: 1rem; padding-block: 3.75rem 2.75rem; }
+.opening.home { align-items: flex-start; gap: 1.25rem; padding-block: 4.5rem 3.5rem; }
+.home h1 { max-width: 69.5rem; font-size: clamp(2.2rem, 4.6vw, 3.125rem); line-height: 1.12; }
+.home .lead { max-width: 38.75rem; font-size: 1.19rem; }
+.ways { display: flex; flex-wrap: wrap; gap: .75rem; }
+.part.shade { border-block: 1px solid var(--rule); background: var(--shade); }
+.part.close { padding-block: 1rem 3rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 1.5rem 2.25rem; padding: 0; list-style: none; }
+.grid.two { grid-template-columns: repeat(auto-fit, minmax(min(27.5rem, 100%), 1fr)); gap: 1.75rem 3rem; }
+.grid h3 { margin-bottom: .35rem; }
+.grid p { font-size: 1rem; }
+.steps li { padding-top: .75rem; border-top: 2px solid var(--blue-deep); }
+.step { color: var(--brass); font: 600 1.375rem/1.5 var(--serif); }
+.card { display: flex; flex-direction: column; gap: .75rem; min-width: 0; padding: 1.5rem; border: 1px solid var(--rule); border-radius: 12px; background: #FFFFFF; }
+.card :is(p, li) { font-size: 1rem; }
+.card h2 { font-size: 1.5rem; }
+.card :is(ul, ol) { padding-left: 1.25rem; }
+.card li + li { margin-top: .25rem; }
+.card .more { margin-top: auto; padding-top: .25rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1.5rem; }
+ul.prose { padding-left: 1.4rem; }
+ul.prose li + li { margin-top: .5rem; }
+
+/* ---------------------------------------------------------------------------------------------------------------- the sample answer --- */
+.sample { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2rem; }
+.sample > .card { flex: 1 1 min(35rem, 100%); }
+.sample.even { align-items: stretch; gap: 1.5rem; }
+.sample.even > .card { flex-basis: min(19rem, 100%); }
+.sample .card p { color: var(--ink); }
+.sample .card :is(.gap, .concern) { padding: .6rem .9rem; border-radius: 8px; color: var(--ink-soft); }
+.sample .card .gap { background: var(--amber-wash); }
+.sample .gap strong { color: var(--amber); }
+.sample .card .concern { border: 1px solid var(--rule); }
+.explained { flex: 1 1 min(22rem, 100%); padding-left: 1.4rem; }
+.explained li { font-size: 1rem; }
+.explained li + li { margin-top: 1rem; }
+.pin { padding: .05rem .45rem; border-radius: 999px; background: var(--brass); color: #FFFFFF; font-size: .75rem; font-weight: 700; }
+.opened { border-bottom: 1px solid var(--blue); background: var(--blue-wash); color: var(--blue); }
+.shown { display: flex; flex-direction: column; gap: .4rem; padding-top: .75rem; border-top: 1px solid var(--rule); }
+.sample .shown .label { color: var(--brass); font-size: .75rem; }
+.shown .law { font-family: var(--serif); line-height: 1.65; }
+.shown mark { padding: 0 .1em; background: var(--brass-wash); color: inherit; box-shadow: 0 0 0 1px #DCC99A; }
+
+/* ----------------------------------------------------------------------------------------- how NM works: docs/img/03-how-nm-works.svg --- */
+.stages { --between: 3.25rem; --arrow: 2.1rem; display: grid; grid-template-columns: 1fr; gap: var(--between); padding: 0; list-style: none; }
+.stages > li { position: relative; padding: 1.35rem 1.5rem 1.5rem; border: 1px solid var(--rule-strong); border-radius: 12px; background: #FFFFFF; }
+.stages h3 { display: flex; align-items: center; gap: .7rem; font-size: 1.15rem; }
+.number { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--blue-deep);
+  color: #FFFFFF; font-size: 1.05rem; }
+.stages p { margin: .6rem 0 .9rem; padding-bottom: .75rem; border-bottom: 1px solid var(--rule); color: var(--ink-quiet); font-size: 1rem; }
+.stages .label { margin: 0 0 .35rem; padding: 0; border: 0; color: var(--brass); font-size: .75rem; }
+.stages ul { padding: 0; list-style: none; }
+.stages ul li { position: relative; padding: .2rem 0 .2rem 1.35rem; font-size: 1rem; line-height: 1.4; }
+.stages ul li::before { content: ""; position: absolute; top: .52rem; left: .2rem; width: .38rem; height: .68rem; border: solid var(--green); border-width: 0 2px 2px 0; transform: rotate(40deg); }
+/* The arrow to the next stage: down on a narrow screen, across on a wide one. */
+.stages > li:not(:last-child)::after { content: ""; position: absolute; top: calc(100% + (var(--between) - var(--arrow)) / 2); left: calc(50% - 6px); width: 12px; height: var(--arrow);
+  background: var(--blue); clip-path: polygon(5px 0, 7px 0, 7px calc(100% - 9px), 100% calc(100% - 9px), 50% 100%, 0 calc(100% - 9px), 5px calc(100% - 9px)); }
+.support { max-width: 60rem; padding: 1rem 1.5rem; border-left: 3px solid var(--blue-deep); background: var(--shade); }
+@media (min-width: 64rem) {
+  .stages { grid-template-columns: repeat(3, 1fr); }
+  .stages > li:not(:last-child)::after { top: calc(50% - 6px); left: calc(100% + (var(--between) - var(--arrow)) / 2); width: var(--arrow); height: 12px;
+    clip-path: polygon(0 5px, calc(100% - 9px) 5px, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, calc(100% - 9px) 7px, 0 7px); }
+  /* From the third, at the end of the first row, round to the fourth, at the start of the second. */
+  .stages > li:nth-child(3)::after { top: 100%; right: 50%; left: auto; width: calc(200% + 2 * var(--between) + 4px); height: calc(var(--between) / 2); border: solid var(--blue); border-width: 0 2px 2px 0;
+    background: none; clip-path: none; }
+  .stages > li:nth-child(4)::before { content: ""; position: absolute; bottom: calc(100% + 4px); left: calc(50% - 6px); width: 12px; height: calc(var(--between) / 2 - 4px); background: var(--blue);
+    clip-path: polygon(5px 0, 7px 0, 7px calc(100% - 9px), 100% calc(100% - 9px), 50% 100%, 0 calc(100% - 9px), 5px calc(100% - 9px)); }
+}
+
+/* -------------------------------------------------------------------------------------------------------------------------- tables --- */
+.site table { width: 100%; border: 1px solid var(--rule); border-spacing: 0; border-radius: 12px; background: #FFFFFF; font-size: 1rem; overflow: clip; }
+.site :is(th, td) { padding: .75rem 1rem; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; overflow-wrap: break-word; }
+.site table > :last-child > tr:last-child > * { border-bottom: 0; }
+.site tbody th { width: 32%; color: var(--ink); font-weight: 600; }
+.site .half tbody th { width: 58%; }
+.site thead th { background: var(--shade); color: var(--ink-quiet); font-size: .9rem; font-weight: 600; }
+.site .figures { min-width: 32.5rem; }
+.site .figures tbody th { width: 40%; }
+.figures :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.site .figures tfoot :is(th, td) { border-top: 1px solid var(--rule-strong); color: var(--ink); font-weight: 700; }
+.scrolls { overflow-x: auto; }
+
+/* ------------------------------------------------------------------------------------------------------------------ the three texts --- */
+.texts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2rem 3.5rem; padding: .25rem max(1.5rem, calc((100% - 69.5rem) / 2)) 4rem; }
+.texts > nav { display: flex; flex: 1 1 14rem; flex-direction: column; max-width: 17.5rem; border-top: 2px solid var(--blue-deep); }
+.texts > nav a { padding: .7rem 0; border-bottom: 1px solid var(--rule); font-size: 1rem; text-decoration: none; }
+.texts > nav a:hover { text-decoration: underline; }
+.texts > div { flex: 999 1 min(30rem, 100%); min-width: 0; max-width: 48.75rem; }
+.texts article { display: flex; flex-direction: column; gap: .9rem; }
+.texts article + article { margin-top: 3.5rem; }
+.texts article h3 { margin-top: .75rem; }
+.texts article > :is(ul, ol) { padding-left: 1.4rem; }
+.texts article > ul > li + li { margin-top: .4rem; }
+
+@media (max-width: 52rem) {
+  /* The links take a line of their own under the name, and the bar goes up with the page: on a phone it would cover too much of it. */
+  .site .top { position: static; }
+  html { scroll-padding-top: 1rem; }
+  .top > div { justify-content: space-between; padding-inline: 1.25rem; }
+  .top nav { flex: 1 0 100%; order: 1; gap: 1.1rem; margin-inline: -3px; padding-inline: 3px; overflow-x: auto; }
+  .site .top nav a { font-size: .95rem; }
+  .site .top .button { padding-inline: 1rem; }
+  .opening, .part, .texts { padding-inline: 1.25rem; }
+  .being-built, .site > footer, .band > div { padding-inline: 1.25rem; }
+  .opening, .opening.home { padding-block: 2.5rem 2rem; }
+  .part { padding-block: 2.25rem 2.5rem; }
+  .part.close { padding-block: .5rem 2.25rem; }
+  .site h2 { font-size: 1.6rem; }
+  .card h2 { font-size: 1.35rem; }
+  .lead, .home .lead { font-size: 1.06rem; }
+}
+/* On a phone a table's answer stands under its question, so that neither is squeezed. A table of figures draws in, so that no column is out of sight. */
+@media (max-width: 40rem) {
+  .site .figures { min-width: 0; font-size: .9rem; }
+  .site .figures :is(th, td) { padding: .6rem .5rem; }
+  .site .figures thead th { font-size: .82rem; vertical-align: bottom; }
+  .site table:not(.figures) :is(tbody, tr, th, td) { display: block; width: auto; }
+  .site table:not(.figures) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .site table:not(.figures) tbody th { padding-bottom: .15rem; border-bottom: 0; }
+  .site table:not(.figures) td { padding-top: .15rem; }
+  .site table.three td:not(:last-child) { padding-bottom: .15rem; border-bottom: 0; }
+  .site table:not(.figures) tbody tr:last-child > td:not(:last-child) { border-bottom: 0; }
+}

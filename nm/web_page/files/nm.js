@@ -258,7 +258,7 @@ async function seeWhetherSignedInAgain() {
   const me = await ask("/api/me").catch(() => ({}));
   if (!me.signed_in) return;
   // Someone else has signed in: nothing of the first person's stays on the screen.
-  if (me.person !== page.person) return location.replace("/");
+  if (me.person !== page.person) return location.replace(location.pathname);
   page.value = me.page_value;
   at("again").close();
   if (page.matter) follow();
@@ -272,7 +272,7 @@ async function begin() {
     if (!me) await wait(nextTry(tries));
   }
   const why = NOT_SIGNED_IN[new URLSearchParams(location.search).get("sign-in")];
-  if (location.search) history.replaceState(null, "", "/" + location.hash);
+  if (location.search) history.replaceState(null, "", location.pathname + location.hash);
   if (!me.signed_in) {
     for (const way of me.ways_in) at(way).hidden = false;
     if (!me.ways_in.length) {
@@ -286,13 +286,15 @@ async function begin() {
   page.value = me.page_value;
   page.person = me.person;
   at("work").hidden = at("places").hidden = false;
+  // In the workspace the name starts a matter: leaving for the public pages would lose what is being written.
+  at("name").href = "#";
   openWhatTheAddressSays();
 }
 
 at("write").addEventListener("submit", send);
 at("reading-close").addEventListener("click", () => closeReading());
 document.addEventListener("keydown", (event) => { if (event.key === "Escape" && page.reading && !at("again").open) closeReading(); });
-at("sign-out").addEventListener("click", () => ask("/api/sign-out", {}).then(() => location.replace("/")).catch(() => {}));
+at("sign-out").addEventListener("click", () => ask("/api/sign-out", {}).then(() => location.replace(location.pathname)).catch(() => {}));
 at("again-open").addEventListener("click", () => window.open("/sign-in/google", "nm-sign-in", "width=520,height=640"));
 at("again").addEventListener("cancel", (event) => event.preventDefault());
 window.addEventListener("hashchange", openWhatTheAddressSays);

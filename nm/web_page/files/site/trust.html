@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trust · Nyaymalaw</title>
+  <meta name="description" content="Who can see a matter, where it is kept, who else receives it, and how you take it back.">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/look.css">
+  <link rel="stylesheet" href="/static/site.css">
+  <script type="module" src="/static/site.js"></script>
+</head>
+<body class="site">
+<aside class="being-built" aria-label="Before you read">
+  <p><strong>NM is still being built.</strong> These pages describe the first version as it will be. What opens today is for trying the screens, and its sign-in and answers are pretend: please do not write about a real matter yet.</p>
+</aside>
+<header class="top">
+  <div>
+    <a class="name" href="/"><span class="mark" aria-hidden="true">NM</span> Nyaymalaw</a>
+    <nav aria-label="Site">
+      <a href="/how-it-works">How it works</a>
+      <a href="/what-it-holds">What it holds</a>
+      <a href="/trust" aria-current="page">Trust</a>
+      <a href="/plans">Plans</a>
+      <a href="/about">About</a>
+    </nav>
+    <a class="button" href="/app" data-signed-in="Your workspace">Sign in</a>
+  </div>
+</header>
+
+<main>
+  <section class="opening">
+    <h1>How your matters are kept</h1>
+    <p class="lead">Your clients' confidences are in your papers. This is who can see them, where they are, who else receives them, and how you take them back.</p>
+  </section>
+
+  <section class="part shade" aria-labelledby="who-sees">
+    <h2 id="who-sees">Who can see a matter</h2>
+    <div class="grid">
+      <div><h3>You</h3><p>Only your account opens your matters. Each person signs in as themselves, and nothing is shared between accounts.</p></div>
+      <div><h3>NM's owner, only if you send it</h3><p>NM gives its owner no way to open a matter. If you mark a reply as wrong or helpful, the owner sees that reply and your note. You are shown exactly what will go before you send it.</p></div>
+      <div><h3>Nobody else</h3><p>Your papers are used for your matter alone. They are not used to answer another user, or to train an AI model.</p></div>
+    </div>
+  </section>
+
+  <section class="part" aria-labelledby="where">
+    <h2 id="where">Where they are</h2>
+    <p class="prose">On NM's own computer, locked, so that the files cannot be read without NM's key. Every day a copy is locked again and sent to backup storage, without the key to open it. If the computer is lost, at most a day's work goes with it.</p>
+  </section>
+
+  <section class="part shade" aria-labelledby="services">
+    <h2 id="services">The services that receive something</h2>
+    <p class="lead">There are no others. If one is added, the privacy notice changes first.</p>
+    <table class="three">
+      <thead><tr><th scope="col">Who</th><th scope="col">What they receive</th><th scope="col">Why</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">OpenAI</th><td>Your messages, the text and images of your papers, your voice notes, what you dictate, and the law NM found</td><td>Its AI models read, research and write</td></tr>
+        <tr><th scope="row">Cloudflare</th><td>Everything that passes between your device and NM, and it is able to see it</td><td>It carries the connection</td></tr>
+        <tr><th scope="row">The backup storage, <span class="to-come">to be named here before NM opens</span></th><td>Copies that NM has locked. It does not have the key</td><td>To bring your work back if NM's computer is lost</td></tr>
+        <tr><th scope="row">Google or Microsoft</th><td>Only that you are signing in, if you use their account</td><td>To confirm who you are</td></tr>
+        <tr><th scope="row">Google's mail service</th><td>Your email address, with a code or a short account notice</td><td>To send them to you</td></tr>
+        <tr><th scope="row">Microsoft, from NM's own computer</th><td>If its protection finds a file suspicious: facts such as the file's size, and a number worked out from it. Never the file, and nothing it could be read from</td><td>To guard NM's computer, and your papers on it, against malware</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="part" aria-labelledby="papers">
+    <h2 id="papers">How a paper is handled</h2>
+    <div class="grid">
+      <div><h3>Checked for malware</h3><p>Before NM reads it. A file that fails is not opened, and you are told.</p></div>
+      <div><h3>Read as it looks</h3><p>Text hidden in a file, such as white words on a white page, is left out.</p></div>
+      <div><h3>Evidence, never orders</h3><p>NM is built so that words in a paper cannot make it send, fetch or change anything.</p></div>
+      <div><h3>Gaps are named</h3><p>If a page could not be read, you see which one and why.</p></div>
+    </div>
+  </section>
+
+  <section class="part shade" aria-labelledby="how-long">
+    <h2 id="how-long">How long things are kept</h2>
+    <table>
+      <thead><tr><th scope="col">What</th><th scope="col">How long</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">A matter, with its papers, replies and drafts</th><td>Until you delete it. After a year without a message it moves to your archive, and stays yours</td></tr>
+        <tr><th scope="row">A matter you delete</th><td>Gone from your list at once, and from NM and its backups within 30 days</td></tr>
+        <tr><th scope="row">Your account, when you close it</th><td>The same, with all your matters</td></tr>
+        <tr><th scope="row">NM's records of its own work</th><td>One year. They hold nothing from your matters</td></tr>
+        <tr><th scope="row">A coded mark of your email address</th><td>One year after you close the account, so that a trial is given once. The address cannot be read from it</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="part" aria-labelledby="signing-in">
+    <h2 id="signing-in">Signing in</h2>
+    <div class="grid">
+      <div><h3>A new device needs a code</h3><p>With an email address and password, signing in somewhere new also takes a code sent to your mailbox.</p></div>
+      <div><h3>It ends by itself</h3><p>After two hours without use. What you were writing is still there when you sign in again.</p></div>
+      <div><h3>You can see every device</h3><p>Your profile lists where you are signed in. Sign out any of them.</p></div>
+    </div>
+    <p class="prose">The <a href="/legal#privacy">privacy notice</a> says all of this in full, with your rights and whom to write to.</p>
+  </section>
+</main>
+
+<section class="band" aria-label="Try NM">
+  <div>
+    <div>
+      <p class="big">Try it on a matter you know well.</p>
+      <p>Then judge the answer against what you already know.</p>
+    </div>
+    <a class="button" href="/app" data-signed-in="Open your workspace">Start with the trial</a>
+  </div>
+</section>
+
+<footer>
+  <a href="/legal#privacy">Privacy notice</a>
+  <a href="/legal#terms">Terms of use</a>
+  <a href="/legal#sharing">Sharing with the AI model provider</a>
+  <a href="/about#responsible">Grievance contact</a>
+</footer>
+</body>
+</html>

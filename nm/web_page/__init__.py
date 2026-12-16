@@ -11,8 +11,11 @@ FOLDER = Path(__file__).resolve().parent / "files"
 KINDS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
 
-#: The address each page is served at, and its file.
-PAGES = {"/": "nm.html"}
+#: Where an advocate signs in and works.
+WORKSPACE = "/app"
+#: The address each page is served at, and its file: the public pages, which anyone can read (FR-71), and the workspace.
+PAGES = {"/": "home.html", "/how-it-works": "how-it-works.html", "/what-it-holds": "what-it-holds.html", "/trust": "trust.html",
+         "/plans": "plans.html", "/about": "about.html", "/legal": "legal.html", WORKSPACE: "nm.html"}
 #: What every address gives when NM cannot open its store (part-02, section 3.8).
 UNAVAILABLE = "unavailable.html"
 

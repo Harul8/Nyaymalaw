@@ -21,7 +21,7 @@ def test_are_you_there_says_that_and_nothing_else(web):
     assert web.get("/are-you-there").json() == {"working": True}
 
 
-@pytest.mark.parametrize("address", ["/", "/static/look.css", "/static/nothing.css", "/no-such-page", "/are-you-there"])
+@pytest.mark.parametrize("address", ["/", "/app", "/static/look.css", "/static/nothing.css", "/no-such-page", "/are-you-there"])
 def test_every_answer_carries_the_headers_and_the_policy_is_in_force(web, address):
     headers = web.get(address).headers
     assert "script-src 'self'" in headers["content-security-policy"] and "unsafe" not in headers["content-security-policy"]
