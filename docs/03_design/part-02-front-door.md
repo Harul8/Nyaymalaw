@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.12's. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)). DQ-29 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)): three texts to accept, and again when one changes. Version 1.5 applies [DR-031](../decisions/DR-031-email-and-password-first.md): an email address and password first (section 3.7) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.12's. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)). DQ-29 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)): three texts to accept, and again when one changes. Version 1.5 applies [DR-031](../decisions/DR-031-email-and-password-first.md): an email address and password first (section 3.7). Version 1.6 applies [DR-032](../decisions/DR-032-codes-in-version-2.md): codes by email, and a new password for a forgotten one, in version 2 (sections 1, 2.2, 3.4, 3.7, 4, 5, 7, 9 and 10) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md) |
@@ -17,7 +17,7 @@ for every request, and the parts behind it never face the internet.*
   - signing in through Google or Microsoft, or with an email address and password (DR-015); signed-in devices, and signing out
     (FR-34, AD-15);
   - registration, the profile and closing an account (FR-53, FR-57, FR-58, FR-70);
-  - confirming an email address with a one-time code, where Google or Microsoft has not done so (DR-015);
+  - from version 2, confirming an email address with a one-time code, where Google or Microsoft has not done so (DR-015, DR-032);
   - the allowance: what has been given, how much is left, and whether NM may go on (FR-72, FR-73);
   - receiving messages and papers, and telling the page they were received only once they are saved (FR-24);
   - passing progress to the page as it happens (FR-29, FR-65);
@@ -66,17 +66,17 @@ Every card here is at version 1. What every card shares is written once, in 2.1.
 every work account's address is checked. The provider's account number stays the same for the life of the account. So the
 number says who a person is, and the address is only kept and shown.
 
-**H56. Email and password** *(DR-015)*
+**H56. Email and password** *(DR-015; codes from version 2, DR-032)*
 
 | | |
 |---|---|
 | Used by | Web page |
 | Purpose | Let a person join, sign in and set a new password with an email address, without Google or Microsoft (FR-34). |
-| Input | *Join:* the email address; then the code sent to it, with the password chosen *(all strict)*. *Sign in:* the address and the password; and, on a device NM does not know, the code sent to the address *(strict)*. *Forgot:* the address; then the code sent to it and the new password *(strict)*. *Change* or *add* a password, from the profile. *Add* or *remove* a Google or Microsoft account, from the profile. |
-| Task | As section 3.7. *Join* starts an account in the state *registering*, once the code has shown the address is theirs, unless the day's number of new accounts is reached; registration then goes on as for anyone (H51). *Sign in* opens a session exactly as H1 does. |
+| Input | *In version 1 (DR-032).* *Join:* the email address and the password chosen, typed twice *(strict)*. *Sign in:* the address and the password *(strict)*. *From version 2.* *Join:* the email address; then the code sent to it, with the password chosen *(all strict)*. *Sign in:* the address and the password; and, on a device NM does not know, the code sent to the address *(strict)*. *Forgot:* the address; then the code sent to it and the new password *(strict)*. *In both.* *Change* or *add* a password, from the profile. *Add* or *remove* a Google or Microsoft account, from the profile. |
+| Task | As section 3.7. *Join* starts an account in the state *registering*, once the code has shown the address is theirs (in version 1, at once, the address not confirmed), unless the day's number of new accounts is reached; registration then goes on as for anyone (H51). *Sign in* opens a session exactly as H1 does. |
 | Output | As H1. Every answer about an address is the same whether NM knows the address or not. |
-| Failures | `access.signin_failed`, `access.joining_full`, `access.password_weak`, `access.too_many_tries`, `access.code_refused`, `access.codes_limit`; those of H55. |
-| Side effects | An account, a session or a new password saved. After a new password, every session of the account ends, and its user is told, by email and on the page at the next sign-in. |
+| Failures | `access.signin_failed`, `access.joining_full`, `access.password_weak`, `access.too_many_tries`; from version 2, `access.code_refused`, `access.codes_limit` and those of H55. |
+| Side effects | An account, a session or a new password saved. After a new password, every session of the account ends, and its user is told on the page at the next sign-in, and from version 2 by email. |
 
 **H51. Register and the profile**
 
@@ -84,10 +84,10 @@ number says who a person is, and the address is only kept and shown.
 |---|---|
 | Used by | Web page |
 | Purpose | Register a new user once, and let every user see and change their own details (FR-53, FR-58, FR-70). |
-| Input | *Send a code:* to the account's own email address. *Confirm:* the code *(strict)*. *Register:* the name *(free)*; whether they are an advocate enrolled with a Bar Council *(strict)*; if so, the Bar Council and enrolment number *(free)*; if not, their legal qualification, if any *(free)*; the versions of the terms of use, the privacy notice and the notice on sharing with the AI model provider they accepted, each on its own *(strict)*. *Accept:* the new version of any of these that has changed *(strict)* (DR-019). *See.* *Change:* any of the details. *Devices:* list the account's sessions, or sign one out *(strict)*. The request number, for a write. |
-| Task | *Send a code* and *confirm:* as section 3.4. *Register:* refuses until the email address is confirmed, by Google or Microsoft or by a code. Refuses unless all three are accepted, each in the version now in force. Saves the details and makes the account active. Gives the trial allowance (FR-72), unless this email address has already had one. *Accept:* as section 3.9. *Change:* saves the change as a new line; the old line is kept. Code's checks read the advocate statement to decide whether to add the notice of FR-58. |
+| Input | *From version 2 (DR-032): send a code* to the account's own email address, and *confirm* it *(strict)*. *Register:* the name *(free)*; whether they are an advocate enrolled with a Bar Council *(strict)*; if so, the Bar Council and enrolment number *(free)*; if not, their legal qualification, if any *(free)*; the versions of the terms of use, the privacy notice and the notice on sharing with the AI model provider they accepted, each on its own *(strict)*. *Accept:* the new version of any of these that has changed *(strict)* (DR-019). *See.* *Change:* any of the details. *Devices:* list the account's sessions, or sign one out *(strict)*. The request number, for a write. |
+| Task | *Send a code* and *confirm:* as section 3.4. *Register:* from version 2, refuses until the email address is confirmed, by Google or Microsoft or by a code; in version 1 an address that neither has confirmed goes on unconfirmed (DR-032). Refuses unless all three are accepted, each in the version now in force. Saves the details and makes the account active. Gives the trial allowance (FR-72), unless this email address has already had one. *Accept:* as section 3.9. *Change:* saves the change as a new line; the old line is kept. Code's checks read the advocate statement to decide whether to add the notice of FR-58. |
 | Output | The details as saved, which versions of the three texts were accepted and when, any that waits for the user's yes with what changed in it, and whether a trial was given. *Devices:* each session with its browser, system and last use, and which one is this one. |
-| Failures | `handover.refused`, naming what is missing; `access.code_refused`; `access.codes_limit`; those of H55. |
+| Failures | `handover.refused`, naming what is missing; from version 2, `access.code_refused`, `access.codes_limit` and those of H55. |
 
 **H2. Send a message**
 
@@ -202,7 +202,7 @@ when its matters are gone.
 | Failures | `access.keeping_failed`: tried again within a bound; the owner is emailed. |
 
 **Cards it uses:** H3, H7, H8, H9 and H42 (matter store and export), H6 (turn runner), H13 (feedback, for the console), H33
-(sign in, gateway), H55 (a one-time code, gateway), H29 (the speech model, gateway), H34 (events) and H36 (its own
+(sign in, gateway), H55 (a one-time code, gateway, from version 2), H29 (the speech model, gateway), H34 (events) and H36 (its own
 health check).
 
 ## 3. Stages and rules
@@ -244,7 +244,9 @@ that away.
 
 ### 3.4 One-time codes and new accounts
 
-**Codes go by email only in version 1** (DR-015). Codes by SMS come in version 2 (FR-77).
+**Codes come in version 2, by email, and by SMS too** (DR-015, DR-032; FR-77). Version 1 sends none: it does not confirm an
+address that Google or Microsoft has not confirmed, and asks for no second proof. What follows is version 2's, except the two rules
+that guard the trial, which hold in version 1.
 
 - **When one is sent:** when someone joins with an email address; when Google or Microsoft has not itself confirmed an address,
   which can happen with a Microsoft work account; when a password is used on a device NM does not know; and for a new password
@@ -302,31 +304,35 @@ asks for a second proof. With NM's own passwords, all of that is NM's work, and 
 - **Joining.** The address comes first. The code and the password chosen are then sent together, and NM looks at the password only
   once the code has shown that the address is theirs. If the address already has an NM
   account, the page says the same thing as for a new one, and the mail says instead that there is an account and which way to
-  sign in. So the page never tells a stranger who uses NM.
+  sign in. So the page never tells a stranger who uses NM. In version 1 there is no code and no mail: the address and the
+  password come together, and joining with an address that has an account fails, so a stranger can learn that it has one (DR-032).
 - **The password** must be long, and not one that many people use. There is no rule about capitals, numbers or symbols, and no
   forced change. The current standard says to impose neither
   ([NIST](https://pages.nist.gov/800-63-4/sp800-63b/authenticators), read 15 December 2026). Pasting one from a password manager
   always works.
 - **What NM keeps** is a one-way result of the password, made slowly on purpose, so that guessing is slow and costly even for
   someone who stole the store. Nobody can read the password back, the owner included.
-- **A device NM does not know** also needs a code sent to the email address. A password stolen or guessed, or reused from another
+- **A device NM does not know** *(version 2, DR-032)* also needs a code sent to the email address. A password stolen or guessed, or reused from another
   website, therefore opens nothing by itself. A known device is remembered for a time by a secret of its own (section 5). The
   device someone joins on counts as known.
-- **A forgotten password** is replaced with a code sent to the email address. NM sends a code, never a link (FR-23). Every
+- **A forgotten password** *(version 2, DR-032)* is replaced with a code sent to the email address. NM sends a code, never a link (FR-23). Every
   session then ends, every known device is forgotten, and the next sign-in shows on the page when the password was changed. An
   account that has no password is not given one this way; the mail says which way to sign in. An address with no account is sent
   nothing. So the page says that *if* the address has an account, a message is on its way: that is true either way, and tells a
   stranger nothing.
-- **In version 1 the mailbox is the key.** Whoever controls a user's mailbox can set a new password and sign in. The page
+- **In version 1 the password is the only key** (DR-032). Whoever has it can sign in from anywhere, and one forgotten cannot be
+  replaced. **From version 2 the mailbox is the key.** Whoever controls a user's mailbox can set a new password and sign in. The page
   offers an email address and password first all the same, on the owner's word (DR-031), and asks a person who chooses a password to turn on two-step sign-in at their mail
   service. Version 2's second proof, which does not depend on the mailbox, closes this (FR-77).
 - **The owner cannot open anyone's account,** and cannot be asked to. So in version 1 someone who has lost every way
   they have to sign in cannot be let back in: a Google or Microsoft account that is gone, or a password and the mailbox that
-  would reset it. Adding a second way in, below, is the protection, and the profile page says so.
-- **More than one way in.** From the profile, with a code to the email address, a user may add a password, a Google account or a
+  would reset it; in version 1, a password alone (DR-032). Adding a second way in, below, is the protection, and the profile page says so.
+- **More than one way in.** From the profile, with a code to the email address (in version 1, with the password typed again, or a
+  fresh sign-in through Google or Microsoft, DR-032), a user may add a password, a Google account or a
   Microsoft account to the one they have. Someone who loses one can then use another. The last one cannot be removed.
 - **Wrong tries are limited,** for each address and for each place they come from. Nothing is locked: the pause passes by itself,
-  and the page says when. Tries from a known device are counted apart, so a stranger's guesses cannot keep the user out.
+  and the page says when. From version 2, tries from a known device are counted apart, so a stranger's guesses cannot keep the user out; in version 1
+  they can pause the user's sign-in until the pause passes (DR-032).
 - **The same words, in the same time,** whether the address or the password was wrong.
 - **Accounts are never joined by themselves** because two addresses match. If they were, someone who set up an account with
   another person's address could wait for that person to arrive in it.
@@ -370,8 +376,8 @@ are in [part-01-web-page.md](part-01-web-page.md), section 5.
 | `access.suspended` | The account is suspended, including when a model call is about to start | That it is, how to ask why, and that it can still be closed |
 | `access.allowance_used` | A message or a dictation is sent, or a model call is about to start, with nothing left | That the allowance is used up, and how to ask for more. A message stays in the box; a turn under way is paused |
 | `access.terms_changed` | A message, Continue, a dictation or something for the folder is sent while a new version of one of the three texts waits for the user's yes (section 3.9) | What changed, and that everything of theirs stays open meanwhile. What was being written stays in the box |
-| `access.code_refused` | The code typed is wrong, has run out, or was tried too often | That it did not match or has run out, and that a new one can be sent |
-| `access.codes_limit` | Too many codes were asked for | When to try again |
+| `access.code_refused` *(version 2)* | The code typed is wrong, has run out, or was tried too often | That it did not match or has run out, and that a new one can be sent |
+| `access.codes_limit` *(version 2)* | Too many codes were asked for | When to try again |
 | `access.joining_full` | The day's number of new accounts is reached | That joining opens again tomorrow |
 | `access.keeping_failed` | The daily job on the accounts failed | Nothing; the owner is emailed |
 | `access.other_site` | A change came from another site, or without the anti-forgery value | Nothing useful to an intruder; on NM's own page, to reload |
@@ -392,14 +398,14 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
 | Longest dictation | 5 minutes, as the archive's page | A message, not a hearing; longer recordings are voice notes | Recordings cut short |
 | An account left registering | Removed after a day | It holds a person's address for nothing | — |
 | When the allowance counts as low | 20% left | Time to ask for more before a turn pauses | How often turns pause for it |
-| Shortest password | 12 characters; up to 256 taken | The standard asks for 15 with no second check and 8 with one. NM's second check comes only on a new device, so it sits between | Passwords refused; what users say |
+| Shortest password | 12 characters; up to 256 taken | The standard asks for 15 with no second check and 8 with one. NM's second check comes only on a new device, so it sits between. In version 1 there is no second check (DR-032), where the standard asks for 15: for the owner to decide | Passwords refused; what users say |
 | Passwords refused as common | A list kept with the installed code; also the user's own name and address | These are tried first by anyone guessing | Passwords refused |
 | How passwords are made one-way | Argon2id, 19 MB of memory, 2 passes | The least that OWASP recommends ([its guide](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), read 15 December 2026). The archive's setting is below today's least | Time for one sign-in |
 | Wrong passwords before a pause | 5 for one address, 20 from one place, in 15 minutes, as the archive | A slip or two is normal, and chambers share one connection | Pauses |
-| How long a known device is remembered | 30 days since its last use, as the archive | A lost or sold device should not stay known | Codes asked for |
-| How long a code lasts | 15 minutes, as the archive | Long enough for slow mail | Codes that run out |
-| Tries for one code | 5, as the archive | A slip or two is normal; guessing is hopeless | Codes that die |
-| Codes one address may ask for | One a minute, 5 a day | A lost mail can be sent again | The limit being reached |
+| How long a known device is remembered *(version 2)* | 30 days since its last use, as the archive | A lost or sold device should not stay known | Codes asked for |
+| How long a code lasts *(version 2)* | 15 minutes, as the archive | Long enough for slow mail | Codes that run out |
+| Tries for one code *(version 2)* | 5, as the archive | A slip or two is normal; guessing is hopeless | Codes that die |
+| Codes one address may ask for *(version 2)* | One a minute, 5 a day | A lost mail can be sent again | The limit being reached |
 | Codes asked for from one place | 20 a day | Chambers share one connection; a script should not use up the day's codes | The limit being reached |
 | Codes NM sends in a day | 200, of which joining may use 100 | Strangers joining cannot use up the codes that users need. Gmail stops an account at 500 mails a day ([Google](https://support.google.com/mail/answer/22839), seen in search results on 15 December 2026), and NM's alerts use the same account | The limit being reached |
 | New accounts in a day | 20, then as the owner sets it in the console (DR-016) | Bounds what trials can cost the owner; raised as NM becomes known | People turned away |
@@ -420,12 +426,12 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
   and stays in the box.
 - **The balance.** It falls by each call's cost, once, even when a step is replayed. Ten calls started together at a low balance
   take it past zero by one call at most, and none is refused while there is some left. A turn that runs out pauses, and after more is given it finishes with no call repeated.
-- **Codes.** A wrong, old or used code confirms nothing. The same address on a second account, or another form of it, gets no
+- **Codes** *(version 2, DR-032)*. A wrong, old or used code confirms nothing. The same address on a second account, or another form of it, gets no
   second trial. No code and no address appears in any event or log. When joining has used its share of the day's codes,
   or the day's new accounts are reached, the owner is emailed, alerts still go out, and people with accounts still get codes.
-- **Passwords.** An address NM knows and one it does not get the same words in the same time. A right password on an unknown
-  device opens nothing without the code. A new password needs the code, ends every session and forgets every
-  device. The pause passes by itself, and a stranger's tries do not stop a known device. The
+- **Passwords.** An address NM knows and one it does not get the same words in the same time. From version 2 (DR-032), a right password on an unknown
+  device opens nothing without the code, and a new password needs the code, ends every session and forgets every
+  device. The pause passes by itself, and, from version 2, a stranger's tries do not stop a known device. The
   password is in no event, log, file or answer.
 - **Suspending.** An account suspended while a turn runs gets no further model call; the turn pauses, and finishes after the suspension
   is lifted, with no call repeated.
@@ -477,9 +483,9 @@ The part counts as built when:
 - every card above passes its tests from both sides;
 - the stand-in front door drives part 1's screens through every Playwright scenario;
 - the owner has registered NM with Google and with Microsoft, and signed in with each;
-- a test user has joined with an email address, signed in on a second device, and set a new password;
+- a test user has joined with an email address and signed in; from version 2, has also signed in on a second device and set a new password;
 - the load test passes with 50 people connected;
-- codes have reached real mailboxes at Google, Microsoft and one other service, and were not taken for spam;
+- from version 2, codes have reached real mailboxes at Google, Microsoft and one other service, and were not taken for spam;
 - the owner has set the support address and the trial allowance.
 
 ## 10. Traces
@@ -491,7 +497,7 @@ The part counts as built when:
 | FR-22 | Through H6 |
 | FR-29, FR-65, FR-67 | H5 |
 | FR-23 | Sections 3.4 and 3.7 |
-| FR-34, FR-76, AD-15 | H1, H56; sections 3.1, 3.2 and 3.7 |
+| FR-34, AD-15; FR-76 in version 2 | H1, H56; sections 3.1, 3.2 and 3.7 |
 | FR-53, FR-58, FR-70 | H51, H60; sections 3.4 and 3.9 |
 | FR-57, DR-009 | H11, H41, H61; sections 3.1, 3.4 and 3.5 |
 | FR-31, FR-32 | Section 3.5 |

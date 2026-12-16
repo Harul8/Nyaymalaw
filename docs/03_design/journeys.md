@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.5's. DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). Two kinds of failure added, and the last screens accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.5's. DQ-21 to DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). Two kinds of failure added, and the last screens accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)). Version 1.6: codes by email in version 2 ([DR-032](../decisions/DR-032-codes-in-version-2.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -68,7 +68,7 @@ spent until the advocate presses it, or writes.
 
 | # | What happens | Hand-overs | Saved | Can fail |
 |---|---|---|---|---|
-| 1 | They sign in. On a device NM does not know, a password also needs a code | H1 or H56, H33, H55 | The session | F25 |
+| 1 | They sign in. From version 2, on a device NM does not know, a password also needs a code (DR-032) | H1 or H56, H33; H55 from version 2 | The session | F25 |
 | 2 | The list shows each matter's name, and whether anything in it waits for them | H7 | — | F22 |
 | 3 | They open the matter. Everything is there as it was shown | H7 | When it was last opened | F20, F27 |
 | 4 | They send the new paper. If the matter was archived, the message brings it back. A new turn is queued | H2, H3, H4 | M3, D3, the turn | As UJ1, steps 1 and 2 |
@@ -178,8 +178,8 @@ from their balance ([part-11-gateway.md](part-11-gateway.md), section 4). The ow
 | # | What happens | Hand-overs | Saved | Can fail |
 |---|---|---|---|---|
 | 1 | They read the public pages, which need no sign-in | — | — | F8, F21 |
-| 2 | They continue with Google or Microsoft, or join with an email address, a code and a password | H1, H33, or H56, H55 | An account that is *registering* | F25, F26 |
-| 3 | They register. If they have not stated that they are an advocate, they are told that NM is built for lawyers | H51, H55 | Their details, the three texts accepted, the trial | F25, F28 |
+| 2 | They continue with Google or Microsoft, or join with an email address and a password, and from version 2 a code (DR-032) | H1, H33, or H56; H55 from version 2 | An account that is *registering* | F25, F26 |
+| 3 | They register. If they have not stated that they are an advocate, they are told that NM is built for lawyers | H51; H55 from version 2 | Their details, the three texts accepted, the trial | F25, F28 |
 | 4 | Their first matter runs as UJ1. After each message the page shows how much is left, and warns when it is little | H52 | Each call's cost | As UJ1 |
 | 5 | **It runs out during a turn.** The next call is not sent, the turn pauses, and the page says how to ask for more. If a paper was being read, the pages already read are kept | H29, H48, H5 | Everything done | F3 |
 | 6 | They write to the owner. The owner gives more, with a note | H58, H59, H11 | The new balance | F28 |
@@ -239,7 +239,7 @@ right.
 | F22 | A save fails, or something saved cannot be read | `store.busy`, `store.write_failed`, `store.file_damaged` | The store itself, at that moment | What was saved before. Busy: tried again. Not written: the turn pauses. Damaged: not read, and restored from a backup if needed | Advocate; owner by email, except for *busy* |
 | F23 | The records cannot be written | `records.unwritable` | The write fails | The work goes on. Each event goes to the program's own emergency file, and moves across later | Owner by email |
 | F24 | A file for download cannot be made as asked | `export.failed`, `export.pdf_failed`, `export.template_not_used` | Export reads its own file back, word for word | The reply is safe. A plain layout, or the Word file, is offered where that is the answer | Advocate; owner by email for the first, and for the second if it repeats |
-| F25 | Signing in or joining cannot go on | `access.signin_failed`, `access.password_weak`, `access.too_many_tries`, `access.code_refused`, `access.codes_limit`, `access.joining_full` | The front door | The page says what to do next. Nothing is locked | The person; owner by email when a day's limit is reached, or a fault repeats |
+| F25 | Signing in or joining cannot go on | `access.signin_failed`, `access.password_weak`, `access.too_many_tries`, `access.joining_full`; from version 2, `access.code_refused` and `access.codes_limit` | The front door | The page says what to do next. Nothing is locked | The person; owner by email when a day's limit is reached, or a fault repeats |
 | F26 | A service outside NM refuses, or its key is missing | `gateway.provider_refused`, `gateway.key_missing`, `gateway.mail_failed`, `gateway.not_allowed` | The gateway | All finished steps. A refused call is not tried again by itself. A mail is | Advocate, if it stops their work; owner by email, or in the console when it is the mail that fails |
 | F27 | Someone asks for what is not theirs, or from another website | `access.not_yours`, `access.other_site` | Every card checks the account; the front door checks where the request came from | Nothing is shown, and the answer does not say whether the thing exists | The asker, that it was not found; owner by email when it belongs to another account, or if it repeats |
 | F28 | A hand-over does not fit its card | `handover.refused`, `web.not_asked`, `gateway.page_not_allowed` | Both sides check | What does fit goes ahead. A model is told what was wrong and tries once more | The advocate only if it stops the work; owner by email if it repeats |

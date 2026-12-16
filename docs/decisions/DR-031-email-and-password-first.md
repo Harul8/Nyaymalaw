@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | The three decisions are the owner's, 16 December 2026. The details under "Settled while building it" are those of Codex, which built the piece, and of Claude, which wrote this record. The owner can overturn them |
+| Status | The three decisions are the owner's, 16 December 2026. The details under "Settled while building it" are those of Codex, which built the piece, and of Claude, which wrote this record. The owner can overturn them. The last sentence of the second decision was Claude's reading, and [DR-032](DR-032-codes-in-version-2.md) replaces it |
 | Changes | 02 Architecture (version 1.16): AD-15, and sections 11 and 12. 03 Design (version 1.5): [part 1](../03_design/part-01-web-page.md), sections 2 and 3.2; [part 2](../03_design/part-02-front-door.md), section 3.7; [the data](../03_design/data.md), section 13. 04 Build plan (version 1.8): S39 added, S17 and S25 changed; sections 1, 4 and 6. It replaces "the page offers Google and Microsoft first" of [DR-015](DR-015-sign-in-codes-and-allowance.md), and makes the one exception to "only code is reused, never data" of [DR-002](DR-002-architecture-answers.md). 01 does not change |
 | Raised by | The owner, once the public website was up with only the pretend sign-in |
 
@@ -12,7 +12,8 @@
    other ways in. DR-015 had the page offer them first.
 2. **It is built now, ahead of its place in the plan,** so that people can make accounts of their own on the public website. For
    now it comes without codes by email, and a forgotten password cannot yet be replaced. Both stay in version 1, at S25, so FR-70
-   and FR-76 keep their words.
+   and FR-76 keep their words. *(Claude's reading, written here by mistake as the owner's words. The owner moved both to
+   version 2: [DR-032](DR-032-codes-in-version-2.md).)*
 3. **The owner's own account in the earlier NM is carried in:** its email address and its password, so that the owner signs in
    with the password they already have.
 

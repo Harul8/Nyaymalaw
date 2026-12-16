@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.15's. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)). DQ-22 accepted: H31 also carries the list of deletions ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-28 accepted: nothing opens a connection on the way ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)). Version 1.1 applies [DR-026](../decisions/DR-026-norton-until-launch.md): the one exception, in section 4 |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.15's. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)). DQ-22 accepted: H31 also carries the list of deletions ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-28 accepted: nothing opens a connection on the way ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)). Version 1.1 applies [DR-026](../decisions/DR-026-norton-until-launch.md): the one exception, in section 4. Version 1.6 applies [DR-032](../decisions/DR-032-codes-in-version-2.md): mail to a user, and H55, from version 2 |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-018](../decisions/DR-018-late-papers-restores-last-days.md), [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md) |
@@ -40,7 +40,7 @@ The list also says what kind of material each processor may receive. The gateway
 | Cloud storage for backups | Locked backups, and the locked list of recent deletions (DR-018) | To be chosen and approved before launch (AD-19) |
 | A web search service | Search queries, and requests to open a page | A separate service, chosen as [part-10-authority-sources.md](part-10-authority-sources.md) section 4 says (DQ-6, DR-011), and approved by the owner before web search is switched on (AD-6) |
 | The owner's Gmail account | Alerts: a code, its meaning, a time and a count | DR-002, AD-10 |
-| The owner's Gmail account, for a user | To the user's own email address, in fixed words: a one-time code, or a notice about their account | DR-015 |
+| The owner's Gmail account, for a user *(version 2)* | To the user's own email address, in fixed words: a one-time code, or a notice about their account | DR-015, DR-032 |
 | An SMS service *(version 2)* | A mobile number and a one-time code, in fixed words (FR-77) | To be chosen and approved by the owner before version 2 |
 | Google and Microsoft sign-in | The steps of signing in only | AD-15 |
 
@@ -131,7 +131,7 @@ With fixed words and a code, there is none.
 | Failures | `gateway.provider_temporary`, `gateway.provider_refused` (the provider refused the code), `gateway.key_missing`, `gateway.connection_opened`. |
 | Bound | 30 seconds. |
 
-**H55. A one-time code or account notice** *(DR-015)*
+**H55. A one-time code or account notice** *(DR-015; version 2, DR-032)*
 
 | | |
 |---|---|
@@ -302,7 +302,7 @@ The part counts as built when:
 | Requirement or decision | Where |
 |---|---|
 | FR-33, FR-36 | H29, H12 |
-| FR-34, FR-70, FR-76, AD-15 | H33, H55 |
+| FR-34, FR-70, AD-15; FR-76 in version 2 | H33; H55 in version 2 |
 | FR-73, DR-015 | The balance (section 4) |
 | FR-35, AD-11, DR-008 | Sections 1 to 3 |
 | FR-35, DR-019 | Section 4, nothing opens the connection |

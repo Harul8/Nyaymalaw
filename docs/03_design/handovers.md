@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.21's |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.21's. Version 1.6: H51's code, H55, and H56's codes in version 2 ([DR-032](../decisions/DR-032-codes-in-version-2.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -40,10 +40,10 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H9 | Download | Web page → front door → export | A reply or a draft as a Word or PDF file, made and then fetched; a draft in the template the lead named: one of the matter's papers, or a file in the advocate's own folder (FR-69) | Call | 4 Export |
 | H41 | Close my account | Web page → front door | The user's own request to close their account, confirmed after the page says what will be deleted (FR-57, DR-009) | Call | 2 Front door |
 | H42 | The advocate's own folder | Web page → front door → matter store | Add, change or remove an item and its files (FR-69) | Call | 5 Matter store |
-| H51 | Register and the profile | Web page → front door | At the first sign-in, the user's registration, with a one-time code where the email address is not yet confirmed (DR-015); later, their details to see and change, and a new version of the texts to accept (FR-53, FR-58, FR-70; DR-012, DR-019) | Call | 2 Front door |
+| H51 | Register and the profile | Web page → front door | At the first sign-in, the user's registration, with, from version 2, a one-time code where the email address is not yet confirmed (DR-015, DR-032); later, their details to see and change, and a new version of the texts to accept (FR-53, FR-58, FR-70; DR-012, DR-019) | Call | 2 Front door |
 | H52 | The allowance | Web page → front door | How much of the user's allowance is left, and whether NM may go on (FR-72, FR-73; DR-013) | Call | 2 Front door |
 | H53 | Dictate a message | Web page → front door → gateway → AI model provider | A recording from the message box, turned into words for the advocate to correct before sending (DR-014) | Call | 2 Front door |
-| H56 | Email and password | Web page → front door | Joining, signing in and setting a new password with an email address (FR-34, FR-76; DR-015) | Call | 2 Front door |
+| H56 | Email and password | Web page → front door | Joining, signing in and setting a new password with an email address (FR-34; FR-76 in version 2; DR-015, DR-032) | Call | 2 Front door |
 
 ## B. The owner
 
@@ -95,7 +95,7 @@ Parts are numbered as in 02 section 3: 1 Web page, 2 Front door, 3 Owner's conso
 | H31 | A backup, and the list of deletions | Matter store → gateway → backup storage | The locked daily backup, and the locked list of what was deleted in the last 30 days, by number (DR-018); never their key (AD-19); and the daily check that no copy older than 30 days is left (FR-63) | Call | 11 Gateway |
 | H32 | An alert | Records → gateway → mail | A code and a time, never matter content and no link (AD-10) | Call | 11 Gateway |
 | H33 | Signing in | Front door → gateway → Google or Microsoft | Who the user is (AD-15). The web server uses the gateway's shared code (DR-008) | Call | 11 Gateway |
-| H55 | A one-time code or account notice | Front door → gateway → mail | A code, or a fixed notice about the account, to a user's own email address (DR-015). By SMS too in version 2 (FR-77) | Call | 11 Gateway |
+| H55 | A one-time code or account notice | Front door → gateway → mail | A code, or a fixed notice about the account, to a user's own email address, from version 2 (DR-015, DR-032), and by SMS too (FR-77) | Call | 11 Gateway |
 
 ## E. Records, health and NM's own jobs
 

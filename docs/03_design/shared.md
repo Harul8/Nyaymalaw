@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.16's. Three codes added by [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.16's. Three codes added by [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md). Version 1.6: two codes in version 2 ([DR-032](../decisions/DR-032-codes-in-version-2.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 
@@ -150,8 +150,8 @@ The first codes, from the failures in 02 section 7. The parts' files will add mo
 | `access.suspended` | 2, 11 | A suspended account tried to do more than see that it is suspended, or a model call was about to start for one | That it is suspended, and how to ask why | No | Refused, apart from closing the account. A turn under way pauses with its work kept |
 | `access.allowance_used` | 2, 11 | A message, a dictation or a model call was asked for with no allowance left | That it is used up, and how to ask for more | No; the console shows it | A new message is not taken, and stays in the box. A turn under way pauses with its work kept; Continue resumes it once there is more |
 | `access.terms_changed` | 2 | A new version of the terms of use, the privacy notice or the notice on sharing waits for the user's yes, and they tried to send, continue, dictate or add to their folder | What changed, and that everything of theirs stays open meanwhile | No | Refused until they accept; a message stays in the box |
-| `access.code_refused` | 2 | A one-time code was wrong, had run out, or was tried too often | That it did not match or has run out, and that a new one can be sent | Only if it repeats | Nothing is confirmed |
-| `access.codes_limit` | 2 | Too many one-time codes were asked for, for one address, from one place or in one day | When to try again | When the day's limit for all of NM is reached | No code is sent |
+| `access.code_refused` | 2 | From version 2 (DR-032): a one-time code was wrong, had run out, or was tried too often | That it did not match or has run out, and that a new one can be sent | Only if it repeats | Nothing is confirmed |
+| `access.codes_limit` | 2 | From version 2 (DR-032): too many one-time codes were asked for, for one address, from one place or in one day | When to try again | When the day's limit for all of NM is reached | No code is sent |
 | `access.joining_full` | 2 | The day's number of new accounts is reached | That joining opens again tomorrow | Yes | No account is started; people with accounts are not affected |
 | `access.other_site` | 2 | A change came from another website, or without the page's own check value | Nothing, or to reload the page | Only if it repeats | Refused |
 | `upload.too_large` | 2 | A file is over the size limit | The limit | No | Not taken in |

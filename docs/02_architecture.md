@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.16 apply DR-007 to DR-013, DR-015, DR-017 to DR-019, DR-021, DR-022, DR-025, DR-026 and DR-031. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018, DR-019, DR-022, DR-031). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.17 apply DR-007 to DR-013, DR-015, DR-017 to DR-019, DR-021, DR-022, DR-025, DR-026, DR-031 and DR-032. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018, DR-019, DR-022, DR-031, DR-032). No question is open (section 13). |
 | Date | 16 December 2026 |
-| Built on | 01 Requirements, version 1.14 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 to DR-013, DR-015, DR-018 and DR-019 applied since). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
+| Built on | 01 Requirements, version 1.15 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 to DR-013, DR-015, DR-018, DR-019 and DR-032 applied since). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
 
 | Version | Date | Change |
@@ -33,6 +33,7 @@
 | 1.14 | 16 Dec 2026 | A look that finds no news leaves nothing in the records ([DR-025](decisions/DR-025-looks-that-find-no-news.md)). AD-10, point 2, follows. |
 | 1.15 | 16 Dec 2026 | Norton stays on NM's computer until the public launch ([DR-026](decisions/DR-026-norton-until-launch.md)): the connection it opens is accepted, and no other; it joins the approved processors for now (sections 7 and 10). |
 | 1.16 | 16 Dec 2026 | Email and password first, and the owner's account carried in from the earlier NM ([DR-031](decisions/DR-031-email-and-password-first.md)): the page offers an email address and password first, with Google and Microsoft beside it (AD-15), and the one exception to reusing only code (section 12). |
+| 1.17 | 16 Dec 2026 | One-time codes by email move to version 2 ([DR-032](decisions/DR-032-codes-in-version-2.md)): in version 1 a password alone opens an account, a forgotten one cannot be replaced, and NM writes to no user. Sections 2, 3, 10, 14 and 15, AD-15 and the glossary follow. |
 
 ## How to read this document
 
@@ -94,13 +95,13 @@ the design must say what happens when it does.*
 | Cloud storage for backups, an approved processor (AD-19) | The locked daily backup, and the locked list of recent deletions; never their key | The backup or the list is tried again, and the owner is told. |
 | Google and Microsoft sign-in (AD-15) | Who the user is: their email address, and whether the provider has confirmed it. Never matter content. | New sign-ins through that provider wait; users already signed in carry on. |
 | A payment service, in version 2 (FR-74, DR-013) | Who pays, for which plan and how much, never matter content. The user pays on its own page, and it tells NM when a payment is made | Users cannot pay for the moment, and NM says so. Work, and plans already paid for, carry on. |
-| Mail, through the owner's Gmail account (AD-10, AD-15) | To the owner: alerts about failures that need them, a code and a time. To a user: a one-time code, or a notice about their own account. Never matter content, and no link | An alert waits and is sent again; the console still shows it, and after an hour the outside check is told (DR-019). A code can be asked for again, and signing in through Google or Microsoft does not need one. |
+| Mail, through the owner's Gmail account (AD-10, AD-15) | To the owner: alerts about failures that need them, a code and a time. To a user, from version 2: a one-time code, or a notice about their own account (DR-032). Never matter content, and no link | An alert waits and is sent again; the console still shows it, and after an hour the outside check is told (DR-019). A code can be asked for again, and signing in through Google or Microsoft does not need one. |
 | An outside check of NM's address (AD-10) | Only whether NM is working, which NM also denies while an alert to the owner cannot be sent (DR-019) | If NM does not answer, or says that it is not working, the check emails the owner. If the check itself fails, nothing is lost but that warning. |
 | A web search service, once approved (AD-6, FR-68) | Search queries, only when the advocate asks; results and pages back | NM says the web could not be searched. Nothing else waits on it. |
 | The held-law library: read-only, and built by a separate job | Searches and exact reads; passages with the version of the store they came from | NM says the law could not be searched, never that nothing is held (FR-14). |
 
 NM sends two kinds of mail, both in fixed words, through the owner's Gmail account as the pilot did: to the owner, to report
-failures that need them (DR-002, AD-10); and to a user, a one-time code or a notice about their own account (DR-015, AD-15).
+failures that need them (DR-002, AD-10); and, from version 2, to a user, a one-time code or a notice about their own account (DR-015, AD-15, DR-032).
 
 ## 3. The parts
 
@@ -116,7 +117,7 @@ everything leaving NM, signing in included, passes through it (DR-008).
 | # | Part | Owns | Never does | Serves |
 |---|---|---|---|---|
 | 1 | Web page | The public pages (FR-71), which read no matter; the conversation view, uploads, progress, the board and downloads, on a computer or a phone; registering, the profile and the allowance | Keeps no state of its own beyond the screen | FR-01, FR-29, FR-30, FR-50, FR-55, FR-70, FR-71, FR-73 |
-| 2 | Front door (in the web server) | Signing in, through Google or Microsoft or with an email address and password; registration, the profile and accounts; the allowance (FR-72, FR-73), and payment in version 2 (FR-74); receiving messages and papers; starting, stopping and continuing turns; passing on progress, including that a turn is waiting; downloads | Any model work, or reading papers | FR-01, FR-05, FR-22, FR-34, FR-53, FR-65, FR-70, FR-72, FR-73, FR-76 |
+| 2 | Front door (in the web server) | Signing in, through Google or Microsoft or with an email address and password; registration, the profile and accounts; the allowance (FR-72, FR-73), and payment in version 2 (FR-74); receiving messages and papers; starting, stopping and continuing turns; passing on progress, including that a turn is waiting; downloads | Any model work, or reading papers | FR-01, FR-05, FR-22, FR-34, FR-53, FR-65, FR-70, FR-72, FR-73 |
 | 3 | Owner's console (in the web server) | Approving model instructions; accounts; giving users allowance (FR-72), and in version 2 every payment and its tax details (FR-75); usage and cost; failures; feedback | Opening a matter. It sees matter content only in feedback the advocate chose to send (FR-64). | FR-36, FR-37, FR-54, FR-57, FR-64, FR-72 |
 | 4 | Export (in the web server) | Turning a reply or draft into a Word or PDF file, in the advocate's own template where they give one, from the matter's papers or their own folder | Changing the words | FR-28, FR-45, FR-47, FR-69 |
 | 5 | Matter store | Conversations, which are only ever added to; papers and their readings; drafts; feedback; the dispute list; turn checkpoints; the advocate's own folder; archiving, deleting and backups | Deciding anything about law or facts | FR-05, FR-31, FR-32, FR-50, FR-51, FR-54, FR-59, FR-62, FR-63, FR-69 |
@@ -370,7 +371,7 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   ownership on every request. The owner's console sees accounts and usage, and matter content only as feedback the
   advocate sends (FR-64).
 - **Signing in (FR-34, AD-15).** Through a Google or Microsoft account, or with an email address and password. A password is kept
-  only in a form that cannot be read back. Used on a device NM does not know, it also needs a one-time code sent by email. Wrong
+  only in a form that cannot be read back. From version 2, used on a device NM does not know, it also needs a one-time code sent by email (DR-032). Wrong
   tries are limited.
 - **Papers are evidence (FR-03, FR-04).**
   - The reader leaves hidden text out.
@@ -388,7 +389,7 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   | A web search service | Search queries, which may carry matter details | To be chosen in 03 and approved by the owner before web search is switched on (AD-6) |
 
   Google and Microsoft sign-in learn only who the user is (AD-15), so they receive no matter material. The owner's mail account
-  carries only alerts, one-time codes and account notices, in fixed words, so it receives none either. The payment service
+  carries only alerts, and from version 2 one-time codes and account notices, in fixed words, so it receives none either. The payment service
   learns only who pays, for which plan and how much (FR-74), so it receives none either. It is approved by the owner before
   payment is switched on, in version 2 (DR-013), and is on the gateway's list. A notice from it that a payment was made is checked as genuine
   before any plan changes.
@@ -421,7 +422,7 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
 *Why this section exists: each of these choices shapes much of what follows, and each has realistic alternatives. They are set
 out for the owner's yes, and once accepted each is recorded in `docs/decisions/`. AD-1, AD-2, AD-4 and AD-7 to AD-14 were
 accepted in DR-005, AD-5 and AD-6 in DR-006, AD-3 in DR-003 and DR-004, AD-15 to AD-20 in DR-002, and AD-21 in DR-022. DR-011 changed
-AD-3 and AD-5, DR-012 changed AD-15, DR-015 changed AD-11 and AD-15, and DR-031 changed AD-15 again. Their details are worked out in 03.*
+AD-3 and AD-5, DR-012 changed AD-15, DR-015 changed AD-11 and AD-15, and DR-031 and DR-032 changed AD-15 again. Their details are worked out in 03.*
 
 **AD-1. One lead owns the matter.** Accepted by the owner (DR-005).
 - *Serves:* Q-4; FR-09, FR-15, FR-16, FR-26.
@@ -639,22 +640,24 @@ Accepted by the owner (DR-005).
 - *Applied:* the owner agreed on 16 December 2026 to the pieces marked *take* in 03's [reuse.md](03_design/reuse.md) (DR-019).
 
 **AD-15. Sign-in with a Google or Microsoft account, or with an email address and password.** The owner's answer to AQ-3 (DR-002),
-changed by the owner in DR-015 and DR-031.
-- *Serves:* Q-2; FR-23, FR-34, FR-53, FR-70, FR-76.
+changed by the owner in DR-015, DR-031 and DR-032.
+- *Serves:* Q-2; FR-23, FR-34, FR-53, FR-70; FR-76 in version 2.
 - *Decided:*
   - Users sign in with their Google (Gmail) or Microsoft (Outlook) account, or with an email address and password. The page offers
     an email address and password first, with Google and Microsoft beside it (DR-031).
   - From Google or Microsoft, NM receives the email address and whether they have confirmed it, nothing more. Any other address is
-    confirmed by a one-time code sent by email.
-  - A password is kept only in a form that cannot be read back. Used on a device NM does not know, it also needs a code by email. A
-    forgotten one is replaced with a code by email.
+    confirmed by a one-time code sent by email from version 2; in version 1 it is not confirmed (DR-032).
+  - A password is kept only in a form that cannot be read back. From version 2, used on a device NM does not know, it also needs a code by email, and a
+    forgotten one is replaced with a code by email. In version 1 the password alone opens the account, and a forgotten one cannot be
+    replaced (DR-032).
   - At the first sign-in the user registers (FR-70): their name, the statement FR-53 asks for, and their acceptance of the terms of
     use, the privacy notice and the notice on sharing with the AI model provider (DR-012, DR-019). When one of these changes, they accept it
     before NM takes anything more from them.
 - *Consequences:*
-  - NM must guard passwords, limit guesses and run resets itself.
+  - NM must guard passwords and limit guesses itself, and from version 2 run resets.
   - With the password offered first, more users rest on NM's own guarding of passwords than on Google's or Microsoft's (DR-031).
-  - For those who choose a password, their mailbox is the key to their account until version 2 adds a second proof by SMS (FR-77).
+  - In version 1, for those who choose a password, the password alone is the key to their account (DR-032). From version 2 their
+    mailbox is, until a second proof by SMS is added (FR-77).
   - NM sends codes, never a link, and asks for them only on its own sign-in pages, so FR-23 holds as written.
   - A person with neither a Google nor a Microsoft account can use NM.
   - The owner registers NM once with Google and once with Microsoft.
@@ -821,13 +824,13 @@ None.
 | FR-29, FR-30, FR-55 | Web page, records, lead | AD-10, AD-16 |
 | FR-31, FR-32 | Matter store, turn runner | AD-8, AD-12 |
 | FR-33 | Gateway, authority sources, records | AD-11 |
-| FR-34, FR-53, FR-57, FR-76 | Front door, owner's console | AD-15 |
+| FR-34, FR-53, FR-57 | Front door, owner's console | AD-15 |
 | FR-70 | Front door, web page | AD-15 |
 | FR-71 | Web page | — |
 | FR-72, FR-73 | Front door, gateway, owner's console, web page | AD-11 |
 | FR-35, FR-36, FR-37, FR-61 | Gateway, records, owner's console | AD-10, AD-11 |
 | FR-67 | Records, every part, the owner's console, mail to the owner | AD-10 |
-| FR-49, FR-52, FR-74, FR-75, FR-77 | None: Won't in version 1 | — |
+| FR-49, FR-52, FR-74, FR-75, FR-76, FR-77 | None: Won't in version 1 | — |
 | FR-66 | None yet: planned for later (section 9) | AD-19 |
 | FR-51, FR-59, FR-62, FR-63 | Matter store; backups (section 9) | AD-12, AD-19 |
 | FR-69 | Matter store, lead, export | AD-1, AD-6 |
@@ -854,8 +857,8 @@ build.*
   - A date or amount cited by a C label is the result code worked out (DR-011).
   - A user can never read another user's matter.
   - With no allowance left, no model call is sent, and a turn continued after more is given repeats none (FR-73).
-  - A password or a one-time code is never found in a record, a log, a mail to the owner or an answer, and a password alone never
-    opens an account on a device NM does not know (FR-34).
+  - A password or a one-time code is never found in a record, a log, a mail to the owner or an answer (FR-34). From version 2, a password alone
+    never opens an account on a device NM does not know (DR-032).
   - In version 2: a plan changes only on a payment notice the payment service genuinely sent (FR-74), and closing an
     account leaves only its payment and tax records (FR-57, FR-75).
   - An item in the advocate's own folder cannot widen what NM can do, and no one but that advocate can open their folder
@@ -898,7 +901,7 @@ build.*
 | Checkpoint | Work saved so that an interrupted turn can resume from it |
 | Safety stop | A limit set by code to stop a runaway turn. The models are not told about it. |
 | Gateway | The one way out of NM to any outside service |
-| One-time code | A short number sent by email that works once and for a short time, to show that an address is the user's |
+| One-time code | A short number sent by email that works once and for a short time, to show that an address is the user's. From version 2 (DR-032) |
 | Tunnel | A service that gives a computer a public web address without opening it to the internet |
 | Locked (sealed) | Stored encrypted, readable only with the right key |
 | Event log | The record of what happened in every turn and every job NM runs on its own, in codes and labels, without matter content |

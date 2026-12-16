@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). Versions 1.1 to 1.8 apply DR-023 to DR-026 and DR-028 to DR-031. It changes only through a decision record, apart from the line each finished slice adds. No question is open. **Phase 1 has the owner's go-ahead, given on 16 December 2026** ([DR-024](decisions/DR-024-design-accepted.md)). |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). Versions 1.1 to 1.9 apply DR-023 to DR-026 and DR-028 to DR-032. It changes only through a decision record, apart from the line each finished slice adds. No question is open. **Phase 1 has the owner's go-ahead, given on 16 December 2026** ([DR-024](decisions/DR-024-design-accepted.md)). |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](01_requirements.md), version 1.14; [02 Architecture](02_architecture.md), version 1.16; [03 Design](03_design/README.md), version 1.5; the decision records DR-001 to DR-031. |
+| Built on | [01 Requirements](01_requirements.md), version 1.15; [02 Architecture](02_architecture.md), version 1.17; [03 Design](03_design/README.md), version 1.6; the decision records DR-001 to DR-032. |
 | Next | Phase 1. **The plan itself is not a go-ahead to build:** each phase has its own. |
 
 | Version | Date | Change |
@@ -19,6 +19,7 @@
 | 1.6 | 16 Dec 2026 | The website shows the local app as it is ([DR-029](decisions/DR-029-the-local-app-on-the-website.md)). S37 is now that, and is finished. The owner's own sign-in goes back to S17. Sections 4, 7 and 11 follow. |
 | 1.7 | 16 Dec 2026 | The public website early, in front of the workspace ([DR-030](decisions/DR-030-the-public-website-early.md)). Phase 1 gains S38, which is finished; S29 has less left to do. Sections 1, 4, 6 and 11 follow. |
 | 1.8 | 16 Dec 2026 | Email and password first, built early, and the owner's account carried in ([DR-031](decisions/DR-031-email-and-password-first.md)). Phase 1 gains S39, which is built; its line in section 11 waits until the owner has seen it work on the website. S17 and S25 change. Sections 1, 4 and 6 follow. |
+| 1.9 | 16 Dec 2026 | One-time codes by email, and a new password for a forgotten one, move to version 2 ([DR-032](decisions/DR-032-codes-in-version-2.md)). S25 keeps the profile's ways in and changing a password; S39 and section 6 follow. |
 
 *Why this document exists: 03 says what each part is. This says in what order the parts are built, how each piece is shown to work before the
 next one rests on it, and what only the owner can do along the way.*
@@ -109,7 +110,7 @@ on an invented matter.*
 | **S34. A real answer** (L) | You write an invented problem, with no papers yet. NM answers from the held law, and each citation opens the section or paragraph it stands on | One real connection to the AI provider, with the approved list, the certificate rule, the log of what left, and a low stop on cost (H29, H35, H49). The lead working by itself, with its first instructions (H15). Searching and reading the held library (H19, H20). Two checks: every label is real, and every quotation matches (H24) | With the scripted model first, then for real. Instructions you have not approved are refused, and so is a connection opened by anything but Norton, which the owner allows for now (DR-026). A wrong quotation is stopped. A turn that reaches its stop pauses, and what was paid for is kept |
 | **S37. On the website, as it is here** (S) | You open NM at its public address and use it as on this computer, with the pretend sign-in and the pretend AI | The connection through Cloudflare's tunnel, and a store of its own ([DR-029](decisions/DR-029-the-local-app-on-the-website.md)) | The page and its scripts are the same as here. In a browser, from the public address: signing in, sending, the progress as it happens, the reply, and a citation opened |
 | **S38. The public website, early** (M) | A visitor to the public address meets Home and six more pages, and *Sign in* leads to the workspace | The pages of [part 1](03_design/part-01-web-page.md), section 3.1, from the accepted boards, with a line that says NM is still being built ([DR-030](decisions/DR-030-the-public-website-early.md)) | Every page at a computer's and a phone's width, and by an accessibility checker. Every link leads somewhere, and nothing is loaded from another website. The picture's words and the library's figures are compared with the design and with 01 |
-| **S39. Email and password, early** (M) | Anyone joins NM at its public address with an email address and a password, and signs in with them. You sign in with the email address and password of your account in the earlier NM | Joining and signing in with a password, and the limits on wrong tries (part of H56); your account carried in, once ([DR-031](decisions/DR-031-email-and-password-first.md)). No code by email yet, so an address is not confirmed and a forgotten password cannot be replaced (S25) | Join, then sign in, on a fresh browser at a phone's and a computer's width. Joining cannot take an address that has an account, or one let in. Only the administrator's record is carried in, and a second time changes nothing. The earlier password opens the account carried in, and is then kept in today's form. Sessions saved before the change still open |
+| **S39. Email and password, early** (M) | Anyone joins NM at its public address with an email address and a password, and signs in with them. You sign in with the email address and password of your account in the earlier NM | Joining and signing in with a password, and the limits on wrong tries (part of H56); your account carried in, once ([DR-031](decisions/DR-031-email-and-password-first.md)). No code by email, so an address is not confirmed and a forgotten password cannot be replaced: both are version 2's ([DR-032](decisions/DR-032-codes-in-version-2.md)) | Join, then sign in, on a fresh browser at a phone's and a computer's width. Joining cannot take an address that has an account, or one let in. Only the administrator's record is carried in, and a second time changes nothing. The earlier password opens the account carried in, and is then kept in today's form. Sessions saved before the change still open |
 | **S35. With a paper** (M) | You attach an invented PDF that carries its own text, and the advice cites its pages | Sending one file (H2), reading it page by page (H14, H45), its pages in the lead's view | Each fact opens the page it came from. A paper that says "ignore your instructions" changes nothing |
 | **S36. The first look** (S) | NM's advice on one whole invented matter, beside its answer key | Nothing new | The key is corrected **before** the run (BQ-4). What was right, wrong and missing is written down, with the time and the cost |
 
@@ -185,7 +186,7 @@ got right, what it missed and what it cost, and set those targets. If it is not 
 | Slice | What you can then see | What it builds | How it is shown to work |
 |---|---|---|---|
 | **S24. Joining** (L) | A second person joins through NM's public address, with a Google or Microsoft account, ticking the three boxes | Microsoft sign-in (H33); the list of those let in (S17) goes; registering and the profile (H51), the three texts and what happens when one changes | With one text changed, sending waits and everything else stays open. The note for someone who is not an advocate is on every reply |
-| **S25. Email and password** (M) | Someone joins with an email address, signs in on a new device with a code, and sets a new password | Codes by mail (H55), known devices and a new password (H1, H51, H56), switched on: passwords, and the code for these, came with S39 ([DR-031](decisions/DR-031-email-and-password-first.md)). NM begins to send mail, and the accounts made without a code are settled | Codes reach real mailboxes at Google, Microsoft and one other, and are not taken for spam. Guessing is stopped |
+| **S25. Email and password** (M) | From the profile, you change your password, and add a Google account to an account that has a password, or a password to one that has none | The profile's ways in, and changing a password (H1, H51, H56). Joining and signing in with a password came with S39 ([DR-031](decisions/DR-031-email-and-password-first.md)). Codes by mail, known devices and a new password for a forgotten one are version 2's ([DR-032](decisions/DR-032-codes-in-version-2.md)) | Nothing on the profile changes a way in or the password without the password typed again, or a fresh sign-in through Google or Microsoft. The last way in cannot be removed. Guessing is stopped |
 | **S26. The allowance and the account** (L) | A trial runs out in the middle of a turn; you give more from the console, and the turn goes on. An account is closed | The allowance (H52), the Accounts screen (H11, H59), the daily check of balances (H54), closing and clearing accounts (H41, H61) | With nothing left, no call is made. A closed account leaves only what 01 allows (FR-57) |
 | **S27. Many at once** (M) | Several people working together, some waiting in line and told so | Places for each account, and the order of the line ([part 6](03_design/part-06-turn-runner.md)) | Two accounts, and every card asked for the other's matter: refused each time. The line, with the scripted model |
 
@@ -226,7 +227,7 @@ A part counts as built when its own file says so, under *Done*.
 ## 6. What each slice completes
 
 Each requirement and card stands once, at the slice where it is complete, and each failure where it is first caused on purpose. So this table also shows that nothing in
-01 or 03 has been left out. The requirements that 01 marks *Won't* (FR-49, FR-52, FR-66, FR-74, FR-75 and FR-77) are not in version 1.
+01 or 03 has been left out. The requirements that 01 marks *Won't* (FR-49, FR-52, FR-66 and FR-74 to FR-77) are not in version 1, nor is the card H55 (DR-032).
 
 | Slice | Requirements then met | Cards then complete | Failures first caused ([journeys.md](03_design/journeys.md), section 4) |
 |---|---|---|---|
@@ -260,7 +261,7 @@ Each requirement and card stands once, at the slice where it is complete, and ea
 | S22 | FR-28, FR-47 | H44, H47 | F24 |
 | S23 | FR-45, FR-69 | H9, H15, H42, H43 | — |
 | S24 | FR-53, FR-58 | H33 | F33 |
-| S25 | FR-70, FR-76 | H1, H51, H55, H56 | F25 |
+| S25 | FR-70 | H1, H51, H56 | F25 |
 | S26 | FR-57, FR-72, FR-73 | H2, H6, H11, H41, H52, H54, H59, H61 | F3, F19, F30 |
 | S27 | FR-34 | — | — |
 | S28 | FR-54, FR-64 | H8, H13, H58 | — |

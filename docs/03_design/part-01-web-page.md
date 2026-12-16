@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.23's. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). DQ-21 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-29 accepted, and the ten boards drawn last ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); the registration screen and three others changed with it wait for the owner's look. Version 1.4 applies [DR-030](../decisions/DR-030-the-public-website-early.md) (sections 3.1 and 4), and version 1.5 [DR-031](../decisions/DR-031-email-and-password-first.md) (sections 2 and 3.2) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.23's. DQ-10 accepted ([DR-014](../decisions/DR-014-archive-carry-overs.md)), and the screens for DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). DQ-21 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-29 accepted, and the ten boards drawn last ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); the registration screen and three others changed with it wait for the owner's look. Version 1.4 applies [DR-030](../decisions/DR-030-the-public-website-early.md) (sections 3.1 and 4), and version 1.5 [DR-031](../decisions/DR-031-email-and-password-first.md) (sections 2 and 3.2), and version 1.6 [DR-032](../decisions/DR-032-codes-in-version-2.md) (sections 2, 3.2, 5, 11 and 14) |
 | Date | 16 December 2026 |
 | Mock-ups | [Nyaymalaw screens, version 1 mock-ups](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5), a private design canvas the owner can comment on and edit: twenty-nine boards, covering the screens in section 3. The first were accepted by the owner on 15 December 2026, with the board on the left and the reading pane on the right. Redrawn the same day for DR-015, and accepted by the owner: signing in and joining, email and password step by step, what the page says when either cannot go on, and "How you sign in" on the profile. The owner's console was drawn the same day from part 3, and accepted by the owner: its other four screens, and Accounts redrawn for DR-016. A draft's own sheet, its download step by step, and both on a phone were drawn the same day from part 4, and accepted by the owner, with the workspace's reply now offering a PDF too. Drawn last, the same day, and accepted by the owner on 16 December: starting a matter; all matters, with the archive; what can happen around a matter; both on a phone; and the six public pages other than Home (sections 3.1, 3.3 and 7). With them, two changes to accepted boards: the strip of recent work carries its marks, and the board of pauses and failures has another example in place of the locked file. On 16 December four boards were changed for DR-019: registration has its third box, the profile lists the three texts accepted, the Legal page gives the notice on sharing a version of its own, and *What can happen around a matter* shows what a user sees when a text has changed. Later that day Trust and Legal gained what Microsoft may receive (DR-021) |
 | Part of | [03 Design](README.md) |
@@ -58,7 +58,8 @@ with the words that matter marked; the public pages' layout, with the sample ans
 - **Recent work** sits in a strip under the top bar, the open matter marked, with all matters and the archive one step
   away. The archive kept it in a list of its own on the left (the owner, 15 December 2026).
 - **Signing in** offers an email address and password first, and Google and Microsoft below them (DR-015, DR-031). The
-  archive's screens for this return: sign in, join, forgot password, set a new password, confirm by code (`app/index.html`).
+  archive's screens for this return (`app/index.html`): sign in and join in version 1; forgot password, set a new password and
+  confirm by code in version 2 (DR-032).
   Codes take the place of its emailed links.
 - **The matter board** shows each dispute and the sentence that says where it now stands (FR-30, AD-16).
 - **The reading pane** also shows a web result marked as found on the web and not held law (FR-68); code's working for a date or
@@ -103,11 +104,11 @@ All seven are in the mock-ups: [Home](https://claude.ai/artifact/1hLmeAaiHT3qZ1w
 
 | Screen | What it shows | Cards | Serves |
 |---|---|---|---|
-| Sign in | An email address and password first, with *Join* and *Forgot password*, and a button to show the password (DR-015, DR-031). Below them, two buttons: continue with Google, continue with Microsoft. On a device NM does not know, the code sent to that address. When the day's new accounts are used up, a new person is told that joining opens again tomorrow (DR-015) | H1, H56 | FR-34 |
-| Forgot password | The address; then the code sent to it and the new password, with what a good one needs said beside it. After the address, the page says that if it has an account, a message is on its way (DR-015) | H56 | FR-76 |
+| Sign in | An email address and password first, with *Join*, *Forgot password* from version 2, and a button to show the password (DR-015, DR-031, DR-032). Below them, two buttons: continue with Google, continue with Microsoft. From version 2, on a device NM does not know, the code sent to that address. When the day's new accounts are used up, a new person is told that joining opens again tomorrow (DR-015) | H1, H56 | FR-34 |
+| Forgot password *(version 2, DR-032)* | The address; then the code sent to it and the new password, with what a good one needs said beside it. After the address, the page says that if it has an account, a message is on its way (DR-015) | H56 | FR-76 |
 | When signing in or joining cannot go on | One plain message for each failure of part 2, section 4, with what to do next. Also, at the next sign-in after a new password, when it was changed; and, for an address that has had its trial, that the account is open without a new one | H1, H51, H56 | FR-34, FR-67, FR-72 |
-| Register | Shown once, after the first sign-in: the name; where the email address is not yet confirmed, the code sent to it (DR-015); whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use, the privacy notice and the notice on sharing with the AI model provider, each with a box of its own and its version (DR-019). None is ticked beforehand. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
-| Profile | The user's details, to see and change; the email address, shown but not changed; the ways they sign in, to add one, remove one or change the password (DR-015); which versions of the three texts they accepted, and when; how much allowance is left, and how to ask for more; each device signed in to the account, named as its browser names it, and signing one out (DR-014); closing the account, after the page says plainly what will be deleted | H51, H52, H41, H56 | FR-57, FR-70, FR-73 |
+| Register | Shown once, after the first sign-in: the name; from version 2, where the email address is not yet confirmed, the code sent to it (DR-015, DR-032); whether the user is an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any; acceptance of the terms of use, the privacy notice and the notice on sharing with the AI model provider, each with a box of its own and its version (DR-019). None is ticked beforehand. A user who is not an advocate is told, before going on, that NM is built for lawyers (FR-58) | H51 | FR-53, FR-58, FR-70 |
+| Profile | The user's details, to see and change; the email address, shown but not changed; the ways they sign in, to add one, remove one or change the password (DR-015), in version 1 after the password is typed again or a fresh sign-in through Google or Microsoft (DR-032); which versions of the three texts they accepted, and when; how much allowance is left, and how to ask for more; each device signed in to the account, named as its browser names it, and signing one out (DR-014); closing the account, after the page says plainly what will be deleted | H51, H52, H41, H56 | FR-57, FR-70, FR-73 |
 | A text has changed | At the next visit after a new version of any of the three comes into force: which text, in a sentence or two what changed, and the whole of it one press away; a box, and *Accept and go on*. *Not now* leaves everything open to read, download and delete, with a line above the message box saying why nothing can be sent yet (DR-019; [the mock-up](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Moments)) | H51 | FR-70 |
 
 ### 3.3 The advocate's workspace
@@ -204,7 +205,7 @@ who is responsible and where, the grievance contact, the dates, and the backup s
 - the limits of NM's responsibility, the governing law and the courts, which the draft leaves blank;
 - within how many days a grievance is answered. The Digital Personal Data Protection Rules, 2025 allow at most 90;
 - what NM must do if personal data leaks. Those rules ask that the people affected, and the Data Protection Board, be told. NM can write to a
-  user only in fixed words (H55), and has no way yet to write to all of them, so the owner would have to. Who writes, and how, must be settled before launch;
+  user only in fixed words (H55), and only from version 2 (DR-032), and has no way yet to write to all of them, so the owner would have to. Who writes, and how, must be settled before launch;
 - whether three boxes at registration, and asking again when a text changes (DR-019), are what the law asks for, given that nobody can use NM without accepting the notice on sharing.
 
 *Read on the web on 15 December 2026, and to be read again before launch:* [what OpenAI says it keeps](https://developers.openai.com/api/docs/guides/your-data)
@@ -310,11 +311,11 @@ The page offers no stand-in of its own: the front door's tests drive it through 
 - Coming back and finishing (UJ2, UJ9): reopen a matter from the archive; delete one, and it leaves the list at once.
 - The allowance: the warning when little is left; a message refused with nothing left, its words still in the box; a turn paused
   when it runs out, and continued after the owner gives more.
-- Joining: a code typed wrong, one that has run out, and the right one. *Continue* waits for all three boxes.
+- Joining: *Continue* waits for all three boxes. From version 2, a code typed wrong, one that has run out, and the right one (DR-032).
 - A text that changes (DR-019): with a new version in force, the page shows what changed. *Not now* leaves the matters open to read and download, and a message typed then
   stays in its box. After *Accept and go on* the same message goes. A page that was open all along shows it when Send is pressed.
-- Email and password (DR-015): join; sign in on a second device with a code; a wrong password, then a pause; forgot password with
-  the code; a password added to a Google account; joining on a day when it is full.
+- Email and password (DR-015, DR-032): join; a wrong password, then a pause; a password added to a Google account; joining on a
+  day when it is full. From version 2: signing in on a second device with a code, and forgot password with the code.
 - The folder: add an item with a file, change it, remove it.
 - From the archive (DR-014): dictate a message and correct it before sending; open "How NM checked this reply"; the
   board's last days match code's worked-out dates, and after a correction the one it replaced is gone; sign out another device from the profile.
@@ -357,7 +358,7 @@ The part counts as built when:
 | FR-22, FR-29, FR-65, FR-67 | Section 3.3, progress; sections 7 and 8 |
 | FR-24 | Section 7, "received" only when saved, and Send waits for the files |
 | FR-30, AD-16 | Section 3.3, the matter board |
-| FR-34, FR-53, FR-57, FR-58, FR-70, FR-76, AD-15 | Section 3.2 |
+| FR-34, FR-53, FR-57, FR-58, FR-70, AD-15; FR-76 in version 2 | Section 3.2 |
 | FR-36, FR-37, FR-54, FR-64, FR-72 | Section 3.4 |
 | FR-50, FR-51, FR-59 | Section 3.3, recent work and all matters |
 | FR-55 | Section 7, phones; section 11 |

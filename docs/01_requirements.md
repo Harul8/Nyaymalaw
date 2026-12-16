@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, version 1.8 applies DR-010, version 1.9 applies DR-011, version 1.10 applies DR-012, version 1.11 applies DR-013, version 1.12 applies DR-015, version 1.13 applies DR-018, and version 1.14 applies DR-019. |
+| Status | Accepted by the owner on 14 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Version 1.1 applies DR-001, version 1.2 applies DR-002, version 1.3 applies DR-003, version 1.4 applies DR-004, version 1.5 applies DR-005, version 1.6 applies DR-007, version 1.7 applies DR-009, version 1.8 applies DR-010, version 1.9 applies DR-011, version 1.10 applies DR-012, version 1.11 applies DR-013, version 1.12 applies DR-015, version 1.13 applies DR-018, version 1.14 applies DR-019, and version 1.15 applies DR-032. |
 | Date | 16 December 2026 |
 | Next | 02 Architecture designs the parts that meet these requirements. It was accepted on 15 December 2026. |
 
@@ -28,6 +28,7 @@
 | 1.12 | 15 Dec 2026 | [DR-015](decisions/DR-015-sign-in-codes-and-allowance.md) applied: users may also sign in with an email address and password, which NM never keeps in a form that can be read back (FR-34), and set a new one with a code by email (FR-76 added); an email address is confirmed (FR-70); the trial is given once for each email address (FR-57, FR-72); the allowance is checked before every model call, and a turn pauses when it runs out (FR-73). A mobile number confirmed by SMS is planned for version 2 (FR-77 added, a Won't). UJ10, section 3 and the glossary follow. |
 | 1.13 | 15 Dec 2026 | [DR-018](decisions/DR-018-late-papers-restores-last-days.md) applied: "How to read this document" now names ten journeys, as section 4 has since version 1.10. No requirement changes. |
 | 1.14 | 16 Dec 2026 | [DR-019](decisions/DR-019-reuse-connections-and-agreeing.md) applied: at registration a user accepts the notice on sharing with the AI model provider as well, and accepts each of the three texts again when it changes (FR-70); the public pages name that notice (FR-71). Appendix A names the case index. |
+| 1.15 | 16 Dec 2026 | [DR-032](decisions/DR-032-codes-in-version-2.md) applied: one-time codes by email move to version 2. FR-76 now holds confirming an address with a code and setting a new password for a forgotten one, and is a Won't; FR-70 no longer asks for a code. Section 3 and the glossary follow. |
 
 ## How to read this document
 
@@ -104,6 +105,8 @@ Version 1 serves many users, at least 50 from the start (FR-65). Each works alon
 - Case management, billing the advocate's clients, or a diary.
 - Paying online, and plans with prices. Planned for version 2 (FR-74, FR-75; DR-013).
 - A mobile number confirmed by SMS. Planned for version 2 (FR-77; DR-015).
+- One-time codes by email: confirming an email address, and setting a new password for a forgotten one. Planned for version 2
+  (FR-76; DR-032).
 - Adapting NM for people without legal training. Anyone may use NM, but beyond the notice in FR-58 it works with every user as it
   would with an advocate (OQ-9).
 - Replies and drafts in any language other than English (OQ-12).
@@ -232,7 +235,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | ID | Requirement | Priority | Journeys |
 |---|---|---|---|
 | FR-34 | Users sign in with their Google or Microsoft account, or with an email address and password, and each sees only their own matters. NM never keeps a password in a form that can be read back (DR-002, DR-015). | Must | All |
-| FR-76 | A user who has forgotten their password can set a new one with a one-time code sent to their email address (DR-015). | Must | UJ10 |
+| FR-76 | A user confirms an email address that Google or Microsoft has not confirmed with a one-time code sent to it, and a user who has forgotten their password sets a new one with such a code. Planned for version 2 (DR-015, DR-032). | Won't | UJ10 |
 | FR-35 | Only processors the owner has approved receive matter material, and what is sent where is logged. | Must | All |
 | FR-36 | The owner approves the exact instructions given to models, and any change to them can be detected. | Must | UJ7 |
 | FR-37 | For every turn, the owner can see the calls made, their cost and time, and every failure with its reason. The diagnostic record carries no matter content. | Must | UJ7 |
@@ -240,7 +243,7 @@ Each journey is a story of NM in use. Every functional requirement in section 5 
 | FR-52 | A matter can be shared with others, such as colleagues in chambers. Planned for a later version (OQ-5). | Won't | — |
 | FR-66 | Traffic between the advocate and NM is encrypted all the way to NM's own computer, so that no service it passes through can read it. Planned for a later version (DR-003). | Won't | All |
 | FR-53 | At sign-up the user states whether they are an advocate enrolled with a Bar Council, and otherwise their legal qualification, if any. NM takes the statement as given and does not check it, and a user without legal training may still use NM (OQ-9, OQ-16). | Must | All |
-| FR-70 | At their first sign-in, a user registers: their name, the statement FR-53 asks for, and their acceptance, each on its own, of the terms of use, the privacy notice and the notice on sharing matter material with the AI model provider. An email address that Google or Microsoft has not confirmed is confirmed by a one-time code first. When any of the three changes, NM shows the user what changed, and they accept it before NM takes anything more from them or continues paused work; everything of theirs stays open to them meanwhile. They can see and change their details at any time on their profile page. NM asks only for details it uses (DR-012, DR-013, DR-015, DR-019). | Must | UJ10 |
+| FR-70 | At their first sign-in, a user registers: their name, the statement FR-53 asks for, and their acceptance, each on its own, of the terms of use, the privacy notice and the notice on sharing matter material with the AI model provider. In version 1 NM does not confirm an email address that Google or Microsoft has not confirmed; a code for it is planned for version 2 (FR-76; DR-032). When any of the three changes, NM shows the user what changed, and they accept it before NM takes anything more from them or continues paused work; everything of theirs stays open to them meanwhile. They can see and change their details at any time on their profile page. NM asks only for details it uses (DR-012, DR-013, DR-015, DR-019). | Must | UJ10 |
 | FR-77 | A user confirms a mobile number with a code sent by SMS. It guards the trial allowance, and is a second proof for a new device and a new password. Planned for version 2 (DR-015). | Won't | UJ10 |
 | FR-54 | The advocate can mark a reply or draft as wrong or helpful, with a note, and the owner sees it. The feedback is part of the matter, so it is deleted with the matter (FR-51; DR-001). | Should | UJ7 |
 | FR-57 | The owner can see each user's account with its usage and cost, and can suspend it or lift the suspension. A suspended account keeps everything. Only the user can close their own account; closing deletes the account and all its matters, as FR-51 deletes a matter, and keeps only its payment and tax records (FR-75) and, for one year, a mark of an email address that had a trial (FR-72), from which the address cannot be read back (DR-009, DR-012, DR-015). | Should | All |
@@ -354,7 +357,7 @@ None.
 | Read-back | NM setting out its understanding of the matter, for the advocate to correct |
 | Allowance | How much use of NM a user's trial or plan covers |
 | Plan | The allowance a user has, set by the owner. Plans with prices that users pay for come in version 2 |
-| One-time code | A short number NM sends, which works once and for a short time, to show that an email address is the user's |
+| One-time code | A short number NM sends, which works once and for a short time, to show that an email address is the user's. Version 2's (FR-76) |
 
 ---
 
