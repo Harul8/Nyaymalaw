@@ -25,7 +25,8 @@ class Parts:
     #: H33, which says who a person is.
     who_is: Callable[..., dict[str, Any]]
     #: For each provider that can be used, the address of its sign-in page, given the check value.
-    sign_in_pages: Mapping[str, Callable[[str], str]]
+    #: Asked for each time, because the owner may give NM its registration while it runs.
+    sign_in_pages: Callable[[], Mapping[str, Callable[[str], str]]]
     #: NM's own addresses, such as https://nyaymalaw.in. A change is taken only from a page of one of these.
     own_addresses: frozenset[str]
 
@@ -42,7 +43,7 @@ class Door:
     # ---------------------------------------------------------------------------------------------------- what stands before all ---
 
     def ways_in(self) -> list[str]:
-        return list(self._parts.sign_in_pages)
+        return list(self._parts.sign_in_pages())
 
     def who(self, session: str | None) -> str:
         """The account whose session this is. Nothing else in a request says who is asking."""
@@ -66,10 +67,11 @@ class Door:
     # ------------------------------------------------------------------------------------------------------------- H1, sign in ---
 
     def _start(self, *, provider: str) -> dict[str, Any]:
-        if provider not in self._parts.sign_in_pages:
+        pages = self._parts.sign_in_pages()
+        if provider not in pages:
             raise Failure("access.signin_failed", kind="NotSetUp")
         check = new_secret()
-        return {"check": check, "page": self._parts.sign_in_pages[provider](check)}
+        return {"check": check, "page": pages[provider](check)}
 
     def _return(self, *, provider: str, code: str, check: str, kept: str) -> dict[str, Any]:
         if not secrets.compare_digest(check, kept):

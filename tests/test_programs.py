@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from nm import installation
+from nm.gateway import keys
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -140,6 +141,9 @@ def test_at_its_public_address_a_change_comes_only_from_there_and_the_browser_is
     asked = urllib.request.Request(f"http://127.0.0.1:{port}/api/me", headers={"Host": "nm.example.com", "X-Forwarded-Proto": "https"})
     with urllib.request.urlopen(asked, timeout=5) as answer:
         assert answer.headers["strict-transport-security"] and answer.read() == b'{"signed_in":false,"ways_in":[]}', "no registration, no way in"
+    keys.keep(folder, "google", '{"client": "1234.apps.example.com", "secret": "made-up-secret"}')
+    with urllib.request.urlopen(asked, timeout=5) as answer:
+        assert answer.read() == b'{"signed_in":false,"ways_in":["google"]}', "the owner gave it while NM ran"
     one.communicate(timeout=20)
     wrong = started("nm.web_server", folder, "--port", str(port), "--address", "nm.example.com/page")
     _, said = wrong.communicate(timeout=20)

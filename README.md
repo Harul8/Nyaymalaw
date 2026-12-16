@@ -7,6 +7,7 @@ A clean slate, begun 14 December 2026.
 - `nm/` is NM itself, with one folder for each part of the architecture, and `nm/shared/` for what they all agree on.
 - `tests/` holds its tests. They call no model, cost nothing, and reach nothing outside the computer.
 - `tools/` holds what is used to build NM and is no part of it, such as the check that reads NM's own code.
+- `operations/` holds what Windows starts by itself on the owner's computer.
 - [CLAUDE.md](CLAUDE.md) says how Claude works on this project.
 - `Archived/` holds all earlier work, for reference only. Nothing is loaded from it. A piece that is reused is named in
   [docs/03_design/reuse.md](docs/03_design/reuse.md), and in the file it went into.
@@ -24,3 +25,14 @@ A clean slate, begun 14 December 2026.
                                                                                 without --from, it asks for the key)
     .venv\Scripts\python -m standins.start                                      (NM, at http://127.0.0.1:8080, with a pretend sign-in and a pretend AI)
     .venv\Scripts\python -m standins.start --paid                               (the same with the real AI and the real library: every message is paid for)
+
+## On the website
+
+https://nyaymalaw.in runs from a copy of its own in `NM-website`, with its store in `NM-data`; both are in the owner's own Windows folder
+([DR-028](docs/decisions/DR-028-on-the-website-early.md)). Two Windows tasks start it at sign-in: "NM pilot server" and "NM pilot tunnel".
+
+    .venv\Scripts\python -m nm.installation --allow-norton                      (while Norton is on this computer: DR-026)
+    .venv\Scripts\python -m nm.installation --key google --from FILE            (the file that Google gives for a web application, whose return address
+                                                                                is https://nyaymalaw.in/sign-in/return)
+    .venv\Scripts\python -m nm.installation --let-in ADDRESS                    (who may sign in, until joining is built)
+    .venv\Scripts\python tools\website.py put                                   (puts the last commit on the website)

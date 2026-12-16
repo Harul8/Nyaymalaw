@@ -46,7 +46,7 @@ def address() -> str | None:
     return given
 
 
-def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Mapping[str, Callable[[str], str]] | None = None,
+def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable[[], Mapping[str, Callable[[str], str]]] | None = None,
          add: Callable[[FastAPI], None] = lambda app: None, *, anyone: bool = False) -> None:
     """The last four are for the stand-ins. `anyone` lets in everyone who signs in."""
     folder, reached_at = folder_given(sys.argv), address()
@@ -59,7 +59,7 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Mapping[
     gateway = gateway or Gateway(folder, reached_at)
     here = {f"http://{host}:{port()}" for host in ("127.0.0.1", "localhost")}
     app = front_door.build(Parts(store=matter_store.asked_by_card(store), accounts=accounts, who_is=gateway.who_is,
-                                 sign_in_pages=gateway.sign_in_pages() if sign_in_pages is None else sign_in_pages,
+                                 sign_in_pages=sign_in_pages or gateway.sign_in_pages,
                                  own_addresses=frozenset({reached_at} if reached_at else here)), stopping)
     add(app)
     program.when_asked_to_stop(stopping, store.stop_waiting)
