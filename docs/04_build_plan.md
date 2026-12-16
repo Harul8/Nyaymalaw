@@ -83,7 +83,7 @@ failure has a code; nothing leaves NM except through the gateway; and each step 
 10. **A slice's number is never reused or changed.** A new one takes the next free number, and is listed where it belongs.
 
 **A slice is done when** its tests pass on both sides of each hand-over; everything earlier still passes; you have approved any new instructions to a model; you have
-seen it work in your browser, where it has a screen; and it is committed and pushed, with a line in this file saying when, and what was found.
+seen it work in your browser, where it has a screen; and it is committed and pushed, with a line in section 11 saying when, and what was found.
 
 ## 4. The phases and their slices
 
@@ -331,3 +331,11 @@ BQ stands for *build question*. The owner answered all six on 16 December 2026 (
 | BQ-4 | Which matters is NM measured on, and who writes the answer keys? | Three invented ones in Phase 2, then three real ones of the owner's in Phase 4. Claude drafts each matter and its key, going through the papers page by page. The owner, or an advocate the owner trusts, corrects the key before NM sees the matter |
 | BQ-5 | What is NM written with? | Python, with FastAPI and plain web pages (02, AD-21) |
 | BQ-6 | How does NM open? | To a few invited advocates for about a month, then to all |
+
+## 11. What is built
+
+One line for each finished slice.
+
+| Slice | Finished | What was found |
+|---|---|---|
+| S1. The ground | 16 December 2026 | 141 tests, in about 15 seconds. Nothing in 01, 02 or 03 had to change. In the earlier engine the browser only reported a breach of the page's content policy; here it refuses one, from the first page. The tests that ran on GitHub at every push were the earlier engine's, and needed files that are now in the archive. NM's own tests take their place, on a Windows computer there |

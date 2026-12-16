@@ -2,7 +2,18 @@
 
 A clean slate, begun 14 December 2026.
 
-- `docs/` holds the new documents, starting with [the requirements](docs/01_requirements.md). [docs/README.md](docs/README.md)
-  explains the order and the method.
-- `Archived/` holds all earlier work (the code, tests, documents and project rules) for reference only. It no longer runs from
-  here.
+- `docs/` holds the documents: [the requirements](docs/01_requirements.md), the architecture, the design and
+  [the build plan](docs/04_build_plan.md). [docs/README.md](docs/README.md) explains the order and the method.
+- `nm/` is NM itself, with one folder for each part of the architecture, and `nm/shared/` for what they all agree on.
+- `tests/` holds its tests. They call no model, cost nothing, and reach nothing outside the computer.
+- `tools/` holds what is used to build NM and is no part of it, such as the check that reads NM's own code.
+- `Archived/` holds all earlier work, for reference only. Nothing is loaded from it. A piece that is reused is named in
+  [docs/03_design/reuse.md](docs/03_design/reuse.md), and in the file it went into.
+
+## On a new computer
+
+    python -m venv .venv                                                        (Python 3.12.14)
+    .venv\Scripts\python -m pip install -r requirements.txt -r requirements-tests.txt
+    .venv\Scripts\python -m playwright install chromium
+    .venv\Scripts\python -m pytest                                              (the tests)
+    .venv\Scripts\python -m nm.start                                            (NM, at http://127.0.0.1:8080)

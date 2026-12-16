@@ -1,0 +1,16 @@
+# What NM is tested with. None of it is part of NM as installed.
+
+# Chosen for the tests
+pytest==9.2.0               # runs the tests
+httpx2==2.18.1              # asks the web server questions, as a browser would
+playwright==1.62.0          # drives a real browser
+
+# Brought by those
+greenlet==3.5.6             # used by playwright
+httpcore2==2.18.1           # used by httpx2
+iniconfig==2.3.1            # used by pytest
+packaging==26.4             # used by pytest
+pluggy==1.7.0               # used by pytest
+pyee==13.0.1                # used by playwright
+Pygments==2.21.0            # used by pytest
+truststore==0.10.5          # used by httpx2

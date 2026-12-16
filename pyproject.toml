@@ -1,0 +1,11 @@
+[project]
+name = "nyaymalaw"
+version = "0.1.0"
+description = "NM: support for an advocate's work, from the papers to the held law"
+requires-python = "==3.12.14"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --strict-markers"
+markers = ["browser: opens a real browser (Playwright)"]

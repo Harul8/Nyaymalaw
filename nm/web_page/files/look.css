@@ -1,0 +1,24 @@
+/* NM's look (docs/03_design/part-01-web-page.md, section 2; DD-4). The values are held once, here. */
+@import url("/static/fonts.css");
+
+:root {
+  --ink: #1B2029; --ink-soft: #39424F; --ink-quiet: #5A6573;
+  --blue: #1F4B8F; --blue-dark: #163A70; --blue-wash: #E6EEF8; --blue-edge: #B9CBE6; --blue-deep: #12305A;
+  --brass: #8A6A22; --brass-wash: #F4ECD6; --ivory: #F3EFE4;
+  --red: #9A3328; --red-wash: #F7E6E2; --amber: #7A5A12; --amber-wash: #F6ECD2; --green: #2B6A4C; --green-wash: #DCEBE2;
+  --rule: #E1E6ED; --rule-app: #E4DECF; --rule-strong: #C8D1DC;
+  --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --sans: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; background: #FFFFFF; color: var(--ink); font: 400 17px/1.55 var(--sans); }
+h1 { margin: 0 0 .5rem; color: var(--blue-deep); font: 600 2rem/1.2 var(--serif); }
+p { margin: 0 0 1rem; color: var(--ink-soft); }
+a { color: var(--blue); }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+.top { position: sticky; top: 0; padding: .75rem 1.25rem; border-bottom: 1px solid var(--rule); background: #FFFFFF; }
+.name { color: var(--blue-deep); font: 600 1.25rem/1 var(--serif); text-decoration: none; }
+.middle { max-width: 40rem; margin: 0 auto; padding: 3rem 1.25rem; }

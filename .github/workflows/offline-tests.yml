@@ -1,140 +1,32 @@
-# THE OFFLINE TESTS ON EVERY PUSH (plan AN.54, piece 54a; owner decision D226). A hosted runner that touches neither the owner's
-# laptop nor the server runs the tests that need no corpus and no model, and their result shows on the commit. No model is called and
-# nothing is paid: this runner is given no key, and the tests that need one skip, saying so. It does not replace the owner's browser
-# acceptance, and it does not change the rule against large runs on the laptop.
-name: offline tests
+# NM's own tests, on a clean Windows computer, as NM runs on Windows. They call no model, cost nothing and reach nothing
+# outside: this runner is given no key. They are the same tests that run on the owner's computer at every step of the build.
+name: tests
 
+# They run only when something they test has changed, and a newer push stops the run of an older one.
 on:
   push:
-  pull_request:
+    paths: ["nm/**", "standins/**", "tests/**", "tools/**", "requirements*.txt", "pyproject.toml", "docs/03_design/**", ".github/workflows/**"]
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
-      # The page's own tests run its script in Node (tests/js); without Node they would be skipped.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      # What the served application and its tests use, from pyproject.toml's own lists. The search's libraries without the
-      # embedding model (torch and sentence-transformers): no test here loads a model. The test tools are pinned to the versions
-      # the suite was last run with (14 Nov 2026): the newest pytest with the bdd extra's pytest-bdd 8 failed 72 tests on the first
-      # run, on a fixture name pytest 9 renamed.
-      - name: Install what the tests use
+          python-version: "3.12"
+      - name: Install exactly what NM lists
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[openai,anthropic,knowledge,documents,dev]" "numpy>=2.0" "faiss-cpu>=1.15" "bm25s>=0.3" \
-            pytest==9.2.0 pytest-bdd==9.0.1 pytest-asyncio==1.5.0 pytest-xdist==3.8.0
-      # The browser journeys (tests/test_the_journey*) drive a real page and are run where a browser is installed for them.
-      - name: The offline tests
-        run: >-
-          python -m pytest tests -o addopts="" -q -n 4 -p no:cacheprovider
-          --ignore-glob='tests/test_the_journey*' --junitxml="$RUNNER_TEMP/nm-offline-tests.xml"
-      # A failed check should identify the tests even when the viewer cannot read the job log.
-      - name: Identify failed offline tests
-        if: failure()
-        shell: bash
-        run: |
-          python - "$RUNNER_TEMP/nm-offline-tests.xml" <<'PY'
-          from collections import Counter
-          from pathlib import Path
-          import re
-          import sys
-          from xml.etree import ElementTree
-
-          report = Path(sys.argv[1])
-          if not report.is_file():
-              print("::notice title=Offline test report::Pytest did not write a report. Read the failing job step.")
-              raise SystemExit(0)
-
-          failures = Counter()
-          for case in ElementTree.parse(report).iter("testcase"):
-              if case.find("failure") is None and case.find("error") is None:
-                  continue
-              name = case.get("name", "").split("[", 1)[0]
-              identity = ".".join(filter(None, (case.get("classname", ""), name)))
-              # Show code identifiers only. Parameter values and failure messages stay in the log.
-              if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", identity) and len(identity) <= 240:
-                  failures[identity] += 1
-              else:
-                  failures["Unidentified test case"] += 1
-
-          if not failures:
-              print("::notice title=Offline test report::The report named no failing test cases. Read the failing job step.")
-          else:
-              shown = sorted(failures)[:64]
-              print(f"::notice title=Offline test report::{sum(failures.values())} failures or errors in "
-                    f"{len(failures)} test names. Showing {len(shown)}.")
-              for start in range(0, len(shown), 8):
-                  names = [f"{name} ({failures[name]})" for name in shown[start:start + 8]]
-                  print("::notice title=Failing offline tests::" + ", ".join(names))
-          PY
-
-  # THE BROWSER JOURNEYS ON EVERY PUSH (plan AN.57, piece 57a; D263; the second review of 17 Nov 2026). The page itself is driven in
-  # the runner's own Chromium against a server started on a throwaway store, with stand-in models: no model is called and nothing
-  # is paid. Until this job, the runner left every journey out, and nineteen of twenty-three journey checks had failed unseen
-  # (AN.54, 54b16-54b20). The journeys are the files that name the browser library or borrow, directly or through another file,
-  # from one that does; development_environment/developer_tooling/journey_files.py finds them from the source, so a new
-  # journey file is run the day it is added. A job of its own, so a failing journey and a failing offline test are seen apart.
-  journeys:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Install what the journeys use, and their browser
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ".[openai,anthropic,knowledge,documents,dev,journey]" "numpy>=2.0" "faiss-cpu>=1.15" "bm25s>=0.3" \
-            pytest==9.2.0 pytest-bdd==9.0.1 pytest-asyncio==1.5.0 pytest-xdist==3.8.0
-          python -m playwright install --with-deps chromium
-      - name: The browser journeys
-        run: |
-          files=$(python development_environment/developer_tooling/journey_files.py)
-          echo "$files"
-          # A journey that cannot find its browser here must fail, not skip: the job exists so that the page is watched.
-          python -c "import playwright.sync_api"
-          python -m pytest $files -o addopts="" -q -p no:cacheprovider -rs
-
-  # THE LINT AND THE TYPE CHECK, HELD ON WHAT A PUSH CHANGES (plan AN.57, pieces 57c and 57d; D265, D354; the second review of
-  # 17 Nov 2026). The project's lint rules were never enforced and there was no type check; the thousands of findings in code
-  # written before are not reflowed in one sweep. So the push is held to the lines it adds: the tool reads them from Git
-  # (against the commit the push started from, or the pull request's base), runs the checker on the Python files they are in,
-  # and fails on a finding on an added line - every rule but the length of a line, which it counts and says (D354). The whole
-  # history is fetched so the earlier commit is there. The type check runs even where the lint fails, so both are seen. Neither
-  # installs the application's libraries: nothing here runs it.
-  lint:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      # The lint at the version this laptop runs (25 Nov 2026), so a finding here is a finding there.
-      - name: Install the lint and the type checker
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install "ruff==0.16.8" "mypy>=1.15,<2"
-      - name: The lint on changed lines
-        run: python development_environment/developer_tooling/changed_lines.py lint --base "$BASE"
-      - name: The type check on touched files
-        if: ${{ !cancelled() }}
-        run: python development_environment/developer_tooling/changed_lines.py types --base "$BASE"
+          python -m pip install -r requirements.txt -r requirements-tests.txt
+          python -m playwright install chromium
+      - name: The tests
+        run: python -m pytest
