@@ -26,12 +26,14 @@ from standins.web_server import add_the_pretend_page, sign_in_page
 class Whole:
     """`model` answers the lead. Without `working`, no worker runs, and a turn stays in line."""
 
-    def __init__(self, address: str, script=pretend, *, working=True):
+    def __init__(self, address: str, script=pretend, *, working=True, mail=None, password_only=False):
         self.kept, self.stopping = standin_store.make(), threading.Event()
         self.store, self.model, key = matter_store.asked_by_card(self.kept), Scripted(script), Key.new()
         self.accounts = accounts.Accounts(InMemory(accounts.SHAPE, key=key), key, anyone=True)
+        email_access = self.accounts.email_access(mail) if mail is not None or password_only else None
         self.app = build(Parts(store=self.store, accounts=self.accounts, who_is=self.model.who_is,
-                               sign_in_pages=lambda: dict.fromkeys(("google", "microsoft"), sign_in_page), own_addresses=frozenset({address})), self.stopping)
+                               sign_in_pages=lambda: dict.fromkeys(("google", "microsoft"), sign_in_page), own_addresses=frozenset({address}),
+                               email_access=lambda: email_access), self.stopping)
         add_the_pretend_page(self.app)
         self.worker = threading.Thread(target=self._work, daemon=True)
         if working:

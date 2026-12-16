@@ -11,7 +11,7 @@ from pathlib import Path
 from nm.shared import locking
 from nm.shared.failures import Failure
 
-SERVICES = ("openai", "google")
+SERVICES = ("openai", "google", "gmail")
 #: What a key is called in a file of settings, where the owner already has it in one. Google gives a file of its own.
 USUALLY_CALLED = {"openai": "OPENAI_API_KEY"}
 

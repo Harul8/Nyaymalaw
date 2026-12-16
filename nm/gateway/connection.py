@@ -75,6 +75,11 @@ class Connection:
         finally:
             line.close()
 
+    @property
+    def tls(self) -> ssl.SSLContext:
+        """The same certificate policy for the gateway's mail connection."""
+        return self._who_vouches
+
 
 def allow_norton(folder: Path) -> None:
     """Puts Norton's own certificate, as this computer holds it, in the file that makes the exception (DR-026)."""

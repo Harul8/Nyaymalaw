@@ -18,7 +18,7 @@ from fastapi import FastAPI
 
 from nm import matter_store, program
 from nm.front_door import server as front_door
-from nm.front_door.accounts import Accounts
+from nm.front_door import accounts as account_store
 from nm.front_door.door import Parts
 from nm.gateway import Gateway
 from nm.installation import KEY
@@ -29,6 +29,7 @@ from nm.shared.place import folder_given
 
 NAME = "web server"
 PORT = 8080
+REAL_SIGN_IN = "--real-sign-in"
 #: How long a planned stop waits for answers being sent.
 FINISH_ANSWERS_SECONDS = 10
 
@@ -52,15 +53,26 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
     folder, reached_at = folder_given(sys.argv), address()
     try:
         key = locking.find(folder / KEY)
-        store, accounts = matter_store.open_store(folder, key), Accounts.in_folder(folder, key, anyone=anyone)
+        account_store.upgrade(folder, key)
+        store, accounts = matter_store.open_store(folder, key), account_store.Accounts.in_folder(folder, key, anyone=anyone)
     except Failure as error:
         record_failure(error, part=NAME)
         return closed(stopping)
     gateway = gateway or Gateway(folder, reached_at)
+    pilot = REAL_SIGN_IN in sys.argv and not anyone
+    password_access = accounts.email_access()
+    access = accounts.email_access(lambda delivery: gateway.send_access_mail(
+        recipient=delivery.address, purpose=delivery.purpose, code=delivery.code or None, ways=list(delivery.ways) or None))
+
+    def email_access():
+        if pilot:
+            return password_access
+        return access if not anyone and gateway.access_mail_ready() else None
+
     here = {f"http://{host}:{port()}" for host in ("127.0.0.1", "localhost")}
     app = front_door.build(Parts(store=matter_store.asked_by_card(store), accounts=accounts, who_is=gateway.who_is,
                                  sign_in_pages=sign_in_pages or gateway.sign_in_pages,
-                                 own_addresses=frozenset({reached_at} if reached_at else here)), stopping)
+                                 own_addresses=frozenset({reached_at} if reached_at else here), email_access=email_access), stopping)
     add(app)
     program.when_asked_to_stop(stopping, store.stop_waiting)
     _serve(app, stopping)

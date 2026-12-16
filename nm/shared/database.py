@@ -64,9 +64,13 @@ def create(path: Path, shape: Shape, key: Key | None = None) -> None:
     finally:
         db.close()
     try:
-        os.link(beside, path)  # one step, and it never takes another file's place
+        # Windows rename refuses to replace an existing filename. POSIX rename would overwrite it.
+        if os.name == "nt":
+            beside.rename(path)
+        else:
+            os.link(beside, path)
     finally:
-        beside.unlink()
+        beside.unlink(missing_ok=True)
 
 
 def _make(db: sqlite3.Connection, shape: Shape, key: Key | None) -> None:
@@ -83,6 +87,30 @@ class Database:
         self._path, self._shape, self._key, self._wait = path, shape, key, wait_seconds
         self._lock, self._idle, self._closed = threading.Lock(), [], False
         self._give_back(self._open())  # a file that cannot be used is found at once
+
+    @classmethod
+    def upgrade(cls, path: Path, before: Shape, after: Shape, statements: tuple[str, ...], *, key: Key) -> bool:
+        try:
+            previous = cls(path, before, key=key)
+        except Failure as refused:
+            if refused.code != "store.version_unknown":
+                raise
+            current = cls(path, after, key=key)
+            current.close()
+            return False
+        try:
+            with previous.writing() as db:
+                about = db.execute("SELECT holds, version, shape FROM about").fetchone()
+                if tuple(about) == (after.holds, after.version, after.fingerprint):
+                    return False
+                if tuple(about) != (before.holds, before.version, before.fingerprint):
+                    raise Failure("store.version_unknown")
+                for statement in statements:
+                    db.execute(statement)
+                db.execute("UPDATE about SET version = ?, shape = ?", (after.version, after.fingerprint))
+            return True
+        finally:
+            previous.close()
 
     @contextmanager
     def reading(self) -> Iterator[sqlite3.Connection]:

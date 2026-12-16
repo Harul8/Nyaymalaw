@@ -76,3 +76,15 @@ H33 = Card(
     })},
     failures=("gateway.provider_temporary", "gateway.provider_refused", "gateway.key_missing", "gateway.connection_opened"),
     side_effects="None", bound=30)
+
+H55 = Card(
+    "H55", "A one-time code or account notice", "gateway", "front door",
+    "Send fixed account mail with no link.",
+    {"send_mail": Task("Sends one code or notice.", takes={
+        "recipient": required(written_as("an email address", r"[^\s@<>]+@[^\s@<>]+"), "the address receiving the mail"),
+        "purpose": required(one_of("join", "device", "reset", "existing", "changed"), "which message to send"),
+        "code": optional(written_as("six digits", r"[0-9]{6}"), "included only for a code"),
+        "ways": optional(many(one_of("email", *PROVIDERS)), "existing ways to sign in"),
+    }, gives={})},
+    failures=("gateway.mail_failed", "gateway.not_allowed", "gateway.key_missing", "gateway.connection_opened"),
+    side_effects="A message is sent to the user's own address", bound=30)

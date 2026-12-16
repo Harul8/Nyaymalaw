@@ -32,7 +32,8 @@ def add_the_pretend_page(app: FastAPI) -> None:
         people = "".join(f'<p><a class="button" href="{way_back(code)}">{html.escape(email)}</a></p>' for code, email in PEOPLE.items())
         return HTMLResponse(f"""<!doctype html>
 <html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pretend sign-in</title><link rel="stylesheet" href="/static/look.css"></head>
+<title>Pretend sign-in</title><link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/look.css"></head>
 <body><main class="middle"><h1>Pretend sign-in</h1>
 <p>This page stands in for Google&rsquo;s or Microsoft&rsquo;s while NM is being built. No real account is used. Choose who to be:</p>
 {people}<p><a href="{way_back('cancelled')}">Cancel</a></p></main></body></html>""")

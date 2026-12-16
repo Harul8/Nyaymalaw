@@ -6,6 +6,7 @@ from __future__ import annotations
 import secrets
 from datetime import timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from nm.shared import clock, identifiers
 from nm.shared.database import Database, Shape
@@ -13,9 +14,14 @@ from nm.shared.failures import Failure
 from nm.shared.locking import Key
 from nm.shared.stamps import Stamp
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from nm.front_door.email_access import Delivery, EmailAccess
+
 NAME = "accounts.db"
 
-SHAPE = Shape("accounts", 1, """
+FIRST_SHAPE = Shape("accounts", 1, """
 CREATE TABLE account (
   id TEXT NOT NULL PRIMARY KEY, email BLOB NOT NULL, email_fingerprint TEXT NOT NULL, made TEXT NOT NULL, last_signed_in TEXT NOT NULL,
   stamp TEXT NOT NULL) STRICT;
@@ -28,6 +34,24 @@ CREATE INDEX session_of ON session (account);
 CREATE TABLE let_in (email_fingerprint TEXT NOT NULL PRIMARY KEY, made TEXT NOT NULL) STRICT;
 """)
 
+_EMAIL_TABLES = (
+    """CREATE TABLE password (
+       address TEXT PRIMARY KEY, account TEXT NOT NULL UNIQUE REFERENCES account, credential BLOB NOT NULL,
+       changed TEXT, name BLOB, change_notice INTEGER NOT NULL DEFAULT 0 CHECK (change_notice IN (0, 1))) STRICT""",
+    """CREATE TABLE device (
+       fingerprint TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES account, used TEXT NOT NULL) STRICT""",
+    "CREATE INDEX device_of ON device (account)",
+    """CREATE TABLE email_code (
+       address TEXT NOT NULL, purpose TEXT NOT NULL, fingerprint TEXT NOT NULL, issued TEXT NOT NULL,
+       attempts INTEGER NOT NULL, PRIMARY KEY (address, purpose)) STRICT""",
+    """CREATE TABLE access_attempt (
+       id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, address TEXT NOT NULL, network TEXT NOT NULL, at TEXT NOT NULL) STRICT""",
+    "CREATE INDEX access_attempt_at ON access_attempt (at)",
+    """CREATE TABLE email_join (
+       account TEXT PRIMARY KEY REFERENCES account, made TEXT NOT NULL) STRICT""",
+)
+SHAPE = Shape("accounts", 2, FIRST_SHAPE.tables + ";\n".join(_EMAIL_TABLES) + ";\n")
+
 #: Starting values, from part 2, section 5.
 LONGEST_SESSION = timedelta(hours=12)
 LONGEST_WITHOUT_USE = timedelta(hours=2)
@@ -37,6 +61,27 @@ USE_NOTED_EVERY = timedelta(minutes=1)
 
 def new_secret() -> str:
     return secrets.token_urlsafe(32)
+
+
+def write_account(db, key: Key, email: str, address: str, now: str) -> str:
+    account = identifiers.new("user")
+    locked = key.lock(email, f"accounts/{account}/email")
+    db.execute("INSERT INTO account VALUES (?, ?, ?, ?, ?, ?)", (account, locked, address, now, now, Stamp(format=1).text()))
+    return account
+
+
+def open_session(db, key: Key, account: str, now) -> str:
+    secret = new_secret()
+    at = clock.written(now)
+    db.execute("UPDATE account SET last_signed_in = ? WHERE id = ?", (at, account))
+    db.execute("INSERT INTO session VALUES (?, ?, ?, ?, ?)",
+               (key.fingerprint("session", secret), account, at, at, clock.written(now + LONGEST_SESSION)))
+    return secret
+
+
+def upgrade(folder: Path, key: Key) -> bool:
+    """Apply the one known update as a single SQLite transaction. An unknown file or wrong key is refused."""
+    return Database.upgrade(folder / NAME, FIRST_SHAPE, SHAPE, _EMAIL_TABLES, key=key)
 
 
 class Accounts:
@@ -53,6 +98,11 @@ class Accounts:
     def close(self) -> None:
         self._database.close()
 
+    def email_access(self, send: Callable[[Delivery], None] | None = None) -> EmailAccess:
+        from nm.front_door.email_access import EmailAccess
+
+        return EmailAccess(self._database, self._key, send)
+
     def let_in(self, email: str) -> None:
         """From now on, whoever the provider confirms has this address may start an account. Only its keyed fingerprint is kept."""
         with self._database.writing() as db:
@@ -64,26 +114,19 @@ class Accounts:
     def enter(self, provider: str, number: str, email: str, *, confirmed: bool) -> str:
         """Opens a session for the person the provider says this is, and gives its secret. Their account is found by the provider's own
         number for them, never by their address: an address can change hands, and two accounts are never joined because theirs match."""
-        way, secret = self._key.fingerprint("way in", provider, number), new_secret()
+        way = self._key.fingerprint("way in", provider, number)
         now = clock.now()
         with self._database.writing() as db:
             found = db.execute("SELECT account FROM way_in WHERE number_fingerprint = ?", (way,)).fetchone()
             if found:
                 account = found["account"]
-                db.execute("UPDATE account SET last_signed_in = ? WHERE id = ?", (clock.written(now), account))
             else:
                 named = confirmed and db.execute("SELECT 1 FROM let_in WHERE email_fingerprint = ?", (self._address(email),)).fetchone()
                 if not named and not self._anyone:
                     raise Failure("access.joining_full", kind="NotLetIn")
-                account = identifiers.new("user")
-                locked = self._key.lock(email, f"accounts/{account}/email")
-                db.execute("INSERT INTO account VALUES (?, ?, ?, ?, ?, ?)",
-                           (account, locked, self._address(email), clock.written(now), clock.written(now),
-                            Stamp(format=1).text()))
+                account = write_account(db, self._key, email, self._address(email), clock.written(now))
                 db.execute("INSERT INTO way_in VALUES (?, ?, ?)", (way, account, provider))
-            db.execute("INSERT INTO session VALUES (?, ?, ?, ?, ?)",
-                       (self._mark(secret), account, clock.written(now), clock.written(now), clock.written(now + LONGEST_SESSION)))
-        return secret
+            return open_session(db, self._key, account, now)
 
     def who(self, secret: str | None) -> str | None:
         """The account whose live session this is, or None. A session that has run out is removed when it is next used."""

@@ -12,11 +12,13 @@ import anyio
 from anyio.to_thread import run_sync
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
+from starlette.background import BackgroundTask
 
 from nm import records
-from nm.front_door.accounts import LONGEST_SESSION
+from nm.front_door.accounts import LONGEST_SESSION, new_secret
 from nm.front_door.cards import H1, H2, H5
 from nm.front_door.door import Door
+from nm.front_door.email_access import DEVICE_LIFE, Delivery, SignedIn
 from nm.front_door.words import told
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
@@ -24,6 +26,7 @@ from nm.web_page import WORKSPACE
 
 #: A browser takes a cookie with this name only over a secure connection, from this address alone.
 SESSION, CHECK = "__Host-nm", "__Host-nm-sign-in"
+BROWSER, DEVICE = "__Host-nm-email", "__Host-nm-device"
 PAGE_VALUE = "x-nm-page"
 #: Starting values, from part 2, section 5.
 SIGN_IN_SECONDS = 10 * 60
@@ -33,7 +36,10 @@ ONE_STREAM_SECONDS = 30 * 60
 STREAMS_AT_ONCE = 200
 
 _STATUS = {"access.not_signed_in": 401, "access.not_yours": 404, "access.other_site": 403, "access.signin_failed": 403, "handover.refused": 400,
-           "store.busy": 503}
+           "store.busy": 503, "access.code_refused": 400, "access.password_weak": 400, "access.too_many_tries": 429,
+           "access.codes_limit": 429, "access.joining_full": 429}
+_CODE_ACTIONS = {"join", "reset", "confirm-join", "confirm-reset", "confirm-device"}
+_EMAIL_SENT = "If this address can be used here, a message is on its way."
 
 
 def routes(door: Door, stopping: threading.Event) -> APIRouter:
@@ -95,14 +101,65 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
         session = request.cookies.get(SESSION)
 
         def look() -> dict[str, Any]:
+            access = door.email_access()
             try:
                 account = door.who(session)
             except Failure as refused:
                 if refused.code != "access.not_signed_in":
                     raise
-                return {"signed_in": False, "ways_in": door.ways_in()}
-            return {"signed_in": True, **door.for_the_page(session, account)}
+                methods = {"signed_in": False, "ways_in": door.ways_in()}
+                if access is None:
+                    return methods
+                browser = request.cookies.get(BROWSER) or new_secret()
+                prepared = JSONResponse(methods | {"email_sign_in": door.sign_in_value(browser), "email_codes": access.email_codes})
+                return _with(prepared, BROWSER, browser, 60 * 60)
+            mode = {"email_enabled": True} if access is not None else {}
+            return {"signed_in": True, **door.for_the_page(session, account), **mode}
         return answer(request, "H1 session", H1.bound, look, signed_in=False)
+
+    @router.post("/api/email-access/{action}")
+    async def email_access(request: Request, action: str) -> Response:
+        access = door.email_access()
+        if access is None or (action != "sign-in" and action not in (_CODE_ACTIONS if access.email_codes else {"register"})):
+            return JSONResponse({"told": told("access.not_yours")}, status_code=404)
+        with records.step("H1 email_access", part="front door", bound=30, belongs_to=identifiers.new("request")) as one:
+            try:
+                browser = request.cookies.get(BROWSER, "")
+                if not browser:
+                    raise Failure("access.other_site")
+                door.from_our_page(browser, request.headers.get("origin"), request.headers.get(PAGE_VALUE))
+                given = await _email_fields(request)
+                address, password, code = (given.get(name, "") for name in ("email", "password", "code"))
+                network = request.client.host if request.client else ""
+                if action == "register":
+                    await run_sync(access.register, address, password, given.get("password_again", ""), network)
+                    return JSONResponse({"told": "Your account is ready. Sign in with your email address and password."}, status_code=201)
+                if action in {"join", "reset"}:
+                    send = await run_sync(access.request_code, action, address, network)
+                    return _email_answer(access.send, send, _EMAIL_SENT)
+                if action == "sign-in":
+                    done = await run_sync(access.sign_in, address, password, request.cookies.get(DEVICE, ""), network, browser)
+                    return _email_signed_in(done) if isinstance(done, SignedIn) else _email_answer(access.send, done, _EMAIL_SENT, next_step="device")
+                purpose = action.removeprefix("confirm-")
+                done = await run_sync(lambda: access.confirm(purpose, address, code, password, browser=browser))
+                if isinstance(done, SignedIn):
+                    return _email_signed_in(done)
+                response = _email_answer(access.send, done, "Your password was changed. Sign in with your new password.")
+                return _without(_without(response, SESSION), DEVICE)
+            except Exception as error:
+                failure = one.fails(error)
+                words = told(failure.code)
+                if failure.kind == "RegistrationUnavailable":
+                    words = "This account could not be created. If you already have an account, sign in."
+                elif failure.code == "access.signin_failed":
+                    words = "The email address or password is incorrect."
+                elif failure.kind == "Mismatch":
+                    words = "The passwords do not match."
+                elif failure.code == "access.password_weak" and failure.kind == "Length":
+                    words = "Use between 12 and 256 characters for your password."
+                elif failure.code == "access.too_many_tries" and action == "register":
+                    words = "Too many registration attempts. Please try again in 15 minutes."
+                return JSONResponse({"told": words}, status_code=_STATUS.get(failure.code, 500))
 
     # --------------------------------------------------------------------------------------------------------------- the work ---
 
@@ -181,3 +238,45 @@ def _with(response: Response, name: str, value: str, seconds: int) -> Response:
 def _without(response: Response, name: str) -> Response:
     response.delete_cookie(name, path="/", secure=True, httponly=True, samesite="lax")
     return response
+
+
+async def _email_fields(request: Request) -> dict[str, str]:
+    if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+        raise Failure("handover.refused", kind="EmailAccessForm")
+    body = bytearray()
+    async for piece in request.stream():
+        if len(body) + len(piece) > 8192:
+            raise Failure("handover.refused", kind="EmailAccessForm")
+        body.extend(piece)
+    try:
+        given = json.loads(body)
+        if not isinstance(given, dict):
+            raise ValueError
+        lengths = {"email": 254, "code": 6, "password": 256, "password_again": 256}
+        if any(name not in lengths or not isinstance(value, str) or len(value) > lengths[name] for name, value in given.items()):
+            raise ValueError
+        for value in given.values():
+            value.encode()
+    except (UnicodeError, ValueError, RecursionError):
+        raise Failure("handover.refused", kind="EmailAccessForm") from None
+    return given
+
+
+def _email_answer(send, delivery: Delivery | None, words: str, *, next_step: str = "") -> Response:
+    def deliver() -> None:
+        try:
+            send(delivery)
+        except Exception as error:
+            records.record_failure(error, part="gateway", step="H55 send_mail")
+
+    return JSONResponse({"told": words, "next": next_step}, background=BackgroundTask(deliver) if delivery else None)
+
+
+def _email_signed_in(done: SignedIn) -> Response:
+    response = JSONResponse({"signed_in": True, "password_changed": done.changed})
+    _with(response, SESSION, done.session, round(LONGEST_SESSION.total_seconds()))
+    if done.device:
+        _with(response, DEVICE, done.device, round(DEVICE_LIFE.total_seconds()))
+    else:
+        _without(response, DEVICE)
+    return _without(response, BROWSER)

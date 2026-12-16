@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import Any
 
 from nm import records
-from nm.gateway import google, keys, openai
+from nm.gateway import google, keys, mail, openai
 from nm.gateway.approved import MATTER_TEXT, check_processor, check_version
-from nm.gateway.cards import H29, H33, version_fingerprint
+from nm.gateway.cards import H29, H33, H55, version_fingerprint
 from nm.gateway.connection import Connection, Service, allow_norton
 from nm.gateway.models import MODELS, Model
 from nm.gateway.tries import Tries
@@ -40,6 +40,27 @@ class Gateway:
             records.event(event=identifiers.new("event"), edge="end", outcome="done", belongs_to=records.run(), step="exception", part="gateway")
         self.call_model = H29.provides("call_model", self._call_model)
         self.who_is = H33.provides("who_is", self._who_is)
+        self.send_access_mail = H55.provides("send_mail", self._send_access_mail)
+
+    def access_mail_ready(self) -> bool:
+        return keys.held(self._folder, "gmail")
+
+    def _send_access_mail(self, *, recipient: str, purpose: str, code: str | None = None, ways: list[str] | None = None) -> dict:
+        if (purpose in {"join", "device", "reset"}) != bool(code) or (ways and purpose != "existing"):
+            raise Failure("gateway.not_allowed")
+        sending = {"belongs_to": identifiers.new("request"), "step": f"H55 mail_{purpose}", "processor": "gmail", "material": "an account email"}
+        status, size = {"outcome": "done"}, 0
+        try:
+            settings = json.loads(keys.find(self._folder, "gmail"))
+            letter = mail.message(settings["sender"], recipient, purpose, code or "", ways or [])
+            size = len(letter.as_bytes())
+            mail.send(letter, settings["sender"], settings["password"], self._connection.tls)
+        except Exception as error:
+            status = {"outcome": "failed", "code": seen(error).code}
+            raise
+        finally:
+            records.outgoing(**sending, size=size, **status)
+        return {}
 
     def _call_model(self, **call: Any) -> dict[str, Any]:
         sending = {"belongs_to": call["turn"], "step": call["step"], "processor": "openai", "material": MATTER_TEXT, "instructions": call["version"]}

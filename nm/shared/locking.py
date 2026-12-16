@@ -14,13 +14,25 @@ import os
 import secrets
 from pathlib import Path
 
-from cryptography.exceptions import InvalidTag
+from cryptography.exceptions import InvalidKey, InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 
 from nm.shared.failures import Failure
 
 _FORM = b"\x01"
 _NAME, _ONCE, _CHECK = 4, 12, 16
+
+
+def password_hash(words: bytes, salt: bytes) -> str:
+    return Argon2id(salt=salt, length=32, iterations=2, lanes=1, memory_cost=19 * 1024).derive_phc_encoded(words)
+
+
+def verify_password(words: bytes, fingerprint: str) -> None:
+    try:
+        Argon2id.verify_phc_encoded(words, fingerprint)
+    except InvalidKey:
+        raise Failure("access.signin_failed", kind="EmailOrPassword") from None
 
 
 class Key:

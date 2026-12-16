@@ -26,12 +26,41 @@
     <h1>Sign in</h1>
     <p id="sign-in-told" class="told" role="alert" hidden></p>
     <p id="sign-in-how">Use the Google or Microsoft account you work from.</p>
+    <section id="email-access" hidden aria-labelledby="email-access-title">
+      <h2 id="email-access-title" class="unseen">Email sign-in</h2>
+      <p id="email-status" class="told waiting" role="status" hidden></p>
+      <form id="email-form">
+        <label for="email-address">Email address</label>
+        <input id="email-address" name="email" type="email" autocomplete="username" maxlength="254" required>
+        <div id="email-code-field" hidden>
+          <label for="email-code">Six-digit code</label>
+          <input id="email-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
+        </div>
+        <div id="email-password-field">
+          <label id="email-password-label" for="email-password">Password</label>
+          <input id="email-password" name="password" type="password" autocomplete="current-password" maxlength="256">
+          <p id="email-password-hint" class="quiet" hidden>Use 12 to 256 characters. Choose a password you do not use elsewhere.</p>
+        </div>
+        <div id="email-repeat-field" hidden>
+          <label for="email-password-again">Confirm password</label>
+          <input id="email-password-again" name="password_again" type="password" autocomplete="new-password" maxlength="256" disabled>
+        </div>
+        <button id="email-submit" class="button wide" type="submit">Sign in</button>
+      </form>
+      <div class="email-links">
+        <button id="email-join" class="text-button" type="button">Create an account</button>
+        <button id="email-reset" class="text-button" type="button" hidden>Forgot your password?</button>
+        <button id="email-back" class="text-button" type="button" hidden>Back to sign in</button>
+        <button id="email-resend" class="text-button" type="button" hidden>Send another code</button>
+      </div>
+    </section>
     <p><a id="google" class="button wide" href="/sign-in/google" hidden>Continue with Google</a></p>
     <p><a id="microsoft" class="button wide" href="/sign-in/microsoft" hidden>Continue with Microsoft</a></p>
     <p id="sign-in-note" class="quiet">From Google or Microsoft, NM learns only which account is yours and its email address.</p>
   </main>
 
   <main id="work" hidden>
+    <p id="password-changed" class="told waiting" role="status" hidden></p>
     <div id="start">
       <h1 id="start-title" tabindex="-1">Start a matter</h1>
       <p>Say what has happened and what you need, as you would to a colleague.</p>

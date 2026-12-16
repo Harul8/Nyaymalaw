@@ -2,6 +2,7 @@
 // door, and what is typed is kept only in this page's memory, never in the browser's storage, because chambers share computers.
 
 import { laidOut, quotedBefore, withMarked } from "/static/reply.js";
+import { emailAccess } from "/static/email-access.js";
 
 const at = (id) => document.getElementById(id);
 const FIRST_TRY = 2000, SLOWEST_TRY = 30000;
@@ -264,8 +265,7 @@ async function seeWhetherSignedInAgain() {
   if (page.matter) follow();
 }
 
-async function begin() {
-  if (window.name === "nm-sign-in" && window.opener) return window.close();
+async function begin(changed = null) {
   let me;
   for (let tries = 0; !me; tries++) {
     me = await ask("/api/me").catch(() => null);
@@ -275,17 +275,25 @@ async function begin() {
   if (location.search) history.replaceState(null, "", location.pathname + location.hash);
   if (!me.signed_in) {
     for (const way of me.ways_in) at(way).hidden = false;
-    if (!me.ways_in.length) {
+    if (me.email_sign_in) {
+      at("sign-in-how").hidden = true;
+      emailAccess(me.email_sign_in, begin, me.email_codes);
+    } else if (!me.ways_in.length) {
       at("sign-in-how").textContent = "There is no way to sign in to this copy of NM yet.";
       at("sign-in-note").hidden = true;
     }
+    at("sign-in-note").hidden = !me.ways_in.length;
     if (why) say("sign-in-told", why);
     at("sign-in").hidden = false;
     return;
   }
+  if (window.name === "nm-sign-in" && window.opener) return window.close();
+  at("sign-in").hidden = true;
   page.value = me.page_value;
   page.person = me.person;
+  page.emailSignIn = me.email_enabled;
   at("work").hidden = at("places").hidden = false;
+  if (changed) say("password-changed", `Your password was changed on ${when(changed)}.`);
   // In the workspace the name starts a matter: leaving for the public pages would lose what is being written.
   at("name").href = "#";
   openWhatTheAddressSays();
@@ -295,7 +303,7 @@ at("write").addEventListener("submit", send);
 at("reading-close").addEventListener("click", () => closeReading());
 document.addEventListener("keydown", (event) => { if (event.key === "Escape" && page.reading && !at("again").open) closeReading(); });
 at("sign-out").addEventListener("click", () => ask("/api/sign-out", {}).then(() => location.replace(location.pathname)).catch(() => {}));
-at("again-open").addEventListener("click", () => window.open("/sign-in/google", "nm-sign-in", "width=520,height=640"));
+at("again-open").addEventListener("click", () => window.open(page.emailSignIn ? "/app" : "/sign-in/google", "nm-sign-in", "width=520,height=640"));
 at("again").addEventListener("cancel", (event) => event.preventDefault());
 window.addEventListener("hashchange", openWhatTheAddressSays);
 window.addEventListener("focus", () => { seeWhetherSignedInAgain(); if (page.value && !at("again").open) showMatters().catch(() => {}); });

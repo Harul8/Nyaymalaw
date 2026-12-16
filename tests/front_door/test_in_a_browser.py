@@ -95,6 +95,26 @@ def test_from_home_to_the_workspace_and_back(served, person):
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
 
 
+def test_email_joining_from_home(served, person):
+    mail = []
+    nm = served(working=False, mail=mail.append)
+    page = person(nm, code=None, at="/")
+    page.get_by_role("link", name="Sign in", exact=True).click()
+    page.get_by_role("button", name="Create an account").click()
+    person.check(page)
+    page.get_by_label("Email address").fill("lawyer@example.test")
+    page.get_by_role("button", name="Send registration code").click()
+    expect(page.get_by_label("Six-digit code")).to_be_visible()
+    person.check(page)
+    page.get_by_label("Six-digit code").fill(mail[-1].code)
+    page.get_by_label("New password").fill("river foothills old pavilion")
+    page.get_by_role("button", name="Create account").click()
+    expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+    page.goto(nm.address + "/trust")
+    page.get_by_role("link", name="Your workspace", exact=True).click()
+    expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+
+
 def test_signing_in(served, person):
     nm = served(working=False)
     page = person(nm, code=None)

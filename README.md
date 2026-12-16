@@ -29,6 +29,20 @@ A clean slate, begun 14 December 2026.
 ## On the website
 
 https://nyaymalaw.in opens on the public pages, and *Sign in* leads to the workspace, at `/app`
-([DR-030](docs/decisions/DR-030-the-public-website-early.md)). It is the local app as it is, with its pretend sign-in and pretend AI, and a store of its own in `NM-website-data`
-([DR-029](docs/decisions/DR-029-the-local-app-on-the-website.md)). Two Windows tasks start it at sign-in: "NM pilot server", which runs
+([DR-030](docs/decisions/DR-030-the-public-website-early.md)). The pilot uses scripted answers and a store of its own in `NM-website-data`.
+Two Windows tasks start it at sign-in: "NM pilot server", which runs
 `operations/pilot.ps1`, and "NM pilot tunnel". To bring newer code to it, stop the first and start it again.
+
+### Email and password for the pilot
+
+The pilot supports public registration and sign-in with an email address and password. Registration creates a private
+account and then returns the visitor to sign-in. Gmail, mailbox verification, new-device codes, and email password reset
+are deferred. Answers in the pilot are scripted.
+
+The website startup upgrades the accounts file and imports the single legacy owner record from `.nm\pilot\advocates`
+before it takes public registrations. This runs as the Windows account that runs NM.
+The import creates an ordinary workspace account using the existing password hash. It refuses to overwrite a
+conflicting account. On subsequent starts the same imported account is preserved.
+
+For a local preview, install a store and start `standins.start --real-sign-in --data FOLDER`. Use HTTPS or localhost
+so the browser accepts the sign-in cookies.

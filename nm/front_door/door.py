@@ -10,6 +10,7 @@ from typing import Any
 
 from nm.front_door.accounts import Accounts, new_secret
 from nm.front_door.cards import H1, H2, H5
+from nm.front_door.email_access import EmailAccess
 from nm.front_door.words import told
 from nm.gateway.cards import H33
 from nm.shared import identifiers, labels
@@ -29,6 +30,7 @@ class Parts:
     sign_in_pages: Callable[[], Mapping[str, Callable[[str], str]]]
     #: NM's own addresses, such as https://nyaymalaw.in. A change is taken only from a page of one of these.
     own_addresses: frozenset[str]
+    email_access: Callable[[], EmailAccess | None] = lambda: None
 
 
 class Door:
@@ -44,6 +46,12 @@ class Door:
 
     def ways_in(self) -> list[str]:
         return list(self._parts.sign_in_pages())
+
+    def email_access(self) -> EmailAccess | None:
+        return self._parts.email_access()
+
+    def sign_in_value(self, browser: str) -> str:
+        return self._parts.accounts.page_value(browser)
 
     def who(self, session: str | None) -> str:
         """The account whose session this is. Nothing else in a request says who is asking."""
