@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.12's. DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); DQ-30 accepted ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)); DQ-31 accepted ([DR-021](../decisions/DR-021-what-windows-may-send.md)); when the change is needed, [DR-022](../decisions/DR-022-build-plan-accepted.md) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.12's. DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); DQ-30 accepted ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)); DQ-31 accepted ([DR-021](../decisions/DR-021-what-windows-may-send.md)); when the change is needed, [DR-022](../decisions/DR-022-build-plan-accepted.md), and then [DR-026](../decisions/DR-026-norton-until-launch.md), applied as version 1.1 |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 6, 7 and 10, AD-18 |
@@ -61,9 +61,9 @@ and says plainly how each page was read.*
 - **Unlocked copies on the disk are few and brief (DR-019).** Papers pass from program to program in memory. Two programs need a file of their own while they
   work: the checker, which writes out what it is looking at, and the converter (section 3.2). Both use one working folder of NM's, emptied after
   each use and each time NM starts ([data.md](data.md), section 2).
-- **The antivirus program on NM's computer is Windows' own Defender (DR-019, DR-020).** Such a program also looks at files as they are written, may open NM's connections, and
+- **The antivirus program on NM's computer is to be Windows' own Defender (DR-019, DR-020), from before the first invited advocates (DR-026). Until then it is Norton.** Such a program also looks at files as they are written, may open NM's connections, and
   may send a suspicious file to its maker, which is not an approved processor (FR-35). The rule is that no file leaves, and nothing that a paper could be read from (DR-021). Today Defender is switched off here, and Norton does that
-  work (checked on 16 December 2026). The owner makes the change before NM's first real call to the AI provider, which NM would otherwise refuse (DR-022), in this order:
+  work (checked on 16 December 2026). Norton opens NM's connections, which NM allows until the change ([part-11-gateway.md](part-11-gateway.md), section 4). The owner makes the change in this order:
   1. Move out anything kept in Norton, such as saved passwords or backups. Then uninstall Norton and restart. Windows can then switch Defender on again by itself
      ([Microsoft](https://learn.microsoft.com/en-us/defender-endpoint/microsoft-defender-antivirus-compatibility), read 16 December 2026).
   2. In *Windows Security*, under *Virus & threat protection*, *Manage settings*: *Real-time protection* is on, *Automatic sample submission* is off, so that no file is sent, *Cloud-delivered protection* is on, so that
@@ -71,9 +71,9 @@ and says plainly how each page was read.*
      ([Microsoft](https://support.microsoft.com/en-us/windows/virus-and-threat-protection-in-the-windows-security-app-1362f4cd-d71a-b52a-0b66-c2820032b65e), read 16 December 2026).
   3. Look at NM's health check, and at the certificate each service shows ([part-11-gateway.md](part-11-gateway.md), section 4). The pages read do not say whether Defender opens connections;
      this shows it.
-- **Windows' crash reports** are set in the same visit ([data.md](data.md), section 2).
+- **Windows' crash reports** are set before the first real matter ([data.md](data.md), section 2).
 - **NM's health check looks at the same things** each time it runs ([part-12-records.md](part-12-records.md), section 3): that Defender is the live program, that it is watching, and that its settings for sending
-  are as above. What cannot be read counts as wrong.
+  are as above. What cannot be read counts as wrong. Until the change it looks only that an antivirus program is live and watching.
 
 ### 3.2 Kinds of file
 
@@ -191,7 +191,7 @@ The part counts as built when:
 - its card works as written, checked on both sides;
 - the tests above pass;
 - D-5's measurement is done for each script before NM relies on reading it;
-- Defender is live on NM's computer and set as section 3.1 says, and NM's health check, running as NM runs, has been seen to read those settings, and to notice when one is changed.
+- before the first invited advocates, Defender is live on NM's computer and set as section 3.1 says, and NM's health check, running as NM runs, has been seen to read those settings, and to notice when one is changed.
 
 ## 10. Traces
 

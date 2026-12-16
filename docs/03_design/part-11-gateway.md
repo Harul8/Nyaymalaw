@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.15's. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)). DQ-22 accepted: H31 also carries the list of deletions ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-28 accepted: nothing opens a connection on the way ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.15's. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)). DQ-22 accepted: H31 also carries the list of deletions ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-28 accepted: nothing opens a connection on the way ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)). Version 1.1 applies [DR-026](../decisions/DR-026-norton-until-launch.md): the one exception, in section 4 |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-018](../decisions/DR-018-late-papers-restores-last-days.md), [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md) |
@@ -206,6 +206,8 @@ the AI model provider and for the mail service alike (measured on 16 December 20
 - The gateway accepts a certificate only if an authority on the public list vouches for it. That list is kept with NM's installed code. The computer's own list is
   not used, because an antivirus program adds itself to it.
 - If the certificate does not pass, nothing is sent: `gateway.connection_opened`. It is not tried again by itself, because it would fail the same way.
+- **One exception, until the public launch (DR-026).** The owner allows the connection that Norton opens on this computer. NM then accepts, beside its public list, the one certificate that Norton made for itself here. It lies in a
+  file of its own in the data folder, put there by a step of the installation and by nothing else. Without the file there is no exception. NM says in its records, each time it starts, that the exception is in force.
 - The rule is the same for every service: models, mail, signing in, backups and the web.
 - Mail fails with the rest, so the owner is told another way: the outside check learns that an alert could not be sent
   ([part-12-records.md](part-12-records.md), section 3).
@@ -225,7 +227,7 @@ the antivirus program in [part-09-paper-reader.md](part-09-paper-reader.md), sec
 | `gateway.instructions_not_approved` | Instructions not approved, withdrawn, or changed under an approved fingerprint | Refused; the turn waits until a version is approved; the owner is emailed |
 | `gateway.page_not_allowed` | A page not returned by a search in this turn, nor on the official list | Refused; the lead is told why |
 | `gateway.key_missing` | A key to an outside service is missing or refused | Refused; the owner is emailed |
-| `gateway.connection_opened` | The certificate shown is not the service's own (section 4) | Nothing is sent. A turn pauses, and Continue resumes it once the connection is put right; the owner is emailed, or told through the outside check |
+| `gateway.connection_opened` | The certificate shown is not the service's own, nor the one the owner has allowed (section 4) | Nothing is sent. A turn pauses, and Continue resumes it once the connection is put right; the owner is emailed, or told through the outside check |
 | `gateway.mail_failed` | An alert could not be sent | Tried again; shown in the console |
 | `access.allowance_used` | The account has nothing left before a call | The call is not sent. A turn pauses, and Continue resumes it once there is more |
 | `access.suspended` | The account was suspended before a call | The call is not sent. A turn pauses with its work kept, and Continue resumes it once the suspension is lifted |
@@ -262,7 +264,8 @@ What the advocate is told for each is in [shared.md](shared.md), section 5.
   call.
 - **Suspension.** A suspended account's call is refused, and nothing is sent.
 - **Nothing opens the connection.** A service that shows a certificate from an authority not on NM's list is sent nothing, though the computer trusts it. The turn
-  pauses, the alert waits, and after its time the outside check is told that NM is not working.
+  pauses, the alert waits, and after its time the outside check is told that NM is not working. With one certificate allowed, a connection opened with that one passes, and one opened
+  with any other is still refused.
 - **The provider keeps nothing.** Every model call asks the provider not to keep it.
 - **Temporary and lasting.** A scripted busy spell is retried and then reported. A refused call is not retried. While one call waits out a busy spell, no
   other goes out.
@@ -291,7 +294,7 @@ The part counts as built when:
 - every card works as written, from both programs;
 - the tests in section 8 pass, including the permanent test that nothing leaves any other way;
 - the stand-in agrees with the real gateway;
-- on NM's computer, each service has been reached and has shown its own certificate (DR-019);
+- on NM's computer, with the exception taken away, each service has been reached and has shown its own certificate (DR-019, DR-026);
 - metering has been compared with one month's bill.
 
 ## 11. Traces

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)). Version 1.1 applies [DR-025](../decisions/DR-025-looks-that-find-no-news.md): H34 and section 3. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026. The outside check is told when an alert cannot be sent ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)). The health check looks at Defender's settings ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)) and at Windows' crash reports ([DR-021](../decisions/DR-021-what-windows-may-send.md)) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)). Version 1.1 applies [DR-025](../decisions/DR-025-looks-that-find-no-news.md): H34 and section 3. Version 1.2 applies [DR-026](../decisions/DR-026-norton-until-launch.md): section 3. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026. The outside check is told when an alert cannot be sent ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)). The health check looks at Defender's settings ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)) and at Windows' crash reports ([DR-021](../decisions/DR-021-what-windows-may-send.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 12), section 7, AD-10; [data.md](data.md), section 5.3 |
@@ -136,7 +136,8 @@ Every part provides this card, in the shape above. That is why the map says its 
 - They run every five minutes in the web server.
 - They cover the worker, the gateway's reach to the provider, the malware checker and the age of its list, the PDF converter (part 4), the
   tunnel, free disk space, the age of the last backup, the data folder's place, and
-  Windows' Defender and its crash reports being set as part 9, section 3.1, and [data.md](data.md), section 2, say.
+  Windows' Defender and its crash reports being set as part 9, section 3.1, and [data.md](data.md), section 2, say. Until Defender is in Norton's place (DR-026), the check looks only that
+  an antivirus program is live and watching.
 - Each writes an event. A check that fails writes `health.check_failed`, and the owner is emailed.
 - The check of the worker has a sign of life of its own to look at, and not the worker's events: a worker with nothing to do writes none (DR-025).
 - The outside check (H37) covers what no check on the computer can: that the computer itself is off.

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0, in all its files ([DR-024](../decisions/DR-024-design-accepted.md)). It changes only through a decision record; version 1.1 applies DR-025. |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0, in all its files ([DR-024](../decisions/DR-024-design-accepted.md)). It changes only through a decision record; version 1.1 applies DR-025, and version 1.2 DR-026. |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.14, with the decision records DR-001 to DR-025. |
+| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.15, with the decision records DR-001 to DR-026. |
 | Next | [04 Build plan](../04_build_plan.md), accepted as version 1.0: the phases and thin slices, each with the checks that show it works. |
 
 | Version | Date | Change |
@@ -49,6 +49,7 @@
 | 0.38 | 16 Dec 2026 | The build plan is accepted ([DR-022](../decisions/DR-022-build-plan-accepted.md)). Defender takes Norton's place before NM's first real call to the AI provider, and not only before a real matter (part 9, section 3.1). 02 follows (version 1.13), and says what NM is written with. |
 | 1.0 | 16 Dec 2026 | Accepted by the owner ([DR-024](../decisions/DR-024-design-accepted.md)). The content is draft 0.38's, unchanged. |
 | 1.1 | 16 Dec 2026 | A look that finds no news leaves nothing in the records ([DR-025](../decisions/DR-025-looks-that-find-no-news.md)). Parts 5 and 12 follow. |
+| 1.2 | 16 Dec 2026 | Norton stays until the public launch, and the gateway accepts the connection that it opens, and no other ([DR-026](../decisions/DR-026-norton-until-launch.md)). Parts 9, 11 and 12, and F32 in journeys.md, follow. |
 
 ## How to read this design
 

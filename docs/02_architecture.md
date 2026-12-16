@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.14 apply DR-007 to DR-013, DR-015, DR-017 to DR-019, DR-021, DR-022 and DR-025. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018, DR-019, DR-022). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.15 apply DR-007 to DR-013, DR-015, DR-017 to DR-019, DR-021, DR-022, DR-025 and DR-026. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018, DR-019, DR-022). No question is open (section 13). |
 | Date | 16 December 2026 |
 | Built on | 01 Requirements, version 1.14 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 to DR-013, DR-015, DR-018 and DR-019 applied since). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
@@ -31,6 +31,7 @@
 | 1.12 | 16 Dec 2026 | What Windows itself may send ([DR-021](decisions/DR-021-what-windows-may-send.md)): the antivirus program sends its maker no file, and nothing that a paper could be read from; the same holds for Windows' crash reports (section 10). |
 | 1.13 | 16 Dec 2026 | What NM is written with ([DR-022](decisions/DR-022-build-plan-accepted.md)): Python for both programs, and plain web pages (AD-21, new). The settings of the antivirus program and of Windows are put right before NM's first real call to the AI provider, and not only before a real matter (section 10). |
 | 1.14 | 16 Dec 2026 | A look that finds no news leaves nothing in the records ([DR-025](decisions/DR-025-looks-that-find-no-news.md)). AD-10, point 2, follows. |
+| 1.15 | 16 Dec 2026 | Norton stays on NM's computer until the public launch ([DR-026](decisions/DR-026-norton-until-launch.md)): the connection it opens is accepted, and no other; it joins the approved processors for now (sections 7 and 10). |
 
 ## How to read this document
 
@@ -264,7 +265,7 @@ S7) and its gaps in saving work (C1 to C5) are the evidence for each rule.*
 | The machine itself is lost | NM is restored on another machine from the last daily backup, within a day. Work since that backup is lost (FR-62), and users are told so. What they deleted since does not come back (AD-12). |
 | The advocate's sign-in expires mid-turn | The turn carries on, because it runs in the worker and not in the web request. |
 | The code changed between saving and resuming | Every saved piece of work carries a version stamp. A mismatch is converted explicitly, or the turn says plainly that the step must start again. |
-| Something opens NM's encrypted connection on the way, such as an antivirus program | Nothing is sent. The turn pauses with its work kept, and the owner is told. If mail cannot go either, the outside check tells them (DR-019). |
+| Something opens NM's encrypted connection on the way, and it is not the one the owner has allowed (section 10) | Nothing is sent. The turn pauses with its work kept, and the owner is told. If mail cannot go either, the outside check tells them (DR-019). |
 
 **Rules for saving work** (X5, adopted as proposed):
 1. **Intent before action.** Save the lead's orders before any agent starts.
@@ -381,6 +382,7 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   |---|---|---|
   | OpenAI: Luna, Terra and its speech model | Matter text, page images and recordings, for each call | Approved (DR-002) |
   | Cloudflare: the tunnel the pilot used | Every page and paper between the advocate and NM | Approved for now (DR-003), until FR-66 |
+  | Norton, the antivirus program on NM's computer | What passes over NM's encrypted connections, which it opens to look for malware | Approved for now (DR-026), until the public launch |
   | Cloud storage for backups | Locked daily backups, and the locked list of recent deletions (DR-018); never their key | To be chosen and approved before launch (AD-19) |
   | A web search service | Search queries, which may carry matter details | To be chosen in 03 and approved by the owner before web search is switched on (AD-6) |
 
@@ -393,11 +395,11 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   - Some antivirus programs open a computer's encrypted connections to look inside them. They could then read what NM sends, and their makers are
     not approved processors.
   - The gateway sends only when the certificate it is shown is the service's own. Otherwise it refuses, and the owner is told.
-  - On NM's computer the antivirus program is set not to open NM's connections, before NM's first real call to the AI provider (DR-022). Otherwise NM would refuse that call.
+  - One exception stands until the public launch (DR-026): the connection that Norton opens on NM's own computer is accepted. Any other is still refused. Defender then takes Norton's place (DR-020), and the exception goes.
 - **What the computer's own programs may send (FR-35, DR-021).** The antivirus program, and Windows when a program crashes, can send things to their maker without NM having any part in it.
   - The rule: no file leaves, and nothing that a paper could be read from.
   - The antivirus program may ask its maker about a suspicious file by facts such as its size and its fingerprint. These are not matter material. The privacy notice names them.
-  - Windows sends no contents of a crash. Both are set before NM's first real call to the AI provider (DR-022), and NM's health check looks at them.
+  - Windows sends no contents of a crash. That is set before the first real matter. The antivirus program keeps the rule once Defender is in Norton's place; until then Norton sends what its own policy says (DR-026). NM's health check looks at both.
 - **Uploads (FR-60).** Every file is checked for malware before the paper reader or any model sees it. NM needs a malware
   checker wherever it runs; while the checker is unavailable, files wait unread.
 - **Governing the models (FR-33, FR-36).**
