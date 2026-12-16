@@ -1,9 +1,12 @@
 """The website's own copy of NM (tools/website.py)."""
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
+
+import pytest
 
 from tests.test_programs import a_free_port, answers, gone
 from tools import website
@@ -11,11 +14,12 @@ from tools import website
 
 def test_the_website_runs_saved_code_alone_and_changes_version_in_an_orderly_way(tmp_path):
     place, folder, port, stopping = tmp_path / "website", tmp_path / "data", a_free_port(), threading.Event()
-    first = website.put(place)
+    first, data = website.copy(place), ("--data", str(folder))
     assert [one.name for one in (place / first).iterdir()] == ["nm"], "no stand-in, no test, and nothing that is not saved"
     make = "import sys, pathlib; from nm.installation import make_store; make_store(pathlib.Path(sys.argv[1]))"
     subprocess.run([sys.executable, "-c", make, str(folder)], cwd=place / first, check=True, capture_output=True)
-    running = threading.Thread(target=website.run, args=(place, ("--port", str(port), "--data", str(folder)), stopping))
+    assert website.put(place, data=data) == first
+    running = threading.Thread(target=website.run, args=(place, ("--port", str(port), *data), stopping))
     running.start()
     try:
         assert answers(port)
@@ -30,6 +34,13 @@ def test_the_website_runs_saved_code_alone_and_changes_version_in_an_orderly_way
         running.join(30)
     said = log.read_text("utf-8", "replace")
     assert gone(port) and said.count("start: ended") == 2 and "FAILED" not in said
+    with sqlite3.connect(folder / "accounts.db") as db:
+        db.execute("UPDATE about SET version = version + 1")  # as if this code laid the store out in another way
+    db.close()
+    (place / "now").write_text("the one that works", encoding="ascii")
+    with pytest.raises(subprocess.CalledProcessError):
+        website.put(place, data=data)
+    assert (place / "now").read_text("ascii") == "the one that works", "what visitors reach is left as it was"
 
 
 def test_the_website_is_asked_to_stop_when_the_task_that_started_it_ends():
