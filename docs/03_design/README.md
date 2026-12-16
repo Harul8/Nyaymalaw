@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0, in all its files ([DR-024](../decisions/DR-024-design-accepted.md)). It changes only through a decision record; version 1.1 applies DR-025, version 1.2 DR-026, and version 1.3 DR-027. |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0, in all its files ([DR-024](../decisions/DR-024-design-accepted.md)). It changes only through a decision record; version 1.1 applies DR-025, version 1.2 DR-026, version 1.3 DR-027, and version 1.4 DR-030. |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.15, with the decision records DR-001 to DR-027. |
+| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.15, with the decision records DR-001 to DR-030. |
 | Next | [04 Build plan](../04_build_plan.md), accepted as version 1.0: the phases and thin slices, each with the checks that show it works. |
 
 | Version | Date | Change |
@@ -51,6 +51,7 @@
 | 1.1 | 16 Dec 2026 | A look that finds no news leaves nothing in the records ([DR-025](../decisions/DR-025-looks-that-find-no-news.md)). Parts 5 and 12 follow. |
 | 1.2 | 16 Dec 2026 | Norton stays until the public launch, and the gateway accepts the connection that it opens, and no other ([DR-026](../decisions/DR-026-norton-until-launch.md)). Parts 9, 11 and 12, and F32 in journeys.md, follow. |
 | 1.3 | 16 Dec 2026 | The search by meaning uses the computer's graphics card where it has one ([DR-027](../decisions/DR-027-graphics-card-and-models.md)). Part 10, section 2, follows. |
+| 1.4 | 16 Dec 2026 | The public pages are built early, with Home at NM's address and the workspace at `/app`; the pages set out the picture's words themselves ([DR-030](../decisions/DR-030-the-public-website-early.md)). Part 1, sections 3.1 and 4, follow. |
 
 ## How to read this design
 

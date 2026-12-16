@@ -93,6 +93,7 @@ All seven are in the mock-ups: [Home](https://claude.ai/artifact/1hLmeAaiHT3qZ1w
 [Trust](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Trust), [Plans](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Plans), [About](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-About) and
 [Legal](https://claude.ai/artifact/1hLmeAaiHT3qZ1wRBgrLy5#artboard-Legal).
 
+- **Home is at NM's address itself, and the workspace at `/app`** (DR-030). Until NM is as these pages describe it, a line at the top of each says that it is still being built.
 - **What it holds gives figures,** as 01 Appendix A counted them on 14 December 2026. When NM is built, the page takes them from the library's own
   description, so that they change when the library does (FR-71).
 - **It says where the holdings stop, beside the figures.** The Supreme Court's judgments run from 1950 to 2026, but only 8 are from 2026, so
@@ -151,8 +152,8 @@ owner can follow a fault from one screen to the next.
 
 ![How NM works: six stages, and what NM adds at each](../img/03-how-nm-works.svg)
 
-The picture is drawn once and used in two places: on the public "How it works" page, and inside the app, from the help in
-the top bar. Its words follow the owner's rules (DR-012):
+The picture is drawn once and used inside the app, from the help in the top bar. Home and "How it works" set out its words
+themselves, in the same six boxes, so that they can be read on a phone; a test compares the two (DR-030). Its words follow the owner's rules (DR-012):
 - **No other product is named.** Each line says what NM does, so nothing on it is a claim about someone else's product.
 - **What NM does well, compared with general-purpose and legal AI tools,** is said as what NM adds around the AI model it uses:
   the held library, sources cited for every statement, checks by code, a separate review, and a full record.

@@ -28,6 +28,7 @@ A clean slate, begun 14 December 2026.
 
 ## On the website
 
-https://nyaymalaw.in is the local app as it is, with its pretend sign-in and pretend AI, and a store of its own in `NM-website-data`
+https://nyaymalaw.in opens on the public pages, and *Sign in* leads to the workspace, at `/app`
+([DR-030](docs/decisions/DR-030-the-public-website-early.md)). It is the local app as it is, with its pretend sign-in and pretend AI, and a store of its own in `NM-website-data`
 ([DR-029](docs/decisions/DR-029-the-local-app-on-the-website.md)). Two Windows tasks start it at sign-in: "NM pilot server", which runs
 `operations/pilot.ps1`, and "NM pilot tunnel". To bring newer code to it, stop the first and start it again.

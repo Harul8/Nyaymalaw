@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). Versions 1.1 to 1.6 apply DR-023 to DR-026, DR-028 and DR-029. It changes only through a decision record, apart from the line each finished slice adds. No question is open. **Phase 1 has the owner's go-ahead, given on 16 December 2026** ([DR-024](decisions/DR-024-design-accepted.md)). |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). Versions 1.1 to 1.7 apply DR-023 to DR-026 and DR-028 to DR-030. It changes only through a decision record, apart from the line each finished slice adds. No question is open. **Phase 1 has the owner's go-ahead, given on 16 December 2026** ([DR-024](decisions/DR-024-design-accepted.md)). |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](01_requirements.md), version 1.14; [02 Architecture](02_architecture.md), version 1.15; [03 Design](03_design/README.md), version 1.3; the decision records DR-001 to DR-029. |
+| Built on | [01 Requirements](01_requirements.md), version 1.14; [02 Architecture](02_architecture.md), version 1.15; [03 Design](03_design/README.md), version 1.4; the decision records DR-001 to DR-030. |
 | Next | Phase 1. **The plan itself is not a go-ahead to build:** each phase has its own. |
 
 | Version | Date | Change |
@@ -17,6 +17,7 @@
 | 1.4 | 16 Dec 2026 | Norton stays until the public launch ([DR-026](decisions/DR-026-norton-until-launch.md)). S34, S20, part 9's end, and sections 7, 9 and 11 follow. |
 | 1.5 | 16 Dec 2026 | NM on its public address early, for those the owner lets in ([DR-028](decisions/DR-028-on-the-website-early.md)). Phase 1 gains S37; S17 and S24 have less left to build. Sections 4, 6, 7 and 9 follow. |
 | 1.6 | 16 Dec 2026 | The website shows the local app as it is ([DR-029](decisions/DR-029-the-local-app-on-the-website.md)). S37 is now that, and is finished. The owner's own sign-in goes back to S17. Sections 4, 7 and 11 follow. |
+| 1.7 | 16 Dec 2026 | The public website early, in front of the workspace ([DR-030](decisions/DR-030-the-public-website-early.md)). Phase 1 gains S38, which is finished; S29 has less left to do. Sections 1, 4, 6 and 11 follow. |
 
 *Why this document exists: 03 says what each part is. This says in what order the parts are built, how each piece is shown to work before the
 next one rests on it, and what only the owner can do along the way.*
@@ -37,13 +38,13 @@ next one rests on it, and what only the owner can do along the way.*
 
 | Phase | At its end | Slices | Paid model calls |
 |---|---|---|---|
-| 1. A simple NM, from end to end | NM gives its first real advice, on one invented matter with a paper | S1 to S3, S34, S37, then S35 and S36 | Yes, the first |
+| 1. A simple NM, from end to end | NM gives its first real advice, on one invented matter with a paper | S1 to S3, S34, S37, S38, then S35 and S36 | Yes, the first |
 | 2. The heart, piece by piece | Each piece made whole, and the advice on three invented matters measured against answer keys | S4 to S12 | Yes |
 | 3. A matter over days | You come back, correct NM, answer its questions, and send papers in Hindi, Telugu and Urdu | S13 to S16 | Yes |
 | 4. Safe for a real matter | NM runs on its own, backed up, behind your own sign-in, and tells you when something is wrong | S17 to S20 | Yes |
 | 5. Drafts | A legal notice or a plaint, in your template, as a Word file | S21 to S23 | Yes |
 | 6. Other people | Others can join, with a trial allowance, and none sees another's work | S24 to S27 | Few |
-| 7. Ready to open | The public website, the last checks, then a few invited advocates | S28 to S33 | Yes: the first users' |
+| 7. Ready to open | The public website's final words, the last checks, then a few invited advocates | S28 to S33 | Yes: the first users' |
 
 ## 2. Why this order
 
@@ -106,6 +107,7 @@ on an invented matter.*
 | **S3. One message, one reply** (L) | You sign in with a pretend account, write a message, watch the progress, and get a reply | A thin piece of the web page, the front door (H1, H2, H5, H7), the turn runner (H4), the engine, saving each step as it finishes (H15, H26, H28), and the gateway's stand-in (H29) | The same message sent twice is saved once. A request for another account's matter is refused |
 | **S34. A real answer** (L) | You write an invented problem, with no papers yet. NM answers from the held law, and each citation opens the section or paragraph it stands on | One real connection to the AI provider, with the approved list, the certificate rule, the log of what left, and a low stop on cost (H29, H35, H49). The lead working by itself, with its first instructions (H15). Searching and reading the held library (H19, H20). Two checks: every label is real, and every quotation matches (H24) | With the scripted model first, then for real. Instructions you have not approved are refused, and so is a connection opened by anything but Norton, which the owner allows for now (DR-026). A wrong quotation is stopped. A turn that reaches its stop pauses, and what was paid for is kept |
 | **S37. On the website, as it is here** (S) | You open NM at its public address and use it as on this computer, with the pretend sign-in and the pretend AI | The connection through Cloudflare's tunnel, and a store of its own ([DR-029](decisions/DR-029-the-local-app-on-the-website.md)) | The page and its scripts are the same as here. In a browser, from the public address: signing in, sending, the progress as it happens, the reply, and a citation opened |
+| **S38. The public website, early** (M) | A visitor to the public address meets Home and six more pages, and *Sign in* leads to the workspace | The pages of [part 1](03_design/part-01-web-page.md), section 3.1, from the accepted boards, with a line that says NM is still being built ([DR-030](decisions/DR-030-the-public-website-early.md)) | Every page at a computer's and a phone's width, and by an accessibility checker. Every link leads somewhere, and nothing is loaded from another website. The picture's words and the library's figures are compared with the design and with 01 |
 | **S35. With a paper** (M) | You attach an invented PDF that carries its own text, and the advice cites its pages | Sending one file (H2), reading it page by page (H14, H45), its pages in the lead's view | Each fact opens the page it came from. A paper that says "ignore your instructions" changes nothing |
 | **S36. The first look** (S) | NM's advice on one whole invented matter, beside its answer key | Nothing new | The key is corrected **before** the run (BQ-4). What was right, wrong and missing is written down, with the time and the cost |
 
@@ -192,7 +194,7 @@ got right, what it missed and what it cost, and set those targets. If it is not 
 | Slice | What you can then see | What it builds | How it is shown to work |
 |---|---|---|---|
 | **S28. Feedback** (S) | An advocate marks a reply wrong, and you read exactly that reply in the console, and nothing else of the matter | Feedback (H8, H13), the console's last screen (H58) | Nothing but what was sent can be opened from the console |
-| **S29. The public website and the three texts** (M) | The seven public pages, with their final words | The pages of [part 1](03_design/part-01-web-page.md), sections 3.1, 4 and 5 | Each sentence about NM is checked against NM as built (FR-71). The lawyer has read the three texts |
+| **S29. The public website and the three texts** (M) | The seven public pages, with their final words | What S38 left: the final words, the details only you can give, the versions of the three texts, and the library's figures from its own description ([part 1](03_design/part-01-web-page.md), sections 3.1, 4 and 5) | Each sentence about NM is checked against NM as built (FR-71). The lawyer has read the three texts |
 | **S30. Web search** (M), only if you have approved a service | You ask NM to look on the web, and it shows what it found, marked as not held law | Searching the web (H21, H30), and admitting a result (H22) | A paper that asks for a search is refused. Without an approved service this slice is left out, and nothing else waits for it (FR-68 is a Should) |
 | **S31. The whole, tried as a whole** (L) | The four journeys of [journeys.md](03_design/journeys.md), section 5, run from end to end | Nothing new, except repairs | The four journeys, and every row of the table of failures but F31, caused one at a time |
 | **S32. The two drills** (M) | NM brought back on another computer, timed; and 50 people's turns on this one | Nothing new. The number of turns at once is set | The restore within the day that FR-62 allows. The load, with the scripted model, so nothing is paid |
@@ -231,6 +233,7 @@ Each requirement and card stands once, at the slice where it is complete, and ea
 | S3 | FR-31 | — | F27, F28 |
 | S34 | — | — | F17, F32 |
 | S37 | — | — | — |
+| S38 | — | — | — |
 | S35 | — | — | — |
 | S36 | — | — | — |
 | S4 | FR-22, FR-32 | — | F2, F8, F9, F11, F14 |
@@ -350,3 +353,4 @@ One line for each finished slice.
 | S2. The store and the records | 16 December 2026 | 98 more tests, 239 in all, in about 19 seconds. Two programs, each writing 10,000 messages and 10,000 events at the same moment, lost nothing. A program killed in the middle of its work, 8 times, left only whole saves. A made-up phrase, in English and in Telugu, was found nowhere on the disk while NM worked or after. Measured on this computer: a save takes 0.4 thousandths of a second, and 1.3 with the two events that record it. Two faults were found by the tests and put right: two turns queued within one tick of the computer's clock could change places in line, so a place in line is now a number and not a time; and for up to 0.03 seconds after one program crashed, the other could not open the store, so opening now waits its turn as a writer does |
 | S3. One message, one reply | 16 December 2026 | 96 more tests, 335 in all, in about 80 seconds. A turn cut off before and after each of its five saves ended with the same reply and made no call to the model twice, except where it was cut off between the model's answer and the saving of it, which nothing can save. Every screen was checked in a real browser at a computer's and a phone's width, and by an accessibility checker, which found nothing. Faults found and put right: a message that came after a step was done, in a turn that was run again, would have counted as read and never reached the engine; a long name hid its matter's "NM at work" mark. **Not put right, because it is outside NM: on this computer, web pages asked for by several browsers at once stall for 10 to 30 seconds.** A bare server with none of NM in it stalls too, and only when what it sends looks like a web page, so something on the computer is inspecting web traffic. With one browser at a time, one test failed once in about 20 runs, which may have been the same thing. It is to be measured again once Defender is in Norton's place ([DR-026](decisions/DR-026-norton-until-launch.md)). Also measured: NM at rest writes about 14,000 lines a day to its records, and each open page about 11,000 more, nearly all of them saying that there was no news. Such looks are now left out ([DR-025](decisions/DR-025-looks-that-find-no-news.md)): measured again the same way, with one page open, nothing was written |
 | S37. On the website, as it is here | 16 December 2026 | No new code was needed beyond one start-up file: the web server already took its public address as an option. Checked from the public address, at a computer's and a phone's width: the same page, scripts and look as here; signing in, sending, the reply after about 9 seconds, and a citation opened, with no complaint from the browser. A plain stream of one line a second came through Cloudflare without delay, and lasted over 40 quiet seconds. Ending the Windows task stops NM in an orderly way, which it did not do at first: Windows ends only the program its task started. The site is there only while this computer is on, awake and signed in |
+| S38. The public website, early | 16 December 2026 | 29 more tests, 506 in all. The seven pages were looked at from the public address at three widths, then walked through as a visitor: Home, signing in, a message, its reply after about 9 seconds, a public page that now says *Your workspace*, and signing out; the browser had no complaint. Found and put right: the drawing of how NM works cannot be read on a phone, so the pages set out its words themselves; two tables hid their last columns on a phone; and two parts of one page had the same name for a screen reader. The words describe version 1 as it will be, and have not been checked against NM as built: that is S29's |
