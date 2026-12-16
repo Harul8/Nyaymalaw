@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.12, for the owner's review. DQ-22 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.12's. DQ-22 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md); [DR-018](../decisions/DR-018-late-papers-restores-last-days.md) |

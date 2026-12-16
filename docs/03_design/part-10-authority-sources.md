@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.5, for the owner's review. DQ-6 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)). DQ-25 to DQ-27 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.5's. DQ-6 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)). DQ-25 to DQ-27 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 5 and 10, AD-5, AD-6; DR-007, DR-011, DR-019 |

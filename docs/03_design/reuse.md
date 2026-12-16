@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3, for the owner's review. DQ-24 to DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md); section 8) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.3's. DQ-24 to DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md); section 8) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 12 (the candidates), AD-14 (reuse only what is named, inspected and agreed), DR-002 (code only, never data) |

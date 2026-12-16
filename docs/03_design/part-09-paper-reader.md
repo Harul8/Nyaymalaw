@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.12, for the owner's review. DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); DQ-30 accepted ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)); DQ-31 accepted ([DR-021](../decisions/DR-021-what-windows-may-send.md)); when the change is needed, [DR-022](../decisions/DR-022-build-plan-accepted.md) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.12's. DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); DQ-30 accepted ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)); DQ-31 accepted ([DR-021](../decisions/DR-021-what-windows-may-send.md)); when the change is needed, [DR-022](../decisions/DR-022-build-plan-accepted.md) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 6, 7 and 10, AD-18 |

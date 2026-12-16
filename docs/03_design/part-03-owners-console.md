@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.6, for the owner's review. DQ-14 to DQ-17 answered by the owner ([DR-016](../decisions/DR-016-owners-console.md)). Its screens accepted by the owner on 15 December 2026 ([part 1](part-01-web-page.md), section 3.4) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.6's. DQ-14 to DQ-17 answered by the owner ([DR-016](../decisions/DR-016-owners-console.md)). Its screens accepted by the owner on 15 December 2026 ([part 1](part-01-web-page.md), section 3.4) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 3), sections 8 and 10; AD-10, AD-15; [DR-009](../decisions/DR-009-data-decisions.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-016](../decisions/DR-016-owners-console.md) |

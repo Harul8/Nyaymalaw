@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.8, for the owner's review. DQ-4 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)); DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). H17 says what a pointer to later treatment amounts to ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.8's. DQ-4 accepted ([DR-011](../decisions/DR-011-engine-decisions.md)); DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). H17 says what a pointer to later treatment amounts to ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3 to 6, AD-1 to AD-6, AD-9, AD-16, AD-17; DR-011 |

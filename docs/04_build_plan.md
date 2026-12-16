@@ -2,16 +2,17 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). Version 1.1 applies DR-023. It changes only through a decision record, apart from the line each finished slice adds. No question is open. **No phase has been given its go-ahead yet.** |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). Versions 1.1 and 1.2 apply DR-023 and DR-024. It changes only through a decision record, apart from the line each finished slice adds. No question is open. **Phase 1 has the owner's go-ahead, given on 16 December 2026** ([DR-024](decisions/DR-024-design-accepted.md)). |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](01_requirements.md), version 1.14; [02 Architecture](02_architecture.md), version 1.13; [03 Design](03_design/README.md), draft 0.38; the decision records DR-001 to DR-023. |
-| Next | Phase 1, on the owner's word. **This plan is not a go-ahead to build.** 03 is accepted as a whole first, because the first slice rests on it (DR-022). |
+| Built on | [01 Requirements](01_requirements.md), version 1.14; [02 Architecture](02_architecture.md), version 1.13; [03 Design](03_design/README.md), version 1.0; the decision records DR-001 to DR-024. |
+| Next | Phase 1. **The plan itself is not a go-ahead to build:** each phase has its own. |
 
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 16 Dec 2026 | First draft: the order, seven phases and 33 slices, how each slice is shown to work, what only the owner can do, and what was found while planning. |
 | 1.0 | 16 Dec 2026 | Accepted by the owner, with the recommended answer to each of BQ-1 to BQ-6 ([DR-022](decisions/DR-022-build-plan-accepted.md)). The order and the slices are draft 0.1's, unchanged. Sections 3, 9 and 10 follow the answers. |
 | 1.1 | 16 Dec 2026 | A simple engine from end to end first, with the real model, then each piece tightened ([DR-023](decisions/DR-023-simple-engine-first.md)). Phase 1 gains S34 to S36 and ends with real advice on an invented matter; S4 moves to Phase 2. Sections 1, 2, 4 to 10 and figure 1 follow. |
+| 1.2 | 16 Dec 2026 | The design it rests on is accepted as version 1.0, and Phase 1 has its go-ahead ([DR-024](decisions/DR-024-design-accepted.md)). |
 
 *Why this document exists: 03 says what each part is. This says in what order the parts are built, how each piece is shown to work before the
 next one rests on it, and what only the owner can do along the way.*

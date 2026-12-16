@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.21, for the owner's review |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.21's |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 

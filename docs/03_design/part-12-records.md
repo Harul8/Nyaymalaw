@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.13, for the owner's review. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026. The outside check is told when an alert cannot be sent ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)). The health check looks at Defender's settings ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)) and at Windows' crash reports ([DR-021](../decisions/DR-021-what-windows-may-send.md)) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.13's. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026. The outside check is told when an alert cannot be sent ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)). The health check looks at Defender's settings ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)) and at Windows' crash reports ([DR-021](../decisions/DR-021-what-windows-may-send.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 12), section 7, AD-10; [data.md](data.md), section 5.3 |

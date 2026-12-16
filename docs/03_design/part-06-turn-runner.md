@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.8, for the owner's review. DQ-21 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). H6 and updates changed by DQ-29 ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.8's. DQ-21 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). H6 and updates changed by DQ-29 ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 6), sections 6 and 7, AD-7, AD-8, AD-13, AD-20 |
