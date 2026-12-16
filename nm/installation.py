@@ -6,7 +6,6 @@ to 4). It makes a store only where there is none. It grows into the whole instal
     python -m nm.installation --key openai --from .env          the same, with the key taken from a file of settings the owner already has
     python -m nm.installation --key google --from FILE          NM's registration with Google, from the file that Google gives (DR-028)
     python -m nm.installation --let-in ADDRESS [--data FOLDER]  lets in whoever Google says has this email address, until joining is built
-    python -m nm.installation --fits [--data FOLDER]            only looks whether this version of NM can open the store
     python -m nm.installation --allow-norton [--data FOLDER]    allows the connections that Norton opens, until the public launch (DR-026)
 """
 from __future__ import annotations
@@ -22,7 +21,6 @@ from nm.front_door import accounts
 from nm.matter_store import shape as matters
 from nm.records import shape as records
 from nm.shared import database, locking
-from nm.shared.failures import Failure
 from nm.shared.place import WrongPlace, check_place, folder_given
 
 KEY = "store.key"
@@ -40,17 +38,6 @@ def make_store(folder: Path) -> locking.Key:
     database.create(folder / records.NAME, records.SHAPE)
     (folder / FILES).mkdir()
     return key
-
-
-def fits(folder: Path) -> str:
-    """A version that lays the store out in another way needs a step that converts it first (docs/03_design/data.md, section 9)."""
-    key = locking.find(folder / KEY)
-    for part, its_key in ((matters, key), (accounts, key), (records, None)):
-        try:
-            database.Database(folder / part.NAME, part.SHAPE, key=its_key).close()
-        except Failure as error:
-            raise WrongPlace(f"this version of NM cannot open {part.NAME} in {folder} ({error.code})") from error
-    return f"This version of NM can open the store in {folder}"
 
 
 def take_key(folder: Path, service: str, file: Path | None) -> str:
@@ -104,11 +91,9 @@ def _key_in(file: Path, called: str) -> str:
 
 def work(words: list[str]) -> str:
     folder = folder_given(words)
-    if {"--key", "--allow-norton", "--let-in", "--fits"} & set(words):
+    if {"--key", "--allow-norton", "--let-in"} & set(words):
         if not (folder / KEY).exists():
             raise WrongPlace(f"there is no store of NM's in {folder}")
-    if "--fits" in words:
-        return fits(folder)
     if "--key" in words:
         return take_key(folder, words[words.index("--key") + 1], Path(words[words.index("--from") + 1]) if "--from" in words else None)
     if "--let-in" in words:

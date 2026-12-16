@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | The first line is the owner's, 16 December 2026. The details under "Settled while building it" are Claude's, and the owner can overturn them |
+| Status | The first line is the owner's, 16 December 2026. The details under "Settled while building it" are Claude's, and the owner can overturn them. Later the same day [DR-029](DR-029-the-local-app-on-the-website.md) took its place for what the website runs and who can come in |
 | Changes | 04 Build plan (version 1.5): a new slice, S37, in Phase 1; S17 and S24 have less left to build; sections 4, 6, 7 and 9. Nothing in 01, 02 or 03 changes |
 | Raised by | The owner, when S34 was built and waited for its first paid turn |
 

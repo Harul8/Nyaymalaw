@@ -28,11 +28,6 @@ A clean slate, begun 14 December 2026.
 
 ## On the website
 
-https://nyaymalaw.in runs from a copy of its own in `NM-website`, with its store in `NM-data`; both are in the owner's own Windows folder
-([DR-028](docs/decisions/DR-028-on-the-website-early.md)). Two Windows tasks start it at sign-in: "NM pilot server" and "NM pilot tunnel".
-
-    .venv\Scripts\python -m nm.installation --allow-norton                      (while Norton is on this computer: DR-026)
-    .venv\Scripts\python -m nm.installation --key google --from FILE            (the file that Google gives for a web application, whose return address
-                                                                                is https://nyaymalaw.in/sign-in/return)
-    .venv\Scripts\python -m nm.installation --let-in ADDRESS                    (who may sign in, until joining is built)
-    .venv\Scripts\python tools\website.py put                                   (puts the last commit on the website)
+https://nyaymalaw.in is the local app as it is, with its pretend sign-in and pretend AI, and a store of its own in `NM-website-data`
+([DR-029](docs/decisions/DR-029-the-local-app-on-the-website.md)). Two Windows tasks start it at sign-in: "NM pilot server", which runs
+`operations/pilot.ps1`, and "NM pilot tunnel". To bring newer code to it, stop the first and start it again.

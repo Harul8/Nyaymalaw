@@ -1,6 +1,5 @@
 """What the installation does so far (docs/03_design/data.md, sections 2 to 4; part 11, section 2)."""
 import json
-import sqlite3
 
 import pytest
 
@@ -56,16 +55,6 @@ def test_nm_s_registration_with_google_is_taken_from_google_s_own_file(folder, t
         assert "made-up-secret" not in str(refused.value)
 
 
-def test_whether_a_version_fits_the_store_is_looked_at_and_nothing_is_changed(folder):
-    assert "can open" in installation.work(["--fits", "--data", str(folder)])
-    with sqlite3.connect(folder / "matters.db") as db:
-        db.execute("UPDATE about SET version = version + 1")
-    db.close()
-    with pytest.raises(WrongPlace) as refused:
-        installation.work(["--fits", "--data", str(folder)])
-    assert "matters.db" in str(refused.value)
-
-
 def test_who_may_sign_in_is_named_on_the_computer_and_their_address_is_not_kept(folder):
     told = installation.work(["--let-in", "the.owner@example.com", "--data", str(folder)])
     assert "the.owner" not in told
@@ -75,7 +64,7 @@ def test_who_may_sign_in_is_named_on_the_computer_and_their_address_is_not_kept(
 
 
 def test_where_there_is_no_store_nothing_is_kept(tmp_path):
-    for asked in (["--key", "openai"], ["--allow-norton"], ["--let-in", "the.owner@example.com"], ["--fits"]):
+    for asked in (["--key", "openai"], ["--allow-norton"], ["--let-in", "the.owner@example.com"]):
         with pytest.raises(WrongPlace):
             installation.work([*asked, "--data", str(tmp_path)])
     assert not list(tmp_path.iterdir())
