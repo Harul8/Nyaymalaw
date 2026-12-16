@@ -9,6 +9,7 @@ TOLD = {
     "access.not_signed_in": "Please sign in.",
     "access.not_yours": "This could not be found.",
     "access.other_site": "Please reload this page, and try again.",
+    "access.joining_full": "NM is not taking new accounts at present.",
     "access.signin_failed": "Signing in did not finish. Please try again.",
     "gateway.connection_opened": f"NM has stopped sending, to keep the matter private. {_SAVED}",
     "gateway.instructions_not_approved": "NM is being updated, and will carry on once that is done.",

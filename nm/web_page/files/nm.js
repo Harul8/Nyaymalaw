@@ -5,6 +5,10 @@ import { laidOut, quotedBefore, withMarked } from "/static/reply.js";
 
 const at = (id) => document.getElementById(id);
 const FIRST_TRY = 2000, SLOWEST_TRY = 30000;
+const NOT_SIGNED_IN = {
+  "did-not-finish": "Signing in did not finish. Please try again.",
+  "not-open": "NM is not open to new accounts yet. If you have been let in, use the account with the address you gave.",
+};
 const DOING = { waiting: "NM at work", running: "NM at work", paused: "paused", stopped: "stopped" };
 
 const page = { value: null, matter: null, last: 0, stream: null, tries: 0, timer: null, sending: false };
@@ -267,7 +271,7 @@ async function begin() {
     me = await ask("/api/me").catch(() => null);
     if (!me) await wait(nextTry(tries));
   }
-  const unfinished = new URLSearchParams(location.search).has("sign-in");
+  const why = NOT_SIGNED_IN[new URLSearchParams(location.search).get("sign-in")];
   if (location.search) history.replaceState(null, "", "/" + location.hash);
   if (!me.signed_in) {
     for (const way of me.ways_in) at(way).hidden = false;
@@ -275,7 +279,7 @@ async function begin() {
       at("sign-in-how").textContent = "There is no way to sign in to this copy of NM yet.";
       at("sign-in-note").hidden = true;
     }
-    if (unfinished) say("sign-in-told", "Signing in did not finish. Please try again.");
+    if (why) say("sign-in-told", why);
     at("sign-in").hidden = false;
     return;
   }

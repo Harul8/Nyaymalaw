@@ -31,6 +31,7 @@ from nm.shared import clock, identifiers
 KEY = "sk-a-made-up-key-0123456789"
 INSTRUCTIONS = "Answer the advocate."
 FIRST_WORD = b"pretend\n"
+ADDRESS = "https://nm.example.com"
 
 
 class Authority:
@@ -121,8 +122,9 @@ def authorities(tmp_path_factory):
     return {name: Authority(folder, name) for name in ("public", "Norton Web/Mail Shield Root", "somebody else")}
 
 
-def _begun_with_a_word(connect, *given, **named):
-    line = connect(*given, **named)
+def _begun_with_a_word(connect, there, *given, **named):
+    # "localhost" is first tried as ::1, where nothing listens, and Windows takes two seconds to say so.
+    line = connect(("127.0.0.1", there[1]), *given, **named)
     line.sendall(FIRST_WORD)
     return line
 
@@ -145,7 +147,7 @@ class Outside:
         self.provider = Provider(self.authorities[authority].shown)
         self._providers.append(self.provider)
         self.gateway = Gateway(self.folder, openai_at=self.provider.at, public_list=str(self.authorities["public"].list),
-                               tries=Tries(sleep=self.waited.append))
+                               tries=partial(Tries, sleep=self.waited.append), address=ADDRESS, google_at=self.provider.at)
 
     def call(self, *answers, **over):
         self.provider.answers += answers

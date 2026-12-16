@@ -130,3 +130,17 @@ def test_with_part_of_its_store_lost_the_web_server_says_that_nm_is_unavailable(
     _, said = one.communicate(timeout=20)
     assert one.returncode == 0 and "FAILED store." in said
     assert not (folder / lost).exists(), "nothing is made in its place"
+
+
+def test_at_its_public_address_a_change_comes_only_from_there_and_the_browser_is_told_to_stay_on_https(folder):
+    port = a_free_port()
+    one = started("nm.web_server", folder, "--port", str(port), "--address", "https://nm.example.com", "--stop-when-input-closes")
+    assert answers(port)
+    # As the tunnel brings it: the browser came by HTTPS, and the last step is inside this computer.
+    asked = urllib.request.Request(f"http://127.0.0.1:{port}/api/me", headers={"Host": "nm.example.com", "X-Forwarded-Proto": "https"})
+    with urllib.request.urlopen(asked, timeout=5) as answer:
+        assert answer.headers["strict-transport-security"] and answer.read() == b'{"signed_in":false,"ways_in":[]}', "no registration, no way in"
+    one.communicate(timeout=20)
+    wrong = started("nm.web_server", folder, "--port", str(port), "--address", "nm.example.com/page")
+    _, said = wrong.communicate(timeout=20)
+    assert wrong.returncode == 1 and "FAILED" in said

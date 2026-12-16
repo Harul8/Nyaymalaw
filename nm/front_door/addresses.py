@@ -60,9 +60,10 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
 
     # -------------------------------------------------------------------------------------------------------------- signing in ---
 
-    def not_signed_in(_: str) -> Response:
-        # The page says that it did not finish, and offers the buttons again.
-        return _without(RedirectResponse("/?sign-in=did-not-finish", status_code=303), CHECK)
+    def not_signed_in(code: str) -> Response:
+        # The page says which of the two it was, and offers the buttons again.
+        what = "not-open" if code == "access.joining_full" else "did-not-finish"
+        return _without(RedirectResponse(f"/?sign-in={what}", status_code=303), CHECK)
 
     @router.get("/sign-in/return")
     def came_back(request: Request, code: str = "", check: str = "") -> Response:

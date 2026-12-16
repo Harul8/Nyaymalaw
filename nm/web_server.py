@@ -1,9 +1,13 @@
 """The web server program: the front door, the owner's console and export (docs/02_architecture.md, AD-7). It does no model work.
 
-    python -m nm.web_server [--port 8080] [--data FOLDER]
+    python -m nm.web_server [--port 8080] [--data FOLDER] [--address https://ADDRESS]
+
+`--address` is where people reach NM from outside this computer. Signing in with Google needs it, because Google sends people back only to an
+address that the owner registered.
 """
 from __future__ import annotations
 
+import re
 import sys
 import threading
 from collections.abc import Callable, Mapping
@@ -33,19 +37,30 @@ def port() -> int:
     return int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else PORT
 
 
+def address() -> str | None:
+    if "--address" not in sys.argv:
+        return None
+    given = sys.argv[sys.argv.index("--address") + 1]
+    if not re.fullmatch(r"https://[a-z0-9-]+(\.[a-z0-9-]+)+|http://localhost:[0-9]{2,5}", given):
+        raise ValueError("the address is written as https://nyaymalaw.in, with nothing after it")
+    return given
+
+
 def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Mapping[str, Callable[[str], str]] | None = None,
-         add: Callable[[FastAPI], None] = lambda app: None) -> None:
-    """Signing in with Google comes with S17 (docs/04_build_plan.md), so by itself this offers no way in yet."""
-    folder = folder_given(sys.argv)
+         add: Callable[[FastAPI], None] = lambda app: None, *, anyone: bool = False) -> None:
+    """The last four are for the stand-ins. `anyone` lets in everyone who signs in."""
+    folder, reached_at = folder_given(sys.argv), address()
     try:
         key = locking.find(folder / KEY)
-        store, accounts = matter_store.open_store(folder, key), Accounts.in_folder(folder, key)
+        store, accounts = matter_store.open_store(folder, key), Accounts.in_folder(folder, key, anyone=anyone)
     except Failure as error:
         record_failure(error, part=NAME)
         return closed(stopping)
-    app = front_door.build(Parts(store=matter_store.asked_by_card(store), accounts=accounts, who_is=(gateway or Gateway(folder)).who_is,
-                             sign_in_pages=sign_in_pages or {},
-                             own_addresses=frozenset(f"http://{host}:{port()}" for host in ("127.0.0.1", "localhost"))), stopping)
+    gateway = gateway or Gateway(folder, reached_at)
+    here = {f"http://{host}:{port()}" for host in ("127.0.0.1", "localhost")}
+    app = front_door.build(Parts(store=matter_store.asked_by_card(store), accounts=accounts, who_is=gateway.who_is,
+                                 sign_in_pages=gateway.sign_in_pages() if sign_in_pages is None else sign_in_pages,
+                                 own_addresses=frozenset({reached_at} if reached_at else here)), stopping)
     add(app)
     program.when_asked_to_stop(stopping, store.stop_waiting)
     _serve(app, stopping)

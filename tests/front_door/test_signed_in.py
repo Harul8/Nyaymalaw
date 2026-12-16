@@ -99,6 +99,23 @@ def test_a_sign_in_that_does_not_finish_opens_nothing_and_says_so(nm, what):
     assert answer.headers["location"] == "/?sign-in=did-not-finish" and not one.me()["signed_in"]
 
 
+def test_until_joining_is_built_only_someone_named_on_the_computer_gets_an_account(nm):
+    nm.accounts._anyone = False
+    one = Person(nm)
+    assert one.sign_in().headers["location"] == "/?sign-in=not-open" and not one.me()["signed_in"]
+    with nm.accounts._database.reading() as db:
+        assert db.execute("SELECT count(*) FROM account").fetchone()[0] == 0
+    nm.accounts.let_in(" First.Advocate@Example.com ")
+    assert one.sign_in().headers["location"] == "/" and one.me()["signed_in"]
+    assert Person(nm).sign_in("second-advocate").headers["location"] == "/?sign-in=not-open"
+    with pytest.raises(Failure) as caught:
+        nm.accounts.enter("google", "another-number", "first.advocate@example.com", confirmed=False)
+    assert caught.value.code == "access.joining_full", "an address that the provider has not confirmed lets nobody in"
+    nm.accounts.enter("google", "google-first-advocate", "a.new.address@example.com", confirmed=True)
+    with nm.accounts._database.reading() as db:
+        assert db.execute("SELECT count(*) FROM account").fetchone()[0] == 1, "someone with an account is found by their number, whatever their address is now"
+
+
 def test_a_check_value_works_once(nm):
     one = Person(nm)
     there = one.web.get("/sign-in/google", follow_redirects=False)

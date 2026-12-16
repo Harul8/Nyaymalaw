@@ -1,4 +1,6 @@
 """What the installation does so far (docs/03_design/data.md, sections 2 to 4; part 11, section 2)."""
+import json
+
 import pytest
 
 from nm import installation
@@ -40,8 +42,29 @@ def test_a_key_the_owner_already_has_in_a_file_is_taken_from_it_and_the_file_is_
     assert keys.find(folder, "openai") == "sk-from-the-file"
 
 
+def test_nm_s_registration_with_google_is_taken_from_google_s_own_file(folder, tmp_path, capsys):
+    given = tmp_path / "client_secret.json"
+    given.write_text('{"web": {"client_id": "1234.apps.example.com", "project_id": "nm", "client_secret": "made-up-secret"}}', encoding="utf-8")
+    told = installation.work(["--key", "google", "--from", str(given), "--data", str(folder)])
+    assert json.loads(keys.find(folder, "google")) == {"client": "1234.apps.example.com", "secret": "made-up-secret"}
+    assert "made-up" not in told + "".join(capsys.readouterr()) and b"made-up" not in (folder / "google.key").read_bytes()
+    given.write_text('{"installed": {"client_id": "1", "client_secret": "made-up-secret"}}', encoding="utf-8")
+    for more in (["--from", str(given)], []):
+        with pytest.raises(WrongPlace) as refused:
+            installation.work(["--key", "google", *more, "--data", str(folder)])
+        assert "made-up-secret" not in str(refused.value)
+
+
+def test_who_may_sign_in_is_named_on_the_computer_and_their_address_is_not_kept(folder):
+    told = installation.work(["--let-in", "the.owner@example.com", "--data", str(folder)])
+    assert "the.owner" not in told
+    assert not any(b"the.owner" in file.read_bytes() for file in folder.rglob("*") if file.is_file())
+    with pytest.raises(WrongPlace):
+        installation.work(["--let-in", "the owner", "--data", str(folder)])
+
+
 def test_where_there_is_no_store_nothing_is_kept(tmp_path):
-    for asked in (["--key", "openai"], ["--allow-norton"]):
+    for asked in (["--key", "openai"], ["--allow-norton"], ["--let-in", "the.owner@example.com"]):
         with pytest.raises(WrongPlace):
             installation.work([*asked, "--data", str(tmp_path)])
     assert not list(tmp_path.iterdir())

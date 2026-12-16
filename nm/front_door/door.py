@@ -80,7 +80,7 @@ class Door:
             if refused.code == "gateway.provider_refused":
                 raise Failure("access.signin_failed", kind="ProviderRefused") from refused
             raise
-        return {"session": self._parts.accounts.enter(provider, person["number"], person["email"])}
+        return {"session": self._parts.accounts.enter(provider, person["number"], person["email"], confirmed=person["confirmed"])}
 
     def _sign_out(self, *, session: str) -> dict[str, Any]:
         self._parts.accounts.leave(session)

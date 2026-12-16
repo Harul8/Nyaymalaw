@@ -4,10 +4,14 @@ to 4). It makes a store only where there is none. It grows into the whole instal
     python -m nm.installation [--data FOLDER]                   makes the store
     python -m nm.installation --key openai [--data FOLDER]      asks for NM's key to a service, and keeps it protected by Windows
     python -m nm.installation --key openai --from .env          the same, with the key taken from a file of settings the owner already has
+    python -m nm.installation --key google --from FILE          NM's registration with Google, from the file that Google gives (DR-028)
+    python -m nm.installation --let-in ADDRESS [--data FOLDER]  lets in whoever Google says has this email address, until joining is built
     python -m nm.installation --allow-norton [--data FOLDER]    allows the connections that Norton opens, until the public launch (DR-026)
 """
 from __future__ import annotations
 
+import json
+import re
 import sys
 from getpass import getpass
 from pathlib import Path
@@ -39,21 +43,46 @@ def make_store(folder: Path) -> locking.Key:
 def take_key(folder: Path, service: str, file: Path | None) -> str:
     if service not in gateway.keys.SERVICES:
         raise WrongPlace(f"NM uses no service called {service!r}. It uses: {', '.join(gateway.keys.SERVICES)}")
-    # Neither way shows the key.
-    given = _key_in(file, gateway.keys.USUALLY_CALLED[service]) if file else getpass(f"NM's key to {service} (it will not be shown): ").strip()
+    # No way shows the key.
+    if service == "google":
+        if file is None:
+            raise WrongPlace("Google's is taken from the file that Google gives: add --from and the file")
+        given = _registration_in(file)
+    else:
+        given = _key_in(file, gateway.keys.USUALLY_CALLED[service]) if file else getpass(f"NM's key to {service} (it will not be shown): ").strip()
     if not given:
         raise WrongPlace("no key was given")
     gateway.keys.keep(folder, service, given)
     return f"The key to {service} is kept, protected by Windows, in {folder}"
 
 
-def _key_in(file: Path, called: str) -> str:
+def _registration_in(file: Path) -> str:
     try:
-        lines = file.read_text(encoding="utf-8-sig").splitlines()
+        web = json.loads(_words_of(file))["web"]
+        return json.dumps({"client": str(web["client_id"]), "secret": str(web["client_secret"])})
+    except (ValueError, KeyError, TypeError):
+        raise WrongPlace(f"{file} is not the file Google gives for a web application") from None
+
+
+def _words_of(file: Path) -> str:
+    try:
+        return file.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
         # Not passed on with its cause: the error can carry what the file holds.
         raise WrongPlace(f"{file} cannot be read as a file of settings") from None
-    for line in lines:
+
+
+def let_in(folder: Path, email: str) -> str:
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise WrongPlace("that is not an email address")
+    known = accounts.Accounts.in_folder(folder, locking.find(folder / KEY))
+    known.let_in(email)
+    known.close()
+    return "Whoever Google says has that address can now sign in"
+
+
+def _key_in(file: Path, called: str) -> str:
+    for line in _words_of(file).splitlines():
         name, _, value = line.partition("=")
         if name.strip() == called:
             return value.strip().strip("\"'")
@@ -62,11 +91,13 @@ def _key_in(file: Path, called: str) -> str:
 
 def work(words: list[str]) -> str:
     folder = folder_given(words)
-    if "--key" in words or "--allow-norton" in words:
+    if {"--key", "--allow-norton", "--let-in"} & set(words):
         if not (folder / KEY).exists():
             raise WrongPlace(f"there is no store of NM's in {folder}")
     if "--key" in words:
         return take_key(folder, words[words.index("--key") + 1], Path(words[words.index("--from") + 1]) if "--from" in words else None)
+    if "--let-in" in words:
+        return let_in(folder, words[words.index("--let-in") + 1])
     if "--allow-norton" in words:
         gateway.allow_norton(folder)
         return "NM now allows the connections that Norton opens on this computer, and no other's (DR-026)"

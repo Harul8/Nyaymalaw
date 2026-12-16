@@ -38,7 +38,7 @@ def add_the_pretend_page(app: FastAPI) -> None:
 {people}<p><a href="{way_back('cancelled')}">Cancel</a></p></main></body></html>""")
 
 
-work = partial(web_server.work, gateway=Scripted(), sign_in_pages={provider: sign_in_page for provider in PROVIDERS}, add=add_the_pretend_page)
+work = partial(web_server.work, gateway=Scripted(), sign_in_pages={provider: sign_in_page for provider in PROVIDERS}, add=add_the_pretend_page, anyone=True)
 
 if __name__ == "__main__":
     sys.exit(program.run(web_server.NAME, work, closed=web_server.closed))

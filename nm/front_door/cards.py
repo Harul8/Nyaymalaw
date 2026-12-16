@@ -28,7 +28,7 @@ H1 = Card(
          "kept": required(_secret, "the check value the browser's cookie held"),
      }, gives={"session": required(_secret, "the session's secret, for a cookie the page's scripts cannot read")}),
      "sign_out": Task("Ends this session.", takes={"session": required(_secret, "the session's secret")}, gives={})},
-    failures=("access.signin_failed", "store.busy", "store.write_failed"), side_effects="An account and a session saved", bound=30)
+    failures=("access.signin_failed", "access.joining_full", "store.busy", "store.write_failed"), side_effects="An account and a session saved", bound=30)
 
 H2 = Card(
     "H2", "Send a message", "front door", "web page",

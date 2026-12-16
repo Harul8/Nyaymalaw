@@ -11,8 +11,8 @@ from pathlib import Path
 from nm.shared import locking
 from nm.shared.failures import Failure
 
-SERVICES = ("openai",)
-#: What each key is called in a file of settings, where the owner already has it in one.
+SERVICES = ("openai", "google")
+#: What a key is called in a file of settings, where the owner already has it in one. Google gives a file of its own.
 USUALLY_CALLED = {"openai": "OPENAI_API_KEY"}
 
 
@@ -26,6 +26,10 @@ def keep(folder: Path, service: str, key: str) -> None:
     new.unlink(missing_ok=True)
     locking.keep_secret(key.encode("ascii"), new)
     os.replace(new, _file(folder, service))
+
+
+def held(folder: Path, service: str) -> bool:
+    return _file(folder, service).exists()
 
 
 def find(folder: Path, service: str) -> str:
