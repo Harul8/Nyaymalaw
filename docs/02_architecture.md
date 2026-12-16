@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.15 apply DR-007 to DR-013, DR-015, DR-017 to DR-019, DR-021, DR-022, DR-025 and DR-026. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018, DR-019, DR-022). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.16 apply DR-007 to DR-013, DR-015, DR-017 to DR-019, DR-021, DR-022, DR-025, DR-026 and DR-031. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018, DR-019, DR-022, DR-031). No question is open (section 13). |
 | Date | 16 December 2026 |
 | Built on | 01 Requirements, version 1.14 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 to DR-013, DR-015, DR-018 and DR-019 applied since). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
@@ -32,6 +32,7 @@
 | 1.13 | 16 Dec 2026 | What NM is written with ([DR-022](decisions/DR-022-build-plan-accepted.md)): Python for both programs, and plain web pages (AD-21, new). The settings of the antivirus program and of Windows are put right before NM's first real call to the AI provider, and not only before a real matter (section 10). |
 | 1.14 | 16 Dec 2026 | A look that finds no news leaves nothing in the records ([DR-025](decisions/DR-025-looks-that-find-no-news.md)). AD-10, point 2, follows. |
 | 1.15 | 16 Dec 2026 | Norton stays on NM's computer until the public launch ([DR-026](decisions/DR-026-norton-until-launch.md)): the connection it opens is accepted, and no other; it joins the approved processors for now (sections 7 and 10). |
+| 1.16 | 16 Dec 2026 | Email and password first, and the owner's account carried in from the earlier NM ([DR-031](decisions/DR-031-email-and-password-first.md)): the page offers an email address and password first, with Google and Microsoft beside it (AD-15), and the one exception to reusing only code (section 12). |
 
 ## How to read this document
 
@@ -420,7 +421,7 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
 *Why this section exists: each of these choices shapes much of what follows, and each has realistic alternatives. They are set
 out for the owner's yes, and once accepted each is recorded in `docs/decisions/`. AD-1, AD-2, AD-4 and AD-7 to AD-14 were
 accepted in DR-005, AD-5 and AD-6 in DR-006, AD-3 in DR-003 and DR-004, AD-15 to AD-20 in DR-002, and AD-21 in DR-022. DR-011 changed
-AD-3 and AD-5, DR-012 changed AD-15, and DR-015 changed AD-11 and AD-15. Their details are worked out in 03.*
+AD-3 and AD-5, DR-012 changed AD-15, DR-015 changed AD-11 and AD-15, and DR-031 changed AD-15 again. Their details are worked out in 03.*
 
 **AD-1. One lead owns the matter.** Accepted by the owner (DR-005).
 - *Serves:* Q-4; FR-09, FR-15, FR-16, FR-26.
@@ -638,11 +639,11 @@ Accepted by the owner (DR-005).
 - *Applied:* the owner agreed on 16 December 2026 to the pieces marked *take* in 03's [reuse.md](03_design/reuse.md) (DR-019).
 
 **AD-15. Sign-in with a Google or Microsoft account, or with an email address and password.** The owner's answer to AQ-3 (DR-002),
-changed by the owner in DR-015.
+changed by the owner in DR-015 and DR-031.
 - *Serves:* Q-2; FR-23, FR-34, FR-53, FR-70, FR-76.
 - *Decided:*
   - Users sign in with their Google (Gmail) or Microsoft (Outlook) account, or with an email address and password. The page offers
-    the first two first, because those companies guard the password and notice a strange sign-in.
+    an email address and password first, with Google and Microsoft beside it (DR-031).
   - From Google or Microsoft, NM receives the email address and whether they have confirmed it, nothing more. Any other address is
     confirmed by a one-time code sent by email.
   - A password is kept only in a form that cannot be read back. Used on a device NM does not know, it also needs a code by email. A
@@ -652,6 +653,7 @@ changed by the owner in DR-015.
     before NM takes anything more from them.
 - *Consequences:*
   - NM must guard passwords, limit guesses and run resets itself.
+  - With the password offered first, more users rest on NM's own guarding of passwords than on Google's or Microsoft's (DR-031).
   - For those who choose a password, their mailbox is the key to their account until version 2 adds a second proof by SMS (FR-77).
   - NM sends codes, never a link, and asks for them only on its own sign-in pages, so FR-23 holds as written.
   - A person with neither a Google nor a Microsoft account can use NM.
@@ -766,7 +768,9 @@ Line counts show the size of each module (under `Archived/nm/`).
 The front door of the earlier engine (`app/api.py`, 3,163 lines) is not proposed for reuse as a whole. It carries routes for
 features that are now retired.
 
-Only code may be reused, never data: conversations saved by the archived engine stay with the archive (DR-002).
+Only code may be reused, never data: conversations saved by the archived engine stay with the archive (DR-002). The one
+exception is the owner's own account in the earlier NM: its email address, name and the one-way form of its password, and
+nothing else (DR-031).
 
 ## 13. Open questions
 

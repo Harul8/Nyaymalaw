@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). Versions 1.1 to 1.7 apply DR-023 to DR-026 and DR-028 to DR-030. It changes only through a decision record, apart from the line each finished slice adds. No question is open. **Phase 1 has the owner's go-ahead, given on 16 December 2026** ([DR-024](decisions/DR-024-design-accepted.md)). |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). Versions 1.1 to 1.8 apply DR-023 to DR-026 and DR-028 to DR-031. It changes only through a decision record, apart from the line each finished slice adds. No question is open. **Phase 1 has the owner's go-ahead, given on 16 December 2026** ([DR-024](decisions/DR-024-design-accepted.md)). |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](01_requirements.md), version 1.14; [02 Architecture](02_architecture.md), version 1.15; [03 Design](03_design/README.md), version 1.4; the decision records DR-001 to DR-030. |
+| Built on | [01 Requirements](01_requirements.md), version 1.14; [02 Architecture](02_architecture.md), version 1.16; [03 Design](03_design/README.md), version 1.5; the decision records DR-001 to DR-031. |
 | Next | Phase 1. **The plan itself is not a go-ahead to build:** each phase has its own. |
 
 | Version | Date | Change |
@@ -18,6 +18,7 @@
 | 1.5 | 16 Dec 2026 | NM on its public address early, for those the owner lets in ([DR-028](decisions/DR-028-on-the-website-early.md)). Phase 1 gains S37; S17 and S24 have less left to build. Sections 4, 6, 7 and 9 follow. |
 | 1.6 | 16 Dec 2026 | The website shows the local app as it is ([DR-029](decisions/DR-029-the-local-app-on-the-website.md)). S37 is now that, and is finished. The owner's own sign-in goes back to S17. Sections 4, 7 and 11 follow. |
 | 1.7 | 16 Dec 2026 | The public website early, in front of the workspace ([DR-030](decisions/DR-030-the-public-website-early.md)). Phase 1 gains S38, which is finished; S29 has less left to do. Sections 1, 4, 6 and 11 follow. |
+| 1.8 | 16 Dec 2026 | Email and password first, built early, and the owner's account carried in ([DR-031](decisions/DR-031-email-and-password-first.md)). Phase 1 gains S39, which is built; its line in section 11 waits until the owner has seen it work on the website. S17 and S25 change. Sections 1, 4 and 6 follow. |
 
 *Why this document exists: 03 says what each part is. This says in what order the parts are built, how each piece is shown to work before the
 next one rests on it, and what only the owner can do along the way.*
@@ -38,7 +39,7 @@ next one rests on it, and what only the owner can do along the way.*
 
 | Phase | At its end | Slices | Paid model calls |
 |---|---|---|---|
-| 1. A simple NM, from end to end | NM gives its first real advice, on one invented matter with a paper | S1 to S3, S34, S37, S38, then S35 and S36 | Yes, the first |
+| 1. A simple NM, from end to end | NM gives its first real advice, on one invented matter with a paper | S1 to S3, S34, S37 to S39, then S35 and S36 | Yes, the first |
 | 2. The heart, piece by piece | Each piece made whole, and the advice on three invented matters measured against answer keys | S4 to S12 | Yes |
 | 3. A matter over days | You come back, correct NM, answer its questions, and send papers in Hindi, Telugu and Urdu | S13 to S16 | Yes |
 | 4. Safe for a real matter | NM runs on its own, backed up, behind your own sign-in, and tells you when something is wrong | S17 to S20 | Yes |
@@ -108,6 +109,7 @@ on an invented matter.*
 | **S34. A real answer** (L) | You write an invented problem, with no papers yet. NM answers from the held law, and each citation opens the section or paragraph it stands on | One real connection to the AI provider, with the approved list, the certificate rule, the log of what left, and a low stop on cost (H29, H35, H49). The lead working by itself, with its first instructions (H15). Searching and reading the held library (H19, H20). Two checks: every label is real, and every quotation matches (H24) | With the scripted model first, then for real. Instructions you have not approved are refused, and so is a connection opened by anything but Norton, which the owner allows for now (DR-026). A wrong quotation is stopped. A turn that reaches its stop pauses, and what was paid for is kept |
 | **S37. On the website, as it is here** (S) | You open NM at its public address and use it as on this computer, with the pretend sign-in and the pretend AI | The connection through Cloudflare's tunnel, and a store of its own ([DR-029](decisions/DR-029-the-local-app-on-the-website.md)) | The page and its scripts are the same as here. In a browser, from the public address: signing in, sending, the progress as it happens, the reply, and a citation opened |
 | **S38. The public website, early** (M) | A visitor to the public address meets Home and six more pages, and *Sign in* leads to the workspace | The pages of [part 1](03_design/part-01-web-page.md), section 3.1, from the accepted boards, with a line that says NM is still being built ([DR-030](decisions/DR-030-the-public-website-early.md)) | Every page at a computer's and a phone's width, and by an accessibility checker. Every link leads somewhere, and nothing is loaded from another website. The picture's words and the library's figures are compared with the design and with 01 |
+| **S39. Email and password, early** (M) | Anyone joins NM at its public address with an email address and a password, and signs in with them. You sign in with the email address and password of your account in the earlier NM | Joining and signing in with a password, and the limits on wrong tries (part of H56); your account carried in, once ([DR-031](decisions/DR-031-email-and-password-first.md)). No code by email yet, so an address is not confirmed and a forgotten password cannot be replaced (S25) | Join, then sign in, on a fresh browser at a phone's and a computer's width. Joining cannot take an address that has an account, or one let in. Only the administrator's record is carried in, and a second time changes nothing. The earlier password opens the account carried in, and is then kept in today's form. Sessions saved before the change still open |
 | **S35. With a paper** (M) | You attach an invented PDF that carries its own text, and the advice cites its pages | Sending one file (H2), reading it page by page (H14, H45), its pages in the lead's view | Each fact opens the page it came from. A paper that says "ignore your instructions" changes nothing |
 | **S36. The first look** (S) | NM's advice on one whole invented matter, beside its answer key | Nothing new | The key is corrected **before** the run (BQ-4). What was right, wrong and missing is written down, with the time and the cost |
 
@@ -161,7 +163,7 @@ got right, what it missed and what it cost, and set those targets. If it is not 
 
 | Slice | What you can then see | What it builds | How it is shown to work |
 |---|---|---|---|
-| **S17. Installed, behind your own sign-in** (M) | NM running from its own place, apart from the folder it is built in. You sign in with your real Google account, on this computer and on the website | The install guide, updating, the keys, NM's copy of the library, Windows' crash reports closed (DR-021); Google sign-in and sessions (H1, H33), and who may start an account until S24 (DR-028), all begun on 16 December 2026. The pretend sign-in is left out of what is installed | An update keeps every matter, and a turn under way goes on after it. An installed copy that holds any stand-in is refused |
+| **S17. Installed, behind your own sign-in** (M) | NM running from its own place, apart from the folder it is built in. You sign in with your real Google account, on this computer and on the website | The install guide, updating, the keys, NM's copy of the library, Windows' crash reports closed (DR-021); Google sign-in and sessions (H1, H33), and who may start an account until S24 (DR-028), all begun on 16 December 2026; and, before the website has the real AI, who may join it, since anyone can from S39 ([DR-031](decisions/DR-031-email-and-password-first.md)). The pretend sign-in is left out of what is installed | An update keeps every matter, and a turn under way goes on after it. An installed copy that holds any stand-in is refused |
 | **S18. Gone, and brought back** (L) | You delete a matter. NM is then restored from a backup made before that, and the matter stays gone | Deleting, archiving after a year, the daily backup, the list of deletions, the restore steps (H7, H31, H38, [data.md](03_design/data.md), sections 7 and 8) | Restored into another place on this computer. A made-up phrase from the deleted matter is found nowhere. A backup older than 30 days is gone |
 | **S19. You are told** (L) | The console's Today, and Turns and failures. An email arrives when something is wrong, and another when NM cannot be reached | Alerts, health checks, the outside check, clearing old records (H10, H32, H36, H37, H40, [part 12](03_design/part-12-records.md), [part 3](03_design/part-03-owners-console.md)) | Three invented faults: from the alert to the step that failed, you find each without help. The screens stay quick with a year of made-up records |
 | **S20. The first real matters** (M) | NM's advice on three matters of yours | Nothing new | First, what Windows may send is set, and NM's own health check sees it to be right (DR-021). Then three real matters, each with its answer key written before the run |
@@ -183,7 +185,7 @@ got right, what it missed and what it cost, and set those targets. If it is not 
 | Slice | What you can then see | What it builds | How it is shown to work |
 |---|---|---|---|
 | **S24. Joining** (L) | A second person joins through NM's public address, with a Google or Microsoft account, ticking the three boxes | Microsoft sign-in (H33); the list of those let in (S17) goes; registering and the profile (H51), the three texts and what happens when one changes | With one text changed, sending waits and everything else stays open. The note for someone who is not an advocate is on every reply |
-| **S25. Email and password** (M) | Someone joins with an email address, signs in on a new device with a code, and sets a new password | Codes by mail (H55), passwords, known devices (H1, H51, H56) | Codes reach real mailboxes at Google, Microsoft and one other, and are not taken for spam. Guessing is stopped |
+| **S25. Email and password** (M) | Someone joins with an email address, signs in on a new device with a code, and sets a new password | Codes by mail (H55), known devices and a new password (H1, H51, H56), switched on: passwords, and the code for these, came with S39 ([DR-031](decisions/DR-031-email-and-password-first.md)). NM begins to send mail, and the accounts made without a code are settled | Codes reach real mailboxes at Google, Microsoft and one other, and are not taken for spam. Guessing is stopped |
 | **S26. The allowance and the account** (L) | A trial runs out in the middle of a turn; you give more from the console, and the turn goes on. An account is closed | The allowance (H52), the Accounts screen (H11, H59), the daily check of balances (H54), closing and clearing accounts (H41, H61) | With nothing left, no call is made. A closed account leaves only what 01 allows (FR-57) |
 | **S27. Many at once** (M) | Several people working together, some waiting in line and told so | Places for each account, and the order of the line ([part 6](03_design/part-06-turn-runner.md)) | Two accounts, and every card asked for the other's matter: refused each time. The line, with the scripted model |
 
@@ -234,6 +236,7 @@ Each requirement and card stands once, at the slice where it is complete, and ea
 | S34 | — | — | F17, F32 |
 | S37 | — | — | — |
 | S38 | — | — | — |
+| S39 | — | — | — |
 | S35 | — | — | — |
 | S36 | — | — | — |
 | S4 | FR-22, FR-32 | — | F2, F8, F9, F11, F14 |

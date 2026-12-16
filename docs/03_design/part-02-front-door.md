@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.12's. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)). DQ-29 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)): three texts to accept, and again when one changes |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.12's. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)). DQ-29 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)): three texts to accept, and again when one changes. Version 1.5 applies [DR-031](../decisions/DR-031-email-and-password-first.md): an email address and password first (section 3.7) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md) |
@@ -318,7 +318,7 @@ asks for a second proof. With NM's own passwords, all of that is NM's work, and 
   nothing. So the page says that *if* the address has an account, a message is on its way: that is true either way, and tells a
   stranger nothing.
 - **In version 1 the mailbox is the key.** Whoever controls a user's mailbox can set a new password and sign in. The page
-  therefore offers Google and Microsoft first, and asks a person who chooses a password to turn on two-step sign-in at their mail
+  offers an email address and password first all the same, on the owner's word (DR-031), and asks a person who chooses a password to turn on two-step sign-in at their mail
   service. Version 2's second proof, which does not depend on the mailbox, closes this (FR-77).
 - **The owner cannot open anyone's account,** and cannot be asked to. So in version 1 someone who has lost every way
   they have to sign in cannot be let back in: a Google or Microsoft account that is gone, or a password and the mailbox that

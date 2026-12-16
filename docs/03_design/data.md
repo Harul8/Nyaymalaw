@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.26's. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)); the list of deletions, and the last days that hold, with DQ-22 and DQ-23 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)); the three texts accepted, and the working folder ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md), [DR-020](../decisions/DR-020-defender-on-nms-computer.md)); Windows' crash reports ([DR-021](../decisions/DR-021-what-windows-may-send.md)) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.26's. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)); the list of deletions, and the last days that hold, with DQ-22 and DQ-23 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)); the three texts accepted, and the working folder ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md), [DR-020](../decisions/DR-020-defender-on-nms-computer.md)); Windows' crash reports ([DR-021](../decisions/DR-021-what-windows-may-send.md)); the owner's account carried in ([DR-031](../decisions/DR-031-email-and-password-first.md), version 1.5, section 13) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 8 (what is kept, where, and for how long), section 7 (saving work), AD-7, AD-8, AD-10, AD-12, AD-19 |
@@ -454,7 +454,8 @@ Each starts as a stated assumption and is measured (principle 6).
 
 Inspected in [reuse.md](reuse.md), section 3.5. Two small pieces are agreed (DR-019): how a new database file is put in place whole, and, as a guide, how a locked field is
 tied to its matter. The sealed conversation and the old file stores are not taken. One key for each matter was looked at and is not proposed
-([reuse.md](reuse.md), section 6). Only code is reused, never data (DR-002).
+([reuse.md](reuse.md), section 6). Only code is reused, never data (DR-002), apart from the owner's own account in the earlier NM: its email address, name and the
+one-way form of its password (DR-031).
 
 ## 14. Traces
 

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0, in all its files ([DR-024](../decisions/DR-024-design-accepted.md)). It changes only through a decision record; version 1.1 applies DR-025, version 1.2 DR-026, version 1.3 DR-027, and version 1.4 DR-030. |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0, in all its files ([DR-024](../decisions/DR-024-design-accepted.md)). It changes only through a decision record; version 1.1 applies DR-025, version 1.2 DR-026, version 1.3 DR-027, version 1.4 DR-030, and version 1.5 DR-031. |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.15, with the decision records DR-001 to DR-030. |
+| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.16, with the decision records DR-001 to DR-031. |
 | Next | [04 Build plan](../04_build_plan.md), accepted as version 1.0: the phases and thin slices, each with the checks that show it works. |
 
 | Version | Date | Change |
@@ -52,6 +52,7 @@
 | 1.2 | 16 Dec 2026 | Norton stays until the public launch, and the gateway accepts the connection that it opens, and no other ([DR-026](../decisions/DR-026-norton-until-launch.md)). Parts 9, 11 and 12, and F32 in journeys.md, follow. |
 | 1.3 | 16 Dec 2026 | The search by meaning uses the computer's graphics card where it has one ([DR-027](../decisions/DR-027-graphics-card-and-models.md)). Part 10, section 2, follows. |
 | 1.4 | 16 Dec 2026 | The public pages are built early, with Home at NM's address and the workspace at `/app`; the pages set out the picture's words themselves ([DR-030](../decisions/DR-030-the-public-website-early.md)). Part 1, sections 3.1 and 4, follow. |
+| 1.5 | 16 Dec 2026 | Email and password first, built early, and the owner's account carried in from the earlier NM ([DR-031](../decisions/DR-031-email-and-password-first.md)). Part 1, sections 2 and 3.2; part 2, section 3.7; and the data, section 13, follow. |
 
 ## How to read this design
 
@@ -70,7 +71,7 @@ The design is split into files, so that each part can be designed, reviewed and 
 | This file | The method, the principles, and the template every part follows | 1.0 |
 | [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins, the layout of what the lead writes | 1.0 |
 | [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | 1.0 |
-| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | 1.0 |
+| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | 1.5 |
 | [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | 1.1 |
 | [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | 1.1 |
 | [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | 1.0 |
@@ -79,8 +80,8 @@ The design is split into files, so that each part can be designed, reviewed and 
 | [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | 1.0 |
 | [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | 1.0 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | 1.0 |
-| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | 1.0 |
-| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H60, H61), account states, sessions, requests from elsewhere, failures, tests | 1.0 |
+| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | 1.5 |
+| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H60, H61), account states, sessions, requests from elsewhere, failures, tests | 1.5 |
 | [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | 1.0 |
 | [Part 4: export](part-04-export.md) | Its card (H9), what a reply's and a draft's file hold, the advocate's template, the check on every file, the PDF | 1.0 |
 | [Journeys and failures](journeys.md) | The ten journeys followed through the parts, what can fail, the journeys that become tests of the whole, and what the tracing showed | 1.0 |
