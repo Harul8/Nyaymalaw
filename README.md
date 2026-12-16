@@ -7,6 +7,7 @@ A clean slate, begun 14 December 2026.
 - `nm/` is NM itself, with one folder for each part of the architecture, and `nm/shared/` for what they all agree on.
 - `tests/` holds its tests. They call no model, cost nothing, and reach nothing outside the computer.
 - `tools/` holds what is used to build NM and is no part of it, such as the check that reads NM's own code.
+- [CLAUDE.md](CLAUDE.md) says how Claude works on this project.
 - `Archived/` holds all earlier work, for reference only. Nothing is loaded from it. A piece that is reused is named in
   [docs/03_design/reuse.md](docs/03_design/reuse.md), and in the file it went into.
 
