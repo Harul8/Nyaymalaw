@@ -43,7 +43,7 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Mapping[
     except Failure as error:
         record_failure(error, part=NAME)
         return closed(stopping)
-    app = front_door.build(Parts(store=matter_store.asked_by_card(store), accounts=accounts, who_is=(gateway or Gateway()).who_is,
+    app = front_door.build(Parts(store=matter_store.asked_by_card(store), accounts=accounts, who_is=(gateway or Gateway(folder)).who_is,
                              sign_in_pages=sign_in_pages or {},
                              own_addresses=frozenset(f"http://{host}:{port()}" for host in ("127.0.0.1", "localhost"))), stopping)
     add(app)

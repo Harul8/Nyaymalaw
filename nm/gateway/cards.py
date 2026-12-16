@@ -5,12 +5,16 @@ from __future__ import annotations
 import hashlib
 import json
 
-from nm.shared.cards import Card, Task, fingerprint, identifier, many, one_of, optional, required, step_name, whole_number, words, written_as, yes_or_no
+from nm.shared.cards import (Card, Task, fingerprint, group, identifier, many, one_of, optional, required, step_name, whole_number, words,
+                             written_as, yes_or_no)
 
 JOBS = ("lead",)
 EFFORTS = ("low", "medium", "high")
 PROVIDERS = ("google", "microsoft")
 _model_name = written_as("a model's name", r"[a-z0-9][a-z0-9.:_-]{0,63}")
+_tool_name = written_as("a tool's name", r"[a-z][a-z_]{0,39}")
+#: How the provider tells one asking from another.
+_asking = written_as("the provider's number for an asking", r"[\x21-\x7e]{1,200}")
 
 
 def version_fingerprint(*, job: str, model: str, effort: str, instructions: str) -> str:
@@ -21,7 +25,7 @@ def version_fingerprint(*, job: str, model: str, effort: str, instructions: str)
 H29 = Card(
     "H29", "A model call", "gateway", "the engine and the paper reader",
     "Every call to a model.",
-    # Tools, page images, the model's own working between rounds, the list, the balance and the real provider come from S34 on.
+    # Page images, recordings, the balance and the console's approvals join it with the slices that need them.
     {"call_model": Task("Sends one call to the approved model, and gives back what it wrote, what it used and what it cost.", takes={
         "version": required(fingerprint(), "the fingerprint of the approved version used"),
         "job": required(one_of(*JOBS), "the job the instructions are for"),
@@ -29,13 +33,25 @@ H29 = Card(
         "effort": required(one_of(*EFFORTS), "how hard it reasons"),
         "instructions": required(words(), "the instructions, in full"),
         "material": required(many(words()), "what it is given to read, in order: what does not change first"),
+        "rounds": optional(many(group(
+            working=required(words(), "what the provider handed back with that round's answer, as it came"),
+            answers=required(many(group(asking=required(_asking, "which asking it answers"), words=required(words(), "the tool's answer"))),
+                             "what its tools gave it"),
+            then=required(many(words()), "what else it was told after that round"))), "the job's earlier rounds in this turn, in order"),
+        "tools": optional(many(group(
+            name=required(_tool_name, "the tool's name"), means=required(words(), "what it is for, as the model reads it"),
+            takes=required(words(), "what it is given, as a JSON Schema"))), "the tools it may use"),
         "shape": optional(words(), "where code acts on the output, the shape it must have, as a JSON Schema"),
         "turn": required(identifier("turn"), "the turn"),
         "step": required(step_name(), "the step's stable name"),
         "account": required(identifier("user"), "the account"),
         "matter": required(identifier("matter"), "the matter"),
     }, gives={
-        "output": required(words(), "what the model wrote, as it came"),
+        "output": required(words(), "what the model wrote, as it came. Empty when it only asked for its tools"),
+        "asks": required(many(group(asking=required(_asking, "its number, which the answer names"), tool=required(words(), "the tool"),
+                                    given=required(words(), "what the tool is given, as the model wrote it"))), "the tools it asks for"),
+        "working": required(words(), "for the caller to keep and send back with the next round. The model's reasoning in it is locked, and "
+                                     "only the provider's models can read it"),
         "model": required(_model_name, "the model that the provider used"),
         "tokens_in": required(whole_number(), "what it was sent"),
         "tokens_out": required(whole_number(), "what it wrote"),

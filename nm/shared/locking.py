@@ -67,7 +67,11 @@ class Key:
         return hmac.new(self._printing, b"".join(len(one).to_bytes(4, "big") + one for one in pieces), hashlib.sha256).hexdigest()
 
 
-# ---------------------------------------------------------------------------------------- the key, as it is kept on the computer ---
+# ------------------------------------------------------------------------------------------- what is secret, as it is kept on the computer ---
+
+
+class SecretMissing(Exception):
+    """What was kept is not there, or this account cannot read it."""
 
 
 class _Blob(ctypes.Structure):
@@ -82,25 +86,36 @@ def _by_windows(what: str, given: bytes) -> bytes:
     held = ctypes.create_string_buffer(given, len(given))
     before, after = _Blob(len(given), ctypes.cast(held, ctypes.c_void_p)), _Blob()
     if not getattr(ctypes.windll.crypt32, what)(ctypes.byref(before), None, None, None, None, _NEVER_ASK, ctypes.byref(after)):
-        raise Failure("store.key_missing")
+        raise SecretMissing("Windows would not do it")
     try:
         return ctypes.string_at(after.data, after.size)
     finally:
         ctypes.windll.kernel32.LocalFree(ctypes.c_void_p(after.data))
 
 
-def keep(key: Key, path: Path) -> None:
-    """Writes the key where NM finds it, protected by Windows for the account NM runs under. It never takes another key's place."""
-    protected = _by_windows("CryptProtectData", key._secret)
+def keep_secret(secret: bytes, path: Path) -> None:
+    """Writes what is secret to a new file, protected by Windows for the account NM runs under."""
+    protected = _by_windows("CryptProtectData", secret)
     with open(path, "xb") as file:
         file.write(protected)
         file.flush()
         os.fsync(file.fileno())
 
 
+def find_secret(path: Path) -> bytes:
+    try:
+        return _by_windows("CryptUnprotectData", path.read_bytes())
+    except OSError as error:
+        raise SecretMissing("the file is not there") from error
+
+
+def keep(key: Key, path: Path) -> None:
+    """Writes the store key where NM finds it. It never takes another key's place."""
+    keep_secret(key._secret, path)
+
+
 def find(path: Path) -> Key:
     try:
-        kept = path.read_bytes()
-    except OSError as error:
+        return Key(find_secret(path))
+    except SecretMissing as error:
         raise Failure("store.key_missing") from error
-    return Key(_by_windows("CryptUnprotectData", kept))

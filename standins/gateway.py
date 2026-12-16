@@ -56,7 +56,7 @@ class Scripted:
         self.given.append(call)
         time.sleep(self._takes)
         output = self._script(call)
-        return {"output": output, "model": "stand-in", "cost": 0, "tokens_out": len(output.split()),
+        return {"output": output, "asks": [], "working": "[]", "model": "stand-in", "cost": 0, "tokens_out": len(output.split()),
                 "tokens_in": sum(len(words.split()) for words in (call["instructions"], *call["material"]))}
 
     @staticmethod
