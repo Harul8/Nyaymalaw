@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.24, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)); the list of deletions, and the last days that hold, with DQ-22 and DQ-23 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)); the three texts accepted, and the working folder ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Status | Draft 0.25, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)); the list of deletions, and the last days that hold, with DQ-22 and DQ-23 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)); the three texts accepted, and the working folder ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md), [DR-020](../decisions/DR-020-defender-on-nms-computer.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 8 (what is kept, where, and for how long), section 7 (saving work), AD-7, AD-8, AD-10, AD-12, AD-19 |
@@ -63,7 +63,7 @@ Most of this file follows from 02. These points are new:
 - It also sits outside the user's AppData folder. On 3 December 2026, a copy placed there was visible only inside the Claude
   app, and the pilot went down.
 - The health check (AD-10) confirms the folder's place and its free space.
-- **The working folder** is the one place where a file may lie unlocked (DR-019): the malware checker's own copy while it looks, and the converter's files while it works. It is not part of the store
+- **The working folder** is the one place where a file may lie unlocked (DR-019): the malware checker's own copy while it looks, and the converter's files while it works. Each is named with a random number, never with the paper's own name (DR-020). It is not part of the store
   or of any backup. It is emptied after each use, and each time NM starts, so that a crash leaves nothing in it. A test looks for a made-up phrase on the disk
   after a paper has been read and a PDF made.
 - The library copy (02 section 9) stays where it is, read-only, and is not part of the store.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.2, for the owner's review. DQ-24 to DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md); section 8) |
+| Status | Draft 0.3, for the owner's review. DQ-24 to DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md); section 8) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 12 (the candidates), AD-14 (reuse only what is named, inspected and agreed), DR-002 (code only, never data) |
@@ -279,7 +279,7 @@ Each is a gap in the new design that the older code had already met. The design 
 | 4 | **A database file that has gone missing would have been made again, empty.** That is how this kind of database behaves unless told otherwise. Every matter would have seemed to be gone, and the next backup would have been of nothing | NM stops and says so: `store.file_missing`. Only the installation and a restore make a store ([data.md](data.md), section 3) |
 | 5 | **A year written with two figures** (*12.05.98*) was not thought of | The check compares the day, the month and the two figures, and does not guess the century. A date to be worked out must have its full year (part 8, sections 3.1 and 5) |
 | 6 | **One list of results, best first, across Acts and judgments.** Scores from the two stores cannot be compared, so one would have pushed the other out | Each kind has its own list (H19) |
-| 7 | **Windows' own checker was the only one thought of.** On this computer it is switched off, and Norton does the work | Part 9, section 3.1, and the health check now name whichever checker is live. What to do about it is decided (DQ-28), but for one point (DQ-30) |
+| 7 | **Windows' own checker was the only one thought of.** On this computer it is switched off, and Norton does the work | Part 9, section 3.1, and the health check now cover it. Defender takes Norton's place before any real matter ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)) |
 | 8 | **The malware checker has size limits of its own.** A file above them is never checked | They are set above NM's largest file, and a test sends a file of that size (part 9) |
 
 ## 8. The five questions, and the owner's answers
@@ -317,7 +317,7 @@ by the provider's own authority (checked on 15 December 2026).
   connection to the mail service too. Norton also has a setting, [Community Watch](https://support.norton.com/sp/en/us/home/current/solutions/v5312602), that sends information about possible risks to
   Norton. Whether any matter text has left this way was **not assessed**. Norton is not an approved processor (FR-35).
 - *Corrected on 16 December 2026:* draft 0.1 of this file cited two other Norton pages, and neither supported what was said: one is for the Mac, and the other now shows a
-  different article. The two above are Norton's pages for Windows. The second says that some "critical data" is still sent when Community Watch is off, so a setting cannot do all that (a) asks. That is DQ-30
+  different article. The two above are Norton's pages for Windows. The second says that some "critical data" is still sent when Community Watch is off, so a setting cannot do all that (a) asks. That was DQ-30, and Windows' own Defender takes Norton's place (DR-020)
   ([part-09-paper-reader.md](part-09-paper-reader.md), section 11).
 - (a) *Accepted:* before any real matter is worked on, the owner sets Norton not to open NM's connections and not to send files or information
   to its maker. NM then accepts only the provider's true certificate. If anything on the computer opens the connection again, for example after an

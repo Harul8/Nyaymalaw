@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.11, for the owner's review. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026. The outside check is told when an alert cannot be sent ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Status | Draft 0.12, for the owner's review. The rule for a health check that goes on failing (section 3) accepted by the owner on 15 December 2026. The outside check is told when an alert cannot be sent ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)). The health check looks at Defender's settings ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 12), section 7, AD-10; [data.md](data.md), section 5.3 |
@@ -87,7 +87,7 @@ a sum over a year of events. The events stay the full account of where it went, 
 | Used by | Records asks; every part answers |
 | Purpose | Find a part that has stopped working before an advocate does (AD-10, point 8). |
 | Input | None. |
-| Task | The part checks itself and answers. Each part's file says what it checks. Records checks the free disk space, the age of the last good backup, that the data folder is where [data.md](data.md), section 2, says, that the malware checker's list of known malware is not old (section 5), and which antivirus program is live, with its sending of files off where that can be read ([part-09-paper-reader.md](part-09-paper-reader.md), section 3.1). |
+| Task | The part checks itself and answers. Each part's file says what it checks. Records checks the free disk space, the age of the last good backup, that the data folder is where [data.md](data.md), section 2, says, that the malware checker's list of known malware is not old (section 5), and that Windows' Defender is live and set as [part-09-paper-reader.md](part-09-paper-reader.md), section 3.1, says (DR-020). What cannot be read counts as *not working*. |
 | Output | *Working*, or *not working* with its code; and the measure, where there is one, such as the free space. |
 | Bound | 10 seconds. No answer counts as *not working*. |
 
@@ -132,8 +132,8 @@ Every part provides this card, in the shape above. That is why the map says its 
 **Health checks (AD-10, point 8).**
 - They run every five minutes in the web server.
 - They cover the worker, the gateway's reach to the provider, the malware checker and the age of its list, the PDF converter (part 4), the
-  tunnel, free disk space, the age of the last backup, the data folder's place, which antivirus
-  program is live, and its sending of files being off where that can be read (part 9, section 3.1).
+  tunnel, free disk space, the age of the last backup, the data folder's place, and
+  Windows' Defender being live and set as part 9, section 3.1, says.
 - Each writes an event. A check that fails writes `health.check_failed`, and the owner is emailed.
 - The outside check (H37) covers what no check on the computer can: that the computer itself is off.
 

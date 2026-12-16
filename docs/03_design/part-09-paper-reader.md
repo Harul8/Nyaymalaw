@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.9, for the owner's review. DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); DQ-30 is open (section 11) |
+| Status | Draft 0.10, for the owner's review. DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); DQ-30 accepted ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)); DQ-31 is open (section 12) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 6, 7 and 10, AD-18 |
@@ -61,15 +61,18 @@ and says plainly how each page was read.*
 - **Unlocked copies on the disk are few and brief (DR-019).** Papers pass from program to program in memory. Two programs need a file of their own while they
   work: the checker, which writes out what it is looking at, and the converter (section 3.2). Both use one working folder of NM's, emptied after
   each use and each time NM starts ([data.md](data.md), section 2).
-- **The antivirus program on the owner's computer (DR-019).** It also looks at files as they are written, may open NM's connections, and may send a
-  suspicious file, or facts about it, to its maker, which is not an approved processor (FR-35). On this computer Windows' own Defender is switched off, and Norton
-  does that work (checked on 15 December 2026). Before any real matter is worked on, whichever is live is set:
-  - not to open encrypted connections. In Norton for Windows the setting is *HTTPS scanning*, under *Security*, *Advanced Security*, *Web*, *Safe Web*
-    ([Norton](https://support.norton.com/sp/en/us/home/current/solutions/v23920640), read 16 December 2026). Its pages do not say how to leave out one program or one service, nor how to stop it
-    opening the mail connection. The gateway's own check shows whether the setting worked;
-  - not to send files or information to its maker. In Norton that is *Community Watch*, which does not stop everything (DQ-30, section 11).
-
-  This is an install step. The health check confirms which program is live and, for Defender, that sending is off.
+- **The antivirus program on NM's computer is Windows' own Defender (DR-019, DR-020).** Such a program also looks at files as they are written, may open NM's connections, and
+  may send a suspicious file, or facts about it, to its maker, which is not an approved processor (FR-35). Today Defender is switched off here, and Norton does that
+  work (checked on 16 December 2026). Before any real matter is worked on, the owner makes the change, in this order:
+  1. Move out anything kept in Norton, such as saved passwords or backups. Then uninstall Norton and restart. Windows can then switch Defender on again by itself
+     ([Microsoft](https://learn.microsoft.com/en-us/defender-endpoint/microsoft-defender-antivirus-compatibility), read 16 December 2026).
+  2. In *Windows Security*, under *Virus & threat protection*, *Manage settings*: *Real-time protection* is on, *Automatic sample submission* is off, *Cloud-delivered protection* is off unless
+     DQ-31 (section 12) is answered otherwise, and *Tamper protection* is on. Tamper protection keeps other programs from changing the important settings; the owner still can
+     ([Microsoft](https://support.microsoft.com/en-us/windows/virus-and-threat-protection-in-the-windows-security-app-1362f4cd-d71a-b52a-0b66-c2820032b65e), read 16 December 2026).
+  3. Look at NM's health check, and at the certificate each service shows ([part-11-gateway.md](part-11-gateway.md), section 4). The pages read do not say whether Defender opens connections;
+     this shows it.
+- **NM's health check looks at the same things** each time it runs ([part-12-records.md](part-12-records.md), section 3): that Defender is the live program, that it is watching, and that its settings for sending
+  are as above. What cannot be read counts as wrong.
 
 ### 3.2 Kinds of file
 
@@ -187,7 +190,7 @@ The part counts as built when:
 - its card works as written, checked on both sides;
 - the tests above pass;
 - D-5's measurement is done for each script before NM relies on reading it;
-- the live antivirus program's sending of files is confirmed off on NM's computer, or the owner has decided otherwise (DQ-30).
+- Defender is live on NM's computer and set as section 3.1 says, and NM's health check, running as NM runs, has been seen to read those settings, and to notice when one is changed.
 
 ## 10. Traces
 
@@ -197,14 +200,17 @@ The part counts as built when:
 | FR-03 | Section 3.3 |
 | FR-04 | Section 3.4 (the evidence block); tests |
 | FR-23 | Section 3.2, a locked file |
-| FR-35 | Section 3.1, the antivirus program's sending of files |
+| FR-35 | Section 3.1, the antivirus program |
+| DR-020 | Sections 3.1 and 9 |
 | FR-38 | Section 3.4 |
 | FR-39 | Section 3.2: a judgment or Act among the papers is read as a paper |
 | FR-60 | Section 3.1 |
 | FR-69 | Section 1: the folder's files are read the same way |
 | D-5 | Section 3.4 |
 
-## 11. One question for the owner (DQ-30)
+## 11. The antivirus program (DQ-30, accepted)
+
+The options are kept as they were put. The owner took (a) on 16 December 2026 ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)), and it now has its place in section 3.1.
 
 **DQ-30. Which antivirus program runs on NM's computer?**
 
@@ -215,7 +221,7 @@ promise it: Norton's page for Windows says that some "critical data" is still se
 *How much could reach Norton:* with NM's connections no longer opened, only what it sees on the computer itself. Papers are locked on the disk. For a few seconds an
 unlocked copy lies in the working folder, while it is checked or converted. So the risk is small, but it is not nothing.
 
-- *(a) Recommended:* Windows' own Defender in place of Norton on this computer, with its sending of files set to *never*. NM's health check can read that setting each
+- *(a) Accepted:* Windows' own Defender in place of Norton on this computer, with its sending of files set to *never*. NM's health check can read that setting each
   time, so a change would be noticed. Microsoft says that it then looks only at facts about a file, not the file itself
   ([Microsoft](https://learn.microsoft.com/en-us/defender-endpoint/cloud-protection-microsoft-antivirus-sample-submission), read in a search result on 16 December 2026). *The cost:* Norton's other features are gone from this computer, and Defender
   recognises brand-new malware a little later. NM's own checker still looks at every paper.
@@ -223,3 +229,27 @@ unlocked copy lies in the working folder, while it is checked or converted. So t
   to every user, and nobody can say exactly what it receives.
 
 *When it is needed:* before any real matter is worked on. It does not hold up 04. Changing the program is the owner's own step: NM and its builders do not do it.
+
+*Corrected while writing it in:* (a) says that Defender looks only at facts about a file. Microsoft's page, read in full, says that those facts are also sent to Microsoft. That is DQ-31.
+
+## 12. One question for the owner (DQ-31)
+
+**DQ-31. May Defender ask Microsoft about a suspicious file, without sending the file?**
+
+Defender has two settings. *Automatic sample submission* sends files, and is off (DR-020). *Cloud-delivered protection* asks Microsoft's computers whether something suspicious is known to be malware, and
+to do that it sends facts about it. DR-019 says that neither files nor information go to the maker, so as it stands this is off too. But the owner was not told what that costs.
+
+*What would be sent, with this setting on and files never sent:* for something Defender finds suspicious, such facts as its size, its fingerprint, where it lies on the disk, the program that opened it, network addresses, the kind of
+computer and its rough location. Microsoft's list gives examples, and is not complete. It says that no personal data is included, and that file names are coded ([Microsoft](https://learn.microsoft.com/en-us/defender-endpoint/cloud-protection-microsoft-antivirus-sample-submission),
+read 16 December 2026). A fingerprint is a number worked out from a file. The file cannot be read back from it, but someone who already has the same file could tell that it is the same one. NM's working copies have random
+numbers for names (DR-020), so not even a coded name of a paper is there to send.
+
+- *(a) Recommended:* keep it on, with files never sent, and say so in one line of the privacy notice. *Why:* this computer holds every client's papers. Malware on it could take them all, while a fingerprint gives away
+  no word of any of them. With this off, Microsoft says, Defender has only what is on the computer itself to judge by, so it is weaker against malware that is new. *The cost:* DR-019's rule
+  becomes *no file, and nothing that a paper could be read from*, instead of *no file and no information*; and Microsoft is named in the privacy notice for this.
+- *(b)* Turn it off, and keep DR-019's rule as it is. Microsoft says that it then receives no information
+  ([Microsoft](https://learn.microsoft.com/en-us/powershell/module/defender/set-mppreference), read 16 December 2026). *The cost:* weaker protection for the computer that holds everything. Microsoft
+  also lists tamper protection among the features that rely on this setting ([Microsoft](https://learn.microsoft.com/en-us/defender-endpoint/enable-cloud-protection-microsoft-defender-antivirus), read 16 December 2026), for its business version;
+  whether that holds on a home computer is not stated.
+
+*When it is needed:* before any real matter is worked on. It does not hold up 04.
