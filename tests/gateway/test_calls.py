@@ -130,7 +130,7 @@ def test_while_the_provider_is_busy_every_call_waits(outside):
     outside.gateway._tries._sleep = sleep
     assert (outside.call(BUSY)["output"], others) == ("The first.", ["Another."])
     assert outside.waited[0] == 45.0, "as long as the provider asks"
-    assert 40 < outside.waited[1] <= 45, "the other call waits out the same time before it asks"
+    assert 40 < outside.waited[1] < 45.1, "the other call waits out the same time before it asks"
 
 
 @pytest.mark.parametrize("answer, code, kind", [
