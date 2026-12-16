@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Accepted by the owner on 16 December 2026 for version 1.19 of [01 Requirements](../01_requirements.md) |
-| Changes | 01, versions 1.18 to 1.19, sections 1, 4, 5 and 6. The architecture, design and build plan still have to follow. |
+| Changes | 01, versions 1.18 to 1.19, sections 1, 4, 5, 6 and 10. The architecture, design and build plan still have to follow. |
 | Raised by | The owner's review of how an error in AI-assisted work could harm a client even when all the citations are genuine |
 
 ## Context
@@ -26,6 +26,12 @@ acceptance cases are in [01, sections 5 and 6](../01_requirements.md#5-functiona
 | FR-25, FR-105, FR-109 | Check the work actually shown. The independent reading can examine original material beyond the passages selected for the reply. Show the advocate what still needs attention. |
 | FR-108 | Separate matters throughout the work, including two matters belonging to the same advocate. |
 | Q-12 to Q-15 | Measure consistency, deterioration after changes, material omissions and judgment under uncertainty. Section 6 specifies when a release must wait. |
+| FR-07, FR-09, FR-41, FR-79 | A fact never rests on NM's own earlier work. Each party and person is kept distinct. Judgments given under an earlier provision that a new law re-enacts are found too. A provision is read whole, with its provisos, the definitions it uses and anything that overrides it. |
+| FR-102, FR-103, FR-105, FR-109 | Omissions are checked against the law NM may rely on. Each condition of a rule is taken in turn, and each conclusion says how firm it is. The independent reading opens the papers and searches the held law itself, for contrary authority among the rest. What still needs verifying comes most consequential first, and is kept short. |
+| FR-33, FR-36, section 6 | The owner approves the models NM uses, each at a stated version, and each reply records them. Moving to a new version waits for the checks before release. Loss of quality short of a critical failure is released only once the owner accepts it. Every failure found becomes a test case, and five more test matters try the new clauses. |
+
+The owner agreed the changes in the last three rows the same day, after an analysis of how AI can go wrong in legal work.
+They joined this record when the two drafts of version 1.19 were merged.
 
 ## Choices and consequences
 
