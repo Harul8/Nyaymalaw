@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0, in all its files ([DR-024](../decisions/DR-024-design-accepted.md)). It changes only through a decision record; version 1.1 applies DR-025, version 1.2 DR-026, version 1.3 DR-027, version 1.4 DR-030, version 1.5 DR-031, and version 1.6 DR-032. |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0, in all its files ([DR-024](../decisions/DR-024-design-accepted.md)). It changes only through a decision record; version 1.1 applies DR-025, version 1.2 DR-026, version 1.3 DR-027, version 1.4 DR-030, version 1.5 DR-031, version 1.6 DR-032, and version 1.7 DR-033. |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](../01_requirements.md), version 1.15, and [02 Architecture](../02_architecture.md), version 1.17, with the decision records DR-001 to DR-032. |
+| Built on | [01 Requirements](../01_requirements.md), version 1.15, and [02 Architecture](../02_architecture.md), version 1.17, with the decision records DR-001 to DR-033. |
 | Next | [04 Build plan](../04_build_plan.md), accepted as version 1.0: the phases and thin slices, each with the checks that show it works. |
 
 | Version | Date | Change |
@@ -54,6 +54,7 @@
 | 1.4 | 16 Dec 2026 | The public pages are built early, with Home at NM's address and the workspace at `/app`; the pages set out the picture's words themselves ([DR-030](../decisions/DR-030-the-public-website-early.md)). Part 1, sections 3.1 and 4, follow. |
 | 1.5 | 16 Dec 2026 | Email and password first, built early, and the owner's account carried in from the earlier NM ([DR-031](../decisions/DR-031-email-and-password-first.md)). Part 1, sections 2 and 3.2; part 2, section 3.7; and the data, section 13, follow. |
 | 1.6 | 16 Dec 2026 | One-time codes by email, and a new password for a forgotten one, move to version 2 ([DR-032](../decisions/DR-032-codes-in-version-2.md)). Their design is kept, marked as version 2's; version 1's own way is said beside it. Parts 1, 2 and 11, the data, the journeys, the map of hand-overs and the shared conventions follow. |
+| 1.7 | 16 Dec 2026 | A new password has 6 to 12 characters ([DR-033](../decisions/DR-033-passwords-6-to-12.md)). Part 2, sections 3.7 and 5, follow. |
 
 ## How to read this design
 
@@ -82,7 +83,7 @@ The design is split into files, so that each part can be designed, reviewed and 
 | [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | 1.0 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | 1.0 |
 | [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | 1.6 |
-| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H60, H61), account states, sessions, requests from elsewhere, failures, tests | 1.6 |
+| [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H60, H61), account states, sessions, requests from elsewhere, failures, tests | 1.7 |
 | [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | 1.0 |
 | [Part 4: export](part-04-export.md) | Its card (H9), what a reply's and a draft's file hold, the advocate's template, the check on every file, the PDF | 1.0 |
 | [Journeys and failures](journeys.md) | The ten journeys followed through the parts, what can fail, the journeys that become tests of the whole, and what the tracing showed | 1.6 |

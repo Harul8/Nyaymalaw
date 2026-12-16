@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.12's. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)). DQ-29 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)): three texts to accept, and again when one changes. Version 1.5 applies [DR-031](../decisions/DR-031-email-and-password-first.md): an email address and password first (section 3.7). Version 1.6 applies [DR-032](../decisions/DR-032-codes-in-version-2.md): codes by email, and a new password for a forgotten one, in version 2 (sections 1, 2.2, 3.4, 3.7, 4, 5, 7, 9 and 10) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.12's. DQ-11 to DQ-13 accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H11 changed with part 3 ([DR-016](../decisions/DR-016-owners-console.md)). DQ-29 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)): three texts to accept, and again when one changes. Version 1.5 applies [DR-031](../decisions/DR-031-email-and-password-first.md): an email address and password first (section 3.7). Version 1.6 applies [DR-032](../decisions/DR-032-codes-in-version-2.md): codes by email, and a new password for a forgotten one, in version 2 (sections 1, 2.2, 3.4, 3.7, 4, 5, 7, 9 and 10). Version 1.7 applies [DR-033](../decisions/DR-033-passwords-6-to-12.md): a new password has 6 to 12 characters (sections 3.7 and 5) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 2), sections 6 and 10; AD-15, AD-20; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-012](../decisions/DR-012-joining-plans-and-payment.md), [DR-013](../decisions/DR-013-payment-in-version-2.md), [DR-014](../decisions/DR-014-archive-carry-overs.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md) |
@@ -306,10 +306,11 @@ asks for a second proof. With NM's own passwords, all of that is NM's work, and 
   account, the page says the same thing as for a new one, and the mail says instead that there is an account and which way to
   sign in. So the page never tells a stranger who uses NM. In version 1 there is no code and no mail: the address and the
   password come together, and joining with an address that has an account fails, so a stranger can learn that it has one (DR-032).
-- **The password** must be long, and not one that many people use. There is no rule about capitals, numbers or symbols, and no
+- **The password** has 6 to 12 characters, the owner's choice (DR-033), and is not one that many people use. There is no rule about capitals, numbers or symbols, and no
   forced change. The current standard says to impose neither
   ([NIST](https://pages.nist.gov/800-63-4/sp800-63b/authenticators), read 15 December 2026). Pasting one from a password manager
-  always works.
+  works when it has 12 characters or fewer. A longer one is refused, never cut short. One made under earlier rules still opens its
+  account.
 - **What NM keeps** is a one-way result of the password, made slowly on purpose, so that guessing is slow and costly even for
   someone who stole the store. Nobody can read the password back, the owner included.
 - **A device NM does not know** *(version 2, DR-032)* also needs a code sent to the email address. A password stolen or guessed, or reused from another
@@ -398,7 +399,7 @@ Those of the cards it uses pass through in plain words ([shared.md](shared.md), 
 | Longest dictation | 5 minutes, as the archive's page | A message, not a hearing; longer recordings are voice notes | Recordings cut short |
 | An account left registering | Removed after a day | It holds a person's address for nothing | — |
 | When the allowance counts as low | 20% left | Time to ask for more before a turn pauses | How often turns pause for it |
-| Shortest password | 12 characters; up to 256 taken | The standard asks for 15 with no second check and 8 with one. NM's second check comes only on a new device, so it sits between. In version 1 there is no second check (DR-032), where the standard asks for 15: for the owner to decide | Passwords refused; what users say |
+| Length of a new password | 6 to 12 characters (DR-033) | The owner's choice. The standard asks for at least 15 where there is no second check, as in version 1 (DR-032), and for at least 64 to be taken | Passwords refused; what users say |
 | Passwords refused as common | A list kept with the installed code; also the user's own name and address | These are tried first by anyone guessing | Passwords refused |
 | How passwords are made one-way | Argon2id, 19 MB of memory, 2 passes | The least that OWASP recommends ([its guide](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), read 15 December 2026). The archive's setting is below today's least | Time for one sign-in |
 | Wrong passwords before a pause | 5 for one address, 20 from one place, in 15 minutes, as the archive | A slip or two is normal, and chambers share one connection | Pauses |

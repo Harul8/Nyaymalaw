@@ -107,7 +107,7 @@ def test_email_joining_from_home(served, person):
     expect(page.get_by_label("Six-digit code")).to_be_visible()
     person.check(page)
     page.get_by_label("Six-digit code").fill(mail[-1].code)
-    page.get_by_label("New password").fill("river foothills old pavilion")
+    page.get_by_label("New password").fill("pavilion7old")
     page.get_by_role("button", name="Create account").click()
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
     page.goto(nm.address + "/trust")

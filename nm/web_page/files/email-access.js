@@ -37,7 +37,7 @@ export function emailAccess(token, signedIn, emailCodes) {
     at("email-repeat-field").hidden = repeat.disabled = !(repeat.required = registering);
     at("email-password-hint").hidden = !newPassword;
     password.autocomplete = newPassword ? "new-password" : "current-password";
-    password.minLength = newPassword ? 12 : 0;
+    password.minLength = newPassword ? 6 : 0;
     at("email-password-label").textContent = newPassword ? "New password" : "Password";
     at("email-join").hidden = !signingIn;
     at("email-reset").hidden = !signingIn || !emailCodes;

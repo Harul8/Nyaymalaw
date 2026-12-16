@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from nm.front_door import accounts
+from nm.front_door import accounts, passwords
 from nm.front_door.addresses import DEVICE, SESSION
 from nm.gateway import Gateway, keys, mail
 from nm.installation import import_owner, make_store
@@ -16,8 +16,8 @@ from nm.shared.locking import Key
 
 HOME = "https://testserver"
 EMAIL = "learned.advocate@example.test"
-PASSWORD = "river foothills old pavilion"
-NEW_PASSWORD = "meadow beyond the bridge"
+PASSWORD = "riverfoot42"
+NEW_PASSWORD = "meadowbrid9e"
 
 
 class Browser:
@@ -204,3 +204,19 @@ def test_gateway_sends_fixed_mail_and_records_only_its_category(tmp_path, monkey
     assert "reset your password" in sent[0].get_content() and "https://" not in sent[0].get_content()
     assert logged[0]["material"] == "an account email" and logged[0]["step"] == "H55 mail_reset"
     assert EMAIL not in repr(logged) and "123456" not in repr(logged)
+
+
+def test_a_new_password_has_6_to_12_characters_and_is_not_a_common_one():
+    for good in ("lamp7k", "riverfoot42", "meadowbrid9e"):
+        passwords.check(good, EMAIL)
+    short_address = "rk.sharma@example.test"
+    for kind, refused in (("Length", "lamp7"), ("Length", "meadowbridge9"), ("Common", "123456"), ("Common", "Password1"),
+                          ("Common", "abcabcabc"), ("Common", "RK.Sharma"), ("Common", "Rk Sharma")):
+        with pytest.raises(Failure, match="access.password_weak") as caught:
+            passwords.check(refused, short_address, "Rk Sharma")
+        assert caught.value.kind == kind
+
+
+def test_a_password_longer_than_12_made_before_still_opens_its_account():
+    longer = "a password from the earlier rules"
+    assert passwords.matches(longer, passwords.make(longer))

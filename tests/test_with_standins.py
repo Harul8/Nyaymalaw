@@ -46,7 +46,7 @@ def test_the_public_pilot_registers_and_signs_in_on_a_fresh_browser(folder):  # 
             for width in (390, 1280):
                 page = browser.new_page(viewport={"width": width, "height": 800})
                 address = f"new.advocate{width}@example.test"
-                password = "three autumn fields and a river"
+                password = "autumnfield3"
                 page.goto(f"http://127.0.0.1:{port}/")
                 page.get_by_role("link", name="Sign in").click()
                 page.get_by_role("button", name="Create an account").click()

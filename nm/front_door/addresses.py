@@ -156,7 +156,7 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 elif failure.kind == "Mismatch":
                     words = "The passwords do not match."
                 elif failure.code == "access.password_weak" and failure.kind == "Length":
-                    words = "Use between 12 and 256 characters for your password."
+                    words = "Use between 6 and 12 characters for your password."
                 elif failure.code == "access.too_many_tries" and action == "register":
                     words = "Too many registration attempts. Please try again in 15 minutes."
                 return JSONResponse({"told": words}, status_code=_STATUS.get(failure.code, 500))

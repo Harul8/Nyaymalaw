@@ -13,7 +13,14 @@ import secrets
 from nm.shared import locking
 from nm.shared.failures import Failure
 
+SHORTEST, LONGEST = 6, 12  # the owner's choice (DR-033)
 _COMMON = frozenset("""
+123456 1234567 12345678 123456789 1234567890 654321 987654321 0123456789 123qwe 123abc 1q2w3e 1q2w3e4r 1qaz2wsx
+password password1 password12 password123 passw0rd p@ssw0rd p@ssword qwerty qwerty1 qwerty12 qwerty123 qwertyuiop
+asdfgh asdfghjkl zxcvbnm abc123 abcd1234 abcdef abcdefgh iloveyou letmein welcome welcome1 welcome123 admin123
+administrator monkey dragon master shadow sunshine princess football baseball superman batman trustno1
+secret secret123 changeme computer internet login123 india123 bharat mumbai delhi hyderabad nyaymalaw lawyer
+advocate advocate1 advocate123 legal123 court123 justice
 password1234 password12345 password123456 password123456789 passwordpassword
 123456789012 1234567890123 1234567890123456 123456789123 123456123456 1234567812345678
 qwertyuiop12 qwerty123456 qwertyuiop123 qwertyuiop123456 qwertyuiopasdfgh
@@ -25,7 +32,7 @@ _OLD_PARAMETERS = {"n": 2**14, "r": 8, "p": 1}
 
 
 def check(password: str, email: str, name: str = "") -> None:
-    if not 12 <= len(password) <= 256:
+    if not SHORTEST <= len(password) <= LONGEST:
         raise Failure("access.password_weak", kind="Length")
     plain = password.strip().casefold()
     if (not plain or plain in _COMMON or plain in {email.casefold(), email.split("@")[0].casefold(), name.strip().casefold()}
