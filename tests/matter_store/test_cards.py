@@ -11,6 +11,9 @@ from nm.shared.failures import Failure
 from standins import matter_store as standin
 
 
+A_SECTION = {"kind": "P", "document": "LIMITATION_3", "points_to": "The Limitation Act, 1963, section 3", "words": "The words."}
+
+
 def code_of(call, **given):
     with pytest.raises(Failure) as caught:
         call(**given)
@@ -81,7 +84,7 @@ def test_another_account_s_matter_reads_as_one_that_does_not_exist(store, advoca
     step = identifiers.step_name(sent["turn"], "lead", 1)
     for call, more in ((store.conversation, {}), (store.disputes, {}), (store.resolve, {"label": "M1"}),
                        (store.name_dispute, {"name": "Limitation"}), (store.shown, {"turn": sent["turn"], "step": step, "labels": ["M1"]}),
-                       (store.give_out, {"kind": "P", "document": "An Act, s 1", "library": "v1", "words": "."}),
+                       (store.give_out, {"library": "v1", "passages": [A_SECTION]}),
                        (store.stop, {"request": identifiers.new("request")}), (store.continue_, {"request": identifiers.new("request")}),
                        (store.send, {"words": "Hello", "request": identifiers.new("request")})):
         answers = set()
@@ -110,21 +113,29 @@ def test_another_account_s_turn_cannot_be_claimed(store, advocate, another):
 def test_the_same_source_always_gets_the_same_label_in_the_order_of_first_use(store, advocate):
     matter = advocate.send()["matter"]
 
-    def give(kind, document, place=None, words="The words."):
-        return store.give_out(account=advocate.account, matter=matter, kind=kind, document=document, place=place, library="acts 1",
-                              words=words)["label"]
-    assert [give("P", "Limitation Act 1963, s 3"), give("P", "Limitation Act 1963, art 54"), give("P", "Limitation Act 1963, s 3")] == \
-        ["P1", "P2", "P1"]
-    assert [give("J", "A v B (2001)", "17"), give("J", "C v D (2002)", "4"), give("J", "A v B (2001)", "17A")] == ["J1.17", "J2.4", "J1.17A"]
+    def give(*sources):
+        return [one["label"] for one in store.give_out(account=advocate.account, matter=matter, library="acts 1", passages=[
+            {"kind": kind, "document": document, "place": place[0] if place else None, "points_to": "As a reader knows it", "words": "The words."}
+            for kind, document, *place in sources])["given"]]
+    assert give(("P", "LIMITATION_3"), ("P", "LIMITATION_Article_54"), ("P", "LIMITATION_3")) == ["P1", "P2", "P1"]
+    assert give(("J", "A_VS_B", "17"), ("J", "C_VS_D", "4")) + give(("J", "A_VS_B", "17A")) == ["J1.17", "J2.4", "J1.17A"]
 
 
 def test_a_label_gives_the_words_it_was_given_with_even_after_the_library_changes(store, advocate):
     matter = advocate.send()["matter"]
-    given = {"account": advocate.account, "matter": matter, "kind": "P", "document": "Limitation Act 1963, s 3"}
-    label = store.give_out(**given, library="acts 1", words="As it was.")["label"]
-    assert store.give_out(**given, library="acts 2", words="As it is now.")["label"] == label
-    assert store.resolve(account=advocate.account, matter=matter, label=label) == {
-        "label": "P1", "points_to": "Limitation Act 1963, s 3", "words": "As it was.", "library": "acts 1"}
+    given = {"account": advocate.account, "matter": matter}
+    for library, words in (("acts 1", "As it was."), ("acts 2", "As it is now.")):
+        assert store.give_out(**given, library=library, passages=[{**A_SECTION, "words": words}])["given"] == [
+            {"label": "P1", "words": "As it was."}]
+    assert store.resolve(**given, label="P1") == {"label": "P1", "points_to": "The Limitation Act, 1963, section 3", "words": "As it was.",
+                                                  "library": "acts 1", "document": "LIMITATION_3", "place": None}
+
+
+def test_a_paragraph_belongs_to_a_judgment_and_to_nothing_else(store, advocate):
+    given = {"account": advocate.account, "matter": advocate.send()["matter"], "library": "acts 1"}
+    for wrong in ({**A_SECTION, "place": "3"}, {**A_SECTION, "kind": "J"}):
+        assert code_of(store.give_out, **given, passages=[A_SECTION, wrong]) == "handover.refused"
+    assert code_of(store.resolve, account=advocate.account, matter=given["matter"], label="P1") == "handover.refused", "none of them was kept"
 
 
 def test_a_label_never_given_is_refused_by_name(store, advocate):
@@ -251,7 +262,7 @@ def _right(kind):
     turn = identifiers.new("turn")
     for value in ("some words", identifiers.new("user"), identifiers.new("matter"), turn, identifiers.new("request"), identifiers.new("job"), identifiers.new("event"),
                   identifiers.step_name(turn, "lead", 1), "M1", "P1", "X1", 1, ["M1"], "new", "P", "waiting",
-                  "store.busy", "17", "short answer", "started", "a" * 64, ["a" * 64], ["a-model"]):
+                  "store.busy", "17", "short answer", "started", "a" * 64, ["a" * 64], ["a-model"], [A_SECTION]):
         if kind.problem(value) is None:
             return value
     raise AssertionError(kind.says)

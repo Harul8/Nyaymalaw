@@ -17,7 +17,7 @@ def a_whole_matter(store):
     sent = store.send(account=account, matter="new", words=" / ".join(PHRASES), request=identifiers.new("request"))
     about = {"account": account, "matter": sent["matter"]}
     store.name_dispute(**about, name=f"Who owns {PHRASES[0]}?")
-    store.give_out(**about, kind="P", document="Transfer of Property Act 1882, s 54", library="acts 1", words=PHRASES[1])
+    store.give_out(**about, library="acts 1", passages=[{"kind": "P", "document": "TRANSFER_54", "points_to": PHRASES[0], "words": PHRASES[1]}])
     return account, sent
 
 

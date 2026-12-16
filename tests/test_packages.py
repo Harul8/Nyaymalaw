@@ -24,7 +24,8 @@ def _listed(file: str) -> dict[str, str]:
 
 def test_what_is_installed_is_exactly_what_is_listed():
     listed = _listed("requirements.txt") | _listed("requirements-tests.txt")
-    installed = {_same(one.metadata["Name"]): one.version for one in metadata.distributions()}
+    # What follows a plus sign is how that one release was built, such as for a graphics card.
+    installed = {_same(one.metadata["Name"]): one.version.partition("+")[0] for one in metadata.distributions()}
     installed.pop("pip", None)
     assert installed == listed
 

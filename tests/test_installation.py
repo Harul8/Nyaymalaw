@@ -25,6 +25,21 @@ def test_the_owner_enters_a_key_once_and_it_is_kept_unreadable(folder, monkeypat
             installation.work([*wrong, "--data", str(folder)])
 
 
+def test_a_key_the_owner_already_has_in_a_file_is_taken_from_it_and_the_file_is_left_as_it_was(folder, tmp_path, capsys):
+    settings = tmp_path / "settings"
+    settings.write_text('# mine\nOTHER=1\nOPENAI_API_KEY = "sk-from-the-file"\n', encoding="utf-8")
+    before = settings.read_bytes()
+    told = installation.work(["--key", "openai", "--from", str(settings), "--data", str(folder)])
+    assert keys.find(folder, "openai") == "sk-from-the-file" and settings.read_bytes() == before
+    assert "sk-" not in told + "".join(capsys.readouterr())
+    settings.write_text("OPENAI_API_KEY=\n", encoding="utf-8")
+    for file in (settings, tmp_path / "nowhere", folder / "store.key"):
+        with pytest.raises(WrongPlace) as refused:
+            installation.work(["--key", "openai", "--from", str(file), "--data", str(folder)])
+        assert "sk-" not in str(refused.value)
+    assert keys.find(folder, "openai") == "sk-from-the-file"
+
+
 def test_where_there_is_no_store_nothing_is_kept(tmp_path):
     for asked in (["--key", "openai"], ["--allow-norton"]):
         with pytest.raises(WrongPlace):

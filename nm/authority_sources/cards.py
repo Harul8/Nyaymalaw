@@ -1,0 +1,63 @@
+"""The cards authority sources provides (docs/03_design/part-10-authority-sources.md, section 3). The engine gives both to the lead as tools, so
+their purposes, and what their fields mean, are what the model reads. Each grows to its full version 1 as the slices that need it are built
+(docs/04_build_plan.md, section 6)."""
+from __future__ import annotations
+
+from nm.shared.cards import Card, Task, group, identifier, label, many, one_of, optional, required, whole_number, words, yes_or_no
+
+ACTS, JUDGMENTS = "Acts", "judgments"
+COURTS = ("Supreme Court", "High Court")
+
+_account = required(identifier("user"), "the account")
+_matter = required(identifier("matter"), "the matter")
+_passage = {
+    "label": required(label("P", "J"), "its label in this matter"),
+    "points_to": required(words(), "where it is from, as it is named to a reader"),
+    "words": required(words(), "its words"),
+    "version": optional(words(), "for a provision: of what date its text is, and whether it was in force then"),
+}
+
+H19 = Card(
+    "H19", "Search the library", "authority sources", "the engine, as a tool",
+    "Find passages in the held library: Acts and rules, and judgments of the Supreme Court and of the High Court of Andhra Pradesh. Ask in "
+    "plain words, as you would ask a librarian, and narrow it where that helps.",
+    # Admitted documents join it with S16; the date on which the law must be in force, and pointers to later treatment, with S8 and S10.
+    {"search": Task("Searches the library's stores by meaning and by words, as they are held.", takes={
+        "account": _account, "matter": _matter,
+        "looking_for": required(words(), "What you are looking for, in plain words.",
+                                "notice to quit served by email, under a lease requiring notice in writing"),
+        "kind": optional(one_of(ACTS, JUDGMENTS), "Only Acts and rules, or only judgments. Null for both."),
+        "act": optional(words(), "Only within this Act, by its title. It does not narrow the judgments. Null for every Act."),
+        "court": optional(one_of(*COURTS), "Only this court's judgments. Null for both courts."),
+        "from_year": optional(whole_number(1800, 2100), "Only judgments of this year or later, or null."),
+        "to_year": optional(whole_number(1800, 2100), "Only judgments of this year or earlier, or null."),
+    }, gives={
+        "acts": required(many(group(**_passage, whole=required(yes_or_no(), "whether these are all its words"))), "best first"),
+        "judgments": required(many(group(**_passage, whole=required(yes_or_no(), "whether these are all its words"))), "best first"),
+        "not_searched": required(many(words()), "what could not be searched, or not in both ways"),
+        "library": required(words(), "the library's version"),
+    })},
+    failures=("library.unavailable", "access.not_yours", "store.busy", "store.write_failed", "store.file_damaged"),
+    side_effects="Labels given out are recorded (H23)", bound=5)
+
+H20 = Card(
+    "H20", "Read exactly", "authority sources", "the engine, as a tool",
+    "Read a source exactly and whole: a passage whose label you have, a provision you can name, or a judgment's paragraphs. Give the label; or "
+    "the Act and the provision; or the judgment by the names of its parties.",
+    # A page of an admitted document comes with S16. Short names, citations, a judgment's full date, its later treatment and an old criminal
+    # section's successor come with S8; the wording in force on a date, or that it is not held, with S10.
+    {"read": Task("Matches a named source exactly, or offers the near ones and chooses none.", takes={
+        "account": _account, "matter": _matter,
+        "label": optional(label("P", "J"), "The label of a passage you have been given, or null.", "J4.17"),
+        "act": optional(words(), "The Act's title, or null.", "Transfer of Property Act, 1882"),
+        "provision": optional(words(), "With an Act: the provision.", "section 106"),
+        "judgment": optional(words(), "The judgment, by its parties' names, or null.", "Satyabrata Ghose v. Mugneeram Bangur"),
+        "paragraph": optional(words(), "With a judgment: the paragraph, or null to begin at its beginning.", "17"),
+        "around": optional(whole_number(), "How many paragraphs, or sections, to read before it and after it as well. Null for none.", 2),
+    }, gives={
+        "passages": required(many(group(**_passage)), "what was read, in its own order"),
+        "near": required(many(words()), "if nothing has exactly that name: what comes near it"),
+        "about": required(many(words()), "what the library holds about it, and what it does not"),
+        "library": required(words(), "the library's version"),
+    })},
+    failures=H19.failures, side_effects="Labels given out are recorded (H23)", bound=2)

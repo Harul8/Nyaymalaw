@@ -16,27 +16,32 @@ class Labels(Shared):
         self.resolve = self._reads(H23, "resolve", self._resolve)
         self.shown = self._writes(H23, "shown", self._shown)
 
-    def _give_out(self, db: sqlite3.Connection, *, account: str, matter: str, kind: str, document: str, library: str, words: str,
-                  place: str | None = None) -> Answer:
+    def _give_out(self, db: sqlite3.Connection, *, account: str, matter: str, library: str, passages: list[Answer]) -> Answer:
         self._owned(db, account, matter)
+        return {"given": [self._give_one(db, matter, library, **one) for one in passages]}
+
+    def _give_one(self, db: sqlite3.Connection, matter: str, library: str, *, kind: str, document: str, points_to: str, words: str,
+                  place: str | None = None) -> Answer:
         if (place is not None) != (kind in labels.WITH_A_PLACE):
             raise refused("H23 give_out", "place", "a judgment's passage has a paragraph, and a provision has none",
                            "Give the paragraph for a judgment only.")
         place = place or ""
         source = self._key.fingerprint(matter, kind, document, place)
-        row = db.execute("SELECT number, place FROM passage WHERE matter = ? AND kind = ? AND source = ?", (matter, kind, source)).fetchone()
+        row = db.execute("SELECT number, words FROM passage WHERE matter = ? AND kind = ? AND source = ?", (matter, kind, source)).fetchone()
         if row is None:
             whole = self._key.fingerprint(matter, kind, document)
             known = db.execute("SELECT number FROM passage WHERE matter = ? AND kind = ? AND document = ?", (matter, kind, whole)).fetchone()
             number = known["number"] if known else db.execute(
                 "SELECT coalesce(max(number), 0) + 1 FROM passage WHERE matter = ? AND kind = ?", (matter, kind)).fetchone()[0]
             tied = (matter, "passage", kind, number, place)
-            db.execute("INSERT INTO passage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                       (matter, kind, number, place, source, whole, self._lock(document, *tied, "points_to"),
-                        self._lock(words, *tied, "words"), library, moment_now(), stamp(library=library)))
+            db.execute("INSERT INTO passage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       (matter, kind, number, place, source, whole, self._lock(document, *tied, "held_as"),
+                        self._lock(points_to, *tied, "points_to"), self._lock(words, *tied, "words"), library, moment_now(),
+                        stamp(library=library)))
         else:
             number = row["number"]
-        return {"label": str(labels.Label(kind, number, place or None))}
+            words = self._unlock(row["words"], matter, "passage", kind, number, place, "words")
+        return {"label": str(labels.Label(kind, number, place or None)), "words": words}
 
     def _name_dispute(self, db: sqlite3.Connection, *, account: str, matter: str, name: str) -> Answer:
         self._owned(db, account, matter)
@@ -71,10 +76,10 @@ class Labels(Shared):
 
     def _a_passage(self, db: sqlite3.Connection, matter: str, one: labels.Label) -> Answer | None:
         tied = (matter, "passage", one.kind, one.number, one.place or "")
-        row = db.execute("SELECT points_to, words, library FROM passage WHERE matter = ? AND kind = ? AND number = ? AND place = ?",
+        row = db.execute("SELECT held_as, points_to, words, library FROM passage WHERE matter = ? AND kind = ? AND number = ? AND place = ?",
                          (matter, one.kind, one.number, one.place or "")).fetchone()
         return row and {"points_to": self._unlock(row["points_to"], *tied, "points_to"), "words": self._unlock(row["words"], *tied, "words"),
-                        "library": row["library"]}
+                        "library": row["library"], "document": self._unlock(row["held_as"], *tied, "held_as"), "place": one.place}
 
     def _shown(self, db: sqlite3.Connection, *, account: str, matter: str, turn: str, step: str, labels: list[str]) -> Answer:
         for one in labels:

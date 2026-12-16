@@ -1,4 +1,5 @@
-"""NM's database files (docs/03_design/data.md, sections 2, 3 and 9). This is the only code that opens one.
+"""NM's database files (docs/03_design/data.md, sections 2, 3 and 9), and the library's, which are only read. This is the only code that
+opens one.
 
 - A change is saved whole or not at all, and counts as saved only once the disk holds it.
 - Writers take turns. One that has waited past its bound is told `store.busy`.
@@ -181,6 +182,27 @@ class Database:
                 self._idle.append(db)
                 return
         db.close()
+
+
+class HeldFile:
+    """A database that NM only ever reads, such as a store of the law library. SQLite is told that the file never changes, so it writes
+    nothing beside it, not even a lock (DR-019)."""
+
+    def __init__(self, path: Path, *, code: str):
+        self._at, self._code = f"{path.resolve().as_uri()}?mode=ro&immutable=1", code
+
+    @contextmanager
+    def reading(self) -> Iterator[sqlite3.Connection]:
+        db = None
+        try:
+            db = sqlite3.connect(self._at, uri=True)
+            db.row_factory = sqlite3.Row
+            yield db
+        except sqlite3.Error as error:
+            raise Failure(self._code, kind="CannotBeRead") from error
+        finally:
+            if db is not None:
+                db.close()
 
 
 class InMemory(Database):

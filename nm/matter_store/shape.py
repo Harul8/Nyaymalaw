@@ -58,8 +58,8 @@ CREATE TABLE inbox (
 
 CREATE TABLE passage (
   matter TEXT NOT NULL REFERENCES matter, kind TEXT NOT NULL CHECK (kind IN ('P', 'J')), number INTEGER NOT NULL,
-  place TEXT NOT NULL, source TEXT NOT NULL, document TEXT NOT NULL, points_to BLOB NOT NULL, words BLOB NOT NULL,
-  library TEXT NOT NULL, at TEXT NOT NULL, stamp TEXT NOT NULL,
+  place TEXT NOT NULL, source TEXT NOT NULL, document TEXT NOT NULL, held_as BLOB NOT NULL, points_to BLOB NOT NULL,
+  words BLOB NOT NULL, library TEXT NOT NULL, at TEXT NOT NULL, stamp TEXT NOT NULL,
   PRIMARY KEY (matter, kind, number, place), UNIQUE (matter, kind, source)) STRICT;
 
 CREATE TABLE dispute (

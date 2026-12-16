@@ -19,7 +19,10 @@ _hold = required(whole_number(1), "the number of the worker's claim on the turn"
 #: A call that waits adds this to its bound. It saves asking again and again, and a line in the records each time.
 _wait = optional(whole_number(0, 25), "how many seconds to wait for something new, if there is nothing yet")
 #: The library's own names for its documents, and for the places in them.
-_library_name = written_as("the library's own name for it, on one line", r"\S(?:[^\r\n]{0,398}\S)?")
+_library_name = written_as("the library's own name for it, on one line", r"\S(?:[^\r\n]{0,998}\S)?")
+
+_document = required(_library_name, "the library's own name for the Act's provision, or for the judgment")
+_place = optional(written_as("a paragraph as the judgment numbers it", r"[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*"), "for a judgment, the paragraph", "17")
 
 H3 = Card(
     "H3", "Add to the conversation", "matter store", "front door",
@@ -45,15 +48,17 @@ H23 = Card(
     "H23", "Labels", "matter store", "authority sources, code's checks and the engine",
     "Keep the matter's register of labels, so that agents cite labels and code turns each one back into its exact words.",
     # Labels for papers' pages (D) come with S35; for admitted documents (S), calculations (C) and the web (W) with the records they name.
-    {"give_out": Task("Gives a passage of the held library its label in this matter: the same one each time.", takes={
+    {"give_out": Task("Gives passages of the held library their labels in this matter. A passage has the same one each time.", takes={
         "account": _account, "matter": _matter,
-        "kind": required(one_of("P", "J"), "a provision, or a passage of a judgment"),
-        "document": required(_library_name, "the library's own name for the Act's provision, or for the judgment"),
-        "place": optional(written_as("a paragraph as the judgment numbers it", r"[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*"),
-                          "for a judgment, the paragraph", "17"),
-        "library": required(_library_name, "the version of the library it came from"),
-        "words": required(words(), "the passage's exact words, which are copied into the matter"),
-    }, gives={"label": required(label("P", "J"), "its label in this matter")}),
+        "library": required(_library_name, "the version of the library they came from"),
+        "passages": required(many(group(
+            kind=required(one_of("P", "J"), "a provision, or a passage of a judgment"),
+            document=_document, place=_place,
+            points_to=required(words(), "the same, as it is named to a reader"),
+            words=required(words(), "its exact words, which are copied into the matter"))), "the passages"),
+    }, gives={"given": required(many(group(
+        label=required(label("P", "J"), "its label in this matter"),
+        words=required(words(), "the words it stands for: the ones copied the first time"))), "one for each passage, in the same order")}),
      "name_dispute": Task("Gives a dispute its label when the lead first names it. It is proposed until a saved reply adds it.", takes={
          "account": _account, "matter": _matter, "name": required(words(), "what the lead calls it"),
      }, gives={"label": required(label("X"), "its label in this matter")}),
@@ -64,6 +69,7 @@ H23 = Card(
          "points_to": required(words(), "where it points, as it can be named to a reader"),
          "words": required(words(), "its exact words"),
          "library": optional(_library_name, "for a passage of the library, the version its words were copied from"),
+         "document": optional(_document.kind, "for a passage of the library, the library's own name for what it is in"), "place": _place,
      }),
      "shown": Task("Records the labels put before an agent at a step.", takes={
          "account": _account, "matter": _matter, "turn": _turn,

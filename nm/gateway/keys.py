@@ -12,6 +12,8 @@ from nm.shared import locking
 from nm.shared.failures import Failure
 
 SERVICES = ("openai",)
+#: What each key is called in a file of settings, where the owner already has it in one.
+USUALLY_CALLED = {"openai": "OPENAI_API_KEY"}
 
 
 def _file(folder: Path, service: str) -> Path:

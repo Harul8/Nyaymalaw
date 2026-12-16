@@ -15,7 +15,11 @@ A clean slate, begun 14 December 2026.
 
     python -m venv .venv                                                        (Python 3.12.14)
     .venv\Scripts\python -m pip install -r requirements.txt -r requirements-tests.txt
+    .venv\Scripts\python -m pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu130 --force-reinstall --no-deps
+                                                                                (only with an NVIDIA graphics card: about 2 GB, and searching is ten times faster)
     .venv\Scripts\python -m playwright install chromium
     .venv\Scripts\python -m pytest                                              (the tests)
     .venv\Scripts\python -m nm.installation                                     (makes NM's store, once)
+    .venv\Scripts\python -m nm.installation --key openai --from .env            (gives NM its key to the AI provider, from your own file of settings; or
+                                                                                without --from, it asks for the key)
     .venv\Scripts\python -m standins.start                                      (NM, at http://127.0.0.1:8080, with a pretend sign-in and a pretend AI)

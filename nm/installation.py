@@ -3,6 +3,7 @@ to 4). It makes a store only where there is none. It grows into the whole instal
 
     python -m nm.installation [--data FOLDER]                   makes the store
     python -m nm.installation --key openai [--data FOLDER]      asks for NM's key to a service, and keeps it protected by Windows
+    python -m nm.installation --key openai --from .env          the same, with the key taken from a file of settings the owner already has
     python -m nm.installation --allow-norton [--data FOLDER]    allows the connections that Norton opens, until the public launch (DR-026)
 """
 from __future__ import annotations
@@ -35,15 +36,28 @@ def make_store(folder: Path) -> locking.Key:
     return key
 
 
-def ask_for_key(folder: Path, service: str) -> str:
+def take_key(folder: Path, service: str, file: Path | None) -> str:
     if service not in gateway.keys.SERVICES:
         raise WrongPlace(f"NM uses no service called {service!r}. It uses: {', '.join(gateway.keys.SERVICES)}")
-    # What is typed or pasted is not shown.
-    given = getpass(f"NM's key to {service} (it will not be shown): ").strip()
+    # Neither way shows the key.
+    given = _key_in(file, gateway.keys.USUALLY_CALLED[service]) if file else getpass(f"NM's key to {service} (it will not be shown): ").strip()
     if not given:
         raise WrongPlace("no key was given")
     gateway.keys.keep(folder, service, given)
     return f"The key to {service} is kept, protected by Windows, in {folder}"
+
+
+def _key_in(file: Path, called: str) -> str:
+    try:
+        lines = file.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeDecodeError):
+        # Not passed on with its cause: the error can carry what the file holds.
+        raise WrongPlace(f"{file} cannot be read as a file of settings") from None
+    for line in lines:
+        name, _, value = line.partition("=")
+        if name.strip() == called:
+            return value.strip().strip("\"'")
+    raise WrongPlace(f"{file} has no line that begins {called}=")
 
 
 def work(words: list[str]) -> str:
@@ -52,7 +66,7 @@ def work(words: list[str]) -> str:
         if not (folder / KEY).exists():
             raise WrongPlace(f"there is no store of NM's in {folder}")
     if "--key" in words:
-        return ask_for_key(folder, words[words.index("--key") + 1])
+        return take_key(folder, words[words.index("--key") + 1], Path(words[words.index("--from") + 1]) if "--from" in words else None)
     if "--allow-norton" in words:
         gateway.allow_norton(folder)
         return "NM now allows the connections that Norton opens on this computer, and no other's (DR-026)"
