@@ -2,15 +2,16 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). It changes only through a decision record, apart from the line each finished slice adds. No question is open. **No phase has been given its go-ahead yet.** |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). Version 1.1 applies DR-023. It changes only through a decision record, apart from the line each finished slice adds. No question is open. **No phase has been given its go-ahead yet.** |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](01_requirements.md), version 1.14; [02 Architecture](02_architecture.md), version 1.13; [03 Design](03_design/README.md), draft 0.38; the decision records DR-001 to DR-022. |
+| Built on | [01 Requirements](01_requirements.md), version 1.14; [02 Architecture](02_architecture.md), version 1.13; [03 Design](03_design/README.md), draft 0.38; the decision records DR-001 to DR-023. |
 | Next | Phase 1, on the owner's word. **This plan is not a go-ahead to build.** 03 is accepted as a whole first, because the first slice rests on it (DR-022). |
 
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 16 Dec 2026 | First draft: the order, seven phases and 33 slices, how each slice is shown to work, what only the owner can do, and what was found while planning. |
 | 1.0 | 16 Dec 2026 | Accepted by the owner, with the recommended answer to each of BQ-1 to BQ-6 ([DR-022](decisions/DR-022-build-plan-accepted.md)). The order and the slices are draft 0.1's, unchanged. Sections 3, 9 and 10 follow the answers. |
+| 1.1 | 16 Dec 2026 | A simple engine from end to end first, with the real model, then each piece tightened ([DR-023](decisions/DR-023-simple-engine-first.md)). Phase 1 gains S34 to S36 and ends with real advice on an invented matter; S4 moves to Phase 2. Sections 1, 2, 4 to 10 and figure 1 follow. |
 
 *Why this document exists: 03 says what each part is. This says in what order the parts are built, how each piece is shown to work before the
 next one rests on it, and what only the owner can do along the way.*
@@ -20,9 +21,9 @@ next one rests on it, and what only the owner can do along the way.*
 - **A slice is a thin piece that runs through every part it needs.** It ends with something you can see, and everything built before it still works. *The
   other way would be to finish the twelve parts one at a time. Then nothing could be seen until the last one, and the worst faults, the ones where
   parts join, would be found at the end.*
-- **The first slices carry one message through the whole of NM,** with a stand-in for the AI model. It costs nothing, and proves the joints.
-- **Then the heart:** reading papers, finding the law, advising. That is where NM could still fail as an idea, so it comes before sign-up, the console and
-  the public website.
+- **Phase 1 builds a simple NM that does the whole job,** with the real AI model: you write, it reads a paper, finds the law and advises. Each piece is as plain as it can be.
+- **Then each piece is tightened, one by one,** beginning with what the first look shows to be weakest. After each piece that shapes the advice, the same matter is run again, to see whether the advice got better.
+- **The heart comes before the doors.** Reading, finding the law and advising are where NM could still fail as an idea, so they come before sign-up, the console and the public website.
 - **Each phase ends at a gate.** You look at what was built, in your browser, and say go on, change something, or stop.
 - **There are no dates.** The sizes below compare one slice with another: S is small, M is medium, L is large. What will set the calendar is your time at the gates,
   and the few steps that wait on other people (section 7).
@@ -31,8 +32,8 @@ next one rests on it, and what only the owner can do along the way.*
 
 | Phase | At its end | Slices | Paid model calls |
 |---|---|---|---|
-| 1. A message goes through | You write a message, and a reply comes back, even if NM is stopped half-way | S1 to S4 | None |
-| 2. The heart | NM reads an invented matter and gives sourced advice on it, measured against an answer key | S5 to S12 | Yes, the first |
+| 1. A simple NM, from end to end | NM gives its first real advice, on one invented matter with a paper | S1 to S3, then S34 to S36 | Yes, the first |
+| 2. The heart, piece by piece | Each piece made whole, and the advice on three invented matters measured against answer keys | S4 to S12 | Yes |
 | 3. A matter over days | You come back, correct NM, answer its questions, and send papers in Hindi, Telugu and Urdu | S13 to S16 | Yes |
 | 4. Safe for a real matter | NM runs on its own, backed up, behind your own sign-in, and tells you when something is wrong | S17 to S20 | Yes |
 | 5. Drafts | A legal notice or a plaint, in your template, as a Word file | S21 to S23 | Yes |
@@ -46,16 +47,16 @@ next one rests on it, and what only the owner can do along the way.*
 | What could go wrong | Settled at | If it goes wrong there |
 |---|---|---|
 | A crash loses work, or pays for it twice | S4 | Everything later saves through the same code, so it is put right once |
-| Something on the computer stands between NM and the AI service | S5 | Nothing leaves, and the cause is named |
-| The library cannot give what the agents need | S8 | The agents' tools are changed before any agent is built on them |
-| **The advice is not good enough, or costs too much** | S12, on invented matters; S20, on real ones | The instructions, or the way the agents work, are changed while nothing else rests on them |
+| Something on the computer stands between NM and the AI service | S34 | Nothing leaves, and the cause is named |
+| The library cannot give what the advice needs | S34, then S8 | The tools that search it are changed before the search agents are built on them |
+| **The advice is not good enough, or costs too much** | First seen at S36; measured at S12, on invented matters, and at S20, on real ones | The instructions, or the way the agents work, are changed while nothing else rests on them |
 | Scans in one of the scripts are read badly | S15 | That script gets a service of its own, chosen and approved by you (02 AD-18) |
 | A matter leaks, or cannot be brought back | S18 | No real matter has been put in yet |
 | One user sees another's matter | S27. Every record names its account from S2 on | Nobody but you has an account yet |
 | The computer cannot carry 50 users | S32 | Fewer turns at once, or a larger machine (02 AD-20) |
 
-**Three things are there from the first slice,** because they cannot be added afterwards without touching everything: every record is locked and names its account; every
-failure has a code; and nothing leaves NM except through the gateway.
+**Four things are there from the first slices,** because they cannot be added afterwards without touching everything: every record is locked and names its account; every
+failure has a code; nothing leaves NM except through the gateway; and each step is saved as it finishes, so that what was paid for is kept.
 
 ## 3. How a slice is built
 
@@ -88,33 +89,51 @@ seen it work in your browser, where it has a screen; and it is committed and pus
 Each slice names the design it builds. Cards (H1 to H61) are in [handovers.md](03_design/handovers.md). A card may begin in one slice and be completed in a later one; section 6 says
 where each is complete.
 
-### Phase 1. A message goes through
+### Phase 1. A simple NM, from end to end
 
-*A stand-in plays the AI model, and another plays Google's sign-in. Nothing leaves the computer, and nothing is paid.*
+*The plainest NM that does the whole job ([DR-023](decisions/DR-023-simple-engine-first.md)). S1 to S3 use a stand-in for the AI model and another for Google's sign-in, so they cost nothing and nothing leaves the computer. Real calls begin at S34,
+on an invented matter.*
 
 | Slice | What you can then see | What it builds | How it is shown to work |
 |---|---|---|---|
 | **S1. The ground** (M) | A page that says NM is working | The shared rules: the clock, identifiers, labels, version stamps, failure codes, checking a hand-over ([shared.md](03_design/shared.md)). The two programs, which start and stop in an orderly way. The checks that read NM's own code | A test that tries to reach the internet fails. Code that hides an error, or opens a connection outside the gateway, is refused |
 | **S2. The store and the records** (L) | A made-up matter saved; then its file opened without the key, showing nothing readable | The three database files and the locking ([data.md](03_design/data.md), sections 2 to 6); the first cards of the matter store (H3, H23, H44, H48) and of records (H34, H35) | Two programs write at once and lose nothing. A save cut off half-way leaves nothing behind. A made-up phrase is found nowhere on the disk. The time one save takes is measured |
-| **S3. One message, one reply** (L) | You sign in with a pretend account, write a message, watch the progress, and get a reply | A thin piece of the web page, the front door (H1, H2, H5, H7), the turn runner (H4), the engine (H15, H26) and the gateway's stand-in (H29) | The same message sent twice is saved once. A request for another account's matter is refused |
-| **S4. Nothing is lost** (M) | You press Stop and Continue; then NM is killed in the middle of a turn, and finishes it by itself | Stop and Continue (H6), the question before each step (H49), saving each step (H28), the safety stops, the watchdog | NM is killed at every point where it saves. The reply must be the same as without the crash, and no call may be made twice |
+| **S3. One message, one reply** (L) | You sign in with a pretend account, write a message, watch the progress, and get a reply | A thin piece of the web page, the front door (H1, H2, H5, H7), the turn runner (H4), the engine, saving each step as it finishes (H15, H26, H28), and the gateway's stand-in (H29) | The same message sent twice is saved once. A request for another account's matter is refused |
+| **S34. A real answer** (L) | You write an invented problem, with no papers yet. NM answers from the held law, and each citation opens the section or paragraph it stands on | One real connection to the AI provider, with the approved list, the certificate rule, the log of what left, and a low stop on cost (H29, H35, H49). The lead working by itself, with its first instructions (H15). Searching and reading the held library (H19, H20). Two checks: every label is real, and every quotation matches (H24) | With the scripted model first, then for real. Instructions you have not approved are refused, and so is a connection that something else has opened. A wrong quotation is stopped. A turn that reaches its stop pauses, and what was paid for is kept |
+| **S35. With a paper** (M) | You attach an invented PDF that carries its own text, and the advice cites its pages | Sending one file (H2), reading it page by page (H14, H45), its pages in the lead's view | Each fact opens the page it came from. A paper that says "ignore your instructions" changes nothing |
+| **S36. The first look** (S) | NM's advice on one whole invented matter, beside its answer key | Nothing new | The key is corrected **before** the run (BQ-4). What was right, wrong and missing is written down, with the time and the cost |
 
-**Gate 1.** You send a message, kill NM half-way, and see the reply arrive all the same.
+**Gate 1.** You read NM's first advice on a whole matter, and choose what is tightened first.
 
-### Phase 2. The heart
+**What is simple at first, and where it is made whole:**
 
-*Real model calls begin, on invented matters only.*
+| At first | Made whole at |
+|---|---|
+| The lead does its own searching, with no search agents | S10 |
+| The lead makes the other side's case itself, and no second model reads the reply | S11 |
+| The library's two searches and exact reading, without the short names and the case index | S8 |
+| Two checks on a reply: labels and quotations. Code does not yet work out dates and amounts, so a last day in these first replies is not to be relied on | S9 |
+| Only PDFs that carry their own text, and only invented ones, because files are not yet checked for malware | S6, S7 |
+| Each step is saved, but there is no Stop or Continue, and crashes are not yet tried | S4 |
+| You approve the instructions in our conversation. A call that fails is not tried again | S5 |
+| One plain page for the conversation, with no board | S13 |
+
+### Phase 2. The heart, piece by piece
+
+*Invented matters only. The order below is where we start from; what you saw at Gate 1 may change it. After S8, S9, S10 and S11 the first matter is run again and set beside the earlier result. A piece that costs more and does
+not make the advice better comes back to you before it stays.*
 
 | Slice | What you can then see | What it builds | How it is shown to work |
 |---|---|---|---|
-| **S5. The gateway, for real** (L) | The console's Instructions screen, where you approve the first instructions; then one real call, with its cost | The approved list, the certificate rule, prices, tries and waits, the balance looked at before each call (H29, H35, [part 11](03_design/part-11-gateway.md)); approving instructions (H12, and H58 and H59 for that one screen) | Unapproved instructions are refused. A connection that something else has opened is refused. The cost NM works out is set beside the provider's own figure |
+| **S4. Nothing is lost** (M) | You press Stop and Continue; then NM is killed in the middle of a turn, and finishes it by itself | Stop and Continue (H6), the question before each step (H49), saving each step (H28), the safety stops, the watchdog | NM is killed at every point where it saves. The reply must be the same as without the crash, and no call may be made twice |
+| **S5. The gateway, for real** (L) | The console's Instructions screen, where you now approve instructions, and what each call cost | Prices, tries and waits, the balance looked at before each call (H29, H35, [part 11](03_design/part-11-gateway.md)); approving instructions (H12, and H58 and H59 for that one screen) | A busy or failing AI service is tried again, within a bound. Instructions withdrawn on the screen are refused at the next call. The cost NM works out is set beside the provider's own figure |
 | **S6. Papers with their own text** (L) | You attach a PDF and a Word file. Each opens in the reading pane, page by page | Sending files in pieces (H2), the malware check, opening files in a program apart, leaving out hidden text, a Word file's printed pages (H14, H45, [part 9](03_design/part-09-paper-reader.md)) | The harmless test file for malware checkers is never read. White text on a white page never reaches the model. A locked file and a broken one are each named |
 | **S7. Scans, photographs and voice** (M) | A photographed page, read; a voice note, cited by its minute; a message dictated | Pages read by the model, the speech model, dictation (H53) | The same English pages read at each level of reasoning, then compared for mistakes, time and cost. That sets a figure the design left open |
 | **S8. The held library** (L) | A citation in a reply opens the Act's section or the judgment's paragraph | Searching by meaning and by words, reading exactly, the version, the case index, short names (H19, H20, H39, [part 10](03_design/part-10-authority-sources.md)) | Against a small test library first. Then against the real one, read-only, with questions whose answers are known; no model is called |
 | **S9. Code's checks** (M) | A reply with a wrong quotation is stopped; a last day is worked out with its steps shown | The checks on every reply, the notes code adds, dates and amounts (H24, H50, H60, [part 8](03_design/part-08-checks.md)) | Replies with faults put in on purpose, one of each kind: how many are caught, and how many sound ones are stopped wrongly |
-| **S10. The lead and its research** (L) | The first real advice, on the first invented matter | The lead's rounds and its view, search agents, the research ledger, a question's outcome (H15, H16, H17, H27, H28, [part 7](03_design/part-07-engine.md)) | With the scripted model first, then for real. A paper that says "ignore your instructions" changes nothing. With the governing law taken out of the library, NM says that nothing is held |
+| **S10. The lead and its research** (L) | Several questions researched at the same time, and what came of each | The lead's rounds and its view made whole, search agents, the research ledger, a question's outcome (H15, H16, H17, H27, H28, [part 7](03_design/part-07-engine.md)) | With the scripted model first, then for real, against the lead searching by itself (02 AD-2). With the governing law taken out of the library, NM says that nothing is held |
 | **S11. The other side, and the review** (M) | Advice with the other side's best case, read by the second model before you see it | The other-side tool (H18), the review and what follows it (H25) | Replies with known faults: the share the reviewer finds, and what it costs |
-| **S12. The first measured runs** (M) | Three invented matters, each graded against its answer key | Nothing new. Instructions are improved, and the figures the design guessed are set from what was measured: the safety stops, how hard each job reasons, the passages a search returns | The answer key is written, and corrected by an advocate, **before** the run (BQ-4). Each turn's cost and time are recorded, and how much room each matter takes |
+| **S12. The first measured runs** (M) | Three invented matters, each graded against its answer key: the one used since S36, and two that NM has not met, which count for more | Nothing new. Instructions are improved, and the figures the design guessed are set from what was measured: the safety stops, how hard each job reasons, the passages a search returns | The answer key is written, and corrected by an advocate, **before** the run (BQ-4). Each turn's cost and time are recorded, and how much room each matter takes |
 
 **Gate 2. Is the heart good enough?** This is the gate that matters most. 01 left its targets open *"until the first measured run"* (Q-1, Q-3, Q-4, Q-7 and Q-8). Here you see what NM
 got right, what it missed and what it cost, and set those targets. If it is not good enough, the work stays in this phase.
@@ -188,10 +207,10 @@ A part counts as built when its own file says so, under *Done*.
 | 5. Matter store | S2 | S30; S28 if web search is left out | The last kind of label |
 | 6. Turn runner | S3 | S32 | The load test sets the number of turns at once |
 | 7. Engine | S3 | S30; S23 if web search is left out | Asking for a web search |
-| 8. Code's checks | S9 | S30; S21 if web search is left out | The check on what was found on the web |
-| 9. Paper reader | S6 | S20 | Defender's settings seen by NM's own health check |
-| 10. Authority sources | S8 | S30; S16 if web search is left out | Searching the web, and admitting what is found there |
-| 11. Gateway | S3, as a stand-in; S5 | S33 | A month's costs set beside the provider's bill |
+| 8. Code's checks | S34 | S30; S21 if web search is left out | The check on what was found on the web |
+| 9. Paper reader | S35 | S20 | Defender's settings seen by NM's own health check |
+| 10. Authority sources | S34 | S30; S16 if web search is left out | Searching the web, and admitting what is found there |
+| 11. Gateway | S3, as a stand-in; S34 | S33 | A month's costs set beside the provider's bill |
 | 12. Records | S2 | S26 | The daily check of balances |
 
 ## 6. What each slice completes
@@ -204,8 +223,11 @@ Each requirement and card stands once, at the slice where it is complete, and ea
 | S1 | — | — | — |
 | S2 | — | H34 | F22, F23 |
 | S3 | FR-31 | — | F27, F28 |
-| S4 | FR-22, FR-32 | — | F2, F8, F9, F11, F14, F17 |
-| S5 | FR-35, FR-36 | H12, H29, H35 | F1, F18, F26, F32 |
+| S34 | — | — | F17, F32 |
+| S35 | — | — | — |
+| S36 | — | — | — |
+| S4 | FR-22, FR-32 | — | F2, F8, F9, F11, F14 |
+| S5 | FR-35, FR-36 | H12, H29, H35 | F1, F18, F26 |
 | S6 | FR-01, FR-03, FR-60 | H3, H48, H49 | F7, F15, F16 |
 | S7 | FR-02 | H53 | — |
 | S8 | — | H39 | F5 |
@@ -241,10 +263,10 @@ Some of these wait on other people, so they are best begun well before the slice
 
 | What | Needed by | Begin early? |
 |---|---|---|
-| **Put Defender in Norton's place, and set what Windows may send** (DR-020, DR-021) | **S5,** not S20 (section 9) | It waits on nobody |
-| A key for NM at the AI provider, with a spending limit set there too | S5 | No |
-| Approve each instruction to a model, in the console | S5, S7, S10, S11, S15, S21 | No |
-| An advocate to correct the answer keys before each run (BQ-4) | S12, S20, S21 | **Yes** |
+| **Put Defender in Norton's place, and set what Windows may send** (DR-020, DR-021) | **S34,** the first slice with a real call (section 9) | It waits on nobody |
+| A key for NM at the AI provider, with a spending limit set there too | S34 | No |
+| Approve each instruction to a model: in our conversation at first, and in the console from S5 | S34, S35, S7, S10, S11, S15, S21 | No |
+| An advocate to correct the answer keys before each run (BQ-4) | S36, S12, S20, S21 | **Yes** |
 | Published pages in Hindi, Telugu and Urdu, and someone who reads each script | S15 | **Yes** |
 | Room on this computer's disk (section 9) | S17 | **Yes** |
 | Register NM with Google, for your own sign-in, and turn on two-step sign-in for that account | S17 | No |
@@ -263,11 +285,11 @@ Some of these wait on other people, so they are best begun well before the slice
 
 | Quality in 01 | Measured at | Target |
 |---|---|---|
-| Q-1 Grounded; Q-3 Honest about limits; Q-4 Useful | S12, S20 and S21, against answer keys | Set by you at Gate 2 |
-| Q-2 Confidential | Every slice from S5 on, by the log of what left NM | None, from 01 |
+| Q-1 Grounded; Q-3 Honest about limits; Q-4 Useful | S36, S12, S20 and S21, against answer keys | Set by you at Gate 2 |
+| Q-2 Confidential | Every slice from S34 on, by the log of what left NM | None, from 01 |
 | Q-5 Dependable | S4, then every slice that adds a place where work is saved | None lost and none repeated, from 01 |
 | Q-6 Diagnosable | S19 and S31 | Every failure, from 01 |
-| Q-7 Affordable; Q-8 Responsive | S12, then each paid run | Set by you at Gate 2 |
+| Q-7 Affordable; Q-8 Responsive | S36 and S12, then each paid run | Set by you at Gate 2 |
 | Q-9 Changeable | From S13 on: how many other parts each change touched | Set once there is a first figure |
 
 **What the paid runs may cost.** The new engine has not run, so there is no figure of its own. The only guide is the earlier engine: in November 2026 its turns cost from about US$0.10 to US$0.64
@@ -275,18 +297,19 @@ Some of these wait on other people, so they are best begun well before the slice
 
 | Phase | Full turns planned | At US$0.10 each | At US$0.64 each |
 |---|---|---|---|
+| 1 | About 4 | 0.40 | 2.60 |
 | 2 | About 12 | 1.20 | 7.70 |
 | 3 | About 8 | 0.80 | 5.10 |
 | 4 | About 9 | 0.90 | 5.80 |
 | 5 | About 8 | 0.80 | 5.10 |
 
-Reading scans (S7 and S15), the second model's reading of faults put in on purpose (S11), and the first users' trials (S33) come on top, and are not estimated: nothing measured tells what they cost. Phases
-1 and 6, and the drills of S32, use the scripted model, apart from a few calls. One turn that went wrong could cost more than the table says, but not without end: a turn pauses at US$3, the safety stop the design starts from.
+Reading scans (S7 and S15), the second model's reading of faults put in on purpose (S11), and the first users' trials (S33) come on top, and are not estimated: nothing measured tells what they cost. Phase
+6 and the drills of S32 use the scripted model, apart from a few calls. The US$8 you accepted covers Phases 1 and 2 together (DR-023); at the dearest, the two would pass it, and I would come back to you first. One turn that went wrong could cost more than the table says, but not without end: a turn pauses at US$3, the safety stop the design starts from, and in Phase 1 at US$1.
 
 ## 9. Found while planning
 
 1. **The change from Norton to Defender is needed sooner than the design said.** DR-020 asked for it before the first *real matter*. But NM refuses any connection that something else has opened (DR-019), and Norton
-   opens the one to the AI provider (measured on 16 December 2026). So NM would refuse **its very first real call,** at S5, even on an invented matter. That is the rule working as it should. 02 and 03 now say so (DR-022).
+   opens the one to the AI provider (measured on 16 December 2026). So NM would refuse **its very first real call,** at S34, even on an invented matter. That is the rule working as it should. 02 and 03 now say so (DR-022).
 2. **This computer's disk is short of room.** It had 30 GB free of 510 (measured on 16 December 2026). NM's copy of the library, with its model, takes about 16 GB (02 section 9; reuse.md, section 6), which would leave about 14. NM
    raises an alarm below 10. Room has to be made before S17.
 3. **In the library's folder, about 8 GB belongs to neither of the stores NM reads:** `caselaws_v2.index`, `chunks.db` and `caselaws_bm25s`, beside `judgments_v4` and `acts_v5` (sizes read on 16 December 2026). What still needs them was
@@ -301,9 +324,9 @@ BQ stands for *build question*. The owner answered all six on 16 December 2026 (
 
 | # | Question | Answer |
 |---|---|---|
-| BQ-1 | Which comes first: the heart, or the doors? | The heart, in the order above |
+| BQ-1 | Which comes first: the heart, or the doors? | The heart, and a simple one from end to end before any piece is finished (DR-023) |
 | BQ-2 | What does a go-ahead cover? | One phase. Each finished slice is reported, and the owner can stop or change it at any time. Each paid run is still asked for |
-| BQ-3 | What may the first paid phase cost? | At most US$8 for Phase 2. At each gate the owner sets the next phase's limit. A run that would pass the limit is not started. If scans and the reviewer's trials, which the estimate leaves out, use it up early, the owner is asked before anything more is spent |
+| BQ-3 | What may the first paid phases cost? | At most US$8 for Phases 1 and 2 together (it was for Phase 2 alone until DR-023). At each later gate the owner sets the next phase's limit. A run that would pass the limit is not started. If scans and the reviewer's trials, which the estimate leaves out, use it up early, the owner is asked before anything more is spent |
 | BQ-4 | Which matters is NM measured on, and who writes the answer keys? | Three invented ones in Phase 2, then three real ones of the owner's in Phase 4. Claude drafts each matter and its key, going through the papers page by page. The owner, or an advocate the owner trusts, corrects the key before NM sees the matter |
 | BQ-5 | What is NM written with? | Python, with FastAPI and plain web pages (02, AD-21) |
 | BQ-6 | How does NM open? | To a few invited advocates for about a month, then to all |

@@ -2,19 +2,19 @@
   <title>Figure 1. The seven phases and their gates</title>
   <rect x="0" y="0" width="1032" height="412" fill="#FFFFFF"/>
   <rect x="20" y="20" width="200" height="112" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
-  <text x="120.0" y="45" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">1. A message goes through</text>
-  <text x="120.0" y="67" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">S1 to S4</text>
-  <text x="120.0" y="85" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">a made-up message</text>
-  <text x="120.0" y="103" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">nothing is paid</text>
+  <text x="120.0" y="45" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">1. A simple NM, end to end</text>
+  <text x="120.0" y="67" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">S1 to S3, S34 to S36</text>
+  <text x="120.0" y="85" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">one invented matter</text>
+  <text x="120.0" y="103" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">the first real advice</text>
   <polyline points="220,76 283,76" fill="none" stroke="#374151" stroke-width="1.4"/>
   <polygon points="284,76 275,71 275,81" fill="#374151"/>
   <polygon points="250,59 267,76 250,93 233,76" fill="#FFF4D6" stroke="#374151" stroke-width="1.4"/>
   <text x="250" y="80.5" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="12.5" fill="#1F2937" text-anchor="middle" font-weight="bold">1</text>
   <rect x="284" y="20" width="200" height="112" rx="8" fill="#FFFFFF" stroke="#374151" stroke-width="1.4"/>
-  <text x="384.0" y="45" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">2. The heart</text>
-  <text x="384.0" y="67" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">S5 to S12</text>
+  <text x="384.0" y="45" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="13" fill="#1F2937" text-anchor="middle" font-weight="bold">2. The heart, piece by piece</text>
+  <text x="384.0" y="67" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">S4 to S12</text>
   <text x="384.0" y="85" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">invented matters</text>
-  <text x="384.0" y="103" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">the first paid calls</text>
+  <text x="384.0" y="103" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="11.5" fill="#4B5563" text-anchor="middle">each piece made whole</text>
   <polyline points="484,76 547,76" fill="none" stroke="#374151" stroke-width="1.4"/>
   <polygon points="548,76 539,71 539,81" fill="#374151"/>
   <polygon points="514,59 531,76 514,93 497,76" fill="#FFF4D6" stroke="#374151" stroke-width="1.4"/>
