@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.25, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)); the list of deletions, and the last days that hold, with DQ-22 and DQ-23 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)); the three texts accepted, and the working folder ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md), [DR-020](../decisions/DR-020-defender-on-nms-computer.md)) |
+| Status | Draft 0.26, for the owner's review. DD-1 to DD-3 and DQ-2 accepted ([DR-009](../decisions/DR-009-data-decisions.md)); DQ-3 accepted as FR-69 ([DR-010](../decisions/DR-010-advocates-own-folder.md)); the calculation record accepted with DQ-5 ([DR-011](../decisions/DR-011-engine-decisions.md)); registration, plans and payments with DQ-7 to DQ-9 ([DR-012](../decisions/DR-012-joining-plans-and-payment.md)), payments in version 2 ([DR-013](../decisions/DR-013-payment-in-version-2.md)); the session's device name with DQ-10 ([DR-014](../decisions/DR-014-archive-carry-overs.md)); passwords, codes, known devices, the balance and the mark of a trial with DQ-11 to DQ-13 ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)); the list of deletions, and the last days that hold, with DQ-22 and DQ-23 ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)); the three texts accepted, and the working folder ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md), [DR-020](../decisions/DR-020-defender-on-nms-computer.md)); Windows' crash reports ([DR-021](../decisions/DR-021-what-windows-may-send.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 8 (what is kept, where, and for how long), section 7 (saving work), AD-7, AD-8, AD-10, AD-12, AD-19 |
@@ -66,6 +66,13 @@ Most of this file follows from 02. These points are new:
 - **The working folder** is the one place where a file may lie unlocked (DR-019): the malware checker's own copy while it looks, and the converter's files while it works. Each is named with a random number, never with the paper's own name (DR-020). It is not part of the store
   or of any backup. It is emptied after each use, and each time NM starts, so that a crash leaves nothing in it. A test looks for a made-up phrase on the disk
   after a paper has been read and a PDF made.
+- **Windows' crash reports carry nothing of NM's (FR-35, DR-021).** NM holds papers unlocked in memory while it works on them, and a report of a crash can include what was in memory. Two things prevent it:
+  - Before any real matter is worked on, the owner sets Windows to send only *required* diagnostic data: *Settings*, *Privacy & security*, *Diagnostics & feedback*. With that, Microsoft says, the
+    contents of a crash are not collected ([Microsoft](https://support.microsoft.com/en-us/windows/diagnostics-feedback-and-privacy-in-windows-28808a2b-a31b-dd73-dcd3-4559a5199319), read
+    16 December 2026). On that day this computer was also sending the *optional* data, which can include them.
+  - NM's installation asks Windows to leave each of NM's programs out of its crash reports
+    ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/werapi/nf-werapi-weraddexcludedapplication), read 16 December 2026). A test makes a program crash while it
+    holds a made-up phrase, then looks for that phrase on the disk and among Windows' reports.
 - The library copy (02 section 9) stays where it is, read-only, and is not part of the store.
 
 ## 3. Writing safely when both programs write

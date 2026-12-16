@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Draft 0.36, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.37, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.11, with the decision records DR-001 to DR-020. |
+| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.12, with the decision records DR-001 to DR-021. |
 | Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
 
 | Version | Date | Change |
@@ -45,6 +45,7 @@
 | 0.34 | 15 Dec 2026 | The last screens drawn, on ten new boards: starting a matter, moment by moment; all matters, with the archive; papers read late or in part, signing in again, and NM not available; both on a phone; and the six public pages other than Home, with the privacy notice and the terms of use in draft. One rule added: Send waits for the files. Found while drafting: registration does not ask about sharing with the AI model provider, and nothing said what happens when the words change (DQ-29); and how users are told of a leak is still to be settled, with a lawyer, before launch (part 1, section 5). |
 | 0.35 | 16 Dec 2026 | DQ-24 to DQ-29 and the ten boards drawn last accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)): the pieces that may be taken from the archive; the search by meaning, and the case index, as part of the library; Acts' names; a connection that nothing opens on the way; and three texts to accept at registration, and again when one changes. 01 (version 1.14) and 02 (version 1.11) follow, and four boards with them. Found while writing it in: if NM refuses a connection that has been opened, its own warning mail is refused too, so the outside check now tells the owner; unlocked copies of papers lay on the disk while they were checked and converted, with nothing said about removing them; and Norton says that it goes on sending some things even when told not to (DQ-30, the one question now open). |
 | 0.36 | 16 Dec 2026 | DQ-30 accepted ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)): Windows' own Defender takes Norton's place on NM's computer before any real matter, and never sends a file; NM's health check looks at its settings; and an unlocked working copy is named with a random number, never with the paper's name. Found while writing it in: with files never sent, Defender still sends Microsoft facts about a suspicious file, unless a second setting is off, which makes it weaker. DR-019's rule as it stands means both are off; whether to keep the second one on is DQ-31, the one question now open. |
+| 0.37 | 16 Dec 2026 | DQ-31 accepted ([DR-021](../decisions/DR-021-what-windows-may-send.md)): Defender may ask Microsoft about a suspicious file by facts such as its size and fingerprint, and never sends the file; the privacy notice and the Trust page say so. 02 follows (version 1.12). Found while writing it in: Windows' own crash reports could have carried a paper's words to Microsoft, and this computer was set to allow it; that is now closed in the data file, and looked at by the health check. No question is open. |
 
 ## How to read this design
 
@@ -63,16 +64,16 @@ The design is split into files, so that each part can be designed, reviewed and 
 | This file | The method, the principles, and the template every part follows | Draft 0.1 |
 | [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins, the layout of what the lead writes | Draft 0.16 |
 | [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | Draft 0.21 |
-| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.25 |
+| [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | Draft 0.26 |
 | [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | Draft 0.12 |
-| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | Draft 0.12 |
-| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.14 |
+| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | Draft 0.13 |
+| [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | Draft 0.15 |
 | [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.8 |
 | [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.8 |
 | [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.8 |
-| [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.10 |
+| [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.11 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.5 |
-| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.22 |
+| [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.23 |
 | [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H60, H61), account states, sessions, requests from elsewhere, failures, tests | Draft 0.12 |
 | [Part 3: the owner's console](part-03-owners-console.md) | Its five screens, how an act is carried out, what it cannot do, its cards (H58, H59) | Draft 0.6 |
 | [Part 4: export](part-04-export.md) | Its card (H9), what a reply's and a draft's file hold, the advocate's template, the check on every file, the PDF | Draft 0.6 |
@@ -205,4 +206,4 @@ recorded in [`docs/decisions/`](../decisions/).
 | DQ-28 | **The antivirus program on the owner's computer opens NM's encrypted connections.** Proposed: the owner sets it not to, and not to send files to its maker, before any real matter is worked on; NM then accepts only the provider's true certificate. | [reuse.md](reuse.md), section 8 | Accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
 | DQ-29 | **Agreeing to the sharing with the AI model provider, and what happens when the terms or a notice change.** Proposed: a box of its own at registration, and a user accepts a new version before sending anything more; their matters stay open to them meanwhile. Changes 01 (FR-70). | [part-01-web-page.md](part-01-web-page.md), section 16 | Accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
 | DQ-30 | **Which antivirus program runs on NM's computer.** Norton says that it still sends some "critical data" to its maker when told not to, so with it DR-019's rule cannot be promised by a setting. Proposed: Windows' own Defender in its place, with its sending of files set to *never*, which NM's health check can read. The other way: keep Norton, and name it in the privacy notice. Needed before any real matter; it does not hold up 04. | [part-09-paper-reader.md](part-09-paper-reader.md), section 11 | Accepted ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)) |
-| DQ-31 | **May Defender ask Microsoft about a suspicious file, without sending the file?** Proposed: yes. Facts such as its size and fingerprint may go, never the file, and the privacy notice says so in a line, because the computer that holds every paper is then better protected. The other way: nothing at all goes, as DR-019 says now, and Defender is weaker against new malware. Needed before any real matter; it does not hold up 04. | [part-09-paper-reader.md](part-09-paper-reader.md), section 12 | Open |
+| DQ-31 | **May Defender ask Microsoft about a suspicious file, without sending the file?** Proposed: yes. Facts such as its size and fingerprint may go, never the file, and the privacy notice says so in a line, because the computer that holds every paper is then better protected. The other way: nothing at all goes, as DR-019 says now, and Defender is weaker against new malware. Needed before any real matter; it does not hold up 04. | [part-09-paper-reader.md](part-09-paper-reader.md), section 12 | Accepted ([DR-021](../decisions/DR-021-what-windows-may-send.md)) |

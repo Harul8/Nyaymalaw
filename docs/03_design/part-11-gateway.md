@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.14, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)). DQ-22 accepted: H31 also carries the list of deletions ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-28 accepted: nothing opens a connection on the way ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
+| Status | Draft 0.15, for the owner's review. H55, with the mail that says what its code is for, and the balance check accepted ([DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md)). H12 changed with part 3, and NM waits until a new version is approved ([DR-016](../decisions/DR-016-owners-console.md)). DQ-22 accepted: H31 also carries the list of deletions ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)). DQ-28 accepted: nothing opens a connection on the way ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 11), section 10, AD-6, AD-11, AD-15, AD-19; [DR-008](../decisions/DR-008-gateway-shared-code.md), [DR-015](../decisions/DR-015-sign-in-codes-and-allowance.md), [DR-018](../decisions/DR-018-late-papers-restores-last-days.md), [DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md) |
@@ -212,7 +212,8 @@ the AI model provider and for the mail service alike (measured on 16 December 20
 - What the owner sets on the computer, so that this does not happen, is in [part-09-paper-reader.md](part-09-paper-reader.md), section 3.1.
 
 **Nothing leaves any other way.** No code outside the gateway opens a network connection. A check reads the code for this.
-While tests run, any connection not made by the gateway fails the test (02 section 15).
+While tests run, any connection not made by the gateway fails the test (02 section 15). What Windows itself may send is not NM's code, and is set on the computer:
+the antivirus program in [part-09-paper-reader.md](part-09-paper-reader.md), section 3.1, and crash reports in [data.md](data.md), section 2 (DR-021).
 
 ## 5. Failures
 

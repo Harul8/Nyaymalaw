@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.11 apply DR-007 to DR-013, DR-015 and DR-017 to DR-019. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018, DR-019). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.12 apply DR-007 to DR-013, DR-015, DR-017 to DR-019 and DR-021. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018, DR-019). No question is open (section 13). |
 | Date | 16 December 2026 |
 | Built on | 01 Requirements, version 1.14 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 to DR-013, DR-015, DR-018 and DR-019 applied since). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
@@ -28,6 +28,7 @@
 | 1.9 | 15 Dec 2026 | Export's tools ([DR-017](decisions/DR-017-export.md)): LibreOffice, a free office program, joins what runs on NM's computer, to make PDFs and to find a Word paper's printed pages. Section 9 follows. |
 | 1.10 | 15 Dec 2026 | What was deleted stays deleted after a restore ([DR-018](decisions/DR-018-late-papers-restores-last-days.md)): a locked list of recent deletions, numbers only, also goes to the backup storage, and restoring applies it. Sections 2, 7, 8, 9, 10 and 15, AD-12 and AD-19 follow. Section 15 names ten journeys. |
 | 1.11 | 16 Dec 2026 | Reuse, connections and agreeing ([DR-019](decisions/DR-019-reuse-connections-and-agreeing.md)): what may be taken from the archive is decided (section 12, AD-14); the case index and the model that searches by meaning join the library (sections 8 and 9); NM sends only over a connection that nothing has opened on the way (sections 2, 7 and 10); and a user also accepts the notice on sharing, and accepts again when a text changes (AD-15). |
+| 1.12 | 16 Dec 2026 | What Windows itself may send ([DR-021](decisions/DR-021-what-windows-may-send.md)): the antivirus program sends its maker no file, and nothing that a paper could be read from; the same holds for Windows' crash reports (section 10). |
 
 ## How to read this document
 
@@ -390,8 +391,11 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   - Some antivirus programs open a computer's encrypted connections to look inside them. They could then read what NM sends, and their makers are
     not approved processors.
   - The gateway sends only when the certificate it is shown is the service's own. Otherwise it refuses, and the owner is told.
-  - On NM's computer the antivirus program is set not to open NM's connections, and not to send files or information to its maker, before any
-    real matter is worked on.
+  - On NM's computer the antivirus program is set not to open NM's connections, before any real matter is worked on.
+- **What the computer's own programs may send (FR-35, DR-021).** The antivirus program, and Windows when a program crashes, can send things to their maker without NM having any part in it.
+  - The rule: no file leaves, and nothing that a paper could be read from.
+  - The antivirus program may ask its maker about a suspicious file by facts such as its size and its fingerprint. These are not matter material. The privacy notice names them.
+  - Windows sends no contents of a crash. Both are set before any real matter is worked on, and NM's health check looks at them.
 - **Uploads (FR-60).** Every file is checked for malware before the paper reader or any model sees it. NM needs a malware
   checker wherever it runs; while the checker is unavailable, files wait unread.
 - **Governing the models (FR-33, FR-36).**
