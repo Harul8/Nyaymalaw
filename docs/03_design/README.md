@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0, in all its files ([DR-024](../decisions/DR-024-design-accepted.md)). It changes only through a decision record. |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0, in all its files ([DR-024](../decisions/DR-024-design-accepted.md)). It changes only through a decision record; version 1.1 applies DR-025. |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.13, with the decision records DR-001 to DR-024. |
+| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.14, with the decision records DR-001 to DR-025. |
 | Next | [04 Build plan](../04_build_plan.md), accepted as version 1.0: the phases and thin slices, each with the checks that show it works. |
 
 | Version | Date | Change |
@@ -48,6 +48,7 @@
 | 0.37 | 16 Dec 2026 | DQ-31 accepted ([DR-021](../decisions/DR-021-what-windows-may-send.md)): Defender may ask Microsoft about a suspicious file by facts such as its size and fingerprint, and never sends the file; the privacy notice and the Trust page say so. 02 follows (version 1.12). Found while writing it in: Windows' own crash reports could have carried a paper's words to Microsoft, and this computer was set to allow it; that is now closed in the data file, and looked at by the health check. No question is open. |
 | 0.38 | 16 Dec 2026 | The build plan is accepted ([DR-022](../decisions/DR-022-build-plan-accepted.md)). Defender takes Norton's place before NM's first real call to the AI provider, and not only before a real matter (part 9, section 3.1). 02 follows (version 1.13), and says what NM is written with. |
 | 1.0 | 16 Dec 2026 | Accepted by the owner ([DR-024](../decisions/DR-024-design-accepted.md)). The content is draft 0.38's, unchanged. |
+| 1.1 | 16 Dec 2026 | A look that finds no news leaves nothing in the records ([DR-025](../decisions/DR-025-looks-that-find-no-news.md)). Parts 5 and 12 follow. |
 
 ## How to read this design
 
@@ -67,8 +68,8 @@ The design is split into files, so that each part can be designed, reviewed and 
 | [Shared conventions](shared.md) | The clock, identifiers, labels, version stamps, failure codes, checking a hand-over, the call card, stand-ins, the layout of what the lead writes | 1.0 |
 | [The map of hand-overs](handovers.md) | Every hand-over between parts and with the outside, who provides it and who uses it | 1.0 |
 | [The data](data.md) | Every record NM keeps: its fields, who writes and reads it, how it is locked, how long it is kept | 1.0 |
-| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | 1.0 |
-| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | 1.0 |
+| [Part 5: the matter store](part-05-matter-store.md) | Its cards (H3, H7, H8, H13, H16, H23, H26 to H28, H38, H42 to H48), stages, failures, tests | 1.1 |
+| [Part 12: records](part-12-records.md) | Events, the outgoing-data log, the daily check of balances, the watchdog, health checks, alerts | 1.1 |
 | [Part 11: the gateway](part-11-gateway.md) | The approved list, model calls, web search, backups, alerts, signing in, approving instructions | 1.0 |
 | [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | 1.0 |
 | [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | 1.0 |

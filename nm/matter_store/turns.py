@@ -13,8 +13,8 @@ from nm.shared import clock
 class Turns(Shared):
     def __init__(self, database, key):
         super().__init__(database, key)
-        self.waiting = self._provide(H48, "waiting", self._waiting)
-        self.running = self._reads(H48, "running", self._running)
+        self.waiting = self._provide(H48, "waiting", self._waiting, news=self._any)
+        self.running = self._reads(H48, "running", self._running, news=self._any_run_out)
         self.claim = self._writes(H48, "claim", self._claim)
         self.renew = self._writes(H48, "renew", self._renew)
         self.set = self._writes(H48, "set", self._set)
@@ -39,9 +39,18 @@ class Turns(Shared):
     def _as_listed(row: sqlite3.Row) -> Answer:
         return {"turn": row["id"], "matter": row["matter"], "account": row["account"], "hold": row["hold"]}
 
+    @staticmethod
+    def _any(found: Answer, **_: Any) -> bool:
+        return bool(found["turns"])
+
+    @staticmethod
+    def _any_run_out(found: Answer, **_: Any) -> bool:
+        """What a look at the running turns is for: one whose worker no longer holds it."""
+        return any(one["run_out"] == "yes" for one in found["turns"])
+
     def _waiting(self, *, wait: int = 0) -> Answer:
         return self._wait_for(lambda db: {"turns": [self._as_listed(row) for row in self._turns(db, "waiting")]},
-                              lambda found: bool(found["turns"]), wait)
+                              self._any, wait)
 
     def _running(self, db: sqlite3.Connection) -> Answer:
         return {"turns": [self._as_listed(row) | {"run_out": "yes" if self._run_out(row) else "no"} for row in self._turns(db, "running")]}

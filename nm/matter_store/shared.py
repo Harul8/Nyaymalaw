@@ -1,5 +1,5 @@
 """What every card of the matter store shares (docs/03_design/part-05-matter-store.md, section 2.1): both sides of the card are checked, the
-call's start and end are recorded, a write is one transaction, and the same request twice changes nothing.
+call's start and end are recorded, or only the end of a look that found news (DR-025), a write is one transaction, and the same request twice changes nothing.
 """
 from __future__ import annotations
 
@@ -57,11 +57,11 @@ class Shared:
             if news(answer) or clock.running_seconds() >= until or self._let_go.wait(LOOK_EVERY_SECONDS):
                 return answer
 
-    def _reads(self, card: Card, task: str, work: Callable[..., Answer]) -> Callable[..., Answer]:
+    def _reads(self, card: Card, task: str, work: Callable[..., Answer], news: Callable[..., bool] | None = None) -> Callable[..., Answer]:
         def in_one_look(**given: Any) -> Answer:
             with self._database.reading() as db:
                 return work(db, **given)
-        return self._provide(card, task, in_one_look)
+        return self._provide(card, task, in_one_look, news)
 
     def _writes(self, card: Card, task: str, work: Callable[..., Answer]) -> Callable[..., Answer]:
         def in_one_transaction(**given: Any) -> Answer:
@@ -77,7 +77,8 @@ class Shared:
                 return answer
         return self._provide(card, task, in_one_transaction)
 
-    def _provide(self, card: Card, task: str, work: Callable[..., Answer]) -> Callable[..., Answer]:
+    def _provide(self, card: Card, task: str, work: Callable[..., Answer], news: Callable[..., bool] | None = None) -> Callable[..., Answer]:
+        """`news` makes the call a look for news, and says whether an answer holds any, given what was asked."""
         checked = card.provides(task, work)
 
         def recorded(**given: Any) -> Answer:
@@ -85,15 +86,17 @@ class Shared:
             about = {name: given[name] for name, word in (("account", "user"), ("matter", "matter"))
                      if identifiers.is_identifier(given.get(name), word)}
             belongs = next((given[name] for name in ("turn", "request") if identifiers.is_identifier(given.get(name), name)), None)
-            with records.step(f"{card.number} {task}", part="matter store", bound=round(card.bound) + self._waits(given), belongs_to=belongs, **about):
-                return checked(**given)
+            about |= {"part": "matter store", "belongs_to": belongs}
+            if news is None:
+                with records.step(f"{card.number} {task}", bound=round(card.bound), **about):
+                    return checked(**given)
+            with records.look(f"{card.number} {task}", **about) as look:
+                answer = checked(**given)
+                if news(answer, **given):
+                    look.ends(outcome="done")
+                return answer
         recorded.card = checked.card
         return recorded
-
-    @staticmethod
-    def _waits(given: Answer) -> int:
-        """How long the caller asked to wait for news, which is added to the call's bound."""
-        return given["wait"] if type(given.get("wait")) is int else 0
 
     @staticmethod
     def _answered(db: sqlite3.Connection, account: str, request: str, card: str) -> Answer | None:

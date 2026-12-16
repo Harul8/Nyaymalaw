@@ -1,11 +1,15 @@
 """The steps of a turn, its inbox, its reply, and what the page sees of them: H7, H16, H26 and H28
 (docs/03_design/part-05-matter-store.md, section 7)."""
+import sqlite3
 import threading
 import time
+from contextlib import closing, suppress
+from datetime import timedelta
 
 import pytest
 
-from nm.shared import identifiers
+from nm import matter_store, records
+from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 
 
@@ -167,3 +171,40 @@ def test_the_list_shows_the_latest_first_and_what_waits_in_each(store, advocate,
     turn.page()
     assert not any(one["new_reply"] for one in store.list(account=advocate.account)["matters"])
     assert store.list(account=another.account)["matters"] == []
+
+
+# ----------------------------------------------------------------------------------------------------------------- what is recorded ---
+
+def test_a_look_that_finds_no_news_leaves_nothing_in_the_records(real, folder):
+    """DR-025: the three calls that only look, which NM makes all day."""
+    records.open_book("worker", folder)
+    try:
+        store, account = matter_store.asked_by_card(real), identifiers.new("user")
+
+        def recorded(call, **given):
+            before = written()
+            with suppress(Failure):
+                call(**given)
+            return written()[len(before):]
+
+        def written():
+            with closing(sqlite3.connect(folder / "records.db")) as db:
+                return db.execute("SELECT edge, outcome, code FROM event ORDER BY rowid").fetchall()
+
+        found, nothing, whole = [("end", "done", None)], [], [("start", None, None), ("end", "done", None)]
+        assert recorded(store.waiting) == recorded(store.running) == nothing
+        sent = store.send(account=account, matter="new", words="Can my client still sue?", request=identifiers.new("request"))
+        assert recorded(store.waiting) == found
+        assert recorded(store.open, account=account, matter=sent["matter"]) == found
+        last = store.open(account=account, matter=sent["matter"])["last"]
+        assert recorded(store.open, account=account, matter=sent["matter"], after=last, wait=1) == nothing
+        assert recorded(store.open, account=identifiers.new("user"), matter=sent["matter"], after=last) == [("end", "refused", "access.not_yours")]
+        now = clock.now()
+        with clock.set_to(now):
+            store.claim(account=account, turn=sent["turn"], worker=identifiers.new("job"), seconds=60)
+            assert recorded(store.running) == nothing, "its worker still holds it"
+        with clock.set_to(now + timedelta(seconds=61)):
+            assert recorded(store.running) == found
+        assert recorded(store.list, account=account) == whole, "every other call writes its start and its end"
+    finally:
+        records.close()

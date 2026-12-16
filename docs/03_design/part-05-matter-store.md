@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)); its words are draft 0.12's. DQ-22 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-024](../decisions/DR-024-design-accepted.md)). Version 1.1 applies [DR-025](../decisions/DR-025-looks-that-find-no-news.md): section 2.1, rule 7. DQ-22 and DQ-23 accepted ([DR-018](../decisions/DR-018-late-papers-restores-last-days.md)) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 section 3 (part 5), sections 6 to 8, AD-7, AD-8, AD-12, AD-13, AD-16; [data.md](data.md); [DR-018](../decisions/DR-018-late-papers-restores-last-days.md) |
@@ -51,7 +51,9 @@ Every card here is at version 1. What every card shares is written once, in 2.1.
    save work for it, are told *deleted* instead: they save nothing and stop, and nobody is emailed.
 6. **Failures every card can give:** `store.busy`, `store.write_failed`, `access.not_yours` and `handover.refused`. A read can
    also give `store.file_damaged` ([shared.md](shared.md), section 5).
-7. **Every call writes its start and end as events** (H34), with the part, the card and the outcome, and never the words.
+7. **Every call writes its start and end as events** (H34), with the part, the card and the outcome, and never the words. **A call that
+   only looks for news** writes one event, its end, when it finds some or fails, and nothing when there is none (DR-025). These are the turns that wait, the turns whose
+   hold ran out (H48), and what is new in an open matter (H7).
 8. **Bound:** a write without files answers within one second under the load of 50 users (02 section 15). This is an
    assumption, to be measured.
 

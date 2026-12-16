@@ -38,8 +38,8 @@ def _say_failed(program: str, ending: dict[str, Any]) -> None:
 class Step:
     """A step under way. What it learns on the way goes into its end: the outcome, the tokens, the cost."""
 
-    def __init__(self, event: str, program: str):
-        self.event, self.learned, self._program = event, {"outcome": "done"}, program
+    def __init__(self, event: str, program: str, learned: dict[str, Any]):
+        self.event, self.learned, self._program = event, learned, program
 
     def ends(self, **learned: Any) -> None:
         self.learned |= learned
@@ -88,16 +88,31 @@ class Book:
     def step(self, name: str, *, part: str, bound: int, belongs_to: str | None = None, **about: Any) -> Iterator[Step]:
         """Records a step's start, and its end however it ends. An error passes on, with its code in the end of the step."""
         about = {"belongs_to": belongs_to or self.run, "step": name, "part": part} | about
-        one, begun = Step(identifiers.new("event"), self._program), clock.running_seconds()
+        one = Step(identifiers.new("event"), self._program, {"outcome": "done"})
         self.event(event=one.event, edge="start", bound=bound, **about)
-        try:
+        with self._to_its_end(one, about):
             yield one
+
+    @contextmanager
+    def look(self, name: str, *, part: str, belongs_to: str | None = None, **about: Any) -> Iterator[Step]:
+        """A look for news (DR-025). It is recorded as one event, its end, when whoever looks says `ends(outcome="done")`, because there is
+        news, or when it fails. Otherwise it leaves nothing: NM looks all day, and the records would hold little else."""
+        one = Step(identifiers.new("event"), self._program, {})
+        with self._to_its_end(one, {"belongs_to": belongs_to or self.run, "step": name, "part": part} | about):
+            yield one
+
+    @contextmanager
+    def _to_its_end(self, one: Step, about: dict[str, Any]) -> Iterator[None]:
+        begun = clock.running_seconds()
+        try:
+            yield
         except BaseException as error:
             one.learned |= _ending(error)
             raise
         finally:
-            took = round((clock.running_seconds() - begun) * 1000)
-            self.event(event=one.event, edge="end", took=took, **about, **one.learned)
+            if one.learned:
+                took = round((clock.running_seconds() - begun) * 1000)
+                self.event(event=one.event, edge="end", took=took, **about, **one.learned)
 
     def record_failure(self, error: BaseException, *, part: str, step: str = "run", belongs_to: str | None = None,
                        **about: Any) -> failures.Seen:

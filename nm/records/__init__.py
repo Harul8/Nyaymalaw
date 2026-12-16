@@ -12,7 +12,7 @@ from typing import Any
 from nm.records.book import Book, Step, say
 from nm.shared import failures
 
-__all__ = ["Step", "close", "event", "open_book", "outgoing", "record_failure", "run", "say", "step"]
+__all__ = ["Step", "close", "event", "look", "open_book", "outgoing", "record_failure", "run", "say", "step"]
 
 _book = Book("NM", None, None)
 
@@ -47,6 +47,11 @@ def outgoing(**fields: Any) -> dict[str, Any]:
 def step(name: str, **about: Any) -> AbstractContextManager[Step]:
     """Records the start of a step, and its end, however it ends."""
     return _book.step(name, **about)
+
+
+def look(name: str, **about: Any) -> AbstractContextManager[Step]:
+    """Records a look for news only when there is some, or when it fails (DR-025)."""
+    return _book.look(name, **about)
 
 
 def record_failure(error: BaseException, *, part: str, **about: Any) -> failures.Seen:

@@ -18,7 +18,7 @@ class Reading(Shared):
         self.conversation = self._reads(H44, "conversation", self._conversation)
         self.disputes = self._reads(H44, "disputes", self._disputes)
         self.list = self._reads(H7, "list", self._list)
-        self.open = self._provide(H7, "open", self._open)
+        self.open = self._provide(H7, "open", self._open, news=self._any_change)
 
     def _conversation(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
         self._owned(db, account, matter)
@@ -61,9 +61,13 @@ class Reading(Shared):
         words = " ".join(self._unlock(first["words"], matter["id"], "entry", 1, "words").split())
         return words if len(words) <= OPENING_WORDS else words[:OPENING_WORDS].rsplit(" ", 1)[0].rstrip(".,;:") + "\u2026"
 
+    @staticmethod
+    def _any_change(found: Answer, *, after: int = 0, **_: object) -> bool:
+        return found["last"] > after
+
     def _open(self, *, account: str, matter: str, after: int = 0, wait: int = 0) -> Answer:
-        answer = self._wait_for(lambda db: self._since(db, account, matter, after), lambda found: found["last"] > after, wait)
-        if answer["last"] > after:
+        answer = self._wait_for(lambda db: self._since(db, account, matter, after), lambda found: self._any_change(found, after=after), wait)
+        if self._any_change(answer, after=after):
             with self._database.writing() as db:
                 db.execute("UPDATE matter SET last_opened = ?, seen = max(seen, ?) WHERE id = ?", (moment_now(), answer["last"], matter))
         return answer

@@ -59,6 +59,19 @@ def test_a_step_that_fails_ends_with_its_code_and_passes_the_error_on(folder, bo
     assert "Plot" not in repr(kept(folder))
 
 
+def test_a_look_for_news_is_recorded_only_when_there_is_some_or_when_it_fails(folder, book):
+    """DR-025."""
+    with book.look("H48 waiting", part="matter store"):
+        pass
+    assert kept(folder) == []
+    with book.look("H48 waiting", part="matter store") as one:
+        one.ends(outcome="done")
+    with pytest.raises(Failure), book.look("H48 waiting", part="matter store"):
+        raise Failure("store.busy")
+    assert [(row["edge"], row["step"], row["outcome"], row["code"]) for row in kept(folder)] == [
+        ("end", "H48 waiting", "done", None), ("end", "H48 waiting", "failed", "store.busy")]
+
+
 @pytest.mark.parametrize("card", [H34, H35])
 def test_no_field_of_a_record_has_room_for_words(card):
     for name, field in card.tasks["write"].takes.items():
