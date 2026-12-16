@@ -23,3 +23,4 @@ A clean slate, begun 14 December 2026.
     .venv\Scripts\python -m nm.installation --key openai --from .env            (gives NM its key to the AI provider, from your own file of settings; or
                                                                                 without --from, it asks for the key)
     .venv\Scripts\python -m standins.start                                      (NM, at http://127.0.0.1:8080, with a pretend sign-in and a pretend AI)
+    .venv\Scripts\python -m standins.start --paid                               (the same with the real AI and the real library: every message is paid for)

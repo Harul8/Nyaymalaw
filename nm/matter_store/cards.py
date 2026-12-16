@@ -122,7 +122,9 @@ H48 = Card(
      "renew": Task("Keeps a worker's hold from running out.", takes={
          "account": _account, "turn": _turn, "hold": _hold, "seconds": required(whole_number(1), "how long from now"),
      }, gives={"held": required(one_of("yes", "no"), "no, if it ran out, was claimed again, or the turn is no longer running"),
-               "state": required(one_of(*_STATES), "the turn's state now")}),
+               "state": required(one_of(*_STATES), "the turn's state now"),
+               "calls": required(whole_number(), "its calls to a model since the last Continue"),
+               "cost": required(whole_number(), "what they cost, in millionths of a US dollar")}),
      "set": Task("The worker that holds a turn says what became of it. A turn put back to wait keeps its place in line.", takes={
          "account": _account, "turn": _turn, "hold": _hold,
          "state": required(one_of("waiting", "paused", "stopped", "done"), "its new state"),
@@ -141,7 +143,7 @@ _step = required(step_name(), "the step's stable name")
 H7 = Card(
     "H7", "Matters and the board", "matter store", "front door",
     "Everything the advocate's page shows or does with whole matters.",
-    # The board and the passages behind citations come with S11 and S16; renaming, deleting and the archive with S18.
+    # The board comes with S11; renaming, deleting and the archive with S18.
     {"list": Task("Each of the account's matters, the latest first, with what to know before opening it.", takes={"account": _account}, gives={
         "matters": required(many(group(
             matter=_matter, name=required(words(), "its name, or the first words of its first message until it has one"),
@@ -160,11 +162,19 @@ H7 = Card(
          "entries": required(many(group(
              label=required(label("M"), "its label"), whose=required(one_of("message", "reply", "question"), "whose it is"),
              words=required(words(), "its words"), at=required(moment(), "when"),
-             answers=optional(label("M"), "the question it answers"))), "the entries, in order"),
+             answers=optional(label("M"), "the question it answers"),
+             cites=required(many(group(label=required(label("M", "P", "J", "X"), "the label"),
+                                       called=required(words(), "where it points, as it is named to a reader"))),
+                            "what a reply of NM's cites, each once"))), "the entries, in order"),
          "progress": required(many(words()), "what NM has said of its work on the latest turn"),
          "turn": required(one_of(*_STATES), "the latest turn's state"),
          "code": optional(failure_code(), "why it is paused"),
-         "ahead": required(whole_number(), "how many turns wait ahead of it")})},
+         "ahead": required(whole_number(), "how many turns wait ahead of it")}),
+     # The rest of the provision or the judgment around it comes with the reading pane, at S13.
+     "passage": Task("The source behind a citation in a reply.", takes={
+         "account": _account, "matter": _matter, "entry": required(label("M"), "the reply"),
+         "source": required(whole_number(1), "which of the sources it cites, in the order that opening it gives"),
+     }, gives={"called": required(words(), "where it points, as it is named to a reader"), "words": required(words(), "its exact words")})},
     failures=ALWAYS, side_effects="That the matter was opened, and up to which change it was seen", bound=1)
 
 H16 = Card(
@@ -209,6 +219,7 @@ H28 = Card(
         "state": required(one_of("started", "done", "failed"), "what became of it"),
         "code": optional(failure_code(), "why it failed"),
         "produced": optional(words(), "what it produced, in whatever form it came"),
+        "working": optional(words(), "what the provider handed back with it, to be sent again with the next round"),
         "instructions": optional(fingerprint(), "the approved version used"),
         "model": optional(written_as("a model's name", r"[a-z0-9][a-z0-9.:_-]{0,63}"), "the model actually used"),
         "tokens_in": optional(whole_number(), "what the model was sent"),
@@ -225,6 +236,7 @@ H28 = Card(
          "attempt": required(whole_number(), "how many times it was started"),
          "code": optional(failure_code(), "why it failed"),
          "produced": optional(words(), "what it produced"),
+         "working": optional(words(), "what the provider handed back with it"),
          "model": optional(written_as("a model's name", r"[a-z0-9][a-z0-9.:_-]{0,63}"), "the model that produced it"),
      })},
     failures=ALWAYS, side_effects="The step is saved, with its cost added to the turn's", bound=1)

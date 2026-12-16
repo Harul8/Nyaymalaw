@@ -58,11 +58,14 @@ class Labels(Shared):
 
     def _resolve(self, db: sqlite3.Connection, *, account: str, matter: str, label: str) -> Answer:
         self._owned(db, account, matter)
-        one = labels.read(label)
-        found = {"M": self._an_entry, "X": self._a_dispute}.get(one.kind, self._a_passage)(db, matter, one)
+        found = self._stands_for(db, matter, label)
         if found is None:
             raise refused("H23 resolve", "label", "this label was never given out in this matter", "Use a label that was given.")
         return {"label": label, **found}
+
+    def _stands_for(self, db: sqlite3.Connection, matter: str, label: str) -> Answer | None:
+        one = labels.read(label)
+        return {"M": self._an_entry, "X": self._a_dispute}.get(one.kind, self._a_passage)(db, matter, one)
 
     def _an_entry(self, db: sqlite3.Connection, matter: str, one: labels.Label) -> Answer | None:
         row = db.execute("SELECT whose, words FROM entry WHERE matter = ? AND number = ?", (matter, one.number)).fetchone()

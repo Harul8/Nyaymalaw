@@ -48,7 +48,8 @@ H2 = Card(
 _entry = {
     "number": required(whole_number(1), "its place in the conversation"),
     "whose": required(one_of("message", "reply", "question"), "whose it is"),
-    "words": required(words(), "its words"),
+    "words": required(words(), "its words. Where a reply cites a source, its number among `sources` stands between two marks"),
+    "sources": required(many(words()), "what it cites, each as it is named to a reader"),
     "at": required(moment(), "when"),
     "answers": optional(whole_number(1), "the place of the question it answers"),
 }

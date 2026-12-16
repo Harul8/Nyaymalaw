@@ -44,7 +44,7 @@ CREATE INDEX line ON turn (state, in_line);
 
 CREATE TABLE step (
   turn TEXT NOT NULL REFERENCES turn, name TEXT NOT NULL, matter TEXT NOT NULL REFERENCES matter, attempt INTEGER NOT NULL,
-  state TEXT NOT NULL CHECK (state IN ('started', 'done', 'failed')), code TEXT, produced BLOB, instructions TEXT, model TEXT,
+  state TEXT NOT NULL CHECK (state IN ('started', 'done', 'failed')), code TEXT, produced BLOB, working BLOB, instructions TEXT, model TEXT,
   tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, cost INTEGER NOT NULL DEFAULT 0,
   began TEXT NOT NULL, ended TEXT, stamp TEXT NOT NULL, PRIMARY KEY (turn, name)) STRICT;
 

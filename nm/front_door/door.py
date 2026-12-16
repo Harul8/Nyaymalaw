@@ -101,9 +101,31 @@ class Door:
         return {
             "name": found["name"], "last": found["last"], "progress": found["progress"], "state": found["turn"], "ahead": found["ahead"],
             "told": told(found["code"]) if found.get("code") else None,
-            "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": one["words"], "at": one["at"],
+            "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _without_labels(one["words"], one["cites"]), "at": one["at"],
+                         "sources": [_to_its_reader(source["called"]) for source in one["cites"]],
                          "answers": _place(one["answers"]) if one.get("answers") else None} for one in found["entries"]],
         }
+
+    def passage(self, account: str, matter: str, number: int, source: int) -> dict[str, Any]:
+        """H7, the source behind a citation."""
+        found = self._parts.store.passage(account=account, matter=matter, entry=f"M{number}", source=source)
+        return found | {"called": _to_its_reader(found["called"])}
+
+
+#: Two characters that stand for nothing in any writing. Between them is the number of the source that a reply cites there.
+_OPENS, _CLOSES = "\ue000", "\ue001"
+
+
+def _without_labels(words: str, cites: list[dict[str, str]]) -> str:
+    place = {one["label"]: at for at, one in enumerate(cites, 1)}
+    words = words.replace(_OPENS, " ").replace(_CLOSES, " ")
+    for one in reversed(list(labels.cited_in(words)) if cites else []):
+        words = words[:one.start] + "".join(f"{_OPENS}{place[label]}{_CLOSES}" for label in one.cites if label in place) + words[one.end:]
+    return words
+
+
+def _to_its_reader(called: str) -> str:
+    return called.replace("the advocate's", "your")
 
 
 def _place(label: str) -> int:

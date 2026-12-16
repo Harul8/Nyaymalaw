@@ -16,18 +16,24 @@ from nm.shared.failures import Failure
 
 #: What the provider gives the browser, and who each person is.
 PEOPLE = {"first-advocate": "first.advocate@example.com", "second-advocate": "second.advocate@example.com"}
-Script = Callable[[dict[str, Any]], str]
+#: What the model is given, and what it gives: the words it hands in, or what it asks of its tools.
+Script = Callable[[dict[str, Any]], "str | list[dict[str, str]]"]
 
 
 def hand_in(reply: str, form: str = "short answer", name: str | None = None) -> str:
     return json.dumps({"reply": reply, "form": form, "name": name}, ensure_ascii=False)
 
 
-def in_order(*outputs: str | Exception) -> Script:
+def asks(*tools: tuple[str, dict[str, Any]]) -> list[dict[str, str]]:
+    """What the model gives when it asks for its tools: each by its name, with what it is given."""
+    return [{"asking": f"asking_{place}", "tool": name, "given": json.dumps(given, ensure_ascii=False)} for place, (name, given) in enumerate(tools, 1)]
+
+
+def in_order(*outputs: str | list | Exception) -> Script:
     """A script that gives each output in turn, whichever step asks. An exception is raised."""
     left = list(outputs)
 
-    def give(_: dict[str, Any]) -> str:
+    def give(_: dict[str, Any]) -> str | list:
         one = left.pop(0)
         if isinstance(one, Exception):
             raise one
@@ -35,17 +41,22 @@ def in_order(*outputs: str | Exception) -> Script:
     return give
 
 
-def pretend(call: dict[str, Any]) -> str:
-    """What the stand-in answers on the screen, while NM is being built."""
+def pretend(call: dict[str, Any]) -> str | list:
+    """What the stand-in answers on the screen, while NM is being built. It looks in the library's stand-in first, and quotes it."""
     said = next(words for words in reversed(call["material"]) if words.startswith("The advocate"))
     words = said.partition("\n")[2].strip()
+    if not call.get("rounds"):
+        return asks(("search_the_library", {"looking_for": "a notice ending a lease, sent by email", "kind": None, "act": None, "court": None,
+                                           "from_year": None, "to_year": None}))
     return hand_in("No AI model has read your message. This reply comes from a stand-in, so that the way a message travels through NM can be "
-                   f"seen while NM is being built.\n\nWhat reached the engine:\n\n{words}", name="A pretend matter")
+                   "seen while NM is being built. **The law below is invented.**\n\n## What an answer looks like\n\n"
+                   '- A notice ending a lease "must be in writing" [P1].\n- An email will do: the Court held "that a notice sent by email is a notice in '
+                   f'writing" [J1.17].\n\n## What reached the engine\n\n{words}', name="A pretend matter")
 
 
 class Scripted:
-    def __init__(self, script: Script = pretend, *, takes: float = 0.0):
-        self._script, self._takes = script, takes
+    def __init__(self, script: Script = pretend, *, takes: float = 0.0, costs: int = 0):
+        self._script, self._takes, self.one_call_costs = script, takes, costs
         self.calls: Counter[str] = Counter()
         self.given: list[dict[str, Any]] = []
         self.call_model = H29.provides("call_model", self._call_model)
@@ -55,9 +66,11 @@ class Scripted:
         self.calls[call["step"]] += 1
         self.given.append(call)
         time.sleep(self._takes)
-        output = self._script(call)
-        return {"output": output, "asks": [], "working": "[]", "model": "stand-in", "cost": 0, "tokens_out": len(output.split()),
-                "tokens_in": sum(len(words.split()) for words in (call["instructions"], *call["material"]))}
+        given = self._script(call)
+        output, asked = (given, []) if isinstance(given, str) else ("", given)
+        # The working says which call it came with, so that a test can see each come back.
+        return {"output": output, "asks": asked, "working": json.dumps([call["step"]]), "model": "stand-in", "cost": self.one_call_costs,
+                "tokens_out": len(output.split()), "tokens_in": sum(len(words.split()) for words in (call["instructions"], *call["material"]))}
 
     @staticmethod
     def _who_is(*, provider: str, code: str, check: str, request: str) -> dict[str, Any]:

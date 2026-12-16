@@ -1,8 +1,5 @@
 """Each job's instructions, with its model and how hard it reasons (docs/03_design/part-07-engine.md, section 4). The three together are one
-version, which the owner approves (FR-36).
-
-The lead's words here are a place to stand until S34 (docs/04_build_plan.md), where they are written with the owner. Until then only the
-scripted model is given them.
+version, which the owner approves (FR-36). The gateway holds the list of those approved, and refuses any other.
 """
 from __future__ import annotations
 

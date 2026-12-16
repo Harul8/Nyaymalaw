@@ -5,20 +5,24 @@ from __future__ import annotations
 import sqlite3
 
 from nm.matter_store.cards import H7, H44
-from nm.matter_store.shared import Answer, Shared, moment_now
+from nm.matter_store.labels import Labels
+from nm.matter_store.shared import Answer, moment_now, refused
 from nm.shared import clock
+from nm.shared.labels import cited_in
+from nm.shared.labels import read as label_of
 
 #: How much of a first message stands in for a matter's name until it has one.
 OPENING_WORDS = 80
 
 
-class Reading(Shared):
+class Reading(Labels):
     def __init__(self, database, key):
         super().__init__(database, key)
         self.conversation = self._reads(H44, "conversation", self._conversation)
         self.disputes = self._reads(H44, "disputes", self._disputes)
         self.list = self._reads(H7, "list", self._list)
         self.open = self._provide(H7, "open", self._open, news=self._any_change)
+        self.passage = self._reads(H7, "passage", self._passage)
 
     def _conversation(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
         self._owned(db, account, matter)
@@ -79,10 +83,31 @@ class Reading(Shared):
         lines = db.execute("SELECT * FROM progress WHERE matter = ? AND turn = ? AND change > ? ORDER BY change",
                            (matter, turn["id"], after)).fetchall()
         return {
-            "name": self._name(db, row), "last": row["changes"],
-            "entries": [{"label": f"M{one['number']}", "whose": one["whose"], "at": clock.read(one["at"]),
-                         "words": self._unlock(one["words"], matter, "entry", one["number"], "words"),
-                         "answers": f"M{one['answers']}" if one["answers"] else None} for one in entries],
+            "name": self._name(db, row), "last": row["changes"], "entries": [self._as_shown(db, matter, one) for one in entries],
             "progress": [self._unlock(one["words"], matter, "progress", one["change"], "words") for one in lines],
             "turn": turn["state"], "code": turn["code"], "ahead": self._ahead(db, turn["id"]) if turn["state"] == "waiting" else 0,
         }
+
+    def _as_shown(self, db: sqlite3.Connection, matter: str, one: sqlite3.Row) -> Answer:
+        words = self._unlock(one["words"], matter, "entry", one["number"], "words")
+        return {"label": f"M{one['number']}", "whose": one["whose"], "at": clock.read(one["at"]), "words": words,
+                "answers": f"M{one['answers']}" if one["answers"] else None,
+                "cites": [{"label": label, "called": found["points_to"]} for label, found in self._cited(db, matter, one["whose"], words)]}
+
+    def _cited(self, db: sqlite3.Connection, matter: str, whose: str, words: str) -> list[tuple[str, Answer]]:
+        """The sources that NM's words cite, each once, in the order it first cites them. What the advocate types is theirs, even where it looks
+        like a label. Code's checks have seen that each label is real (H24); one that is not would stand for nothing here."""
+        if whose == "message":
+            return []
+        given = dict.fromkeys(label for citing in cited_in(words) for label in citing.cites)
+        return [(label, found) for label in given if (found := self._stands_for(db, matter, label))]
+
+    def _passage(self, db: sqlite3.Connection, *, account: str, matter: str, entry: str, source: int) -> Answer:
+        self._owned(db, account, matter)
+        number = label_of(entry).number
+        one = db.execute("SELECT whose, words FROM entry WHERE matter = ? AND number = ?", (matter, number)).fetchone()
+        cited = self._cited(db, matter, one["whose"], self._unlock(one["words"], matter, "entry", number, "words")) if one else []
+        if source > len(cited):
+            raise refused("H7 passage", "source", "nothing is cited there", "Use a place that opening the matter gave.")
+        _, found = cited[source - 1]
+        return {"called": found["points_to"], "words": found["words"]}

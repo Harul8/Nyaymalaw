@@ -25,7 +25,7 @@ def test_sign_in_write_watch_and_read_the_reply(folder):  # noqa: F811
         page.get_by_role("button", name="Send").click()
         expect(page.locator(".yours .words")).to_have_text([WORDS])
         expect(page.locator("#doing")).to_have_text("Reading what you wrote", timeout=10_000)
-        expect(page.locator(".nms .words").first).to_be_visible(timeout=15_000)
+        expect(page.locator(".nms .reply").first).to_be_visible(timeout=15_000)
         expect(page.locator("#progress")).to_be_hidden()
     _, said = nm.communicate(timeout=30)
     assert nm.returncode == 0 and "FAILED" not in said

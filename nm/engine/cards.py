@@ -1,4 +1,4 @@
-"""The cards the engine provides (docs/03_design/part-07-engine.md, section 3), and the shape of what the lead hands in."""
+"""The card the engine provides (docs/03_design/part-07-engine.md, section 3), and what the lead hands in."""
 from __future__ import annotations
 
 from nm.matter_store.cards import FORMS
@@ -13,7 +13,7 @@ H15 = Card(
         "turn": required(identifier("turn"), "the turn"),
         "hold": required(whole_number(1), "the number of the worker's claim on the turn"),
     }, gives={
-        "saved": required(one_of("yes", "no"), "no, if the turn was stopped or the worker no longer holds it"),
+        "saved": required(one_of("yes", "no"), "no, if the turn was stopped or paused, or the worker no longer holds it"),
         "entry": optional(label("M"), "the reply's label"),
     })},
     # Any code from the steps it runs; these are its own.
@@ -24,13 +24,4 @@ HAND_IN = {
     "reply": required(words(), "Your reply to the advocate, in your own words."),
     "form": required(one_of(*FORMS), "What kind of reply it is."),
     "name": optional(words(), "With your first reply in a matter: a few words the advocate will know the matter by. Otherwise null."),
-}
-#: The same, as the provider is told it.
-HAND_IN_SHAPE = {
-    "type": "object", "additionalProperties": False, "required": list(HAND_IN),
-    "properties": {
-        "reply": {"type": "string", "description": HAND_IN["reply"].means},
-        "form": {"type": "string", "enum": list(FORMS), "description": HAND_IN["form"].means},
-        "name": {"type": ["string", "null"], "description": HAND_IN["name"].means},
-    },
 }

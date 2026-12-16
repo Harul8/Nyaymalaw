@@ -6,6 +6,7 @@ labels out.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 #: Each kind of label, and what it stands for.
@@ -47,3 +48,26 @@ def read(text: object) -> Label | None:
     if (place is not None) != (kind in WITH_A_PLACE) or (kind == "D" and not re.fullmatch(_NUMBER, place)):
         return None
     return Label(kind, int(number), place)
+
+
+# ------------------------------------------------------------------------------------------------------- labels in what is written ---
+
+#: Square brackets that begin as a label does. One pair can hold several: [J4.17, J4.18].
+_CITING = re.compile(r"\[\s*([DMPJSXWC][0-9][^\[\]\n]*)\]")
+_BETWEEN = re.compile(r"\s*(?:[,;&]|\band\b)\s*")
+
+
+@dataclass(frozen=True)
+class Citing:
+    """One pair of brackets in a text, and what is cited in it. `misread` holds whatever there is not a label."""
+    start: int
+    end: int
+    cites: tuple[str, ...]
+    misread: tuple[str, ...]
+
+
+def cited_in(text: str) -> Iterator[Citing]:
+    """Where a text cites its sources (docs/03_design/shared.md, section 3). Code's checks, the page and export all read it with this."""
+    for found in _CITING.finditer(text):
+        inside = [one for one in _BETWEEN.split(found[1].strip()) if one]
+        yield Citing(found.start(), found.end(), tuple(one for one in inside if read(one)), tuple(one for one in inside if not read(one)))

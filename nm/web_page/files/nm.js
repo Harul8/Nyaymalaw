@@ -1,6 +1,8 @@
 // NM's page (docs/03_design/part-01-web-page.md). It keeps nothing of its own beyond the screen: everything shown comes from the front
 // door, and what is typed is kept only in this page's memory, never in the browser's storage, because chambers share computers.
 
+import { laidOut, quotedBefore, withMarked } from "/static/reply.js";
+
 const at = (id) => document.getElementById(id);
 const FIRST_TRY = 2000, SLOWEST_TRY = 30000;
 const DOING = { waiting: "NM at work", running: "NM at work", paused: "paused", stopped: "stopped" };
@@ -61,8 +63,43 @@ function showEntry(entry) {
   const time = made("time", when(entry.at));
   time.dateTime = entry.at;
   whose.append(" · ", time);
-  one.append(whose, ...entry.words.split(/\n{2,}/).map((words) => made("p", words, "words")));
+  if (entry.whose === "message") one.append(whose, ...entry.words.split(/\n{2,}/).map((words) => made("p", words, "words")));
+  else {
+    const reply = made("div", undefined, "reply");
+    reply.append(laidOut(entry.words, entry.sources, (source, button) => read(entry.number, source, button)));
+    one.append(whose, reply);
+  }
   at("conversation").append(one);
+}
+
+// -------------------------------------------------------------------------------------------------------------- the reading pane ---
+
+async function read(number, source, button) {
+  const matter = page.matter;
+  closeReading(false);
+  page.reading = button;
+  button.setAttribute("aria-current", "true");
+  at("reading-title").textContent = button.textContent;
+  at("reading-words").replaceChildren("Opening…");
+  at("reading").hidden = false;
+  document.body.classList.add("reading");
+  at("reading-title").focus();
+  try {
+    const found = await ask(`/api/matters/${matter}/entries/${number}/sources/${source}`);
+    if (page.reading !== button) return;
+    at("reading-words").replaceChildren(...withMarked(found.words, quotedBefore(button)));
+    at("reading-words").querySelector("mark")?.scrollIntoView({ block: "center" });
+  } catch (refused) {
+    if (page.reading === button) at("reading-words").textContent = refused.told ?? "NM cannot be reached just now.";
+  }
+}
+
+function closeReading(back = true) {
+  at("reading").hidden = true;
+  document.body.classList.remove("reading");
+  page.reading?.removeAttribute("aria-current");
+  if (back) page.reading?.focus();
+  page.reading = null;
 }
 
 function showProgress(news) {
@@ -142,6 +179,7 @@ async function open(matter) {
   Object.assign(page, { matter, shown: matter ?? "new", last: 0, tries: 0, doing: "" });
   for (const id of ["connection", "send-told"]) say(id);
   at("progress").hidden = true;
+  closeReading(false);
   at("conversation").replaceChildren();
   at("start").hidden = Boolean(matter);
   at("matter").hidden = !matter;
@@ -248,6 +286,8 @@ async function begin() {
 }
 
 at("write").addEventListener("submit", send);
+at("reading-close").addEventListener("click", () => closeReading());
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && page.reading && !at("again").open) closeReading(); });
 at("sign-out").addEventListener("click", () => ask("/api/sign-out", {}).then(() => location.replace("/")).catch(() => {}));
 at("again-open").addEventListener("click", () => window.open("/sign-in/google", "nm-sign-in", "width=520,height=640"));
 at("again").addEventListener("cancel", (event) => event.preventDefault());

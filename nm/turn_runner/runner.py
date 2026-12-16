@@ -11,11 +11,11 @@ from typing import Any
 
 from nm import records
 from nm.engine.cards import H15
+from nm.turn_runner.go_on import HOLD_SECONDS
 from nm.turn_runner.loop import Work
 
 #: Starting values, from part 6, section 6.
 PLACES_FOR_ONE_ACCOUNT = 2
-HOLD_SECONDS = 120
 RENEW_EVERY_SECONDS = 30.0
 #: How long one look for work waits for some to come. The store looks every half second meanwhile, so a turn starts at once.
 WAIT_FOR_WORK_SECONDS = 25

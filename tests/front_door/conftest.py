@@ -6,17 +6,20 @@ from types import SimpleNamespace
 import pytest
 
 from nm import matter_store
+from nm.checks import Checks
 from nm.engine import Engine
 from nm.front_door import accounts
 from nm.front_door.door import Parts
 from nm.front_door.server import build
 from nm.shared.database import InMemory
 from nm.shared.locking import Key
+from nm.turn_runner import GoOn
 from nm.turn_runner.loop import Loop
 from nm.turn_runner.runner import Runner
 from nm.web_server import serving
 from standins import matter_store as standin_store
 from standins.gateway import Scripted, pretend
+from standins.library import LibraryStandIn
 from standins.web_server import add_the_pretend_page, sign_in_page
 
 
@@ -35,7 +38,8 @@ class Whole:
             self.worker.start()
 
     def _work(self):
-        Loop(Runner(self.store, Engine(self.store, self.model)).next_work, say=lambda _: None).run(self.stopping)
+        engine = Engine(self.store, self.model, LibraryStandIn(self.store), Checks(self.store), GoOn(self.store))
+        Loop(Runner(self.store, engine).next_work, say=lambda _: None).run(self.stopping)
 
     def stop(self):
         self.stopping.set()

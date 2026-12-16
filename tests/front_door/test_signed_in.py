@@ -1,5 +1,6 @@
 """Signing in, and what stands before every request (docs/03_design/part-02-front-door.md, sections 2.1, 3.2, 3.3 and 7)."""
 import json
+import time
 from datetime import timedelta
 
 import pytest
@@ -9,6 +10,7 @@ from nm.front_door.addresses import CHECK, SESSION
 from nm.front_door.words import TOLD, told
 from nm.shared import clock, identifiers
 from nm.shared.failures import CODES, Failure
+from standins.gateway import asks, hand_in, in_order
 
 HOME = "https://testserver"
 
@@ -205,6 +207,28 @@ def test_what_the_page_is_sent_holds_no_label_no_code_and_no_internal_name(nm, a
     assert said.json()["told"] == "The AI service is busy. Everything you wrote is saved."
     for hidden in ("M1", "gateway.", turn["turn"], turn["account"], "provider"):
         assert hidden not in said.text
+
+
+def test_a_reply_goes_out_with_its_sources_named_and_each_is_read_only_by_its_owner(whole):
+    looking = ("search_the_library", {"looking_for": "a notice ending a lease, sent by email"})
+    nm = whole(HOME, in_order(asks(looking), hand_in('It "must be in writing" [P1], and an email will do [J1.17, P1]. You asked this [M1].')))
+    advocate, another = Person(nm), Person(nm)
+    advocate.sign_in()
+    another.sign_in("second-advocate")
+    sent = advocate.send("My earlier note says [P1] and [M9].").json()
+    about = f"/api/matters/{sent['matter']}"
+    deadline = clock.now() + timedelta(seconds=20)
+    while len((entries := advocate.web.get(about).json()["entries"])) < 2 and clock.now() < deadline:
+        time.sleep(0.05)
+    asked, reply = entries
+    assert asked["words"] == "My earlier note says [P1] and [M9]." and asked["sources"] == [], "what the advocate types is theirs"
+    assert reply["words"] == ('It "must be in writing" \ue0001\ue001, and an email will do \ue0002\ue001\ue0001\ue001. You asked this \ue0003\ue001.')
+    assert [one[:14] for one in reply["sources"]] == ["The Leases Act", "K. Ramayya vs ", "your message"]
+    passage = advocate.web.get(f"{about}/entries/{reply['number']}/sources/1")
+    assert passage.json()["called"] == "The Leases Act, 1901, section 12" and "must be in writing" in passage.json()["words"]
+    assert "P1" not in passage.text
+    assert another.web.get(f"{about}/entries/{reply['number']}/sources/1").status_code == 404
+    assert all(advocate.web.get(f"{about}/entries/{place}").status_code in (400, 404, 422) for place in ("2/sources/4", "2/sources/0", "9/sources/1", "1/sources/1"))
 
 
 def test_the_words_told_are_whole_sentences_for_codes_on_the_list():

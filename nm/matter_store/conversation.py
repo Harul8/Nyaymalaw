@@ -79,8 +79,8 @@ class Conversation(Turns):
     # ------------------------------------------------------------------------------------------------------ H28, save a step ---
 
     def _save_step(self, db: sqlite3.Connection, *, account: str, turn: str, step: str, state: str, code: str | None = None,
-                   produced: str | None = None, instructions: str | None = None, model: str | None = None, tokens_in: int = 0,
-                   tokens_out: int = 0, cost: int = 0, line: str | None = None, event: str | None = None) -> Answer:
+                   produced: str | None = None, working: str | None = None, instructions: str | None = None, model: str | None = None,
+                   tokens_in: int = 0, tokens_out: int = 0, cost: int = 0, line: str | None = None, event: str | None = None) -> Answer:
         row = self._owned_turn(db, account, turn)
         matter = row["matter"]
         if not step.startswith(turn + "/"):
@@ -97,9 +97,10 @@ class Conversation(Turns):
         if before is None:
             db.execute("INSERT INTO step (turn, name, matter, attempt, state, began, stamp) VALUES (?, ?, ?, 0, 'started', ?, ?)",
                        (turn, step, matter, moment_now(), stamp()))
-        db.execute("UPDATE step SET attempt = ?, state = ?, code = ?, produced = ?, instructions = ?, model = ?, tokens_in = tokens_in + ?, "
-                   "tokens_out = tokens_out + ?, cost = cost + ?, ended = ?, stamp = ? WHERE turn = ? AND name = ?",
-                   (max(attempt, 1), state, code, produced and self._lock(produced, matter, "step", step, "produced"), instructions, model,
+        db.execute("UPDATE step SET attempt = ?, state = ?, code = ?, produced = ?, working = ?, instructions = ?, model = ?, "
+                   "tokens_in = tokens_in + ?, tokens_out = tokens_out + ?, cost = cost + ?, ended = ?, stamp = ? WHERE turn = ? AND name = ?",
+                   (max(attempt, 1), state, code, produced and self._lock(produced, matter, "step", step, "produced"),
+                    working and self._lock(working, matter, "step", step, "working"), instructions, model,
                     tokens_in, tokens_out, cost, moment_now() if state != "started" else None,
                     stamp(instructions=instructions, model=model), turn, step))
         if tokens_in or tokens_out or cost:
@@ -117,7 +118,7 @@ class Conversation(Turns):
         if row is None:
             return {"state": "none", "attempt": 0}
         return {"state": row["state"], "attempt": row["attempt"], "code": row["code"], "model": row["model"],
-                "produced": self._unlock(row["produced"], matter, "step", step, "produced") if row["produced"] else None}
+                **{name: self._unlock(row[name], matter, "step", step, name) if row[name] else None for name in ("produced", "working")}}
 
     # ---------------------------------------------------------------------------------------------------- H26, save the reply ---
 

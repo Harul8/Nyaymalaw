@@ -117,6 +117,10 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
     def open_one(request: Request, matter: str) -> Response:
         return answer(request, "H5 follow", H5.bound, lambda account: door.follow(account=account, matter=matter))
 
+    @router.get("/api/matters/{matter}/entries/{number}/sources/{source}")
+    def passage(request: Request, matter: str, number: int, source: int) -> Response:
+        return answer(request, "H7 passage", H5.bound, lambda account: door.passage(account, matter, number, source))
+
     @router.get("/api/matters/{matter}/progress")
     async def progress(request: Request, matter: str, after: int = 0) -> Response:
         """A stream of what changes in the matter. A browser that lost it says where it was, and goes on from there."""

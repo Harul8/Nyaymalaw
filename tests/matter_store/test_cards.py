@@ -82,7 +82,8 @@ def test_another_account_s_matter_reads_as_one_that_does_not_exist(store, advoca
     sent = advocate.send()
     theirs, nothing = {"account": another.account, "matter": sent["matter"]}, {"account": another.account, "matter": identifiers.new("matter")}
     step = identifiers.step_name(sent["turn"], "lead", 1)
-    for call, more in ((store.conversation, {}), (store.disputes, {}), (store.resolve, {"label": "M1"}),
+    for call, more in ((store.conversation, {}), (store.disputes, {}), (store.resolve, {"label": "M1"}), (store.open, {}),
+                       (store.passage, {"entry": "M1", "source": 1}),
                        (store.name_dispute, {"name": "Limitation"}), (store.shown, {"turn": sent["turn"], "step": step, "labels": ["M1"]}),
                        (store.give_out, {"library": "v1", "passages": [A_SECTION]}),
                        (store.stop, {"request": identifiers.new("request")}), (store.continue_, {"request": identifiers.new("request")}),
@@ -129,6 +130,24 @@ def test_a_label_gives_the_words_it_was_given_with_even_after_the_library_change
             {"label": "P1", "words": "As it was."}]
     assert store.resolve(**given, label="P1") == {"label": "P1", "points_to": "The Limitation Act, 1963, section 3", "words": "As it was.",
                                                   "library": "acts 1", "document": "LIMITATION_3", "place": None}
+
+
+def test_a_reply_gives_what_it_cites_by_name_and_each_source_can_be_opened(store, advocate):
+    sent = advocate.send("My note says [P1].")
+    about = {"account": advocate.account, "matter": sent["matter"]}
+    store.give_out(**about, library="acts 1", passages=[A_SECTION])
+    hold = claim(store, sent, advocate.account)["hold"]
+    store.read_inbox(account=advocate.account, turn=sent["turn"], step=identifiers.step_name(sent["turn"], "lead", 1))
+    store.save_reply(account=advocate.account, turn=sent["turn"], hold=hold, words="So it is [M1, P1], and again [P1]. Never given: [P9].",
+                     form="short answer", name=None,
+                     instructions=["a" * 64], models=["stand-in"], request=identifiers.new("request"))
+    message, reply = store.open(**about)["entries"]
+    assert message["cites"] == [], "what the advocate types is theirs"
+    assert reply["cites"] == [{"label": "M1", "called": "the advocate's message"}, {"label": "P1", "called": A_SECTION["points_to"]}]
+    assert store.passage(**about, entry="M2", source=1) == {"called": "the advocate's message", "words": "My note says [P1]."}
+    assert store.passage(**about, entry="M2", source=2) == {"called": A_SECTION["points_to"], "words": A_SECTION["words"]}
+    for entry, source in (("M2", 3), ("M1", 1), ("M7", 1)):
+        assert code_of(store.passage, **about, entry=entry, source=source) == "handover.refused"
 
 
 def test_a_paragraph_belongs_to_a_judgment_and_to_nothing_else(store, advocate):
@@ -184,7 +203,7 @@ def test_a_worker_that_slept_past_its_hold_can_do_nothing_more_with_the_turn(sto
     sent = advocate.send()
     about = {"account": advocate.account, "turn": sent["turn"]}
     old = claim(store, sent, advocate.account)["hold"]
-    assert store.renew(**about, hold=old, seconds=120) == {"held": "yes", "state": "running"}
+    assert store.renew(**about, hold=old, seconds=120) == {"held": "yes", "state": "running", "calls": 0, "cost": 0}
     with clock.set_to(clock.now() + timedelta(minutes=3)):
         assert [one["run_out"] for one in store.running()["turns"]] == ["yes"]
         assert store.renew(**about, hold=old, seconds=120)["held"] == "no"
@@ -211,7 +230,7 @@ def test_stop_takes_the_turn_from_its_worker_and_a_message_continues_it(store, a
     sent = advocate.send()
     hold = claim(store, sent, advocate.account)["hold"]
     store.stop(account=advocate.account, matter=sent["matter"], request=identifiers.new("request"))
-    assert store.renew(account=advocate.account, turn=sent["turn"], hold=hold, seconds=120) == {"held": "no", "state": "stopped"}
+    assert store.renew(account=advocate.account, turn=sent["turn"], hold=hold, seconds=120) == {"held": "no", "state": "stopped", "calls": 0, "cost": 0}
     again = advocate.send("Go on, but leave out the second point.", sent["matter"])
     assert (again["turn"], again["state"], again["joined"]) == (sent["turn"], "waiting", "open turn")
 

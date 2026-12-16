@@ -84,7 +84,7 @@ class Turns(Shared):
         held = self._holds(row, hold)
         if held:  # not a change the page shows
             db.execute("UPDATE turn SET held_until = ? WHERE id = ?", (self._from_now(seconds), turn))
-        return {"held": "yes" if held else "no", "state": row["state"]}
+        return {"held": "yes" if held else "no", "state": row["state"], "calls": row["calls"], "cost": row["cost"]}
 
     def _set(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, state: str, code: str | None = None) -> Answer:
         if (state == "paused") != (code is not None):

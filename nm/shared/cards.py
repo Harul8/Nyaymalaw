@@ -29,10 +29,12 @@ class Kind:
     says: str
     problem: Callable[[Any], str | None]
     strict: bool = True
+    #: The same as a JSON Schema, for a model that fills the field in. Text, unless it is said here to be something else.
+    schema: Mapping[str, Any] = field(default_factory=lambda: {"type": "string"})
 
 
-def _kind(says: str, fits: Callable[[Any], bool], *, strict: bool = True) -> Kind:
-    return Kind(says, lambda value: None if fits(value) else f"it is not {says}", strict)
+def _kind(says: str, fits: Callable[[Any], bool], *, strict: bool = True, **schema: Any) -> Kind:
+    return Kind(says, lambda value: None if fits(value) else f"it is not {says}", strict, {"type": "string", **schema})
 
 
 def identifier(*words: str) -> Kind:
@@ -58,7 +60,7 @@ def label(*kinds: str) -> Kind:
 
 
 def one_of(*options: str) -> Kind:
-    return _kind("one of: " + ", ".join(options), lambda value: isinstance(value, str) and value in options)
+    return _kind("one of: " + ", ".join(options), lambda value: isinstance(value, str) and value in options, enum=list(options))
 
 
 def failure_code() -> Kind:
@@ -67,11 +69,12 @@ def failure_code() -> Kind:
 
 def whole_number(least: int = 0, most: int | None = None) -> Kind:
     says = f"a whole number of at least {least}" + (f" and at most {most}" if most is not None else "")
-    return _kind(says, lambda value: type(value) is int and value >= least and (most is None or value <= most))
+    return _kind(says, lambda value: type(value) is int and value >= least and (most is None or value <= most), type="integer", minimum=least,
+                 **({"maximum": most} if most is not None else {}))
 
 
 def yes_or_no() -> Kind:
-    return _kind("yes or no", lambda value: type(value) is bool)
+    return _kind("yes or no", lambda value: type(value) is bool, type="boolean")
 
 
 def moment() -> Kind:
@@ -113,14 +116,14 @@ def many(kind: Kind) -> Kind:
             if wrong:
                 return f"in item {place}, {wrong}"
         return None
-    return Kind(f"a list, each item {kind.says}", problem, kind.strict)
+    return Kind(f"a list, each item {kind.says}", problem, kind.strict, {"type": "array", "items": kind.schema})
 
 
 def group(**fields: Field) -> Kind:
     def problem(value: Any) -> str | None:
         wrong = first_problem(fields, value)
         return f"in {wrong[0]}, {wrong[1]}" if wrong and wrong[0] else wrong[1] if wrong else None
-    return Kind("a record with " + ", ".join(fields), problem, any(f.kind.strict for f in fields.values()))
+    return Kind("a record with " + ", ".join(fields), problem, any(f.kind.strict for f in fields.values()), schema_of(fields))
 
 
 # ------------------------------------------------------------------------------------------------------------------ fields ---
@@ -141,6 +144,20 @@ def required(kind: Kind, means: str, example: Any = None) -> Field:
 
 def optional(kind: Kind, means: str, example: Any = None) -> Field:
     return Field(kind, means, False, example)
+
+
+def schema_of(fields: Mapping[str, Field]) -> dict[str, Any]:
+    """The fields as a JSON Schema, for a model to fill in. A provider that holds its model to a schema wants every field given, so one that
+    may be left out may be null instead."""
+    def one_field(one: Field) -> dict[str, Any]:
+        schema = {**one.kind.schema, "description": one.means + (f" For example: {one.example}" if one.example is not None else "")}
+        if not one.required:
+            schema["type"] = [schema["type"], "null"]
+            if "enum" in schema:
+                schema["enum"] = [*schema["enum"], None]
+        return schema
+    return {"type": "object", "additionalProperties": False, "required": list(fields),
+            "properties": {name: one_field(one) for name, one in fields.items()}}
 
 
 def first_problem(fields: Mapping[str, Field], values: Any) -> tuple[str, str] | None:

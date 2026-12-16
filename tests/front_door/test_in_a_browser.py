@@ -1,4 +1,5 @@
 """The page in a real browser, on a computer's screen and a phone's (docs/03_design/part-01-web-page.md, section 11)."""
+import json
 import re
 import threading
 
@@ -8,7 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from nm.front_door.server import closed
 from nm.shared.failures import Failure
-from standins.gateway import hand_in, in_order
+from standins.gateway import asks, hand_in, in_order
 
 pytestmark = pytest.mark.browser
 
@@ -103,7 +104,7 @@ def test_a_message_its_progress_and_its_reply(served, person):
     expect(page.get_by_label("Write to NM")).to_have_value("")
     person.check(page)
     answer_now.set()
-    expect(page.locator(".nms .words")).to_have_text(["Yes, until 4 May 2027.", "Three years run from the refusal."])
+    expect(page.locator(".nms .reply p")).to_have_text(["Yes, until 4 May 2027.", "Three years run from the refusal."])
     expect(page.get_by_role("heading", level=1)).to_have_text("Kondapur tenancy")
     expect(page.locator("#progress")).to_be_hidden()
     person.check(page)
@@ -117,7 +118,7 @@ def test_a_second_message_while_nm_works_is_taken_in(served, person):
 
     def script(call):
         assert (first if call["step"].endswith("/1") else second).wait(20)
-        return hand_in("No: it was on 4 May.") if any("4 May" in words for words in call["material"]) else hand_in("Yes.")
+        return hand_in("No: it was on 4 May.") if "4 May" in json.dumps([call["material"], call["rounds"]]) else hand_in("Yes.")
     page = person(served(script))
     write(page, "Can my client still sue?")
     expect(page.locator("#doing")).to_have_text("Reading what you wrote")
@@ -126,7 +127,7 @@ def test_a_second_message_while_nm_works_is_taken_in(served, person):
     first.set()
     expect(page.locator("#doing")).to_have_text("Reading what you have added")
     second.set()
-    expect(page.locator(".nms .words")).to_have_text(["No: it was on 4 May."])
+    expect(page.locator(".nms .reply p")).to_have_text(["No: it was on 4 May."])
 
 
 def test_a_pause_is_told_in_plain_words_and_writing_again_goes_on(served, person):
@@ -136,7 +137,7 @@ def test_a_pause_is_told_in_plain_words_and_writing_again_goes_on(served, person
     expect(page.locator("#doing-more")).to_have_text("Write to NM to carry on.")
     person.check(page)
     write(page, "Please go on.")
-    expect(page.locator(".nms .words")).to_have_text(["Yes."])
+    expect(page.locator(".nms .reply p")).to_have_text(["Yes."])
 
 
 def test_an_answer_that_never_comes_is_looked_into_and_the_message_is_saved_once(served, person):
@@ -195,12 +196,74 @@ def test_one_persons_matter_never_shows_in_anothers_list(served, person):
 
 
 def test_what_nm_is_sent_is_shown_as_words_and_never_run(served, person):
-    words = "<img src=x onerror=alert(1)><script>alert(2)</script> & \"quotes\" [M1]"
+    words = '<img src=x onerror=alert(1)><script>alert(2)</script> & a lone * and ` [P1'
     page = person(served(in_order(hand_in(words, name=words))))
     write(page, words)
-    expect(page.locator(".nms .words")).to_have_text([words])
+    expect(page.locator(".nms .reply p")).to_have_text([words])
     assert page.locator("#work img, #work script").count() == 0
     expect(page.get_by_role("heading", level=1)).to_have_text(words)
+
+
+SEARCH = ("search_the_library", {"looking_for": "a notice ending a lease, sent by email"})
+LAID_OUT = """## Can the notice go by email?
+
+**Yes.** The Act asks only that it "must be in writing" [P1], and an email is *writing* [J1.17; P1].
+
+1. Send it to the address he writes from.
+   - Ask for a receipt.
+2. Keep a copy.
+
+| Step | By when |
+|---|---|
+| Notice | today |
+
+> a notice sent by email
+> is a notice in writing [J1.17]
+
+### What you told me
+
+You asked this on your own [M1]. [withheld: a date NM could not check]"""
+
+
+def test_a_reply_is_laid_out_and_each_citation_opens_its_passage(served, person):
+    page = person(served(in_order(asks(SEARCH), hand_in(LAID_OUT, name="Kondapur tenancy"))))
+    write(page, "Can the notice go by email?")
+    reply = page.locator(".nms .reply")
+    expect(reply.get_by_role("heading", level=2)).to_have_text("Can the notice go by email?")
+    expect(reply.get_by_role("heading", level=3)).to_have_text("What you told me")
+    expect(reply.locator("strong")).to_have_text("Yes.")
+    expect(reply.locator("em")).to_have_text("writing")
+    expect(reply.locator("ol > li")).to_have_count(2)
+    expect(reply.locator("ol > li > ul > li")).to_have_text("Ask for a receipt.")
+    expect(reply.locator("th")).to_have_text(["Step", "By when"])
+    expect(reply.locator(".withheld")).to_have_text("withheld: a date NM could not check")
+    case = "K. Ramayya vs Sitamma And Others, (1999) 1 SCC 1 (Supreme Court of India, 1999), paragraph 17"
+    act = "The Leases Act, 1901, section 12"
+    sources = reply.locator(".source")
+    expect(sources).to_have_text([act, case, act, case, "your message"])
+    assert not re.search(r"\[[MPJ]\d|[\ue000\ue001]", page.locator("body").inner_text()), "no label is ever shown"
+    person.check(page)
+
+    sources.first.click()
+    pane = page.get_by_role("complementary")
+    expect(pane.get_by_role("heading")).to_have_text(act)
+    expect(pane.get_by_role("heading")).to_be_focused()
+    expect(pane.locator("mark")).to_have_text("must be in writing")
+    expect(pane).to_contain_text("It may be given by hand, by post or by email.")
+    person.check(page)
+    page.keyboard.press("Escape")
+    expect(pane).to_be_hidden()
+    expect(sources.first).to_be_focused()
+
+    sources.nth(3).focus()
+    page.keyboard.press("Enter")
+    expect(pane.locator("mark")).to_have_text("a notice sent by email is a notice in writing")
+    pane.get_by_role("button", name="Close").click()
+    sources.last.click()
+    expect(pane.locator("#reading-words")).to_have_text("Can the notice go by email?")
+    page.evaluate("location.hash = ''")
+    expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+    expect(pane).to_be_hidden()
 
 
 def test_the_plain_page_when_nm_is_unavailable(browser):

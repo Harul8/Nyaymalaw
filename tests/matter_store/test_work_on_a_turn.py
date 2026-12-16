@@ -48,7 +48,7 @@ def test_a_step_saved_as_done_keeps_its_first_saving(store, turn):
     assert store.save_step(**about, state="done", produced="first", tokens_in=10, tokens_out=5, cost=70) == {"saved": "saved"}
     assert store.save_step(**about, state="done", produced="second", cost=70) == {"saved": "already", "produced": "first"}
     assert store.save_step(**about, state="started") == {"saved": "already", "produced": "first"}
-    assert store.find_step(**about) == {"state": "done", "attempt": 1, "code": None, "produced": "first", "model": None}
+    assert store.find_step(**about) == {"state": "done", "attempt": 1, "code": None, "produced": "first", "working": None, "model": None}
 
 
 def test_a_step_that_failed_may_be_tried_again_and_each_start_is_counted(store, turn):
@@ -57,7 +57,7 @@ def test_a_step_that_failed_may_be_tried_again_and_each_start_is_counted(store, 
         store.save_step(**about, state="started")
         store.save_step(**about, state="failed", code="gateway.provider_temporary")
         assert store.find_step(**about) == {"state": "failed", "attempt": attempt, "code": "gateway.provider_temporary",
-                                            "produced": None, "model": None}
+                                            "produced": None, "working": None, "model": None}
     store.save_step(**about, state="started")
     store.save_step(**about, state="done", produced="at last")
     assert store.find_step(**about)["attempt"] == 4 and store.find_step(**about)["code"] is None

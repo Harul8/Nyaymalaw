@@ -16,6 +16,8 @@ TOLD = {
     "gateway.provider_refused": f"This step could not be completed. {_SAVED}",
     "gateway.provider_temporary": f"The AI service is busy. {_SAVED}",
     "model.output_did_not_fit": f"This step could not be completed. {_SAVED}",
+    "turn.safety_stop": f"This has taken more work than usual, so it has stopped to ask you first. {_SAVED}",
+    "library.unavailable": f"NM cannot read its law library just now. {_SAVED}",
     "store.busy": "NM is busy. Please try again in a moment.",
     "store.write_failed": "NM could not save this, and has paused until it can.",
     # Once alerts are built (S19), this also says that the owner has been told.
