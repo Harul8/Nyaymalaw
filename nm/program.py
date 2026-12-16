@@ -1,4 +1,4 @@
-"""What NM's two programs share: how each starts, how it is asked to stop, and how no error goes unseen."""
+"""What NM's two programs share: how each starts and opens its book of records, how it is asked to stop, and how no error goes unseen."""
 from __future__ import annotations
 
 import signal
@@ -6,7 +6,11 @@ import sys
 import threading
 from collections.abc import Callable
 
+from nm import records
 from nm.records import record_failure, say
+from nm.shared import identifiers
+from nm.shared.failures import Failure
+from nm.shared.place import folder_given
 
 #: Given to a program that another starts: it then stops, in an orderly way, as soon as its input closes. Whatever ends the one that
 #: started it, even a crash, the programs it started never stay behind.
@@ -28,9 +32,21 @@ def run(name: str, work: Callable[[threading.Event], object]) -> int:
     threading.excepthook = lambda failed: record_failure(failed.exc_value or failed.exc_type(), part=name)
     say(name, "started")
     try:
+        records.open_book(name, folder_given(sys.argv))
+    except Failure as error:
+        record_failure(error, part=name)
+        say(name, "there is no store it can use. A new one is made with: python -m nm.installation")
+        return 1
+    this_run = {"event": identifiers.new("event"), "belongs_to": records.run(), "step": "run", "part": name}
+    records.event(edge="start", **this_run)
+    try:
         work(stopping)
     except Exception as error:
         record_failure(error, part=name)
         return 1
+    else:
+        records.event(edge="end", outcome="done", **this_run)
+    finally:
+        records.close()
     say(name, "ended")
     return 0

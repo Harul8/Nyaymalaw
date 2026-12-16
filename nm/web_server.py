@@ -1,6 +1,6 @@
 """The web server program: the front door, the owner's console and export (docs/02_architecture.md, AD-7). It does no model work.
 
-    python -m nm.web_server [--port 8080]
+    python -m nm.web_server [--port 8080] [--data FOLDER]
 """
 from __future__ import annotations
 

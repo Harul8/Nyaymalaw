@@ -4,16 +4,19 @@
 # Chosen for NM
 fastapi==0.168.1            # the web server's addresses and answers
 uvicorn==0.57.0             # runs the web server
+cryptography==51.0.1        # locks matter content and personal details (DD-2)
 
 # Brought by those
 annotated-doc==0.0.7        # used by fastapi
 annotated-types==0.8.0      # used by pydantic
 anyio==4.16.0               # used by starlette
+cffi==2.1.1                 # used by cryptography
 click==8.5.1                # used by uvicorn
 colorama==0.4.6             # used by click, on Windows
 h11==0.16.0                 # used by uvicorn: reads and writes HTTP
 idna==3.22                  # used by anyio
 opentelemetry-api==1.46.1   # used by fastapi: its measuring points, which do nothing and send nothing unless a collector is added
+pycparser==3.12             # used by cffi
 pydantic==2.14.4            # used by fastapi
 pydantic_core==2.50.5       # used by pydantic
 starlette==1.10.0           # used by fastapi

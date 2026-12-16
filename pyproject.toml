@@ -7,5 +7,5 @@ requires-python = "==3.12.14"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-q --strict-markers"
+addopts = "-q --strict-markers --import-mode=importlib"
 markers = ["browser: opens a real browser (Playwright)"]

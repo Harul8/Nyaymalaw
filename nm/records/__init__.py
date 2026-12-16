@@ -1,20 +1,54 @@
 """Part 12, records (docs/03_design/part-12-records.md). Shared code: both programs record through it.
 
-Until S2 brings the records file, a failure is written as one line in the program's own log."""
+A program opens its book once, when it starts. Until then, and in a test that opens none, a failure is written only to the program's own
+log.
+"""
 from __future__ import annotations
 
-import sys
+from contextlib import AbstractContextManager
+from pathlib import Path
+from typing import Any
 
-from nm.shared import clock, failures
+from nm.records.book import Book, Step, say
+from nm.shared import failures
+
+__all__ = ["Step", "close", "event", "open_book", "outgoing", "record_failure", "run", "say", "step"]
+
+_book = Book("NM", None, None)
 
 
-def say(program: str, words: str) -> None:
-    """One line in a program's own log. The words are the code's own, and never a matter's."""
-    print(f"{clock.now():%Y-%m-%d %H:%M:%S} IST  {program}: {words}", file=sys.stderr, flush=True)
+def open_book(program: str, folder: Path) -> None:
+    """Opens the records file in NM's data folder, for this program."""
+    global _book
+    _book = Book.in_folder(program, folder)
 
 
-def record_failure(error: BaseException, *, part: str) -> failures.Seen:
-    """Record an error: its code, its kind and its place in the code, and never its message."""
-    seen = failures.seen(error)
-    say(part, f"FAILED {seen.code} ({seen.kind} at {seen.place})")
-    return seen
+def close() -> None:
+    global _book
+    _book.close()
+    _book = Book("NM", None, None)
+
+
+def run() -> str:
+    """The number of this program's own run, which is a job."""
+    return _book.run
+
+
+def event(**fields: Any) -> None:
+    """H34: writes one event."""
+    _book.event(**fields)
+
+
+def outgoing(**fields: Any) -> dict[str, Any]:
+    """H35: writes one line of what left NM."""
+    return _book.outgoing(**fields)
+
+
+def step(name: str, **about: Any) -> AbstractContextManager[Step]:
+    """Records the start of a step, and its end, however it ends."""
+    return _book.step(name, **about)
+
+
+def record_failure(error: BaseException, *, part: str, **about: Any) -> failures.Seen:
+    """Records an error that goes no further: its code, its kind and its place in the code, and never its message."""
+    return _book.record_failure(error, part=part, **about)

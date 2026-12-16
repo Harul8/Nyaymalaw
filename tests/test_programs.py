@@ -2,16 +2,33 @@
 import os
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
+from nm import installation
+
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def folder(tmp_path):
+    installation.make_store(tmp_path / "data")
+    return tmp_path / "data"
+
+
+def runs(folder):
+    """What each program recorded of its own run: whether it has an end."""
+    with closing(sqlite3.connect(folder / "records.db")) as db:
+        return {part: [edge for edge, in db.execute("SELECT edge FROM event WHERE part = ? AND step = 'run' ORDER BY rowid", (part,))]
+                for part in ("start", "worker", "web server")}
 
 
 def a_free_port() -> int:
@@ -20,8 +37,8 @@ def a_free_port() -> int:
         return one.getsockname()[1]
 
 
-def started(module, *given, stdin=subprocess.PIPE):
-    return subprocess.Popen([sys.executable, "-m", module, *given], cwd=ROOT, stdin=stdin, stderr=subprocess.PIPE, text=True,
+def started(module, folder, *given):
+    return subprocess.Popen([sys.executable, "-m", module, "--data", str(folder), *given], cwd=ROOT, stdin=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 
 
@@ -42,19 +59,20 @@ def gone(port) -> bool:
         return one.connect_ex(("127.0.0.1", port)) != 0
 
 
-def test_both_start_together_and_stop_together():
+def test_both_start_together_and_stop_together(folder):
     port = a_free_port()
-    nm = started("nm.start", "--stop-when-input-closes", "--port", str(port))
+    nm = started("nm.start", folder, "--stop-when-input-closes", "--port", str(port))
     assert answers(port)
     _, said = nm.communicate(timeout=30)  # closes its input, which asks it to stop
     assert nm.returncode == 0 and gone(port)
     assert "worker: stopped" in said and "worker: ended" in said and "web server: ended" in said
     assert "FAILED" not in said
+    assert runs(folder) == {"start": ["start", "end"], "worker": ["start", "end"], "web server": ["start", "end"]}
 
 
-def test_when_the_one_that_started_them_is_killed_neither_stays_behind():
+def test_when_the_one_that_started_them_is_killed_neither_stays_behind(folder):
     port = a_free_port()
-    nm = started("nm.start", "--port", str(port))
+    nm = started("nm.start", folder, "--port", str(port))
     assert answers(port)
     nm.kill()
     nm.wait(10)
@@ -67,9 +85,9 @@ def test_when_the_one_that_started_them_is_killed_neither_stays_behind():
 
 
 @pytest.mark.parametrize("module", ["nm.worker", "nm.web_server"])
-def test_each_stops_in_order_when_it_is_asked(module):
+def test_each_stops_in_order_when_it_is_asked(module, folder):
     port = a_free_port()
-    one = started(module, *(["--port", str(port)] if module == "nm.web_server" else []))
+    one = started(module, folder, *(["--port", str(port)] if module == "nm.web_server" else []))
     if module == "nm.web_server":
         assert answers(port)
     else:
@@ -79,10 +97,18 @@ def test_each_stops_in_order_when_it_is_asked(module):
     assert one.returncode == 0 and "ended" in said and "FAILED" not in said
 
 
-def test_a_program_that_cannot_start_says_so():
+def test_a_program_that_cannot_start_says_so(folder):
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
         taken.listen()
-        one = started("nm.web_server", "--port", str(taken.getsockname()[1]))
+        one = started("nm.web_server", folder, "--port", str(taken.getsockname()[1]))
         _, said = one.communicate(timeout=20)
     assert one.returncode != 0 and "FAILED unclassified" in said
+
+
+@pytest.mark.parametrize("module", ["nm.worker", "nm.web_server"])
+def test_with_no_store_nothing_is_made_and_the_program_says_why(module, tmp_path):
+    one = started(module, tmp_path / "nothing")
+    _, said = one.communicate(timeout=20)
+    assert one.returncode == 1 and "FAILED store.file_missing" in said and "nm.installation" in said
+    assert not (tmp_path / "nothing").exists()

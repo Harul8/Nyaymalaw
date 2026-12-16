@@ -83,10 +83,16 @@ def fingerprint() -> Kind:
                  lambda value: isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None)
 
 
-def short_name() -> Kind:
-    """A name that NM's own code gives, such as a part, an agent or a model. Never words of a matter."""
-    return _kind("a short name NM's code gives", lambda value: isinstance(value, str)
-                 and re.fullmatch(r"[A-Za-z][A-Za-z0-9 _./:()<>'-]{0,199}", value) is not None)
+def written_as(says: str, pattern: str) -> Kind:
+    """Something code writes in one set way, such as a model's name."""
+    form = re.compile(pattern)
+    return _kind(says, lambda value: isinstance(value, str) and form.fullmatch(value) is not None)
+
+
+def either(*kinds: Kind) -> Kind:
+    says = " or ".join(kind.says for kind in kinds)
+    return Kind(says, lambda value: None if any(kind.problem(value) is None for kind in kinds) else f"it is not {says}",
+                all(kind.strict for kind in kinds))
 
 
 def some_bytes() -> Kind:

@@ -1,0 +1,106 @@
+"""Locking (docs/03_design/data.md, section 4): how matter content and personal details are kept unreadable on the disk.
+
+Each locked field is tied to the record it belongs to, so it cannot be read as part of another, and carries its own check, so one that
+was damaged or changed is found and never misread. What is locked with is AES-256-GCM, from the `cryptography` package; nothing here
+is NM's own invention. The archive's `shared/store_sealing.py` was the guide (DR-019). Nothing is ever kept unlocked because locking
+failed.
+"""
+from __future__ import annotations
+
+import ctypes
+import hashlib
+import hmac
+import os
+import secrets
+from pathlib import Path
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from nm.shared.failures import Failure
+
+_FORM = b"\x01"
+_NAME, _ONCE, _CHECK = 4, 12, 16
+
+
+class Key:
+    """The store key. What it locks with and what it makes fingerprints with are two keys made from the one that is kept."""
+
+    def __init__(self, secret: bytes):
+        if len(secret) != 32:
+            raise ValueError("a store key is 32 bytes")
+        self._secret = secret
+        self._cipher = AESGCM(self._made("lock"))
+        self._printing = self._made("fingerprint")
+        #: Written on everything this key locks, so that the wrong key is told apart from damage.
+        self._name = self._made("name")[:_NAME]
+
+    @classmethod
+    def new(cls) -> Key:
+        return cls(secrets.token_bytes(32))
+
+    def __repr__(self) -> str:
+        return "<a store key>"
+
+    def _made(self, use: str) -> bytes:
+        return hmac.digest(self._secret, f"NM {use}".encode(), "sha256")
+
+    def lock(self, words: str, tied_to: str) -> bytes:
+        """`tied_to` names the matter, the record and the field. It is not kept: it must be given again to unlock."""
+        once = os.urandom(_ONCE)
+        return _FORM + self._name + once + self._cipher.encrypt(once, words.encode("utf-8"), tied_to.encode("utf-8"))
+
+    def unlock(self, locked: bytes, tied_to: str) -> str:
+        if locked[:1] != _FORM or len(locked) < 1 + _NAME + _ONCE + _CHECK:
+            raise Failure("store.file_damaged")
+        name, once, rest = locked[1:1 + _NAME], locked[1 + _NAME:1 + _NAME + _ONCE], locked[1 + _NAME + _ONCE:]
+        if name != self._name:
+            raise Failure("store.key_missing")
+        try:
+            return self._cipher.decrypt(once, rest, tied_to.encode("utf-8")).decode("utf-8")
+        except InvalidTag as error:
+            raise Failure("store.file_damaged") from error
+
+    def fingerprint(self, *parts: str) -> str:
+        """A fingerprint that only this key can make, by which code finds a thing again without keeping what it is."""
+        pieces = [part.encode("utf-8") for part in parts]
+        return hmac.new(self._printing, b"".join(len(one).to_bytes(4, "big") + one for one in pieces), hashlib.sha256).hexdigest()
+
+
+# ---------------------------------------------------------------------------------------- the key, as it is kept on the computer ---
+
+
+class _Blob(ctypes.Structure):
+    _fields_ = [("size", ctypes.c_uint32), ("data", ctypes.c_void_p)]
+
+
+_NEVER_ASK = 0x1
+
+
+def _by_windows(what: str, given: bytes) -> bytes:
+    """Windows' own protection of data for the signed-in account: `CryptProtectData`, and `CryptUnprotectData` to undo it."""
+    held = ctypes.create_string_buffer(given, len(given))
+    before, after = _Blob(len(given), ctypes.cast(held, ctypes.c_void_p)), _Blob()
+    if not getattr(ctypes.windll.crypt32, what)(ctypes.byref(before), None, None, None, None, _NEVER_ASK, ctypes.byref(after)):
+        raise Failure("store.key_missing")
+    try:
+        return ctypes.string_at(after.data, after.size)
+    finally:
+        ctypes.windll.kernel32.LocalFree(ctypes.c_void_p(after.data))
+
+
+def keep(key: Key, path: Path) -> None:
+    """Writes the key where NM finds it, protected by Windows for the account NM runs under. It never takes another key's place."""
+    protected = _by_windows("CryptProtectData", key._secret)
+    with open(path, "xb") as file:
+        file.write(protected)
+        file.flush()
+        os.fsync(file.fileno())
+
+
+def find(path: Path) -> Key:
+    try:
+        kept = path.read_bytes()
+    except OSError as error:
+        raise Failure("store.key_missing") from error
+    return Key(_by_windows("CryptUnprotectData", kept))

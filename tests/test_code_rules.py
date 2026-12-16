@@ -33,6 +33,10 @@ BROKEN = {
     "another part's inside": ("nm/engine/lead.py", "from nm.front_door.headers import Headers"),
     "another part's inside, by a near name": ("nm/engine/lead.py", "from ..front_door import headers"),
     "shared uses a part": ("nm/shared/cards.py", "from nm.records import record_failure"),
+    "a second place for databases": ("nm/engine/lead.py", "import sqlite3"),
+    "the store opens one itself": ("nm/matter_store/store.py", "import sqlite3\nsqlite3.connect('x')"),
+    "another part opens the matters file": ("nm/records/book.py", "Database(folder / 'matters.db', SHAPE)"),
+    "locking of its own": ("nm/engine/lead.py", "from cryptography.fernet import Fernet"),
     "a part uses a program": ("nm/engine/lead.py", "from nm.worker import work"),
 }
 

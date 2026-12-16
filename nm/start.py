@@ -1,7 +1,7 @@
 """Starts NM's two programs together, and stops them together, while NM is being built. NM as installed is started by Windows (S17 of
 docs/04_build_plan.md).
 
-    python -m nm.start [--port 8080]
+    python -m nm.start [--port 8080] [--data FOLDER]
 """
 from __future__ import annotations
 

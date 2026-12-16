@@ -1,6 +1,6 @@
 """The worker program: turns, papers and NM's own jobs (docs/02_architecture.md, AD-7). It answers no web request.
 
-    python -m nm.worker
+    python -m nm.worker [--data FOLDER]
 """
 from __future__ import annotations
 

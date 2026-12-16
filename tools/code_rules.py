@@ -5,6 +5,7 @@
 3. One clock (docs/03_design/shared.md, section 1).
 4. No part relies on another's inside (02, Q-9): a part uses another only through what that part offers.
 5. Nothing is loaded from the archive, or by a name worked out while NM runs.
+6. Only the matter store opens the matters file (docs/03_design/data.md, section 6), one place opens databases, and one place locks.
 """
 from __future__ import annotations
 
@@ -13,16 +14,19 @@ from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROGRAMS = frozenset({"program", "start", "web_server", "worker"})
+PROGRAMS = frozenset({"installation", "program", "start", "web_server", "worker"})
 
-#: Calls that record an error.
-RECORDS = frozenset({"record_failure"})
+#: Calls that record an error. The second is how records itself does it when the records file cannot be written.
+RECORDS = frozenset({"record_failure", "_set_one_apart"})
 CONNECTS = frozenset({"socket", "ssl", "http.client", "urllib.request", "urllib3", "httpx", "httpx2", "httpcore", "httpcore2", "requests", "aiohttp", "smtplib",
                       "imaplib", "poplib", "ftplib", "telnetlib", "nntplib", "xmlrpc", "websockets", "openai", "anthropic", "grpc"})
 CONNECTS_BY_CALL = frozenset({"open_connection", "create_connection", "start_tls", "sock_connect", "connect_ex"})
 GATEWAY = "nm/gateway/"
 #: Starting another program is a way out too, so each file that does it is named, with why.
 STARTS_PROGRAMS = {"nm/start.py": "starts NM's own two programs"}
+#: What only one place in NM's code may use.
+ONE_PLACE = {"sqlite3": "nm/shared/database.py", "cryptography": "nm/shared/locking.py", "ctypes": "nm/shared/locking.py"}
+MATTERS_FILE, MATTER_STORE = "matters.db", "nm/matter_store/"
 CLOCK = "nm/shared/clock.py"
 CLOCK_CALLS = frozenset({("datetime", "now"), ("datetime", "utcnow"), ("datetime", "today"), ("date", "today"), ("time", "time"),
                          ("time", "time_ns"), ("time", "localtime"), ("time", "gmtime"), ("time", "ctime"), ("time", "strftime")})
@@ -55,6 +59,9 @@ def _problems(name: str, tree: ast.AST) -> Iterator[tuple[int, str]]:
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             for module in _modules(name, node):
                 yield from ((node.lineno, what) for what in _import_problems(name, module))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if MATTERS_FILE in node.value and not name.startswith(MATTER_STORE):
+                yield node.lineno, "names the matters file, which only the matter store opens"
         elif isinstance(node, ast.Call):
             yield from ((node.lineno, what) for what in _call_problems(name, node))
 
@@ -92,6 +99,10 @@ def _import_problems(name: str, module: str) -> Iterator[str]:
         yield f"uses {module.split('.')[0]}, which can open a connection, outside the gateway"
     if _starts_with(module, frozenset({"subprocess", "pty"})) and name not in STARTS_PROGRAMS:
         yield "starts another program, and is not on the list of files that may"
+    for only, place in ONE_PLACE.items():
+        # The type of what a transaction gives is named where its rows are read; nothing is opened by naming it.
+        if _starts_with(module, frozenset({only})) and name != place and not (only == "sqlite3" and name.startswith(MATTER_STORE)):
+            yield f"uses {only}, which only {place} does"
     if _starts_with(module, frozenset({"importlib", "runpy"})):
         yield "loads code by a name worked out while NM runs"
     if _starts_with(module, frozenset({"contextlib.suppress"})):
@@ -122,6 +133,8 @@ def _call_problems(name: str, node: ast.Call) -> Iterator[str]:
         yield f"runs code made while NM runs ({last})"
     if owner == "os" and last in ("system", "popen", "startfile", "spawnl", "spawnv", "execv"):
         yield f"starts another program (os.{last})"
+    if owner == "sqlite3" and last == "connect" and name != ONE_PLACE["sqlite3"]:
+        yield "opens a database itself"
     if last == "suppress":
         yield "hides errors with `suppress`"
     for word in node.keywords:
