@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.11, for the owner's review. DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); DQ-30 accepted ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)); DQ-31 accepted ([DR-021](../decisions/DR-021-what-windows-may-send.md)) |
+| Status | Draft 0.12, for the owner's review. DQ-28 accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)); DQ-30 accepted ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)); DQ-31 accepted ([DR-021](../decisions/DR-021-what-windows-may-send.md)); when the change is needed, [DR-022](../decisions/DR-022-build-plan-accepted.md) |
 | Date | 16 December 2026 |
 | Part of | [03 Design](README.md) |
 | Built on | 02 sections 3, 6, 7 and 10, AD-18 |
@@ -63,7 +63,7 @@ and says plainly how each page was read.*
   each use and each time NM starts ([data.md](data.md), section 2).
 - **The antivirus program on NM's computer is Windows' own Defender (DR-019, DR-020).** Such a program also looks at files as they are written, may open NM's connections, and
   may send a suspicious file to its maker, which is not an approved processor (FR-35). The rule is that no file leaves, and nothing that a paper could be read from (DR-021). Today Defender is switched off here, and Norton does that
-  work (checked on 16 December 2026). Before any real matter is worked on, the owner makes the change, in this order:
+  work (checked on 16 December 2026). The owner makes the change before NM's first real call to the AI provider, which NM would otherwise refuse (DR-022), in this order:
   1. Move out anything kept in Norton, such as saved passwords or backups. Then uninstall Norton and restart. Windows can then switch Defender on again by itself
      ([Microsoft](https://learn.microsoft.com/en-us/defender-endpoint/microsoft-defender-antivirus-compatibility), read 16 December 2026).
   2. In *Windows Security*, under *Virus & threat protection*, *Manage settings*: *Real-time protection* is on, *Automatic sample submission* is off, so that no file is sent, *Cloud-delivered protection* is on, so that
@@ -229,7 +229,7 @@ unlocked copy lies in the working folder, while it is checked or converted. So t
 - *(b)* Keep Norton, with both settings off, and say in the privacy notice that it may receive facts about files on NM's computer. *The cost:* one more company named
   to every user, and nobody can say exactly what it receives.
 
-*When it is needed:* before any real matter is worked on. It does not hold up 04. Changing the program is the owner's own step: NM and its builders do not do it.
+*When it is needed:* before any real matter is worked on, as was said then; DR-022 has since made it earlier (section 3.1). It does not hold up 04. Changing the program is the owner's own step: NM and its builders do not do it.
 
 *Corrected while writing it in:* (a) says that Defender looks only at facts about a file. Microsoft's page, read in full, says that those facts are also sent to Microsoft. That is DQ-31.
 

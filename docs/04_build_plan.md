@@ -2,14 +2,15 @@
 
 | | |
 |---|---|
-| Status | Draft 0.1, for the owner's review. Six questions are open (section 10). |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). It changes only through a decision record, apart from the line each finished slice adds. No question is open. **No phase has been given its go-ahead yet.** |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](01_requirements.md), version 1.14; [02 Architecture](02_architecture.md), version 1.12; [03 Design](03_design/README.md), draft 0.37; the decision records DR-001 to DR-021. |
-| Next | Building, one slice after another, on the owner's word. **This plan is not a go-ahead to build.** |
+| Built on | [01 Requirements](01_requirements.md), version 1.14; [02 Architecture](02_architecture.md), version 1.13; [03 Design](03_design/README.md), draft 0.38; the decision records DR-001 to DR-022. |
+| Next | Phase 1, on the owner's word. **This plan is not a go-ahead to build.** 03 is accepted as a whole first, because the first slice rests on it (DR-022). |
 
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 16 Dec 2026 | First draft: the order, seven phases and 33 slices, how each slice is shown to work, what only the owner can do, and what was found while planning. |
+| 1.0 | 16 Dec 2026 | Accepted by the owner, with the recommended answer to each of BQ-1 to BQ-6 ([DR-022](decisions/DR-022-build-plan-accepted.md)). The order and the slices are draft 0.1's, unchanged. Sections 3, 9 and 10 follow the answers. |
 
 *Why this document exists: 03 says what each part is. This says in what order the parts are built, how each piece is shown to work before the
 next one rests on it, and what only the owner can do along the way.*
@@ -58,7 +59,7 @@ failure has a code; and nothing leaves NM except through the gateway.
 
 ## 3. How a slice is built
 
-1. **It starts on your word** (BQ-2, section 10), and one slice is built at a time.
+1. **A phase starts on your word** (BQ-2, section 10). Its slices are built one at a time. Each finished one is reported to you, and you can stop or change the work at any of them.
 2. **The tests come first.** They are written from the cards in 03, then the code is written to pass them.
 3. **A neighbour that is not built yet is a stand-in:** a small fake that honours its card ([shared.md](03_design/shared.md), section 8). When the real
    part is built, a test shows that it and its stand-in agree.
@@ -284,46 +285,25 @@ Reading scans (S7 and S15), the second model's reading of faults put in on purpo
 
 ## 9. Found while planning
 
-1. **The change from Norton to Defender is needed sooner than the design says.** DR-020 asks for it before the first *real matter*. But NM refuses any connection that something else has opened (DR-019), and Norton
-   opens the one to the AI provider (measured on 16 December 2026). So NM would refuse **its very first real call,** at S5, even on an invented matter. That is the rule working as it should.
+1. **The change from Norton to Defender is needed sooner than the design said.** DR-020 asked for it before the first *real matter*. But NM refuses any connection that something else has opened (DR-019), and Norton
+   opens the one to the AI provider (measured on 16 December 2026). So NM would refuse **its very first real call,** at S5, even on an invented matter. That is the rule working as it should. 02 and 03 now say so (DR-022).
 2. **This computer's disk is short of room.** It had 30 GB free of 510 (measured on 16 December 2026). NM's copy of the library, with its model, takes about 16 GB (02 section 9; reuse.md, section 6), which would leave about 14. NM
    raises an alarm below 10. Room has to be made before S17.
 3. **In the library's folder, about 8 GB belongs to neither of the stores NM reads:** `caselaws_v2.index`, `chunks.db` and `caselaws_bm25s`, beside `judgments_v4` and `acts_v5` (sizes read on 16 December 2026). What still needs them was
    not assessed. Nothing there may be touched without your word, so this is only for you to know.
 4. **LibreOffice was not found on this computer** (looked for in the usual program folders), so it is installed at S6. The malware checker the earlier engine used is still here; whether that copy can serve is looked at in the same slice.
-5. **No accepted document says which programming language NM is written in,** or what its screens are made with. It is an architecture decision, so it is asked here (BQ-5).
+5. **No accepted document said which programming language NM is written in,** or what its screens are made with. It is an architecture decision, and is now in 02 (AD-21).
 6. **The pilot's two start-up tasks on this computer, its server and its tunnel, are switched off** (seen on 16 December 2026). Nothing of the old NM runs, so nothing has to be stopped before S24.
 
-## 10. Questions for the owner
+## 10. The owner's answers
 
-BQ stands for *build question*. Each has a recommendation. Nothing below is settled until you answer.
+BQ stands for *build question*. The owner answered all six on 16 December 2026 ([DR-022](decisions/DR-022-build-plan-accepted.md), which also says what the other ways were).
 
-**BQ-1. Which comes first: the heart, or the doors?**
-- *(a) Recommended:* the order above. The heart comes before sign-up, the console and the website. *Why:* it is the one thing nobody can promise will work, and it is cheap to change while nothing rests on it. *The
-  cost:* for five phases only you can use NM.
-- *(b)* Sign-up, the allowance and the website first, then the heart. There is something to show people sooner, but it all rests on advice nobody has seen yet.
-
-**BQ-2. What does your go-ahead cover?**
-- *(a) Recommended:* one phase. Within it, each finished slice is reported to you, you can stop or change it at any time, and the next one begins. At the gate, everything waits for you. A paid run is still asked for
-  each time.
-- *(b)* One slice. Everything waits for your word 33 times. You have the closest hold on the work, and it will take longer.
-
-**BQ-3. What may the first paid phase cost?**
-- *(a) Recommended:* at most US$8 for Phase 2, which is the dearer end of the estimate in section 8. At each gate you set the next phase's limit from what was measured. A run that would pass the limit is not started. If scans and the reviewer's trials, which the estimate leaves out, use it up early, I come back to you before anything more is spent.
-- *(b)* Another figure of yours.
-
-**BQ-4. Which matters is NM measured on, and who writes the answer keys?** A key written by whoever built NM would miss what NM misses.
-- *(a) Recommended:* three invented matters in Phase 2, then three real ones of yours in Phase 4. I draft each matter and its key, going through the papers page by page. You, or an advocate you trust, correct the key **before** NM
-  sees the matter.
-- *(b)* Real matters from the start. They are the better test, but then the whole of Phase 4 has to come before the heart can be measured.
-
-**BQ-5. What is NM written with?**
-- *(a) Recommended:* Python for both programs, with FastAPI, a widely used tool for web servers. The screens are plain web pages with a little script, and no larger toolkit. *Why:* every piece you agreed to take from the archive is in Python,
-  and so are the library's search tools; the accepted mock-ups are already plain pages; and one language is the least for a very small team to look after. Every outside package is fixed to one exact version, with a note saying why NM needs it.
-- *(b)* The same programs, with the screens in a larger toolkit such as React. It makes complicated screens easier to build, and brings a second language and several hundred more packages to keep safe.
-
-Your answer goes into 02 through a decision record.
-
-**BQ-6. How does NM open?**
-- *(a) Recommended:* to a few advocates you invite, for about a month, with new accounts a day set low. It then opens to all. *Why:* their first mistakes and NM's are found while they are few, and one month's bill is seen before there are many.
-- *(b)* To everyone at once, at the 20 new accounts a day the design starts from.
+| # | Question | Answer |
+|---|---|---|
+| BQ-1 | Which comes first: the heart, or the doors? | The heart, in the order above |
+| BQ-2 | What does a go-ahead cover? | One phase. Each finished slice is reported, and the owner can stop or change it at any time. Each paid run is still asked for |
+| BQ-3 | What may the first paid phase cost? | At most US$8 for Phase 2. At each gate the owner sets the next phase's limit. A run that would pass the limit is not started. If scans and the reviewer's trials, which the estimate leaves out, use it up early, the owner is asked before anything more is spent |
+| BQ-4 | Which matters is NM measured on, and who writes the answer keys? | Three invented ones in Phase 2, then three real ones of the owner's in Phase 4. Claude drafts each matter and its key, going through the papers page by page. The owner, or an advocate the owner trusts, corrects the key before NM sees the matter |
+| BQ-5 | What is NM written with? | Python, with FastAPI and plain web pages (02, AD-21) |
+| BQ-6 | How does NM open? | To a few invited advocates for about a month, then to all |

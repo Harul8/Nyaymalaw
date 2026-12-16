@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.12 apply DR-007 to DR-013, DR-015, DR-017 to DR-019 and DR-021. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018, DR-019). No question is open (section 13). |
+| Status | Accepted by the owner on 15 December 2026, as version 1.0. It changes only through a decision record in `docs/decisions/`, which says what it replaces. Versions 1.1 to 1.13 apply DR-007 to DR-013, DR-015, DR-017 to DR-019, DR-021 and DR-022. Every decision in section 11 is the owner's (DR-002 to DR-008, DR-011, DR-012, DR-015, DR-018, DR-019, DR-022). No question is open (section 13). |
 | Date | 16 December 2026 |
 | Built on | 01 Requirements, version 1.14 (version 1.0 accepted 14 December 2026; DR-001 to DR-005, DR-007, DR-009 to DR-013, DR-015, DR-018 and DR-019 applied since). The design inputs X1 to X6 in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. |
 | Next | 03 Design details each part: its contracts, its data and the words its model is given. It starts on the owner's word. |
@@ -29,6 +29,7 @@
 | 1.10 | 15 Dec 2026 | What was deleted stays deleted after a restore ([DR-018](decisions/DR-018-late-papers-restores-last-days.md)): a locked list of recent deletions, numbers only, also goes to the backup storage, and restoring applies it. Sections 2, 7, 8, 9, 10 and 15, AD-12 and AD-19 follow. Section 15 names ten journeys. |
 | 1.11 | 16 Dec 2026 | Reuse, connections and agreeing ([DR-019](decisions/DR-019-reuse-connections-and-agreeing.md)): what may be taken from the archive is decided (section 12, AD-14); the case index and the model that searches by meaning join the library (sections 8 and 9); NM sends only over a connection that nothing has opened on the way (sections 2, 7 and 10); and a user also accepts the notice on sharing, and accepts again when a text changes (AD-15). |
 | 1.12 | 16 Dec 2026 | What Windows itself may send ([DR-021](decisions/DR-021-what-windows-may-send.md)): the antivirus program sends its maker no file, and nothing that a paper could be read from; the same holds for Windows' crash reports (section 10). |
+| 1.13 | 16 Dec 2026 | What NM is written with ([DR-022](decisions/DR-022-build-plan-accepted.md)): Python for both programs, and plain web pages (AD-21, new). The settings of the antivirus program and of Windows are put right before NM's first real call to the AI provider, and not only before a real matter (section 10). |
 
 ## How to read this document
 
@@ -391,11 +392,11 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
   - Some antivirus programs open a computer's encrypted connections to look inside them. They could then read what NM sends, and their makers are
     not approved processors.
   - The gateway sends only when the certificate it is shown is the service's own. Otherwise it refuses, and the owner is told.
-  - On NM's computer the antivirus program is set not to open NM's connections, before any real matter is worked on.
+  - On NM's computer the antivirus program is set not to open NM's connections, before NM's first real call to the AI provider (DR-022). Otherwise NM would refuse that call.
 - **What the computer's own programs may send (FR-35, DR-021).** The antivirus program, and Windows when a program crashes, can send things to their maker without NM having any part in it.
   - The rule: no file leaves, and nothing that a paper could be read from.
   - The antivirus program may ask its maker about a suspicious file by facts such as its size and its fingerprint. These are not matter material. The privacy notice names them.
-  - Windows sends no contents of a crash. Both are set before any real matter is worked on, and NM's health check looks at them.
+  - Windows sends no contents of a crash. Both are set before NM's first real call to the AI provider (DR-022), and NM's health check looks at them.
 - **Uploads (FR-60).** Every file is checked for malware before the paper reader or any model sees it. NM needs a malware
   checker wherever it runs; while the checker is unavailable, files wait unread.
 - **Governing the models (FR-33, FR-36).**
@@ -415,8 +416,8 @@ Earlier work on hosting elsewhere is kept for reference in `Archived/docs/HOSTIN
 
 *Why this section exists: each of these choices shapes much of what follows, and each has realistic alternatives. They are set
 out for the owner's yes, and once accepted each is recorded in `docs/decisions/`. AD-1, AD-2, AD-4 and AD-7 to AD-14 were
-accepted in DR-005, AD-5 and AD-6 in DR-006, AD-3 in DR-003 and DR-004, and AD-15 to AD-20 in DR-002. DR-011 changed AD-3
-and AD-5, DR-012 changed AD-15, and DR-015 changed AD-11 and AD-15. Their details are worked out in 03.*
+accepted in DR-005, AD-5 and AD-6 in DR-006, AD-3 in DR-003 and DR-004, AD-15 to AD-20 in DR-002, and AD-21 in DR-022. DR-011 changed
+AD-3 and AD-5, DR-012 changed AD-15, and DR-015 changed AD-11 and AD-15. Their details are worked out in 03.*
 
 **AD-1. One lead owns the matter.** Accepted by the owner (DR-005).
 - *Serves:* Q-4; FR-09, FR-15, FR-16, FR-26.
@@ -716,6 +717,20 @@ AQ-2 and on backups (DR-002).
   - last, run more workers. That needs a store more than one machine can write to. The store is therefore reached only
     through its own part (part 5), so it can move to a database server without the other parts changing.
 - *Measured:* whether 50 users fit on the owner's computer is measured before launch (section 15).
+
+**AD-21. NM is written in Python, and its screens are plain web pages.** The owner's answer to BQ-5 of 04 (DR-022).
+- *Serves:* Q-9 and D-3, because one language is the least for a very small team to look after; Q-2, because fewer packages from outside are
+  fewer ways in.
+- *Options:*
+  - (a) Python for both programs, and screens made of plain web pages with a little script;
+  - (b) the same programs, with the screens in a larger toolkit such as React.
+- *Decided:* (a), with FastAPI, a widely used tool for web servers.
+- *Why:* every piece that may be taken from the archive (AD-14) is in Python, and so are the tools that search the library; and the accepted screens
+  are already drawn as plain pages.
+- *Consequences:*
+  - Every outside package is fixed to one exact version, with a note saying why NM needs it.
+  - NM has a copy of Python of its own, installed with it, so that no other program on the computer can change or remove it.
+  - A screen that grew very complicated would take more work to build this way.
 
 ## 12. What could be reused
 

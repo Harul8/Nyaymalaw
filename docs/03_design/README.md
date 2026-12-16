@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Draft 0.37, for the owner's review. Each file is reviewed and accepted on its own. |
+| Status | Draft 0.38, for the owner's review. Each file is reviewed and accepted on its own. |
 | Date | 16 December 2026 |
-| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.12, with the decision records DR-001 to DR-021. |
-| Next | 04 Build plan: the phases and thin slices, each with the checks that show it works. |
+| Built on | [01 Requirements](../01_requirements.md), version 1.14, and [02 Architecture](../02_architecture.md), version 1.13, with the decision records DR-001 to DR-022. |
+| Next | [04 Build plan](../04_build_plan.md), accepted as version 1.0: the phases and thin slices, each with the checks that show it works. |
 
 | Version | Date | Change |
 |---|---|---|
@@ -46,6 +46,7 @@
 | 0.35 | 16 Dec 2026 | DQ-24 to DQ-29 and the ten boards drawn last accepted ([DR-019](../decisions/DR-019-reuse-connections-and-agreeing.md)): the pieces that may be taken from the archive; the search by meaning, and the case index, as part of the library; Acts' names; a connection that nothing opens on the way; and three texts to accept at registration, and again when one changes. 01 (version 1.14) and 02 (version 1.11) follow, and four boards with them. Found while writing it in: if NM refuses a connection that has been opened, its own warning mail is refused too, so the outside check now tells the owner; unlocked copies of papers lay on the disk while they were checked and converted, with nothing said about removing them; and Norton says that it goes on sending some things even when told not to (DQ-30, the one question now open). |
 | 0.36 | 16 Dec 2026 | DQ-30 accepted ([DR-020](../decisions/DR-020-defender-on-nms-computer.md)): Windows' own Defender takes Norton's place on NM's computer before any real matter, and never sends a file; NM's health check looks at its settings; and an unlocked working copy is named with a random number, never with the paper's name. Found while writing it in: with files never sent, Defender still sends Microsoft facts about a suspicious file, unless a second setting is off, which makes it weaker. DR-019's rule as it stands means both are off; whether to keep the second one on is DQ-31, the one question now open. |
 | 0.37 | 16 Dec 2026 | DQ-31 accepted ([DR-021](../decisions/DR-021-what-windows-may-send.md)): Defender may ask Microsoft about a suspicious file by facts such as its size and fingerprint, and never sends the file; the privacy notice and the Trust page say so. 02 follows (version 1.12). Found while writing it in: Windows' own crash reports could have carried a paper's words to Microsoft, and this computer was set to allow it; that is now closed in the data file, and looked at by the health check. No question is open. |
+| 0.38 | 16 Dec 2026 | The build plan is accepted ([DR-022](../decisions/DR-022-build-plan-accepted.md)). Defender takes Norton's place before NM's first real call to the AI provider, and not only before a real matter (part 9, section 3.1). 02 follows (version 1.13), and says what NM is written with. |
 
 ## How to read this design
 
@@ -71,7 +72,7 @@ The design is split into files, so that each part can be designed, reviewed and 
 | [Part 6: the turn runner](part-06-turn-runner.md) | How turns run and resume, Stop and Continue, safety stops, which turn starts next, restarts, NM's own jobs | Draft 0.8 |
 | [Part 7: the engine](part-07-engine.md) | The lead's rounds and view, research, making a reply safe, the other side's case, the review | Draft 0.8 |
 | [Part 8: code's checks](part-08-checks.md) | The checks on every reply, which replies are reviewed, the notes code adds, working out dates and amounts | Draft 0.8 |
-| [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.11 |
+| [Part 9: the paper reader](part-09-paper-reader.md) | The malware check, kinds of file, hidden text, reading scans and voice notes, translating | Draft 0.12 |
 | [Part 10: authority sources](part-10-authority-sources.md) | The held library, reading exactly, admitting documents, web search | Draft 0.5 |
 | [Part 1: the web page](part-01-web-page.md) | The look, every screen, the picture of how NM works, the privacy notice and terms; the mock-ups | Draft 0.23 |
 | [Part 2: the front door](part-02-front-door.md) | Its cards (H1, H2, H5, H11, H37, H41, H51 to H53, H56, H60, H61), account states, sessions, requests from elsewhere, failures, tests | Draft 0.12 |
