@@ -32,3 +32,7 @@ where it fits the new design, and each reuse is named where it is made.
 The design discussion of 14 December 2026 is kept in the appendix of `Archived/docs/architecture/ARCHITECTURE.md`. It covers the
 research on how a lead agent and its sub-agents should be built, the proposed agent team, the handshake between agents, silent
 failures in the earlier engine, and checkpoints. It is input to 02 and 03, not a decision.
+
+The guidelines discussed on 16 December 2026, after 01 version 2.0, are in [Guidelines](guidelines.md): eight principles for the
+architecture, and how they apply to the engine, the parts, the models, growth, storage, testing and building, with what the
+current design must change and the decisions still to take. They are input to the next pass over 02, 03 and 04, not a decision.
