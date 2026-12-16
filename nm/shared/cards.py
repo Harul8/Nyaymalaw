@@ -39,7 +39,7 @@ def identifier(*words: str) -> Kind:
     unknown = set(words) - identifiers.WORDS
     if unknown or not words:
         raise ValueError(f"no identifier is given to {sorted(unknown)}")
-    return _kind("an identifier of " + " or ".join(f"a {word}" for word in words),
+    return _kind("an identifier of " + " or ".join(f"{'an' if word[0] in 'aeiou' else 'a'} {word}" for word in words),
                  lambda value: any(identifiers.is_identifier(value, word) for word in words))
 
 

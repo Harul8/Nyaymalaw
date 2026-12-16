@@ -1,21 +1,57 @@
-"""The web server's addresses."""
+"""The web server's answers: open, with everything behind it, or closed, when NM cannot open its store
+(docs/03_design/part-02-front-door.md, section 3.8)."""
 from __future__ import annotations
 
-from fastapi import FastAPI
+import threading
 
-from nm.front_door import files
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+
+from nm import web_page
+from nm.front_door import addresses, files
+from nm.front_door.door import Door, Parts
 from nm.front_door.headers import Headers
+from nm.front_door.words import told
 
 
-def build() -> FastAPI:
-    # The framework's own pages, which would list every address to anyone, are off.
-    app = FastAPI(title="NM", docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(Headers)
+def build(parts: Parts, stopping: threading.Event) -> FastAPI:
+    app = _bare()
     app.include_router(files.routes())
+    app.include_router(addresses.routes(Door(parts), stopping))
 
     @app.get("/are-you-there")
     def are_you_there() -> dict[str, bool]:
         """H37, for the check outside the computer: whether NM is working, and nothing else."""
         return {"working": True}
 
+    @app.exception_handler(RequestValidationError)
+    def not_understood(_: Request, __: RequestValidationError) -> Response:
+        # The framework's own answer would repeat what was sent.
+        return JSONResponse({"told": told("access.other_site")}, status_code=400)
+
+    return app
+
+
+def closed() -> FastAPI:
+    """Every address gives one plain page, which needs nothing from the store. No message, no file and no sign-in is taken."""
+    app = _bare()
+    app.include_router(files.routes(pages={}))
+
+    @app.get("/are-you-there")
+    def are_you_there() -> Response:
+        return JSONResponse({"working": False}, status_code=503)
+
+    @app.api_route("/{anything:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+    def unavailable(anything: str) -> Response:
+        page = web_page.FILES[web_page.UNAVAILABLE]
+        return Response(page.read_bytes(), status_code=503, media_type=web_page.KINDS[page.suffix], headers={"retry-after": "300"})
+
+    return app
+
+
+def _bare() -> FastAPI:
+    # The framework's own pages, which would list every address to anyone, are off.
+    app = FastAPI(title="NM", docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(Headers)
     return app

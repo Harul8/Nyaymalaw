@@ -1,0 +1,71 @@
+"""The cards the front door provides to the web page (docs/03_design/part-02-front-door.md, section 2). Each grows to its full version 1 as
+the slices that need it are built (docs/04_build_plan.md, section 6).
+
+Who is asking comes from the signed-in session, never from the request. So `account` below is always filled in by the front door.
+"""
+from __future__ import annotations
+
+from nm.gateway.cards import PROVIDERS
+from nm.shared.cards import Card, Task, either, group, identifier, many, moment, one_of, optional, required, whole_number, words, written_as
+
+_account = required(identifier("user"), "the account, from the session")
+_matter = required(identifier("matter"), "the matter")
+_secret = written_as("a secret made by NM", r"[A-Za-z0-9_-]{20,200}")
+_provider = required(one_of(*PROVIDERS), "Google or Microsoft")
+_TURN = ("waiting", "running", "paused", "stopped", "done")
+
+H1 = Card(
+    "H1", "Sign in", "front door", "web page",
+    "Let a person in through their Google or Microsoft account.",
+    # Registering, and an account that is suspended or being closed, come with S24 and S26.
+    {"start": Task("Sets a one-use check value, and sends the browser to the provider's own sign-in page.", takes={"provider": _provider}, gives={
+        "check": required(_secret, "the check value, for a short-lived cookie"),
+        "page": required(words(), "the address of the provider's sign-in page")}),
+     "return": Task("Asks the gateway who the person is, finds or makes their account, and opens a session.", takes={
+         "provider": _provider,
+         "code": required(written_as("what the provider gave the browser", r"[\x21-\x7e]{1,4096}"), "what the provider gave the browser"),
+         "check": required(_secret, "the check value that came back"),
+         "kept": required(_secret, "the check value the browser's cookie held"),
+     }, gives={"session": required(_secret, "the session's secret, for a cookie the page's scripts cannot read")}),
+     "sign_out": Task("Ends this session.", takes={"session": required(_secret, "the session's secret")}, gives={})},
+    failures=("access.signin_failed", "store.busy", "store.write_failed"), side_effects="An account and a session saved", bound=30)
+
+H2 = Card(
+    "H2", "Send a message", "front door", "web page",
+    "Take what the advocate sent, and say it was received only once it is saved.",
+    # Files come with S35, and the allowance is looked at first from S26.
+    {"send": Task("Passes the message to the matter store, which saves it and queues or continues the turn.", takes={
+        "account": _account,
+        "matter": required(either(identifier("matter"), one_of("new")), "the matter, or new to start one"),
+        "words": required(words(), "the message"),
+        "request": required(identifier("request"), "the page's own number for this message: sent again, it is saved once"),
+    }, gives={
+        "matter": _matter,
+        "number": required(whole_number(1), "the message's place in the conversation"),
+        "ahead": required(whole_number(), "how many turns wait ahead of it")})},
+    failures=("store.busy", "store.write_failed", "access.not_yours"), side_effects="The message and its turn are saved", bound=1)
+
+_entry = {
+    "number": required(whole_number(1), "its place in the conversation"),
+    "whose": required(one_of("message", "reply", "question"), "whose it is"),
+    "words": required(words(), "its words"),
+    "at": required(moment(), "when"),
+    "answers": optional(whole_number(1), "the place of the question it answers"),
+}
+
+H5 = Card(
+    "H5", "Progress", "front door", "web page",
+    "Show the advocate what NM is doing, as it happens, and catch up after a break.",
+    {"follow": Task("What has changed in the matter since a given change. It holds no label, no code and no internal name.", takes={
+        "account": _account, "matter": _matter,
+        "after": optional(whole_number(), "the number of the last change the page has shown"),
+        "wait": optional(whole_number(0, 25), "how many seconds to wait for news"),
+    }, gives={
+        "name": required(words(), "the matter's name"),
+        "last": required(whole_number(), "the number of the last change, to follow from next"),
+        "entries": required(many(group(**_entry)), "each new message, question and reply, in order"),
+        "progress": required(many(words()), "each new line on what NM is doing"),
+        "state": required(one_of(*_TURN), "what NM is doing with the matter"),
+        "ahead": required(whole_number(), "how many turns wait ahead"),
+        "told": optional(words(), "why it is paused, in plain words")})},
+    failures=("access.not_signed_in", "access.not_yours"), side_effects="None", bound=1)

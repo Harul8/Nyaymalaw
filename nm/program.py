@@ -17,8 +17,9 @@ from nm.shared.place import folder_given
 STOP_WITH_INPUT = "--stop-when-input-closes"
 
 
-def run(name: str, work: Callable[[threading.Event], object]) -> int:
-    """Runs a program's work until it ends. The work is given the sign that it should stop."""
+def run(name: str, work: Callable[[threading.Event], object], *, closed: Callable[[threading.Event], object] | None = None) -> int:
+    """Runs a program's work until it ends. The work is given the sign that it should stop. `closed` is what the program does instead when
+    its store cannot be opened; without it, the program ends."""
     stopping = threading.Event()
 
     def ask_to_stop(*_) -> None:
@@ -36,7 +37,9 @@ def run(name: str, work: Callable[[threading.Event], object]) -> int:
     except Failure as error:
         record_failure(error, part=name)
         say(name, "there is no store it can use. A new one is made with: python -m nm.installation")
-        return 1
+        if closed is None:
+            return 1
+        work = closed
     this_run = {"event": identifiers.new("event"), "belongs_to": records.run(), "step": "run", "part": name}
     records.event(edge="start", **this_run)
     try:
@@ -50,3 +53,8 @@ def run(name: str, work: Callable[[threading.Event], object]) -> int:
         records.close()
     say(name, "ended")
     return 0
+
+
+def when_asked_to_stop(stopping: threading.Event, do: Callable[[], object]) -> None:
+    """Does this as soon as the program is asked to stop, whatever else it is doing."""
+    threading.Thread(target=lambda: (stopping.wait(), do()), name="stop", daemon=True).start()

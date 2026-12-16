@@ -12,7 +12,9 @@ KINDS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
 
 #: The address each page is served at, and its file.
-PAGES = {"/": "working.html"}
+PAGES = {"/": "nm.html"}
+#: What every address gives when NM cannot open its store (part-02, section 3.8).
+UNAVAILABLE = "unavailable.html"
 
 #: Each file's name under /static/, and where it is.
 FILES = {path.name: path for path in sorted(FOLDER.rglob("*")) if path.is_file()}

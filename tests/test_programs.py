@@ -106,9 +106,27 @@ def test_a_program_that_cannot_start_says_so(folder):
     assert one.returncode != 0 and "FAILED unclassified" in said
 
 
-@pytest.mark.parametrize("module", ["nm.worker", "nm.web_server"])
-def test_with_no_store_nothing_is_made_and_the_program_says_why(module, tmp_path):
-    one = started(module, tmp_path / "nothing")
+def test_with_no_store_nothing_is_made_and_the_worker_says_why(tmp_path):
+    one = started("nm.worker", tmp_path / "nothing")
     _, said = one.communicate(timeout=20)
     assert one.returncode == 1 and "FAILED store.file_missing" in said and "nm.installation" in said
     assert not (tmp_path / "nothing").exists()
+
+
+@pytest.mark.parametrize("lost", ["the whole folder", "matters.db", "accounts.db", "records.db", "store.key"])
+def test_with_part_of_its_store_lost_the_web_server_says_that_nm_is_unavailable(lost, folder):
+    if lost == "the whole folder":
+        folder = folder.parent / "nothing"
+    else:
+        (folder / lost).unlink()
+    port = a_free_port()
+    one = started("nm.web_server", folder, "--stop-when-input-closes", "--port", str(port))
+    until = time.monotonic() + 20
+    while gone(port) and time.monotonic() < until:
+        time.sleep(0.05)
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5)
+    assert caught.value.code == 503 and b"NM is unavailable" in caught.value.read()
+    _, said = one.communicate(timeout=20)
+    assert one.returncode == 0 and "FAILED store." in said
+    assert not (folder / lost).exists(), "nothing is made in its place"

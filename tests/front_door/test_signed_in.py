@@ -1,0 +1,240 @@
+"""Signing in, and what stands before every request (docs/03_design/part-02-front-door.md, sections 2.1, 3.2, 3.3 and 7)."""
+import json
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from nm.front_door.addresses import CHECK, SESSION
+from nm.front_door.words import TOLD, told
+from nm.shared import clock, identifiers
+from nm.shared.failures import CODES, Failure
+
+HOME = "https://testserver"
+
+
+class Person:
+    """Someone's browser."""
+
+    def __init__(self, nm):
+        self.web = TestClient(nm.app, base_url=HOME)
+
+    def sign_in(self, code="first-advocate", provider="google"):
+        there = self.web.get(f"/sign-in/{provider}", follow_redirects=False)
+        check = there.headers["location"].partition("check=")[2]
+        return self.web.get("/sign-in/return", params={"check": check, "code": code}, follow_redirects=False)
+
+    def me(self):
+        return self.web.get("/api/me").json()
+
+    def send(self, words="Can my client still sue?", matter="new", request=None, headers=None, **more):
+        return self.web.post("/api/messages", json={"matter": matter, "words": words, "request": request or identifiers.new("request"), **more},
+                             headers={"origin": HOME, "x-nm-page": self.me().get("page_value", "")} | (headers or {}))
+
+
+@pytest.fixture
+def nm(whole):
+    return whole(HOME, working=False)
+
+
+@pytest.fixture
+def advocate(nm):
+    one = Person(nm)
+    one.sign_in()
+    return one
+
+
+@pytest.fixture
+def another(nm):
+    one = Person(nm)
+    one.sign_in("second-advocate")
+    return one
+
+
+# -------------------------------------------------------------------------------------------------------------------- H1, sign in ---
+
+def test_a_person_signs_in_and_finds_the_same_account_again(nm):
+    one, same, other = Person(nm), Person(nm), Person(nm)
+    assert one.me() == {"signed_in": False, "ways_in": ["google", "microsoft"]}
+    back = one.sign_in()
+    assert back.headers["location"] == "/" and one.me()["signed_in"]
+    same.sign_in()
+    other.sign_in("second-advocate")
+    assert one.me()["person"] == same.me()["person"] != other.me()["person"]
+    by_microsoft = Person(nm)
+    by_microsoft.sign_in(provider="microsoft")
+    assert by_microsoft.me()["person"] != one.me()["person"], "two accounts are never joined because their addresses match"
+
+
+def test_the_session_is_out_of_reach_of_scripts_and_of_other_sites(nm):
+    cookie = next(one for one in Person(nm).sign_in().headers.get_list("set-cookie") if one.startswith(SESSION + "="))
+    assert SESSION.startswith("__Host-")
+    for wanted in ("HttpOnly", "Secure", "SameSite=lax", "Path=/"):
+        assert wanted in cookie
+    assert "Domain" not in cookie
+
+
+def test_the_store_holds_no_secret_and_no_address_in_the_clear(nm):
+    one = Person(nm)
+    one.sign_in()
+    with nm.accounts._database.reading() as db:
+        kept = json.dumps([[str(value) for value in row] for table in ("account", "way_in", "session") for row in db.execute(f"SELECT * FROM {table}")])
+    assert one.web.cookies[SESSION] not in kept and "example.com" not in kept and "first-advocate" not in kept
+
+
+@pytest.mark.parametrize("what", ["cancelled", "another check value", "no check value", "a provider NM does not use"])
+def test_a_sign_in_that_does_not_finish_opens_nothing_and_says_so(nm, what):
+    one = Person(nm)
+    if what == "cancelled":
+        answer = one.sign_in("cancelled")
+    elif what == "another check value":
+        one.web.get("/sign-in/google", follow_redirects=False)
+        answer = one.web.get("/sign-in/return", params={"check": "x" * 43, "code": "first-advocate"}, follow_redirects=False)
+    elif what == "no check value":
+        answer = one.web.get("/sign-in/return", params={"check": "x" * 43, "code": "first-advocate"}, follow_redirects=False)
+    else:
+        answer = one.web.get("/sign-in/elsewhere", follow_redirects=False)
+    assert answer.headers["location"] == "/?sign-in=did-not-finish" and not one.me()["signed_in"]
+
+
+def test_a_check_value_works_once(nm):
+    one = Person(nm)
+    there = one.web.get("/sign-in/google", follow_redirects=False)
+    check = there.headers["location"].partition("check=")[2]
+    back = {"check": check, "code": "first-advocate"}
+    assert one.web.get("/sign-in/return", params=back, follow_redirects=False).headers["location"] == "/"
+    assert CHECK not in one.web.cookies
+    assert "did-not-finish" in one.web.get("/sign-in/return", params=back, follow_redirects=False).headers["location"]
+
+
+def test_a_session_ends_when_signed_out_unused_or_too_old(nm):
+    now = clock.now()
+    with clock.set_to(now):
+        left, unused, used = Person(nm), Person(nm), Person(nm)
+        for one in (left, unused, used):
+            one.sign_in()
+        secret = left.web.cookies[SESSION]
+        assert left.web.post("/api/sign-out", headers={"origin": HOME, "x-nm-page": left.me()["page_value"]}).status_code == 200
+        assert not left.me()["signed_in"] and nm.accounts.who(secret) is None, "its secret opens nothing any more"
+    for hours in range(1, 12):
+        with clock.set_to(now + timedelta(hours=hours, minutes=-1)):
+            assert used.me()["signed_in"]
+    with clock.set_to(now + timedelta(hours=2, seconds=1)):
+        assert not unused.me()["signed_in"]
+    with clock.set_to(now + timedelta(hours=12, seconds=1)):
+        assert not used.me()["signed_in"]
+
+
+# -------------------------------------------------------------------------------------------------------- what stands before all ---
+
+def test_with_no_session_nothing_is_given_and_nothing_is_taken(nm):
+    one, matter = Person(nm), identifiers.new("matter")
+    for answer in (one.web.get("/api/matters"), one.web.get(f"/api/matters/{matter}"), one.web.get(f"/api/matters/{matter}/progress"), one.send(),
+                   one.web.post("/api/sign-out")):
+        assert (answer.status_code, answer.json()) == (401, {"told": "Please sign in."})
+
+
+@pytest.mark.parametrize("headers", [{"origin": "https://elsewhere.example"}, {"origin": "null"}, {"x-nm-page": ""}, {"x-nm-page": "0" * 64}])
+def test_a_change_from_another_site_or_without_the_pages_value_is_refused(nm, advocate, headers):
+    """F27 (docs/03_design/journeys.md), on the way in."""
+    answer = advocate.send(headers=headers)
+    assert (answer.status_code, answer.json()["told"]) == (403, told("access.other_site"))
+    without = advocate.web.post("/api/messages", json={}, headers={"x-nm-page": advocate.me()["page_value"]})
+    assert without.status_code == 403, "a change that does not say where it comes from"
+    assert advocate.web.get("/api/matters").json() == {"matters": []}
+
+
+def test_another_accounts_matter_is_not_found_whatever_is_asked_of_it(nm, advocate, another):
+    """F27, for a matter. A matter that does not exist gets the same answer."""
+    theirs = advocate.send("My client bought a plot at Kondapur.").json()["matter"]
+    for matter in (theirs, identifiers.new("matter")):
+        for answer in (another.web.get(f"/api/matters/{matter}"), another.web.get(f"/api/matters/{matter}/progress"), another.send("Show me.", matter)):
+            assert (answer.status_code, answer.json()) == (404, {"told": "This could not be found."})
+    assert another.web.get("/api/matters").json() == {"matters": []}
+    assert len(advocate.web.get(f"/api/matters/{theirs}").json()["entries"]) == 1
+
+
+def test_a_request_that_names_an_account_is_still_the_sessions(nm, advocate, another):
+    sent = another.send("Mine.", account=identifiers.new("user")).json()
+    assert another.web.get(f"/api/matters/{sent['matter']}").status_code == 200
+    assert advocate.web.get(f"/api/matters/{sent['matter']}").status_code == 404
+
+
+# ------------------------------------------------------------------------------------------------------------------ H2, sending ---
+
+def test_the_same_message_sent_twice_is_saved_once(advocate):
+    request = identifiers.new("request")
+    first, again = advocate.send(request=request), advocate.send(request=request)
+    assert first.json() == again.json()
+    assert len(advocate.web.get(f"/api/matters/{first.json()['matter']}").json()["entries"]) == 1
+
+
+@pytest.mark.parametrize("message", [{"words": " "}, {"words": None}, {"matter": "mine"}, {"request": "1"}, {"extra": "1"}])
+def test_a_message_that_does_not_fit_is_refused_and_nothing_is_saved(advocate, message):
+    """F28."""
+    sent = {"matter": "new", "words": "A message.", "request": identifiers.new("request")} | message
+    answer = advocate.web.post("/api/messages", json=sent, headers={"origin": HOME, "x-nm-page": advocate.me()["page_value"]})
+    assert answer.status_code == 400 and set(answer.json()) == {"told"}
+    assert advocate.web.get("/api/matters").json() == {"matters": []}
+
+
+@pytest.mark.parametrize("body", [b"", b"not JSON", b"[]", b'"words"'])
+def test_what_is_not_a_message_is_refused_without_being_repeated(advocate, body):
+    answer = advocate.web.post("/api/messages", content=body, headers={"origin": HOME, "x-nm-page": advocate.me()["page_value"],
+                                                                      "content-type": "application/json"})
+    assert answer.status_code == 400 and set(answer.json()) == {"told"}
+
+
+def test_when_the_store_is_busy_the_page_is_told_and_the_message_can_go_again(nm, advocate):
+    value, request = advocate.me()["page_value"], identifiers.new("request")
+    nm.kept._database.next_failures.append("store.busy")
+    sent = {"matter": "new", "words": "A message.", "request": request}
+    answer = advocate.web.post("/api/messages", json=sent, headers={"origin": HOME, "x-nm-page": value})
+    assert (answer.status_code, answer.json()["told"]) == (503, told("store.busy"))
+    assert advocate.web.post("/api/messages", json=sent, headers={"origin": HOME, "x-nm-page": value}).status_code == 200
+
+
+# --------------------------------------------------------------------------------------------------------- H5 and H7, what is shown ---
+
+def test_what_the_page_is_sent_holds_no_label_no_code_and_no_internal_name(nm, advocate):
+    sent = advocate.send().json()
+    turn, = nm.store.waiting()["turns"]
+    held = nm.store.claim(account=turn["account"], turn=turn["turn"], worker=identifiers.new("job"), seconds=60)
+    nm.store.set(account=turn["account"], turn=turn["turn"], hold=held["hold"], state="paused", code="gateway.provider_temporary")
+    said = advocate.web.get(f"/api/matters/{sent['matter']}")
+    assert said.json()["told"] == "The AI service is busy. Everything you wrote is saved."
+    for hidden in ("M1", "gateway.", turn["turn"], turn["account"], "provider"):
+        assert hidden not in said.text
+
+
+def test_the_words_told_are_whole_sentences_for_codes_on_the_list():
+    assert set(TOLD) <= set(CODES)
+    for words in TOLD.values():
+        assert words[0].isupper() and words.endswith(".")
+    assert told("paper.locked") == TOLD["unclassified"], "a code of a slice not yet built"
+
+
+def test_a_mistake_in_nms_own_code_is_told_plainly_and_repeats_nothing(nm, advocate, monkeypatch, capfd):
+    def broken(**_):
+        raise RuntimeError("Can my client still sue?")
+    sent = advocate.send().json()
+    monkeypatch.setattr(nm.store, "open", broken)
+    answer = advocate.web.get(f"/api/matters/{sent['matter']}")
+    assert (answer.status_code, answer.json()) == (500, {"told": told("unclassified")})
+    assert "still sue" not in capfd.readouterr().err
+
+
+def test_a_session_that_ends_while_its_page_follows_the_work_ends_the_stream(nm, advocate):
+    sent = advocate.send().json()
+    secret = advocate.web.cookies[SESSION]
+    looked = []
+
+    def follow_then_sign_out(**given):
+        looked.append(given["after"])
+        if len(looked) == 2:
+            nm.accounts.leave(secret)
+        return real(**given | {"wait": 0})
+    real, nm.store.open = nm.store.open, follow_then_sign_out
+    stream = advocate.web.get(f"/api/matters/{sent['matter']}/progress").text
+    assert stream.count("data: ") == 1 and len(looked) == 2
+    assert advocate.web.get(f"/api/matters/{sent['matter']}/progress").status_code == 401

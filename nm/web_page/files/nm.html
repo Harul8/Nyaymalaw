@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nyaymalaw</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/look.css">
+  <script type="module" src="/static/nm.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="name" href="#"><span class="mark" aria-hidden="true">NM</span> Nyaymalaw</a>
+    <nav id="places" aria-label="Workspace" hidden>
+      <a id="new-matter" href="#">+ New matter</a>
+      <button id="sign-out" type="button">Sign out</button>
+    </nav>
+  </header>
+
+  <nav id="recent" aria-labelledby="recent-title" hidden>
+    <h2 id="recent-title" class="small-title">Recent work</h2>
+    <ul id="matters"></ul>
+  </nav>
+
+  <main id="sign-in" class="middle" hidden>
+    <h1>Sign in</h1>
+    <p id="sign-in-told" class="told" role="alert" hidden></p>
+    <p id="sign-in-how">Use the Google or Microsoft account you work from.</p>
+    <p><a id="google" class="button wide" href="/sign-in/google" hidden>Continue with Google</a></p>
+    <p><a id="microsoft" class="button wide" href="/sign-in/microsoft" hidden>Continue with Microsoft</a></p>
+    <p id="sign-in-note" class="quiet">From Google or Microsoft, NM learns only which account is yours and its email address.</p>
+  </main>
+
+  <main id="work" hidden>
+    <div id="start">
+      <h1 id="start-title" tabindex="-1">Start a matter</h1>
+      <p>Say what has happened and what you need, as you would to a colleague.</p>
+    </div>
+    <div id="matter" hidden>
+      <h1 id="matter-name" tabindex="-1"></h1>
+      <ol id="conversation" aria-label="The conversation"></ol>
+    </div>
+    <section id="progress" aria-label="What NM is doing" role="status" hidden>
+      <p id="doing"></p>
+      <p id="doing-more" class="quiet"></p>
+    </section>
+    <p id="connection" class="told waiting" role="status" hidden></p>
+    <form id="write">
+      <label for="words" class="unseen">Write to NM</label>
+      <textarea id="words" rows="3" required></textarea>
+      <button id="send" type="submit">Send</button>
+    </form>
+    <p id="send-told" class="told" role="alert" hidden></p>
+  </main>
+
+  <dialog id="again" aria-labelledby="again-title">
+    <h2 id="again-title">Please sign in again</h2>
+    <p>Your sign-in has ended. What you have typed is still here.</p>
+    <p><button id="again-open" type="button" class="button">Sign in</button></p>
+    <p class="quiet">A small window opens. When you have signed in there, this page goes on.</p>
+  </dialog>
+
+  <noscript><p class="middle">NM needs JavaScript, which is turned off in this browser.</p></noscript>
+</body>
+</html>

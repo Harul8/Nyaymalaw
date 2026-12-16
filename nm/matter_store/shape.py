@@ -13,7 +13,7 @@ NAME = "matters.db"
 SHAPE = Shape("matters", 1, """
 CREATE TABLE matter (
   id TEXT NOT NULL PRIMARY KEY, account TEXT NOT NULL, title BLOB, began TEXT NOT NULL, last_message TEXT NOT NULL,
-  last_opened TEXT, changes INTEGER NOT NULL DEFAULT 0,
+  last_opened TEXT, changes INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0,
   state TEXT NOT NULL CHECK (state IN ('current', 'archived', 'deleted')), stamp TEXT NOT NULL) STRICT;
 CREATE INDEX matter_of ON matter (account, state, last_message);
 
@@ -28,6 +28,10 @@ CREATE TRIGGER entry_goes_only_with_its_matter BEFORE DELETE ON entry
   WHEN (SELECT state FROM matter WHERE id = OLD.matter) IS NOT 'deleted'
   BEGIN SELECT RAISE (ABORT, 'a saved entry goes only with its matter'); END;
 
+CREATE TABLE reply (
+  matter TEXT NOT NULL, number INTEGER NOT NULL, form TEXT NOT NULL, instructions TEXT NOT NULL, models TEXT NOT NULL, library TEXT,
+  stamp TEXT NOT NULL, PRIMARY KEY (matter, number), FOREIGN KEY (matter, number) REFERENCES entry (matter, number)) STRICT;
+
 CREATE TABLE turn (
   id TEXT NOT NULL PRIMARY KEY, matter TEXT NOT NULL REFERENCES matter, account TEXT NOT NULL, entry INTEGER NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('waiting', 'running', 'paused', 'stopped', 'done')), code TEXT,
@@ -37,6 +41,16 @@ CREATE TABLE turn (
   rounds INTEGER NOT NULL DEFAULT 0, total_cost INTEGER NOT NULL DEFAULT 0, change INTEGER NOT NULL, stamp TEXT NOT NULL) STRICT;
 CREATE UNIQUE INDEX one_open_turn ON turn (matter) WHERE state <> 'done';
 CREATE INDEX line ON turn (state, in_line);
+
+CREATE TABLE step (
+  turn TEXT NOT NULL REFERENCES turn, name TEXT NOT NULL, matter TEXT NOT NULL REFERENCES matter, attempt INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('started', 'done', 'failed')), code TEXT, produced BLOB, instructions TEXT, model TEXT,
+  tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, cost INTEGER NOT NULL DEFAULT 0,
+  began TEXT NOT NULL, ended TEXT, stamp TEXT NOT NULL, PRIMARY KEY (turn, name)) STRICT;
+
+CREATE TABLE progress (
+  matter TEXT NOT NULL REFERENCES matter, change INTEGER NOT NULL, turn TEXT NOT NULL REFERENCES turn, event TEXT, words BLOB NOT NULL,
+  at TEXT NOT NULL, stamp TEXT NOT NULL, PRIMARY KEY (matter, change)) STRICT;
 
 CREATE TABLE inbox (
   matter TEXT NOT NULL, entry INTEGER NOT NULL, turn TEXT NOT NULL REFERENCES turn, step TEXT,

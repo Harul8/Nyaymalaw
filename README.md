@@ -17,4 +17,5 @@ A clean slate, begun 14 December 2026.
     .venv\Scripts\python -m pip install -r requirements.txt -r requirements-tests.txt
     .venv\Scripts\python -m playwright install chromium
     .venv\Scripts\python -m pytest                                              (the tests)
-    .venv\Scripts\python -m nm.start                                            (NM, at http://127.0.0.1:8080)
+    .venv\Scripts\python -m nm.installation                                     (makes NM's store, once)
+    .venv\Scripts\python -m standins.start                                      (NM, at http://127.0.0.1:8080, with a pretend sign-in and a pretend AI)

@@ -2,6 +2,7 @@
 never misread by another."""
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -23,6 +24,10 @@ class Stamp:
 
     def saved(self) -> dict[str, Any]:
         return {name: value for name, value in asdict(self).items() if value is not None}
+
+    def text(self) -> str:
+        """As it is kept beside the thing it stamps."""
+        return json.dumps(self.saved())
 
 
 #: For each step of change, how to turn the older format into the next one: {1: one_to_two, 2: two_to_three}.

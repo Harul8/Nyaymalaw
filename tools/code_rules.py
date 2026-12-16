@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAMS = frozenset({"installation", "program", "start", "web_server", "worker"})
 
-#: Calls that record an error. The second is how records itself does it when the records file cannot be written.
-RECORDS = frozenset({"record_failure", "_set_one_apart"})
+#: Calls that record an error: on its own, as the end of a step, and how records itself does it when the records file cannot be written.
+RECORDS = frozenset({"record_failure", "fails", "_set_one_apart"})
 CONNECTS = frozenset({"socket", "ssl", "http.client", "urllib.request", "urllib3", "httpx", "httpx2", "httpcore", "httpcore2", "requests", "aiohttp", "smtplib",
                       "imaplib", "poplib", "ftplib", "telnetlib", "nntplib", "xmlrpc", "websockets", "openai", "anthropic", "grpc"})
 CONNECTS_BY_CALL = frozenset({"open_connection", "create_connection", "start_tls", "sock_connect", "connect_ex"})

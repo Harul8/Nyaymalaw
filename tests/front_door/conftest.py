@@ -1,0 +1,85 @@
+"""NM whole, inside a test: the front door, the matter store's stand-in, and a worker with the scripted model."""
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from nm import matter_store
+from nm.engine import Engine
+from nm.front_door import accounts
+from nm.front_door.door import Parts
+from nm.front_door.server import build
+from nm.shared.database import InMemory
+from nm.shared.locking import Key
+from nm.turn_runner.loop import Loop
+from nm.turn_runner.runner import Runner
+from nm.web_server import serving
+from standins import matter_store as standin_store
+from standins.gateway import Scripted, pretend
+from standins.web_server import add_the_pretend_page, sign_in_page
+
+
+class Whole:
+    """`model` answers the lead. Without `working`, no worker runs, and a turn stays in line."""
+
+    def __init__(self, address: str, script=pretend, *, working=True):
+        self.kept, self.stopping = standin_store.make(), threading.Event()
+        self.store, self.model, key = matter_store.asked_by_card(self.kept), Scripted(script), Key.new()
+        self.accounts = accounts.Accounts(InMemory(accounts.SHAPE, key=key), key)
+        self.app = build(Parts(store=self.store, accounts=self.accounts, who_is=self.model.who_is,
+                               sign_in_pages=dict.fromkeys(("google", "microsoft"), sign_in_page), own_addresses=frozenset({address})), self.stopping)
+        add_the_pretend_page(self.app)
+        self.worker = threading.Thread(target=self._work, daemon=True)
+        if working:
+            self.worker.start()
+
+    def _work(self):
+        Loop(Runner(self.store, Engine(self.store, self.model)).next_work, say=lambda _: None).run(self.stopping)
+
+    def stop(self):
+        self.stopping.set()
+        self.kept.stop_waiting()
+        if self.worker.is_alive():
+            self.worker.join(10)
+        self.kept.close()
+
+
+@pytest.fixture
+def whole():
+    """Makes one: `whole(address, script, working=...)`."""
+    made = []
+
+    def make(*given, **named):
+        made.append(Whole(*given, **named))
+        return made[-1]
+    yield make
+    for one in made:
+        one.stop()
+
+
+@pytest.fixture
+def served(whole):
+    """The same, on an address of this computer that a browser can open."""
+    servers = []
+
+    def serve(script=pretend, **named):
+        import socket
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            port = free.getsockname()[1]
+        address = f"http://127.0.0.1:{port}"
+        one = whole(address, script, **named)
+        server = serving(one.app, port)
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        while not server.started:
+            time.sleep(0.01)
+        servers.append((one, server, thread))
+        return SimpleNamespace(address=address, nm=one)
+    yield serve
+    for one, server, thread in servers:
+        one.stopping.set()
+        one.kept.stop_waiting()
+        server.should_exit = True
+        thread.join(10)

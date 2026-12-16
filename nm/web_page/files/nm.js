@@ -1,0 +1,256 @@
+// NM's page (docs/03_design/part-01-web-page.md). It keeps nothing of its own beyond the screen: everything shown comes from the front
+// door, and what is typed is kept only in this page's memory, never in the browser's storage, because chambers share computers.
+
+const at = (id) => document.getElementById(id);
+const FIRST_TRY = 2000, SLOWEST_TRY = 30000;
+const DOING = { waiting: "NM at work", running: "NM at work", paused: "paused", stopped: "stopped" };
+
+const page = { value: null, matter: null, last: 0, stream: null, tries: 0, timer: null, sending: false };
+const drafts = new Map();   // what is typed in each matter's box, and in a new one's
+
+// ---------------------------------------------------------------------------------------------------------- asking the front door ---
+
+class Refused extends Error {
+  constructor(status, told) { super(told); this.status = status; this.told = told; }
+}
+
+async function ask(address, change) {
+  const answer = await fetch(address, change === undefined ? {} : {
+    method: "POST", headers: { "content-type": "application/json", "x-nm-page": page.value }, body: JSON.stringify(change),
+  });
+  const said = await answer.json().catch(() => ({}));
+  if (answer.ok) return said;
+  if (answer.status === 401) signInAgain();
+  throw new Refused(answer.status, said.told ?? "Something went wrong.");
+}
+
+function newRequest() {
+  const letters = "23456789abcdefghijkmnpqrstuvwxyz";
+  return "request-" + Array.from(crypto.getRandomValues(new Uint8Array(16)), (one) => letters[one & 31]).join("");
+}
+
+const wait = (time) => new Promise((done) => setTimeout(done, time));
+const nextTry = (tries) => Math.min(FIRST_TRY * 2 ** tries, SLOWEST_TRY);
+
+// ---------------------------------------------------------------------------------------------------------------------- showing ---
+
+function say(id, words) {
+  at(id).textContent = words ?? "";
+  at(id).hidden = !words;
+}
+
+function made(tag, words, name) {
+  const one = document.createElement(tag);
+  if (words !== undefined) one.textContent = words;
+  if (name) one.className = name;
+  return one;
+}
+
+function when(moment) {
+  const zone = { timeZone: "Asia/Kolkata" }, then = new Date(moment);
+  const day = (one) => one.toLocaleDateString("en-IN", { ...zone, day: "numeric", month: "long", year: "numeric" });
+  const time = then.toLocaleTimeString("en-IN", { ...zone, hour: "numeric", minute: "2-digit" });
+  return day(then) === day(new Date()) ? time : `${day(then)}, ${time}`;
+}
+
+function showEntry(entry) {
+  if (at(`entry-${entry.number}`)) return;
+  const one = made("li", undefined, entry.whose === "message" ? "yours" : "nms");
+  one.id = `entry-${entry.number}`;
+  const whose = made("p", entry.whose === "message" ? "You" : "NM", "whose");
+  const time = made("time", when(entry.at));
+  time.dateTime = entry.at;
+  whose.append(" · ", time);
+  one.append(whose, ...entry.words.split(/\n{2,}/).map((words) => made("p", words, "words")));
+  at("conversation").append(one);
+}
+
+function showProgress(news) {
+  const doing = {
+    waiting: news.ahead ? `Waiting in line: ${news.ahead} ahead of you` : "Received. NM is about to start",
+    running: news.progress.at(-1) ?? (page.doing || "NM is at work"),
+    paused: `NM has paused. ${news.told ?? ""}`,
+    stopped: "NM has stopped",
+  }[news.state];
+  page.doing = news.state === "running" ? doing : "";
+  at("progress").hidden = !doing;
+  at("progress").dataset.state = news.state;
+  if (!doing) return;
+  at("doing").textContent = doing;
+  at("doing-more").textContent = news.state === "paused" || news.state === "stopped" ? "Write to NM to carry on."
+    : "You can close this page: the reply will be here when you come back.";
+}
+
+async function showMatters() {
+  const { matters } = await ask("/api/matters");
+  at("recent").hidden = !matters.length;
+  at("matters").replaceChildren(...matters.map((matter) => {
+    const item = made("li"), link = made("a");
+    link.append(made("span", matter.name, "matter-name"));
+    link.href = `#${matter.matter}`;
+    if (matter.matter === page.matter) link.setAttribute("aria-current", "page");
+    const mark = matter.question_waiting ? "NM asks" : matter.new_reply && matter.matter !== page.matter ? "new reply" : DOING[matter.doing];
+    if (mark) link.append(" ", made("span", mark, "mark-of-work"));
+    item.append(link);
+    return item;
+  }));
+}
+
+// ----------------------------------------------------------------------------------------------------------- following a matter ---
+
+function take(news) {
+  page.last = news.last;
+  at("matter-name").textContent = news.name;
+  document.title = `${news.name} – Nyaymalaw`;
+  news.entries.forEach(showEntry);
+  showProgress(news);
+  if (news.entries.length) at("conversation").lastElementChild.scrollIntoView({ block: "nearest" });
+}
+
+function stopFollowing() {
+  page.stream?.close();
+  clearTimeout(page.timer);
+  page.stream = null;
+}
+
+function follow() {
+  stopFollowing();
+  const matter = page.matter;
+  const stream = page.stream = new EventSource(`/api/matters/${matter}/progress?after=${page.last}`);
+  stream.onopen = () => { page.tries = 0; say("connection"); };
+  stream.onmessage = (sent) => {
+    if (page.matter !== matter) return;
+    take(JSON.parse(sent.data));
+    showMatters().catch(() => {});
+  };
+  stream.onerror = async () => {
+    stream.close();
+    if (page.stream !== stream) return;
+    page.timer = setTimeout(follow, nextTry(page.tries++));
+    try {
+      const me = await ask("/api/me");
+      if (!me.signed_in) { stopFollowing(); signInAgain(); }
+    } catch {
+      say("connection", "The connection to NM was lost. Reconnecting…");
+    }
+  };
+}
+
+async function open(matter) {
+  if (page.shown !== undefined) drafts.set(page.shown, at("words").value);
+  stopFollowing();
+  Object.assign(page, { matter, shown: matter ?? "new", last: 0, tries: 0, doing: "" });
+  for (const id of ["connection", "send-told"]) say(id);
+  at("progress").hidden = true;
+  at("conversation").replaceChildren();
+  at("start").hidden = Boolean(matter);
+  at("matter").hidden = !matter;
+  at("words").value = drafts.get(page.shown) ?? "";
+  at("words").placeholder = matter ? "Write to NM, or correct a fact" : "What has happened, and what you need";
+  at("new-matter").toggleAttribute("aria-current", !matter);
+  if (!matter) {
+    document.title = "Nyaymalaw";
+    await showMatters();
+    return;
+  }
+  try {
+    const news = await ask(`/api/matters/${matter}`);
+    if (page.matter !== matter) return;
+    take(news);
+    follow();
+  } catch (refused) {
+    if (page.matter === matter && refused.status !== 401) {
+      at("matter-name").textContent = refused.told ?? "NM cannot be reached just now.";
+      at("write").hidden = refused.status === 404;
+    }
+  }
+  await showMatters();
+}
+
+function openWhatTheAddressSays() {
+  const matter = location.hash.slice(1);
+  at("write").hidden = false;
+  open(matter || null).then(() => at(matter ? "matter-name" : "start-title").focus({ preventScroll: true })).catch(() => {});
+}
+
+// --------------------------------------------------------------------------------------------------------------------- sending ---
+
+async function send(event) {
+  event.preventDefault();
+  const words = at("words").value;
+  if (page.sending || !words.trim()) return;
+  const from = page.shown, message = { matter: page.matter ?? "new", words, request: newRequest() };
+  page.sending = at("send").disabled = true;
+  say("send-told");
+  try {
+    let saved;
+    for (let tries = 0; !saved; tries++) {
+      try {
+        saved = await ask("/api/messages", message);
+      } catch (refused) {
+        if (refused instanceof Refused) throw refused;
+        // No answer came. The same message goes again under the same number, so it is saved once, whichever of them arrived.
+        say("send-told", "Checking whether your message was saved…");
+        await wait(nextTry(tries));
+      }
+    }
+    say("send-told");
+    drafts.delete(from);
+    if (page.shown === from && at("words").value === words) at("words").value = "";
+    if (from === "new" && page.shown === "new") location.hash = saved.matter;
+  } catch (refused) {
+    if (refused.status !== 401) say("send-told", `${refused.told} Your message is still in the box.`);
+  } finally {
+    page.sending = at("send").disabled = false;
+  }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ signing in ---
+
+function signInAgain() {
+  if (page.value && !at("again").open) at("again").showModal();
+}
+
+async function seeWhetherSignedInAgain() {
+  if (!at("again").open) return;
+  const me = await ask("/api/me").catch(() => ({}));
+  if (!me.signed_in) return;
+  // Someone else has signed in: nothing of the first person's stays on the screen.
+  if (me.person !== page.person) return location.replace("/");
+  page.value = me.page_value;
+  at("again").close();
+  if (page.matter) follow();
+}
+
+async function begin() {
+  if (window.name === "nm-sign-in" && window.opener) return window.close();
+  let me;
+  for (let tries = 0; !me; tries++) {
+    me = await ask("/api/me").catch(() => null);
+    if (!me) await wait(nextTry(tries));
+  }
+  const unfinished = new URLSearchParams(location.search).has("sign-in");
+  if (location.search) history.replaceState(null, "", "/" + location.hash);
+  if (!me.signed_in) {
+    for (const way of me.ways_in) at(way).hidden = false;
+    if (!me.ways_in.length) {
+      at("sign-in-how").textContent = "There is no way to sign in to this copy of NM yet.";
+      at("sign-in-note").hidden = true;
+    }
+    if (unfinished) say("sign-in-told", "Signing in did not finish. Please try again.");
+    at("sign-in").hidden = false;
+    return;
+  }
+  page.value = me.page_value;
+  page.person = me.person;
+  at("work").hidden = at("places").hidden = false;
+  openWhatTheAddressSays();
+}
+
+at("write").addEventListener("submit", send);
+at("sign-out").addEventListener("click", () => ask("/api/sign-out", {}).then(() => location.replace("/")).catch(() => {}));
+at("again-open").addEventListener("click", () => window.open("/sign-in/google", "nm-sign-in", "width=520,height=640"));
+at("again").addEventListener("cancel", (event) => event.preventDefault());
+window.addEventListener("hashchange", openWhatTheAddressSays);
+window.addEventListener("focus", () => { seeWhetherSignedInAgain(); if (page.value && !at("again").open) showMatters().catch(() => {}); });
+begin();

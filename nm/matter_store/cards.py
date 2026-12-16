@@ -5,8 +5,8 @@ card does not offer yet is named beside it.
 """
 from __future__ import annotations
 
-from nm.shared.cards import (Card, Task, either, failure_code, group, identifier, label, many, moment, one_of, optional, required,
-                             step_name, whole_number, words, written_as)
+from nm.shared.cards import (Card, Task, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
+                             required, step_name, whole_number, words, written_as, yes_or_no)
 
 #: What every card here can answer with (part-05, section 2.1, point 6).
 ALWAYS = ("store.busy", "store.write_failed", "store.file_damaged", "access.not_yours")
@@ -16,6 +16,8 @@ _matter = required(identifier("matter"), "the matter")
 _request = required(identifier("request"), "the caller's own number for this request: the same number again changes nothing")
 _turn = required(identifier("turn"), "the turn")
 _hold = required(whole_number(1), "the number of the worker's claim on the turn")
+#: A call that waits adds this to its bound. It saves asking again and again, and a line in the records each time.
+_wait = optional(whole_number(0, 25), "how many seconds to wait for something new, if there is nothing yet")
 #: The library's own names for its documents, and for the places in them.
 _library_name = written_as("the library's own name for it, on one line", r"\S(?:[^\r\n]{0,398}\S)?")
 
@@ -100,7 +102,7 @@ H48 = Card(
     "H48", "Keep the turns", "matter store", "the turn runner; the front door, for stop and continue",
     "Hold the record of every turn, so that none is lost and two workers never take the same one.",
     # The papers to be read join the turns with S35.
-    {"waiting": Task("The turns waiting, in their order in line.", takes={}, gives={
+    {"waiting": Task("The turns waiting, in their order in line.", takes={"wait": _wait}, gives={
         "turns": required(many(group(**_a_turn)), "the turns")}),
      "running": Task("The turns under way. From these come the places each account holds, and the turns to take up again after a crash.", takes={}, gives={
          "turns": required(many(group(**_a_turn, run_out=required(one_of("yes", "no"), "whether its worker's hold has run out"))),
@@ -128,4 +130,97 @@ H48 = Card(
                       gives={"turn": _turn, "state": required(one_of("waiting"), "the turn's state now")})},
     failures=ALWAYS, side_effects="The turn's record changes", bound=1)
 
-ALL = (H3, H23, H44, H48)
+_step = required(step_name(), "the step's stable name")
+
+H7 = Card(
+    "H7", "Matters and the board", "matter store", "front door",
+    "Everything the advocate's page shows or does with whole matters.",
+    # The board and the passages behind citations come with S11 and S16; renaming, deleting and the archive with S18.
+    {"list": Task("Each of the account's matters, the latest first, with what to know before opening it.", takes={"account": _account}, gives={
+        "matters": required(many(group(
+            matter=_matter, name=required(words(), "its name, or the first words of its first message until it has one"),
+            state=required(one_of("current", "archived"), "whether it is in the archive"),
+            last_message=required(moment(), "when the last message came"),
+            doing=required(one_of("nothing", "waiting", "running", "paused", "stopped"), "what NM is doing with it"),
+            new_reply=required(yes_or_no(), "whether it has a reply not yet opened"),
+            question_waiting=required(yes_or_no(), "whether a question of NM's has no answer yet"))), "the matters")}),
+     "open": Task("One matter: whole, or only what changed after a given number, so that the page can follow the work.", takes={
+         "account": _account, "matter": _matter,
+         "after": optional(whole_number(), "the number of the last change the page has; left out for the whole"),
+         "wait": _wait,
+     }, gives={
+         "name": required(words(), "the matter's name"),
+         "last": required(whole_number(), "the number of its last change"),
+         "entries": required(many(group(
+             label=required(label("M"), "its label"), whose=required(one_of("message", "reply", "question"), "whose it is"),
+             words=required(words(), "its words"), at=required(moment(), "when"),
+             answers=optional(label("M"), "the question it answers"))), "the entries, in order"),
+         "progress": required(many(words()), "what NM has said of its work on the latest turn"),
+         "turn": required(one_of(*_STATES), "the latest turn's state"),
+         "code": optional(failure_code(), "why it is paused"),
+         "ahead": required(whole_number(), "how many turns wait ahead of it")})},
+    failures=ALWAYS, side_effects="That the matter was opened, and up to which change it was seen", bound=1)
+
+H16 = Card(
+    "H16", "Read the inbox", "matter store", "the engine, before each of the lead's steps and once more before the reply is saved",
+    "Give the lead what the advocate wrote while it worked.",
+    # Papers that have finished their reading since come with S35.
+    {"read_inbox": Task("The entries that came to this turn and were not read at an earlier step. The same step is given the same again.",
+                        takes={"account": _account, "turn": _turn, "step": _step}, gives={
+        "entries": required(many(group(label=required(label("M"), "its label"), words=required(words(), "its words"),
+                                       answers=optional(label("M"), "the question it answers"))), "the entries")})},
+    failures=ALWAYS, side_effects="The entries are marked as read at this step", bound=1)
+
+FORMS = ("read-back", "short answer", "full advice", "chronology", "draft")
+
+H26 = Card(
+    "H26", "Save the reply", "matter store", "the engine",
+    "Save NM's reply, and what it changes, at the end of a turn. Only after this is the reply shown.",
+    # Drafts, code's notes, Terra's faults, the disputes, the last days and the folder items come with the slices that make them.
+    {"save_reply": Task("Adds the reply, marks the turn done and, if a message was never read, puts a new turn in line for it.", takes={
+        "account": _account, "turn": _turn, "hold": _hold,
+        "words": required(words(), "the reply"),
+        "form": required(one_of(*FORMS), "the reply's form, as the lead gives it"),
+        "name": optional(words(), "the matter's name, with the first reply"),
+        "instructions": required(many(fingerprint()), "the approved versions used"),
+        "models": required(many(written_as("a model's name", r"[a-z0-9][a-z0-9.:_-]{0,63}")), "the models used"),
+        "library": optional(_library_name, "the library's version, if it was read"),
+        "request": _request,
+    }, gives={
+        "saved": required(one_of("yes", "no"), "no, if the turn was stopped or this worker no longer holds it"),
+        "state": required(one_of(*_STATES), "the turn's state now"),
+        "entry": optional(label("M"), "the reply's label"),
+        "next_turn": optional(identifier("turn"), "the turn started for a message that was not read"),
+    })},
+    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1)
+
+H28 = Card(
+    "H28", "Save a step", "matter store", "the engine and the turn runner",
+    "Save paid work at every model call, so that nothing paid for is done twice.",
+    # The research ledger's records come with S10. The step's stable name does the work of a request number: a step done is never saved again.
+    {"save_step": Task("Saves that a step started, was done or failed, and whatever comes with it, in one transaction.", takes={
+        "account": _account, "turn": _turn, "step": _step,
+        "state": required(one_of("started", "done", "failed"), "what became of it"),
+        "code": optional(failure_code(), "why it failed"),
+        "produced": optional(words(), "what it produced, in whatever form it came"),
+        "instructions": optional(fingerprint(), "the approved version used"),
+        "model": optional(written_as("a model's name", r"[a-z0-9][a-z0-9.:_-]{0,63}"), "the model actually used"),
+        "tokens_in": optional(whole_number(), "what the model was sent"),
+        "tokens_out": optional(whole_number(), "what the model wrote"),
+        "cost": optional(whole_number(), "in millionths of a US dollar"),
+        "line": optional(words(), "a progress line for the advocate"),
+        "event": optional(identifier("event"), "the number of the event the line goes with"),
+    }, gives={
+        "saved": required(one_of("saved", "already", "deleted"), "already, if it was done before; deleted, if the matter is gone"),
+        "produced": optional(words(), "what was saved the first time, if it was done before"),
+    }),
+     "find_step": Task("A step's saved result, or that there is none.", takes={"account": _account, "turn": _turn, "step": _step}, gives={
+         "state": required(one_of("none", "started", "done", "failed"), "what is saved of it"),
+         "attempt": required(whole_number(), "how many times it was started"),
+         "code": optional(failure_code(), "why it failed"),
+         "produced": optional(words(), "what it produced"),
+         "model": optional(written_as("a model's name", r"[a-z0-9][a-z0-9.:_-]{0,63}"), "the model that produced it"),
+     })},
+    failures=ALWAYS, side_effects="The step is saved, with its cost added to the turn's", bound=1)
+
+ALL = (H3, H7, H16, H23, H26, H28, H44, H48)

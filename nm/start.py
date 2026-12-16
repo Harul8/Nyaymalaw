@@ -16,10 +16,10 @@ NAME = "start"
 PROGRAMS = ("nm.worker", "nm.web_server")
 
 
-def work(stopping: threading.Event) -> None:
+def work(stopping: threading.Event, programs: tuple[str, ...] = PROGRAMS) -> None:
     given = [word for word in sys.argv[1:] if word != program.STOP_WITH_INPUT]
     running = {name: subprocess.Popen([sys.executable, "-m", name, program.STOP_WITH_INPUT, *given], stdin=subprocess.PIPE)
-               for name in PROGRAMS}
+               for name in programs}
     try:
         while not stopping.wait(0.5):
             ended = [name for name, one in running.items() if one.poll() is not None]

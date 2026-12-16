@@ -1,0 +1,147 @@
+"""What is added to a matter's conversation, and the steps of NM's work that lead there: H3, H16, H26 and H28
+(docs/03_design/part-05-matter-store.md, section 2.2)."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from typing import Any
+
+from nm.matter_store.cards import H3, H16, H26, H28
+from nm.matter_store.shared import Answer, moment_now, refused, stamp
+from nm.matter_store.turns import Turns
+from nm.shared import identifiers, labels
+
+
+class Conversation(Turns):
+    def __init__(self, database, key):
+        super().__init__(database, key)
+        self.send = self._writes(H3, "send", self._send)
+        self.read_inbox = self._writes(H16, "read_inbox", self._read_inbox)
+        self.save_reply = self._writes(H26, "save_reply", self._save_reply)
+        self.save_step = self._writes(H28, "save_step", self._save_step)
+        self.find_step = self._reads(H28, "find_step", self._find_step)
+
+    @staticmethod
+    def _next_number(db: sqlite3.Connection, matter: str) -> int:
+        return db.execute("SELECT coalesce(max(number), 0) + 1 FROM entry WHERE matter = ?", (matter,)).fetchone()[0]
+
+    def _add_entry(self, db: sqlite3.Connection, matter: str, number: int, whose: str, words: str, turn: str, *,
+                   answers: int | None = None) -> None:
+        db.execute("INSERT INTO entry (matter, number, id, whose, words, at, turn, answers, change, stamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   (matter, number, identifiers.new("entry"), whose, self._lock(words, matter, "entry", number, "words"), moment_now(), turn,
+                    answers, self._next_change(db, matter), stamp()))
+
+    # ------------------------------------------------------------------------------------------ H3, add to the conversation ---
+
+    def _send(self, db: sqlite3.Connection, *, account: str, matter: str, words: str, answers: str | None = None) -> Answer:
+        if not words.strip():
+            raise refused("H3 send", "words", "there is nothing in the message", "Send some words.")
+        now = moment_now()
+        if matter == "new":
+            matter = identifiers.new("matter")
+            db.execute("INSERT INTO matter (id, account, began, last_message, state, stamp) VALUES (?, ?, ?, ?, 'current', ?)",
+                       (matter, account, now, now, stamp()))
+        else:
+            self._owned(db, account, matter)
+            # A new message brings an archived matter back (FR-59).
+            db.execute("UPDATE matter SET last_message = ?, state = 'current' WHERE id = ?", (now, matter))
+        question = labels.read(answers).number if answers else None
+        if question is not None and not db.execute("SELECT 1 FROM entry WHERE matter = ? AND number = ? AND whose = 'question'",
+                                                   (matter, question)).fetchone():
+            raise refused("H3 send", "answers", "this is not a question NM asked in this matter", "Name the question by its label.")
+
+        number = self._next_number(db, matter)
+        open_turn = db.execute("SELECT * FROM turn WHERE matter = ? AND state <> 'done'", (matter,)).fetchone()
+        turn = open_turn["id"] if open_turn else identifiers.new("turn")
+        self._add_entry(db, matter, number, "message", words, turn, answers=question)
+        if open_turn is None:
+            self._start_turn(db, turn, matter, account, number)
+        elif open_turn["state"] in ("paused", "stopped"):
+            self._back_in_line(db, open_turn)
+        db.execute("INSERT INTO inbox (matter, entry, turn) VALUES (?, ?, ?)", (matter, number, turn))
+
+        state = db.execute("SELECT state FROM turn WHERE id = ?", (turn,)).fetchone()["state"]
+        return {"matter": matter, "entry": f"M{number}", "turn": turn, "joined": "open turn" if open_turn else "new turn",
+                "state": state, "ahead": self._ahead(db, turn) if state == "waiting" else 0}
+
+    # ------------------------------------------------------------------------------------------------------- H16, the inbox ---
+
+    def _read_inbox(self, db: sqlite3.Connection, *, account: str, turn: str, step: str) -> Answer:
+        matter = self._owned_turn(db, account, turn)["matter"]
+        # A step that is done reads nothing new when the turn is run again: what came since would then never reach the lead.
+        db.execute("UPDATE inbox SET step = ? WHERE turn = ? AND step IS NULL "
+                   "AND NOT EXISTS (SELECT 1 FROM step WHERE turn = ? AND name = ? AND state = 'done')", (step, turn, turn, step))
+        rows = db.execute("SELECT entry.* FROM inbox JOIN entry ON entry.matter = inbox.matter AND entry.number = inbox.entry "
+                          "WHERE inbox.turn = ? AND inbox.step = ? ORDER BY entry.number", (turn, step)).fetchall()
+        return {"entries": [{"label": f"M{row['number']}", "answers": f"M{row['answers']}" if row["answers"] else None,
+                             "words": self._unlock(row["words"], matter, "entry", row["number"], "words")} for row in rows]}
+
+    # ------------------------------------------------------------------------------------------------------ H28, save a step ---
+
+    def _save_step(self, db: sqlite3.Connection, *, account: str, turn: str, step: str, state: str, code: str | None = None,
+                   produced: str | None = None, instructions: str | None = None, model: str | None = None, tokens_in: int = 0,
+                   tokens_out: int = 0, cost: int = 0, line: str | None = None, event: str | None = None) -> Answer:
+        row = self._owned_turn(db, account, turn)
+        matter = row["matter"]
+        if not step.startswith(turn + "/"):
+            raise refused("H28 save_step", "step", "this step is not one of the turn's", "Build the step's name from its turn.")
+        if (state == "done") != (produced is not None) or (state == "failed") != (code is not None):
+            raise refused("H28 save_step", "state", "a step that is done has what it produced, and one that failed has its code",
+                          "Give what it produced with done, and the code with failed.")
+        if db.execute("SELECT state FROM matter WHERE id = ?", (matter,)).fetchone()["state"] == "deleted":
+            return {"saved": "deleted"}
+        before = db.execute("SELECT * FROM step WHERE turn = ? AND name = ?", (turn, step)).fetchone()
+        if before is not None and before["state"] == "done":
+            return {"saved": "already", "produced": self._unlock(before["produced"], matter, "step", step, "produced")}
+        attempt = (before["attempt"] if before else 0) + (state == "started")
+        if before is None:
+            db.execute("INSERT INTO step (turn, name, matter, attempt, state, began, stamp) VALUES (?, ?, ?, 0, 'started', ?, ?)",
+                       (turn, step, matter, moment_now(), stamp()))
+        db.execute("UPDATE step SET attempt = ?, state = ?, code = ?, produced = ?, instructions = ?, model = ?, tokens_in = tokens_in + ?, "
+                   "tokens_out = tokens_out + ?, cost = cost + ?, ended = ?, stamp = ? WHERE turn = ? AND name = ?",
+                   (max(attempt, 1), state, code, produced and self._lock(produced, matter, "step", step, "produced"), instructions, model,
+                    tokens_in, tokens_out, cost, moment_now() if state != "started" else None,
+                    stamp(instructions=instructions, model=model), turn, step))
+        if tokens_in or tokens_out or cost:
+            # What the safety stops are measured by, in the same transaction as the step that spent it (data.md, section 5.1).
+            db.execute("UPDATE turn SET calls = calls + 1, cost = cost + ?, total_cost = total_cost + ? WHERE id = ?", (cost, cost, turn))
+        if line is not None:
+            change = self._next_change(db, matter)
+            db.execute("INSERT INTO progress VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (matter, change, turn, event, self._lock(line, matter, "progress", change, "words"), moment_now(), stamp()))
+        return {"saved": "saved"}
+
+    def _find_step(self, db: sqlite3.Connection, *, account: str, turn: str, step: str) -> Answer:
+        matter = self._owned_turn(db, account, turn)["matter"]
+        row = db.execute("SELECT * FROM step WHERE turn = ? AND name = ?", (turn, step)).fetchone()
+        if row is None:
+            return {"state": "none", "attempt": 0}
+        return {"state": row["state"], "attempt": row["attempt"], "code": row["code"], "model": row["model"],
+                "produced": self._unlock(row["produced"], matter, "step", step, "produced") if row["produced"] else None}
+
+    # ---------------------------------------------------------------------------------------------------- H26, save the reply ---
+
+    def _save_reply(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, words: str, form: str, instructions: list[str],
+                    models: list[str], library: str | None = None, name: str | None = None) -> Answer:
+        row = self._owned_turn(db, account, turn)
+        matter = row["matter"]
+        if not words.strip():
+            raise refused("H26 save_reply", "words", "there is nothing in the reply", "Give the reply's words.")
+        if not self._holds(row, hold):
+            # Stopped, deleted, or claimed by another since. The hand-in is kept as a step, and nothing is shown.
+            return {"saved": "no", "state": row["state"]}
+        number = self._next_number(db, matter)
+        self._add_entry(db, matter, number, "reply", words, turn)
+        db.execute("INSERT INTO reply VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (matter, number, form, json.dumps(instructions), json.dumps(models), library, stamp(library=library)))
+        if name and name.strip():
+            db.execute("UPDATE matter SET title = ? WHERE id = ? AND title IS NULL", (self._lock(name.strip(), matter, "title"), matter))
+        self._change_turn(db, row, state="done", code=None, held_until=None, worker=None, ended=moment_now())
+        answer: dict[str, Any] = {"saved": "yes", "state": "done", "entry": f"M{number}"}
+        # A message can come in the moment the reply is saved. It must not be left unread in a finished turn (FR-21).
+        left = db.execute("SELECT entry FROM inbox WHERE turn = ? AND step IS NULL ORDER BY entry", (turn,)).fetchall()
+        if left:
+            answer["next_turn"] = identifiers.new("turn")
+            self._start_turn(db, answer["next_turn"], matter, account, left[0]["entry"])
+            db.execute("UPDATE inbox SET turn = ? WHERE turn = ? AND step IS NULL", (answer["next_turn"], turn))
+        return answer

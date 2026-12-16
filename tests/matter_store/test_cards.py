@@ -249,8 +249,9 @@ def test_every_strict_field_is_refused_when_it_is_wrong_and_the_refusal_names_it
 def _right(kind):
     """Some value that fits, found by trying one of each sort."""
     turn = identifiers.new("turn")
-    for value in ("some words", identifiers.new("user"), identifiers.new("matter"), turn, identifiers.new("request"), identifiers.new("job"),
-                  identifiers.step_name(turn, "lead", 1), "M1", "P1", "X1", 1, ["M1"], "new", "P", "waiting", "store.busy", "17"):
+    for value in ("some words", identifiers.new("user"), identifiers.new("matter"), turn, identifiers.new("request"), identifiers.new("job"), identifiers.new("event"),
+                  identifiers.step_name(turn, "lead", 1), "M1", "P1", "X1", 1, ["M1"], "new", "P", "waiting",
+                  "store.busy", "17", "short answer", "started", "a" * 64, ["a" * 64], ["a-model"]):
         if kind.problem(value) is None:
             return value
     raise AssertionError(kind.says)

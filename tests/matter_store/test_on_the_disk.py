@@ -77,7 +77,8 @@ def test_a_saved_entry_is_never_changed_not_even_in_the_database_itself(folder, 
 def test_a_damaged_field_is_found_when_it_is_read(folder, real):
     account, sent = a_whole_matter(real)
     with sqlite3.connect(folder / "matters.db") as db:
-        db.execute("UPDATE dispute SET name = CAST(substr(name, 1, length(name) - 1) || x'00' AS BLOB)")
+        locked, = db.execute("SELECT name FROM dispute").fetchone()
+        db.execute("UPDATE dispute SET name = ?", (locked[:-1] + bytes([locked[-1] ^ 1]),))
     db.close()
     with pytest.raises(Failure) as caught:
         real.disputes(account=account, matter=sent["matter"])

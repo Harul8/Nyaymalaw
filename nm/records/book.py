@@ -26,14 +26,31 @@ def say(program: str, words: str) -> None:
     print(f"{clock.now():%Y-%m-%d %H:%M:%S} IST  {program}: {words}", file=sys.stderr, flush=True)
 
 
+def _ending(error: BaseException) -> dict[str, Any]:
+    seen = failures.seen(error)
+    return {"outcome": "refused" if seen.code.startswith(_REFUSALS) else "failed", "code": seen.code, "error": seen.kind, "place": seen.place}
+
+
+def _say_failed(program: str, ending: dict[str, Any]) -> None:
+    say(program, f"FAILED {ending['code']} ({ending['error']} at {ending['place']})")
+
+
 class Step:
     """A step under way. What it learns on the way goes into its end: the outcome, the tokens, the cost."""
 
-    def __init__(self, event: str):
-        self.event, self.learned = event, {"outcome": "done"}
+    def __init__(self, event: str, program: str):
+        self.event, self.learned, self._program = event, {"outcome": "done"}, program
 
     def ends(self, **learned: Any) -> None:
         self.learned |= learned
+
+    def fails(self, error: BaseException) -> failures.Seen:
+        """The step ends with this failure, and the program goes on: it has something to tell whoever asked. A refusal is recorded, but is
+        no fault of NM's, so the program's log says nothing of it."""
+        self.learned |= _ending(error)
+        if self.learned["outcome"] == "failed":
+            _say_failed(self._program, self.learned)
+        return failures.seen(error)
 
 
 class Book:
@@ -71,12 +88,12 @@ class Book:
     def step(self, name: str, *, part: str, bound: int, belongs_to: str | None = None, **about: Any) -> Iterator[Step]:
         """Records a step's start, and its end however it ends. An error passes on, with its code in the end of the step."""
         about = {"belongs_to": belongs_to or self.run, "step": name, "part": part} | about
-        one, begun = Step(identifiers.new("event")), clock.running_seconds()
+        one, begun = Step(identifiers.new("event"), self._program), clock.running_seconds()
         self.event(event=one.event, edge="start", bound=bound, **about)
         try:
             yield one
         except BaseException as error:
-            one.learned = self._ending(error)
+            one.learned |= _ending(error)
             raise
         finally:
             took = round((clock.running_seconds() - begun) * 1000)
@@ -84,16 +101,10 @@ class Book:
 
     def record_failure(self, error: BaseException, *, part: str, step: str = "run", belongs_to: str | None = None,
                        **about: Any) -> failures.Seen:
-        ending = self._ending(error)
-        say(self._program, f"FAILED {ending['code']} ({ending['error']} at {ending['place']})")
+        ending = _ending(error)
+        _say_failed(self._program, ending)
         self.event(event=identifiers.new("event"), edge="end", belongs_to=belongs_to or self.run, step=step, part=part, **about, **ending)
         return failures.seen(error)
-
-    @staticmethod
-    def _ending(error: BaseException) -> dict[str, Any]:
-        seen = failures.seen(error)
-        return {"outcome": "refused" if seen.code.startswith(_REFUSALS) else "failed", "code": seen.code, "error": seen.kind,
-                "place": seen.place}
 
     # ------------------------------------------------------------------------------------------------------------ how it is kept ---
 

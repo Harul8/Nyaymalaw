@@ -4,6 +4,7 @@
 pytest==9.2.0               # runs the tests
 httpx2==2.18.1              # asks the web server questions, as a browser would
 playwright==1.62.0          # drives a real browser
+axe-playwright-python==0.1.10  # checks each screen against the accessibility guidelines (it carries axe-core 4.14.1)
 
 # Brought by those
 greenlet==3.5.6             # used by playwright

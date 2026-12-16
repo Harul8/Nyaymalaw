@@ -8,18 +8,13 @@ from fastapi.testclient import TestClient
 
 from nm import web_page
 from nm.front_door import files
-from nm.front_door.server import build
+from nm.front_door.server import closed
 
 
-@pytest.fixture(scope="module")
-def web():
-    with TestClient(build()) as client:
+@pytest.fixture
+def web(whole):
+    with TestClient(whole("http://testserver", working=False).app) as client:
         yield client
-
-
-def test_the_page_says_that_nm_is_working(web):
-    answer = web.get("/")
-    assert answer.status_code == 200 and "NM is working" in answer.text
 
 
 def test_are_you_there_says_that_and_nothing_else(web):
@@ -35,15 +30,22 @@ def test_every_answer_carries_the_headers_and_the_policy_is_in_force(web, addres
     assert headers["cache-control"] in ("no-cache", "no-store")
 
 
-def test_a_visit_over_https_is_told_to_stay_there():
-    with TestClient(build(), base_url="https://testserver") as client:
-        assert "max-age" in client.get("/").headers["strict-transport-security"]
-    with TestClient(build()) as client:
-        assert "strict-transport-security" not in client.get("/").headers
+def test_a_visit_over_https_is_told_to_stay_there(web):
+    assert "strict-transport-security" not in web.get("/").headers
+    assert "max-age" in TestClient(web.app, base_url="https://testserver").get("/").headers["strict-transport-security"]
+
+
+def test_when_the_store_cannot_be_opened_every_address_gives_the_one_plain_page():
+    with TestClient(closed()) as client:
+        for answer in (client.get("/"), client.get("/api/me"), client.get("/sign-in/google"), client.post("/api/messages", json={"words": "Can we sue?"})):
+            assert answer.status_code == 503 and "NM is unavailable" in answer.text and not answer.headers.get("set-cookie")
+            assert "script-src 'self'" in answer.headers["content-security-policy"]
+        assert (client.get("/are-you-there").status_code, client.get("/are-you-there").json()) == (503, {"working": False})
+        assert client.get("/static/look.css").status_code == 200
 
 
 @pytest.mark.parametrize("address", ["/static/../__init__.py", "/static/..%2f__init__.py", "/static/%2e%2e/server.py", "/static/fonts/OFL.txt",
-                                     "/static/C:/Windows/win.ini", "/static/working.html%00", "/static/", "/docs", "/openapi.json", "/redoc"])
+                                     "/static/C:/Windows/win.ini", "/static/nm.html%00", "/static/", "/docs", "/openapi.json", "/redoc"])
 def test_only_files_on_the_closed_list_are_sent(web, address):
     assert web.get(address).status_code == 404
 

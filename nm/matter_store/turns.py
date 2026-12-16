@@ -1,0 +1,109 @@
+"""H48, the turns (docs/03_design/part-05-matter-store.md, section 2.2; part-06-turn-runner.md, section 4)."""
+from __future__ import annotations
+
+import sqlite3
+from datetime import timedelta
+from typing import Any
+
+from nm.matter_store.cards import H48
+from nm.matter_store.shared import Answer, Shared, moment_now, refused, stamp
+from nm.shared import clock
+
+
+class Turns(Shared):
+    def __init__(self, database, key):
+        super().__init__(database, key)
+        self.waiting = self._provide(H48, "waiting", self._waiting)
+        self.running = self._reads(H48, "running", self._running)
+        self.claim = self._writes(H48, "claim", self._claim)
+        self.renew = self._writes(H48, "renew", self._renew)
+        self.set = self._writes(H48, "set", self._set)
+        self.stop = self._writes(H48, "stop", self._stop)
+        self.continue_ = self._writes(H48, "continue", self._continue)
+
+    @staticmethod
+    def _end_of_line(db: sqlite3.Connection) -> int:
+        """A place in line is a number, not a time: a computer's clock moves in steps, and can be set back."""
+        return db.execute("SELECT coalesce(max(in_line), 0) + 1 FROM turn").fetchone()[0]
+
+    def _start_turn(self, db: sqlite3.Connection, turn: str, matter: str, account: str, entry: int) -> None:
+        db.execute("INSERT INTO turn (id, matter, account, entry, state, queued, in_line, change, stamp) "
+                   "VALUES (?, ?, ?, ?, 'waiting', ?, ?, ?, ?)",
+                   (turn, matter, account, entry, moment_now(), self._end_of_line(db), self._next_change(db, matter), stamp()))
+
+    @staticmethod
+    def _turns(db: sqlite3.Connection, state: str) -> list[sqlite3.Row]:
+        return db.execute("SELECT * FROM turn WHERE state = ? ORDER BY in_line", (state,)).fetchall()
+
+    @staticmethod
+    def _as_listed(row: sqlite3.Row) -> Answer:
+        return {"turn": row["id"], "matter": row["matter"], "account": row["account"], "hold": row["hold"]}
+
+    def _waiting(self, *, wait: int = 0) -> Answer:
+        return self._wait_for(lambda db: {"turns": [self._as_listed(row) for row in self._turns(db, "waiting")]},
+                              lambda found: bool(found["turns"]), wait)
+
+    def _running(self, db: sqlite3.Connection) -> Answer:
+        return {"turns": [self._as_listed(row) | {"run_out": "yes" if self._run_out(row) else "no"} for row in self._turns(db, "running")]}
+
+    @staticmethod
+    def _run_out(row: sqlite3.Row) -> bool:
+        return clock.read(row["held_until"]) <= clock.now()
+
+    def _change_turn(self, db: sqlite3.Connection, row: sqlite3.Row, **changes: Any) -> None:
+        changes |= {"change": self._next_change(db, row["matter"])}
+        db.execute(f"UPDATE turn SET {', '.join(f'{name} = ?' for name in changes)} WHERE id = ?", (*changes.values(), row["id"]))
+
+    def _claim(self, db: sqlite3.Connection, *, account: str, turn: str, worker: str, seconds: int) -> Answer:
+        row = self._owned_turn(db, account, turn)
+        if row["state"] != "waiting":
+            return {"got": "already taken"}
+        hold = row["hold"] + 1
+        self._change_turn(db, row, state="running", code=None, worker=worker, hold=hold, started=row["started"] or moment_now(),
+                          held_until=self._from_now(seconds))
+        return {"got": "claimed", "hold": hold}
+
+    @staticmethod
+    def _from_now(seconds: int) -> str:
+        return clock.written(clock.now() + timedelta(seconds=seconds))
+
+    def _holds(self, row: sqlite3.Row, hold: int) -> bool:
+        return row["state"] == "running" and row["hold"] == hold and not self._run_out(row)
+
+    def _renew(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, seconds: int) -> Answer:
+        row = self._owned_turn(db, account, turn)
+        held = self._holds(row, hold)
+        if held:  # not a change the page shows
+            db.execute("UPDATE turn SET held_until = ? WHERE id = ?", (self._from_now(seconds), turn))
+        return {"held": "yes" if held else "no", "state": row["state"]}
+
+    def _set(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, state: str, code: str | None = None) -> Answer:
+        if (state == "paused") != (code is not None):
+            raise refused("H48 set", "code", "a paused turn says why, and no other does", "Give a code with paused only.")
+        row = self._owned_turn(db, account, turn)
+        # A turn whose worker's hold has run out may still be put back to wait, by whoever finds it: nothing else.
+        if not self._holds(row, hold) and not (state == "waiting" and row["state"] == "running" and row["hold"] == hold):
+            return {"done": "no", "state": row["state"]}
+        self._change_turn(db, row, state=state, code=code, held_until=None, worker=None,
+                          ended=moment_now() if state == "done" else None, stopped=moment_now() if state == "stopped" else row["stopped"])
+        return {"done": "yes", "state": state}
+
+    def _open_turn(self, db: sqlite3.Connection, card: str, account: str, matter: str, states: tuple[str, ...]) -> sqlite3.Row:
+        self._owned(db, account, matter)
+        row = db.execute("SELECT * FROM turn WHERE matter = ? AND state <> 'done'", (matter,)).fetchone()
+        if row is None or row["state"] not in states:
+            raise refused(card, "matter", "its turn is not " + " or ".join(states), "Look at the turn's state again.")
+        return row
+
+    def _stop(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
+        row = self._open_turn(db, "H48 stop", account, matter, ("waiting", "running", "paused"))
+        self._change_turn(db, row, state="stopped", code=None, stopped=moment_now(), worker=None, held_until=None)
+        return {"turn": row["id"], "state": "stopped"}
+
+    def _continue(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
+        row = self._open_turn(db, "H48 continue", account, matter, ("paused", "stopped"))
+        self._back_in_line(db, row)
+        return {"turn": row["id"], "state": "waiting"}
+
+    def _back_in_line(self, db: sqlite3.Connection, row: sqlite3.Row) -> None:
+        self._change_turn(db, row, state="waiting", code=None, in_line=self._end_of_line(db), stopped=None, calls=0, cost=0, ran=0, rounds=0)
