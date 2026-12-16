@@ -30,3 +30,12 @@ def test_the_website_runs_saved_code_alone_and_changes_version_in_an_orderly_way
         running.join(30)
     said = log.read_text("utf-8", "replace")
     assert gone(port) and said.count("start: ended") == 2 and "FAILED" not in said
+
+
+def test_the_website_is_asked_to_stop_when_the_task_that_started_it_ends():
+    task, stopping = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE), threading.Event()
+    website.stop_when_it_ends(task.pid, stopping)
+    assert not stopping.wait(1)
+    task.kill()
+    task.wait()
+    assert stopping.wait(5)

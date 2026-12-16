@@ -2,6 +2,7 @@
 
     python tools/website.py put      puts the code of the last commit on the website
     python tools/website.py run      runs what was put there, and goes on doing so; Windows starts this at sign-in (operations/pilot.ps1)
+    python tools/website.py run --as-long-as NUMBER      the same, and stops in an orderly way when the program with that number ends
 
 What visitors reach runs from a copy of its own, so that work in this folder never changes what they are shown. Only `nm/` is copied: the
 stand-ins, with their pretend sign-in, are never on the website. When another version is put there, the one that runs stops in an orderly way
@@ -9,6 +10,7 @@ and the new one starts; a turn that was under way goes on from its last save.
 """
 from __future__ import annotations
 
+import ctypes
 import io
 import subprocess
 import sys
@@ -21,6 +23,8 @@ PLACE = Path.home() / "NM-website"
 #: The port the tunnel brings visitors to, and the address they come by.
 GIVEN = ("--port", "8000", "--address", "https://nyaymalaw.in", "--library", str(HERE))
 LOOK_AGAIN_SECONDS, AFTER_A_FALL_SECONDS = 2, 10
+#: Windows' own numbers, for OpenProcess and WaitForSingleObject.
+MAY_WAIT_FOR_IT, FOREVER = 0x00100000, 0xFFFFFFFF
 
 
 def put(place: Path = PLACE, commit: str = "HEAD") -> str:
@@ -54,6 +58,16 @@ def run(place: Path = PLACE, given: tuple[str, ...] = GIVEN, stopping: threading
             stopping.wait(AFTER_A_FALL_SECONDS)
 
 
+def stop_when_it_ends(number: int, stopping: threading.Event) -> None:
+    """Windows ends only the program that its task started, and leaves running whatever that one started. So this one watches for it."""
+    windows = ctypes.WinDLL("kernel32", use_last_error=True)
+    windows.OpenProcess.restype = ctypes.c_void_p
+    other = windows.OpenProcess(MAY_WAIT_FOR_IT, False, number)
+    if not other:
+        raise ctypes.WinError(ctypes.get_last_error())
+    threading.Thread(target=lambda: (windows.WaitForSingleObject(ctypes.c_void_p(other), FOREVER), stopping.set()), daemon=True).start()
+
+
 def _now(place: Path) -> str:
     return (place / "now").read_text(encoding="ascii")
 
@@ -67,5 +81,9 @@ if __name__ == "__main__":
         print(f"On the website now: {put()}")
     elif sys.argv[1:] == ["run"]:
         run()
+    elif sys.argv[1:3] == ["run", "--as-long-as"] and len(sys.argv) == 4:
+        asked_to_stop = threading.Event()
+        stop_when_it_ends(int(sys.argv[3]), asked_to_stop)
+        run(stopping=asked_to_stop)
     else:
         raise SystemExit(__doc__)
