@@ -37,3 +37,7 @@ The guidelines discussed on 16 December 2026, after 01 version 2.0, are in [Guid
 architecture, and how they apply to the engine, the parts, the models, growth, storage, testing and building, with what the
 current design must change and the decisions still to take. They are input to the next pass over 02, 03 and 04, not a decision.
 Three of the records they proposed, DR-036 to DR-038, were accepted on 17 December 2026.
+
+The pass over 02, 03 and 04 that the owner agreed on 16 December 2026 keeps its working papers in `docs/architecture_pass/`.
+The first, [What 01 asks](architecture_pass/1_obligations.md), splits 01 version 2.1 into the separate things it asks, made
+before 02 was traced against it. They are working papers for the next version of 02, not decisions.
