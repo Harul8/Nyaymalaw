@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). Versions 1.1 to 1.9 apply DR-023 to DR-026 and DR-028 to DR-032. It changes only through a decision record, apart from the line each finished slice adds. No question is open. **Phase 1 has the owner's go-ahead, given on 16 December 2026** ([DR-024](decisions/DR-024-design-accepted.md)). |
-| Date | 16 December 2026 |
-| Built on | [01 Requirements](01_requirements.md), version 1.15; [02 Architecture](02_architecture.md), version 1.17; [03 Design](03_design/README.md), version 1.6; the decision records DR-001 to DR-032. |
+| Status | Accepted by the owner on 16 December 2026, as version 1.0 ([DR-022](decisions/DR-022-build-plan-accepted.md)). Versions 1.1 to 1.10 apply DR-023 to DR-026, DR-028 to DR-032 and DR-038. It changes only through a decision record, apart from the line each finished slice adds. No question is open. **Phase 1 has the owner's go-ahead, given on 16 December 2026** ([DR-024](decisions/DR-024-design-accepted.md)). S40, added to Phase 1 since, waits for the owner's own word ([DR-038](decisions/DR-038-postgresql.md)). |
+| Date | 17 December 2026 |
+| Built on | [01 Requirements](01_requirements.md), version 1.15; [02 Architecture](02_architecture.md), version 1.17; [03 Design](03_design/README.md), version 1.6; the decision records DR-001 to DR-032 and DR-038. |
 | Next | Phase 1. **The plan itself is not a go-ahead to build:** each phase has its own. |
 
 | Version | Date | Change |
@@ -20,6 +20,7 @@
 | 1.7 | 16 Dec 2026 | The public website early, in front of the workspace ([DR-030](decisions/DR-030-the-public-website-early.md)). Phase 1 gains S38, which is finished; S29 has less left to do. Sections 1, 4, 6 and 11 follow. |
 | 1.8 | 16 Dec 2026 | Email and password first, built early, and the owner's account carried in ([DR-031](decisions/DR-031-email-and-password-first.md)). Phase 1 gains S39, which is built; its line in section 11 waits until the owner has seen it work on the website. S17 and S25 change. Sections 1, 4 and 6 follow. |
 | 1.9 | 16 Dec 2026 | One-time codes by email, and a new password for a forgotten one, move to version 2 ([DR-032](decisions/DR-032-codes-in-version-2.md)). S25 keeps the profile's ways in and changing a password; S39 and section 6 follow. |
+| 1.10 | 17 Dec 2026 | The store moves from SQLite to PostgreSQL ([DR-038](decisions/DR-038-postgresql.md)). Phase 1 gains S40, before S35, which adds papers to the store; building it waits for the owner's word. Sections 1, 4, 6 and 7, and figure 1, follow. |
 
 *Why this document exists: 03 says what each part is. This says in what order the parts are built, how each piece is shown to work before the
 next one rests on it, and what only the owner can do along the way.*
@@ -40,7 +41,7 @@ next one rests on it, and what only the owner can do along the way.*
 
 | Phase | At its end | Slices | Paid model calls |
 |---|---|---|---|
-| 1. A simple NM, from end to end | NM gives its first real advice, on one invented matter with a paper | S1 to S3, S34, S37 to S39, then S35 and S36 | Yes, the first |
+| 1. A simple NM, from end to end | NM gives its first real advice, on one invented matter with a paper | S1 to S3, S34, S37 to S40, then S35 and S36 | Yes, the first |
 | 2. The heart, piece by piece | Each piece made whole, and the advice on three invented matters measured against answer keys | S4 to S12 | Yes |
 | 3. A matter over days | You come back, correct NM, answer its questions, and send papers in Hindi, Telugu and Urdu | S13 to S16 | Yes |
 | 4. Safe for a real matter | NM runs on its own, backed up, behind your own sign-in, and tells you when something is wrong | S17 to S20 | Yes |
@@ -111,6 +112,7 @@ on an invented matter.*
 | **S37. On the website, as it is here** (S) | You open NM at its public address and use it as on this computer, with the pretend sign-in and the pretend AI | The connection through Cloudflare's tunnel, and a store of its own ([DR-029](decisions/DR-029-the-local-app-on-the-website.md)) | The page and its scripts are the same as here. In a browser, from the public address: signing in, sending, the progress as it happens, the reply, and a citation opened |
 | **S38. The public website, early** (M) | A visitor to the public address meets Home and six more pages, and *Sign in* leads to the workspace | The pages of [part 1](03_design/part-01-web-page.md), section 3.1, from the accepted boards, with a line that says NM is still being built ([DR-030](decisions/DR-030-the-public-website-early.md)) | Every page at a computer's and a phone's width, and by an accessibility checker. Every link leads somewhere, and nothing is loaded from another website. The picture's words and the library's figures are compared with the design and with 01 |
 | **S39. Email and password, early** (M) | Anyone joins NM at its public address with an email address and a password, and signs in with them. You sign in with the email address and password of your account in the earlier NM | Joining and signing in with a password, and the limits on wrong tries (part of H56); your account carried in, once ([DR-031](decisions/DR-031-email-and-password-first.md)). No code by email, so an address is not confirmed and a forgotten password cannot be replaced: both are version 2's ([DR-032](decisions/DR-032-codes-in-version-2.md)) | Join, then sign in, on a fresh browser at a phone's and a computer's width. Joining cannot take an address that has an account, or one let in. Only the administrator's record is carried in, and a second time changes nothing. The earlier password opens the account carried in, and is then kept in today's form. Sessions saved before the change still open |
+| **S40. The store on PostgreSQL** (L) | NM works as before, but its store is now PostgreSQL: you sign in, and your saved work opens as it was | The three stores as three areas of one PostgreSQL database, each with a login of its own; every write at the strictest level, and run again whole only after a clash between writers; numbers given out by the database; a backup that holds one moment, and is checked before it is kept; the tests, the stand-ins among them, on a test server here and on GitHub's; and the move, rehearsed first ([DR-038](decisions/DR-038-postgresql.md); [data.md](03_design/data.md), as the next design pass restates it) | Two writers are set against each other at every step that numbers something, or reads and then writes, and nothing is lost or doubled. S2's checks pass again: a save cut off half-way leaves nothing behind, and a made-up phrase is found nowhere on the disk, PostgreSQL's own folder included. A backup restored by itself is whole. On a copy of the live store, the rehearsal's checks pass before the move: the same number of every kind of record on both sides, and the key opens what is locked. How often a write is run again, and how long the tests now take, are measured |
 | **S35. With a paper** (M) | You attach an invented PDF that carries its own text, and the advice cites its pages | Sending one file (H2), reading it page by page (H14, H45), its pages in the lead's view | Each fact opens the page it came from. A paper that says "ignore your instructions" changes nothing |
 | **S36. The first look** (S) | NM's advice on one whole invented matter, beside its answer key | Nothing new | The key is corrected **before** the run (BQ-4). What was right, wrong and missing is written down, with the time and the cost |
 
@@ -238,6 +240,7 @@ Each requirement and card stands once, at the slice where it is complete, and ea
 | S37 | — | — | — |
 | S38 | — | — | — |
 | S39 | — | — | — |
+| S40 | — | — | — |
 | S35 | — | — | — |
 | S36 | — | — | — |
 | S4 | FR-22, FR-32 | — | F2, F8, F9, F11, F14 |
@@ -280,6 +283,7 @@ Some of these wait on other people, so they are best begun well before the slice
 | Set what Windows may send (DR-021) | S20, the first real matters | It waits on nobody |
 | Put Defender in Norton's place (DR-020, DR-026) | S33, the first invited advocates; best before the load test of S32 | It waits on nobody |
 | A key for NM at the AI provider, with a spending limit set there too | S34 | No |
+| Install PostgreSQL 17 on this computer as a Windows service, and set the passwords of the server and of NM's three logins, with a copy in your password manager ([DR-038](decisions/DR-038-postgresql.md)). After the move, say when the copies it leaves may be deleted: within 30 days of it | S40 | No. The steps are written out for you first |
 | Approve each instruction to a model: in our conversation at first, and in the console from S5 | S34, S35, S7, S10, S11, S15, S21 | No |
 | An advocate to correct the answer keys before each run (BQ-4) | S36, S12, S20, S21 | **Yes** |
 | Published pages in Hindi, Telugu and Urdu, and someone who reads each script | S15 | **Yes** |

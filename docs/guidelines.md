@@ -2,16 +2,16 @@
 
 | | |
 |---|---|
-| Status | Draft, written on 16 December 2026 at the owner's request. It is input to the next pass over 02, 03 and 04, not a decision, and it changes no accepted document. Where it and an accepted document differ, the accepted document holds until a decision record says otherwise. Section 12 lists the records it proposes |
-| Date | 16 December 2026 |
+| Status | Draft, written on 16 December 2026 at the owner's request. It is input to the next pass over 02, 03 and 04, not a decision, and it changes no accepted document. Where it and an accepted document differ, the accepted document holds until a decision record says otherwise. Section 12 lists the records it proposed; the owner accepted DR-036, DR-037 and DR-038 on 17 December 2026 |
+| Date | 16 December 2026; revised 17 December |
 | From | An outside review in four parts, discussed with the owner after [01 Requirements](01_requirements.md) version 2.0: what follows from the requirements; leaving the models free to think; parts and models that can be replaced; and growing from one computer to many. Claude checked the review's claims against the documents and the code the same day. Where they did not hold, this page says so |
-| Next | The owner decides the records in section 12. Then 02, 03 and 04 are brought into line with 01 version 2.0 and with what was decided |
+| Next | 02, 03 and 04 are brought into line with 01 version 2.1 and with the records accepted in section 12. The record on passwords there is still the owner's to decide |
 
 ## How to read this page
 
 Section 1 states the aim, and section 2 the eight principles that follow from it. Sections 3 to 9 apply them: to the engine,
 the parts, the models, growth, storage, testing and building. Section 10 lists what the current design must change, section 11
-the risks to watch, and section 12 the decisions still to take.
+the risks to watch, and section 12 the decisions it led to, and the one still to take.
 
 Each guideline says what it asks and why, and where NM already does it. One fact has one home ([the method](README.md#the-method)):
 where a guideline restates a requirement or a decision, the requirement or the decision holds.
@@ -44,12 +44,15 @@ important matter without it?
 | 2 | **Code holds the limits:** who sees what, money, saving, and what is released. Nothing in a paper, a source or a model's answer can widen them. NM thinks beyond the question it was asked, but acts only within its powers | Confidentiality, spending or release left to a model's instructions | 02 section 1, "Papers are evidence, never instructions" (AD-6); FR-85 and FR-86 for thinking beyond the question |
 | 3 | **The originals stay within reach.** Anything made from them, such as a summary, a list or a record, points back to them and never replaces them. Doubt about a reading travels with everything made from it | A summary or a database record becoming the only understanding of a matter | FR-07, FR-101 and FR-103 |
 | 4 | **Anything built around the model earns its place,** by measurement of quality, time and cost together. Whatever only makes up for today's models is marked removable, and tried again without it when a stronger model arrives | An agent, a step, a summary or an instruction added on a hunch | Part 7, "Instructions": no word lists, caps or rules that a measured fault has not shown to be needed |
-| 5 | **Each part has one job, a written card and a stand-in, and is tested on its own.** Journeys through the whole test what parts alone cannot. Any part can later run on a machine of its own, and is moved only when measurement shows it must be | One part reading another's data; a separate part for each intellectual task | 02 [section 3](02_architecture.md#3-the-parts); 03 [the method](03_design/README.md#the-method); the call card and stand-ins in [shared.md](03_design/shared.md) |
-| 6 | **Roles, not model names.** Code asks for a role, such as the reviewer. One approved setting says which model, at which version, fills it. Each provider's ways stay in a connecting piece of its own, which may still use that model's special abilities | Model names in the engine; a connection cut down to what every model has in common | New. The gateway's list of models is a start |
-| 7 | **NM keeps its own record.** A paused turn can resume from NM's own saved work, with any approved model. What a provider keeps for its model only saves time | Relying on a provider's stored conversation or hidden working in order to continue | Mostly: part 7, "The lead keeps its train of thought" |
+| 5 | **Each part has one job, and owns its own information,** which other parts reach only through its written card. It can be built, tested, measured, diagnosed and replaced on its own, with stand-ins for the parts it uses. Journeys through the whole test what parts alone cannot. A part runs on a machine of its own only when measurement shows that it needs to | One part reading another's data; a separate part for each intellectual task; readying every part to move, whether or not it ever will | 02 [section 3](02_architecture.md#3-the-parts); 03 [the method](03_design/README.md#the-method); the call card and stand-ins in [shared.md](03_design/shared.md) |
+| 6 | **Roles, not model names.** Code asks for a role, such as the reviewer. One approved setting says what fills it: the provider, the provider's name for the model with its version where one is offered, and the instructions, reasoning and other settings. A change to any of them is a new setting, approved again on its results. Each provider's ways stay in a connecting piece of its own, which may still use that model's special abilities | Model names in the engine; an approval that a change of model can slip past; a connection cut down to what every model has in common | New. The gateway's list of models is a start |
+| 7 | **NM keeps its own record.** A paused turn can resume from NM's own saved work, with any model approved for the role the work needs. What a provider keeps for its model only saves time. Work or checks that a change undoes are done again before release | Relying on a provider's stored conversation or hidden working in order to continue | Mostly: part 7, "The lead keeps its train of thought" |
 | 8 | **Measured, not assumed.** The same test matters and answer keys judge each part, each choice of model, each pairing of models, and whether NM's own machinery helps the model or holds it back | Choosing a model, or keeping a mechanism, because it seems better | In part: Q-4 and "Checking reliability" in 01 section 6; "Measuring the reviewer" in 02 section 15 |
 
 Over all eight: **when two designs both meet 01 and its measures, the simpler one wins.**
+
+The wording to follow is [DR-036](decisions/DR-036-architecture-principles.md)'s. Principles 5, 6 and 7 were sharpened there
+on 17 December 2026, after a second review, and this table follows it.
 
 ## 3. The engine: leaving the model free
 
@@ -216,8 +219,11 @@ needs; what a caller can rely on; how it fails and recovers; what it keeps; what
 are measured; how it is tested; and what its stand-in does. NM's call cards ([shared.md](03_design/shared.md), sections 7 and 8)
 already hold most of this.
 
-**Version only what outlives a release:** saved data, the saved steps a paused turn resumes from, and approved instructions.
-Calls between the parts of one program, released together, need no versions of their own.
+**Versions where they matter** ([DR-036](decisions/DR-036-architecture-principles.md)). Every card keeps its version, and both
+sides of a hand-over must hold the same one, as the code already checks. Parts released together keep no older version of a
+card working. What outlives a release is read correctly by the next one: saved data, the saved steps a paused turn resumes
+from, turns waiting in line, backups and approved settings; and so is a card between parts on different machines, once there
+are any.
 
 **Ask for whole operations,** such as "find the passages for this research question" or "save the checked reply", not hundreds of
 small exchanges. Small exchanges on one computer become slow if a part later moves to another machine.
@@ -391,23 +397,33 @@ fifty uploading large court records at once.
 
 ## 7. Storage: PostgreSQL
 
-**Agreed in principle by the owner on 16 December 2026. The details below await DR-038.**
+**Agreed in principle by the owner on 16 December 2026, and accepted in [DR-038](decisions/DR-038-postgresql.md) on 17 December,
+after two further rounds of review. Where this section and DR-038 differ, DR-038 holds.**
 
 - **What changes.** PostgreSQL, a database server, is to replace SQLite ([data.md](03_design/data.md), section 2, DD-1; DR-009).
   The switch is made now, rather than before a second machine, because little is built on SQLite yet: slice S2, the store and
-  the records, and the accounts behind sign-in.
-- **Ownership becomes enforced.** One server holds three separate areas, matters, accounts and records, each with a login of its
-  own, and the database itself refuses any other part. Today a code rule checks that only the matter store opens the matters
-  file; the database would then enforce it.
+  the records, and the accounts behind sign-in. The law library's own stores are not part of it: NM only reads them.
+- **Ownership becomes enforced.** One database holds three areas, matters, accounts and records, each with a login of its own,
+  and the database itself refuses any other. Today a code rule checks that only the matter store opens the matters file; the
+  database would then enforce it.
+- **Writers working at once.** SQLite lets one writer at a time, and NM's code leans on it: four steps take the largest number
+  so far and add one, and others read and then write on what they read. PostgreSQL lets writers work at once. Every write
+  runs at its strictest level, and is run again, whole, when another got there first; every read sees one moment. The four
+  numbers come from the database instead, so a duplicate number is always a real fault, and never run again. Tests set two
+  writers against each other at each such step.
 - **Locking does not change.** NM locks matter content itself with the store key (data.md section 4), in PostgreSQL as in SQLite.
 - **Deletion is stated again.** SQLite writes over what is deleted. PostgreSQL leaves a deleted matter's rows on the disk until
-  the space is used again. They stay locked, and the backups still expire within 30 days (AD-12), so the promise holds. The
-  design must say so, and S2's test that a file opened without the key shows nothing readable is run again.
-- **Backups** use PostgreSQL's own way of copying, and the restore drill (02 section 15) is done again.
-- **The free tests** run against a test database, on NM's computer and on GitHub's test computer.
+  the space is used again. They stay locked, and the backups still expire within 30 days (AD-12). FR-51 is to say what "gone"
+  means, and S2's test that a file opened without the key shows nothing readable is run again.
+- **A backup holds one moment:** the one database, then the files, then the list of deletions. It is checked before it is
+  kept: every file the copy names is there, or was deleted since. The restore drill (02 section 15) is done again, and checks
+  that the restored NM is whole.
+- **The tests** that use a store, the stand-ins included, run against a test server, on NM's computer and on GitHub's test
+  computer, which holds PostgreSQL 17 with its service stopped; NM's computer runs the same version.
 - **The owner's steps:** install PostgreSQL on NM's computer as a Windows service, and set its passwords. Claude never sees them.
-- **The switch-over.** nyaymalaw.in runs the code in the main folder, so the change is built apart from it and made in one step,
-  once PostgreSQL is running.
+- **The switch-over** is rehearsed first, made while NM is closed to users, and checked by the owner before NM opens again. Until
+  then, going back to SQLite loses nothing; after it, a fault is put right in PostgreSQL. Every copy made for the move counts
+  as a backup, and is deleted within 30 days of it, so that FR-51 holds for those copies too.
 - **The code to change:** the shared database code and the nine files that use it. A first search found 16 uses of features
   that only SQLite has, and about 106 query lines written with SQLite's form of placeholder. These are a floor, not a full count.
 
@@ -578,7 +594,8 @@ traced and a known good set restored (01 section 6, "Before release").
 
 ## 10. What the current design must change
 
-The review's findings about 02 and 03, as Claude checked them on 16 December 2026 against the documents and the code.
+The review's findings about 02 and 03, as Claude checked them on 16 December 2026 against the documents and the code, with
+those of two further rounds of the review, checked on 17 December.
 
 | Where | What was found | Verdict |
 |---|---|---|
@@ -591,12 +608,13 @@ The review's findings about 02 and 03, as Claude checked them on 16 December 202
 | Part 7, section 2.2, "Too large to read whole" | The advocate is asked to choose papers when the model's window fills; FR-06 allows that only at the bound on cost | Holds |
 | Part 8, H50 | The date tool works out one last day from one start: no earliest day, and no excluded periods | Holds in part |
 | Part 7, section 2.2 | Disputes are the unit of work, and a review of an agreement has none | Holds |
-| Part 11, H12 | Approving a version is not tied to its measured results, and the code names a model by a general name, not a dated version | Holds in part |
+| Part 11, H12 | Approving a version is not tied to its measured results, and the code names a model by a general name, not a dated version | Holds. The approval's fingerprint also leaves out the provider's name for the model, so changing what a short name points to keeps the approval (DR-036) |
 | Journeys, section 5 | The four tests of the whole follow UJ1 to UJ10 only | Holds |
 | 02 AD-20 | Growth is said to need only a database server | Holds in part; section 6.4 |
-| Part 5, H26 | A message arriving at the moment a reply is saved starts a new turn while the reply is shown | Overstated: a correction sent during the review is taken in, and only that moment is exposed. A visible mark on the reply would close the gap |
-| Part 4, the download | Open concerns never stop a download | Mostly wrong: unchecked work is never shown, so it cannot be downloaded. The real gap is FR-92: a draft missing something material carries no mark in the file itself |
-| Part 11, "An answer that never came" | A lost answer could be charged twice | Already handled: recorded as *cost not known*, and never taken off the advocate's balance |
+| Part 5, H26 | A message arriving at the moment a reply is saved starts a new turn while the reply is shown | **Holds.** First judged overstated; corrected after the second review. Holding the turn is not the same as resting on what is now known, and FR-21 asks that a message be taken into account before the next reply, so a mark on the reply is not enough. Saving the reply and looking for an unread message can be one transaction: if one is there, the reply is not given as final, and the turn goes on, so that the model reads the message and says whether its reply still stands |
+| Part 4, the download | Open concerns never stop a download | **Holds in part.** Unchecked work is never shown, so it cannot be downloaded at first. But a file made before is given again without looking at what has happened since (H9): a change that supersedes it (FR-106), a fault found later (FR-111, proposed in DR-037), or a concern the advocate has not seen. The check before release must hold at every way out, a second download included. The file itself stays clean: what is missing is said beside it, on the page (FR-92, FR-109) |
+| Part 11, "An answer that never came" | A lost answer could be charged twice | **Holds in part;** corrected after the third round. A try whose answer never came is recorded as *cost not known*, and never taken off the advocate's balance. But an answer that arrived just before a crash, and was not yet saved, is asked for again (the engine's crash test expects it), and the balance, which part 11 charges as each call ends, apart from the saved answer and once for each call, would be charged for both calls. The balance is not built yet; it is to be charged once for each piece of work, by its step's stable name. 01's words must allow the call to be made again: DR-037 |
+| data.md, sections 3 and 8 | Writers take turns, and each file is backed up at its own moment | Found by the second review. The backup holds today: the three files are copied at three moments, so a restore could bring back a matter without its account. The other holds once PostgreSQL lets writers work at once, because the code leans on one writer at a time. Both are met in DR-038 |
 | Part 7, "The lead keeps its train of thought" | Continuing could depend on a provider's hidden working | Already handled: used only within a turn and with the same model, and NM goes on without it |
 | Part 10, the meaning-search model | Changing it means rebuilding the indexes | True, and already confined to part 10 |
 
@@ -624,12 +642,13 @@ The review's findings about 02 and 03, as Claude checked them on 16 December 202
 
 | Record | What it would decide | Where it stands |
 |---|---|---|
-| DR-036 | The eight principles of section 2, with section 6's rule on growth, for 02, 03, 04 and the code. Q-9 is read as: changing the model for one role is a setting and the release checks, with no change to code outside the gateway; adding a provider is one new connecting piece | Proposed |
-| DR-037 | Two changes to 01, making it version 2.1. Q-5's "no repeated calls", and 02's "a resume never repeats a model call", allow a call whose answer never arrived to be made again, never charged twice. A new Must: when a fault in NM is found after work was given, NM finds the replies and drafts it may have affected, from what each records (FR-33), and tells each advocate, in the matter, what to check, the most harmful first | Proposed |
-| DR-038 | PostgreSQL in place of SQLite, as in section 7 | Agreed in principle by the owner on 16 December 2026; the details are proposed |
-| Passwords | Lift DR-033's 12-character cap now: it refuses the longest and safest passwords, such as those password managers make. Before the first real client file, add the code for a new device planned for version 2, rather than raise the minimum | Proposed |
+| DR-036 | The eight principles of section 2, with section 6's rule on growth, for 02, 03, 04 and the code. Q-9 is read as: changing the model for one role is a setting and the release checks, with no change to code outside the gateway; adding a provider is one new connecting piece. After the second review: each part owns its information, and moves to a machine of its own only when measured; approval covers the whole setting; a paused turn resumes with a model approved for the same role; cards keep their versions; a model the provider changes produces no work for advocates until it has passed | Accepted by the owner, 17 December 2026 |
+| DR-037 | Two changes to 01, making it version 2.1. Q-5's "no repeated calls", and 02's "a resume never repeats a model call", allow a call whose answer was lost, before it arrived or before it was saved, to be made again, never charged twice. A new Must: when a fault in NM is found after work was given, what was faulty is withdrawn; NM finds the replies and drafts it may have affected, from what each records (FR-33), sorts them into affected and possibly affected, and tells each advocate, in the matter, what to check, the most harmful first; a file fetched again shows the notice first; where the harm cannot wait, the owner reaches the advocates directly; the allowance is taken once for each piece of work; a correction is given even when the allowance is used up | Accepted by the owner, 17 December 2026; applied in 01 version 2.1 |
+| DR-038 | PostgreSQL in place of SQLite, as in section 7: one database with three areas, every write at the strictest level, numbers given out by the database, a backup that holds one moment and is checked before it is kept, FR-51 saying what "gone" means, and a rehearsed move whose copies are deleted within 30 days | Agreed in principle on 16 December 2026; accepted by the owner, 17 December 2026. S40 is in 04 version 1.10 |
+| Passwords | Lift DR-033's 12-character cap now, and take at least 64: it refuses the longest and safest passwords, such as those password managers make. Before the first real client file, raise the shortest to 15 characters (your own real matters are planned at S20, but anyone who joins at the public address could attach a real paper there once S35 is live), or to 8 with a real second proof, such as an authenticator app or a passkey. A code by email is not one under the standard (NIST SP 800-63B-4), so this row's first proposal, a code for a new device instead of a longer minimum, was not enough | Proposed; revised 17 December. The owner chose 6 to 12 in DR-033 |
 
-After them, 02, 03 and 04 are brought into line with 01 version 2.0 and with these decisions, starting from section 10.
+With the first three accepted, 02, 03 and 04 are brought into line with 01 version 2.1 and with these decisions, starting
+from section 10.
 
 ## Cited in the review
 
