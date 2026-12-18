@@ -13,12 +13,17 @@ class Running:
     def __init__(self):
         self.store = matter_store.asked_by_card(standin_store.make())
         self.account, self.made = identifiers.new("user"), 0
+        self.revisions = {}
         sent = self.write("new")
         self.matter, self.turn = sent["matter"], sent["turn"]
         self.claim()
 
     def write(self, matter=None):
-        return self.store.send(account=self.account, matter=matter or self.matter, words="A message.", request=identifiers.new("request"))
+        target = matter or self.matter
+        sent = self.store.send(account=self.account, matter=target, words="A message.", expected_revision=self.revisions.get(target, 0),
+                               request=identifiers.new("request"))
+        self.revisions[sent["matter"]] = int(sent["entry"][1:])
+        return sent
 
     def claim(self, seconds=120):
         self.about = {"account": self.account, "turn": self.turn}
@@ -68,6 +73,8 @@ def test_after_stop_or_once_another_worker_has_the_turn_nothing_starts(running):
     running.store.stop(account=running.account, matter=running.matter, request=identifiers.new("request"))
     assert running.ask() == "stopped"
     running.write()
+    assert running.ask() == "stopped"
+    running.store.continue_(account=running.account, matter=running.matter, request=identifiers.new("request"))
     running.claim()
     assert running.ask() == "go on"
     running.hold = old

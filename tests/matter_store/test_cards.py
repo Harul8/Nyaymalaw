@@ -87,7 +87,7 @@ def test_another_account_s_matter_reads_as_one_that_does_not_exist(store, advoca
                        (store.name_dispute, {"name": "Limitation"}), (store.shown, {"turn": sent["turn"], "step": step, "labels": ["M1"]}),
                        (store.give_out, {"library": "v1", "passages": [A_SECTION]}),
                        (store.stop, {"request": identifiers.new("request")}), (store.continue_, {"request": identifiers.new("request")}),
-                       (store.send, {"words": "Hello", "request": identifiers.new("request")})):
+                       (store.send, {"words": "Hello", "expected_revision": 1, "request": identifiers.new("request")})):
         answers = set()
         for given in (theirs, nothing):
             with pytest.raises(Failure) as caught:
@@ -138,7 +138,7 @@ def test_a_reply_gives_what_it_cites_by_name_and_each_source_can_be_opened(store
     store.give_out(**about, library="acts 1", passages=[A_SECTION])
     hold = claim(store, sent, advocate.account)["hold"]
     store.read_inbox(account=advocate.account, turn=sent["turn"], step=identifiers.step_name(sent["turn"], "lead", 1))
-    store.save_reply(account=advocate.account, turn=sent["turn"], hold=hold, words="So it is [M1, P1], and again [P1]. Never given: [P9].",
+    store.save_reply(account=advocate.account, turn=sent["turn"], hold=hold, expected_revision=1, words="So it is [M1, P1], and again [P1]. Never given: [P9].",
                      form="short answer", name=None,
                      instructions=["a" * 64], models=["stand-in"], request=identifiers.new("request"))
     message, reply = store.open(**about)["entries"]
@@ -232,7 +232,10 @@ def test_stop_takes_the_turn_from_its_worker_and_a_message_continues_it(store, a
     store.stop(account=advocate.account, matter=sent["matter"], request=identifiers.new("request"))
     assert store.renew(account=advocate.account, turn=sent["turn"], hold=hold, seconds=120) == {"held": "no", "state": "stopped", "calls": 0, "cost": 0}
     again = advocate.send("Go on, but leave out the second point.", sent["matter"])
-    assert (again["turn"], again["state"], again["joined"]) == (sent["turn"], "waiting", "open turn")
+    # S3: a correction does not grant an implicit Continue after Stop.
+    assert (again["turn"], again["state"], again["joined"]) == (sent["turn"], "stopped", "open turn")
+    assert store.waiting()["turns"] == []
+    assert store.continue_(account=advocate.account, matter=sent["matter"], request=identifiers.new("request"))["state"] == "waiting"
 
 
 def test_a_paused_turn_says_why_and_a_finished_one_makes_room_for_the_next(store, advocate):
@@ -257,7 +260,7 @@ def test_stop_and_continue_need_a_turn_they_can_act_on(store, advocate, task):
 
 def test_the_stand_in_fails_when_it_is_told_to_and_then_works():
     store = matter_store.asked_by_card(standin.make("store.busy", "store.write_failed"))
-    given = {"account": identifiers.new("user"), "matter": "new", "words": "Hello", "request": identifiers.new("request")}
+    given = {"account": identifiers.new("user"), "matter": "new", "words": "Hello", "expected_revision": 0, "request": identifiers.new("request")}
     assert [code_of(store.send, **given), code_of(store.send, **given)] == ["store.busy", "store.write_failed"]
     assert store.send(**given)["entry"] == "M1"
 

@@ -35,7 +35,8 @@ def store():
 
 
 def write(store, account=None, matter="new"):
-    return store.send(account=account or identifiers.new("user"), matter=matter, words="A message.", request=identifiers.new("request"))
+    return store.send(account=account or identifiers.new("user"), matter=matter, words="A message.", expected_revision=0 if matter == "new" else 1,
+                      request=identifiers.new("request"))
 
 
 def test_the_longest_waiting_starts_first_and_no_account_takes_every_place(store):

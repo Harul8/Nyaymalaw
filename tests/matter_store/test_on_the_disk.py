@@ -14,7 +14,7 @@ PHRASES = ("the turmeric godown at Vanaparthi crossroads", "\u0c35\u0c28\u0c2a\u
 
 def a_whole_matter(store):
     account = identifiers.new("user")
-    sent = store.send(account=account, matter="new", words=" / ".join(PHRASES), request=identifiers.new("request"))
+    sent = store.send(expected_revision=0, account=account, matter="new", words=" / ".join(PHRASES), request=identifiers.new("request"))
     about = {"account": account, "matter": sent["matter"]}
     store.name_dispute(**about, name=f"Who owns {PHRASES[0]}?")
     store.give_out(**about, library="acts 1", passages=[{"kind": "P", "document": "TRANSFER_54", "points_to": PHRASES[0], "words": PHRASES[1]}])
@@ -35,7 +35,7 @@ def test_a_made_up_phrase_is_found_nowhere_on_the_disk(folder, real):
     try:
         account, sent = a_whole_matter(real)
         with pytest.raises(Failure):  # a call that fails while it carries the phrase
-            real.send(account=account, matter=sent["matter"], words=PHRASES[0], answers=PHRASES[0], request=identifiers.new("request"))
+            real.send(expected_revision=1, account=account, matter=sent["matter"], words=PHRASES[0], answers=PHRASES[0], request=identifiers.new("request"))
         assert set(everything_in(folder)) >= {"matters.db", "matters.db-wal", "records.db", "records.db-wal"}, "looked at while NM is at work"
         assert [found(folder, phrase) for phrase in PHRASES] == [[], []]
     finally:

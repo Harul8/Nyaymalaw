@@ -16,7 +16,7 @@ def main(name: str, folder: Path, how_many: int) -> None:
     store = matter_store.open_store(folder, locking.find(folder / installation.KEY))
     account, matter = identifiers.new("user"), "new"
     for number in range(how_many):
-        sent = store.send(account=account, matter=matter, words=f"Message {number} from {name}.", request=identifiers.new("request"))
+        sent = store.send(expected_revision=number, account=account, matter=matter, words=f"Message {number} from {name}.", request=identifiers.new("request"))
         matter = sent["matter"]
         event = identifiers.new("event")
         records.event(event=event, edge="end", belongs_to=records.run(), step="run", part=name, outcome="done")

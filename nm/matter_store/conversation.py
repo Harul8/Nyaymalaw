@@ -10,6 +10,7 @@ from nm.matter_store.cards import H3, H16, H26, H28
 from nm.matter_store.shared import Answer, moment_now, refused, stamp
 from nm.matter_store.turns import Turns
 from nm.shared import identifiers, labels
+from nm.shared.failures import Failure
 
 
 class Conversation(Turns):
@@ -33,9 +34,13 @@ class Conversation(Turns):
 
     # ------------------------------------------------------------------------------------------ H3, add to the conversation ---
 
-    def _send(self, db: sqlite3.Connection, *, account: str, matter: str, words: str, answers: str | None = None) -> Answer:
+    def _send(self, db: sqlite3.Connection, *, account: str, matter: str, words: str, expected_revision: int,
+              answers: str | None = None) -> Answer:
         if not words.strip():
             raise refused("H3 send", "words", "there is nothing in the message", "Send some words.")
+        current = 0 if matter == "new" else self._inbox_revision(db, matter)
+        if expected_revision != current:
+            raise Failure("handover.refused", kind="InboxChanged")
         now = moment_now()
         if matter == "new":
             matter = identifiers.new("matter")
@@ -56,7 +61,7 @@ class Conversation(Turns):
         self._add_entry(db, matter, number, "message", words, turn, answers=question)
         if open_turn is None:
             self._start_turn(db, turn, matter, account, number)
-        elif open_turn["state"] in ("paused", "stopped"):
+        elif open_turn["state"] == "paused":
             self._back_in_line(db, open_turn)
         db.execute("INSERT INTO inbox (matter, entry, turn) VALUES (?, ?, ?)", (matter, number, turn))
 
@@ -122,7 +127,7 @@ class Conversation(Turns):
 
     # ---------------------------------------------------------------------------------------------------- H26, save the reply ---
 
-    def _save_reply(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, words: str, form: str, instructions: list[str],
+    def _save_reply(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int, words: str, form: str, instructions: list[str],
                     models: list[str], library: str | None = None, name: str | None = None) -> Answer:
         row = self._owned_turn(db, account, turn)
         matter = row["matter"]
@@ -131,6 +136,9 @@ class Conversation(Turns):
         if not self._holds(row, hold):
             # Stopped, deleted, or claimed by another since. The hand-in is kept as a step, and nothing is shown.
             return {"saved": "no", "state": row["state"]}
+        if (expected_revision != self._inbox_revision(db, matter)
+                or db.execute("SELECT 1 FROM inbox WHERE turn = ? AND step IS NULL", (turn,)).fetchone()):
+            return {"saved": "no", "state": "running", "stale": "yes"}
         number = self._next_number(db, matter)
         self._add_entry(db, matter, number, "reply", words, turn)
         db.execute("INSERT INTO reply VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -138,11 +146,4 @@ class Conversation(Turns):
         if name and name.strip():
             db.execute("UPDATE matter SET title = ? WHERE id = ? AND title IS NULL", (self._lock(name.strip(), matter, "title"), matter))
         self._change_turn(db, row, state="done", code=None, held_until=None, worker=None, ended=moment_now())
-        answer: dict[str, Any] = {"saved": "yes", "state": "done", "entry": f"M{number}"}
-        # A message can come in the moment the reply is saved. It must not be left unread in a finished turn (FR-21).
-        left = db.execute("SELECT entry FROM inbox WHERE turn = ? AND step IS NULL ORDER BY entry", (turn,)).fetchall()
-        if left:
-            answer["next_turn"] = identifiers.new("turn")
-            self._start_turn(db, answer["next_turn"], matter, account, left[0]["entry"])
-            db.execute("UPDATE inbox SET turn = ? WHERE turn = ? AND step IS NULL", (answer["next_turn"], turn))
-        return answer
+        return {"saved": "yes", "state": "done", "entry": f"M{number}"}

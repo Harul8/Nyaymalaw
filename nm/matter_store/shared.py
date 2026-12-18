@@ -4,6 +4,7 @@ call's start and end are recorded, or only the end of a look that found news (DR
 from __future__ import annotations
 
 import json
+import secrets
 import sqlite3
 import threading
 from collections.abc import Callable
@@ -33,6 +34,13 @@ def moment_now() -> str:
 
 def refused(card: str, field: str, problem: str, remedy: str) -> Failure:
     return Failure("handover.refused", handover=card, field=field, problem=problem, remedy=remedy)
+
+
+def _canonical(fields: Answer) -> str:
+    try:
+        return json.dumps(fields, sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+    except (TypeError, ValueError, RecursionError):
+        raise Failure("handover.refused") from None
 
 
 class Shared:
@@ -67,13 +75,18 @@ class Shared:
         def in_one_transaction(**given: Any) -> Answer:
             with self._database.writing() as db:
                 request = given.pop("request", None)
-                before = self._answered(db, given["account"], request, f"{card.number} {task}") if request else None
-                if before is not None:
-                    return before
+                if request:
+                    self._check_scope(db, given)
+                    before = self._answered(db, given, request, card, task)
+                    if before is not None:
+                        return before
                 answer = work(db, **given)
                 if request:
+                    body = self._payload_digest(given, request, card, task)
+                    receipt = {"version": 1, "revision": card.version, "result": answer, "payload": body,
+                               "digest": self._result_digest(given["account"], request, card, task, body, answer)}
                     db.execute("INSERT INTO request VALUES (?, ?, ?, ?, ?)",
-                               (given["account"], request, f"{card.number} {task}", json.dumps(answer), moment_now()))
+                               (given["account"], request, f"{card.number} {task}", json.dumps(receipt), moment_now()))
                 return answer
         return self._provide(card, task, in_one_transaction)
 
@@ -98,15 +111,60 @@ class Shared:
         recorded.card = checked.card
         return recorded
 
-    @staticmethod
-    def _answered(db: sqlite3.Connection, account: str, request: str, card: str) -> Answer | None:
-        """The first answer to the same request, if it was made before. It is found only under the account that made it."""
-        row = db.execute("SELECT card, answer FROM request WHERE account = ? AND number = ?", (account, request)).fetchone()
+    def _payload_digest(self, given: Answer, operation: str, card: Card, task: str) -> str:
+        # Absent optional fields have the same meaning as explicit null. Ordered lists
+        # and exact message text keep their identity; only the keyed mark is stored.
+        fields = {name: given.get(name) for name in card.tasks[task].takes if name != "request"}
+        return self._key.fingerprint("request payload 1", card.number, str(card.version), task, operation, _canonical(fields))
+
+    def _result_digest(self, account: str, operation: str, card: Card, task: str, body: str, answer: Answer) -> str:
+        # Authenticate the recorded target independently of the supplied payload, so
+        # its current authority can be checked before revealing a conflicting retry.
+        return self._key.fingerprint("request receipt 1", account, card.number, str(card.version), task, operation, body, _canonical(answer))
+
+    def _answered(self, db: sqlite3.Connection, given: Answer, request: str, card: Card, task: str) -> Answer | None:
+        row = db.execute("SELECT card, answer FROM request WHERE account = ? AND number = ?", (given["account"], request)).fetchone()
         if row is None:
             return None
-        if row["card"] != card:
-            raise refused(card, "request", "this number was used for another request", "Make a new number for each request.")
-        return json.loads(row["answer"])
+        if row["card"] != f"{card.number} {task}":
+            raise Failure("handover.refused", kind="RequestConflict")
+        try:
+            saved = json.loads(row["answer"])
+            if (not isinstance(saved, dict) or set(saved) != {"version", "revision", "digest", "payload", "result"}
+                    or type(saved["version"]) is not int or saved["version"] != 1
+                    or type(saved["revision"]) is not int or saved["revision"] != card.version
+                    or not isinstance(saved["result"], dict)
+                    or any(not isinstance(saved[name], str) or len(saved[name]) != 64 or not saved[name].isascii()
+                           for name in ("digest", "payload"))):
+                raise Failure("handover.refused", kind="ReceiptUnverified")
+        except (ValueError, TypeError, RecursionError):
+            raise Failure("handover.refused", kind="ReceiptUnverified") from None
+        answer = saved["result"]
+        expected = self._result_digest(given["account"], request, card, task, saved["payload"], answer)
+        if not secrets.compare_digest(saved["digest"], expected):
+            raise Failure("handover.refused", kind="ReceiptUnverified")
+        # A new-matter receipt binds its resulting scope too. Check that the current
+        # account can still reach it before disclosing an exact or conflicting retry.
+        self._check_scope(db, {"account": given["account"],
+                               "matter": answer.get("matter", given.get("matter")),
+                               "turn": answer.get("turn", given.get("turn"))})
+        if not secrets.compare_digest(saved["payload"], self._payload_digest(given, request, card, task)):
+            raise Failure("handover.refused", kind="RequestConflict")
+        return answer
+
+    def _check_scope(self, db: sqlite3.Connection, given: Answer) -> None:
+        account, matter, turn = given["account"], given.get("matter"), given.get("turn")
+        if matter and matter != "new":
+            self._owned(db, account, matter)
+        if turn:
+            actual = self._owned_turn(db, account, turn)["matter"]
+            self._owned(db, account, actual)
+            if matter and matter != "new" and actual != matter:
+                raise Failure("access.not_yours")
+
+    @staticmethod
+    def _inbox_revision(db: sqlite3.Connection, matter: str) -> int:
+        return db.execute("SELECT coalesce(max(number), 0) FROM entry WHERE matter = ? AND whose = 'message'", (matter,)).fetchone()[0]
 
     @staticmethod
     def _owned(db: sqlite3.Connection, account: str, matter: str) -> sqlite3.Row:

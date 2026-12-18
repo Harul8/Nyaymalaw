@@ -10,7 +10,7 @@ from typing import Any
 
 import anyio
 from anyio.to_thread import run_sync
-from fastapi import APIRouter, Body, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
 from nm import records
@@ -60,6 +60,14 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 return done if isinstance(done, Response) else JSONResponse(_plain(done))
             except Exception as error:
                 code = one.fails(error).code
+                if name == "H2 send" and isinstance(error, Failure) and error.code == "handover.refused":
+                    conflict = {
+                        "RequestConflict": "This submission conflicts with one already recorded. Check the saved conversation and submit a correction intentionally.",
+                        "InboxChanged": "The conversation has changed. Read the latest messages before submitting again.",
+                        "ReceiptUnverified": "NM cannot verify this earlier submission. Check the saved conversation before sending more.",
+                    }.get(error.kind)
+                    if conflict:
+                        return JSONResponse({"told": conflict}, status_code=409)
                 return otherwise(code) if otherwise else JSONResponse({"told": told(code)}, status_code=_STATUS.get(code, 500))
 
     # -------------------------------------------------------------------------------------------------------------- signing in ---
@@ -151,9 +159,26 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
     # --------------------------------------------------------------------------------------------------------------- the work ---
 
     @router.post("/api/messages")
-    def send(request: Request, message: Any = Body(None)) -> Response:
-        given = message if isinstance(message, dict) else {}
-        return answer(request, "H2 send", H2.bound, lambda account: door.send(**{**given, "account": account}), change=True)
+    async def send(request: Request) -> Response:
+        raw = await request.body()
+
+        def submit(account: str) -> dict[str, Any]:
+            try:
+                given = json.loads(raw, object_pairs_hook=_unique_fields)
+                if not isinstance(given, dict):
+                    raise ValueError
+                for value in given.values():
+                    if isinstance(value, str):
+                        value.encode("utf-8")
+            except (ValueError, UnicodeError, RecursionError):
+                raise Failure("handover.refused") from None
+            saved = door.send(**{**given, "account": account})
+            # A receipt never grants a session that has been withdrawn meanwhile.
+            if door.who(request.cookies.get(SESSION)) != account:
+                raise Failure("access.not_signed_in")
+            return saved
+
+        return await run_sync(lambda: answer(request, "H2 send", H2.bound, submit, change=True))
 
     @router.get("/api/matters")
     def matters(request: Request) -> Response:
@@ -227,6 +252,15 @@ def _without(response: Response, name: str) -> Response:
     return response
 
 
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = {}
+    for field, value in pairs:
+        if field in fields:
+            raise ValueError("duplicate field")
+        fields[field] = value
+    return fields
+
+
 async def _email_fields(request: Request) -> dict[str, str]:
     if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
         raise Failure("handover.refused", kind="EmailAccessForm")
@@ -235,16 +269,8 @@ async def _email_fields(request: Request) -> dict[str, str]:
         if len(body) + len(piece) > 8192:
             raise Failure("handover.refused", kind="EmailAccessForm")
         body.extend(piece)
-    def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        fields = {}
-        for field, value in pairs:
-            if field in fields:
-                raise ValueError("duplicate field")
-            fields[field] = value
-        return fields
-
     try:
-        given = json.loads(body, object_pairs_hook=unique_fields)
+        given = json.loads(body, object_pairs_hook=_unique_fields)
         if not isinstance(given, dict):
             raise ValueError
         lengths = {"email": 254, "password": 256, "password_again": 256}

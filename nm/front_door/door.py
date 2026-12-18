@@ -99,9 +99,11 @@ class Door:
 
     # ----------------------------------------------------------------------------------------- H2, H5 and H7, work on a matter ---
 
-    def _send(self, *, account: str, matter: str, words: str, request: str) -> dict[str, Any]:
-        sent = self._parts.store.send(account=account, matter=matter, words=words, request=request)
-        return {"matter": sent["matter"], "number": _place(sent["entry"]), "ahead": sent["ahead"]}
+    def _send(self, *, account: str, matter: str, words: str, request: str, expected_revision: int,
+              answers: int | None = None) -> dict[str, Any]:
+        sent = self._parts.store.send(account=account, matter=matter, words=words, request=request,
+                                      expected_revision=expected_revision, answers=f"M{answers}" if answers is not None else None)
+        return {"matter": sent["matter"], "number": _place(sent["entry"]), "request": request, "ahead": sent["ahead"]}
 
     def matters(self, account: str) -> dict[str, Any]:
         """H7, the list."""
@@ -110,7 +112,7 @@ class Door:
     def _follow(self, *, account: str, matter: str, after: int = 0, wait: int = 0) -> dict[str, Any]:
         found = self._parts.store.open(account=account, matter=matter, after=after, wait=wait)
         return {
-            "name": found["name"], "last": found["last"], "progress": found["progress"], "state": found["turn"], "ahead": found["ahead"],
+            "name": found["name"], "last": found["last"], "revision": found["revision"], "progress": found["progress"], "state": found["turn"], "ahead": found["ahead"],
             "told": told(found["code"]) if found.get("code") else None,
             "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _without_labels(one["words"], one["cites"]), "at": one["at"],
                          "sources": [_to_its_reader(source["called"]) for source in one["cites"]],

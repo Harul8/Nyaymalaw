@@ -17,7 +17,7 @@ from nm.shared.operation import Authority, Receipt, Release, Request, body_diges
 from tests.records.test_recovery import events
 
 NOW = datetime(2026, 12, 18, 9, tzinfo=clock.INDIA)
-RELEASE = Release((("H3", 1), ("H34", 1)), 1, 1, 1, 1, 1)
+RELEASE = Release((("H3", H3.version), ("H34", H34.version)), 1, 1, 1, 1, 1)
 MARKER = "PrivateFixtureMarker"
 
 
@@ -30,8 +30,8 @@ class Local:
         self.current = self.right
         self.effects = []
         self.receipts = {}
-        self.body = dict(account=self.right.principal, matter=self.right.scope, request=identifiers.new("request"), words=MARKER)
-        self.request = Request("H3", 1, self.body["request"], "front door", "matter store", "send", self.right,
+        self.body = dict(account=self.right.principal, matter=self.right.scope, request=identifiers.new("request"), words=MARKER, expected_revision=1)
+        self.request = Request("H3", H3.version, self.body["request"], "front door", "matter store", "send", self.right,
                                identifiers.new("event"), NOW + timedelta(seconds=15), body_digest(self.key, self.right, self.body))
         self.crossings = 0
 
@@ -136,9 +136,9 @@ def test_f28(local, tmp_path, capsys, side, fault):
     elif fault == "private":
         b[MARKER] = MARKER
     elif fault in vars(RELEASE):
-        release = replace(RELEASE, **{fault: (("H3", 2),) if fault == "cards" else 2})
+        release = replace(RELEASE, **{fault: (("H3", H3.version - 1),) if fault == "cards" else 2})
     else:
-        r = replace(r, **{fault: {"revision": 2, "deadline": NOW}.get(fault, MARKER)})
+        r = replace(r, **{fault: {"revision": H3.version - 1, "deadline": NOW}.get(fault, MARKER)})
     with pytest.raises(Failure, match="handover.refused") as caught:
         local.send(r, b, side, release)
     assert len(events(local.path)) == 1 and not local.effects
@@ -180,7 +180,7 @@ def test_empty_proof_even_when_both_ends_match(local):
 @pytest.mark.parametrize("field", list(vars(RELEASE)))
 def test_start_mismatch_blocks_both_program_fixtures(local, side, field):
     programs = {"worker": RELEASE, "web server": RELEASE}
-    programs[side] = replace(RELEASE, **{field: (("H3", 2),) if field == "cards" else 2})
+    programs[side] = replace(RELEASE, **{field: (("H3", H3.version - 1),) if field == "cards" else 2})
     with pytest.raises(Failure):
         for manifest in programs.values():
             RELEASE.check(manifest, H3)

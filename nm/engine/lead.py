@@ -55,6 +55,7 @@ class _Turn:
         self._opening: list[str] = []
         self._rounds: list[dict[str, Any]] = []
         self._models: set[str] = set()
+        self._read_revision = 0
 
     def run(self) -> dict[str, Any]:
         new = self._inbox(1)
@@ -91,7 +92,16 @@ class _Turn:
                     misfits = 0
                     faults = self._using.check(**self._whose, words=fields["reply"])["faults"] if not new else []
                     if not new and (not faults or corrections == CORRECTIONS):
-                        return self._save(fields, withhold=bool(faults))
+                        saved = self._save(fields, withhold=bool(faults))
+                        if not saved.get("stale"):
+                            return saved
+                        # A correction committed after the final read. The old answer
+                        # stays in its saved step. Read the new input for the next round.
+                        new = self._inbox(number + 1)
+                        if not new:
+                            raise Failure("handover.refused")
+                        then = [_as_read("The advocate", entry) for entry in new]
+                        line, corrections, faults = READING_MORE, 0, []
                     if faults:
                         corrections, line = corrections + 1, CHECKING
                         then.append(_to_put_right(faults))
@@ -104,7 +114,9 @@ class _Turn:
         return identifiers.step_name(self._turn, "lead", number)
 
     def _inbox(self, number: int) -> list[dict[str, Any]]:
-        return self._store.read_inbox(**self._about, step=self._step(number))["entries"]
+        entries = self._store.read_inbox(**self._about, step=self._step(number))["entries"]
+        self._read_revision = max([self._read_revision, *(labels.read(entry["label"]).number for entry in entries)])
+        return entries
 
     def _may_start(self, step: str) -> bool:
         return self._using.may_i_go_on(**self._about, hold=self._hold, step=step)["answer"] == "go on"
@@ -173,8 +185,9 @@ class _Turn:
     def _save(self, fields: dict[str, Any], *, withhold: bool) -> dict[str, Any]:
         words = self._using.withhold(**self._whose, words=fields["reply"])["words"] if withhold else fields["reply"]
         saved = self._store.save_reply(**self._about, hold=self._hold, words=words, form=fields["form"], name=fields.get("name"),
-                                       instructions=[LEAD.version], models=sorted(self._models), request=identifiers.new("request"))
-        return {"saved": saved["saved"], "entry": saved.get("entry")}
+                                       instructions=[LEAD.version], models=sorted(self._models), request=identifiers.new("request"),
+                                       expected_revision=self._read_revision)
+        return {"saved": saved["saved"], "entry": saved.get("entry"), **({"stale": "yes"} if saved.get("stale") else {})}
 
 
 def _as_read(who: str, entry: dict[str, Any]) -> str:

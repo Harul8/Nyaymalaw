@@ -16,7 +16,7 @@ class Matter:
     def __init__(self):
         self.store = matter_store.asked_by_card(standin_store.make())
         self.account = identifiers.new("user")
-        self.matter = self.store.send(account=self.account, matter="new", words="The notice came by email on 3 March 2025.",
+        self.matter = self.store.send(expected_revision=0, account=self.account, matter="new", words="The notice came by email on 3 March 2025.",
                                       request=identifiers.new("request"))["matter"]
         self.store.give_out(**self.whose, library="v1", passages=[
             {"kind": "P", "document": "LEASES_12", "points_to": "The Leases Act, 1901, section 12", "words": SECTION},

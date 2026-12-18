@@ -69,7 +69,7 @@ def _interrupted(writer, phase):
 
 
 def _send(store, account, request, text=PRIVATE, matter="new"):
-    return store.send(account=account, matter=matter, request=request, words=text)
+    return store.send(account=account, matter=matter, request=request, words=text, expected_revision=0)
 
 
 def _request_receipt(folder, account, request):
@@ -166,7 +166,7 @@ def test_ft2_matter_interrupted_commit_reconciles_original_request(disk, monkeyp
                 assert _send(offered, owner, request) == result
             assert len(_request_receipt(folder, owner, request)) == 1
             if first:
-                assert json.loads(first[0][0]) == result
+                assert json.loads(first[0][0])["result"] == result
             entries = _entries(folder, result["matter"])
             assert len(entries) == 1 and entries[0][0] == 1 and entries[0][2] == "message"
             assert entries[0][3] == clock.written(WHEN if phase == "after" else WHEN + timedelta(seconds=1))
@@ -263,7 +263,7 @@ def test_it2_dual_failure_holds_then_reconciles_zero_or_one_commit(disk, monkeyp
         with clock.set_to(WHEN + timedelta(seconds=1)):
             result = _send(store, account, request)
             if first:
-                assert json.loads(first[0][0]) == result
+                assert json.loads(first[0][0])["result"] == result
             assert _send(store, account, request) == result
         assert book.gap and not book.unavailable
         assert not records.healthy()  # New saves do not erase evidence of the earlier gap.

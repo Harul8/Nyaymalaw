@@ -37,9 +37,14 @@ class Advocate:
 
     def __init__(self, store):
         self.store, self.account = store, identifiers.new("user")
+        self.revisions = {}
 
     def send(self, words="Can my client still sue?", matter="new", request=None, **more):
-        return self.store.send(account=self.account, matter=matter, words=words, request=request or identifiers.new("request"), **more)
+        revision = more.pop("expected_revision", self.revisions.get(matter, 0))
+        sent = self.store.send(account=self.account, matter=matter, words=words, expected_revision=revision,
+                               request=request or identifiers.new("request"), **more)
+        self.revisions[sent["matter"]] = max(self.revisions.get(sent["matter"], 0), int(sent["entry"][1:]))
+        return sent
 
 
 @pytest.fixture

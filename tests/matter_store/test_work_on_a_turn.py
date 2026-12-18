@@ -31,7 +31,7 @@ class ATurn:
         return identifiers.step_name(self.turn, stage, number)
 
     def reply(self, words="Yes, until 4 May 2027.", request=None, **more):
-        return self.store.save_reply(**self.about, hold=more.pop("hold", self.hold), words=words, form="short answer", instructions=["a" * 64],
+        return self.store.save_reply(**self.about, hold=more.pop("hold", self.hold), expected_revision=more.pop("expected_revision", int(self.sent["entry"][1:])), words=words, form="short answer", instructions=["a" * 64],
                                      models=["a-model"], request=request or identifiers.new("request"), **more)
 
     def page(self, after=0, wait=0):
@@ -109,6 +109,7 @@ def test_the_reply_ends_the_turn_and_names_the_matter(store, advocate, turn):
     assert [(one["label"], one["whose"], one["words"]) for one in page["entries"]][1:] == [("M2", "reply", "Yes, until 4 May 2027.")]
     assert (page["turn"], page["name"]) == ("done", "Kondapur tenancy")
     later = ATurn(store, advocate, "And the costs?", turn.matter)
+    store.read_inbox(**later.about, step=later.step())
     later.reply("They follow the event.", name="Another name")
     assert later.page()["name"] == "Kondapur tenancy", "only the first reply names it"
 
@@ -121,13 +122,17 @@ def test_the_same_reply_saved_twice_is_one_reply(store, turn):
 
 
 def test_a_message_that_comes_as_the_reply_is_saved_starts_a_turn_of_its_own(store, advocate, turn):
+    # S3 supersedes the former next-turn expectation: the old answer must not be published.
     store.read_inbox(**turn.about, step=turn.step())
-    advocate.send("Wait: the notice was on 4 May.", turn.matter)
-    answer = turn.reply()
-    assert [one["turn"] for one in store.waiting()["turns"]] == [answer["next_turn"]] != [turn.turn]
-    claimed = store.claim(account=turn.account, turn=answer["next_turn"], worker=identifiers.new("job"), seconds=120)
-    read = store.read_inbox(account=turn.account, turn=answer["next_turn"], step=identifiers.step_name(answer["next_turn"], "lead", 1))
-    assert claimed["got"] == "claimed" and [one["words"] for one in read["entries"]] == ["Wait: the notice was on 4 May."]
+    correction = advocate.send("Wait: the notice was on 4 May.", turn.matter)
+    assert turn.reply() == {"saved": "no", "state": "running", "stale": "yes"}
+    assert [one["whose"] for one in turn.page()["entries"]] == ["message", "message"]
+    read = store.read_inbox(**turn.about, step=turn.step("lead", 2))
+    assert [one["words"] for one in read["entries"]] == ["Wait: the notice was on 4 May."]
+    assert turn.reply("Corrected answer.", expected_revision=int(correction["entry"][1:])) == {
+        "saved": "yes", "state": "done", "entry": "M3"}
+    assert [one["whose"] for one in turn.page()["entries"]] == ["message", "message", "reply"]
+    assert store.waiting()["turns"] == []
 
 
 def test_no_reply_is_saved_by_a_worker_that_lost_the_turn_or_after_stop(store, turn):
@@ -168,8 +173,9 @@ def test_the_list_shows_the_latest_first_and_what_waits_in_each(store, advocate,
     turn.page()
     turn.reply()
     assert {one["matter"]: one["new_reply"] for one in store.list(account=advocate.account)["matters"]} == {other["matter"]: False, turn.matter: True}
+    # S3 H5/H7 follow and open are observations, not acknowledgements.
     turn.page()
-    assert not any(one["new_reply"] for one in store.list(account=advocate.account)["matters"])
+    assert {one["matter"]: one["new_reply"] for one in store.list(account=advocate.account)["matters"]} == {other["matter"]: False, turn.matter: True}
     assert store.list(account=another.account)["matters"] == []
 
 
@@ -193,7 +199,7 @@ def test_a_look_that_finds_no_news_leaves_nothing_in_the_records(real, folder):
 
         found, nothing, whole = [("end", "done", None)], [], [("start", None, None), ("end", "done", None)]
         assert recorded(store.waiting) == recorded(store.running) == nothing
-        sent = store.send(account=account, matter="new", words="Can my client still sue?", request=identifiers.new("request"))
+        sent = store.send(expected_revision=0, account=account, matter="new", words="Can my client still sue?", request=identifiers.new("request"))
         assert recorded(store.waiting) == found
         assert recorded(store.open, account=account, matter=sent["matter"]) == found
         last = store.open(account=account, matter=sent["matter"])["last"]

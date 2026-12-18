@@ -5,14 +5,15 @@ import { laidOut, quotedBefore, withMarked } from "/static/reply.js";
 import { emailAccess } from "/static/email-access.js";
 
 const at = (id) => document.getElementById(id);
-const FIRST_TRY = 2000, SLOWEST_TRY = 30000;
+const FIRST_TRY = 2000, SLOWEST_TRY = 30000, SEND_TRIES = 3;
 const NOT_SIGNED_IN = {
   "did-not-finish": "Signing in did not finish. Please try again.",
   "not-open": "NM is not taking new accounts at present. If you already have an account, sign in with its existing method.",
 };
 const DOING = { waiting: "NM at work", running: "NM at work", paused: "paused", stopped: "stopped" };
 
-const page = { value: null, matter: null, last: 0, stream: null, tries: 0, timer: null, sending: false };
+const page = { value: null, matter: null, last: 0, revision: 0, stream: null, tries: 0, timer: null, sending: false };
+const pendingMessages = new Map();
 const drafts = new Map();   // what is typed in each matter's box, and in a new one's
 
 // ---------------------------------------------------------------------------------------------------------- asking the front door ---
@@ -119,8 +120,8 @@ function showProgress(news) {
   at("progress").dataset.state = news.state;
   if (!doing) return;
   at("doing").textContent = doing;
-  at("doing-more").textContent = news.state === "paused" || news.state === "stopped" ? "Write to NM to carry on."
-    : "You can close this page: the reply will be here when you come back.";
+  at("doing-more").textContent = news.state === "stopped" ? "Further messages are saved until work is continued."
+    : news.state === "paused" ? "Write to NM to carry on." : "You can close this page: the reply will be here when you come back.";
 }
 
 async function showMatters() {
@@ -142,6 +143,7 @@ async function showMatters() {
 
 function take(news) {
   page.last = news.last;
+  page.revision = Math.max(page.revision ?? 0, news.revision);
   at("matter-name").textContent = news.name;
   document.title = `${news.name} – Nyaymalaw`;
   news.entries.forEach(showEntry);
@@ -181,7 +183,7 @@ function follow() {
 async function open(matter) {
   if (page.shown !== undefined) drafts.set(page.shown, at("words").value);
   stopFollowing();
-  Object.assign(page, { matter, shown: matter ?? "new", last: 0, tries: 0, doing: "" });
+  Object.assign(page, { matter, shown: matter ?? "new", last: 0, revision: matter ? null : 0, tries: 0, doing: "" });
   for (const id of ["connection", "send-told"]) say(id);
   at("progress").hidden = true;
   closeReading(false);
@@ -218,30 +220,65 @@ function openWhatTheAddressSays() {
 
 // --------------------------------------------------------------------------------------------------------------------- sending ---
 
+function matchesReceipt(receipt, message) {
+  return receipt && typeof receipt === "object" && !Array.isArray(receipt)
+    && Object.keys(receipt).sort().join(",") === "ahead,matter,number,request"
+    && receipt.request === message.request
+    && typeof receipt.matter === "string" && /^matter-[23456789abcdefghijkmnpqrstuvwxyz]{16}$/.test(receipt.matter)
+    && Number.isSafeInteger(receipt.number) && receipt.number > message.expected_revision
+    && Number.isSafeInteger(receipt.ahead) && receipt.ahead >= 0
+    && (message.matter === "new" ? receipt.number === 1 : receipt.matter === message.matter);
+}
+
 async function send(event) {
   event.preventDefault();
   const words = at("words").value;
   if (page.sending || !words.trim()) return;
-  const from = page.shown, message = { matter: page.matter ?? "new", words, request: newRequest() };
+  if (!Number.isInteger(page.revision)) return say("send-told", "Wait for the current conversation to open.");
+  const from = page.shown;
+  let message = pendingMessages.get(from);
+  if (message && message.words !== words) {
+    return say("send-told", "An earlier submission is unconfirmed. Restore its text and retry it unchanged first.");
+  }
+  if (!message) {
+    message = Object.freeze({ matter: page.matter ?? "new", words, request: newRequest(), expected_revision: page.revision });
+    pendingMessages.set(from, message);
+  }
   page.sending = at("send").disabled = true;
   say("send-told");
   try {
     let saved;
-    for (let tries = 0; !saved; tries++) {
+    for (let tries = 0; !saved && tries < SEND_TRIES; tries++) {
       try {
-        saved = await ask("/api/messages", message);
+        const receipt = await ask("/api/messages", message);
+        if (!matchesReceipt(receipt, message)) throw new Error("Incomplete message receipt");
+        saved = receipt;
       } catch (refused) {
         if (refused instanceof Refused) throw refused;
-        // No answer came. The same message goes again under the same number, so it is saved once, whichever of them arrived.
-        say("send-told", "Checking whether your message was saved…");
-        await wait(nextTry(tries));
+        if (tries + 1 < SEND_TRIES) {
+          say("send-told", "Checking whether your message was saved…");
+          await wait(nextTry(tries));
+        }
       }
     }
+    if (!saved) {
+      return say("send-told", "NM cannot confirm receipt. Your message is still in the box. Retry it unchanged.");
+    }
+    pendingMessages.delete(from);
+    if (page.shown === from) page.revision = Math.max(page.revision ?? 0, saved.number);
     say("send-told");
     drafts.delete(from);
-    if (page.shown === from && at("words").value === words) at("words").value = "";
-    if (from === "new" && page.shown === "new") location.hash = saved.matter;
+    if (page.shown === from) {
+      if (at("words").value === words) at("words").value = "";
+      else if (from === "new") {
+        // The advocate edited the box during this send; keep that unsent correction in the created matter.
+        drafts.set(saved.matter, at("words").value);
+        at("words").value = "";
+      }
+      if (from === "new") location.hash = saved.matter;
+    }
   } catch (refused) {
+    if (refused.status >= 400 && refused.status < 500 && refused.status !== 401) pendingMessages.delete(from);
     if (refused.status !== 401) say("send-told", `${refused.told} Your message is still in the box.`);
   } finally {
     page.sending = at("send").disabled = false;

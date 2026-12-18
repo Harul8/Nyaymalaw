@@ -32,6 +32,7 @@ H3 = Card(
         "account": _account,
         "matter": required(either(identifier("matter"), one_of("new")), "the matter, or new to start one"),
         "words": required(words(), "the message, as the advocate wrote it"),
+        "expected_revision": required(whole_number(), "last accepted advocate message number, or zero for a new matter"),
         "answers": optional(label("M"), "the question of NM's that it answers"),
         "request": _request,
     }, gives={
@@ -39,10 +40,10 @@ H3 = Card(
         "entry": required(label("M"), "the message's own label"),
         "turn": _turn,
         "joined": required(one_of("open turn", "new turn"), "whether it went to a turn already open"),
-        "state": required(one_of("waiting", "running"), "the turn's state now"),
-        "ahead": required(whole_number(), "how many turns wait ahead of it"),
+        "state": required(one_of("waiting", "running", "stopped"), "the turn's state at acceptance; current authority comes from H48/H7"),
+        "ahead": required(whole_number(), "turns waiting ahead at acceptance, not current status"),
     })},
-    failures=ALWAYS, side_effects="The entry and its turn are saved", bound=1)
+    failures=ALWAYS, side_effects="The entry and its turn are saved", bound=1, version=2)
 
 H23 = Card(
     "H23", "Labels", "matter store", "authority sources, code's checks and the engine",
@@ -150,7 +151,7 @@ H7 = Card(
             state=required(one_of("current", "archived"), "whether it is in the archive"),
             last_message=required(moment(), "when the last message came"),
             doing=required(one_of("nothing", "waiting", "running", "paused", "stopped"), "what NM is doing with it"),
-            new_reply=required(yes_or_no(), "whether it has a reply not yet opened"),
+            new_reply=required(yes_or_no(), "whether it has a reply not yet explicitly acknowledged"),
             question_waiting=required(yes_or_no(), "whether a question of NM's has no answer yet"))), "the matters")}),
      "open": Task("One matter: whole, or only what changed after a given number, so that the page can follow the work.", takes={
          "account": _account, "matter": _matter,
@@ -159,6 +160,7 @@ H7 = Card(
      }, gives={
          "name": required(words(), "the matter's name"),
          "last": required(whole_number(), "the number of its last change"),
+         "revision": required(whole_number(), "the last accepted advocate message number"),
          "entries": required(many(group(
              label=required(label("M"), "its label"), whose=required(one_of("message", "reply", "question"), "whose it is"),
              words=required(words(), "its words"), at=required(moment(), "when"),
@@ -175,7 +177,7 @@ H7 = Card(
          "account": _account, "matter": _matter, "entry": required(label("M"), "the reply"),
          "source": required(whole_number(1), "which of the sources it cites, in the order that opening it gives"),
      }, gives={"called": required(words(), "where it points, as it is named to a reader"), "words": required(words(), "its exact words")})},
-    failures=ALWAYS, side_effects="That the matter was opened, and up to which change it was seen", bound=1)
+    failures=ALWAYS, side_effects="None; following does not acknowledge work", bound=1, version=2)
 
 H16 = Card(
     "H16", "Read the inbox", "matter store", "the engine, before each of the lead's steps and once more before the reply is saved",
@@ -193,8 +195,9 @@ H26 = Card(
     "H26", "Save the reply", "matter store", "the engine",
     "Save NM's reply, and what it changes, at the end of a turn. Only after this is the reply shown.",
     # Drafts, code's notes, Terra's faults, the disputes, the last days and the folder items come with the slices that make them.
-    {"save_reply": Task("Adds the reply, marks the turn done and, if a message was never read, puts a new turn in line for it.", takes={
+    {"save_reply": Task("Adds the reply and marks the turn done only if the accepted inbox revision has been read.", takes={
         "account": _account, "turn": _turn, "hold": _hold,
+        "expected_revision": required(whole_number(), "the last advocate message number read for this answer"),
         "words": required(words(), "the reply"),
         "form": required(one_of(*FORMS), "the reply's form, as the lead gives it"),
         "name": optional(words(), "the matter's name, with the first reply"),
@@ -206,9 +209,9 @@ H26 = Card(
         "saved": required(one_of("yes", "no"), "no, if the turn was stopped or this worker no longer holds it"),
         "state": required(one_of(*_STATES), "the turn's state now"),
         "entry": optional(label("M"), "the reply's label"),
-        "next_turn": optional(identifier("turn"), "the turn started for a message that was not read"),
+        "stale": optional(one_of("yes"), "new input must be read before a reply can be saved"),
     })},
-    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1)
+    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=2)
 
 H28 = Card(
     "H28", "Save a step", "matter store", "the engine and the turn runner",

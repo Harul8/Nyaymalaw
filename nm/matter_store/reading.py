@@ -6,7 +6,7 @@ import sqlite3
 
 from nm.matter_store.cards import H7, H44
 from nm.matter_store.labels import Labels
-from nm.matter_store.shared import Answer, moment_now, refused
+from nm.matter_store.shared import Answer, refused
 from nm.shared import clock
 from nm.shared.labels import cited_in
 from nm.shared.labels import read as label_of
@@ -70,11 +70,9 @@ class Reading(Labels):
         return found["last"] > after
 
     def _open(self, *, account: str, matter: str, after: int = 0, wait: int = 0) -> Answer:
-        answer = self._wait_for(lambda db: self._since(db, account, matter, after), lambda found: self._any_change(found, after=after), wait)
-        if self._any_change(answer, after=after):
-            with self._database.writing() as db:
-                db.execute("UPDATE matter SET last_opened = ?, seen = max(seen, ?) WHERE id = ?", (moment_now(), answer["last"], matter))
-        return answer
+        # Opening, following and reconnecting are observations, never an
+        # acknowledgement of a reply or permission to resume work.
+        return self._wait_for(lambda db: self._since(db, account, matter, after), lambda found: self._any_change(found, after=after), wait)
 
     def _since(self, db: sqlite3.Connection, account: str, matter: str, after: int) -> Answer:
         row = self._owned(db, account, matter)
@@ -83,7 +81,7 @@ class Reading(Labels):
         lines = db.execute("SELECT * FROM progress WHERE matter = ? AND turn = ? AND change > ? ORDER BY change",
                            (matter, turn["id"], after)).fetchall()
         return {
-            "name": self._name(db, row), "last": row["changes"], "entries": [self._as_shown(db, matter, one) for one in entries],
+            "name": self._name(db, row), "last": row["changes"], "revision": self._inbox_revision(db, matter), "entries": [self._as_shown(db, matter, one) for one in entries],
             "progress": [self._unlock(one["words"], matter, "progress", one["change"], "words") for one in lines],
             "turn": turn["state"], "code": turn["code"], "ahead": self._ahead(db, turn["id"]) if turn["state"] == "waiting" else 0,
         }

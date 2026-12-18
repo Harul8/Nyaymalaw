@@ -127,7 +127,7 @@ class Reader:
         self.store = matter_store.asked_by_card(standin.make())
         self.library = Library(self.store, place, meaning=meaning or Meanings())
         self.account = identifiers.new("user")
-        self.matter = self.store.send(account=self.account, matter="new", words="Can my client be made to leave?",
+        self.matter = self.store.send(expected_revision=0, account=self.account, matter="new", words="Can my client be made to leave?",
                                       request=identifiers.new("request"))["matter"]
 
     def search(self, looking_for, **more):

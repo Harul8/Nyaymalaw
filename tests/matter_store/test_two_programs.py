@@ -89,7 +89,7 @@ def test_a_save_cut_off_between_any_two_of_its_steps_leaves_nothing(folder, key,
             return self._db.execute(*given)
 
     store, account = matter_store.open_store(folder, key), identifiers.new("user")
-    matter = "new" if first else store.send(account=account, matter="new", words="One.", request=identifiers.new("request"))["matter"]
+    matter = "new" if first else store.send(expected_revision=0, account=account, matter="new", words="One.", request=identifiers.new("request"))["matter"]
     real, left = MatterStore._send, 0
 
     def count():
@@ -101,7 +101,7 @@ def test_a_save_cut_off_between_any_two_of_its_steps_leaves_nothing(folder, key,
         monkeypatch.setattr(MatterStore, "_send", lambda self, db, _left=left, **given: real(self, CutOffAfter(db, _left), **given))
         again = MatterStore(store._database, key)
         try:
-            again.send(account=account, matter=matter, words="Two.", request=identifiers.new("request"))
+            again.send(expected_revision=0 if first else 1, account=account, matter=matter, words="Two.", request=identifiers.new("request"))
             break
         except CutOff:
             assert count() == before, f"cut off after {left} statements"

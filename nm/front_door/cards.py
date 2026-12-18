@@ -38,12 +38,15 @@ H2 = Card(
         "account": _account,
         "matter": required(either(identifier("matter"), one_of("new")), "the matter, or new to start one"),
         "words": required(words(), "the message"),
+        "expected_revision": required(whole_number(), "last accepted advocate message number, or zero for a new matter"),
+        "answers": optional(whole_number(1), "the question this message answers"),
         "request": required(identifier("request"), "the page's own number for this message: sent again, it is saved once"),
     }, gives={
         "matter": _matter,
         "number": required(whole_number(1), "the message's place in the conversation"),
-        "ahead": required(whole_number(), "how many turns wait ahead of it")})},
-    failures=("store.busy", "store.write_failed", "access.not_yours"), side_effects="The message and its turn are saved", bound=1)
+        "request": required(identifier("request"), "the submitted operation confirmed by this receipt"),
+        "ahead": required(whole_number(), "how many turns were ahead at acceptance; current status comes from H5")})},
+    failures=("store.busy", "store.write_failed", "access.not_yours"), side_effects="The message and its turn are saved", bound=1, version=2)
 
 _entry = {
     "number": required(whole_number(1), "its place in the conversation"),
@@ -64,9 +67,10 @@ H5 = Card(
     }, gives={
         "name": required(words(), "the matter's name"),
         "last": required(whole_number(), "the number of the last change, to follow from next"),
+        "revision": required(whole_number(), "the last accepted advocate message number"),
         "entries": required(many(group(**_entry)), "each new message, question and reply, in order"),
         "progress": required(many(words()), "each new line on what NM is doing"),
         "state": required(one_of(*_TURN), "what NM is doing with the matter"),
         "ahead": required(whole_number(), "how many turns wait ahead"),
         "told": optional(words(), "why it is paused, in plain words")})},
-    failures=("access.not_signed_in", "access.not_yours"), side_effects="None", bound=1)
+    failures=("access.not_signed_in", "access.not_yours"), side_effects="None", bound=1, version=2)

@@ -26,12 +26,17 @@ class Turn:
         self.store = matter_store.asked_by_card(standin_store.make())
         self.account, self.model = identifiers.new("user"), Scripted(script, costs=costs)
         self.library, self.go_on = LibraryStandIn(self.store, unavailable=unavailable), GoOn(self.store, **stops)
+        self.revisions = {}
         sent = self.write(words, "new")
         self.matter, self.turn = sent["matter"], sent["turn"]
         self.claim()
 
     def write(self, words, matter=None):
-        return self.store.send(account=self.account, matter=matter or self.matter, words=words, request=identifiers.new("request"))
+        target = matter or self.matter
+        sent = self.store.send(account=self.account, matter=target, words=words, expected_revision=self.revisions.get(target, 0),
+                               request=identifiers.new("request"))
+        self.revisions[sent["matter"]] = int(sent["entry"][1:])
+        return sent
 
     def claim(self):
         self.hold = self.store.claim(account=self.account, turn=self.turn, worker=identifiers.new("job"), seconds=120)["hold"]
