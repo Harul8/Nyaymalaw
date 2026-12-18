@@ -8,7 +8,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
-from nm import web_page
+from nm import records, web_page
+from nm.shared.failures import Failure
 from nm.front_door import addresses, files
 from nm.front_door.door import Door, Parts
 from nm.front_door.headers import Headers
@@ -21,9 +22,17 @@ def build(parts: Parts, stopping: threading.Event) -> FastAPI:
     app.include_router(addresses.routes(Door(parts), stopping))
 
     @app.get("/are-you-there")
-    def are_you_there() -> dict[str, bool]:
+    def are_you_there() -> Response:
         """H37, for the check outside the computer: whether NM is working, and nothing else."""
-        return {"working": True}
+        healthy = records.healthy()
+        return JSONResponse({"working": healthy}, status_code=200 if healthy else 503)
+
+    @app.exception_handler(Failure)
+    def evidence_hold(_: Request, failure: Failure) -> Response:
+        # The failure can precede entry into the request step, or follow an uncertain commit.
+        if failure.code != "records.unwritable":
+            raise failure
+        return JSONResponse({"told": told(failure.code)}, status_code=503)
 
     @app.exception_handler(RequestValidationError)
     def not_understood(_: Request, __: RequestValidationError) -> Response:

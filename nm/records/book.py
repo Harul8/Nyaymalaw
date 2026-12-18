@@ -1,8 +1,6 @@
 """How events and outgoing-data entries are written (docs/03_design/part-12-records.md; data.md, section 3, rule 6)."""
 from __future__ import annotations
 
-import json
-import os
 import sys
 import threading
 from collections.abc import Iterator
@@ -12,9 +10,10 @@ from typing import Any
 
 from nm import CODE_VERSION
 from nm.records.cards import H34, H35
+from nm.records.journal import Gap, Journal, deadline
 from nm.records.shape import NAME, SHAPE
 from nm.shared import clock, failures, identifiers
-from nm.shared.database import Database
+from nm.shared.database import Connection, Database
 from nm.shared.failures import Failure
 
 #: Refused, not failed: NM did what it should.
@@ -39,17 +38,24 @@ class Step:
     """A step under way. What it learns on the way goes into its end: the outcome, the tokens, the cost."""
 
     def __init__(self, event: str, program: str, learned: dict[str, Any]):
-        self.event, self.learned, self._program = event, learned, program
+        self.event, self._learned, self._program = event, learned, program
 
     def ends(self, **learned: Any) -> None:
-        self.learned |= learned
+        if set(learned) - {"tokens_in", "tokens_out", "cost", "labels", "account", "outcome", "instructions", "model"}:
+            raise Failure("handover.refused")
+        if "model" in learned:
+            from nm.gateway.cards import MODEL_NAMES
+            model = learned["model"]
+            if not isinstance(model, str) or (model != "stand-in" and model not in MODEL_NAMES):
+                raise Failure("handover.refused")
+        self._learned |= learned
 
     def fails(self, error: BaseException) -> failures.Seen:
         """The step ends with this failure, and the program goes on: it has something to tell whoever asked. A refusal is recorded, but is
         no fault of NM's, so the program's log says nothing of it."""
-        self.learned |= _ending(error)
-        if self.learned["outcome"] == "failed":
-            _say_failed(self._program, self.learned)
+        self._learned |= _ending(error)
+        if self._learned["outcome"] == "failed":
+            _say_failed(self._program, self._learned)
         return failures.seen(error)
 
 
@@ -59,10 +65,15 @@ class Book:
 
     def __init__(self, program: str, database: Database | None, emergency: Path | None):
         self._program, self._database, self._emergency = program, database, emergency
-        self._lock, self._apart = threading.RLock(), False
+        self._lock = threading.RLock()
+        self.unavailable = self.gap = self.recovering = False
+        self._latest = ""
+        # Only for expired entries removed during this run. Durable generation fencing belongs to P5.
+        self._expired: set[tuple[str, str]] = set()
         #: The program's own run is a job, so that what belongs to no turn or request still belongs to something.
         self.run = identifiers.new("job")
-        self.event = H34.provides("write", self._event)
+        self.event = H34.provides("write", self._submitted)
+        self._diagnostic = H34.provides("write", self._event)
         self.outgoing = H35.provides("write", self._outgoing)
 
     @classmethod
@@ -75,8 +86,16 @@ class Book:
 
     # ------------------------------------------------------------------------------------------------------- what is recorded ---
 
-    def _event(self, **fields: Any) -> dict[str, Any]:
-        self._write("event", fields | {"labels": " ".join(fields.get("labels") or ()) or None})
+    def _submitted(self, **fields: Any) -> dict[str, Any]:
+        # Only the recorder can derive exception metadata. Model identity comes from a measured step.
+        if any(fields.get(name) is not None for name in ("error", "place", "model")):
+            raise Failure("handover.refused")
+        return self._event(generated=False, **fields)
+
+    def _event(self, *, generated: bool = True, **fields: Any) -> dict[str, Any]:
+        if fields["part"] == "web page":
+            raise Failure("handover.refused", remedy="Submit through the front door.")
+        self._write("event", fields | {"labels": " ".join(fields.get("labels") or ()) or None}, generated=generated)
         return {}
 
     def _outgoing(self, **fields: Any) -> dict[str, Any]:
@@ -87,9 +106,11 @@ class Book:
     @contextmanager
     def step(self, name: str, *, part: str, bound: int, belongs_to: str | None = None, **about: Any) -> Iterator[Step]:
         """Records a step's start, and its end however it ends. An error passes on, with its code in the end of the step."""
+        if set(about) - {"account", "matter", "agent", "instructions", "labels"}:
+            raise Failure("handover.refused")
         about = {"belongs_to": belongs_to or self.run, "step": name, "part": part} | about
         one = Step(identifiers.new("event"), self._program, {"outcome": "done"})
-        self.event(event=one.event, edge="start", bound=bound, **about)
+        self._diagnostic(event=one.event, edge="start", bound=bound, **about)
         with self._to_its_end(one, about):
             yield one
 
@@ -97,6 +118,8 @@ class Book:
     def look(self, name: str, *, part: str, belongs_to: str | None = None, **about: Any) -> Iterator[Step]:
         """A look for news (DR-025). It is recorded as one event, its end, when whoever looks says `ends(outcome="done")`, because there is
         news, or when it fails. Otherwise it leaves nothing: NM looks all day, and the records would hold little else."""
+        if set(about) - {"account", "matter", "agent", "instructions", "labels"} or part == "web page":
+            raise Failure("handover.refused")
         one = Step(identifiers.new("event"), self._program, {})
         with self._to_its_end(one, {"belongs_to": belongs_to or self.run, "step": name, "part": part} | about):
             yield one
@@ -107,70 +130,136 @@ class Book:
         try:
             yield
         except BaseException as error:
-            one.learned |= _ending(error)
+            one._learned |= _ending(error)
             raise
         finally:
-            if one.learned:
+            if one._learned:
                 took = round((clock.running_seconds() - begun) * 1000)
-                self.event(event=one.event, edge="end", took=took, **about, **one.learned)
+                self._diagnostic(event=one.event, edge="end", took=took, **about, **one._learned)
 
     def record_failure(self, error: BaseException, *, part: str, step: str = "run", belongs_to: str | None = None,
                        **about: Any) -> failures.Seen:
+        if set(about) - {"matter", "account", "agent", "instructions", "labels"}:
+            raise Failure("handover.refused")
         ending = _ending(error)
         _say_failed(self._program, ending)
-        self.event(event=identifiers.new("event"), edge="end", belongs_to=belongs_to or self.run, step=step, part=part, **about, **ending)
+        self._diagnostic(event=identifiers.new("event"), edge="end", belongs_to=belongs_to or self.run, step=step, part=part, **about, **ending)
         return failures.seen(error)
 
     # ------------------------------------------------------------------------------------------------------------ how it is kept ---
 
-    def _write(self, table: str, fields: dict[str, Any]) -> None:
-        if self._database is None:
+    def _write(self, table: str, fields: dict[str, Any], *, generated: bool = False) -> None:
+        if self._database is None or self._emergency is None:
             return
-        line = {"at": clock.written(clock.now()), "code_version": CODE_VERSION}
-        line |= {name: one for name, one in fields.items() if one is not None}
         with self._lock:
+            now = clock.now()
+            line = {"at": clock.written(now), "code_version": CODE_VERSION}
+            line.update({name: value for name, value in fields.items() if value is not None})
+            journal = Journal(self._emergency)
             try:
-                with self._database.writing() as db:
-                    waiting = self._set_apart()
-                    for which, row in [*waiting, (table, line)]:
-                        # A line that is already there was moved across just before a crash, and is the same line.
-                        db.execute(f"INSERT OR IGNORE INTO {which} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
-                                   tuple(row.values()))
-            except Failure as failure:
-                self._set_one_apart(table, line, failure)
+                if self._latest > line["at"]:
+                    raise Gap
+                self._latest = line["at"]
+                journal.read(now)
+                if journal.partial:
+                    self._alert_gap()
+                repeated = False
+                for row in journal.rows:
+                    if table == "event" and self._same(row, line):
+                        if line["at"] >= deadline(row["at"]):
+                            raise Gap
+                        repeated = True
+                if table == "event" and (line["event"], line["edge"]) in self._expired:
+                    raise Gap
+                try:
+                    with self._database.writing() as db:
+                        self._check_clock(db)
+                        for row in journal.rows:
+                            if line["at"] < deadline(row["at"]):
+                                self._insert(db, "event", row, replay=True)
+                            else:
+                                self._expired.add((row["event"], row["edge"]))
+                        if not repeated:
+                            self._insert(db, table, line)
+                except Failure as error:
+                    if table != "event":
+                        # An emergency diagnostic can never serve as permission to transmit.
+                        raise Gap from error
+                    if not repeated:
+                        # The write might have committed before its acknowledgement was lost.
+                        try:
+                            with self._database.reading() as db:
+                                self._check_clock(db)
+                                original = self._prior(db, line)
+                        except Failure:
+                            # A supplied ID can be a retry. Only a locally minted occurrence is known fresh.
+                            if not generated:
+                                raise Gap from error
+                            self._set_one_apart(journal, line, error)
+                        else:
+                            if original is not None and line["at"] >= deadline(original["at"]):
+                                raise Gap
+                            self._set_one_apart(journal, original or line, error)
+                    else:
+                        # The prior attempt may have stopped between writing and flushing its last line.
+                        journal.append([])
+                    self.recovering = True
+                    self.unavailable = False
+                    return
+                if journal.rows or journal.partial:
+                    journal.path.unlink()
+                    say(self._program, f"the records file can be written again; {len(journal.rows)} lines have moved across or expired")
+                self.unavailable = self.recovering = False
+            except (Gap, Failure, OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError):
+                self.unavailable = True
+                self._alert_gap()
+                raise Failure("records.unwritable") from None
+
+    def _alert_gap(self) -> None:
+        self.gap = True
+        say(self._program, "FAILED records.unwritable: evidence gap, reconcile affected operations")
+
+    @staticmethod
+    def _check_clock(db: Connection) -> None:
+        latest = db.execute("SELECT max((SELECT coalesce(max(at), '') FROM event), "
+                            "(SELECT coalesce(max(at), '') FROM outgoing))").fetchone()[0]
+        if latest > clock.written(clock.now()):
+            raise Gap
+
+    @staticmethod
+    def _same(prior: dict[str, Any], row: dict[str, Any]) -> bool:
+        if (prior["event"], prior["edge"]) != (row["event"], row["edge"]):
+            return False
+        generated = {"at", "code_version"}
+        if {k: v for k, v in prior.items() if k not in generated} != {k: v for k, v in row.items() if k not in generated}:
+            raise Gap
+        return True
+
+    @staticmethod
+    def _prior(db: Connection, row: dict[str, Any]) -> dict[str, Any] | None:
+        prior = db.execute("SELECT * FROM event WHERE event=? AND edge=?", (row["event"], row["edge"])).fetchone()
+        if prior is None:
+            return None
+        original = {key: value for key, value in dict(prior).items() if value is not None}
+        Book._same(original, row)
+        return original
+
+    @staticmethod
+    def _insert(db: Connection, table: str, row: dict[str, Any], *, replay: bool = False) -> None:
+        # Rows come only from a checked card or authenticated local replay. Confirm uncertain commits in full.
+        if table == "event":
+            prior = Book._prior(db, row)
+            if prior is not None:
+                if not replay and clock.written(clock.now()) >= deadline(prior["at"]):
+                    raise Gap
                 return
-            if waiting:
-                self._emergency.unlink()
-                self._apart = False
-                say(self._program, f"the records file can be written again; {len(waiting)} lines have moved across")
+        db.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
 
-    def _set_apart(self) -> list[tuple[str, dict[str, Any]]]:
-        if not self._emergency.exists():
-            return []
-        # Every whole line ends with a line break. What comes after the last one was cut off as it was written.
-        lines = self._emergency.read_bytes().split(b"\n")[:-1]
-        return [(one["table"], one["row"]) for one in map(json.loads, lines)]
-
-    def _set_one_apart(self, table: str, line: dict[str, Any], failure: Failure) -> None:
-        lines = [(table, line)]
-        if not self._apart:
+    def _set_one_apart(self, journal: Journal, line: dict[str, Any], failure: Failure) -> None:
+        lines = [line]
+        if not journal.rows:
             say(self._program, f"FAILED records.unwritable ({failure.code}): lines go to this program's emergency file")
-            seen = failures.seen(failure.__cause__ or failure)
-            lines.insert(0, ("event", {
-                "at": line["at"], "code_version": CODE_VERSION, "event": identifiers.new("event"), "edge": "end", "belongs_to": self.run,
-                "step": "H34 write", "part": "records", "outcome": "failed", "code": "records.unwritable", "error": seen.kind,
-                "place": seen.place}))
-            self._cut_off_what_is_not_whole()
-        with open(self._emergency, "ab") as file:
-            file.write("".join(json.dumps({"table": which, "row": row}) + "\n" for which, row in lines).encode("utf-8"))
-            file.flush()
-            os.fsync(file.fileno())
-        self._apart = True
-
-    def _cut_off_what_is_not_whole(self) -> None:
-        """A crash can leave part of a line at the end. It was never reported as written, and the next line must not join it."""
-        if self._emergency.exists():
-            kept = self._emergency.read_bytes()
-            whole = kept.rfind(b"\n") + 1
-            if whole < len(kept):
-                os.truncate(self._emergency, whole)
+            lines.insert(0, {
+                "at": self._latest, "code_version": CODE_VERSION, "event": identifiers.new("event"), "edge": "end", "belongs_to": self.run,
+                "step": "H34 write", "part": "records", "outcome": "failed", "code": "records.unwritable"})
+        journal.append(lines)

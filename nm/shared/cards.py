@@ -166,8 +166,8 @@ def first_problem(fields: Mapping[str, Field], values: Any) -> tuple[str, str] |
         return "", "it is not a record of fields"
     for name in values:
         if name not in fields:
-            return (name if isinstance(name, str) and name.isidentifier() and len(name) < 40 else "a field with no name on the card",
-                    "the card has no such field")
+            # An unknown key can itself contain private text.
+            return "an unrecognised field", "the card has no such field"
     for name, one in fields.items():
         if values.get(name) is None:
             if one.required:

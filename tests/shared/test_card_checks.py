@@ -47,7 +47,7 @@ def test_what_fits_passes():
     ({"about": "D3.12"}, "about", "a dispute"),
     ({"how": "in full"}, "how", "one of: short, full"),
     ({"question": 7}, "question", "text"),
-    ({"colour": "blue"}, "colour", "no such field"),
+    ({"colour": "blue"}, "an unrecognised field", "no such field"),
     ({"sources": [{"label": "D3.12"}, {"label": "X2"}]}, "sources", "in item 2, in label"),
     ({"sources": [{"label": "D3.12", "page": True}]}, "sources", "in page"),
     ({"sources": "D3.12"}, "sources", "not a list"),

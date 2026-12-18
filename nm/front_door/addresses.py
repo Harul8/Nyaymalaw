@@ -37,7 +37,7 @@ STREAMS_AT_ONCE = 200
 
 _STATUS = {"access.not_signed_in": 401, "access.not_yours": 404, "access.other_site": 403, "access.signin_failed": 403, "handover.refused": 400,
            "store.busy": 503, "access.code_refused": 400, "access.password_weak": 400, "access.too_many_tries": 429,
-           "access.codes_limit": 429, "access.joining_full": 429}
+           "access.codes_limit": 429, "access.joining_full": 429, "records.unwritable": 503}
 _CODE_ACTIONS = {"join", "reset", "confirm-join", "confirm-reset", "confirm-device"}
 _EMAIL_SENT = "If this address can be used here, a message is on its way."
 

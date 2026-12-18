@@ -12,9 +12,14 @@ from typing import Any
 from nm.records.book import Book, Step, say
 from nm.shared import failures
 
-__all__ = ["Step", "close", "event", "look", "open_book", "outgoing", "record_failure", "run", "say", "step"]
+__all__ = ["Step", "close", "event", "healthy", "look", "open_book", "outgoing", "record_failure", "run", "say", "step"]
 
 _book = Book("NM", None, None)
+
+
+def healthy() -> bool:
+    """Local evidence signal only. An unresolved gap stays visible after writes resume."""
+    return not (_book.gap or _book.unavailable or _book.recovering)
 
 
 def open_book(program: str, folder: Path) -> None:

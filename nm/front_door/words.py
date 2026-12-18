@@ -24,6 +24,8 @@ TOLD = {
     "turn.safety_stop": f"This has taken more work than usual, so it has stopped to ask you first. {_SAVED}",
     "library.unavailable": f"NM cannot read its law library just now. {_SAVED}",
     "store.busy": "NM is busy. Please try again in a moment.",
+    "records.unwritable": "NM cannot confirm this operation. Wait for recovery and check its status before trying again.",
+    "handover.refused": "NM could not accept this request. Refresh and check the details.",
     "store.write_failed": "NM could not save this, and has paused until it can.",
     # Once alerts are built (S19), this also says that the owner has been told.
     UNCLASSIFIED: "Something went wrong, and it has been recorded.",

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from nm.shared.cards import (Card, Task, either, failure_code, fingerprint, identifier, label, many, one_of, optional, required,
-                             step_name, whole_number, written_as)
+                             whole_number, written_as)
 from nm.shared.labels import KINDS
 
 PARTS = ("web page", "front door", "owner's console", "export", "matter store", "turn runner", "engine", "code's checks",
@@ -12,8 +12,14 @@ OUTCOMES = ("done", "paused", "refused", "stopped", "failed")
 
 _belongs_to = identifier("turn", "job", "request")
 #: A step of a turn or job by its stable name; a call to a card by its number and task; a program's own work by one word.
-_step = either(step_name(), written_as("a card and its task", r"H[1-9][0-9]* [a-z_]{1,40}"),
-               written_as("one word for a program's own work", r"[a-z]{1,20}"))
+_step = either(
+    written_as("a numbered engine step", r"turn-[23456789abcdefghijkmnpqrstuvwxyz]{16}/(?:lead/[0-9]+|library/[0-9]+/[0-9]+)"),
+    one_of("run", "exception", "H1 start", "H1 return", "H1 session", "H1 sign_out", "H1 email_access", "H2 send", "H3 send",
+           "H5 follow", "H7 list", "H7 open", "H7 passage", "H15 run_turn", "H16 read_inbox", "H19 search",
+           "H23 give_out", "H23 name_dispute", "H23 resolve", "H23 shown", "H26 save_reply", "H28 find_step", "H28 save_step",
+           "H33 who_is", "H34 write", "H44 conversation", "H44 disputes", "H48 waiting", "H48 running", "H48 claim",
+           "H48 renew", "H48 set", "H48 stop", "H48 continue", "H55 mail_join", "H55 mail_device", "H55 mail_reset",
+           "H55 mail_existing", "H55 mail_changed", "H55 send_mail"))
 
 H34 = Card(
     "H34", "An event", "records", "every part, in either program",
@@ -26,7 +32,7 @@ H34 = Card(
         "part": required(one_of(*PARTS, *PROGRAMS), "the part, or the program itself"),
         "agent": optional(one_of("lead", "search agent", "reviewer", "other side", "reading", "translating", "speech"),
                           "the agent, if one was at work"),
-        "model": optional(written_as("a model's name", r"[a-z0-9][a-z0-9.:_-]{0,63}"), "the model, if one was called"),
+        "model": optional(written_as("a registered model name", r"[a-z0-9][a-z0-9.:_-]{0,63}"), "model validated against P11"),
         "instructions": optional(fingerprint(), "the approved version's fingerprint, if a model was called"),
         "bound": optional(whole_number(1), "for a start: the most seconds the step may take, from its card"),
         "outcome": optional(one_of(*OUTCOMES), "for an end: how it ended"),

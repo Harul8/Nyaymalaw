@@ -1,4 +1,4 @@
-"""Failures (docs/03_design/shared.md, section 5): one list of codes, and one kind of error that carries a code.
+"""Failures (tools/failure_catalogue.md): one list of codes, and one kind of error that carries a code.
 
 A failure never carries words of a matter. What is recorded of an error that has no code is its kind and the place in the code, and
 never its message, because a message can quote what caused it.
@@ -41,7 +41,7 @@ class Failure(Exception):
     def __init__(self, code: str, *, handover: str | None = None, field: str | None = None, problem: str | None = None,
                  remedy: str | None = None, kind: str | None = None):
         if code not in CODES:
-            raise ValueError(f"{code!r} is not in the one list of failure codes")
+            raise ValueError("unknown failure code")
         self.code, self.kind = code, kind
         self.handover, self.field, self.problem, self.remedy = handover, field, problem, remedy
         super().__init__(" ".join(part for part in (code, handover, field and f"field {field}:", problem, remedy) if part))
@@ -72,5 +72,14 @@ def seen(error: BaseException) -> Seen:
         last = ours[-1]
         place = f"{Path(last.filename).resolve().relative_to(ROOT).as_posix()}:{last.lineno} in {last.name}"
     if isinstance(error, Failure):
-        return Seen(error.code, error.kind or type(error).__name__, place)
-    return Seen(UNCLASSIFIED, type(error).__name__, place)
+        return Seen(error.code, error.kind if isinstance(error.kind, str) and error.kind in _KINDS else "Failure", place)
+    kind = type(error).__name__ if type(error).__module__ == "builtins" else "OtherError"
+    return Seen(UNCLASSIFIED, kind, place)
+
+
+_KINDS = frozenset("""
+    AccountMail AnotherAccounts AnswerNotUnderstood CannotBeRead CheckValue CodeRefused Common CostNotKnown
+    Email EmailAccessForm EmailOrPassword ImportConflict KeyRefused Length MailSignIn Mismatch NoModel NoPageValue
+    NotForNM NotLetIn NotReached NotSetUp NothingLeftToSpend OtherOrigin ProviderRefused RegistrationUnavailable
+    TheirOwnFault
+""".split())

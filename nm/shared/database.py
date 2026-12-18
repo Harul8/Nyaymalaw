@@ -18,6 +18,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from sqlite3 import Connection as Connection
 
 from nm.shared import clock
 from nm.shared.failures import Failure

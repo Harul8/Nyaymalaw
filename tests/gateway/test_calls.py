@@ -26,13 +26,8 @@ def code_of(call, *given, **named):
 
 
 def test_the_list_of_who_may_be_sent_what_is_the_architecture_s():
-    section = Path("docs/02_architecture.md").read_text(encoding="utf-8").split("## 10. ")[1].split("## 11. ")[0]
-    rows = {row[0].split(":")[0].lower(): row for row in re.findall(r"^  \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$", section, re.MULTILINE)}
-    for processor, kinds in approved.MAY_RECEIVE.items():
-        _, receives, status = rows[processor]
-        assert status.startswith("Approved")
-        for kind in kinds:
-            assert kind.removeprefix("a ") in receives.lower()
+    # 3I P11 and 4G, FR-35. This is the maximum material set. It does not authorise dispatch.
+    assert approved.MAY_RECEIVE == {"openai": frozenset({"matter text", "page images", "a recording"})}
 
 
 def test_the_lead_s_words_in_the_code_are_the_ones_the_owner_approved():

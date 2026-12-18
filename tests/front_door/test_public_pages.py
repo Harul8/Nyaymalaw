@@ -1,7 +1,6 @@
 """The public pages, which anyone can read before signing in (FR-71; docs/03_design/part-01-web-page.md, section 3.1)."""
 import re
 from html.parser import HTMLParser
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,7 +8,6 @@ from fastapi.testclient import TestClient
 from nm import web_page
 from nm.web_page import PAGES, WORKSPACE
 
-DOCS = Path(__file__).resolve().parents[2] / "docs"
 PUBLIC = {address: web_page.FILES[name] for address, name in PAGES.items() if address != WORKSPACE}
 TEXT = {address: path.read_text(encoding="utf-8") for address, path in PUBLIC.items()}
 
@@ -62,20 +60,28 @@ def test_what_frames_the_pages_is_the_same_on_every_one():
 
 
 def test_how_nm_works_says_what_the_picture_in_the_design_says():
-    """The picture is drawn once (part 1, section 4). The pages set out its words themselves, so that they can be read on a phone."""
-    drawn = re.findall(r"<text[^>]*>([^<]*)</text>", (DOCS / "img" / "03-how-nm-works.svg").read_text(encoding="utf-8"))
-    picture = " ".join(drawn).lower().split()
+    """4G P1 H80 supersedes the retired illustration. Protect both readable versions and their order."""
+    stages = ("Your papers come in", "NM understands the matter", "NM finds the law",
+              "NM writes the answer", "Checked before you see it", "Your work is kept")
+    versions = []
     for address in ("/", "/how-it-works"):
-        page = [word.lower() for word in Read(part(TEXT[address], '<section id="how"', "</section>")).words]
-        assert page[page.index("six"):] == picture[picture.index("six"):]
+        section = part(TEXT[address], '<section id="how"', "</section>")
+        assert re.findall(r'<h3><span class="number">(\d+)</span> ([^<]+)</h3>', section) == [
+            (str(number), name) for number, name in enumerate(stages, 1)]
+        words = [word.lower() for word in Read(section).words]
+        versions.append(words[words.index("six"):])
+    assert versions[0] == versions[1]
 
 
 def test_the_figures_are_the_ones_the_requirements_record():
-    text = (DOCS / "01_requirements.md").read_text(encoding="utf-8")
-    recorded = {figure.replace("–", " ") for figure in re.findall(r"\d[\d,]*", text[text.index("## Appendix A"):])}
+    # Requirements v2.2 Appendix A, 14 Dec 2026. Match positions as well as values.
+    # The "others" row combines 14 Union instruments of unrecorded standing with 2 Union and 2 Telangana others.
     shown = re.findall(r"<td>([\d,]+)</td>", TEXT["/what-it-holds"])
-    others = {"16", "18"}  # The 14 Acts whose standing is not recorded, and the 4 others, stand in one row.
-    assert len(shown) == 24 and set(shown) - others <= recorded
+    assert shown == [
+        "29,748", "1950", "2026", "4,289", "1954", "2018",
+        "849", "325", "1,174", "203", "2", "205", "103", "3", "106",
+        "88", "30", "118", "16", "2", "18", "1,259", "362", "1,621",
+    ]
     for figure in ("29,748", "4,289", "1,621"):
         assert figure in shown and figure in TEXT["/"]
 

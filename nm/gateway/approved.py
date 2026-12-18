@@ -1,7 +1,4 @@
-"""Who may be sent what, and which instructions may be used (docs/03_design/part-11-gateway.md, section 2; FR-35, FR-36).
-
-The home of the list of processors is docs/02_architecture.md, section 10. A test holds this copy to it.
-"""
+"""Maximum permitted material categories, subject to current route and instruction approval (3I P11, FR-35/36)."""
 from __future__ import annotations
 
 from nm.shared.failures import Failure

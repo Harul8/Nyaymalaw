@@ -205,6 +205,10 @@ def test_a_look_that_finds_no_news_leaves_nothing_in_the_records(real, folder):
             assert recorded(store.running) == nothing, "its worker still holds it"
         with clock.set_to(now + timedelta(seconds=61)):
             assert recorded(store.running) == found
-        assert recorded(store.list, account=account) == whole, "every other call writes its start and its end"
+        # 4G event clock. A backward jump cannot permit a new effect, including after a quiet poll.
+        with clock.set_to(now), pytest.raises(Failure, match="records.unwritable"):
+            store.list(account=account)
+        with clock.set_to(now + timedelta(seconds=62)):
+            assert recorded(store.list, account=account) == whole, "every other call writes its start and its end"
     finally:
         records.close()

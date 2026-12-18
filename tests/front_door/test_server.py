@@ -21,6 +21,37 @@ def test_are_you_there_says_that_and_nothing_else(web):
     assert web.get("/are-you-there").json() == {"working": True}
 
 
+def test_emergency_writing_is_visible_to_health_and_a_hold_is_truthful(web, tmp_path, monkeypatch):
+    from nm import installation, records
+    from nm.shared.failures import Failure
+
+    def unavailable():
+        raise Failure("store.write_failed")
+
+    folder = tmp_path / "invented"
+    installation.make_store(folder)
+    records.open_book("web server", folder)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(records._book._database, "writing", unavailable)
+            normal = web.get("/api/me")
+            assert normal.status_code == 200 and "unwritable" not in normal.text
+            health = web.get("/are-you-there")
+            assert health.status_code == 503 and health.json() == {"working": False}
+        assert web.get("/api/me").status_code == 200
+        assert web.get("/are-you-there").json() == {"working": True}
+        with monkeypatch.context() as patch:
+            patch.setattr(records._book._database, "writing", unavailable)
+            patch.setattr("nm.records.journal.LIMIT", 1)
+            held = web.get("/api/me")
+            assert held.status_code == 503 and "check its status" in held.json()["told"]
+            assert "saved" not in held.text and "recorded" not in held.text
+        assert web.get("/api/me").status_code == 200
+        assert web.get("/are-you-there").status_code == 503, "a gap still needs reconciliation"
+    finally:
+        records.close()
+
+
 @pytest.mark.parametrize("address", ["/", "/app", "/static/look.css", "/static/nothing.css", "/no-such-page", "/are-you-there"])
 def test_every_answer_carries_the_headers_and_the_policy_is_in_force(web, address):
     headers = web.get(address).headers

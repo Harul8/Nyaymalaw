@@ -5,12 +5,15 @@ from __future__ import annotations
 import hashlib
 import json
 
+from nm.gateway.models import MODELS
+
 from nm.shared.cards import (Card, Task, fingerprint, group, identifier, many, one_of, optional, required, step_name, whole_number, words,
                              written_as, yes_or_no)
 
 JOBS = ("lead",)
 EFFORTS = ("low", "medium", "high")
 PROVIDERS = ("google", "microsoft")
+MODEL_NAMES = frozenset(model.name for model in MODELS.values())
 _model_name = written_as("a model's name", r"[a-z0-9][a-z0-9.:_-]{0,63}")
 _tool_name = written_as("a tool's name", r"[a-z][a-z_]{0,39}")
 #: How the provider tells one asking from another.
