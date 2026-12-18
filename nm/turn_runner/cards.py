@@ -1,8 +1,14 @@
 """The card the turn runner provides (docs/03_design/part-06-turn-runner.md, section 3)."""
 from __future__ import annotations
 
-from nm.matter_store.cards import ALWAYS
+from nm.matter_store.cards import ALWAYS, TURN_COMMAND, TURN_COMMAND_RESULT, BOUND_VIEW_FIELDS
 from nm.shared.cards import Card, Task, identifier, one_of, required, step_name, whole_number
+
+H6 = Card(
+    "H6", "Control a turn", "turn runner", "front door",
+    "Apply an explicit control against the observed current position.",
+    {"control": Task("Commit the scoped control through P5.", {**TURN_COMMAND, **BOUND_VIEW_FIELDS}, TURN_COMMAND_RESULT)},
+    failures=ALWAYS, side_effects="The turn is fenced or requeued", bound=1)
 
 H49 = Card(
     "H49", "May I go on?", "turn runner", "the engine, before each step",

@@ -12,11 +12,12 @@ from typing import Any
 
 from nm import records
 from nm.authority_sources.cards import ACTS, H19, H20, JUDGMENTS
+from nm.checks.cards import H50
 from nm.shared.cards import Card, schema_of
 from nm.shared.failures import Failure
 
 #: What code puts in itself, and tells no model.
-_OURS = ("account", "matter")
+_OURS = ("account", "matter", "turn", "hold", "step", "expected_revision")
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,11 @@ class Answer:
     words: str
     #: The labels that this answer puts before the lead.
     labels: tuple[str, ...] = ()
+    complete: bool = False
+    status: str = "failed"
+    edition: str | None = None
+    coverage: tuple[tuple[str, str, str, int], ...] = ()
+    gaps: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -44,10 +50,15 @@ class Tool:
 
 
 class Tools:
-    def __init__(self, library: Any):
+    def __init__(self, library: Any, calculations: Any = None):
         self._all = {one.name: one for one in (
             Tool("search_the_library", H19, "search", H19.uses("search", library.search), lambda asked: f"Searching the law: {asked['looking_for']}", _found),
             Tool("read_exactly", H20, "read", H20.uses("read", library.read), _reading, _read))}
+        if calculations is not None:
+            for task in H50.tasks:
+                tool = Tool("calculate_" + task, H50, task, H50.uses(task, getattr(calculations, task)),
+                            lambda _: "Checking the calculation", lambda _, result: f'[{result["label"]}] {result["words"]}')
+                self._all[tool.name] = tool
         self.offered = [one.offered for one in self._all.values()]
 
     def line(self, name: str, given: str) -> str | None:
@@ -65,18 +76,30 @@ class Tools:
             if name not in self._all:
                 raise Failure("handover.refused", problem="there is no tool of that name", remedy=f"The tools are: {', '.join(self._all)}.")
             one, asked = self._all[name], _asked(given)
-            answer = one.do(**whose, **asked)
+            scope = {name: value for name, value in whose.items() if name in one.card.tasks[one.task].takes}
+            answer = one.do(**scope, **asked)
         except Failure as failure:
             if failure.code == "handover.refused":
                 records.record_failure(failure, part="engine")
                 return Answer(" ".join(part for part in ("This could not be done.", failure.field and f"{failure.field}:", f"{failure.problem}.",
-                                                         failure.remedy) if part))
+                                                         failure.remedy) if part), status="refused",
+                              gaps=(failure.problem or "request refused",))
             if failure.code == "library.unavailable":
                 records.record_failure(failure, part="engine")
                 return Answer("The library could not be read just now, so this was not looked up. That does not mean that the library holds nothing on it.")
             raise
+        if one.card is H50:
+            return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
         shown = (*answer.get("acts", ()), *answer.get("judgments", ()), *answer.get("passages", ()))
-        return Answer(one.told(asked, answer), tuple(passage["label"] for passage in shown))
+        coverage = tuple((row["collection"], row["method"], row["status"], row["count"]) for row in answer.get("coverage") or ())
+        if one.card is H19:
+            status = "partial" if answer["not_searched"] or any(row[2] in ("failed", "partial", "missing") for row in coverage) else "complete"
+        elif answer.get("historical"):
+            status = "historical"
+        else:
+            status = "complete" if shown else "missing"
+        return Answer(one.told(asked, answer), tuple(passage["label"] for passage in shown), status == "complete",
+                      status, answer["library"], coverage, tuple(answer.get("not_searched") or ()))
 
 
 def _asked(given: str) -> dict[str, Any]:
@@ -106,13 +129,20 @@ def _found(asked: dict[str, Any], answer: dict[str, Any]) -> str:
     def parts() -> Iterator[str]:
         for kind, passages in ((ACTS, answer["acts"]), (JUDGMENTS, answer["judgments"])):
             if asked.get("kind") in (None, kind):
-                yield f"From the {kind}, the nearest first:" if passages else f"From the {kind}: nothing was found."
+                failed = any(name.startswith(kind + ",") for name in answer["not_searched"])
+                yield (f"From the {kind}, the nearest first:" if passages else
+                       f"From the {kind}: no usable result, search incomplete." if failed else f"From the {kind}: nothing was found in this search.")
                 yield from map(_passage, passages)
         if answer["not_searched"]:
             yield f"This could not be searched just now, so what is there is not known: {'; '.join(answer['not_searched'])}."
+        for row in answer.get("coverage") or ():
+            yield f"{row['collection']}, {row['method']}: {row['status']} ({row['count']} distinct sources)."
+        yield f"Library edition {answer['library']}."
+        yield from answer.get("about") or ()
     return "\n\n".join(parts())
 
 
 def _read(_: dict[str, Any], answer: dict[str, Any]) -> str:
     near = [f"What comes near it: {'; '.join(answer['near'])}."] if answer["near"] else []
-    return "\n\n".join([*map(_passage, answer["passages"]), *(one for one in answer["about"] if one), *near])
+    return "\n\n".join([*map(_passage, answer["passages"]), *(one for one in answer["about"] if one), *near,
+                       f"Library edition {answer['library']}."])

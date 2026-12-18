@@ -70,19 +70,22 @@
     <section id="progress" aria-label="What NM is doing" role="status" hidden>
       <p id="doing"></p>
       <p id="doing-more" class="quiet"></p>
+        <button id="turn-control" type="button" hidden>Stop</button>
     </section>
     <p id="connection" class="told waiting" role="status" hidden></p>
     <section id="papers" hidden aria-labelledby="paper-title">
       <h2 id="paper-title">Paper evaluator</h2>
       <p class="quiet">Isolated exercise only · simulated safety scan and scripted citations. No legal analysis.</p>
       <div id="paper-actions">
-        <label for="paper-file">Approved two-page PDF, up to 64 KiB</label>
-        <input id="paper-file" type="file" accept="application/pdf">
+        <label for="paper-file">Approved PDF papers, PNG images and PCM WAV recordings, each up to 64 KiB</label>
+        <input id="paper-file" type="file" accept="application/pdf,image/png,audio/wav,audio/x-wav" multiple>
+        <ol id="paper-inventory" aria-live="polite"></ol>
         <label for="paper-question">What should the evaluator look for?</label>
         <textarea id="paper-question" rows="2" maxlength="1000"></textarea>
         <button id="stage-paper" type="button" class="button">Stage paper</button>
         <button id="cancel-paper" type="button" class="text-button" hidden>Cancel upload</button>
         <button id="submit-paper" type="button" class="button" hidden>Submit paper</button>
+        <button id="dictate-paper" type="button" class="text-button" hidden>Read dictation draft</button>
       </div>
       <p role="status" id="paper-status"></p>
       <div id="paper-pages"></div>

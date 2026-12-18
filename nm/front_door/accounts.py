@@ -181,6 +181,9 @@ class Accounts:
         itself."""
         return self._key.fingerprint("page value", secret)
 
+    def control_reference(self, account: str, matter: str, turn: str) -> str:
+        return self._key.fingerprint("turn control", account, matter, turn)
+
     def person(self, account: str) -> str:
         """The same for the same person, and it names nobody."""
         return self._key.fingerprint("person", account)

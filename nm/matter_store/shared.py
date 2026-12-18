@@ -79,18 +79,31 @@ class Shared:
             def save(db):
                 given = original.copy()
                 request = given.pop("request", None)
+                if card.number == "H28" and task == "save_step" and bool(request) != bool(given.get("hold")):
+                    # A fenced usage observation has a stable ID. The legacy
+                    # internal read-back fixture cannot persist its private output
+                    # in a generic receipt.
+                    raise Failure("handover.refused")
                 if request:
                     self._check_scope(db, given)
+                    self._check_view(db, given)
                     before = self._answered(db, given, request, card, task)
                     if before is not None:
                         return before
+                    given.pop("browser", None)
+                    given.pop("view", None)
                 answer = work(db, **given)
                 if request:
                     body = self._payload_digest(given, request, card, task)
-                    receipt = {"version": 1, "revision": card.version, "result": answer, "payload": body,
-                               "digest": self._result_digest(given["account"], request, card, task, body, answer)}
+                    receipt_answer = answer
+                    if card.number == "H3" and task == "paper_dictate":
+                        # The unsent draft belongs only to the disposable, encrypted
+                        # staging packet. Its receipt proves the outcome, not its text.
+                        receipt_answer = {name: value for name, value in answer.items() if name != "text"}
+                    receipt = {"version": 1, "revision": card.version, "result": receipt_answer, "payload": body,
+                               "digest": self._result_digest(given["account"], request, card, task, body, receipt_answer)}
                     db.execute("INSERT INTO request VALUES (?, ?, ?, ?, ?)",
-                               (given["account"], request, f"{card.number} {task}", json.dumps(receipt), moment_now()))
+                               (given["account"], request, f"{card.number} {self._operation_task(task)}", json.dumps(receipt), moment_now()))
                 return answer
             return self._database.write(save)
         return self._provide(card, task, in_one_transaction)
@@ -116,28 +129,34 @@ class Shared:
         recorded.card = checked.card
         return recorded
 
-    def _payload_digest(self, given: Answer, operation: str, card: Card, task: str) -> str:
+    def _payload_digest(self, given: Answer, operation: str, card: Card, task: str, version: int | None = None) -> str:
         # Absent optional fields have the same meaning as explicit null. Ordered lists
         # and exact message text keep their identity; only the keyed mark is stored.
-        fields = {name: given.get(name) for name in card.tasks[task].takes if name != "request"}
-        return self._key.fingerprint("request payload 1", card.number, str(card.version), task, operation, _canonical(fields))
+        fields = {name: given.get(name) for name in card.tasks[task].takes if name not in ("request", "browser", "view")}
+        return self._key.fingerprint("request payload 1", card.number, str(version or card.version), self._operation_task(task), operation, _canonical(fields))
 
-    def _result_digest(self, account: str, operation: str, card: Card, task: str, body: str, answer: Answer) -> str:
+    def _result_digest(self, account: str, operation: str, card: Card, task: str, body: str, answer: Answer, version: int | None = None) -> str:
         # Authenticate the recorded target independently of the supplied payload, so
         # its current authority can be checked before revealing a conflicting retry.
-        return self._key.fingerprint("request receipt 1", account, card.number, str(card.version), task, operation, body, _canonical(answer))
+        return self._key.fingerprint("request receipt 1", account, card.number, str(version or card.version), self._operation_task(task), operation, body, _canonical(answer))
+
+    @staticmethod
+    def _operation_task(task: str) -> str:
+        # The scoped command does not change the durable message identity.
+        return "send" if task == "send_in_view" else task
 
     def _answered(self, db: sqlite3.Connection, given: Answer, request: str, card: Card, task: str) -> Answer | None:
         row = db.execute("SELECT card, answer FROM request WHERE account = ? AND number = ?", (given["account"], request)).fetchone()
         if row is None:
             return None
-        if row["card"] != f"{card.number} {task}":
+        if row["card"] != f"{card.number} {self._operation_task(task)}":
             raise Failure("handover.refused", kind="RequestConflict")
         try:
             saved = json.loads(row["answer"])
             if (not isinstance(saved, dict) or set(saved) != {"version", "revision", "digest", "payload", "result"}
                     or type(saved["version"]) is not int or saved["version"] != 1
-                    or type(saved["revision"]) is not int or saved["revision"] != card.version
+                    or type(saved["revision"]) is not int
+                    or (saved["revision"] != card.version and not (card.number == "H3" and self._operation_task(task) == "send" and saved["revision"] == 2))
                     or not isinstance(saved["result"], dict)
                     or any(not isinstance(saved[name], str) or len(saved[name]) != 64 or not saved[name].isascii()
                            for name in ("digest", "payload"))):
@@ -145,7 +164,7 @@ class Shared:
         except (ValueError, TypeError, RecursionError):
             raise Failure("handover.refused", kind="ReceiptUnverified") from None
         answer = saved["result"]
-        expected = self._result_digest(given["account"], request, card, task, saved["payload"], answer)
+        expected = self._result_digest(given["account"], request, card, task, saved["payload"], answer, saved["revision"])
         if not secrets.compare_digest(saved["digest"], expected):
             raise Failure("handover.refused", kind="ReceiptUnverified")
         # A new-matter receipt binds its resulting scope too. Check that the current
@@ -153,9 +172,22 @@ class Shared:
         self._check_scope(db, {"account": given["account"],
                                "matter": answer.get("matter", given.get("matter")),
                                "turn": answer.get("turn", given.get("turn"))})
-        if not secrets.compare_digest(saved["payload"], self._payload_digest(given, request, card, task)):
+        if not secrets.compare_digest(saved["payload"], self._payload_digest(given, request, card, task, saved["revision"])):
             raise Failure("handover.refused", kind="RequestConflict")
         return answer
+
+    @staticmethod
+    def _check_view(db: sqlite3.Connection, given: Answer) -> None:
+        browser, view = given.get("browser"), given.get("view")
+        if browser is None and view is None:
+            return  # scoped internal calls, never the browser endpoint
+        if not browser or not view:
+            raise Failure("access.not_yours")
+        row = db.execute("SELECT account,matter,view,expires FROM browser_view WHERE browser=?", (browser,)).fetchone()
+        if not row or (row["account"], row["matter"], row["view"]) != (given["account"], given["matter"], view) or row["expires"] <= moment_now():
+            raise Failure("access.not_yours")
+        if "binding" in given and given["binding"] != view:
+            raise Failure("access.not_yours")
 
     def _check_scope(self, db: sqlite3.Connection, given: Answer) -> None:
         account, matter, turn = given["account"], given.get("matter"), given.get("turn")

@@ -37,6 +37,18 @@ def _say_failed(program: str, ending: dict[str, Any]) -> None:
     say(program, f"FAILED {ending['code']} ({ending['error']} at {ending['place']})")
 
 
+def ending_occurrence(event: str) -> str:
+    """A genuinely new end of work can occur after its start event has expired.
+
+    Internal lifecycle callers still hold the running work. Its late terminal
+    observation gets a new occurrence, linked to the same job or turn.
+    """
+    began = identifiers.event_time(event)
+    if began is not None and clock.written(clock.now()) >= deadline(clock.written(began)):
+        return identifiers.new("event")
+    return event
+
+
 class Step:
     """A step under way. What it learns on the way goes into its end: the outcome, the tokens, the cost."""
 
@@ -49,7 +61,7 @@ class Step:
         if "model" in learned:
             from nm.gateway.cards import MODEL_NAMES
             model = learned["model"]
-            if not isinstance(model, str) or (model != "stand-in" and model not in MODEL_NAMES):
+            if not isinstance(model, str) or (model not in ("stand-in", "stand-in-review") and model not in MODEL_NAMES):
                 raise Failure("handover.refused")
         self._learned |= learned
 
@@ -71,13 +83,12 @@ class Book:
         self._lock = threading.RLock()
         self.unavailable = self.gap = self.recovering = False
         self._latest = ""
-        # Only for expired entries removed during this run. Durable generation fencing belongs to P5.
-        self._expired: set[tuple[str, str]] = set()
         #: The program's own run is a job, so that what belongs to no turn or request still belongs to something.
         self.run = identifiers.new("job")
         self.event = H34.provides("write", self._submitted)
         self._diagnostic = H34.provides("write", self._event)
         self.outgoing = H35.provides("write", self._outgoing)
+        self.finish_outgoing = H35.provides("finish", self._finish_outgoing)
 
     @classmethod
     def in_folder(cls, program: str, folder: Path) -> Book:
@@ -111,6 +122,36 @@ class Book:
         self._write("outgoing", fields | {"number": number, "sources": " ".join(fields.get("sources") or ()) or None})
         return {"number": number}
 
+    def begin_outgoing(self, **fields: Any) -> dict[str, Any]:
+        """The first byte requires a durable, current local intent."""
+        if self._database is None or self._emergency is None or self.gap or self.unavailable or self.recovering:
+            raise Failure("records.unwritable")
+        return self.outgoing(**fields, size=0, outcome="paused")
+
+    def _finish_outgoing(self, *, number: str, size: int, outcome: str,
+                         their_number: str | None = None, code: str | None = None) -> dict[str, Any]:
+        if self._database is None or self._emergency is None:
+            raise Failure("records.unwritable")
+        with self._lock:
+            def finish(db):
+                self._check_clock(db)
+                current = db.execute("SELECT * FROM outgoing WHERE number=?", (number,)).fetchone()
+                if current is None or clock.written(clock.now()) >= deadline(current["at"]):
+                    raise Gap
+                result = (size, outcome, their_number, code)
+                old = tuple(current[field] for field in ("size", "outcome", "their_number", "code"))
+                if old == result:
+                    return
+                if current["outcome"] != "paused":
+                    raise Gap
+                db.execute("UPDATE outgoing SET size=?,outcome=?,their_number=?,code=? WHERE number=?", (*result, number))
+            try:
+                self._database.write(finish)
+            except (Failure, Gap):
+                self._alert_gap()
+                raise Failure("records.unwritable") from None
+        return {}
+
     @contextmanager
     def step(self, name: str, *, part: str, bound: int, belongs_to: str | None = None, **about: Any) -> Iterator[Step]:
         """Records a step's start, and its end however it ends. An error passes on, with its code in the end of the step."""
@@ -143,7 +184,7 @@ class Book:
         finally:
             if one._learned:
                 took = round((clock.running_seconds() - begun) * 1000)
-                self._diagnostic(event=one.event, edge="end", took=took, **about, **one._learned)
+                self._diagnostic(event=ending_occurrence(one.event), edge="end", took=took, **about, **one._learned)
 
     def record_failure(self, error: BaseException, *, part: str, step: str = "run", belongs_to: str | None = None,
                        **about: Any) -> failures.Seen:
@@ -161,35 +202,41 @@ class Book:
             return
         with self._lock:
             now = clock.now()
-            line = {"at": clock.written(now), "code_version": CODE_VERSION}
+            current = clock.written(now)
+            line = {"at": current, "code_version": CODE_VERSION}
             line.update({name: value for name, value in fields.items() if value is not None})
             journal = Journal(self._emergency)
             try:
-                if self._latest > line["at"]:
+                if self._latest > current:
                     raise Gap
-                self._latest = line["at"]
+                self._latest = current
+                if table == "event":
+                    occurrence = identifiers.event_time(line["event"])
+                    # The stable ID denotes one occurrence, including its
+                    # start and end edges. Time spent is recorded separately.
+                    # An old unversioned ID is still a readable reference, but
+                    # cannot be submitted as a new occurrence.
+                    if occurrence is None or occurrence > now or current >= deadline(clock.written(occurrence)):
+                        raise Gap
+                    line["at"] = clock.written(occurrence)
                 journal.read(now)
                 if journal.partial:
                     self._alert_gap()
                 repeated = False
                 for row in journal.rows:
                     if table == "event" and self._same(row, line):
-                        if line["at"] >= deadline(row["at"]):
+                        if current >= deadline(row["at"]):
                             raise Gap
                         repeated = True
-                if table == "event" and (line["event"], line["edge"]) in self._expired:
-                    raise Gap
                 try:
 
                     def persist(db):
                         self._check_clock(db)
                         for row in journal.rows:
-                            if line["at"] < deadline(row["at"]):
-                                self._insert(db, "event", row, replay=True)
+                            self._insert(db, "event", row, replay=True)
                         if not repeated:
                             self._insert(db, table, line)
                     self._database.write(persist)
-                    self._expired.update((row["event"], row["edge"]) for row in journal.rows if line["at"] >= deadline(row["at"]))
                 except Failure as error:
                     if table != "event":
                         # An emergency diagnostic can never serve as permission to transmit.
@@ -206,7 +253,7 @@ class Book:
                                 raise Gap from error
                             self._set_one_apart(journal, line, error)
                         else:
-                            if original is not None and line["at"] >= deadline(original["at"]):
+                            if original is not None and current >= deadline(original["at"]):
                                 raise Gap
                             self._set_one_apart(journal, original or line, error)
                     else:
@@ -259,16 +306,29 @@ class Book:
         if table == "event":
             prior = Book._prior(db, row)
             if prior is not None:
-                if not replay and clock.written(clock.now()) >= deadline(prior["at"]):
+                original = min(prior["at"], row["at"])
+                if not replay and clock.written(clock.now()) >= deadline(original):
                     raise Gap
+                # Old authenticated emergency entries from earlier code may
+                # be older than the primary's time. Repair that clock before
+                # acknowledging the journal even when the detail has expired.
+                if row["at"] < prior["at"]:
+                    db.execute("UPDATE event SET at=?, code_version=? WHERE event=? AND edge=?",
+                               (row["at"], row["code_version"], row["event"], row["edge"]))
+                return
+            if replay and clock.written(clock.now()) >= deadline(row["at"]):
                 return
         db.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
 
     def _set_one_apart(self, journal: Journal, line: dict[str, Any], failure: Failure) -> None:
         lines = [line]
         if not journal.rows:
+            occurrence = identifiers.new("event")
+            began = identifiers.event_time(occurrence)
+            assert began is not None
             say(self._program, f"FAILED records.unwritable ({failure.code}): lines go to this program's emergency file")
             lines.insert(0, {
-                "at": self._latest, "code_version": CODE_VERSION, "event": identifiers.new("event"), "edge": "end", "belongs_to": self.run,
+                "at": clock.written(began), "code_version": CODE_VERSION, "event": occurrence,
+                "edge": "end", "belongs_to": self.run,
                 "step": "H34 write", "part": "records", "outcome": "failed", "code": "records.unwritable"})
         journal.append(lines)

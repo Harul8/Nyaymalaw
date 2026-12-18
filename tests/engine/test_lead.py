@@ -138,9 +138,9 @@ def test_the_tools_are_described_by_their_cards_and_say_nothing_of_whose_matter_
     turn = Turn(in_order(hand_in("Yes.")))
     turn.run()
     tools = {one["name"]: json.loads(one["takes"]) for one in turn.model.given[0]["tools"]}
-    assert set(tools) == {"search_the_library", "read_exactly"}
+    assert set(tools) == {"search_the_library", "read_exactly", "calculate_arithmetic", "calculate_line_total", "calculate_window", "calculate_interest"}
     for takes in tools.values():
-        assert takes["required"] == list(takes["properties"]) and not {"account", "matter"} & set(takes["properties"])
+        assert takes["required"] == list(takes["properties"]) and not {"account", "matter", "turn", "step", "hold", "expected_revision"} & set(takes["properties"])
         assert all(one["description"] for one in takes["properties"].values())
 
 
@@ -207,6 +207,12 @@ def test_a_turn_that_reaches_its_stop_pauses_and_what_was_paid_for_is_kept():
     assert (page["turn"], page["code"], sum(turn.model.calls.values())) == ("paused", "turn.safety_stop", 2)
     turn.write("Please go on.")
     turn.claim()
+    assert turn.run()["saved"] == "no"
+    assert sum(turn.model.calls.values()) == 2
+    # The frozen cumulative bound can only be increased explicitly.
+    turn.go_on = GoOn(turn.store, cost=1_600_000)
+    turn.write("Proceed under the newly approved test limit.")
+    turn.claim()
     assert turn.run()["saved"] == "yes" and set(turn.model.calls.values()) == {1}, "each call was paid for once"
     assert len(turn.library.asked) == 2 and turn.reply() == GOOD
     assert not any("800" in read(call) or "stop" in read(call) for call in turn.model.given), "the lead is told nothing of it"
@@ -256,24 +262,27 @@ def test_a_crash_at_any_save_ends_in_the_same_reply_with_no_call_made_twice(pg_s
         with pytest.raises(Crash):
             turn.run()
         turn.store.__dict__.update(real)
+        unfinished_calls = {step for step in turn.model.calls
+                            if turn.store.find_step(account=turn.account, turn=turn.turn, step=step)["state"] != "done"}
         if turn.page()["turn"] != "done":
             turn.crashed()
             turn.run()
-        return turn, saves
+        return turn, saves, unfinished_calls
 
     whole, number = run()
     wanted = [one["words"] for one in whole.page()["entries"]]
     assert wanted[-1] == GOOD
-    # The inbox before each round and the reply; each round asked about, started and done; the tool's use the same, with two labels' saves; the reply.
-    assert number == 4 + 3 * 3 + 6 + 1
+    # Retain the original save points plus the explicit before/after fence checks.
+    assert number == 4 + 3 * 5 + 8 + 1
     for cut_at in range(1, number + 1):
         for after in (False, True):
             pg_stores.release()  # The preceding trial is finished. Reuse only its emptied test database.
-            turn, saves = run(cut_at, after)
+            turn, saves, unfinished_calls = run(cut_at, after)
             made_twice = [step for step, count in turn.model.calls.items() if count > 1]
-            if saves[-1] == "save_step" and not after and saves[-3:-1] == ["renew", "save_step"]:
-                # The call was made and paid for, and the crash came before its answer was saved. No care can save that one.
-                assert len(made_twice) == 1
+            if unfinished_calls:
+                # Only this unrecorded scripted call may repeat. Real unknown-cost
+                # attempts remain held until S5 reconciliation.
+                assert set(made_twice) == unfinished_calls and len(made_twice) == 1
                 continue
             assert not made_twice, (saves, after)
             assert [one["words"] for one in turn.page()["entries"]] == wanted, (saves, after)

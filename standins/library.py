@@ -24,8 +24,9 @@ PASSAGES = (
 class LibraryStandIn:
     """`store` is the matter store as its cards give it."""
 
-    def __init__(self, store: SimpleNamespace, *, unavailable: bool = False):
+    def __init__(self, store: SimpleNamespace, *, unavailable: bool = False, passages=None):
         self._store, self.unavailable = store, unavailable
+        self._passages = PASSAGES if passages is None else passages
         self.asked: list[dict[str, Any]] = []
         self.search, self.read = H19.provides("search", self._search), H20.provides("read", self._read)
 
@@ -42,7 +43,7 @@ class LibraryStandIn:
     def _search(self, *, account: str, matter: str, **asked: Any) -> dict[str, Any]:
         self._heard(asked)
         words = {word.strip(".,?").lower() for word in asked["looking_for"].split() if len(word) > 3}
-        found = [one for one in PASSAGES if any(word in one["words"].lower() for word in words)]
+        found = [one for one in self._passages if any(word in one["words"].lower() for word in words)]
         given = {kind: self._give(account, matter, [one for one in found if one["kind"] == letter], whole=True) if asked.get("kind") in (None, kind) else []
                  for kind, letter in ((ACTS, "P"), (JUDGMENTS, "J"))}
         return {"acts": given[ACTS], "judgments": given[JUDGMENTS], "not_searched": [], "library": VERSION}
@@ -50,6 +51,6 @@ class LibraryStandIn:
     def _read(self, *, account: str, matter: str, **asked: Any) -> dict[str, Any]:
         self._heard(asked)
         name = asked.get("act") or asked.get("judgment") or self._store.resolve(account=account, matter=matter, label=asked["label"])["points_to"]
-        found = [one for one in PASSAGES if name.lower() in one["points_to"].lower()]
-        return {"passages": self._give(account, matter, found), "near": [] if found else [one["points_to"] for one in PASSAGES], "about": [],
+        found = [one for one in self._passages if name.lower() in one["points_to"].lower()]
+        return {"passages": self._give(account, matter, found), "near": [] if found else [one["points_to"] for one in self._passages], "about": [],
                 "library": VERSION}

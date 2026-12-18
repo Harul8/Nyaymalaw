@@ -360,3 +360,76 @@ def test_s3_browser_incomplete_success_keeps_draft_scope_and_operation(disk):
         assert _outgoing(folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
         _screenshot(page, "S3-incomplete-receipt-recovered")
         context.close()
+
+
+@pytest.mark.browser
+def test_s3_sibling_substitution_stale_view_and_reopen_on_postgres(tmp_path):
+    from tests.test_s35_intake import _exercise, _query
+    from tests.pg_rehearsal import temporary_cluster
+
+    with temporary_cluster() as target, _exercise(tmp_path, target=target) as case:
+        with _served(case.accounts, case.kept, case.store) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, asked, errors = _browser(browser, address)
+            _type(page, A)
+            expect(page.locator(".yours .words")).to_have_text([A])
+            first = page.url.partition("#")[2]
+            page.get_by_role("link", name="+ New matter").click()
+            expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+            expect(page.get_by_role("button", name="Send")).to_be_enabled()
+            _type(page, B)
+            expect(page.locator(".yours .words")).to_have_text([B])
+            second = page.url.partition("#")[2]
+            assert first != second
+            attempts = []
+
+            def sibling(route):
+                data = route.request.post_data_json
+                attempts.append(data)
+                assert data["matter"] == second
+                response = route.fetch(post_data=json.dumps(data | {"matter": first}))
+                assert response.status == 404
+                route.fulfill(response=response)
+
+            page.route("**/api/messages", sibling)
+            _type(page, CORRECTION)
+            expect(page.locator("#send-told")).to_contain_text("Your message is still in the box")
+            assert _query(case, "SELECT count(*) FROM entry") == [(2,)]
+            _screenshot(page, "S3-sibling-denied")
+            page.unroute("**/api/messages", sibling)
+            # A committed message with a lost reply can be recovered on a new
+            # current generation of the same matter, with its original ID.
+            held = []
+            def lose(route):
+                held.append(route.request)
+                assert route.fetch().ok
+                route.abort("failed")
+            page.route("**/api/messages", lose)
+            page.get_by_role("button", name="Send").click()
+            expect(page.locator("#send-told")).to_contain_text("Checking whether your message was saved")
+            previous = held[0]
+            command = previous.post_data_json
+            page.get_by_role("link", name=A, exact=False).click()
+            expect(page.locator(".yours .words")).to_have_text([A])
+            page.unroute("**/api/messages", lose)
+            # Browser fetch retains the secure loopback session cookie. The
+            # APIRequestContext would not send that cookie on HTTP.
+            stale = page.evaluate("""async ([body, proof]) => (await fetch("/api/messages", {
+              method: "POST", headers: {"content-type": "application/json", "x-nm-page": proof}, body: JSON.stringify(body)
+            })).status""", [command, previous.headers["x-nm-page"]])
+            assert stale == 404
+            assert _query(case, "SELECT count(*) FROM entry") == [(3,)]
+            _screenshot(page, "S3-stale-denied-unaffected")
+            page.get_by_role("link", name=B, exact=False).click()
+            expect(page.locator(".yours .words")).to_have_text([B, CORRECTION])
+            expect(page.get_by_label("Write to NM")).to_have_value(CORRECTION)
+            expect(page.get_by_role("button", name="Send")).to_be_enabled()
+            retried = []
+            page.on("request", lambda request: retried.append(request.post_data_json)
+                    if request.url.endswith("/api/messages") else None)
+            page.get_by_role("button", name="Send").click()
+            expect(page.get_by_label("Write to NM")).to_have_value("")
+            assert retried[0]["request"] == command["request"] and retried[0]["view"] != command["view"]
+            assert _query(case, "SELECT count(*) FROM entry") == [(3,)]
+            _screenshot(page, "S3-reopen-reconciled")
+            assert not errors and all(url.startswith(address + "/") for url in asked)
+            context.close()

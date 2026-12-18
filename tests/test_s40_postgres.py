@@ -2,11 +2,15 @@
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
+import sys
 import time
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
+from datetime import timedelta
 from pathlib import Path
 from threading import Barrier
 
@@ -19,11 +23,14 @@ from nm.front_door.accounts import Accounts
 from nm.matter_store.store import MatterStore
 from nm.records.book import Book
 from nm.records.journal import Journal, deadline
-from nm.shared import identifiers
+from nm.shared import clock, identifiers, rehearsal
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
 from nm.shared.postgres import AREAS
-from tests.pg_rehearsal import Cluster, _grant_runner_access, import_synthetic, publish, restore, temporary_cluster
+from tests.pg_rehearsal import Cluster, _grant_runner_access, _inventory, import_synthetic, publish, restore, temporary_cluster
+from tests.pg_process import event_witness
+from tests.test_programs import a_free_port, gone
+from tests.test_rehearsal import _fresh, _healthy
 from tests.test_s2_invariants import M1, _served, _screenshot
 from tests.test_s3_invariants import _answer, _new, _send_to
 
@@ -228,6 +235,146 @@ def test_snapshot_links_and_storage(target, tmp_path):
     assert total > 0
 
 
+def test_checkpoint_refuses_invalid_input_links_and_positions(target, tmp_path):
+    cluster, key, accounts, kept, store, body, receipt, session = target
+    actor, matter, turn = body["account"], receipt["matter"], receipt["turn"]
+    correction = _send_to(actor, matter, "Corrected delivery", 1)
+    assert store.send(**correction)["entry"] == "M2"
+    control = store.send(**_new(actor, "Unaffected control"))
+    files, package, backup_key = tmp_path / "files", tmp_path / "package", Key.new()
+    _attach(cluster, files, key, matter)
+    publish(cluster, package, backup_key, files, lambda: {})
+    original = package.read_bytes()
+    with cluster.admin(cluster.database) as db:
+        position = db.execute("SELECT in_line FROM matters.turn WHERE id=%s", (control["turn"],)).fetchone()[0]
+        first = db.execute("SELECT in_line FROM matters.turn WHERE id=%s", (turn,)).fetchone()[0]
+        sequence = db.execute("SELECT last_value,is_called FROM matters.queue_position").fetchone()
+        damage = (
+            ("DELETE FROM matters.inbox WHERE matter=%s AND entry=2", (matter,),
+             "INSERT INTO matters.inbox(matter,entry,turn) VALUES (%s,2,%s)", (matter, turn)),
+            ("UPDATE matters.inbox SET turn=%s WHERE matter=%s AND entry=2", (control["turn"], matter),
+             "UPDATE matters.inbox SET turn=%s WHERE matter=%s AND entry=2", (turn, matter)),
+            ("UPDATE matters.turn SET in_line=%s WHERE id=%s", (first, control["turn"]),
+             "UPDATE matters.turn SET in_line=%s WHERE id=%s", (position, control["turn"])),
+            ("UPDATE matters.matter SET message_no=1 WHERE id=%s", (matter,),
+             "UPDATE matters.matter SET message_no=2 WHERE id=%s", (matter,)),
+            ("SELECT setval('matters.queue_position',1,false)", (),
+             "SELECT setval('matters.queue_position',%s,%s)", sequence),
+        )
+        for break_sql, break_args, fix_sql, fix_args in damage:
+            db.execute(break_sql, break_args)
+            try:
+                with pytest.raises(Failure, match="store.backup_failed"):
+                    publish(cluster, package, backup_key, files, lambda: {})
+                assert package.read_bytes() == original
+            finally:
+                db.execute(fix_sql, fix_args)
+        db.execute("UPDATE matters.about SET version=version+1")
+        try:
+            with pytest.raises(Failure, match="store.version_unknown"):
+                publish(cluster, package, backup_key, files, lambda: {})
+            assert package.read_bytes() == original
+        finally:
+            db.execute("UPDATE matters.about SET version=version-1")
+    restored, _ = restore(cluster, package, backup_key)
+    with closing(MatterStore.on_target(restored.target("matters"), key)) as recovered:
+        for found, expected in ((receipt, [MARKER, "Corrected delivery"]), (control, ["Unaffected control"])):
+            entries = recovered.read_inbox(account=actor, turn=found["turn"],
+                                           step=identifiers.step_name(found["turn"], "lead", 1))["entries"]
+            assert [entry["words"] for entry in entries] == expected
+            assert [entry["words"] for entry in recovered.conversation(account=actor, matter=found["matter"])["entries"]] == expected
+
+
+def test_checkpoint_requires_submitted_paper_parent_and_original_key(tmp_path):
+    from tests.test_s35_intake import _exercise, _request
+    from tests.test_s6_intake import RATE, scope, stage
+
+    with temporary_cluster() as cluster, _exercise(tmp_path, [RATE], target=cluster) as case:
+        base = scope(case)
+        root, children = stage(case, base, [RATE])
+        case.store.paper_finalise(**children[0], request=_request())
+        saved = case.store.paper_set_submit(**base, root=root["root"], papers=root["papers"],
+                                             words="Invented document", request=_request())
+        key = case.kept._key
+        other_secret = case.accounts.enter("google", "other-invented", "other.invented@example.test", confirmed=True)
+        other = case.accounts.who(other_secret)
+        foreign = case.store.send(**_new(other, "Other invented matter"))
+        sibling = case.store.send(**_new(case.account, "Same owner, different matter"))
+        files, package, backup = tmp_path / "files", tmp_path / "package", Key.new()
+        _attach(cluster, files, key, saved["matter"])
+        publish(cluster, package, backup, files, lambda: {}, store_key=key)
+        original = package.read_bytes()
+        for wrong in (None, Key.new()):
+            with pytest.raises(Failure, match="store.backup_failed"):
+                publish(cluster, package, backup, files, lambda: {}, store_key=wrong)
+            assert package.read_bytes() == original
+            with pytest.raises(Failure, match="store.backup_failed"):
+                restore(cluster, package, backup, store_key=wrong)
+
+        # Relational ownership alone cannot identify a same-account substitution;
+        # the original packet's authenticated matter and D position must agree.
+        for wrong_matter in (foreign["matter"], sibling["matter"]):
+            with cluster.admin(cluster.database) as db:
+                db.execute("UPDATE matters.paper_intake SET matter=%s WHERE id=%s", (wrong_matter, root["papers"][0]))
+            with pytest.raises(Failure, match="store.backup_failed"):
+                publish(cluster, package, backup, files, lambda: {}, store_key=key)
+            assert package.read_bytes() == original
+        recovered, inventory = restore(cluster, package, backup, store_key=key)
+        assert inventory["matters.paper_intake"][0] == 1
+        with closing(MatterStore.on_target(recovered.target("matters"), key, reader=case.reader)) as store:
+            originals = store.paper_originals(account=case.account, matter=saved["matter"])["papers"]
+            assert [one["paper"] for one in originals] == root["papers"]
+            assert [p["anchor"] for p in originals[0]["pages"]] == ["D1.1", "D1.2", "D1.3"]
+            assert store.paper_originals(account=case.account, matter=sibling["matter"])["papers"] == []
+            with pytest.raises(Failure, match="access.not_yours"):
+                store.paper_originals(account=other, matter=saved["matter"])
+
+def test_checkpoint_cannot_restart_original_copy_clock(target, tmp_path):
+    cluster, key, _, _, _, body, receipt, _ = target
+    files, package, backup_key = tmp_path / "files", tmp_path / "package", Key.new()
+    _attach(cluster, files, key, receipt["matter"])
+    start = clock.now()
+    with clock.set_to(start):
+        publish(cluster, package, backup_key, files, lambda: {})
+    original = package.read_bytes()
+    with clock.set_to(start + timedelta(days=30, seconds=-1)):
+        recovered, _ = restore(cluster, package, backup_key)
+        with closing(MatterStore.on_target(recovered.target("matters"), key)) as store:
+            assert store.conversation(account=body["account"], matter=receipt["matter"])["entries"][0]["words"] == MARKER
+    for moment in (start - timedelta(seconds=1), start + timedelta(days=30), start + timedelta(days=31)):
+        with clock.set_to(moment), pytest.raises(Failure, match="store.backup_failed"):
+            restore(cluster, package, backup_key)
+        assert package.read_bytes() == original
+
+
+def test_checkpoint_retires_sessions_and_worker_claims_before_admission(target, tmp_path):
+    cluster, key, accounts, kept, store, body, receipt, session = target
+    actor, turn, matter = body["account"], receipt["turn"], receipt["matter"]
+    hold = store.claim(account=actor, turn=turn, worker=identifiers.new("job"), seconds=60)["hold"]
+    binding = key.fingerprint("synthetic browser binding")
+    store.view_open(account=actor, browser=binding, matter=matter, previous=None, operation=identifiers.new("request"))
+    assert store.view_current(account=actor, browser=binding)["view"]
+    files, package, backup_key = tmp_path / "files", tmp_path / "package", Key.new()
+    _attach(cluster, files, key, matter)
+    publish(cluster, package, backup_key, files, lambda: {})
+    accounts.leave(session)
+    assert accounts.who(session) is None
+    restored, inventory = restore(cluster, package, backup_key)
+    assert inventory["accounts.session"][0] == 0
+    assert inventory["matters.browser_view"][0] == 0
+    with closing(Accounts.on_target(restored.target("accounts"), key, anyone=True, claims=claims)) as access, \
+            closing(MatterStore.on_target(restored.target("matters"), key)) as recovered:
+        assert access.who(session) is None
+        assert access.who(access.enter("google", "synthetic-owner", EMAIL, confirmed=True)) == actor
+        assert recovered.view_current(account=actor, browser=binding)["view"] is None
+        assert recovered.waiting()["turns"] == []
+        assert recovered.renew(account=actor, turn=turn, hold=hold, seconds=60)["held"] == "no"
+        assert recovered.save_reply(**_answer(actor, turn, hold, 1, "Late answer"))["saved"] == "no"
+        assert recovered.open(account=actor, matter=matter)["turn"] == "stopped"
+        assert recovered.send(**body) == receipt
+        assert [entry["words"] for entry in recovered.conversation(account=actor, matter=matter)["entries"]] == [MARKER]
+
+
 M3 = "KITE-44. I advise the designer. We repaid everything. Is the case over?"
 
 
@@ -319,7 +466,8 @@ def test_browser_s40_cutover_restore(target, tmp_path, monkeypatch):
                 closing(MatterStore.on_target(restored.target("matters"), key)) as fresh, \
                 closing(Book.on_target("worker", restored.target("records"), tmp_path)) as book:
             monkeypatch.setattr(records, "_book", book)
-            assert access.who(session) == body["account"]
+            assert access.who(session) is None
+            assert access.who(access.enter("google", "synthetic-owner", EMAIL, confirmed=True)) == body["account"]
             assert fresh.send(**body) == receipt
             with _served(access, fresh, matter_store.asked_by_card(fresh)) as address:
                 with _user(browser, address, "second") as page:
@@ -328,6 +476,189 @@ def test_browser_s40_cutover_restore(target, tmp_path, monkeypatch):
                     _reopen(page, M1, M3, "S40-A-recovered")
             with book._database.reading() as db:
                 assert db.execute("SELECT count(*) FROM outgoing").fetchone() == (0,)
+
+
+def _target_builds(root):
+    """Capture two compatible builds of the candidate, independent of later source edits."""
+    source = Path(__file__).resolve().parents[1]
+    current, alternate = root / "current", root / "alternate"
+    current.mkdir()
+    for package in ("nm", "standins"):
+        shutil.copytree(source / package, current / package, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    for name in ("requirements.txt", "pyproject.toml"):
+        shutil.copy2(source / name, current / name)
+    guard = source / "local" / "sitecustomize.py"
+    if guard.is_file():
+        (current / "local").mkdir()
+        shutil.copy2(guard, current / "local" / "sitecustomize.py")
+    shutil.copytree(current, alternate)
+    worker = alternate / "standins" / "worker.py"
+    words = worker.read_text(encoding="utf-8")
+    assert "ONE_CALL_TAKES_SECONDS = 4.0" in words
+    worker.write_text(words.replace("ONE_CALL_TAKES_SECONDS = 4.0", "ONE_CALL_TAKES_SECONDS = 0.5"), encoding="utf-8")
+    assert rehearsal.build_id(current) != rehearsal.build_id(alternate)
+    assert rehearsal.compatible(installation.REHEARSAL_SHAPES, current) == rehearsal.compatible(installation.REHEARSAL_SHAPES, alternate)
+    return current, alternate
+
+
+def _target_process(cluster, root, port, role, source, *, bad_build=False, force_busy=False):
+    launcher = Path(__file__).with_name("pg_process.py")
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join((str(source / "local"), str(source)))
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    args = [sys.executable, "-B", "-c", f"import runpy; runpy.run_path({str(launcher)!r}, run_name='__main__')",
+            "--data", str(root), "--port", str(port), "--stop-when-input-closes"]
+    process = subprocess.Popen(args, cwd=source, env=env, stdin=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    areas = ("accounts", "matters", "records") if role == "web server" else ("matters", "records")
+    process.stdin.write(json.dumps(dict(role=role, root=str(root.resolve()), database=cluster.database, port=cluster.port,
+        build="0" * 64 if bad_build else rehearsal.build_id(source), compatible=rehearsal.compatible(installation.REHEARSAL_SHAPES, source),
+        force_busy=force_busy,
+        secrets={area: cluster.credentials[area] for area in areas})) + "\n")
+    process.stdin.flush()
+    return process
+
+
+def _recovered_witnesses(log):
+    """An exact recovered busy incident is allowed only with matching durable witnesses."""
+    pending, recovered = None, []
+    for line in log.splitlines():
+        if "FAILED" in line:
+            assert pending is None and line.endswith(
+                "FAILED records.unwritable (store.busy): lines go to this program's emergency file"), log
+            pending = []
+        elif "H34 emergency witness " in line:
+            assert pending is not None, log
+            pending.append(json.loads(line.split("H34 emergency witness ", 1)[1]))
+        elif "the records file can be written again" in line:
+            count = re.search(r"; (\d+) lines have moved across or expired$", line)
+            assert pending and len(pending) >= 2 and count and len(pending) == int(count[1]), log
+            recovered.extend(pending)
+            pending = None
+    assert pending is None, log
+    return recovered
+
+
+@contextmanager
+def _target_pair(cluster, root, port, source, *, force_busy=False):
+    processes, failures, logs, actual_pids = [], [], [], set()
+    try:
+        for role in ("worker", "web server"):
+            processes.append(_target_process(cluster, root, port, role, source, force_busy=force_busy and role == "web server"))
+        assert _healthy(port), "The explicit target pair did not become healthy"
+        assert all(process.poll() is None for process in processes)
+        yield
+    finally:
+        for process in processes:
+            try:
+                _, log = process.communicate(timeout=40)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                _, log = process.communicate(timeout=10)
+                failures.append("Disposable target process did not close")
+            loaded = re.search(r"pid=(\d+) database=" + re.escape(cluster.database)
+                               + r" build=" + rehearsal.build_id(source), log)
+            if loaded:
+                actual_pids.add(loaded.group(1))
+            if process.returncode != 0 or not loaded:
+                failures.append(log)
+            logs.append(log)
+            print(log)
+        assert gone(port)
+        assert not failures, "\n".join(failures)
+        assert len(actual_pids) == len(processes) == 2
+        recovered = [witness for log in logs for witness in _recovered_witnesses(log)]
+        assert not list(root.glob("records-emergency-*.jsonl"))
+        if force_busy:
+            assert len(recovered) >= 2
+        with cluster.admin(cluster.database) as db:
+            for witness in recovered:
+                event, edge, _, _ = witness
+                row = db.execute("""SELECT jsonb_strip_nulls(to_jsonb(e)-'rowid') FROM records.event e
+                                    WHERE event=%s AND edge=%s""", (event, edge)).fetchone()
+                assert row and event_witness(row[0]) == witness
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("force_busy", [False, True], ids=["ordinary", "recovered-records-busy"])
+def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path, force_busy):
+    cluster, key, accounts, kept, store, body, receipt, session = target
+    current, alternate = _target_builds(tmp_path)
+    root, port = tmp_path / "source", a_free_port()
+    home = f"http://127.0.0.1:{port}"
+    suffix = "-recovered-busy" if force_busy else ""
+    # Start with two fresh profiles and identical PG storage roots across reversal.
+    with sync_playwright() as play, play.chromium.launch() as browser:
+        first_context, first, first_urls, first_errors = _fresh(browser, home)
+        second_context, second, second_urls, second_errors = _fresh(browser, home)
+        with _target_pair(cluster, root, port, alternate):
+            for page, person in ((first, "first"), (second, "second")):
+                page.goto(home + "/app")
+                page.get_by_role("link", name="Continue with Google").click()
+                page.get_by_role("link", name=person + ".advocate@example.com").click()
+                expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+            second.get_by_label("Write to NM").fill(M3)
+            second.get_by_role("button", name="Send").click()
+            expect(second.locator(".yours .words")).to_have_text([M3])
+            expect(second.locator(".nms .reply")).to_have_count(1, timeout=20000)
+            _screenshot(second, "S37-target-B-control" + suffix)
+            attempts, held = [], []
+
+            def lose_ack(route):
+                attempts.append(route.request.post_data_json)
+                if len(attempts) == 1:
+                    assert route.fetch().ok
+                    route.abort("failed")
+                else:
+                    held.append(route)
+
+            first.route("**/api/messages", lose_ack)
+            first.get_by_label("Write to NM").fill(M1)
+            first.get_by_role("button", name="Send").click()
+            expect(first.locator("#send-told")).to_contain_text("Checking whether your message was saved")
+            _screenshot(first, "S37-target-A-unacknowledged" + suffix)
+            until = time.monotonic() + 10
+            while not held and time.monotonic() < until:
+                first.wait_for_timeout(50)
+            assert len(held) == 1
+            with cluster.admin(cluster.database) as db:
+                assert db.execute("SELECT count(*) FROM matters.entry WHERE whose='message'").fetchone() == (3,)
+        # Try an incompatible start while the user's original submission remains outstanding.
+        with cluster.admin(cluster.database) as db:
+            before = _inventory(db)
+        refused = _target_process(cluster, root, port, "web server", current, bad_build=True)
+        _, log = refused.communicate(timeout=15)
+        assert refused.returncode == 1 and "store.version_mismatch" in log and gone(port)
+        with cluster.admin(cluster.database) as db:
+            assert _inventory(db) == before
+        with _target_pair(cluster, root, port, current, force_busy=force_busy):
+            held[0].continue_()
+            expect(first.locator(".yours .words")).to_have_text([M1], timeout=20000)
+            expect(first.locator(".nms .reply")).to_have_count(1, timeout=20000)
+            assert len(attempts) == 2 and attempts[0] == attempts[1]
+            first.reload()
+            expect(first.locator(".yours .words")).to_have_text([M1])
+            expect(first.locator(".nms .reply")).to_have_count(1)
+            expect(first.get_by_role("link", name=M3[:7])).to_have_count(0)
+            expect(first.locator("body")).not_to_contain_text(M3)
+            _screenshot(first, "S37-target-A-recovered" + suffix)
+            second.reload()
+            expect(second.locator(".yours .words")).to_have_text([M3])
+            expect(second.locator(".nms .reply")).to_have_count(1)
+            expect(second.get_by_role("link", name=M1[:8])).to_have_count(0)
+            expect(second.locator("body")).not_to_contain_text(M1)
+            _screenshot(second, "S37-target-B-reopened" + suffix)
+        first_context.close()
+        second_context.close()
+        assert not first_errors and not second_errors
+        assert all(url.startswith(home + "/") for url in first_urls + second_urls)
+    with cluster.admin(cluster.database) as db:
+        assert db.execute("SELECT whose,count(*) FROM matters.entry GROUP BY whose ORDER BY whose").fetchall() == [
+            ("message", 3), ("reply", 3)]
+        # Other scoped control operations also have durable receipts. Count only
+        # the original append identity per matter in this assertion.
+        assert db.execute("SELECT count(*) FROM matters.request WHERE card='H3 send'").fetchone() == (3,)
+        assert db.execute("SELECT count(*) FROM records.outgoing").fetchone() == (0,)
+        assert db.execute("SELECT DISTINCT model FROM records.event WHERE model IS NOT NULL").fetchall() == [("stand-in",)]
 
 
 def test_race_append_reply_and_deletion(target):

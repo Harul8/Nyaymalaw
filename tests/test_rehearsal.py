@@ -177,6 +177,37 @@ def test_st37_rejects_in_place_key_and_actual_schema_change_before_record_write(
     assert _effects(root) == (0, 0, [])
 
 
+@pytest.mark.parametrize("damage", [
+    "ALTER TABLE session RENAME TO missing_session",
+    "ALTER TABLE session ADD COLUMN unexpected TEXT",
+    "DROP INDEX session_of",
+    "DROP TABLE session",
+    ("DROP TABLE session; "
+     "CREATE TABLE session (secret_fingerprint TEXT NOT NULL PRIMARY KEY, account TEXT NOT NULL, "
+     "began TEXT NOT NULL, last_used TEXT NOT NULL, ends TEXT NOT NULL) STRICT; "
+     "CREATE INDEX session_of ON session (account);"),
+])
+def test_st37_refuses_actual_schema_even_when_about_is_unchanged(tmp_path, damage):
+    root, control = tmp_path / "a", tmp_path / "b"
+    port = a_free_port()
+    manifest = make_rehearsal(root, "scripted", port)
+    make_rehearsal(control, "scripted", port)
+    original = (root / "accounts.db").read_bytes()
+    untouched = _snapshot(control)
+    with closing(sqlite3.connect(root / "accounts.db")) as db:
+        about = db.execute("SELECT * FROM about").fetchall()
+        db.executescript(damage)
+        db.commit()
+        assert db.execute("SELECT * FROM about").fetchall() == about
+    before = _snapshot(root)
+    assert "store.version_mismatch" in _refused("standins.start", root, port, manifest)
+    assert _snapshot(root) == before and _snapshot(control) == untouched
+    (root / "accounts.db").write_bytes(original)
+    with _pair(root, port, manifest, "scripted"):
+        pass
+    assert _effects(root) == (0, 0, []) and _snapshot(control) == untouched
+
+
 def _fresh(browser, home):
     context = browser.new_context(viewport={"width": 1280, "height": 800})
     asked, errors = [], []

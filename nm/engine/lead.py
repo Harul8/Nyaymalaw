@@ -13,9 +13,12 @@ from typing import Any
 
 from nm import records
 from nm.checks.cards import H24
+from nm.checks import Calculations
 from nm.engine.cards import H15, HAND_IN
-from nm.engine.instructions import LEAD
-from nm.engine.tools import Tools
+from nm.engine.instructions import LEAD, REVIEWER
+from nm.engine.inquiry import Inquiry, originals, recorded, recovered
+from nm.engine.review import IndependentReader
+from nm.engine.tools import Answer, Tools
 from nm.gateway.cards import H29
 from nm.shared import clock, identifiers, labels
 from nm.shared.cards import first_problem, schema_of
@@ -38,10 +41,15 @@ class Engine:
     """`store` is the matter store as its cards give it. `gateway` makes the model calls, `library` holds the law, `checks` looks at each reply,
     and `go_on` says whether the next step may start."""
 
-    def __init__(self, store: SimpleNamespace, gateway: Any, library: Any, checks: Any, go_on: Any):
+    def __init__(self, store: SimpleNamespace, gateway: Any, library: Any, checks: Any, go_on: Any,
+                 *, reviewer: Any = None, review_setting=REVIEWER, lead_setting=LEAD):
+        tools = Tools(library, Calculations(store))
         self._with = SimpleNamespace(
-            store=store, tools=Tools(library), call_model=H29.uses("call_model", gateway.call_model), check=H24.uses("check", checks.check),
-            withhold=H24.uses("withhold", checks.withhold), may_i_go_on=H49.uses("may_i_go_on", go_on.may_i_go_on))
+            store=store, tools=tools, call_model=H29.uses("call_model", gateway.call_model), check=H24.uses("check", checks.check),
+            withhold=H24.uses("withhold", checks.withhold), may_i_go_on=H49.uses("may_i_go_on", go_on.may_i_go_on),
+            reader=IndependentReader(store, reviewer, tools, review_setting) if reviewer is not None else None,
+            setting=lead_setting, validate_step=getattr(gateway, "validate_step", None),
+            synthetic=getattr(gateway, "synthetic", False))
         self.run_turn = H15.provides("run_turn", lambda **turn: _Turn(self._with, **turn).run())
 
 
@@ -54,24 +62,35 @@ class _Turn:
         #: What the turn began with, and each round since: the lead's working, its tools' answers, and what else it was then told.
         self._opening: list[str] = []
         self._rounds: list[dict[str, Any]] = []
+        self._portable: list[str] = []
+        self._resumed: list[str] = []
         self._models: set[str] = set()
+        self._versions: set[str] = set()
         self._read_revision = 0
+        self._inquiry = Inquiry()
+        self._originals: list[str] = []
 
     def run(self) -> dict[str, Any]:
         new = self._inbox(1)
         self._opening = self._view(new)
         corrections, misfits, line = 0, 0, READING_FIRST
+        stalled = False
         for number in itertools.count(1):
             handed_back = self._round(number, line)
             if handed_back is None:
                 return ENDED_EARLY
-            output, asks = handed_back
-            answers = []
+            output, asks, eligible = handed_back
+            answers, defects = [], []
+            stopped = 0
             for place, ask in enumerate(asks, 1):
-                words = self._use(number, place, ask["tool"], ask["given"])
-                if words is None:
+                result = self._use(number, place, ask["tool"], ask["given"])
+                if result is None:
                     return ENDED_EARLY
-                answers.append({"asking": ask["asking"], "words": words})
+                answers.append({"asking": ask["asking"], "words": result.words})
+                if result.status == "unresolved":
+                    stopped += 1
+                elif result.status in ("refused", "missing"):
+                    defects.append(ask["asking"])
             # What came while the lead worked is read before anything is shown (FR-21). If the turn is run again, the next round is given the
             # same messages again, and any that came since.
             new = self._inbox(number + 1)
@@ -79,7 +98,25 @@ class _Turn:
             if new:
                 # What it hands in next is another reply, and is checked as one.
                 corrections = 0
-            if not asks:
+                current = originals(self._store, self._whose)
+                if current != self._originals:
+                    then.extend(current)
+                    self._originals = current
+            if defects:
+                then.append("These requested references could not be used: " + ", ".join(defects) +
+                            ". The individual reasons are above. Correct them together if possible. Exclude those still unresolved and reconsider any conclusions relying on them.")
+            blocked = bool(asks) and stopped == len(asks) and not new
+            if blocked and stalled:
+                pause = identifiers.step_name(self._turn, "research-hold", number)
+                if self._store.find_step(**self._about, step=pause)["state"] != "done":
+                    if self._observe_step(pause, state="done", produced="Repeated unchanged failed inquiries")["saved"] != "saved":
+                        return ENDED_EARLY
+                    raise Failure("turn.safety_stop", kind="ResearchNoProgress")
+                then.append("The same inquiries remain unresolved. Consider the otherwise supported work or the source correction needed.")
+            stalled = blocked
+            if not eligible:
+                then.append("The previous work was saved under an earlier or unverified setting. Reconsider its conclusions using the current setting.")
+            if not asks and eligible:
                 try:
                     fields = _fields(output)
                 except Failure as misfit:
@@ -90,22 +127,39 @@ class _Turn:
                     then.append(f"What you handed in could not be used. {misfit.field or 'As a whole'}: {misfit.problem}. Please hand it in again.")
                 else:
                     misfits = 0
-                    faults = self._using.check(**self._whose, words=fields["reply"])["faults"] if not new else []
+                    limits = self._inquiry.limits()
+                    if limits:
+                        fields["reply"] += "\n\n**Research limits**\n\n" + "\n\n".join(limits)
+                    faults = self._using.check(**self._whose, turn=self._turn, revision=self._read_revision, words=fields["reply"])["faults"] if not new else []
                     if not new and (not faults or corrections == CORRECTIONS):
-                        saved = self._save(fields, withhold=bool(faults))
-                        if not saved.get("stale"):
+                        saved = self._save(fields, number, withhold=bool(faults))
+                        if saved.get("review_hold"):
+                            if corrections >= CORRECTIONS:
+                                raise Failure("model.output_did_not_fit", kind="ReviewMissing")
+                            faults = [{"about": "Independent assessment", "wrong": saved["review_hold"], "source": None}]
+                        elif saved.get("stale"):
+                            # A correction committed after the final read. The old answer
+                            # stays in its saved step. Read the new input for the next round.
+                            new = self._inbox(number + 1)
+                            if not new:
+                                raise Failure("handover.refused")
+                            then = [_as_read("The advocate", entry) for entry in new]
+                            current = originals(self._store, self._whose)
+                            if current != self._originals:
+                                then.extend(current)
+                                self._originals = current
+                            line, corrections, faults = READING_MORE, 0, []
+                        else:
                             return saved
-                        # A correction committed after the final read. The old answer
-                        # stays in its saved step. Read the new input for the next round.
-                        new = self._inbox(number + 1)
-                        if not new:
-                            raise Failure("handover.refused")
-                        then = [_as_read("The advocate", entry) for entry in new]
-                        line, corrections, faults = READING_MORE, 0, []
                     if faults:
                         corrections, line = corrections + 1, CHECKING
                         then.append(_to_put_right(faults))
-            self._rounds[-1] |= {"answers": answers, "then": then}
+            self._portable.append("Earlier saved model work (context, subject to current checks):\n" +
+                                  json.dumps({"output": output, "requests": asks, "answers": answers, "then": then}, ensure_ascii=False))
+            if eligible:
+                self._rounds[-1] |= {"answers": answers, "then": then}
+            else:
+                self._resumed = list(self._portable)
         raise AssertionError("the rounds end with a reply, a failure or a stop")
 
     # ------------------------------------------------------------------------------------------------------------------- its steps ---
@@ -121,57 +175,96 @@ class _Turn:
     def _may_start(self, step: str) -> bool:
         return self._using.may_i_go_on(**self._about, hold=self._hold, step=step)["answer"] == "go on"
 
-    def _round(self, number: int, line: str | None) -> tuple[str, list[dict[str, str]]] | None:
+    def _round(self, number: int, line: str | None) -> tuple[str, list[dict[str, str]], bool] | None:
         """What the lead wrote and what it asks for; or None, if the round may not start."""
         step = self._step(number)
         saved = self._store.find_step(**self._about, step=step)
+        current = True
         if saved["state"] != "done":
             if not self._may_start(step):
                 return None
             saved = self._call(step, line if saved["state"] == "none" else None)
+            if saved is None:
+                return None
+        else:
+            current = saved.get("instructions") == self._using.setting.version
+            if current and self._using.validate_step is not None:
+                try:
+                    current = self._using.validate_step(**self._whose, turn=self._turn, step=step, job="lead")
+                except Failure as failure:
+                    records.record_failure(failure, part="engine", step=step, belongs_to=self._turn, **self._whose)
+                    current = False
         self._models.add(saved["model"])
-        self._rounds.append({"working": saved["working"]})
+        if saved.get("instructions"):
+            self._versions.add(saved["instructions"])
+        if current:
+            self._rounds.append({"working": saved["working"]})
+        else:
+            # Provider working may be opaque or adapter-specific. Carry only
+            # NM-owned outputs and evidence when current authority cannot be verified.
+            self._rounds.clear()
         produced = json.loads(saved["produced"])
-        return produced["output"], produced["asks"]
+        return produced["output"], produced["asks"], current
 
-    def _call(self, step: str, line: str | None) -> dict[str, Any]:
+    def _observe_step(self, step: str, **fields: Any) -> dict[str, Any]:
+        return self._store.save_step(**self._about, hold=self._hold, request=identifiers.new("request"), step=step, **fields)
+
+    def _holds_turn(self) -> bool:
+        return self._store.renew(**self._about, hold=self._hold, seconds=120)["held"] == "yes"
+
+    def _call(self, step: str, line: str | None) -> dict[str, Any] | None:
         with records.step(step, part="engine", agent="lead", bound=round(H29.bound), belongs_to=self._turn, **self._whose) as under_way:
-            self._store.save_step(**self._about, step=step, state="started", line=line, event=under_way.event if line else None)
+            started = self._observe_step(step, state="started", line=line, event=under_way.event if line else None)
+            if started["saved"] != "saved" or not self._holds_turn():
+                return None
             try:
                 answer = self._using.call_model(
-                    **vars(LEAD), version=LEAD.version, material=[*self._opening, f"Today is {clock.today():%A, %d %B %Y}, in India."],
+                    **vars(self._using.setting), version=self._using.setting.version,
+                    material=[*self._opening, *self._resumed, f"Today is {clock.today():%A, %d %B %Y}, in India."],
                     rounds=list(self._rounds), tools=self._using.tools.offered, shape=json.dumps(schema_of(HAND_IN), ensure_ascii=False),
                     turn=self._turn, step=step, **self._whose)
             except Exception as error:
-                self._store.save_step(**self._about, step=step, state="failed", code=seen(error).code)
+                self._observe_step(step, state="failed", code=seen(error).code)
                 raise
             used = {name: answer[name] for name in ("model", "tokens_in", "tokens_out", "cost")}
             saved = {"produced": json.dumps({name: answer[name] for name in ("output", "asks")}, ensure_ascii=False), "working": answer["working"]}
             # Saved at once, before any tool runs: the provider has been paid, and keeps no copy.
-            self._store.save_step(**self._about, step=step, state="done", **saved, instructions=LEAD.version, **used)
-            under_way.ends(instructions=LEAD.version, **used)
-            return {**saved, "model": answer["model"]}
+            result = self._observe_step(step, state="done", **saved, instructions=self._using.setting.version, **used)
+            under_way.ends(instructions=self._using.setting.version, **used)
+            if result["saved"] != "saved" or not self._holds_turn():
+                return None
+            return {**saved, "model": answer["model"], "instructions": self._using.setting.version}
 
-    def _use(self, number: int, place: int, tool: str, given: str) -> str | None:
+    def _use(self, number: int, place: int, tool: str, given: str) -> Answer | None:
         """One use of a tool, and what it answered; or None, if it may not start."""
         step = identifiers.step_name(self._turn, "library", number, place)
         saved = self._store.find_step(**self._about, step=step)
         if saved["state"] == "done":
-            return saved["produced"]
+            answer = recovered(saved["produced"], tool, given, self._read_revision)
+            self._inquiry.remember(tool, given, self._read_revision, answer)
+            return answer
         if not self._may_start(step):
             return None
         line = self._using.tools.line(tool, given) if saved["state"] == "none" else None
         with records.step(step, part="engine", agent="lead", bound=TOOL_BOUND, belongs_to=self._turn, **self._whose) as under_way:
-            self._store.save_step(**self._about, step=step, state="started", line=line, event=under_way.event if line else None)
+            if self._observe_step(step, state="started", line=line, event=under_way.event if line else None)["saved"] != "saved" or not self._holds_turn():
+                return None
             try:
-                answer = self._using.tools.use(tool, given, **self._whose)
+                answer = self._inquiry.stopped(tool, given, self._read_revision)
+                if answer is None:
+                    answer = self._using.tools.use(tool, given, **self._whose, turn=self._turn, hold=self._hold,
+                                                   step=step, expected_revision=self._read_revision)
+                if not self._holds_turn():
+                    return None
                 if answer.labels:
                     self._store.shown(**self._whose, turn=self._turn, step=step, labels=list(answer.labels))
             except Exception as error:
-                self._store.save_step(**self._about, step=step, state="failed", code=seen(error).code)
+                self._observe_step(step, state="failed", code=seen(error).code)
                 raise
-            self._store.save_step(**self._about, step=step, state="done", produced=answer.words)
-            return answer.words
+            if self._observe_step(step, state="done", produced=recorded(tool, given, self._read_revision, answer))["saved"] != "saved":
+                return None
+            self._inquiry.remember(tool, given, self._read_revision, answer)
+            return answer
 
     # ------------------------------------------------------------------------------------------------- what it reads, and its reply ---
 
@@ -180,13 +273,37 @@ class _Turn:
         first_new = labels.read(new[0]["label"]).number
         before = [_as_read("The advocate" if entry["whose"] == "message" else "You", entry)
                   for entry in self._store.conversation(**self._whose)["entries"] if labels.read(entry["label"]).number < first_new]
-        return [*before, *(_as_read("The advocate", entry) for entry in new)]
+        self._originals = originals(self._store, self._whose)
+        return [*before, *(_as_read("The advocate", entry) for entry in new), *self._originals]
 
-    def _save(self, fields: dict[str, Any], *, withhold: bool) -> dict[str, Any]:
-        words = self._using.withhold(**self._whose, words=fields["reply"])["words"] if withhold else fields["reply"]
-        saved = self._store.save_reply(**self._about, hold=self._hold, words=words, form=fields["form"], name=fields.get("name"),
-                                       instructions=[LEAD.version], models=sorted(self._models), request=identifiers.new("request"),
-                                       expected_revision=self._read_revision)
+    def _save(self, fields: dict[str, Any], number: int, *, withhold: bool) -> dict[str, Any]:
+        words = self._using.withhold(**self._whose, turn=self._turn, revision=self._read_revision, words=fields["reply"])["words"] if withhold else fields["reply"]
+        limits = self._inquiry.limits()
+        common = dict(self._about, hold=self._hold, words=words, form=fields["form"], name=fields.get("name"),
+                      instructions=sorted(self._versions | {self._using.setting.version}), models=sorted(self._models), request=identifiers.new("request"),
+                      expected_revision=self._read_revision)
+        if self._using.reader is not None:
+            if self._using.validate_step is not None:
+                self._using.validate_step(**self._whose, turn=self._turn, step=self._step(number), job="lead")
+            reviewed = self._using.reader.assess(**self._whose, turn=self._turn, hold=self._hold, revision=self._read_revision,
+                                                 lead_round=number, candidate=words, form=fields["form"],
+                                                 lead_models=self._models, may_start=self._may_start, research_limits=limits)
+            if reviewed is None:
+                return ENDED_EARLY
+            if reviewed.get("stale"):
+                return {"saved": "no", "stale": "yes"}
+            if "findings" in reviewed:
+                return {"saved": "no", "review_hold": reviewed["findings"]}
+            if self._using.validate_step is not None:
+                self._using.validate_step(**self._whose, turn=self._turn, step=self._step(number), job="lead")
+            common["instructions"].append(reviewed["setting"])
+            saved = self._store.issue_checked(**common, review=reviewed["receipt"])
+        elif self._using.synthetic:
+            # Historical whole-program stand-in demonstrations remain exercises.
+            # The actual gateway cannot release an unassessed candidate.
+            saved = self._store.save_reply(**common)
+        else:
+            raise Failure("gateway.instructions_not_approved", kind="ReviewMissing")
         return {"saved": saved["saved"], "entry": saved.get("entry"), **({"stale": "yes"} if saved.get("stale") else {})}
 
 
@@ -197,7 +314,7 @@ def _as_read(who: str, entry: dict[str, Any]) -> str:
 
 def _to_put_right(faults: list[dict[str, Any]]) -> str:
     said = "\n\n".join(f"- {one['about']}\n  {one['wrong']}" + (f"\n  What the source says: {one['source']}" if one.get("source") else "") for one in faults)
-    return ("The advocate has not seen your reply yet. Its labels and quotations were first compared with their sources, and these do not match:\n\n"
+    return ("The advocate has not seen your reply yet. Checks of its sources and substance found these issues:\n\n"
             f"{said}\n\nPlease put them right, and hand in the whole reply again.")
 
 

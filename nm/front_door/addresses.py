@@ -2,7 +2,6 @@
 (docs/03_design/part-02-front-door.md, section 3.3)."""
 from __future__ import annotations
 
-import hmac
 import json
 import threading
 from collections.abc import AsyncIterator, Callable
@@ -162,6 +161,26 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
 
     # --------------------------------------------------------------------------------------------------------------- the work ---
 
+    @router.get("/api/view")
+    def current_view(request: Request) -> Response:
+        return answer(request, "H2 view_current", H2.bound, lambda account: door.view_current(request.cookies[SESSION], account))
+
+    @router.post("/api/view")
+    async def open_view(request: Request) -> Response:
+        raw = await request.body()
+
+        def open_scope(account: str):
+            session = request.cookies[SESSION]
+            try:
+                fields = json.loads(raw, object_pairs_hook=_unique_fields)
+                if not isinstance(fields, dict):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise Failure("handover.refused") from None
+            with door.command(session, account):
+                return door.view_open(session, account, fields)
+        return await run_sync(lambda: answer(request, "H2 view_open", H2.bound, open_scope, change=True))
+
     @router.post("/api/papers/{action}")
     async def paper_command(request: Request, action: str) -> Response:
         data = bytearray()
@@ -176,25 +195,26 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             session = request.cookies[SESSION]
             try:
                 fields = json.loads(data, object_pairs_hook=_unique_fields)
-                if not isinstance(fields, dict) or fields.keys() & {"account", "binding"}:
-                    raise ValueError
-                view = fields.pop("view", None)
-                if not identifiers.is_identifier(view, "request"):
+                if not isinstance(fields, dict) or fields.keys() & {"account", "binding", "browser"}:
                     raise ValueError
                 for value in fields.values():
                     if isinstance(value, str):
                         value.encode("utf-8")
             except (ValueError, UnicodeError, RecursionError):
                 raise Failure("handover.refused") from None
-            fields["binding"] = hmac.digest(session.encode(), view.encode(), "sha256").hex()
-            saved = door.paper("paper_" + action, account, fields)
-            if door.who(session) != account or not door.paper_evaluator(account):
-                raise Failure("access.not_signed_in")
-            return {**saved, "request": fields["request"]}
+            fields = door.view_fields(session, fields)
+            fields["binding"] = fields["view"]
+            with door.command(session, account):
+                door.check_view(account, fields)
+                saved = door.paper("paper_" + action, account, fields)
+                if door.who(session) != account or not door.paper_evaluator(account):
+                    raise Failure("access.not_signed_in")
+                return {**saved, "request": fields["request"]}
 
-        if action not in {"start", "part", "finalise", "cancel", "submit"}:
+        if action not in {"start", "part", "finalise", "cancel", "submit", "set_start", "set_cancel", "set_submit", "dictate"}:
             return Response(status_code=404)
-        return await run_sync(lambda: answer(request, "H2 paper_" + action, H2.bound, act, change=True))
+        step = "H53 paper_dictate" if action == "dictate" else "H2 paper_" + action
+        return await run_sync(lambda: answer(request, step, H2.bound, act, change=True))
 
     @router.get("/api/papers/{matter}")
     def paper_evidence(request: Request, matter: str) -> Response:
@@ -219,13 +239,35 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                         value.encode("utf-8")
             except (ValueError, UnicodeError, RecursionError):
                 raise Failure("handover.refused") from None
-            saved = door.send(**{**given, "account": account})
-            # A receipt never grants a session that has been withdrawn meanwhile.
-            if door.who(request.cookies.get(SESSION)) != account:
-                raise Failure("access.not_signed_in")
-            return saved
+            session = request.cookies[SESSION]
+            given = door.view_fields(session, given)
+            with door.command(session, account):
+                saved = door.send(**{**given, "account": account})
+                # A receipt never grants a session that has been withdrawn meanwhile.
+                if door.who(session) != account:
+                    raise Failure("access.not_signed_in")
+                return saved
 
         return await run_sync(lambda: answer(request, "H2 send", H2.bound, submit, change=True))
+
+    @router.post("/api/control")
+    async def control(request: Request) -> Response:
+        raw = await request.body()
+
+        def enact(account: str) -> dict[str, Any]:
+            try:
+                fields = json.loads(raw, object_pairs_hook=_unique_fields)
+                if not isinstance(fields, dict) or "account" in fields:
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise Failure("handover.refused") from None
+            session = request.cookies[SESSION]
+            fields = door.view_fields(session, fields)
+            with door.command(session, account):
+                door.check_view(account, fields)
+                return door.control(account=account, **fields)
+
+        return await run_sync(lambda: answer(request, "H2 control", H2.bound, enact, change=True))
 
     @router.get("/api/matters")
     def matters(request: Request) -> Response:

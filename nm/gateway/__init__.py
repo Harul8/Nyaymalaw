@@ -15,6 +15,7 @@ from nm.gateway import google, keys, mail, openai
 from nm.gateway.approved import MATTER_TEXT, check_processor, check_version
 from nm.gateway.cards import H29, H33, H55, version_fingerprint
 from nm.gateway.connection import Connection, Service, allow_norton
+from nm.gateway.evaluation import Evaluation
 from nm.gateway.models import MODELS, Model
 from nm.gateway.tries import Tries
 from nm.shared import identifiers
@@ -50,9 +51,11 @@ class Gateway:
     this computer."""
 
     def __init__(self, folder: Path, address: str | None = None, *, openai_at: Service = openai.SERVICE, google_at: Service = google.SERVICE,
-                 public_list: str | None = None, tries: Callable[[], Tries] = Tries):
+                 public_list: str | None = None, tries: Callable[[], Tries] = Tries, evaluation: Evaluation | None = None):
         self._folder, self._address, self._openai_at, self._google_at = folder, address, openai_at, google_at
         self._tries, self._tries_signing_in = tries(), tries()
+        self._evaluation = evaluation
+        self.synthetic = False
         # Only an explicitly supplied local TLS fixture may dispatch during Phase 1.
         # Real model dispatch remains held until current funding, setting, intent,
         # independent recovery, and trial authority have been proven together.
@@ -69,12 +72,22 @@ class Gateway:
     def access_mail_ready(self) -> bool:
         return keys.held(self._folder, "gmail")
 
+    def validate_review(self, *, account: str, matter: str, turn: str, step: str) -> bool:
+        return self.validate_step(account=account, matter=matter, turn=turn, step=step, job="reviewer")
+
+    def validate_step(self, *, account: str, matter: str, turn: str, step: str, job: str) -> bool:
+        if self._evaluation is None:
+            raise Failure("gateway.not_allowed")
+        return self._evaluation.validate_step(account=account, matter=matter, turn=turn, step=step, job=job)
+
     def _send_access_mail(self, *, recipient: str, purpose: str, code: str | None = None, ways: list[str] | None = None) -> dict:
         # Every current H55 account-mail purpose belongs to the deferred email-code flow.
         # Refuse before reading any credentials or starting a transport.
         raise Failure("gateway.not_allowed")
 
     def _call_model(self, **call: Any) -> dict[str, Any]:
+        if self._evaluation is not None:
+            return self._evaluation.call(**call)
         sending = {"belongs_to": call["turn"], "step": call["step"], "processor": "openai", "material": MATTER_TEXT, "instructions": call["version"]}
         try:
             model, _ = self._may_be_sent(call)
@@ -106,6 +119,7 @@ class Gateway:
         except Failure as refused:
             records.outgoing(**sending, size=0, outcome="refused", code=refused.code)
             raise
+        intent = records.begin_outgoing(**sending)
         ended: dict[str, Any] = {"outcome": "done"}
         size = len(body)
         try:
@@ -121,7 +135,7 @@ class Gateway:
                 size = 0
             raise
         finally:
-            records.outgoing(**sending, size=size, **ended)
+            records.finish_outgoing(number=intent["number"], size=size, **ended)
 
     # ------------------------------------------------------------------------------------------------------------- signing in ---
 
@@ -139,6 +153,7 @@ class Gateway:
         body = google.request(registered, code, check)
 
         def send(seconds: float) -> dict[str, Any]:
+            intent = records.begin_outgoing(**sending)
             ended: dict[str, Any] = {"outcome": "done"}
             try:
                 return google.read(self._connection.ask(self._google_at, google.PATH, body, google.HEADERS, seconds=seconds), registered)
@@ -146,6 +161,6 @@ class Gateway:
                 ended = {"outcome": "failed", "code": seen(error).code}
                 raise
             finally:
-                records.outgoing(**sending, size=len(body), **ended)
+                records.finish_outgoing(number=intent["number"], size=len(body), **ended)
         return self._tries_signing_in.until_answered(send, bound=H33.bound, failed=lambda failure: records.record_failure(
             failure, part="gateway", step="H33 who_is", belongs_to=request))

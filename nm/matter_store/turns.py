@@ -8,6 +8,7 @@ from typing import Any
 from nm.matter_store.cards import H48
 from nm.matter_store.shared import Answer, Shared, moment_now, refused, stamp
 from nm.shared import clock
+from nm.shared.failures import Failure
 
 
 class Turns(Shared):
@@ -20,6 +21,8 @@ class Turns(Shared):
         self.set = self._writes(H48, "set", self._set)
         self.stop = self._writes(H48, "stop", self._stop)
         self.continue_ = self._writes(H48, "continue", self._continue)
+        self.control = self._writes(H48, "control", self._control)
+        self.control_in_view = self._writes(H48, "control_in_view", self._control)
 
     @staticmethod
     def _end_of_line(db: sqlite3.Connection) -> int:
@@ -71,8 +74,12 @@ class Turns(Shared):
         if row["state"] != "waiting":
             return {"got": "already taken"}
         hold = row["hold"] + 1
+        # Earlier saved turns may have reset their per-resume counters. Recover
+        # the provable lower bound at claim time from their durable observations.
+        saved_calls = db.execute("SELECT count(*) FROM step WHERE turn=? AND model IS NOT NULL", (turn,)).fetchone()[0]
         self._change_turn(db, row, state="running", code=None, worker=worker, hold=hold, started=row["started"] or moment_now(),
-                          held_until=self._from_now(seconds))
+                          held_until=self._from_now(seconds), calls=max(row["calls"], saved_calls),
+                          cost=max(row["cost"], row["total_cost"]))
         return {"got": "claimed", "hold": hold}
 
     @staticmethod
@@ -87,7 +94,9 @@ class Turns(Shared):
         held = self._holds(row, hold)
         if held:  # not a change the page shows
             db.execute("UPDATE turn SET held_until = ? WHERE id = ?", (self._from_now(seconds), turn))
-        return {"held": "yes" if held else "no", "state": row["state"], "calls": row["calls"], "cost": row["cost"]}
+        # The lifetime total also protects turns saved before cumulative limits
+        # were enforced on Continue.
+        return {"held": "yes" if held else "no", "state": row["state"], "calls": row["calls"], "cost": max(row["cost"], row["total_cost"])}
 
     def _set(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, state: str, code: str | None = None) -> Answer:
         if (state == "paused") != (code is not None):
@@ -117,5 +126,14 @@ class Turns(Shared):
         self._back_in_line(db, row)
         return {"turn": row["id"], "state": "waiting"}
 
+    def _control(self, db: sqlite3.Connection, *, account: str, matter: str, turn: str,
+                 expected_change: int, expected_revision: int, action: str) -> Answer:
+        row = self._owned_turn(db, account, turn)
+        if (row["matter"] != matter or row["change"] != expected_change
+                or self._inbox_revision(db, matter) != expected_revision):
+            raise Failure("handover.refused", kind="InboxChanged")
+        result = (self._stop if action == "stop" else self._continue)(db, account=account, matter=matter)
+        return result | {"change": self._owned_turn(db, account, turn)["change"]}
+
     def _back_in_line(self, db: sqlite3.Connection, row: sqlite3.Row) -> None:
-        self._change_turn(db, row, state="waiting", code=None, in_line=self._end_of_line(db), stopped=None, calls=0, cost=0, ran=0, rounds=0)
+        self._change_turn(db, row, state="waiting", code=None, in_line=self._end_of_line(db), stopped=None)

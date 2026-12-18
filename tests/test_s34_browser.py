@@ -93,6 +93,14 @@ def test_s34_m4_wrong_quote_held_at_funding_limit_then_corrected(disk, monkeypat
         assert sum(script.calls.values()) == 2 and len(source.asked) == 1
         write(page, "Please go on with the signed rate and check the quotation.")
         expect(page.locator(".yours .words")).to_have_count(2)
+        run(store, script, source, 2)
+        expect(page.locator("#doing")).to_contain_text("paused")
+        expect(page.locator(".nms .reply")).to_have_count(0)
+        assert sum(script.calls.values()) == 2
+        _screenshot(page, "S34-B-unchanged-cap")
+        # The higher synthetic bound represents separately granted evaluation funding.
+        write(page, "Check the quotation with the newly authorised limit.")
+        expect(page.locator(".yours .words")).to_have_count(3)
         run(store, script, source, 20)
         reply = page.locator(".nms .reply")
         expect(reply).to_contain_text("850 credits")

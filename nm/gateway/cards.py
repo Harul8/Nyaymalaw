@@ -10,7 +10,7 @@ from nm.gateway.models import MODELS
 from nm.shared.cards import (Card, Task, fingerprint, group, identifier, many, one_of, optional, required, step_name, whole_number, words,
                              written_as, yes_or_no)
 
-JOBS = ("lead",)
+JOBS = ("lead", "reviewer")
 EFFORTS = ("low", "medium", "high")
 PROVIDERS = ("google", "microsoft")
 MODEL_NAMES = frozenset(model.name for model in MODELS.values())
@@ -63,6 +63,35 @@ H29 = Card(
     failures=("access.allowance_used", "access.suspended", "gateway.provider_temporary", "gateway.provider_refused",
               "gateway.instructions_not_approved", "gateway.not_allowed", "gateway.key_missing", "gateway.connection_opened"),
     side_effects="The provider is paid for the call", bound=600)
+
+H12 = Card("H12", "Evaluation settings", "gateway", "owner's console",
+           "Propose, inspect, approve or withdraw an exact synthetic evaluation setting.",
+           {"manage": Task("Changes an isolated evaluation decision after designated proof.", takes={
+               "action": required(one_of("inspect", "propose", "approve", "withdraw"), "the requested action"),
+               "role": required(_model_name, "the role"),
+               "proof": required(written_as("designated evaluation proof", r"[A-Za-z0-9_-]{32,120}"), "the isolated owner's proof"),
+               "expected": required(whole_number(), "the expected approval revision"),
+               "digest": required(fingerprint(), "exact setting digest"),
+           }, gives={
+               "revision": required(whole_number(), "current approval decision"),
+               "state": required(one_of("unavailable", "proposed", "approved", "withdrawn"), "current authority"),
+               "manifest": required(words(), "exact setting under evaluation"),
+               "digest": required(fingerprint(), "manifest fingerprint"),
+           }), "retry": Task("Individually permits a new attempt after the original attempt's terminal disposition.", takes={
+               "attempt": required(identifier("sending"), "original terminal attempt"),
+               "proof": required(written_as("designated evaluation proof", r"[A-Za-z0-9_-]{32,120}"),
+                                 "proof for the isolated owner"),
+               "expected": required(whole_number(), "current unchanged approval revision"),
+               "digest": required(fingerprint(), "exact setting digest"),
+           }, gives={"state": required(one_of("allowed"), "one successor authorised")})},
+           failures=("gateway.not_allowed", "records.unwritable"), side_effects="Durable synthetic approval decision", bound=1)
+
+H77 = Card("H77", "Evaluation cost reconciliation", "gateway", "records",
+           "Query the original synthetic attempt.", {"resolve": Task("Reconciles an attributable billing revision.", takes={
+               "attempt": required(identifier("sending"), "the original attempt")
+           }, gives={"state": required(one_of("accepted", "older", "unchanged", "disputed", "pending"), "cost position"),
+                     "used": required(whole_number(), "settled and unresolved exposure in micro-USD")})},
+           failures=("gateway.not_allowed", "records.unwritable"), side_effects="Reconciles the original cost without a new model call", bound=30)
 
 H33 = Card(
     "H33", "Signing in", "gateway", "front door",

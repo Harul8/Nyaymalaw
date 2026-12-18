@@ -10,7 +10,7 @@ from nm.shared.database import Shape
 
 NAME = "matters.db"
 
-SHAPE = Shape("matters", 2, """
+SHAPE = Shape("matters", 4, """
 CREATE TABLE matter (
   id TEXT NOT NULL PRIMARY KEY, account TEXT NOT NULL, title BLOB, began TEXT NOT NULL, last_message TEXT NOT NULL,
   last_opened TEXT, changes INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0,
@@ -57,7 +57,7 @@ CREATE TABLE inbox (
   PRIMARY KEY (matter, entry), FOREIGN KEY (matter, entry) REFERENCES entry (matter, number)) STRICT;
 
 CREATE TABLE passage (
-  matter TEXT NOT NULL REFERENCES matter, kind TEXT NOT NULL CHECK (kind IN ('P', 'J')), number INTEGER NOT NULL,
+  matter TEXT NOT NULL REFERENCES matter, kind TEXT NOT NULL CHECK (kind IN ('P', 'J', 'C')), number INTEGER NOT NULL,
   place TEXT NOT NULL, source TEXT NOT NULL, document TEXT NOT NULL, held_as BLOB NOT NULL, points_to BLOB NOT NULL,
   words BLOB NOT NULL, library TEXT NOT NULL, at TEXT NOT NULL, stamp TEXT NOT NULL,
   PRIMARY KEY (matter, kind, number, place), UNIQUE (matter, kind, source)) STRICT;
@@ -73,10 +73,21 @@ CREATE TABLE shown (
 
 CREATE TABLE paper_intake (
   id TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, matter TEXT NOT NULL,
-  state TEXT NOT NULL, expires TEXT NOT NULL, packet BLOB) STRICT;
+  state TEXT NOT NULL, expires TEXT NOT NULL, packet BLOB, binding TEXT NOT NULL,
+  bundle TEXT NOT NULL, ordinal INTEGER NOT NULL, order_no INTEGER,
+  UNIQUE(bundle,ordinal), UNIQUE(matter,order_no)) STRICT;
 CREATE INDEX intake_owner ON paper_intake (account, matter, state);
+
+CREATE TABLE browser_view (
+  browser TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, matter TEXT NOT NULL,
+  view TEXT NOT NULL UNIQUE, generation INTEGER NOT NULL, operation TEXT NOT NULL,
+  expires TEXT NOT NULL) STRICT;
 
 CREATE TABLE request (
   account TEXT NOT NULL, number TEXT NOT NULL, card TEXT NOT NULL, answer TEXT NOT NULL, at TEXT NOT NULL,
   PRIMARY KEY (account, number)) STRICT;
+CREATE TABLE review_assessment (
+  receipt TEXT NOT NULL PRIMARY KEY, matter TEXT NOT NULL REFERENCES matter, turn TEXT NOT NULL REFERENCES turn,
+  revision INTEGER NOT NULL, candidate TEXT NOT NULL, reader TEXT NOT NULL, setting TEXT NOT NULL,
+  evidence BLOB NOT NULL, at TEXT NOT NULL) STRICT;
 """)

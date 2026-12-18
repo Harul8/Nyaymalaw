@@ -8,8 +8,8 @@ _SAVED = "Everything you wrote is saved."
 TOLD = {
     "upload.unchecked": "Safety scan unavailable. The paper remains on hold. Retry after clearance is restored.",
     "upload.malware": "The safety scan refused this file. Cancel it and choose a safe source.",
-    "paper.kind_not_read": "Only the approved two-page exercise PDFs can be read. Cancel this upload.",
-    "paper.unreadable_now": "The two visible pages could not be confirmed. Keep the original and check the file.",
+    "paper.kind_not_read": "Only approved exercise papers can be read here. Cancel this upload.",
+    "paper.unreadable_now": "The visible pages could not be confirmed. Keep the original and check the file.",
     "access.not_signed_in": "Please sign in.",
     "access.not_yours": "This could not be found.",
     "access.other_site": "Please reload this page, and try again.",
@@ -21,6 +21,7 @@ TOLD = {
     "access.too_many_tries": "Too many sign-in attempts. Please try again in 15 minutes.",
     "gateway.connection_opened": f"NM has stopped sending, to keep the matter private. {_SAVED}",
     "gateway.instructions_not_approved": "NM is being updated, and will carry on once that is done.",
+    "gateway.not_allowed": "The current model setting or route is unavailable. Ask the owner to check approval before continuing.",
     "gateway.key_missing": f"NM cannot reach the AI service just now. {_SAVED}",
     "gateway.provider_refused": f"This step could not be completed. {_SAVED}",
     "gateway.provider_temporary": f"The AI service is busy. {_SAVED}",

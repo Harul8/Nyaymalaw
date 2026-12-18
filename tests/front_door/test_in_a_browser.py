@@ -5,7 +5,7 @@ import threading
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError, expect, sync_playwright
 
 from nm.front_door.server import closed
 from nm.shared.failures import Failure
@@ -215,8 +215,15 @@ def test_when_the_sign_in_ends_what_was_typed_stays(served, person):
     page.get_by_label("Write to NM").fill("A long account of the matter")
     with nm.nm.accounts._database.writing() as db:
         db.execute("DELETE FROM session")
-    page.get_by_role("button", name="Send").click()
-    expect(page.get_by_role("dialog")).to_be_visible()
+    dialog = page.get_by_role("dialog")
+    if not dialog.is_visible():
+        try:
+            page.get_by_role("button", name="Send").click(timeout=1500)
+        except TimeoutError:
+            # Another current-view read may detect the expiry first.
+            expect(dialog).to_be_visible()
+    expect(dialog).to_be_visible()
+    expect(page.locator("#work")).to_be_hidden()
     person.check(page)
     with page.expect_popup() as window:
         page.get_by_role("button", name="Sign in", exact=True).click()

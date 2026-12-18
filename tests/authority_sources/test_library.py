@@ -1,6 +1,8 @@
 """Searching the held library and reading it exactly (docs/03_design/part-10-authority-sources.md, section 8), on a small invented one."""
 import json
 import sqlite3
+import hashlib
+from contextlib import closing
 
 import faiss
 import numpy as np
@@ -11,7 +13,7 @@ from nm.authority_sources.names import find_act, find_provision
 from nm.authority_sources.nearest import Nearest
 from nm.shared.failures import Failure
 
-from tests.authority_sources.small_library import LONG, Meanings, Reader
+from tests.authority_sources.small_library import LONG, Meanings, Reader, make
 
 
 def refusal(call, **given):
@@ -173,13 +175,116 @@ def test_when_the_card_fails_the_processor_finishes_the_search_and_the_failure_i
 def test_the_same_passage_keeps_its_label_and_its_words_even_if_the_library_changes(place):
     reader = Reader(place)
     before = reader.read(act="Leases Act", provision="12")
-    db = sqlite3.connect(place / "legal_database" / "vector_store" / "acts_v5" / "acts_v5.db")
-    db.execute("update chunks set blob = replace(blob, 'must be in writing', 'may be spoken')")
-    db.commit()
-    db.close()
-    reader.library = Library(reader.store, place, meaning=Meanings())
+    old_label = before["passages"][0]["label"]
+    revised = place / "revised"
+    make(revised, revised=True)
+    reader.library = Library(reader.store, revised, meaning=Meanings())
     after = reader.read(act="Leases Act", provision="12")
-    assert after["passages"] == before["passages"] and after["library"] != before["library"]
+    assert after["library"] != before["library"]
+    assert after["passages"][0]["label"] != old_label and "may be spoken, except" in after["passages"][0]["words"]
+    old = reader.read(label=old_label, around=1)
+    assert old["library"] == before["library"] and old["passages"][0]["words"] == before["passages"][0]["words"]
+    assert "Historical evidence" in old["passages"][0]["version"] and "unavailable" in old["about"][0]
+
+
+def test_changed_passage_bytes_and_withdrawn_index_are_not_current_evidence(place):
+    reader = Reader(place)
+    before = reader.read(act="Leases Act", provision="12")
+    database = place / "legal_database" / "vector_store" / "acts_v5" / "acts_v5.db"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("update chunks set blob = replace(blob, 'must be in writing', 'may be spoken')")
+    assert refusal(reader.read, act="Leases Act", provision="12").code == "library.unavailable"
+    assert refusal(Reader(place).read, act="Leases Act", provision="12").code == "library.unavailable"
+    assert reader.store.resolve(account=reader.account, matter=reader.matter, label=before["passages"][0]["label"])["words"] == before["passages"][0]["words"]
+
+
+def test_search_scope_reports_empty_partial_and_complete_failure_separately(place):
+    reader = Reader(place)
+    empty = reader.search("hire", kind="judgments", from_year=1800, to_year=1801)
+    assert [row["status"] for row in empty["coverage"]] == ["empty", "empty"]
+    vectors = place / "legal_database" / "vector_store" / "acts_v5" / "acts_v5.index"
+    vectors.unlink()
+    partial = reader.search("notice in writing", kind="Acts")
+    assert partial["acts"] and [(row["method"], row["status"]) for row in partial["coverage"]] == [
+        ("by meaning", "failed"), ("by words", "hits")]
+    assert all("absence of law" not in row or "does not establish" in row for row in partial["about"])
+
+
+def test_aa1_national_hits_do_not_imply_local_forum_coverage(tmp_path):
+    library = tmp_path / "national_only"
+    make(library, national_only=True)
+    reader = Reader(library)
+    national = reader.search("notice by email", kind="judgments", forum="High Court of Andhra Pradesh")
+    assert national["judgments"] and all("Supreme Court of India" in row["points_to"] for row in national["judgments"])
+    assert any("High Court of Andhra Pradesh" in warning and "not established" in warning for warning in national["about"])
+    assert any("collection not held" in gap for gap in national["not_searched"])
+    local = reader.search("notice by email", kind="judgments", court="High Court")
+    assert not local["judgments"] and all(row["status"] == "missing" for row in local["coverage"])
+
+
+def test_aa2_old_and_changed_texts_are_opened_separately_even_if_guides_disagree(place):
+    reader = Reader(place)
+    old = reader.read(act="Leases Act", provision="12")
+    successor = place / "changed"
+    make(successor, revised=True)
+    reader.library = Library(reader.store, successor, meaning=Meanings())
+    fresh = reader.read(act="Leases Act", provision="12")
+    # Two guides cannot make the distinct editions equivalent or supply a missing exception.
+    assert old["library"] != fresh["library"]
+    assert "must be in writing" in old["passages"][0]["words"]
+    assert "except for a disputed receipt" in fresh["passages"][0]["words"]
+    old_control = reader.read(label=old["passages"][0]["label"])
+    assert old_control["passages"][0]["words"] == old["passages"][0]["words"]
+
+
+def test_aa3_unknown_acquisition_date_is_explicit(place):
+    lineage = place / ".nm" / "retrieval" / "bare_acts.lineage.json"
+    content = json.loads(lineage.read_text(encoding="utf-8"))
+    del content["built_from"]
+    lineage.write_text(json.dumps(content), encoding="utf-8")
+    read = Reader(place).read(act="Leases Act", provision="12")["passages"][0]
+    assert "dates are unknown" in read["version"] and "Later amendments may be missing" in read["version"]
+
+
+def test_aa4_conflicting_case_index_year_blocks_reliance_and_retains_other_collection(place):
+    path = place / "legal_database" / "vector_store" / "judgments_v4" / "judgments.json"
+    content = json.loads(path.read_text(encoding="utf-8"))
+    content[0]["source_file"] = content[0]["source_file"].replace("1999", "1998", 1)
+    path.write_text(json.dumps(content), encoding="utf-8")
+    lineage = place / ".nm" / "retrieval" / "judgments.lineage.json"
+    record = json.loads(lineage.read_text(encoding="utf-8"))
+    record["case_index_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    lineage.write_text(json.dumps(record), encoding="utf-8")
+    reader = Reader(place)
+    assert refusal(reader.read, judgment="K. Ramayya v. Sitamma and Others").code == "library.unavailable"
+    search = reader.search("notice by email")
+    assert search["acts"] and any(row["collection"] == "judgments" and row["status"] == "partial" for row in search["coverage"])
+
+
+def test_aa5_aa6_printed_court_and_unnumbered_passage(place):
+    reader = Reader(place)
+    result = reader.read(judgment="Balayya vs State (High Court of Andhra Pradesh, 2004)", paragraph="passage 2")
+    passage = result["passages"][0]
+    assert "High Court of Andhra Pradesh" in passage["points_to"] and "Telangana" not in passage["points_to"]
+    assert "not numbered" in passage["points_to"] and "Cite by quotation" in passage["version"]
+    assert "Section 12 of the Leases Act does not arise." == passage["words"]
+
+
+def test_aa7_unheld_named_instrument_and_unapproved_edition_cannot_be_used(place):
+    reader = Reader(place)
+    missing = reader.read(act="Unheld invented instrument, 1931", provision="12")
+    assert missing["passages"] == [] and "no Act" in missing["about"][0]
+    reader.library = Library(reader.store, place, meaning=Meanings(), expected_edition="wrong edition")
+    assert refusal(reader.read, act="Leases Act", provision="12").code == "library.unavailable"
+
+
+def test_grouped_and_direct_searches_report_same_observed_scopes(reader):
+    both = reader.search("notice by email")
+    acts = reader.search("notice by email", kind="Acts")
+    judgments = reader.search("notice by email", kind="judgments")
+    assert both["library"] == acts["library"] == judgments["library"]
+    assert both["acts"] == acts["acts"] and both["judgments"] == judgments["judgments"]
+    assert both["coverage"] == acts["coverage"] + judgments["coverage"]
 
 
 def test_the_library_is_never_written_to(place):

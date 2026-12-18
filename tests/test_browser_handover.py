@@ -23,6 +23,7 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKERS = {"A": "AMBER-41: invented private notice", "B": "KITE-44: invented private studio"}
+CAUTION = "NM is built for lawyers. Do not act on its replies or drafts without a lawyer."
 HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Browser continuity rehearsal</title><style>body{font:18px system-ui;margin:1rem;max-width:56rem}button{font:inherit;margin:.4rem;padding:.5rem}#private{background:#e2e8f0;padding:1rem;white-space:pre-wrap}</style>
 <main><h1>Synthetic browser continuity rehearsal</h1><p id="status" role="status">Waiting behind a neutral screen.</p>
@@ -89,7 +90,11 @@ at("open").onclick = async () => {
   if (!await tellWorker("claim")) { status("Local worker held. Waiting."); await release(); return; }
   workerHeld = true;
   const result = await call("/open", {actor, view, proof:membershipProof});
-  if (!result.allowed) { status("Server holds private material. Return to the earlier view."); await release(); return; }
+  if (!result.allowed) {
+    status(result.reason === "declaration" ? "Declaration unavailable or changing. Private material remains on hold."
+      : "Server holds private material. Return to the earlier view.");
+    await release(); return;
+  }
   if (generation !== result.generation) challenge = null;
   generation = result.generation;
   active = true;
@@ -136,6 +141,12 @@ class Store:
                 INSERT OR IGNORE INTO membership VALUES (1, NULL, NULL, 0, 0);
                 CREATE TABLE IF NOT EXISTS receipt (challenge TEXT PRIMARY KEY, view TEXT NOT NULL, generation INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS delivered (actor TEXT, view TEXT, generation INTEGER);
+                CREATE TABLE IF NOT EXISTS declaration (actor TEXT PRIMARY KEY, effective TEXT NOT NULL,
+                    revision INTEGER NOT NULL, pending TEXT);
+                INSERT OR IGNORE INTO declaration VALUES ('A','declared',1,NULL);
+                INSERT OR IGNORE INTO declaration VALUES ('B','declared',1,NULL);
+                CREATE TABLE IF NOT EXISTS presentation (actor TEXT, view TEXT, generation INTEGER,
+                    declaration_revision INTEGER, caution INTEGER, payload BLOB);
             """)
 
     def connect(self):
@@ -154,10 +165,17 @@ class Store:
                 return {"allowed": False}
             if current["view"] == view and current["actor"] != actor:
                 return {"allowed": False}
+            declared = db.execute("SELECT * FROM declaration WHERE actor=?", (actor,)).fetchone()
+            if declared["effective"] == "unknown" or declared["pending"] is not None:
+                return {"allowed": False, "reason": "declaration"}
             generation = current["generation"] + (current["view"] is None)
             db.execute("UPDATE membership SET view=?, actor=?, generation=?", (view, actor, generation))
             db.execute("INSERT INTO delivered VALUES (?, ?, ?)", (actor, view, generation))
-            return {"allowed": True, "generation": generation, "words": MARKERS[actor]}
+            caution = declared["effective"] == "undeclared"
+            words = MARKERS[actor] + ("\n" + CAUTION if caution else "")
+            db.execute("INSERT INTO presentation VALUES (?,?,?,?,?,?)",
+                       (actor, view, generation, declared["revision"], int(caution), words.encode()))
+            return {"allowed": True, "generation": generation, "words": words}
 
     def retire(self, body):
         view, generation, challenge = [body.get(k) for k in ("view", "generation", "challenge")]
@@ -172,6 +190,10 @@ class Store:
             if current["view"] != view or current["generation"] != generation:
                 return {"retired": False}
             db.execute("INSERT INTO receipt VALUES (?,?,?)", (challenge, view, generation))
+            # In this feasibility fixture the retirement receipt and declaration
+            # transition commit together. No change clears an unfinished view.
+            db.execute("UPDATE declaration SET effective=pending, revision=revision+1, pending=NULL "
+                       "WHERE actor=? AND pending IS NOT NULL", (current["actor"],))
             db.execute("UPDATE membership SET view=NULL, actor=NULL")
             return {"retired": True, "receipt": challenge}
 
@@ -190,6 +212,25 @@ class Store:
     def suspend(self):
         with closing(self.connect()) as db, db:
             db.execute("UPDATE membership SET suspended=1")
+
+    def declaration(self, actor):
+        with closing(self.connect()) as db:
+            return dict(db.execute("SELECT * FROM declaration WHERE actor=?", (actor,)).fetchone())
+
+    def change_declaration(self, actor, effective):
+        """Synthetic operator input. A holder must retire before a change takes effect."""
+        assert actor in MARKERS and effective in ("declared", "undeclared", "unknown")
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            current = db.execute("SELECT actor FROM membership").fetchone()
+            if current["actor"] == actor:
+                db.execute("UPDATE declaration SET pending=? WHERE actor=?", (effective, actor))
+            else:
+                db.execute("UPDATE declaration SET effective=?,revision=revision+1,pending=NULL WHERE actor=?", (effective, actor))
+
+    def presentations(self):
+        with closing(self.connect()) as db:
+            return [tuple(row) for row in db.execute("SELECT actor,declaration_revision,caution,payload FROM presentation ORDER BY rowid")]
 
 
 @contextmanager
@@ -412,4 +453,102 @@ def test_ft41_refused_retirement_and_repeat_switch(tmp_path):
         assert [r[2] for r in receipts] == [1, 2, 3]
         assert store.current()["view"] is None and not blocked
         screenshot(a, "S41-repeat-return")
+        context.close()
+
+
+@pytest.mark.browser
+def test_s41_declarations_both_transitions_and_unknown_recheck(tmp_path):
+    store, port = Store(tmp_path / "membership.db"), free_port()
+    home = f"http://127.0.0.1:{port}"
+    with sync_playwright() as play, play.chromium.launch() as browser:
+        context, blocked = guarded_context(browser, home, 1280)
+        clean = MARKERS["A"]
+        warned = clean + "\n" + CAUTION
+
+        def open_view(page, words, shot):
+            with page.expect_response("**/open") as response:
+                page.get_by_role("button", name="Open private view").click()
+            assert response.value.json()["words"].encode() == words.encode()
+            expect(page.locator("#private")).to_be_visible()
+            assert page.locator("#private").text_content() == words
+            screenshot(page, shot)
+
+        with served(store, port):
+            a, b = page_for(context, home, "A"), page_for(context, home, "B")
+            open_view(a, clean, "S41-declaration-A-absent")
+            store.change_declaration("A", "undeclared")
+            assert store.declaration("A")["effective"] == "declared"
+            assert store.declaration("A")["pending"] == "undeclared"
+            b.get_by_role("button", name="Open private view").click()
+            expect(b.get_by_role("status")).to_contain_text("Local lock held")
+            assert store.counts() == {"A": 1}
+            lost = []
+            def lose(route):
+                lost.append(route.fetch().json())
+                route.abort()
+            a.route("**/retire", lose, times=1)
+            a.get_by_role("button", name="Conceal and retire").click()
+            expect(a.get_by_role("status")).to_contain_text("Clearance response lost")
+            expect(a.locator("#private")).to_be_hidden()
+            assert store.declaration("A")["effective"] == "undeclared"
+            assert store.declaration("A")["revision"] == 2
+            screenshot(a, "S41-declaration-lost-ack")
+        store = Store(tmp_path / "membership.db")
+        with served(store, port):
+            with a.expect_response("**/retire") as acknowledged:
+                a.get_by_role("button", name="Retry retirement").click()
+            assert acknowledged.value.json() == lost[0]
+            expect(a.get_by_role("status")).to_contain_text("Retirement confirmed")
+            open_view(a, warned, "S41-declaration-A-warning")
+            store.change_declaration("A", "declared")
+            assert store.declaration("A")["effective"] == "undeclared"
+            assert a.locator("#private").text_content() == warned
+            a.get_by_role("button", name="Conceal and retire").click()
+            expect(a.get_by_role("status")).to_contain_text("Retirement confirmed")
+            open_view(a, clean, "S41-declaration-A-explicit-absence")
+            a.get_by_role("button", name="Conceal and retire").click()
+            expect(a.get_by_role("status")).to_contain_text("Retirement confirmed")
+            store.change_declaration("A", "unknown")
+            with a.expect_response("**/open") as held:
+                a.get_by_role("button", name="Open private view").click()
+            assert held.value.json() == {"allowed": False, "reason": "declaration"}
+            expect(a.get_by_role("status")).to_contain_text("Declaration unavailable or changing")
+            expect(a.locator("#private")).to_be_hidden()
+            screenshot(a, "S41-declaration-unknown")
+            assert store.counts() == {"A": 3}
+            store.change_declaration("A", "undeclared")
+            open_view(a, warned, "S41-declaration-A-repeat-warning")
+            a.get_by_role("button", name="Conceal and retire").click()
+            expect(a.get_by_role("status")).to_contain_text("Retirement confirmed")
+            open_view(b, MARKERS["B"], "S41-declaration-B-control")
+        assert store.presentations() == [
+            ("A", 1, 0, clean.encode()), ("A", 2, 1, warned.encode()), ("A", 3, 0, clean.encode()),
+            ("A", 5, 1, warned.encode()), ("B", 1, 0, MARKERS["B"].encode())]
+        assert not blocked
+        context.close()
+
+
+@pytest.mark.browser
+def test_s41_declaration_change_while_holder_vanished_remains_held(tmp_path):
+    store, port = Store(tmp_path / "membership.db"), free_port()
+    home = f"http://127.0.0.1:{port}"
+    with sync_playwright() as play, play.chromium.launch() as browser, served(store, port):
+        context, blocked = guarded_context(browser, home, 390)
+        a = page_for(context, home, "A")
+        a.get_by_role("button", name="Open private view").click()
+        expect(a.locator("#private")).to_have_text(MARKERS["A"])
+        store.change_declaration("A", "undeclared")
+        a.close()
+        for actor in ("A", "B"):
+            replacement = page_for(context, home, actor)
+            replacement.get_by_role("button", name="Open private view").click()
+            expect(replacement.get_by_role("status")).to_have_text(re.compile(
+                r"^(?:Local (?:lock|worker) held\. Waiting\.|Server holds private material\. Return to the earlier view\.)$"))
+            expect(replacement.locator("#private")).to_be_hidden()
+            screenshot(replacement, "S41-declaration-killed-" + actor)
+        assert store.declaration("A")["effective"] == "declared"
+        assert store.declaration("A")["pending"] == "undeclared"
+        assert store.current()["actor"] == "A"
+        assert store.presentations() == [("A", 1, 0, MARKERS["A"].encode())]
+        assert not store.receipts() and not blocked
         context.close()

@@ -6,8 +6,8 @@ Who is asking comes from the signed-in session, never from the request. So `acco
 from __future__ import annotations
 
 from nm.gateway.cards import PROVIDERS
-from nm.matter_store.cards import PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES
-from nm.shared.cards import Card, Task, either, group, identifier, many, moment, one_of, optional, required, whole_number, words, written_as
+from nm.matter_store.cards import PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS, TURN_COMMAND, TURN_COMMAND_RESULT
+from nm.shared.cards import Card, Task, either, fingerprint, group, identifier, many, moment, one_of, optional, required, whole_number, words, written_as
 
 _account = required(identifier("user"), "the account, from the session")
 _matter = required(identifier("matter"), "the matter")
@@ -34,9 +34,15 @@ H1 = Card(
 H2 = Card(
     "H2", "Send a message", "front door", "web page",
     "Take what the advocate sent, and say it was received only once it is saved.",
-    {**PAPER_COMMANDS, "send": Task("Passes the message to the matter store, which saves it and queues or continues the turn.", takes={
+    {**PAPER_COMMANDS, "control": Task("Apply the observed Stop or Continue.",
+          {**{name: field for name, field in TURN_COMMAND.items() if name != "turn"}, **BOUND_VIEW_FIELDS,
+           "control": required(fingerprint(), "the opaque current control reference")},
+          {**{name: field for name, field in TURN_COMMAND_RESULT.items() if name != "turn"},
+           "control": required(fingerprint(), "the accepted control reference")}),
+     "send": Task("Passes the message to the matter store, which saves it and queues or continues the turn.", takes={
         "account": _account,
         "matter": required(either(identifier("matter"), one_of("new")), "the matter, or new to start one"),
+        **BOUND_VIEW_FIELDS,
         "words": required(words(), "the message"),
         "expected_revision": required(whole_number(), "last accepted advocate message number, or zero for a new matter"),
         "answers": optional(whole_number(1), "the question this message answers"),
@@ -46,7 +52,7 @@ H2 = Card(
         "number": required(whole_number(1), "the message's place in the conversation"),
         "request": required(identifier("request"), "the submitted operation confirmed by this receipt"),
         "ahead": required(whole_number(), "how many turns were ahead at acceptance; current status comes from H5")})},
-    failures=("store.busy", "store.write_failed", "access.not_yours") + PAPER_FAILURES, side_effects="The message and its turn are saved", bound=1, version=2)
+    failures=("store.busy", "store.write_failed", "access.not_yours") + PAPER_FAILURES, side_effects="The message and its turn are saved", bound=1, version=3)
 
 _entry = {
     "number": required(whole_number(1), "its place in the conversation"),
@@ -64,6 +70,11 @@ H65 = Card(
     {"paper_pages": PAPER_PAGES}, failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES,
     side_effects="None", bound=1)
 
+H53 = Card("H53", "Local dictation evaluation", "front door", "web page",
+           "Return a scoped offline reading draft before any submission.",
+           {"paper_dictate": PAPER_COMMANDS["paper_dictate"]}, failures=("access.not_yours",) + PAPER_FAILURES,
+           side_effects="One scoped draft receipt, no turn, no external cost", bound=1)
+
 H5 = Card(
     "H5", "Progress", "front door", "web page",
     "Show the advocate what NM is doing, as it happens, and catch up after a break.",
@@ -78,6 +89,8 @@ H5 = Card(
         "entries": required(many(group(**_entry)), "each new message, question and reply, in order"),
         "progress": required(many(words()), "each new line on what NM is doing"),
         "state": required(one_of(*_TURN), "what NM is doing with the matter"),
+        "control": required(fingerprint(), "opaque turn control reference"),
+        "turn_change": required(whole_number(1), "the observed turn control position"),
         "ahead": required(whole_number(), "how many turns wait ahead"),
         "told": optional(words(), "why it is paused, in plain words")})},
-    failures=("access.not_signed_in", "access.not_yours"), side_effects="None", bound=1, version=2)
+    failures=("access.not_signed_in", "access.not_yours"), side_effects="None", bound=1, version=3)

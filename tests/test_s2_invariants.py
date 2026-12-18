@@ -180,10 +180,10 @@ def test_ft2_matter_interrupted_commit_reconciles_original_request(disk, monkeyp
 @pytest.mark.parametrize("phase", ["before", "after"])
 def test_ft2_records_interrupted_commit_preserves_exact_event_and_clock(disk, monkeypatch, phase):
     folder, _, _, _, _, book = disk
-    event, other = identifiers.new("event"), identifiers.new("event")
     def emit(identity):
         return book.event(event=identity, edge="end", belongs_to=book.run, step="run", part="worker", outcome="done")
     with clock.set_to(WHEN):
+        event, other = identifiers.new("event"), identifiers.new("event")
         emit(other)
         with monkeypatch.context() as fault:
             fault.setattr(book._database, "writing", _interrupted(book._database.writing, phase))
@@ -378,6 +378,7 @@ def test_s2_browser_m1_lost_ack_m2_precommit_recovery(disk, monkeypatch):
         page.get_by_role("link", name="+ New matter").click()
         expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
         page.get_by_label("Write to NM").fill(M2)
+        expect(page.get_by_role("button", name="Send")).to_be_enabled()
         with monkeypatch.context() as fault:
             fault.setattr(kept._database, "writing", _interrupted(kept._database.writing, "before"))
             page.get_by_role("button", name="Send").click()

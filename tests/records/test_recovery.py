@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from nm.records.book import Book
+from nm.records.journal import Journal
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 
@@ -66,13 +67,12 @@ def test_h35_never_authorises_with_only_an_emergency_record(setup, monkeypatch):
 def test_indeterminate_commit_reconciles_the_same_event(setup, monkeypatch, capsys):
     book, journal, path = setup
     write = book._database.write
-    event = identifiers.new("event")
-
     def lost_ack(work):
         write(work)
         raise Failure("store.write_failed")
 
     with clock.set_to(LEAP), monkeypatch.context() as patch:
+        event = identifiers.new("event")
         patch.setattr(book._database, "write", lost_ack)
         emit(book, event)
     original = journal.read_bytes()
@@ -141,8 +141,8 @@ def test_no_success_if_both_writers_fail(setup, monkeypatch, capsys):
 @pytest.mark.parametrize("offset", [-1, 0, 1])
 def test_replay_uses_original_anniversary(setup, monkeypatch, offset):
     book, journal, path = setup
-    first, later = identifiers.new("event"), identifiers.new("event")
     with clock.set_to(LEAP), monkeypatch.context() as patch:
+        first = identifiers.new("event")
         patch.setattr(book._database, "write", unavailable)
         emit(book, first)
     row = json.loads(journal.read_bytes().splitlines()[-1])
@@ -150,6 +150,7 @@ def test_replay_uses_original_anniversary(setup, monkeypatch, offset):
     assert row["sequence"] == 2 and row["checksum"]
     now = CUTOFF + timedelta(microseconds=offset)
     with clock.set_to(now):
+        later = identifiers.new("event")
         emit(book, later)
     assert ((first, clock.written(LEAP)) in events(path)) == (offset < 0)
     assert (later, clock.written(now)) in events(path)
@@ -171,11 +172,11 @@ def test_rollback_holds_until_recovery(setup):
 @pytest.mark.parametrize("offline", [True, False])
 def test_repeating_a_receipt_never_restamps_or_jams_the_journal(setup, monkeypatch, offline):
     book, journal, path = setup
-    event = identifiers.new("event")
     with monkeypatch.context() as patch:
         if offline:
             patch.setattr(book._database, "write", unavailable)
         with clock.set_to(LEAP):
+            event = identifiers.new("event")
             emit(book, event)
         with clock.set_to(LEAP + timedelta(seconds=1)):
             emit(book, event)
@@ -236,8 +237,8 @@ def test_full_and_unflushed_receipts_hold_the_effect(setup, monkeypatch):
 @pytest.mark.parametrize("offline", [True, False])
 def test_same_id_at_and_after_cutoff_cannot_recreate_an_occurrence(setup, monkeypatch, offline):
     book, _, path = setup
-    event = identifiers.new("event")
     with clock.set_to(LEAP), monkeypatch.context() as patch:
+        event = identifiers.new("event")
         if offline:
             patch.setattr(book._database, "write", unavailable)
         emit(book, event)
@@ -270,10 +271,10 @@ def test_neither_an_end_nor_a_step_name_can_carry_free_text(setup, monkeypatch, 
 
 def test_do_not_acknowledge_an_expired_duplicate_while_still_offline(setup, monkeypatch):
     book, journal, path = setup
-    original = identifiers.new("event")
     with monkeypatch.context() as patch:
         patch.setattr(book._database, "write", unavailable)
         with clock.set_to(LEAP):
+            original = identifiers.new("event")
             emit(book, original)
         exact = journal.read_bytes()
         for offset in (0, 1):
@@ -296,8 +297,8 @@ def test_a_quiet_look_cannot_inject_diagnostic_text(setup):
 
 def test_primary_receipt_does_not_renew_when_writes_are_down(setup, monkeypatch):
     book, journal, path = setup
-    original = identifiers.new("event")
     with clock.set_to(LEAP):
+        original = identifiers.new("event")
         emit(book, original)
     with monkeypatch.context() as patch:
         patch.setattr(book._database, "write", unavailable)
@@ -312,8 +313,8 @@ def test_primary_receipt_does_not_renew_when_writes_are_down(setup, monkeypatch)
 
 def test_unreadable_primary_cannot_turn_an_old_identifier_into_a_new_event(setup, monkeypatch):
     book, journal, path = setup
-    original = identifiers.new("event")
     with clock.set_to(LEAP):
+        original = identifiers.new("event")
         emit(book, original)
     with clock.set_to(CUTOFF), monkeypatch.context() as patch:
         patch.setattr(book._database, "write", unavailable)
@@ -330,3 +331,93 @@ def test_unreadable_primary_cannot_turn_an_old_identifier_into_a_new_event(setup
         emit(book)
     assert not journal.exists()
     assert [row for row in events(path) if row[0] == original] == [(original, clock.written(LEAP))]
+
+
+def test_cross_writer_fallback_retry_keeps_first_occurrence(setup, monkeypatch):
+    worker, journal, path = setup
+    with clock.set_to(LEAP):
+        event = identifiers.new("event")
+        fields = dict(event=event, edge="end", belongs_to=worker.run,
+                      step="run", part="worker", outcome="done")
+        with monkeypatch.context() as patch:
+            patch.setattr(worker._database, "write", unavailable)
+            worker.event(**fields)
+        assert journal.exists() and not events(path)
+    with closing(Book.in_folder("web server", path.path)) as web:
+        with clock.set_to(LEAP + timedelta(days=1)):
+            web.event(**fields)
+            worker.event(**fields)
+            assert not journal.exists()
+        assert [row for row in events(path) if row[0] == event] == [(event, clock.written(LEAP))]
+        with clock.set_to(CUTOFF), pytest.raises(Failure, match="records.unwritable"):
+            web.event(**fields)
+        with clock.set_to(CUTOFF + timedelta(seconds=1)):
+            emit(web)
+        assert len([row for row in events(path) if row[0] != event]) == 2
+
+
+def test_expired_fallback_identity_stays_refused_after_restart(setup, monkeypatch):
+    book, journal, path = setup
+    with clock.set_to(LEAP):
+        event = identifiers.new("event")
+        fields = dict(event=event, edge="end", belongs_to=book.run,
+                      step="run", part="worker", outcome="done")
+        with monkeypatch.context() as patch:
+            patch.setattr(book._database, "write", unavailable)
+            book.event(**fields)
+    with clock.set_to(CUTOFF), pytest.raises(Failure, match="records.unwritable"):
+        book.event(**fields)
+    with clock.set_to(CUTOFF):
+        emit(book)
+    assert not journal.exists() and all(row[0] != event for row in events(path))
+    with closing(Book.in_folder("worker", path.path)) as restarted:
+        with clock.set_to(CUTOFF + timedelta(seconds=1)):
+            with pytest.raises(Failure, match="records.unwritable"):
+                restarted.event(**fields)
+            fresh = identifiers.new("event")
+            emit(restarted, fresh)
+        assert all(row[0] != event for row in events(path))
+        assert (fresh, clock.written(CUTOFF + timedelta(seconds=1))) in events(path)
+
+
+def test_legacy_authenticated_journal_repairs_a_later_primary_timestamp(setup):
+    book, journal, path = setup
+    # A persisted v1 row and authenticated v1 journal can be carried forward.
+    # Neither v1's random identity nor a later primary timestamp can start a new year.
+    legacy = "event-" + "a" * 16
+    earliest = clock.written(LEAP)
+    later = clock.written(LEAP + timedelta(days=1))
+    fields = dict(event=legacy, edge="end", belongs_to=book.run, part="worker",
+                  step="run", outcome="done", code_version="0.1.0")
+    with clock.set_to(LEAP):
+        Journal(journal).append([fields | {"at": earliest}])
+    book._database.write(lambda db: db.execute(
+        f"INSERT INTO event ({', '.join(fields)}, at) VALUES ({', '.join('?' for _ in range(len(fields) + 1))})",
+        (*fields.values(), later)))
+    with clock.set_to(LEAP + timedelta(days=1)):
+        emit(book)
+    assert not journal.exists()
+    assert [row for row in events(path) if row[0] == legacy] == [(legacy, earliest)]
+    with closing(Book.in_folder("worker", path.path)) as again:
+        with clock.set_to(CUTOFF):
+            with pytest.raises(Failure, match="records.unwritable"):
+                again.event(**{k: v for k, v in fields.items() if k != "code_version"})
+            emit(again)
+
+
+def test_actual_later_completion_gets_new_occurrence_without_renewing_start(setup, monkeypatch):
+    book, _, path = setup
+    current = [LEAP]
+    monkeypatch.setattr(clock, "now", lambda: current[0])
+    turn = identifiers.new("turn")
+    with book.step("run", part="worker", bound=2, belongs_to=turn) as step:
+        current[0] = CUTOFF
+    rows = path.rows("event")
+    assert len(rows) == 2
+    start, end = rows
+    assert start["event"] == step.event and start["edge"] == "start" and start["at"] == clock.written(LEAP)
+    assert end["event"] != step.event and end["edge"] == "end" and end["at"] == clock.written(CUTOFF)
+    assert end["belongs_to"] == start["belongs_to"] == turn
+    with pytest.raises(Failure, match="records.unwritable"):
+        book.event(event=step.event, edge="start", belongs_to=turn, step="run", part="worker", bound=2)
+    assert len(path.rows("event")) == 2

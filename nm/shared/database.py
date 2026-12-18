@@ -53,13 +53,21 @@ class Shape:
 
 
 def matches_shape(path: Path, shape: Shape, key: Key | None = None) -> bool:
-    """Read only the stored schema identity before a rehearsal opens any writer."""
+    """Compare the actual stored schema with the known creation SQL before a rehearsal writes."""
     try:
         db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
         try:
             actual = db.execute("SELECT holds, version, shape, key_check FROM about").fetchall()
             if len(actual) != 1 or actual[0][:3] != (shape.holds, shape.version, shape.fingerprint):
                 return False
+            expected = sqlite3.connect(":memory:")
+            try:
+                _make(expected, shape, None)
+                objects = "SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name"
+                if db.execute(objects).fetchall() != expected.execute(objects).fetchall():
+                    return False
+            finally:
+                expected.close()
             check = actual[0][3]
             return (check is None) if key is None else bool(check and key.unlock(check, f"{shape.holds}/about/key_check") == _KEY_CHECK)
         finally:

@@ -46,7 +46,8 @@ def running():
 
 
 @pytest.mark.parametrize("stops", [{"cost": 300_000}, {"calls": 3}])
-def test_a_turn_goes_on_until_it_reaches_a_stop_and_counts_afresh_once_it_is_continued(running, stops):
+@pytest.mark.parametrize("resume", ["message", "continue"])
+def test_a_turn_preserves_its_cumulative_limit_across_resume(running, stops, resume):
     assert running.ask(**stops) == "go on"
     for _ in range(2):
         running.spend(100_000)
@@ -56,9 +57,16 @@ def test_a_turn_goes_on_until_it_reaches_a_stop_and_counts_afresh_once_it_is_con
     page = running.store.open(account=running.account, matter=running.matter)
     assert (page["turn"], page["code"]) == ("paused", "turn.safety_stop")
     assert running.ask(**stops) == "stopped", "nothing more starts on a paused turn"
-    running.write()
+    if resume == "message":
+        running.write()
+    else:
+        running.store.continue_(account=running.account, matter=running.matter, request=identifiers.new("request"))
     running.claim()
-    assert running.ask(**stops) == "go on"
+    assert running.ask(**stops) == "paused"
+    running.store.continue_(account=running.account, matter=running.matter, request=identifiers.new("request"))
+    running.claim()
+    # A separately authorised higher test cap permits additional work.
+    assert running.ask(**{name: value * 2 for name, value in stops.items()}) == "go on"
 
 
 def test_a_turn_costs_a_dollar_at_the_most_while_nm_is_first_tried(running):

@@ -111,16 +111,26 @@ def test_s42_browser_old_copy_denies_m2_and_preserves_m3(tmp_path):
         with closing(sqlite3.connect(restored / "accounts.db")) as db, db:
             db.execute("DELETE FROM session")  # Test-only cold recovery requires fresh sign-in.
         with clock.set_to(later), _workspace(restored, key, browser) as (page, address):
-            observed = []
-            page.on("response", lambda response: observed.append(response.status)
-                    if response.url == address + "/api/matters/" + affected else None)
+            observed, denied_views = [], []
+            def observe(response):
+                if response.url == address + "/api/matters/" + affected:
+                    observed.append(response.status)
+                if (response.url == address + "/api/view" and response.request.method == "POST"
+                        and response.request.post_data_json["matter"] == affected):
+                    denied_views.append(response.status)
+            page.on("response", observe)
             page.goto(address + "/app#" + affected)
             expect(page.locator("#matter-name")).to_have_text("This could not be found.")
             expect(page.get_by_label("Write to NM")).to_be_hidden()
             expect(page.locator("body")).not_to_contain_text("OCHRE-14")
-            assert observed == [404]
+            # The mandatory command view now refuses the deleted scope before
+            # any matter-body read. The same owner can still use the recent list.
+            assert denied_views == [404] and observed == []
+            survivor = page.get_by_role("link", name="KITE-44", exact=False)
+            expect(survivor).to_be_visible()
+            expect(page.locator("body")).not_to_contain_text("OCHRE-14")
             _screenshot(page, "S42-A-denied")
-            page.get_by_role("link", name="KITE-44", exact=False).click()
+            survivor.click()
             expect(page.locator(".yours .words")).to_have_text([M3])
             assert page.url.endswith("#" + control)
             page.reload()

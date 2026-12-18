@@ -13,13 +13,14 @@ import hashlib
 import json
 import re
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
 from pathlib import Path
 from typing import Any
 
+from nm import records
 from nm.authority_sources.meaning import MODEL
 from nm.authority_sources.nearest import Nearest, card
 from nm.authority_sources.names import letters, parties, provision_for_a_reader
@@ -35,6 +36,44 @@ Source = tuple[str, str]
 
 def unavailable(kind: str) -> Failure:
     return Failure("library.unavailable", kind=kind)
+
+
+def file_digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def members(path: Path) -> list[Path]:
+    """A publication component is one file or one named tree, without redirected members."""
+    if path.is_symlink() or path.is_junction() or not path.exists():
+        raise unavailable("MissingPublicationComponent")
+    if path.is_file():
+        return [path]
+    found = []
+    for item in sorted(path.rglob("*")):
+        if item.is_symlink() or item.is_junction() or not item.resolve().is_relative_to(path.resolve()):
+            raise unavailable("RedirectedPublicationComponent")
+        if item.is_file():
+            found.append(item)
+    if not found:
+        raise unavailable("MissingPublicationComponent")
+    return found
+
+
+def _identity(path: Path) -> tuple:
+    return tuple((item.relative_to(path.parent if path.is_file() else path).as_posix(),
+                  found.st_ino, found.st_size, found.st_mtime_ns, found.st_ctime_ns)
+                 for item in members(path) for found in [item.stat()])
+
+
+def artifact_digest(path: Path) -> str:
+    if path.is_file():
+        return file_digest(path)
+    listing = [(item.relative_to(path).as_posix(), file_digest(item)) for item in members(path)]
+    return hashlib.sha256(json.dumps(listing, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -53,15 +92,21 @@ class Passage:
 class Store:
     holds: str  # the store's own word for what it holds
 
-    def __init__(self, library: Path, folder: str, record: Path):
+    def __init__(self, library: Path, folder: str, record: Path, record_digest: str):
         self._once, self._opened = threading.RLock(), {}
+        self._verified: dict[Path, tuple] = {}
         try:
-            self._made = json.loads(record.read_text(encoding="utf-8"))
+            raw = record.read_bytes()
+            self._must(hashlib.sha256(raw).hexdigest() == record_digest)
+            self._made = json.loads(raw)
             self.passages = self._made["passages"]
             self._rows_at, self._words_at, self._meaning_at = (library / self._made[one]["path"] for one in ("passage_store", "bm25", "vector_index"))
             beside = all(path.resolve().is_relative_to((library / folder).resolve()) for path in (self._rows_at, self._words_at, self._meaning_at))
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise unavailable("NotFound") from error
+        self._record, self._record_digest = record, record_digest
+        self._must(beside)
+        self.check_text()
         self._file = HeldFile(self._rows_at, code="library.unavailable")
         with self._file.reading() as db:
             held = tuple(db.execute("SELECT count(*), max(pos) FROM chunks WHERE doc_type = ?", (self.holds,)).fetchone())
@@ -71,6 +116,32 @@ class Store:
     def _must(matches: bool) -> None:
         if not matches:
             raise unavailable("FilesOfTwoMakings")
+
+    def _check(self, path: Path, expected: str | None) -> None:
+        """Verify component bytes at mount, and refuse a changed or withdrawn mounted component."""
+        try:
+            with self._once:
+                before = _identity(path)
+                self._must(isinstance(expected, str) and bool(re.fullmatch(r"[a-f0-9]{64}", expected)))
+                if path in self._verified:
+                    self._must(before == self._verified[path])
+                    return
+                self._must(artifact_digest(path) == expected and _identity(path) == before)
+                self._verified[path] = before
+        except OSError as error:
+            raise unavailable("MissingPublicationComponent") from error
+
+    def check_text(self) -> None:
+        try:
+            self._must(file_digest(self._record) == self._record_digest)
+            self._check(self._rows_at, self._made["passage_store"].get("sha256"))
+            if self.holds == "case_law":
+                self._check(self._rows_at.parent / "judgments.json", self._made.get("case_index_sha256"))
+        except OSError as error:
+            raise unavailable("EditionChanged") from error
+
+    def check_model(self, model: Path) -> None:
+        self._check(model, self._made.get("model_sha256"))
 
     def _open_once(self, name: str, opened: Callable[[], Any]) -> Any:
         with self._once:
@@ -85,6 +156,7 @@ class Store:
 
     def by_words(self, question: str, within: Any = None) -> list[int]:
         """The places of the passages that share the question's words, best first."""
+        self._check(self._words_at, self._made["bm25"].get("sha256"))
         index = self._open_once("words", self._word_index)
         import numpy as np
         wanted = [word for word in _cut(question) if word in index.vocab_dict]
@@ -98,6 +170,7 @@ class Store:
 
     def by_meaning(self, meaning: Any, within: Any = None) -> list[int]:
         """The places of the passages nearest in meaning, best first."""
+        self._check(self._meaning_at, self._made["vector_index"].get("sha256"))
         return self._open_once("meaning", self._meaning_index).to(meaning, NEAREST, within)
 
     def _word_index(self) -> Any:
@@ -120,6 +193,7 @@ class Store:
     def found_at(self, places: list[int]) -> list[tuple[Source, str]]:
         """The section or paragraph that each stored passage belongs to, with the passage's own words."""
         rows = {row["pos"]: row for row in self._rows(f"pos IN ({','.join('?' * len(places))})", *places)}
+        self._must(set(places) == rows.keys())
         return [self._part_of(rows[place]) for place in places]
 
 
@@ -190,8 +264,16 @@ class Acts(Store):
         return row[0]["act_id"], row[0]["section_number"]
 
     def _version(self, act: str) -> str:
-        about, on = self._about[act], f"{self.as_of.day} {self.as_of:%B %Y}"
-        text = f"India Code's text of {on}" if about["source"].startswith("india_code") else "of what date this text is, the library does not say"
+        about = self._about[act]
+        try:
+            on = f"{self.as_of.day} {self.as_of:%B %Y}"
+        except (ValueError, KeyError, TypeError) as error:
+            records.record_failure(error, part="authority sources")
+            on = "an unknown acquisition date"
+        text = f"India Code's text of {on}" if about["source"].startswith("india_code") and not on.startswith("an unknown") else (
+            "The acquisition date is unknown. Later amendments may be missing.")
+        if on.startswith("an unknown"):
+            return "The acquisition and effective dates are unknown. Later amendments may be missing."
         return {"in force": f"in force on {on}", None: "whether it is in force, the library does not say"}.get(
             about["standing"], f"not in force on {on}") + f"; {text}"
 
@@ -227,14 +309,19 @@ class Judgments(Store):
                 only[places.start:places.stop] = True
         return only
 
+    def holds_court(self, court: str) -> bool:
+        """Whether the sealed index contains this broad court collection at all."""
+        return any((where == "Supreme Court") == (court == "Supreme Court") for _, where, _ in self._cases.values())
+
     def _parts(self, case: str) -> dict[str, list[int]]:
         """Where each paragraph's parts are, in the judgment's own order."""
         self._must(case in self._cases)
         places = self._cases[case][0]
         found: dict[str, list[int]] = {}
         with self._file.reading() as db:
-            for row in db.execute("SELECT pos, json_extract(blob, '$.locator') AS at, json_extract(blob, '$.part') AS part FROM chunks "
+            for row in db.execute("SELECT pos, case_id, json_extract(blob, '$.locator') AS at, json_extract(blob, '$.part') AS part FROM chunks "
                                   "WHERE doc_type = ? AND pos BETWEEN ? AND ? ORDER BY pos", (self.holds, places.start, places.stop - 1)):
+                self._must(row["case_id"] == case)
                 found.setdefault(_place(row["at"], row["part"]), []).append(row["pos"])
         return found
 
@@ -252,10 +339,14 @@ class Judgments(Store):
         self._must(bool(places))
         held = [json.loads(row["blob"]) for row in self._rows("pos BETWEEN ? AND ? ORDER BY pos", places[0], places[-1])]
         first = held[0]
+        self._must(all(row["case_id"] == case and row["case_name"] == first["case_name"] and
+                       row["court_as_filed"] == first["court_as_filed"] and row["year"] == first["year"] for row in held))
+        self._must(int(first["year"]) == self._cases[case][2])
         cited = next((f", {one['text']}" for one in first["own_citations"] if one["confirmed"]), "")
         called = f"{first['case_name']}{cited} ({first['court_as_filed']}, {first['year']}), {_for_a_reader(place)}"
         return Passage("J", case, place, called, _running(" ".join(one["full_text"] for one in held)), court=first["court_as_filed"],
-                       year=int(first["year"]))
+                       year=int(first["year"]), version="The acquisition date is unknown. Later treatment or amendments may be missing."
+                       + (" Cite by quotation because the judgment has no printed paragraph numbers." if place.startswith("passage") else ""))
 
     def find(self, name: str, most: int) -> tuple[str | None, dict[str, str]]:
         """The judgment of this name, if the name is exactly one's; or else the judgments whose names have all its words."""
@@ -293,8 +384,14 @@ def _running(held: str) -> str:
     return " ".join(held.split())
 
 
-def version(library: Path, beside: Iterable[Path]) -> str:
-    """The library's version, from its files' names, sizes and times: any change to them changes it (FR-33)."""
-    files = [one for folder in (library / "acts_v5", library / "judgments_v4", *beside) for one in sorted(folder.rglob("*")) if one.is_file()]
-    of_all = [(one.name, (about := one.stat()).st_size, about.st_mtime_ns) for one in files]
-    return "library-" + hashlib.sha256(json.dumps(of_all).encode("utf-8")).hexdigest()[:16]
+def publication(made: Path) -> tuple[str, dict[str, str | None]]:
+    """Edition identity comes from the sealed lineage contents, which name each component's exact bytes."""
+    known = {}
+    for name in ("bare_acts.lineage.json", "judgments.lineage.json"):
+        try:
+            path = made / name
+            known[name] = file_digest(path) if path.is_file() else None
+        except OSError as error:
+            records.record_failure(error, part="authority sources")
+            known[name] = None
+    return "library-" + hashlib.sha256(json.dumps(known, sort_keys=True).encode("utf-8")).hexdigest(), known

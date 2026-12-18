@@ -9,10 +9,12 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 
-from nm.records.book import Book, Step, say
+from nm.records.book import Book, Step, ending_occurrence, say
+from nm.records.evaluation import EvaluationLedger
 from nm.shared import failures
 
-__all__ = ["Step", "close", "event", "healthy", "look", "open_book", "outgoing", "record_failure", "run", "say", "step"]
+__all__ = ["EvaluationLedger", "Step", "begin_outgoing", "close", "ending_occurrence", "event", "finish_outgoing", "healthy",
+           "look", "open_book", "outgoing", "record_failure", "run", "say", "step"]
 
 _book = Book("NM", None, None)
 
@@ -47,6 +49,14 @@ def event(**fields: Any) -> None:
 def outgoing(**fields: Any) -> dict[str, Any]:
     """H35: writes one line of what left NM."""
     return _book.outgoing(**fields)
+
+
+def begin_outgoing(**fields: Any) -> dict[str, Any]:
+    return _book.begin_outgoing(**fields)
+
+
+def finish_outgoing(**fields: Any) -> dict[str, Any]:
+    return _book.finish_outgoing(**fields)
 
 
 def step(name: str, **about: Any) -> AbstractContextManager[Step]:

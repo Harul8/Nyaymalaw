@@ -42,7 +42,9 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
     kept = matter_store.open_store(folder, locking.find(folder / KEY))
     store = matter_store.asked_by_card(kept)
     program.when_asked_to_stop(stopping, kept.stop_waiting)
-    engine = Engine(store, gateway or Gateway(folder), library(store) if library else Library(store, library_place()), Checks(store), GoOn(store))
+    chosen = gateway or Gateway(folder)
+    engine = Engine(store, chosen, library(store) if library else Library(store, library_place()), Checks(store), GoOn(store),
+                    reviewer=chosen if isinstance(chosen, Gateway) else None)
     Loop(Runner(store, engine).next_work, say=lambda words: say(NAME, words)).run(stopping)
     kept.close()
 

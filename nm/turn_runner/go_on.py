@@ -7,7 +7,7 @@ from nm.turn_runner.cards import H49
 
 #: How long the worker's hold on a turn lasts, unless it is renewed.
 HOLD_SECONDS = 120
-#: Since the last Continue. The cost is in millionths of a US dollar, and is this low only while NM is first tried (docs/04_build_plan.md, S34).
+#: Cumulative across the turn, including Continue. Cost is in millionths of a US dollar (5H F17, G3).
 CALLS, COST = 300, 1_000_000
 
 

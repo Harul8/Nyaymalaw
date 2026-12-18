@@ -2,22 +2,75 @@
 const at = (id) => document.getElementById(id);
 const valid = (value, kind) => typeof value === "string" && new RegExp("^" + kind + "-[23456789abcdefghijkmnpqrstuvwxyz]{16}$").test(value);
 
-function citation(container, pages) {
+function retireAudio(container) {
+  for (const player of container.querySelectorAll("audio[data-object-url]")) {
+    player.pause();
+    URL.revokeObjectURL(player.dataset.objectUrl);
+    player.removeAttribute("src");
+    player.load();
+  }
+}
+
+// Read-only paper access gets one bounded transport retry. Never carry a
+// private response into another view, or extend a command's staging authority.
+async function readWithRetry(read, current) {
+  for (let attempt = 0; attempt < 2 && current(); attempt++) {
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 3000);
+    try { return await read(controller.signal); }
+    catch (error) {
+      if (attempt || (error.status && error.status < 500) || !current()) throw error;
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+  return null;
+}
+
+function citation(container, pages, authorized) {
   const original = document.createElement("div");
   original.tabIndex = -1;
-  pages.forEach(({ text, quote, image, anchor }, index) => {
+  let selection = 0;
+  pages.forEach(({ text, quote, image, audio, anchor, status, reason, speaker, alternatives, start_frame, end_frame, sample_rate }, index) => {
     const open = document.createElement("button");
     open.className = "text-button";
     open.id = anchor;
     open.setAttribute("aria-expanded", "false");
-    open.textContent = "Open page " + (index + 1) + " · " + anchor;
+    open.textContent = "Open " + (audio ? "interval " : "page ") + (index + 1) + " · " + anchor;
     const excerpt = document.createElement("blockquote");
-    excerpt.textContent = quote;
-    open.onclick = () => {
-      const words = document.createElement("pre"), scan = document.createElement("img");
-      words.textContent = text;
-      scan.alt = "Original page " + (index + 1);
-      scan.src = "data:image/png;base64," + image;
+    excerpt.textContent = status === "read" ? quote : (status === "unread" ? "Unread" : "Uncertain") + " · " + reason;
+    open.onclick = async () => {
+      const chosen = ++selection;
+      for (const player of container.querySelectorAll("audio")) player.pause();
+      retireAudio(original);
+      for (const item of container.querySelectorAll("button")) item.setAttribute("aria-expanded", "false");
+      original.textContent = "Checking access to the original…";
+      try {
+        const allowed = await readWithRetry(authorized, () => selection === chosen && open.isConnected);
+        if (selection !== chosen || !open.isConnected) return;
+        if (!allowed) { original.replaceChildren(); return; }
+      } catch {
+        if (selection === chosen && open.isConnected) original.textContent = "Access to the original could not be confirmed. Select it again to retry.";
+        return;
+      }
+      const words = document.createElement("pre"), scan = document.createElement(audio ? "audio" : "img");
+      words.textContent = [
+        speaker ? "Speaker: " + speaker : "",
+        audio ? "Original frames " + start_frame + " to " + end_frame + " (exclusive), " + sample_rate + " Hz" : "",
+        text, status === "read" ? "" : "Reading uncertain or unavailable: " + reason,
+        alternatives?.length ? "Possible readings: " + alternatives.join(" / ") : ""
+      ].filter(Boolean).join("\n");
+      if (audio) {
+        scan.controls = true;
+        scan.preload = "metadata";
+        const bytes = Uint8Array.from(atob(audio), letter => letter.charCodeAt(0));
+        scan.src = scan.dataset.objectUrl = URL.createObjectURL(new Blob([bytes], {type: "audio/wav"}));
+        scan.setAttribute("aria-label", "Original recording interval " + (index + 1));
+      } else {
+        scan.alt = "Original page " + (index + 1);
+        scan.src = "data:image/png;base64," + image;
+      }
+      for (const player of container.querySelectorAll("audio")) player.pause();
       for (const item of container.querySelectorAll("button")) item.setAttribute("aria-expanded", String(item === open));
       original.replaceChildren(words, scan);
       original.focus();
@@ -27,100 +80,178 @@ function citation(container, pages) {
   container.append(original);
 }
 
-export function papers(page, ask, newRequest) {
+export function papers(page, ask, newRequest, currentView) {
   const input = at("paper-file"), stage = at("stage-paper"), cancel = at("cancel-paper"), submit = at("submit-paper");
-  const question = at("paper-question"), status = at("paper-status"), evidence = at("paper-pages");
-  const rejected = "Scan refused this file. Upload discarded. Choose a safe file.";
-  let upload, visit = 0;
+  const question = at("paper-question"), status = at("paper-status"), evidence = at("paper-pages"), inventory = at("paper-inventory");
+  const dictate = at("dictate-paper");
+  const rejected = "Scan refused a file. Upload discarded. Choose a safe file.";
+  let upload, visit = 0, working = false;
   at("papers").hidden = false;
 
   function controls(busy) {
-    stage.disabled = cancel.disabled = submit.disabled = busy;
-    input.disabled = busy || !!upload;
+    const ready = !!page.view && Number.isInteger(page.revision);
+    stage.disabled = cancel.disabled = submit.disabled = busy || !ready;
+    input.disabled = busy || !!upload || !ready;
     question.disabled = busy || !!upload?.sending;
-    stage.hidden = !!upload?.cleared || !!upload?.cancelling;
+    stage.hidden = !!upload?.cleared || !!upload?.cancelling || !!upload?.infected;
     cancel.hidden = !upload || !!upload.sending;
-    submit.hidden = !upload?.cleared || !!upload.cancelling;
+    submit.hidden = !upload?.cleared || !!upload.cancelling || !!upload.infected;
+    dictate.hidden = !upload?.cleared || upload.items.length !== 1 || upload.items[0].kind !== "audio" || !!upload.infected;
+    dictate.disabled = busy || !ready;
     stage.textContent = upload ? "Retry upload" : "Stage paper";
     submit.textContent = upload?.sending ? "Retry submission" : "Submit paper";
+    page.paperStaged = !!upload;
+    at("send").disabled = !ready || busy || page.sending || page.paperStaged;
+    inventory.replaceChildren(...(upload?.items ?? []).map((item, index) => {
+      const line = document.createElement("li");
+      line.textContent = "Paper " + (index + 1) + " · " + item.state;
+      return line;
+    }));
   }
 
-  async function command(action, expected, extra = {}) {
+  async function command(action, expected, extra = {}, item = null) {
+    const current = upload, owner = item || current;
     const step = action + (extra.position ?? "");
-    const request = upload.ids[step] ??= newRequest();
-    const current = upload;
-    const answer = await ask("/api/papers/" + action, { ...current.scope, paper: current.paper, request, ...extra }, action === "cancel");
-    const refused = ["submit", "finalise"].includes(action) && answer.state === "infected";
-    const shape = action === "submit" && !refused ? "entry,matter,paper,request,state,turn" : "paper,request,state";
-    if (Object.keys(answer).sort().join(",") !== shape || answer.request !== request || !valid(answer.paper, "paper")
-        || (current.paper && answer.paper !== current.paper) || (!refused && answer.state !== expected)) throw Error();
+    const request = owner.ids[step] ??= newRequest();
+    const body = item
+      ? { ...current.scope, ...item.spec, paper: item.paper, request, ...extra }
+      : { ...current.scope, root: current.root, request, ...extra };
+    const answer = await ask("/api/papers/" + action, body, action.endsWith("cancel"));
+    const infected = ["submit", "set_submit", "finalise", "dictate"].includes(action) && answer.state === "infected";
+    if (answer.request !== request || (!infected && answer.state !== expected)) throw Error();
+    const shape = item ? (action === "dictate" ? (infected ? "cost,paper,request,state" : "cost,paper,request,state,text")
+      : action === "submit" && !infected ? "entry,matter,paper,request,state,turn" : "paper,request,state")
+      : action === "set_start" ? "papers,request,root,state"
+      : action === "set_submit" && !infected ? "entry,matter,request,root,state,turn" : "request,root,state";
+    const handle = item ? answer.paper : answer.root, known = item ? item.paper : current.root;
+    if (Object.keys(answer).sort().join(",") !== shape || !valid(handle, "paper") || (known && known !== handle)) throw Error();
+    if (action === "dictate" && (answer.cost !== 0 || (!infected && typeof answer.text !== "string"))) throw Error();
+    if (action === "set_start" && (!Array.isArray(answer.papers) || answer.papers.length !== current.items.length
+        || answer.papers.some(value => !valid(value, "paper")) || new Set(answer.papers).size !== answer.papers.length)) throw Error();
+    if (action === "dictate" || action === "submit" || action === "set_submit") {
+      if (!await currentView(current.scope.view)) throw Error();
+    }
     if (current !== upload) {
-      if (action === "start") dispose({ ...current, paper: answer.paper });
+      if (action === "start") { item.paper = answer.paper; dispose(current); }
+      else if (action === "set_start") { current.root = answer.root; dispose(current); }
       throw Error();
     }
     return answer;
   }
 
   function reset(message) {
+    if (upload?.dictated) question.value = "";
     upload = null;
     input.value = "";
     status.textContent = message;
+    inventory.replaceChildren();
+    page.paperStaged = false;
   }
 
   function dispose(old) {
-    if (!old?.paper) return;
-    const request = old.ids.cancel ?? newRequest();
-    ask("/api/papers/cancel", { ...old.scope, paper: old.paper, request }, true).catch(() => {
+    if (!old) return;
+    const single = old.items.length === 1, item = old.items[0];
+    if (!(single ? item.paper : old.root)) return;
+    const body = single
+      ? { ...old.scope, ...item.spec, paper: item.paper, request: item.ids.cancel ??= newRequest() }
+      : { ...old.scope, root: old.root, request: old.ids.set_cancel ??= newRequest() };
+    ask("/api/papers/" + (single ? "cancel" : "set_cancel"), body, true).catch(() => {
       if (!upload) status.textContent = "Upload closed locally. Check recent work for any submission. Unsubmitted files expire in 15 minutes.";
     });
   }
 
   function leave() {
     visit++;
+    working = false;
     dispose(upload);
     reset("");
     question.value = "";
     controls(false);
+    retireAudio(evidence);
     evidence.replaceChildren();
   }
   window.addEventListener("pagehide", leave);
 
+  async function selected(here) {
+    const files = Array.from(input.files);
+    if (!files.length || files.length > 8 || files.some(file => !file.size || file.size > 65536)) {
+      status.textContent = "Choose up to eight approved papers, each up to 64 KiB.";
+      return;
+    }
+    const items = [];
+    for (const file of files) {
+      const data = new Uint8Array(await file.arrayBuffer());
+      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+      const digest = Array.from(hash, value => value.toString(16).padStart(2, "0")).join("");
+      const kind = file.type.startsWith("audio/") || /\.wav$/i.test(file.name) ? "audio" : "paper";
+      items.push({data, spec: {length: data.length, digest}, ids: {}, index: 0, state: "selected", kind});
+    }
+    if (visit !== here || !page.view) return;
+    if (new Set(items.map(one => one.spec.digest)).size !== items.length) {
+      status.textContent = "The same file is selected more than once. Choose the intended ordered set.";
+      return;
+    }
+    upload = { items, ids: {}, scope: {version: 3, view: page.view, matter: page.matter ?? "new", expected_revision: page.revision} };
+    controls(true);
+  }
+
   async function act(action) {
+    if (working) return;
+    working = true;
     controls(true);
     const here = visit;
     try {
       if (!upload) {
-        const file = input.files[0];
-        if (!file || !file.size || file.size > 65536) {
-          status.textContent = "Choose an approved two-page PDF up to 64 KiB.";
+        if (!page.view || !Number.isInteger(page.revision)) {
+          status.textContent = "Wait for the current view to open, or reopen the page to retry.";
           return;
         }
-        const data = new Uint8Array(await file.arrayBuffer());
-        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
-        const digest = Array.from(hash, value => value.toString(16).padStart(2, "0")).join("");
-        if (visit !== here) return;
-        upload = { data, ids: {}, index: 0, scope: { view: newRequest(), matter: "new", expected_revision: 0, length: data.length, digest } };
+        await selected(here);
+        if (!upload) return;
       }
+      const single = upload.items.length === 1, first = upload.items[0];
       if (action === "cancel") upload.cancelling = true;
-      if (!upload.paper) upload.paper = (await command("start", "started")).paper;
-      if (action === "cancel") {
-        await command("cancel", "cancelled");
-        reset("Upload cancelled. No matter was started.");
-      } else if (action === "stage") {
-        while (upload.index * 2048 < upload.data.length) {
-          const start = upload.index * 2048;
-          status.textContent = "Uploading part " + (upload.index + 1) + "…";
-          const chunk = btoa(String.fromCharCode(...upload.data.slice(start, start + 2048)));
-          await command("part", "received", { position: upload.index, chunk });
-          upload.index++;
-        }
-        status.textContent = "Checking safety…";
-        const proof = await command("finalise", "cleared");
-        if (proof.state === "infected") reset(rejected);
+      if (!upload.root) {
+        if (single) upload.root = first.paper = (await command("start", "started", {}, first)).paper;
         else {
-          upload.cleared = true;
-          status.textContent = "Scan cleared. Submit to read this paper. No matter has started.";
+          const saved = await command("set_start", "started", { files: upload.items.map(one => one.spec) });
+          upload.root = saved.root;
+          upload.items.forEach((item, index) => { item.paper = saved.papers[index]; });
         }
+      }
+      if (action === "cancel") {
+        await command(single ? "cancel" : "set_cancel", "cancelled", {}, single ? first : null);
+        reset("Upload cancelled. No matter was started.");
+      } else if (action === "dictate") {
+        const saved = await command("dictate", "dictated", {}, first);
+        if (saved.state === "infected") return reset(rejected);
+        upload.dictated = true;
+        question.value = saved.text;
+        status.textContent = "Scripted dictation draft. No matter or provider charge. Verify before submitting, or cancel to discard.";
+      } else if (action === "stage") {
+        for (const [index, item] of upload.items.entries()) {
+          if (item.state === "cleared") continue;
+          item.state = "quarantined";
+          controls(true);
+          while (item.index * 2048 < item.data.length) {
+            const start = item.index * 2048;
+            status.textContent = "Uploading paper " + (index + 1) + ", part " + (item.index + 1) + "…";
+            const chunk = btoa(String.fromCharCode(...item.data.slice(start, start + 2048)));
+            await command("part", "received", { position: item.index, chunk }, item);
+            item.index++;
+          }
+          status.textContent = "Checking safety…";
+          const proof = await command("finalise", "cleared", {}, item);
+          if (proof.state === "infected") {
+            item.state = "infected";
+            if (single) reset(rejected);
+            else { upload.infected = true; status.textContent = rejected; }
+            return;
+          }
+          item.state = "cleared";
+        }
+        upload.cleared = true;
+        status.textContent = "Scan cleared. Submit to read the selected papers. No matter has started.";
       } else {
         if (!question.value.trim()) {
           status.textContent = "Describe what to check in the paper.";
@@ -129,41 +260,84 @@ export function papers(page, ask, newRequest) {
         }
         upload.sending ??= question.value;
         status.textContent = "Confirming clearance and submission…";
-        const saved = await command("submit", "submitted", { words: upload.sending });
-        if (saved.state === "infected") return reset(rejected);
-        if (!valid(saved.matter, "matter") || !valid(saved.turn, "turn") || saved.entry !== "M1") throw Error();
+        const saved = await command(single ? "submit" : "set_submit", "submitted",
+          single ? {words: upload.sending} : {words: upload.sending, papers: upload.items.map(one => one.paper)}, single ? first : null);
+        if (saved.state === "infected") {
+          if (single) reset(rejected);
+          else {
+            upload.infected = true;
+            upload.sending = null;
+            upload.items.forEach(one => { one.state = "held for recheck"; });
+            status.textContent = rejected;
+          }
+          return;
+        }
+        if (!valid(saved.matter, "matter") || !valid(saved.turn, "turn") || !/^M[1-9][0-9]*$/.test(saved.entry)
+            || Number(saved.entry.slice(1)) <= upload.scope.expected_revision
+            || (upload.scope.matter !== "new" && saved.matter !== upload.scope.matter)) throw Error();
         reset("");
         question.value = "";
-        if (visit === here) location.hash = saved.matter;
+        if (visit === here) {
+          if (page.matter === saved.matter) await open(saved.matter);
+          else location.hash = saved.matter;
+        }
       }
     } catch (error) {
       if (visit !== here) return;
       if (error.status === 404) return reset("This upload is no longer available. Check recent work before starting again.");
-      if (error.status === 422 || error.status === 423) upload.sending = null;
+      if ((error.status === 422 || error.status === 423) && upload) upload.sending = null;
       status.textContent = error.told ?? "Connection interrupted. Retry this same action to confirm the result.";
     } finally {
-      if (visit === here) controls(false);
+      if (visit === here) { working = false; controls(false); }
     }
   }
   stage.onclick = () => act("stage");
   cancel.onclick = () => act("cancel");
   submit.onclick = () => act("submit");
+  dictate.onclick = () => act("dictate");
 
-  return async (matter) => {
+  const open = async (matter) => {
     leave();
-    const here = visit;
-    at("paper-actions").hidden = !!matter;
-    evidence.replaceChildren();
-    status.hidden = !!matter;
+    const here = visit, view = page.view;
+    status.hidden = false;
     if (!matter) return;
-    evidence.textContent = "Checking access to the original pages…";
-    try {
-      const { papers } = await ask("/api/papers/" + matter);
-      if (visit !== here) return;
-      evidence.textContent = papers.length ? "Cleared paper · simulated lead citations" : "No approved paper attached.";
-      for (const paper of papers) citation(evidence, paper.pages);
-    } catch (error) {
-      if (visit === here) evidence.textContent = error.told ?? "Pages unavailable. Reopen to retry.";
+    const current = () => visit === here && !!view && page.view === view;
+    async function load() {
+      if (!current()) return;
+      evidence.textContent = "Checking access to the original pages…";
+      try {
+        const found = await readWithRetry(async signal => {
+          const result = await ask("/api/papers/" + matter, undefined, false, signal);
+          return current() && await currentView(view, signal) && current() ? result : null;
+        }, current);
+        if (!current()) return;
+        if (!found) {
+          evidence.textContent = "Access to the original pages is no longer confirmed. Reopen this matter.";
+          return;
+        }
+        const { papers, gaps } = found;
+        evidence.textContent = papers.length ? "Cleared paper · simulated lead citations" : "No approved paper attached.";
+        for (const paper of papers) citation(evidence, paper.pages, async signal => current() && await currentView(view, signal) && current());
+        for (const gap of gaps ?? []) {
+          const line = document.createElement("p");
+          line.textContent = "Possibly missing · " + gap.reference + " mentioned at " + gap.anchor + ". Please supply or confirm.";
+          evidence.append(line);
+        }
+      } catch (error) {
+        if (!current()) return;
+        evidence.textContent = error.told ?? "Access to the original pages could not be confirmed.";
+        if (!error.status || error.status >= 500) {
+          const retry = document.createElement("button");
+          retry.className = "text-button";
+          retry.textContent = "Retry original pages";
+          retry.onclick = load;
+          evidence.append(" ", retry);
+        }
+      }
     }
+    await load();
   };
+  open.ready = () => controls(working);
+  open.clear = leave;
+  return open;
 }

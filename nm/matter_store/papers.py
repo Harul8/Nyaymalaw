@@ -4,12 +4,15 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import io
 import json
+import re
 import sqlite3
+import wave
 from datetime import timedelta
 from functools import partial
 
-from nm.matter_store.cards import H3, H7, PAPER_COMMANDS
+from nm.matter_store.cards import H3, H7, H44, PAPER_COMMANDS
 from nm.matter_store.shared import Answer, Shared, moment_now
 from nm.paper_reader import PART, Reader
 from nm.shared import clock, identifiers
@@ -20,19 +23,198 @@ from nm.shared.failures import Failure
 class Papers(Shared):
     def _paper_commands(self, reader: Reader | None) -> None:
         self._reader = reader
+        self.view_current = self._reads(H3, "view_current", self._view_current)
+        self.view_open = self._writes(H3, "view_open", self._view_open)
+        self.view_close = self._writes(H3, "view_close", self._view_close)
+        set_commands = {"paper_set_start": self._set_start, "paper_set_cancel": self._set_cancel, "paper_set_submit": self._set_submit}
         for task in PAPER_COMMANDS:
-            setattr(self, task, self._writes(H3, task, partial(self._stage, task)))
+            setattr(self, task, self._writes(H3, task, set_commands.get(task, partial(self._stage, task))))
         self.paper_pages = self._reads(H7, "paper_pages", self._paper_pages)
+        self.paper_originals = self._reads(H44, "paper_originals", self._paper_pages)
+
+    @staticmethod
+    def _view_current(db, *, account, browser):
+        row = db.execute("SELECT account,view,matter FROM browser_view WHERE browser=?", (browser,)).fetchone()
+        if row and row["account"] != account:
+            raise Failure("access.not_yours")
+        return {"view": row["view"] if row else None, "matter": row["matter"] if row else None}
+
+    def _view_open(self, db, *, account, browser, matter, operation, previous=None):
+        if matter != "new":
+            self._owned(db, account, matter)
+        row = db.execute("SELECT * FROM browser_view WHERE browser=?", (browser,)).fetchone()
+        if row and row["account"] == account and row["operation"] == operation:
+            repeated = self._key.fingerprint("command scope", browser, account, matter, str(row["generation"]), operation, previous or "")
+            if row["matter"] != matter or row["view"] != repeated or row["expires"] <= moment_now():
+                raise Failure("access.not_yours")
+            return {"view": row["view"]}
+        if (row and (row["account"] != account or row["view"] != previous)) or (not row and previous is not None):
+            raise Failure("access.not_yours")
+        # Supersede the previous command generation and dispose of its staging
+        # bytes in the same P5 transaction. No reliance on a browser cancel.
+        if row:
+            self._retire_uploads(db, account, row["view"])
+        db.execute("UPDATE paper_intake SET state='cancelled',packet=NULL WHERE state IN ('started','received','cleared') "
+                   "AND binding IN (SELECT view FROM browser_view WHERE expires<=?)", (moment_now(),))
+        db.execute("DELETE FROM browser_view WHERE browser<>? AND expires<=?", (browser, moment_now()))
+        generation = row["generation"] + 1 if row else 1
+        view = self._key.fingerprint("command scope", browser, account, matter, str(generation), operation, previous or "")
+        expires = clock.written(clock.now() + timedelta(hours=12))
+        db.execute("INSERT INTO browser_view VALUES (?,?,?,?,?,?,?) ON CONFLICT(browser) DO UPDATE SET "
+                   "matter=excluded.matter,view=excluded.view,generation=excluded.generation,operation=excluded.operation,expires=excluded.expires",
+                   (browser, account, matter, view, generation, operation, expires))
+        return {"view": view}
+
+    def _view_close(self, db, *, account, browser):
+        row = db.execute("SELECT view FROM browser_view WHERE browser=? AND account=?", (browser, account)).fetchone()
+        if row:
+            self._retire_uploads(db, account, row["view"])
+            db.execute("DELETE FROM browser_view WHERE browser=? AND account=?", (browser, account))
+        return {}
+
+    @staticmethod
+    def _retire_uploads(db, account, binding):
+        db.execute("UPDATE paper_intake SET state='cancelled',packet=NULL WHERE account=? AND binding=? "
+                   "AND state IN ('started','received','cleared')", (account, binding))
 
     def _answered(self, db: sqlite3.Connection, given: Answer, request: str, card: Card, task: str) -> Answer | None:
         answer = super()._answered(db, given, request, card, task)
-        if answer and task in PAPER_COMMANDS and answer["state"] in ("started", "received", "cleared"):
+        if answer and task in PAPER_COMMANDS and answer["state"] in ("started", "received", "cleared", "dictated"):
             # A historical part receipt confers no authority after disposal or expiry.
-            row = db.execute("SELECT state,expires FROM paper_intake WHERE id=? AND account=? AND matter=?",
-                             (answer["paper"], given["account"], given["matter"])).fetchone()
-            if not row or row["expires"] <= moment_now() or row["state"] not in ("started", "received", "cleared"):
-                raise Failure("access.not_yours")
+            for paper in answer.get("papers", [answer.get("paper")]):
+                row = db.execute("SELECT state,expires,packet FROM paper_intake WHERE id=? AND account=? AND matter=?",
+                                 (paper, given["account"], given["matter"])).fetchone()
+                if not row or row["expires"] <= moment_now() or row["state"] not in ("started", "received", "cleared"):
+                    raise Failure("access.not_yours")
+                if task == "paper_dictate" and answer["state"] == "dictated":
+                    if row["state"] != "cleared" or row["packet"] is None:
+                        raise Failure("access.not_yours")
+                    payload = json.loads(self._unlock(row["packet"], given["account"], paper, "quarantine"))
+                    draft = payload.get("dictation")
+                    if not isinstance(draft, str):
+                        raise Failure("access.not_yours")
+                    answer = {**answer, "text": draft}
         return answer
+
+    def _start_files(self, db, *, account, matter, binding, expected_revision, files):
+        if self._reader is None:
+            raise Failure("access.not_yours")
+        if expected_revision != (0 if matter == "new" else self._inbox_revision(db, matter)):
+            raise Failure("handover.refused", kind="InboxChanged")
+        if not 1 <= len(files) <= 8 or len({one["digest"] for one in files}) != len(files):
+            raise Failure("handover.refused")
+        db.execute("DELETE FROM paper_intake WHERE state<>'submitted' AND expires<=?", (moment_now(),))
+        self._retire_uploads(db, account, binding)
+        papers = [identifiers.new("paper") for _ in files]
+        root = papers[0] if len(papers) == 1 else identifiers.new("paper")
+        expires = clock.written(clock.now() + timedelta(minutes=15))
+        for ordinal, (paper, spec) in enumerate(zip(papers, files), 1):
+            scope = [account, matter, binding, expected_revision, spec["length"], spec["digest"]]
+            packet = self._lock(json.dumps({"scope": scope, "data": ""}), account, paper, "quarantine")
+            db.execute("INSERT INTO paper_intake VALUES (?, ?, ?, 'started', ?, ?, ?, ?, ?, NULL)",
+                       (paper, account, matter, expires, packet, binding, root, ordinal))
+        return {"root": root, "papers": papers, "state": "started"}
+
+    def _set_start(self, db, **given):
+        return self._start_files(db, **given)
+
+    @staticmethod
+    def _bundle(db, account, matter, binding, root):
+        rows = db.execute("SELECT * FROM paper_intake WHERE bundle=? AND account=? AND matter=? AND binding=? ORDER BY ordinal",
+                          (root, account, matter, binding)).fetchall()
+        if not rows or any(row["expires"] <= moment_now() or row["state"] == "submitted" for row in rows):
+            raise Failure("access.not_yours")
+        return rows
+
+    def _set_cancel(self, db, *, account, matter, binding, expected_revision, root):
+        rows = self._bundle(db, account, matter, binding, root)
+        for row in rows:
+            if row["state"] != "infected":
+                self._dispose(db, account, row["id"], "cancelled")
+        return {"root": root, "state": "cancelled"}
+
+    def _set_submit(self, db, *, account, matter, binding, expected_revision, root, papers, words):
+        rows = self._bundle(db, account, matter, binding, root)
+        if list(papers) != [row["id"] for row in rows]:
+            raise Failure("handover.refused")
+        return {"root": root, **self._submit_files(db, account, matter, binding, expected_revision, words, rows)}
+
+    def _check_audio_ranges(self, data, pages):
+        if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+            return
+        try:
+            with wave.open(io.BytesIO(data), "rb") as original:
+                channels, width, rate, total = (original.getnchannels(), original.getsampwidth(),
+                                                original.getframerate(), original.getnframes())
+                frames = original.readframes(total)
+            stride = channels * width
+            size = rate * self._reader.segment_seconds
+            overlap = rate * self._reader.overlap_ms // 1000
+            starts = range(0, total, size)
+            if not total or len(frames) != total * stride or len(pages) != len(starts):
+                raise ValueError
+            for start, page in zip(starts, pages):
+                end = min(start + size, total)
+                if (page["start_frame"], page["end_frame"], page["sample_rate"],
+                    page["context_start"], page["context_end"]) != (
+                    start, end, rate, max(0, start - overlap), min(total, end + overlap)):
+                    raise ValueError
+                with wave.open(io.BytesIO(base64.b64decode(page["audio"], validate=True)), "rb") as clip:
+                    if (clip.getnchannels(), clip.getsampwidth(), clip.getframerate(), clip.getnframes()) != (
+                            channels, width, rate, end - start):
+                        raise ValueError
+                    if clip.readframes(end - start) != frames[start * stride:end * stride]:
+                        raise ValueError
+        except (ValueError, TypeError, KeyError, wave.Error, EOFError, binascii.Error):
+            raise Failure("paper.unreadable_now") from None
+
+    def _submit_files(self, db, account, matter, binding, expected_revision, words, rows):
+        if self._reader is None:
+            raise Failure("access.not_yours")
+        if expected_revision != (0 if matter == "new" else self._inbox_revision(db, matter)):
+            raise Failure("handover.refused", kind="InboxChanged")
+        originals = []
+        for row in rows:
+            if row["state"] != "cleared" or row["packet"] is None:
+                raise Failure("upload.unchecked")
+            paper = row["id"]
+            payload = json.loads(self._unlock(row["packet"], account, paper, "quarantine"))
+            data = base64.b64decode(payload["data"], validate=True)
+            digest = hashlib.sha256(data).hexdigest()
+            if payload["scope"] != [account, matter, binding, expected_revision, len(data), digest]:
+                raise Failure("access.not_yours")
+            try:
+                if self._reader.check(data, digest) != payload["clearance"]:
+                    raise Failure("upload.unchecked")
+            except Failure as fault:
+                if fault.code == "upload.malware":
+                    self._dispose(db, account, paper, "infected")
+                    return {"state": "infected"}
+                raise
+            originals.append((paper, payload, data))
+        # Every file has current clearance and exact immutable bytes before
+        # invoking any reader. No append until all selected originals return.
+        read = []
+        for paper, payload, data in originals:
+            try:
+                pages = self._reader.read(data, payload["clearance"])
+                self._check_audio_ranges(data, pages)
+            except Failure as fault:
+                if fault.code == "upload.malware":
+                    self._dispose(db, account, paper, "infected")
+                    return {"state": "infected"}
+                raise
+            read.append((paper, payload, pages))
+        result = self._send(db, account=account, matter=matter, words=words, expected_revision=expected_revision)
+        matter = result["matter"]
+        count = db.execute("SELECT count(*) AS n FROM paper_intake WHERE matter=? AND state='submitted'", (matter,)).fetchone()["n"]
+        for ordinal, (paper, payload, pages) in enumerate(read, count + 1):
+            for index, page in enumerate(pages, 1):
+                page["anchor"] = f"D{ordinal}.{index}"
+            saved = {"data": payload["data"], "clearance": payload["clearance"], "pages": pages}
+            locked = self._lock(json.dumps(saved), account, matter, paper, "evidence")
+            db.execute("UPDATE paper_intake SET state='submitted',matter=?,packet=?,order_no=? WHERE id=?", (matter, locked, ordinal, paper))
+        return {"state": "submitted", "entry": result["entry"], "matter": matter, "turn": result["turn"]}
 
     def _stage(self, task: str, db: sqlite3.Connection, *, account: str, matter: str, binding: str,
                expected_revision: int, length: int, digest: str, paper: str | None = None,
@@ -46,11 +228,9 @@ class Papers(Shared):
         # are never served. Remove abandoned material on the next staging write.
         db.execute("DELETE FROM paper_intake WHERE state <> 'submitted' AND expires <= ?", (moment_now(),))
         if task == "paper_start":
-            paper = identifiers.new("paper")
-            expires = clock.written(clock.now() + timedelta(minutes=15))
-            packet = self._lock(json.dumps({"scope": scope, "data": ""}), account, paper, "quarantine")
-            db.execute("INSERT INTO paper_intake VALUES (?, ?, ?, 'started', ?, ?)", (paper, account, matter, expires, packet))
-            return {"paper": paper, "state": "started"}
+            root = self._start_files(db, account=account, matter=matter, binding=binding, expected_revision=expected_revision,
+                                     files=[{"length": length, "digest": digest}])
+            return {"paper": root["papers"][0], "state": "started"}
 
         row = db.execute("SELECT * FROM paper_intake WHERE id=? AND account=? AND matter=?", (paper, account, matter)).fetchone()
         if not row or row["state"] == "submitted" or row["packet"] is None:
@@ -59,6 +239,8 @@ class Papers(Shared):
         if payload["scope"] != scope:
             raise Failure("access.not_yours")
         if task == "paper_cancel":
+            if row["bundle"] != paper:
+                raise Failure("handover.refused")
             return self._dispose(db, account, paper, "cancelled")
         data = base64.b64decode(payload["data"], validate=True)
         if task == "paper_part":
@@ -83,24 +265,31 @@ class Papers(Shared):
                         return self._dispose(db, account, paper, "infected")
                     raise
                 state = "cleared"
-            elif task == "paper_submit" and row["state"] == "cleared":
-                # The local evaluator reader is bounded, deterministic and has no
-                # network, external writes or model call. Never inject a live service.
+            elif task == "paper_dictate" and row["state"] == "cleared":
+                if "dictation" in payload:
+                    raise Failure("handover.refused")
+                if row["bundle"] != paper or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+                    raise Failure("paper.kind_not_read")
                 try:
-                    pages = self._reader.read(data, payload["clearance"])
+                    segments = self._reader.read(data, payload["clearance"])
+                    self._check_audio_ranges(data, segments)
                 except Failure as fault:
                     if fault.code == "upload.malware":
-                        return self._dispose(db, account, paper, "infected")
+                        return self._dispose(db, account, paper, "infected") | {"cost": 0}
                     raise
-                result = self._send(db, account=account, matter=matter, words=words, expected_revision=expected_revision)
-                matter = result["matter"]
-                count = db.execute("SELECT count(*) AS n FROM paper_intake WHERE matter=? AND state='submitted'", (matter,)).fetchone()
-                for index, page in enumerate(pages, 1):
-                    page["anchor"] = "D" + str(count["n"] + 1) + "." + str(index)
-                saved = {"data": payload["data"], "clearance": payload["clearance"], "pages": pages}
-                locked = self._lock(json.dumps(saved), account, matter, paper, "evidence")
-                db.execute("UPDATE paper_intake SET state='submitted',matter=?,packet=? WHERE id=?", (matter, locked, paper))
-                return {"paper": paper, "state": "submitted", "entry": result["entry"], "matter": matter, "turn": result["turn"]}
+                # No real provider or allowance effect. This local evaluation
+                # draft stays bound to the current staging identity until the
+                # advocate explicitly cancels it or submits an ordinary message.
+                text = "\n".join(segment["text"] if segment["status"] == "read" else "[Unclear recording; verify the original]"
+                                 for segment in segments)
+                payload["dictation"] = text
+                packet = self._lock(json.dumps(payload), account, paper, "quarantine")
+                db.execute("UPDATE paper_intake SET packet=? WHERE id=?", (packet, paper))
+                return {"paper": paper, "state": "dictated", "text": text, "cost": 0}
+            elif task == "paper_submit" and row["state"] == "cleared":
+                if row["bundle"] != paper:
+                    raise Failure("handover.refused")
+                return {"paper": paper, **self._submit_files(db, account, matter, binding, expected_revision, words, [row])}
             else:
                 raise Failure("handover.refused")
         packet = self._lock(json.dumps(payload), account, paper, "quarantine")
@@ -114,16 +303,71 @@ class Papers(Shared):
 
     def _paper_pages(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
         self._owned(db, account, matter)
-        if self._reader is None:
-            raise Failure("access.not_yours")
         papers = []
-        for row in db.execute("SELECT id,packet FROM paper_intake WHERE account=? AND matter=? AND state='submitted' ORDER BY id",
+        for row in db.execute("SELECT id,packet FROM paper_intake WHERE account=? AND matter=? AND state='submitted' ORDER BY order_no",
                               (account, matter)):
             paper = row["id"]
-            saved = json.loads(self._unlock(row["packet"], account, matter, paper, "evidence"))
-            data = base64.b64decode(saved["data"], validate=True)
-            proof = saved["clearance"]
-            if self._reader.check(data, proof["digest"]) != proof:
-                raise Failure("upload.unchecked")
+            saved = self._current_paper(row, account, matter)
             papers.append({"paper": paper, "pages": saved["pages"]})
-        return {"papers": papers}
+        return {"papers": papers, "gaps": self._documentary_gaps(papers)}
+
+    @staticmethod
+    def _documentary_gaps(papers):
+        # A visible reference is a candidate for missing material. Only an
+        # independently resolved reading may establish that it really is missing.
+        pages = [page for paper in papers for page in paper["pages"] if page["status"] == "read"]
+        headings = {name.upper() for page in pages for name in re.findall(r"(?im)^\s*annexure\s+([A-Z0-9-]+)\s*(?:\n|$)", page["text"])}
+        gaps = []
+        for page in pages:
+            for name in dict.fromkeys(re.findall(r"(?i)\bannexure\s+([A-Z0-9-]+)\b", page["text"])):
+                if name.upper() not in headings:
+                    gaps.append({"anchor": page["anchor"], "reference": "Annexure " + name})
+        groups = {}
+        for paper in papers:
+            for page in paper["pages"]:
+                if page["status"] != "read":
+                    continue
+                numbers = re.findall(r"(?im)^\s*(?:([A-Z][A-Z0-9-]+)\s+)?page\s+(\d+)(?:\s+of\s+(\d+))?\s*$", page["text"])
+                if len(numbers) == 1:
+                    group, number, count = numbers[0]
+                    groups.setdefault(group.upper() or paper["paper"], []).append((int(number), int(count) if count else None, page["anchor"]))
+        for printed in groups.values():
+            numbers = {number for number, _, _ in printed}
+            ends = {count for _, count, _ in printed if count is not None}
+            if len(ends) == 1 and 1 <= next(iter(ends)) <= 1000:
+                expected = set(range(1, next(iter(ends)) + 1))
+            else:
+                # A large or conflicting printed count is itself uncertain.
+                # Keep the visible positions without constructing an unbounded list.
+                first, last = min(numbers), max(numbers)
+                expected = set(range(first, last + 1)) if last - first <= 1000 else set()
+            for missing in sorted(expected - numbers):
+                gaps.append({"anchor": printed[0][2], "reference": f"Printed page {missing}"})
+        return gaps
+
+    def _current_paper(self, row, account, matter):
+        if self._reader is None:
+            raise Failure("upload.unchecked")
+        saved = json.loads(self._unlock(row["packet"], account, matter, row["id"], "evidence"))
+        data = base64.b64decode(saved["data"], validate=True)
+        proof = saved["clearance"]
+        if self._reader.check(data, proof["digest"]) != proof:
+            raise Failure("upload.unchecked")
+        self._check_audio_ranges(data, saved["pages"])
+        return saved
+
+    def _paper_label(self, db, matter, one):
+        row = db.execute("SELECT id,account,packet FROM paper_intake WHERE matter=? AND state='submitted' AND order_no=?",
+                         (matter, one.number)).fetchone()
+        if row:
+            saved = self._current_paper(row, row["account"], matter)
+            for page in saved["pages"]:
+                if page["anchor"] == str(one):
+                    if page["status"] != "read":
+                        raise Failure("paper.unreadable_now")
+                    if "audio" in page:
+                        place = f"recording frames {page['start_frame']} to {page['end_frame']} (exclusive) at {page['sample_rate']} Hz"
+                    else:
+                        place = f"page {one.place}"
+                    return {"points_to": f"the advocate's paper {one.number}, {place}", "words": page["text"]}
+        return None

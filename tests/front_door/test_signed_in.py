@@ -30,8 +30,18 @@ class Person:
     def me(self):
         return self.web.get("/api/me").json()
 
+    def view(self, matter="new"):
+        current = self.web.get("/api/view")
+        if current.status_code != 200:
+            return current
+        return self.web.post("/api/view", json={"version": 3, "matter": matter, "operation": identifiers.new("request"), "previous": current.json().get("view")},
+                             headers={"origin": HOME, "x-nm-page": self.me().get("page_value", "")})
+
     def send(self, words="Can my client still sue?", matter="new", request=None, headers=None, **more):
-        return self.web.post("/api/messages", json={"matter": matter, "words": words, "expected_revision": 0, "request": request or identifiers.new("request"), **more},
+        opened = self.view(matter)
+        if opened.status_code != 200:
+            return opened
+        return self.web.post("/api/messages", json={"version": 3, "view": opened.json()["view"], "matter": matter, "words": words, "expected_revision": 0, "request": request or identifiers.new("request"), **more},
                              headers={"origin": HOME, "x-nm-page": self.me().get("page_value", "")} | (headers or {}))
 
 
@@ -193,7 +203,7 @@ def test_the_same_message_sent_twice_is_saved_once(advocate):
                                      {"expected_revision": None}, {"expected_revision": True}, {"expected_revision": "0"}])
 def test_a_message_that_does_not_fit_is_refused_and_nothing_is_saved(advocate, message):
     """F28."""
-    sent = {"matter": "new", "words": "A message.", "expected_revision": 0, "request": identifiers.new("request")} | message
+    sent = {"version": 3, "view": advocate.view().json()["view"], "matter": "new", "words": "A message.", "expected_revision": 0, "request": identifiers.new("request")} | message
     answer = advocate.web.post("/api/messages", json=sent, headers={"origin": HOME, "x-nm-page": advocate.me()["page_value"]})
     assert answer.status_code == 400 and set(answer.json()) == {"told"}
     assert advocate.web.get("/api/matters").json() == {"matters": []}
@@ -208,8 +218,9 @@ def test_what_is_not_a_message_is_refused_without_being_repeated(advocate, body)
 
 def test_when_the_store_is_busy_the_page_is_told_and_the_message_can_go_again(nm, advocate):
     value, request = advocate.me()["page_value"], identifiers.new("request")
+    view = advocate.view().json()["view"]
     nm.kept._database.next_failures.append("store.busy")
-    sent = {"matter": "new", "words": "A message.", "expected_revision": 0, "request": request}
+    sent = {"version": 3, "view": view, "matter": "new", "words": "A message.", "expected_revision": 0, "request": request}
     answer = advocate.web.post("/api/messages", json=sent, headers={"origin": HOME, "x-nm-page": value})
     assert (answer.status_code, answer.json()["told"]) == (503, told("store.busy"))
     assert advocate.web.post("/api/messages", json=sent, headers={"origin": HOME, "x-nm-page": value}).status_code == 200
@@ -299,7 +310,8 @@ def test_s3_revoked_and_foreign_sessions_cannot_replay_an_owned_receipt(advocate
 
 def test_s3_duplicate_message_fields_are_refused_before_any_effect(advocate):
     request = identifiers.new("request")
-    raw = '{"matter":"new","words":"original","words":"changed","request":"' + request + '","expected_revision":0}'
+    view = advocate.view().json()["view"]
+    raw = '{"version":3,"view":"' + view + '","matter":"new","words":"original","words":"changed","request":"' + request + '","expected_revision":0}'
     response = advocate.web.post("/api/messages", content=raw, headers={"origin": HOME, "x-nm-page": advocate.me()["page_value"],
                                                                         "content-type": "application/json"})
     assert response.status_code == 400 and advocate.web.get("/api/matters").json() == {"matters": []}
@@ -308,7 +320,7 @@ def test_s3_duplicate_message_fields_are_refused_before_any_effect(advocate):
 
 def test_s3_receipt_is_withheld_if_session_revoked_during_save(nm, advocate, monkeypatch):
     session, request = advocate.web.cookies[SESSION], identifiers.new("request")
-    original = nm.store.send
+    original = nm.store.send_in_view
     committed = []
 
     def revoke_after_save(**given):
@@ -318,10 +330,37 @@ def test_s3_receipt_is_withheld_if_session_revoked_during_save(nm, advocate, mon
         return saved
 
     with monkeypatch.context() as patch:
-        patch.setattr(nm.store, "send", revoke_after_save)
+        patch.setattr(nm.store, "send_in_view", revoke_after_save)
         reply = advocate.send(request=request)
     assert reply.status_code == 401 and len(committed) == 1 and committed[0]["matter"] not in reply.text
     advocate.sign_in()
     replay = advocate.send(request=request)
     assert replay.status_code == 200 and replay.json()["matter"] == committed[0]["matter"]
     assert len(advocate.web.get(f"/api/matters/{committed[0]['matter']}").json()["entries"]) == 1
+
+
+def test_s3_wrong_version_and_revocation_before_admission_have_zero_effect(nm, advocate, monkeypatch):
+    opened = advocate.view()
+    assert opened.status_code == 200
+    session = advocate.web.cookies[SESSION]
+    headers = {"origin": HOME, "x-nm-page": advocate.me()["page_value"]}
+    body = {"version": 3, "view": opened.json()["view"], "matter": "new",
+            "request": identifiers.new("request"), "words": "Invented correction", "expected_revision": 0}
+    for fields in (body | {"version": 2}, {key: value for key, value in body.items() if key != "view"}):
+        assert advocate.web.post("/api/messages", headers=headers, json=fields).status_code == 400
+    who = nm.accounts.who
+    checked = []
+    def revoke_before_command(secret):
+        account = who(secret)
+        if account and not checked:
+            checked.append(account)
+            nm.accounts.leave(session)
+        return account
+    with monkeypatch.context() as patch:
+        patch.setattr(nm.accounts, "who", revoke_before_command)
+        denied = advocate.web.post("/api/messages", headers=headers, json=body)
+    assert denied.status_code == 401
+    with nm.kept._database.reading() as db:
+        assert db.execute("SELECT count(*) FROM entry").fetchone()[0] == 0
+    advocate.sign_in()
+    assert advocate.send("Invented permitted control").status_code == 200

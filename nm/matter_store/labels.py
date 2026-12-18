@@ -6,6 +6,7 @@ import sqlite3
 from nm.matter_store.cards import H23
 from nm.matter_store.shared import Answer, Shared, moment_now, refused, stamp
 from nm.shared import labels
+from nm.shared.failures import Failure
 
 
 class Labels(Shared):
@@ -15,6 +16,35 @@ class Labels(Shared):
         self.name_dispute = self._writes(H23, "name_dispute", self._name_dispute)
         self.resolve = self._reads(H23, "resolve", self._resolve)
         self.shown = self._writes(H23, "shown", self._shown)
+        self.save_calculation = self._writes(H23, "save_calculation", self._save_calculation)
+        self.calculation_current = self._reads(H23, "calculation_current", self._calculation_current)
+
+    def _save_calculation(self, db: sqlite3.Connection, *, account: str, matter: str, turn: str,
+                          hold: int, step: str, expected_revision: int, trace: str) -> Answer:
+        row = self._owned_turn(db, account, turn)
+        operation = db.execute("SELECT state FROM step WHERE turn=? AND name=?", (turn, step)).fetchone()
+        if (row["matter"] != matter or not self._holds(row, hold) or not step.startswith(turn + "/")
+                or not operation or operation["state"] != "started"
+                or self._inbox_revision(db, matter) != expected_revision or not trace.strip()):
+            raise Failure("handover.refused", kind="InboxChanged")
+        identity = "|".join((turn, step, str(expected_revision), "calculation-v1"))
+        return self._give_one(db, matter, "calculation-v1", kind="C", document=identity,
+                              points_to="NM's checked arithmetic", words=trace)
+
+    def _calculation_current(self, db: sqlite3.Connection, *, account: str, matter: str, turn: str,
+                             revision: int, label: str) -> Answer:
+        self._owned(db, account, matter)
+        if self._owned_turn(db, account, turn)["matter"] != matter or self._inbox_revision(db, matter) != revision:
+            return {"current": False}
+        source = self._stands_for(db, matter, label)
+        origin = (source.get("document", "") if source else "").split("|")
+        if (len(origin) != 4 or origin[0] != turn or origin[2] != str(revision)
+                or not origin[1].startswith(turn + "/library/")):
+            return {"current": False}
+        found = db.execute("SELECT 1 FROM shown JOIN step ON step.turn=shown.turn AND step.name=shown.step "
+                           "WHERE shown.matter=? AND shown.turn=? AND shown.label=? AND shown.step=? AND step.state='done'",
+                           (matter, turn, label, origin[1])).fetchone()
+        return {"current": found is not None}
 
     def _give_out(self, db: sqlite3.Connection, *, account: str, matter: str, library: str, passages: list[Answer]) -> Answer:
         self._owned(db, account, matter)
@@ -26,11 +56,15 @@ class Labels(Shared):
             raise refused("H23 give_out", "place", "a judgment's passage has a paragraph, and a provision has none",
                            "Give the paragraph for a judgment only.")
         place = place or ""
-        source = self._key.fingerprint(matter, kind, document, place)
-        row = db.execute("SELECT number, words FROM passage WHERE matter = ? AND kind = ? AND source = ?", (matter, kind, source)).fetchone()
+        source = self._key.fingerprint(matter, kind, library, document, place)
+        previous_source = self._key.fingerprint(matter, kind, document, place)
+        row = db.execute("SELECT number, words, points_to FROM passage WHERE matter = ? AND kind = ? AND library = ? AND source IN (?, ?)",
+                         (matter, kind, library, source, previous_source)).fetchone()
         if row is None:
-            whole = self._key.fingerprint(matter, kind, document)
-            known = db.execute("SELECT number FROM passage WHERE matter = ? AND kind = ? AND document = ?", (matter, kind, whole)).fetchone()
+            whole = self._key.fingerprint(matter, kind, library, document)
+            previous_whole = self._key.fingerprint(matter, kind, document)
+            known = db.execute("SELECT number FROM passage WHERE matter = ? AND kind = ? AND library = ? AND document IN (?, ?)",
+                               (matter, kind, library, whole, previous_whole)).fetchone()
             if known:
                 number = known["number"]
             elif hasattr(db, "allocate"):
@@ -45,7 +79,10 @@ class Labels(Shared):
                         stamp(library=library)))
         else:
             number = row["number"]
-            words = self._unlock(row["words"], matter, "passage", kind, number, place, "words")
+            tied = (matter, "passage", kind, number, place)
+            if (words != self._unlock(row["words"], *tied, "words")
+                    or points_to != self._unlock(row["points_to"], *tied, "points_to")):
+                raise Failure("handover.refused", kind="ConflictingEdition")
         return {"label": str(labels.Label(kind, number, place or None)), "words": words}
 
     def _name_dispute(self, db: sqlite3.Connection, *, account: str, matter: str, name: str) -> Answer:
@@ -73,7 +110,7 @@ class Labels(Shared):
 
     def _stands_for(self, db: sqlite3.Connection, matter: str, label: str) -> Answer | None:
         one = labels.read(label)
-        return {"M": self._an_entry, "X": self._a_dispute}.get(one.kind, self._a_passage)(db, matter, one)
+        return {"M": self._an_entry, "X": self._a_dispute, "D": self._paper_label}.get(one.kind, self._a_passage)(db, matter, one)
 
     def _an_entry(self, db: sqlite3.Connection, matter: str, one: labels.Label) -> Answer | None:
         row = db.execute("SELECT whose, words FROM entry WHERE matter = ? AND number = ?", (matter, one.number)).fetchone()

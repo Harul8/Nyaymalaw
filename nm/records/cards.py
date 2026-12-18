@@ -13,13 +13,19 @@ OUTCOMES = ("done", "paused", "refused", "stopped", "failed")
 _belongs_to = identifier("turn", "job", "request")
 #: A step of a turn or job by its stable name; a call to a card by its number and task; a program's own work by one word.
 _step = either(
-    written_as("a numbered engine step", r"turn-[23456789abcdefghijkmnpqrstuvwxyz]{16}/(?:lead/[0-9]+|library/[0-9]+/[0-9]+)"),
+    written_as("a numbered engine step", r"turn-[23456789abcdefghijkmnpqrstuvwxyz]{16}/(?:lead/[0-9]+|library/[0-9]+/[0-9]+|review/[0-9]+/[0-9]+|review-source/[0-9]+/[0-9]+/[0-9]+)"),
     one_of("run", "exception", "H1 start", "H1 return", "H1 session", "H1 sign_out", "H1 email_access", "H2 send", "H3 send",
+           "H2 view_current", "H2 view_open", "H3 view_current", "H3 view_open", "H3 view_close", "H3 send_in_view",
+           "H2 control", "H6 control", "H48 control", "H48 control_in_view", "H23 save_calculation", "H23 calculation_current", "H50 calculate",
            "H2 paper_start", "H2 paper_part", "H2 paper_finalise", "H2 paper_cancel", "H2 paper_submit",
            "H3 paper_start", "H3 paper_part", "H3 paper_finalise", "H3 paper_cancel", "H3 paper_submit",
+           "H2 paper_set_start", "H2 paper_set_cancel", "H2 paper_set_submit",
+           "H3 paper_set_start", "H3 paper_set_cancel", "H3 paper_set_submit", "H44 paper_originals",
+           "H53 paper_dictate", "H3 paper_dictate",
            "H7 paper_pages", "H65 paper_pages",
            "H5 follow", "H7 list", "H7 open", "H7 passage", "H15 run_turn", "H16 read_inbox", "H19 search",
-           "H23 give_out", "H23 name_dispute", "H23 resolve", "H23 shown", "H26 save_reply", "H28 find_step", "H28 save_step",
+           "H23 give_out", "H23 name_dispute", "H23 resolve", "H23 shown", "H26 save_reply", "H26 issue_checked", "H68 assign_review", "H68 record_review",
+           "H28 find_step", "H28 save_step",
            "H33 who_is", "H34 write", "H44 conversation", "H44 disputes", "H48 waiting", "H48 running", "H48 claim",
            "H48 renew", "H48 set", "H48 stop", "H48 continue", "H55 mail_join", "H55 mail_device", "H55 mail_reset",
            "H55 mail_existing", "H55 mail_changed", "H55 send_mail"))
@@ -28,7 +34,7 @@ H34 = Card(
     "H34", "An event", "records", "every part, in either program",
     "Record that a step started or ended, and how.",
     {"write": Task("Takes the time from NM's one clock, and writes the event.", takes={
-        "event": required(identifier("event"), "the step's own number, which the caller makes first; its start and its end share it"),
+        "event": required(identifier("event"), "the occurrence's own number and generation, which the caller makes first; its start and end share it"),
         "edge": required(one_of("start", "end"), "whether the step started or ended"),
         "belongs_to": required(_belongs_to, "the turn, the job or the request it belongs to"),
         "step": required(_step, "the step's stable name", "H3 send"),
@@ -53,7 +59,7 @@ H34 = Card(
                                      r"outside NM's code|[A-Za-z0-9_./-]{1,200}:[0-9]+ in [A-Za-z0-9_<>]{1,80}"),
                           "for a failure: the place in the code"),
     }, gives={})},
-    failures=("records.unwritable",), side_effects="One line in the records file, or in the program's own emergency file", bound=1)
+    failures=("records.unwritable",), side_effects="One line in the records file, or in the program's own emergency file", bound=1, version=2)
 
 H35 = Card(
     "H35", "Outgoing data", "records", "the gateway, in either program",
@@ -72,5 +78,12 @@ H35 = Card(
                                  "the provider's own number for it"),
         "outcome": required(one_of(*OUTCOMES), "how it ended"),
         "code": optional(failure_code(), "if it was not done, its code"),
-    }, gives={"number": required(identifier("sending"), "the entry's number")})},
-    failures=("records.unwritable",), side_effects="One line in the records file, or in the program's own emergency file", bound=1)
+    }, gives={"number": required(identifier("sending"), "the entry's number")}),
+     "finish": Task("Records the outcome against the original transfer intent.", takes={
+        "number": required(identifier("sending"), "the original intent"),
+        "size": required(whole_number(), "bytes possibly or actually transferred"),
+        "their_number": optional(written_as("a provider's request number", r"[A-Za-z0-9_-]{1,120}"), "the provider's own number"),
+        "outcome": required(one_of(*OUTCOMES), "the observed outcome"),
+        "code": optional(failure_code(), "the safe reason"),
+     }, gives={})},
+    failures=("records.unwritable",), side_effects="Durable intent and outcome in the records file", bound=1, version=2)

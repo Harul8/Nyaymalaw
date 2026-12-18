@@ -31,14 +31,20 @@ H19 = Card(
         "court": optional(one_of(*COURTS), "Only this court's judgments. Null for both courts."),
         "from_year": optional(whole_number(1800, 2100), "Only judgments of this year or later, or null."),
         "to_year": optional(whole_number(1800, 2100), "Only judgments of this year or earlier, or null."),
+        "forum": optional(words(), "The forum in this inquiry, where its local authority matters."),
     }, gives={
         "acts": required(many(group(**_passage, whole=required(yes_or_no(), "whether these are all its words"))), "best first"),
         "judgments": required(many(group(**_passage, whole=required(yes_or_no(), "whether these are all its words"))), "best first"),
         "not_searched": required(many(words()), "what could not be searched, or not in both ways"),
         "library": required(words(), "the library's version"),
+        "coverage": optional(many(group(collection=required(one_of(ACTS, JUDGMENTS), "which collection"),
+                                         method=required(one_of("by meaning", "by words"), "which method"),
+                                         status=required(one_of("hits", "empty", "failed", "partial", "missing"), "method outcome"),
+                                         count=required(whole_number(), "distinct sources observed"))), "actual search coverage"),
+        "about": optional(many(words()), "known coverage limitations"),
     })},
     failures=("library.unavailable", "access.not_yours", "store.busy", "store.write_failed", "store.file_damaged"),
-    side_effects="Labels given out are recorded (H23)", bound=5)
+    side_effects="Labels given out are recorded (H23)", bound=5, version=3)
 
 H20 = Card(
     "H20", "Read exactly", "authority sources", "the engine, as a tool",
@@ -59,5 +65,6 @@ H20 = Card(
         "near": required(many(words()), "if nothing has exactly that name: what comes near it"),
         "about": required(many(words()), "what the library holds about it, and what it does not"),
         "library": required(words(), "the library's version"),
+        "historical": optional(yes_or_no(), "only a copied historical source, unavailable for fresh attribution"),
     })},
-    failures=H19.failures, side_effects="Labels given out are recorded (H23)", bound=2)
+    failures=H19.failures, side_effects="Labels given out are recorded (H23)", bound=2, version=2)

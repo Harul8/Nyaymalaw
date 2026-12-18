@@ -37,7 +37,11 @@ def test_r3_local_only_loss(tmp_path, monkeypatch, read, transfer):
     """The comparison oracle survives. The restore gets the old cutoff and simulated receipts only."""
     live, package = tmp_path / "former", tmp_path / "cutoff.db"
     installation.make_store(live)
-    turn, original, failed = identifiers.new("turn"), identifiers.new("event"), identifiers.new("event")
+    turn = identifiers.new("turn")
+    with clock.set_to(C):
+        original = identifiers.new("event")
+    with clock.set_to(EVENT):
+        failed = identifiers.new("event")
     stamp = clock.written(EVENT)
     expected = []
     if read != "none":

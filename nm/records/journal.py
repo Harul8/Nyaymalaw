@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from nm.shared import clock, locking
+from nm.shared import clock, identifiers, locking
 
 LIMIT = 4 * 1024 * 1024
 
@@ -66,6 +66,9 @@ class Journal:
                 raise Gap
             row = item["row"]
             if item["sequence"] != index or item["table"] != "event" or item["deadline"] != deadline(row["at"]):
+                raise Gap
+            occurrence = identifiers.event_time(row["event"])
+            if occurrence is not None and clock.written(occurrence) != row["at"]:
                 raise Gap
             if clock.read(row["at"]) > now:
                 raise Gap

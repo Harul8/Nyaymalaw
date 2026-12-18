@@ -4,6 +4,7 @@ Every Act, judgment and party in it is invented.
 import hashlib
 import json
 import sqlite3
+import copy
 
 import bm25s
 import faiss
@@ -95,10 +96,19 @@ def _store(folder, name, kind, rows, record, extra):
     faiss.write_index(index, str(place / f"{name}.index"))
     made = folder / ".nm" / "retrieval"
     made.mkdir(parents=True, exist_ok=True)
+    bm25 = place / f"{name}_bm25s"
+    file_hash = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+    index_tree = [(item.relative_to(bm25).as_posix(), file_hash(item))
+                  for item in sorted(bm25.rglob("*")) if item.is_file()]
+    tree_hash = hashlib.sha256(json.dumps(index_tree, separators=(",", ":")).encode("utf-8")).hexdigest()
+    case_proof = {"case_index_sha256": file_hash(place / "judgments.json")} if kind == "case_law" else {}
     (made / record).write_text(json.dumps({
-        "doc_type": kind, "model": MODEL, "dimensions": index.d, "passages": len(rows), "passage_store": {"path": f"{name}/{name}.db"},
-        "vector_index": {"path": f"{name}/{name}.index", "bytes": (place / f"{name}.index").stat().st_size},
-        "bm25": {"path": f"{name}/{name}_bm25s", "params_sha256": hashlib.sha256((place / f"{name}_bm25s" / "params.index.json").read_bytes()).hexdigest()},
+        "doc_type": kind, "model": MODEL, "dimensions": index.d, "passages": len(rows),
+        "passage_store": {"path": f"{name}/{name}.db", "sha256": file_hash(place / f"{name}.db")},
+        "vector_index": {"path": f"{name}/{name}.index", "bytes": (place / f"{name}.index").stat().st_size,
+                         "sha256": file_hash(place / f"{name}.index")},
+        "bm25": {"path": f"{name}/{name}_bm25s", "params_sha256": file_hash(bm25 / "params.index.json"), "sha256": tree_hash},
+        **case_proof,
         "built_from": {"india_code": "legal_database\\raw_data\\IndiaCode\\2026-10-19"}}), encoding="utf-8")
 
 
@@ -109,15 +119,21 @@ def _the_acts(db, _):
                                                      for act, (title, standing, source) in ACTS.items()])
 
 
-def _the_judgments(_, place):
+def _the_judgments(_, place, selected=JUDGED):
     (place / "judgments.json").write_text(json.dumps([
         {"case_id": rows[0]["case"], "source_file": f"CaseLaws\\{court}\\{rows[0]['blob']['year']}\\{rows[0]['case']}.txt", "passages": len(rows)}
-        for court, rows in JUDGED]), encoding="utf-8")
+        for court, rows in selected]), encoding="utf-8")
 
 
-def make(folder):
-    _store(folder, "acts_v5", "bare_act", PROVISIONS, "bare_acts.lineage.json", _the_acts)
-    _store(folder, "judgments_v4", "case_law", [row for _, rows in JUDGED for row in rows], "judgments.lineage.json", _the_judgments)
+def make(folder, *, revised=False, national_only=False):
+    provisions = copy.deepcopy(PROVISIONS)
+    if revised:
+        for row in provisions:
+            row["blob"]["full_text"] = row["blob"]["full_text"].replace("must be in writing", "may be spoken, except for a disputed receipt")
+    _store(folder, "acts_v5", "bare_act", provisions, "bare_acts.lineage.json", _the_acts)
+    selected = [one for one in JUDGED if not national_only or one[0] == "Supreme Court"]
+    _store(folder, "judgments_v4", "case_law", [row for _, rows in selected for row in rows], "judgments.lineage.json",
+           lambda db, index: _the_judgments(db, index, selected))
 
 
 class Reader:

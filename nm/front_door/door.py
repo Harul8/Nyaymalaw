@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import secrets
+import threading
 from collections.abc import Callable, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
 from nm.front_door.accounts import Accounts, new_secret
-from nm.front_door.cards import H1, H2, H5, H65, PAPER_COMMANDS
+from nm.front_door.cards import H1, H2, H5, H53, H65, PAPER_COMMANDS
 from nm.front_door.email_access import EmailAccess
 from nm.front_door.words import told
 from nm.gateway.cards import H33
+from nm.matter_store.cards import H48
+from nm.turn_runner.cards import H6
+from nm.shared.cards import fingerprint
 from nm.shared import identifiers, labels
 from nm.shared.failures import Failure
 
@@ -38,17 +43,53 @@ class Parts:
 class Door:
     def __init__(self, parts: Parts):
         self._parts, self._who_is = parts, H33.uses("who_is", parts.who_is)
+        self._commands = threading.RLock()
         self.start = H1.provides("start", self._start)
         self.return_ = H1.provides("return", self._return)
         self.sign_out = H1.provides("sign_out", self._sign_out)
         self.send = H2.provides("send", self._send)
+        self._control_turn = H6.uses("control", H6.provides("control", H48.uses("control_in_view", parts.store.control_in_view)))
+        self.control = H2.provides("control", self._apply_control)
         self.follow = H5.provides("follow", self._follow)
         self.paper_evaluator = parts.paper_evaluator
+
+    @contextmanager
+    def command(self, session: str, account: str):
+        # Revocation and local admission linearize here. Keep external calls
+        # outside this gate. P5 independently compares the current scope in
+        # the transaction that makes the effect.
+        with self._commands:
+            if self.who(session) != account:
+                raise Failure("access.not_signed_in")
+            yield
+
+    def view_fields(self, session: str, fields: dict[str, Any]) -> dict[str, Any]:
+        if type(fields.get("version")) is not int or fields["version"] != H2.version:
+            raise Failure("handover.refused")
+        if "browser" in fields or fingerprint().problem(fields.get("view")):
+            raise Failure("handover.refused")
+        browser = self._parts.accounts.page_value(session)
+        return {name: value for name, value in fields.items() if name != "version"} | {"browser": browser}
+
+    def check_view(self, account: str, fields: dict[str, Any]) -> None:
+        current = self._parts.store.view_current(account=account, browser=fields["browser"])
+        if (current.get("view"), current.get("matter")) != (fields.get("view"), fields.get("matter")):
+            raise Failure("access.not_yours")
+
+    def view_current(self, session: str, account: str) -> dict[str, Any]:
+        current = self._parts.store.view_current(account=account, browser=self._parts.accounts.page_value(session))
+        return {"view": current["view"]}
+
+    def view_open(self, session: str, account: str, fields: dict[str, Any]) -> dict[str, Any]:
+        if type(fields.get("version")) is not int or fields["version"] != H2.version or set(fields) != {"version", "matter", "operation", "previous"}:
+            raise Failure("handover.refused")
+        return self._parts.store.view_open(account=account, browser=self._parts.accounts.page_value(session),
+                                           **{name: value for name, value in fields.items() if name != "version"})
 
     def paper(self, action: str, account: str, fields: dict[str, Any]) -> dict[str, Any]:
         if not self.paper_evaluator(account) or action not in (*PAPER_COMMANDS, "paper_pages"):
             raise Failure("access.not_yours")
-        card = H65 if action == "paper_pages" else H2
+        card = H65 if action == "paper_pages" else H53 if action == "paper_dictate" else H2
         receiver = card.provides(action, getattr(self._parts.store, action))
         return card.uses(action, receiver)(account=account, **fields)
 
@@ -104,25 +145,41 @@ class Door:
         return {"session": self._parts.accounts.enter(provider, person["number"], person["email"], confirmed=person["confirmed"])}
 
     def _sign_out(self, *, session: str) -> dict[str, Any]:
-        self._parts.accounts.leave(session)
+        with self._commands:
+            account = self.who(session)
+            self._parts.accounts.leave(session)
+            self._parts.store.view_close(account=account, browser=self._parts.accounts.page_value(session))
         return {}
 
     # ----------------------------------------------------------------------------------------- H2, H5 and H7, work on a matter ---
 
     def _send(self, *, account: str, matter: str, words: str, request: str, expected_revision: int,
-              answers: int | None = None) -> dict[str, Any]:
-        sent = self._parts.store.send(account=account, matter=matter, words=words, request=request,
-                                      expected_revision=expected_revision, answers=f"M{answers}" if answers is not None else None)
+              answers: int | None = None, browser: str | None = None, view: str | None = None) -> dict[str, Any]:
+        if not browser or not view:
+            raise Failure("access.not_yours")
+        self.check_view(account, {"browser": browser, "view": view, "matter": matter})
+        sent = self._parts.store.send_in_view(account=account, matter=matter, words=words, request=request,
+                                      expected_revision=expected_revision, answers=f"M{answers}" if answers is not None else None,
+                                      browser=browser, view=view)
         return {"matter": sent["matter"], "number": _place(sent["entry"]), "request": request, "ahead": sent["ahead"]}
 
     def matters(self, account: str) -> dict[str, Any]:
         """H7, the list."""
         return self._parts.store.list(account=account)
 
+    def _apply_control(self, *, account: str, matter: str, control: str, **fields: Any) -> dict[str, Any]:
+        found = self._parts.store.open(account=account, matter=matter)
+        turn = found["turn_id"]
+        if not secrets.compare_digest(control, self._parts.accounts.control_reference(account, matter, turn)):
+            raise Failure("handover.refused", kind="InboxChanged")
+        result = self._control_turn(account=account, matter=matter, turn=turn, **fields)
+        return {"state": result["state"], "change": result["change"], "control": control}
+
     def _follow(self, *, account: str, matter: str, after: int = 0, wait: int = 0) -> dict[str, Any]:
         found = self._parts.store.open(account=account, matter=matter, after=after, wait=wait)
         return {
             "name": found["name"], "last": found["last"], "revision": found["revision"], "progress": found["progress"], "state": found["turn"], "ahead": found["ahead"],
+            "control": self._parts.accounts.control_reference(account, matter, found["turn_id"]), "turn_change": found["turn_change"],
             "told": told(found["code"]) if found.get("code") else None,
             "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _without_labels(one["words"], one["cites"]), "at": one["at"],
                          "sources": [_to_its_reader(source["called"]) for source in one["cites"]],

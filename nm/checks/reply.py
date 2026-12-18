@@ -86,8 +86,16 @@ class Checks:
     def _source(self, label: str, whose: dict[str, str]) -> dict[str, Any] | None:
         """What the label stands for in this matter, or None if it was never given out in it."""
         try:
-            return self._store.resolve(**whose, label=label)
+            found = self._store.resolve(account=whose["account"], matter=whose["matter"], label=label)
+            if label.startswith("C"):
+                if ("turn" not in whose or "revision" not in whose or
+                        not self._store.calculation_current(account=whose["account"], matter=whose["matter"],
+                                                            turn=whose["turn"], revision=whose["revision"], label=label)["current"]):
+                    return None
+            return found
         except Failure as refused:
+            if refused.code == "paper.unreadable_now":
+                return {"unavailable": True}
             if refused.code != "handover.refused":
                 raise
             return None
@@ -103,6 +111,11 @@ def _labels(citing: list[Citing], sources: dict[str, Any]) -> Iterator[Fault]:
         for label in (*one.misread, *(label for label in one.cites if sources[label] is None)):
             yield Fault(one.start, one.end, f"{label} is not a label you have been given. Cite the passage by the label it came with, or look for one that "
                         "supports this.", "a statement whose source NM could not confirm")
+        for label in one.cites:
+            if sources[label] and sources[label].get("unavailable"):
+                yield Fault(one.start, one.end, f"{label} identifies an original whose reading is uncertain or unavailable as exact evidence. "
+                            "Clarify the original or state the unresolved reading without relying on it as exact evidence.",
+                            "a point whose original could not be read reliably")
 
 
 def _set_apart(even: str, citing: list[Citing]) -> Iterator[Quotation]:
@@ -141,7 +154,7 @@ def _misquoted(even: str, quotations: list[Quotation], citing: list[Citing], sou
             yield Fault(one.start, one.end, "These words are in quotation marks with no label after them. Put the label of what they are quoted from straight "
                         "after them; or, if they are not a quotation, leave the marks out.", "words quoted without saying from where")
             continue
-        texts = {label: sources[label] for label in named if sources.get(label)}
+        texts = {label: sources[label] for label in named if sources.get(label) and not sources[label].get("unavailable")}
         # Where no label is real, that is the fault, and it is said once.
         if texts and not any(_is_in(one.words, text["words"]) for text in texts.values()):
             label, text = next(iter(texts.items()))

@@ -12,7 +12,7 @@ from nm import records
 from nm.authority_sources.cards import ACTS, H19, H20, JUDGMENTS
 from nm.authority_sources.meaning import Meaning
 from nm.authority_sources.names import NEAR, find_act, find_provision, provision_for_a_reader
-from nm.authority_sources.stores import Acts, Judgments, Passage, Source, Store, unavailable, version
+from nm.authority_sources.stores import Acts, Judgments, Passage, Source, Store, publication, unavailable
 from nm.shared.failures import Failure
 
 #: Passages a search returns, of each kind (part-10, section 6).
@@ -31,12 +31,17 @@ class Library:
     """`place` is the folder that holds `legal_database`, and beside it `.nm`, with the model and the records of how the indexes were made.
     `store` is the matter store as its cards give it: it gives each passage its label (H23)."""
 
-    def __init__(self, store: SimpleNamespace, place: Path, *, meaning: Any = None):
+    def __init__(self, store: SimpleNamespace, place: Path, *, meaning: Any = None,
+                 expected_edition: str | None = None, lineage: Path | None = None):
         self._store, self._opening = store, threading.Lock()
         self._held_in, self._made, model = (place / "legal_database" / "vector_store", place / ".nm" / "retrieval",
                                             place / ".nm" / "models" / "BAAI__bge-large-en-v1.5")
+        self._model = model
+        self._fixture_meanings = meaning is not None
         self._meaning = meaning or Meaning(model)
-        self._version = version(self._held_in, (self._made, model))
+        self._made = lineage or self._made
+        self._version, self._lineage = publication(self._made)
+        self._approved_edition = expected_edition == self._version or expected_edition is None and self._fixture_meanings
         self._stores: dict[str, Store] = {}
         self.search = H19.provides("search", self._search)
         self.read = H20.provides("read", self._read)
@@ -44,10 +49,22 @@ class Library:
     def _held(self, kind: str) -> Any:
         """One of the two stores. One that could not be opened is tried again the next time it is asked for."""
         with self._opening:
+            if not self._approved_edition:
+                raise unavailable("UnqualifiedEdition")
             if kind not in self._stores:
-                self._stores[kind] = (Acts(self._held_in, "acts_v5", self._made / "bare_acts.lineage.json") if kind == ACTS else
-                                      Judgments(self._held_in, "judgments_v4", self._made / "judgments.lineage.json"))
+                store, folder, name = ((Acts, "acts_v5", "bare_acts.lineage.json") if kind == ACTS else
+                                       (Judgments, "judgments_v4", "judgments.lineage.json"))
+                digest = self._lineage.get(name)
+                if digest is None:
+                    raise unavailable("MissingPublication")
+                self._stores[kind] = store(self._held_in, folder, self._made / name, digest)
+            self._stores[kind].check_text()
             return self._stores[kind]
+
+    def _by_meaning(self, store: Store, looking_for: str, within: Any) -> list[int]:
+        if not self._fixture_meanings:
+            store.check_model(self._model)
+        return store.by_meaning(self._meaning.of(looking_for), within)
 
     def _given(self, account: str, matter: str, passages: list[Passage]) -> list[dict[str, Any]]:
         """Each passage with its label, and with the words that label stands for in this matter."""
@@ -60,16 +77,27 @@ class Library:
     # --------------------------------------------------------------------------------------------------------------------- H19 ---
 
     def _search(self, *, account: str, matter: str, looking_for: str, kind: str | None = None, act: str | None = None, court: str | None = None,
-                from_year: int | None = None, to_year: int | None = None) -> dict[str, Any]:
+                from_year: int | None = None, to_year: int | None = None, forum: str | None = None) -> dict[str, Any]:
         if not looking_for.strip():
             raise _refused("looking_for", "it is empty", "Say what to look for.")
         only = {ACTS: (lambda store: store.within(self._act(store, act))) if act else None,
                 JUDGMENTS: (lambda store: store.within(court, from_year, to_year)) if court or from_year or to_year else None}
         not_searched: list[str] = []
         ways: list[str] = []
-        found = {one: self._both_ways(one, looking_for, only[one], ways, not_searched) for one in (ACTS, JUDGMENTS) if kind in (None, one)}
-        if len(not_searched) == len(ways):
+        coverage: list[dict[str, Any]] = []
+        if from_year and to_year and from_year > to_year:
+            raise _refused("to_year", "it is before the first year", "Give the later year.")
+        found = {one: self._both_ways(one, looking_for, only[one], ways, not_searched, coverage, court if one == JUDGMENTS else None)
+                 for one in (ACTS, JUDGMENTS) if kind in (None, one)}
+        if all(row["status"] == "failed" for row in coverage):
             raise unavailable("NothingSearched")
+        if forum and kind in (None, JUDGMENTS) and court != "Supreme Court":
+            try:
+                if not self._held(JUDGMENTS).holds_court("High Court"):
+                    not_searched.append(f"judgments, local authority for {forum}: collection not held")
+            except Failure as failure:
+                records.record_failure(failure, part=PART)
+                not_searched.append(f"judgments, local authority for {forum}: collection unavailable")
         shown = [(one, words) for kept in found.values() for one, words in kept]
         given = self._given(account, matter, [one for one, _ in shown])
         for one, (_, words) in zip(given, shown, strict=True):
@@ -78,29 +106,70 @@ class Library:
                 # The part that was found, which is what makes it worth reading.
                 one["words"] = words[:SHOWS]
         first = len(found.get(ACTS, ()))
-        return {"acts": given[:first], "judgments": given[first:], "not_searched": not_searched, "library": self._version}
+        about = ["Holdings are incomplete. A completed search with no hits does not establish the absence of law."]
+        if kind in (None, JUDGMENTS):
+            about.append("National results alone do not establish coverage of the forum's own High Court. Verify local holdings separately.")
+            if forum:
+                about.append(f"Local authority for the stated forum ({forum}) is not established by this search. Check its actual court, scope and dates.")
+        return {"acts": given[:first], "judgments": given[first:], "not_searched": not_searched,
+                "library": self._version, "coverage": coverage, "about": about}
 
     def _both_ways(self, kind: str, looking_for: str, only: Callable[[Any], Any] | None, ways: list[str],
-                   not_searched: list[str]) -> list[tuple[Passage, str]]:
+                   not_searched: list[str], coverage: list[dict[str, Any]], court: str | None = None) -> list[tuple[Passage, str]]:
         """By meaning and by words, each in its own order, taken in turn. The two orders are never blended into one score, because nothing
         says what a step in the one is worth in the other."""
         lists = []
-        for way, search in (("by meaning", lambda store, within: store.by_meaning(self._meaning.of(looking_for), within)),
+        first = len(coverage)
+        method_sources: dict[int, set[Source]] = {}
+        for way, search in (("by meaning", lambda store, within: self._by_meaning(store, looking_for, within)),
                             ("by words", lambda store, within: store.by_words(looking_for, within))):
             ways.append(f"{kind}, {way}")
             try:
                 store = self._held(kind)
-                lists.append(store.found_at(search(store, only and only(store))))
+                if court and not store.holds_court(court):
+                    not_searched.append(f"{kind}, {way}: {court} collection not held")
+                    coverage.append({"collection": kind, "method": way, "status": "missing", "count": 0})
+                    continue
+                found = _once_each(store.found_at(search(store, only and only(store))))
+                lists.append(found)
+                method_sources[len(coverage)] = {source for source, _ in found}
+                coverage.append({"collection": kind, "method": way, "status": "hits" if found else "empty", "count": len(found)})
             except Failure as failure:
                 if failure.code == "handover.refused":
                     raise
                 records.record_failure(failure, part=PART)
                 not_searched.append(f"{kind}, {way}")
+                coverage.append({"collection": kind, "method": way, "status": "failed", "count": 0})
         chosen: dict[Source, str] = {}
         for source, words in chain.from_iterable(filter(None, pair) for pair in zip_longest(*map(_once_each, lists))):
             if len(chosen) < RETURNS:
                 chosen.setdefault(source, words)
-        return [(self._held(kind).passage(source), words) for source, words in chosen.items()]
+        passages = []
+        for source, words in chosen.items():
+            try:
+                passages.append((self._held(kind).passage(source), words))
+            except (Failure, KeyError, IndexError, TypeError, ValueError) as failure:
+                records.record_failure(failure, part=PART)
+                for index, sources in method_sources.items():
+                    if source in sources:
+                        row = coverage[index]
+                        row["status"] = "partial"
+                        row["count"] -= 1
+                        name = f"{kind}, {row['method']}"
+                        if name not in not_searched:
+                            not_searched.append(name)
+        try:
+            if chosen:
+                self._held(kind).check_text()  # Withhold a component withdrawn before recording its results.
+            return passages
+        except (Failure, KeyError, IndexError, TypeError, ValueError) as failure:
+            records.record_failure(failure, part=PART)
+            for row in coverage[first:]:
+                name = f"{kind}, {row['method']}"
+                if name not in not_searched:
+                    not_searched.append(name)
+                row.update(status="failed", count=0)
+            return []
 
     @staticmethod
     def _act(store: Acts, name: str) -> str:
@@ -119,6 +188,13 @@ class Library:
         near, why = [], ""
         if label is not None:
             at = self._store.resolve(account=account, matter=matter, label=label)
+            if at["library"] != self._version:
+                # Preserve the original evidence without mounting the newer
+                # edition as a substitute for missing historical neighbors.
+                return {"passages": [{"label": label, "points_to": at["points_to"], "words": at["words"],
+                                       "version": "Historical evidence from the recorded edition. Verify current law separately."}],
+                        "near": [], "about": ["Additional historical context is unavailable."] if around else [],
+                        "library": at["library"], "historical": True}
             store = self._held(ACTS if at["place"] is None else JUDGMENTS)
             source = store.source_of(at["document"]) if at["place"] is None else (at["document"], at["place"])
         elif act is not None:
@@ -132,6 +208,7 @@ class Library:
         order = store.provisions(source[0]) if isinstance(store, Acts) else store.paragraphs(source[0])
         at, reach = order.index(source[1]), around or 0
         passages = [store.passage((source[0], one)) for one in order[max(0, at - reach):at + reach + 1]]
+        store.check_text()
         return {"passages": self._given(account, matter, passages), "near": [], "about": self._about(store, order), "library": self._version}
 
     @staticmethod

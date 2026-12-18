@@ -125,11 +125,13 @@ def test_the_same_source_always_gets_the_same_label_in_the_order_of_first_use(st
 def test_a_label_gives_the_words_it_was_given_with_even_after_the_library_changes(store, advocate):
     matter = advocate.send()["matter"]
     given = {"account": advocate.account, "matter": matter}
-    for library, words in (("acts 1", "As it was."), ("acts 2", "As it is now.")):
+    for library, words, label in (("acts 1", "As it was.", "P1"), ("acts 2", "As it is now.", "P2")):
         assert store.give_out(**given, library=library, passages=[{**A_SECTION, "words": words}])["given"] == [
-            {"label": "P1", "words": "As it was."}]
+            {"label": label, "words": words}]
     assert store.resolve(**given, label="P1") == {"label": "P1", "points_to": "The Limitation Act, 1963, section 3", "words": "As it was.",
                                                   "library": "acts 1", "document": "LIMITATION_3", "place": None}
+    assert store.resolve(**given, label="P2")["words"] == "As it is now."
+    assert code_of(store.give_out, **given, library="acts 2", passages=[{**A_SECTION, "words": "Conflicting words"}]) == "handover.refused"
 
 
 def test_a_reply_gives_what_it_cites_by_name_and_each_source_can_be_opened(store, advocate):
@@ -145,7 +147,7 @@ def test_a_reply_gives_what_it_cites_by_name_and_each_source_can_be_opened(store
     assert message["cites"] == [], "what the advocate types is theirs"
     assert reply["cites"] == [{"label": "M1", "called": "the advocate's message"}, {"label": "P1", "called": A_SECTION["points_to"]}]
     assert store.passage(**about, entry="M2", source=1) == {"called": "the advocate's message", "words": "My note says [P1]."}
-    assert store.passage(**about, entry="M2", source=2) == {"called": A_SECTION["points_to"], "words": A_SECTION["words"]}
+    assert store.passage(**about, entry="M2", source=2) == {"called": A_SECTION["points_to"], "words": A_SECTION["words"], "edition": "acts 1"}
     for entry, source in (("M2", 3), ("M1", 1), ("M7", 1)):
         assert code_of(store.passage, **about, entry=entry, source=source) == "handover.refused"
 
@@ -283,8 +285,10 @@ def _right(kind):
     """Some value that fits, found by trying one of each sort."""
     turn = identifiers.new("turn")
     for value in ("some words", identifiers.new("paper"), identifiers.new("user"), identifiers.new("matter"), turn, identifiers.new("request"), identifiers.new("job"), identifiers.new("event"),
-                  identifiers.step_name(turn, "lead", 1), "M1", "P1", "X1", 1, ["M1"], "new", "P", "waiting",
-                  "store.busy", "17", "short answer", "started", "a" * 64, ["a" * 64], ["a-model"], [A_SECTION]):
+                  identifiers.step_name(turn, "lead", 1), "M1", "P1", "X1", "C1", 1, ["M1"], "new", "P", "waiting",
+                  "store.busy", "17", "short answer", "started", "stop", "neutral", "a" * 64, ["a" * 64], ["a-model"],
+                  [identifiers.step_name(turn, "review-source", 1, 1, 1)], [A_SECTION],
+                  [{"length": 1, "digest": "a" * 64}], [identifiers.new("paper")]):
         if kind.problem(value) is None:
             return value
     raise AssertionError(kind.says)

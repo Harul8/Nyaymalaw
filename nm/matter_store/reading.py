@@ -84,6 +84,7 @@ class Reading(Labels):
             "name": self._name(db, row), "last": row["changes"], "revision": self._inbox_revision(db, matter), "entries": [self._as_shown(db, matter, one) for one in entries],
             "progress": [self._unlock(one["words"], matter, "progress", one["change"], "words") for one in lines],
             "turn": turn["state"], "code": turn["code"], "ahead": self._ahead(db, turn["id"]) if turn["state"] == "waiting" else 0,
+            "turn_id": turn["id"], "turn_change": turn["change"],
         }
 
     def _as_shown(self, db: sqlite3.Connection, matter: str, one: sqlite3.Row) -> Answer:
@@ -107,5 +108,8 @@ class Reading(Labels):
         cited = self._cited(db, matter, one["whose"], self._unlock(one["words"], matter, "entry", number, "words")) if one else []
         if source > len(cited):
             raise refused("H7 passage", "source", "nothing is cited there", "Use a place that opening the matter gave.")
-        _, found = cited[source - 1]
-        return {"called": found["points_to"], "words": found["words"]}
+        label, found = cited[source - 1]
+        result = {"called": found["points_to"], "words": found["words"]}
+        if label.startswith(("P", "J")) and found.get("library"):
+            result["edition"] = found["library"]
+        return result

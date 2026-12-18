@@ -16,6 +16,12 @@ _matter = required(identifier("matter"), "the matter")
 _request = required(identifier("request"), "the caller's own number for this request: the same number again changes nothing")
 _turn = required(identifier("turn"), "the turn")
 _hold = required(whole_number(1), "the number of the worker's claim on the turn")
+TURN_COMMAND = {"account": _account, "matter": _matter, "request": _request,
+                "turn": _turn, "expected_change": required(whole_number(1), "the current turn control position"),
+                "expected_revision": required(whole_number(), "observed inbox revision"),
+                "action": required(one_of("stop", "continue"), "the requested control")}
+TURN_COMMAND_RESULT = {"turn": _turn, "state": required(one_of("waiting", "stopped"), "the accepted control state"),
+                       "change": required(whole_number(1), "the committed control position")}
 #: A call that waits adds this to its bound. It saves asking again and again, and a line in the records each time.
 _wait = optional(whole_number(0, 25), "how many seconds to wait for something new, if there is nothing yet")
 #: The library's own names for its documents, and for the places in them.
@@ -24,23 +30,65 @@ _library_name = written_as("the library's own name for it, on one line", r"\S(?:
 _document = required(_library_name, "the library's own name for the Act's provision, or for the judgment")
 _place = optional(written_as("a paragraph as the judgment numbers it", r"[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*"), "for a judgment, the paragraph", "17")
 
+# H2/H3 commands carry an authenticated session binding and the current
+# server-issued view. Optional fields allow the store's internal fixtures.
+VIEW_FIELDS = {
+    "browser": optional(fingerprint(), "the calling session binding"),
+    "view": optional(fingerprint(), "the current scoped view"),
+}
+BOUND_VIEW_FIELDS = {
+    "browser": required(fingerprint(), "the calling session binding"),
+    "view": required(fingerprint(), "the current scoped view"),
+}
+_view_matter = required(either(identifier("matter"), one_of("new")), "intended parent")
+VIEW_COMMANDS = {
+    "view_current": Task("Find the existing command generation.", {"account": _account, "browser": required(fingerprint(), "session binding")},
+                         {"view": optional(fingerprint(), "current generation"), "matter": optional(_view_matter.kind, "bound parent")}),
+    "view_open": Task("Advance the command scope once, conditional on the previous generation.",
+                      {"account": _account, "browser": required(fingerprint(), "session binding"), "matter": _view_matter,
+                       "previous": optional(fingerprint(), "previous generation"), "operation": _request},
+                      {"view": required(fingerprint(), "new current generation")}),
+    "view_close": Task("Retire a signed-out session's command scope.",
+                       {"account": _account, "browser": required(fingerprint(), "session binding")}, {}),
+}
+
 # S35. One ordered paper per submission. The browser never supplies the
 # account or authenticated document binding. Every child has a distinct ID.
 _paper = required(identifier("paper"), "the server-assigned quarantine handle")
 _scope = {"account": _account, "request": _request,
           "matter": required(either(identifier("matter"), one_of("new")), "intended parent"),
+          **BOUND_VIEW_FIELDS,
           "binding": required(fingerprint(), "session and volatile document binding"),
           "expected_revision": required(whole_number(), "observed message revision"),
           "length": required(whole_number(1, 65536), "total bytes in the single document"),
           "digest": required(fingerprint(), "digest over the complete ordered bytes")}
 _bound = {**_scope, "paper": _paper}
+_set_scope = {key: value for key, value in _scope.items() if key not in ("length", "digest")}
+_set_root = {**_set_scope, "root": _paper}
+_manifest = required(many(group(length=_scope["length"], digest=_scope["digest"])), "ordered selected original byte manifests")
 _staged = {"paper": _paper, "state": required(one_of("started", "received", "cleared", "cancelled", "infected"), "disposition")}
 PAPER_COMMANDS = {
+    "paper_set_start": Task("Reserve the complete ordered set without starting a turn.", {**_set_scope, "files": _manifest},
+                             {"root": _paper, "papers": required(many(identifier("paper")), "ordered child handles"),
+                              "state": required(one_of("started"), "quarantine disposition")}),
+    "paper_set_cancel": Task("Retire every staged item of this set.", _set_root,
+                              {"root": _paper, "state": required(one_of("cancelled"), "disposition")}),
+    "paper_set_submit": Task("Submit only the complete ordered and currently cleared set once.",
+                              {**_set_root, "papers": required(many(identifier("paper")), "ordered child handles"),
+                               "words": required(words(), "the advocate's question")},
+                              {"root": _paper, "state": required(one_of("submitted", "infected"), "terminal disposition"),
+                               "entry": optional(label("M"), "saved message if accepted"),
+                               "matter": optional(identifier("matter"), "saved matter if accepted"),
+                               "turn": optional(identifier("turn"), "queued work if accepted")}),
     "paper_start": Task("Reserve quarantine without starting work.", _scope, _staged),
     "paper_part": Task("Append exactly one ordered chunk.", {**_bound,
         "position": required(whole_number(0, 31), "zero-based part index"),
         "chunk": required(words(), "base64 bytes")}, _staged),
     "paper_finalise": Task("Verify the bytes and obtain scanner evidence.", _bound, _staged),
+    "paper_dictate": Task("Read a cleared recording as a local evaluator draft without submitting work.", _bound,
+                          {"paper": _paper, "state": required(one_of("dictated", "infected"), "local evaluation disposition"),
+                           "text": optional(words(), "unsent draft for advocate confirmation"),
+                           "cost": required(whole_number(), "actual model cost in millionths of a US dollar; zero in offline evaluation")}),
     "paper_cancel": Task("Dispose of an unsubmitted upload.", _bound, _staged),
     "paper_submit": Task("Append one cleared paper and the accompanying message.", {
         **_bound, "words": required(words(), "the advocate message")}, {
@@ -51,14 +99,21 @@ PAPER_COMMANDS = {
 }
 PAPER_PAGES = Task("Open the original cleared evaluator pages.", {"account": _account, "matter": _matter},
                    {"papers": required(many(group(paper=_paper, pages=required(many(group(
-                       anchor=required(label("D"), "stable original page"), image=required(words(), "rendered page"), text=required(words(), "visible text"),
-                       quote=required(words(), "exact cited words"))), "ordered pages"))), "cleared papers")})
+                       anchor=required(label("D"), "stable original page or interval"), image=optional(words(), "rendered page"),
+                       audio=optional(words(), "original selected PCM interval"), text=required(words(), "visible text or recorded words"),
+                       status=required(one_of("read", "uncertain", "unread"), "observed reading outcome"),
+                       quote=required(words(), "exact cited words; empty for an uncertain or unread span"),
+                       reason=optional(words(), "uncertainty or gap"), speaker=optional(words(), "attributed speaker if established"),
+                       alternatives=optional(many(words()), "possible readings or speakers"),
+                       start_frame=optional(whole_number(), "first frame"), end_frame=optional(whole_number(1), "exclusive end frame"),
+                       sample_rate=optional(whole_number(1), "frames per second"),
+                       context_start=optional(whole_number(), "contextual interval start"),
+                       context_end=optional(whole_number(1), "contextual interval end"))), "ordered pages and intervals"))), "cleared papers"),
+                    "gaps": required(many(group(anchor=required(label("D"), "where mentioned"),
+                        reference=required(words(), "possible missing reference"))), "suspected gaps to confirm")})
 PAPER_FAILURES = ("upload.unchecked", "upload.malware", "paper.kind_not_read", "paper.unreadable_now")
 
-H3 = Card(
-    "H3", "Add to the conversation", "matter store", "front door",
-    "Save what the advocate sent. The message and its turn are saved together, so neither is ever without the other.",
-    {**PAPER_COMMANDS, "send": Task("Saves the message, and either adds it to the matter's open turn or puts a new turn in line.", takes={
+_send_task = Task("Saves the message, and either adds it to the matter's open turn or puts a new turn in line.", takes={
         "account": _account,
         "matter": required(either(identifier("matter"), one_of("new")), "the matter, or new to start one"),
         "words": required(words(), "the message, as the advocate wrote it"),
@@ -72,14 +127,19 @@ H3 = Card(
         "joined": required(one_of("open turn", "new turn"), "whether it went to a turn already open"),
         "state": required(one_of("waiting", "running", "stopped"), "the turn's state at acceptance; current authority comes from H48/H7"),
         "ahead": required(whole_number(), "turns waiting ahead at acceptance, not current status"),
-    })},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="The entry and its turn are saved", bound=1, version=2)
+    })
+
+H3 = Card(
+    "H3", "Add to the conversation", "matter store", "front door",
+    "Save what the advocate sent. The message and its turn are saved together, so neither is ever without the other.",
+    {**VIEW_COMMANDS, **PAPER_COMMANDS, "send": _send_task, "send_in_view": Task(_send_task.does, takes={**_send_task.takes, **BOUND_VIEW_FIELDS}, gives=_send_task.gives)},
+    failures=ALWAYS + PAPER_FAILURES, side_effects="The entry and its turn are saved", bound=1, version=3)
 
 H23 = Card(
     "H23", "Labels", "matter store", "authority sources, code's checks and the engine",
     "Keep the matter's register of labels, so that agents cite labels and code turns each one back into its exact words.",
     # Labels for papers' pages (D) come with S35; for admitted documents (S), calculations (C) and the web (W) with the records they name.
-    {"give_out": Task("Gives passages of the held library their labels in this matter. A passage has the same one each time.", takes={
+    {"give_out": Task("Gives passages their immutable labels in this matter and edition. Reusing an edition with conflicting text is refused.", takes={
         "account": _account, "matter": _matter,
         "library": required(_library_name, "the version of the library they came from"),
         "passages": required(many(group(
@@ -89,14 +149,14 @@ H23 = Card(
             words=required(words(), "its exact words, which are copied into the matter"))), "the passages"),
     }, gives={"given": required(many(group(
         label=required(label("P", "J"), "its label in this matter"),
-        words=required(words(), "the words it stands for: the ones copied the first time"))), "one for each passage, in the same order")}),
+          words=required(words(), "the words it stands for in that edition"))), "one for each passage, in the same order")}),
      "name_dispute": Task("Gives a dispute its label when the lead first names it. It is proposed until a saved reply adds it.", takes={
          "account": _account, "matter": _matter, "name": required(words(), "what the lead calls it"),
      }, gives={"label": required(label("X"), "its label in this matter")}),
      "resolve": Task("Turns a label back into what it points to, and its exact words.", takes={
-         "account": _account, "matter": _matter, "label": required(label("M", "P", "J", "X"), "the label"),
+         "account": _account, "matter": _matter, "label": required(label("M", "P", "J", "X", "C", "D"), "the label"),
      }, gives={
-         "label": required(label("M", "P", "J", "X"), "the label"),
+         "label": required(label("M", "P", "J", "X", "C", "D"), "the label"),
          "points_to": required(words(), "where it points, as it can be named to a reader"),
          "words": required(words(), "its exact words"),
          "library": optional(_library_name, "for a passage of the library, the version its words were copied from"),
@@ -105,15 +165,26 @@ H23 = Card(
      "shown": Task("Records the labels put before an agent at a step.", takes={
          "account": _account, "matter": _matter, "turn": _turn,
          "step": required(step_name(), "the step that showed them"),
-         "labels": required(many(label("M", "P", "J", "X")), "the labels"),
-     }, gives={})},
-    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1)
+         "labels": required(many(label("M", "P", "J", "X", "C", "D")), "the labels"),
+     }, gives={}),
+     "save_calculation": Task("Store a scoped immutable calculation trace.", takes={
+         "account": _account, "matter": _matter, "turn": _turn, "hold": _hold,
+         "step": required(step_name(), "the current calculation step"),
+         "expected_revision": required(whole_number(), "the source revision used"),
+         "trace": required(words(), "the verified arithmetic trace"),
+     }, gives={"label": required(label("C"), "calculation reference"), "words": required(words(), "trace")}),
+     "calculation_current": Task("Verify the current lead was actually shown the exact arithmetic.", takes={
+         "account": _account, "matter": _matter, "turn": _turn,
+         "revision": required(whole_number(), "current inbox revision"),
+         "label": required(label("C"), "calculation reference"),
+     }, gives={"current": required(yes_or_no(), "this lead actually inspected the current calculation")})},
+    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=2)
 
 H44 = Card(
     "H44", "Read the matter", "matter store", "the engine, code's checks and export",
     "Give the parts that work on a matter what they need to read.",
     # Papers and their pages come with S35; the research ledger with S10; exports with S22.
-    {"conversation": Task("Every entry, in order.", takes={"account": _account, "matter": _matter}, gives={
+    {"paper_originals": PAPER_PAGES, "conversation": Task("Every entry, in order.", takes={"account": _account, "matter": _matter}, gives={
         "entries": required(many(group(
             label=required(label("M"), "its label"),
             whose=required(one_of("message", "reply", "question"), "the advocate's message, NM's reply, or NM's question"),
@@ -154,7 +225,7 @@ H48 = Card(
          "account": _account, "turn": _turn, "hold": _hold, "seconds": required(whole_number(1), "how long from now"),
      }, gives={"held": required(one_of("yes", "no"), "no, if it ran out, was claimed again, or the turn is no longer running"),
                "state": required(one_of(*_STATES), "the turn's state now"),
-               "calls": required(whole_number(), "its calls to a model since the last Continue"),
+               "calls": required(whole_number(), "its cumulative calls to a model"),
                "cost": required(whole_number(), "what they cost, in millionths of a US dollar")}),
      "set": Task("The worker that holds a turn says what became of it. A turn put back to wait keeps its place in line.", takes={
          "account": _account, "turn": _turn, "hold": _hold,
@@ -164,10 +235,12 @@ H48 = Card(
                "state": required(one_of(*_STATES), "the turn's state now")}),
      "stop": Task("The advocate presses Stop.", takes={"account": _account, "matter": _matter, "request": _request},
                   gives={"turn": _turn, "state": required(one_of("stopped"), "the turn's state now")}),
-     "continue": Task("The advocate presses Continue. The turn joins the line now, and its safety stops start again from zero.",
+     "continue": Task("The advocate presses Continue. The turn rejoins the line with its cumulative safety limits intact.",
                       takes={"account": _account, "matter": _matter, "request": _request},
-                      gives={"turn": _turn, "state": required(one_of("waiting"), "the turn's state now")})},
-    failures=ALWAYS, side_effects="The turn's record changes", bound=1)
+                      gives={"turn": _turn, "state": required(one_of("waiting"), "the turn's state now")}),
+     "control": Task("Apply a scoped internal control at the observed position.", TURN_COMMAND, TURN_COMMAND_RESULT),
+     "control_in_view": Task("Apply Stop or Continue from the current browser view.", {**TURN_COMMAND, **BOUND_VIEW_FIELDS}, TURN_COMMAND_RESULT)},
+    failures=ALWAYS, side_effects="The turn's record changes", bound=1, version=2)
 
 _step = required(step_name(), "the step's stable name")
 
@@ -195,19 +268,22 @@ H7 = Card(
              label=required(label("M"), "its label"), whose=required(one_of("message", "reply", "question"), "whose it is"),
              words=required(words(), "its words"), at=required(moment(), "when"),
              answers=optional(label("M"), "the question it answers"),
-             cites=required(many(group(label=required(label("M", "P", "J", "X"), "the label"),
+             cites=required(many(group(label=required(label("M", "P", "J", "X", "C", "D"), "the label"),
                                        called=required(words(), "where it points, as it is named to a reader"))),
                             "what a reply of NM's cites, each once"))), "the entries, in order"),
          "progress": required(many(words()), "what NM has said of its work on the latest turn"),
          "turn": required(one_of(*_STATES), "the latest turn's state"),
+         "turn_id": _turn,
+         "turn_change": required(whole_number(1), "the observed control position"),
          "code": optional(failure_code(), "why it is paused"),
          "ahead": required(whole_number(), "how many turns wait ahead of it")}),
      # The rest of the provision or the judgment around it comes with the reading pane, at S13.
      "passage": Task("The source behind a citation in a reply.", takes={
          "account": _account, "matter": _matter, "entry": required(label("M"), "the reply"),
          "source": required(whole_number(1), "which of the sources it cites, in the order that opening it gives"),
-     }, gives={"called": required(words(), "where it points, as it is named to a reader"), "words": required(words(), "its exact words")})},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=2)
+     }, gives={"called": required(words(), "where it points, as it is named to a reader"), "words": required(words(), "its exact words"),
+               "edition": optional(_library_name, "recorded edition of the held passage")})},
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=4)
 
 H16 = Card(
     "H16", "Read the inbox", "matter store", "the engine, before each of the lead's steps and once more before the reply is saved",
@@ -221,11 +297,7 @@ H16 = Card(
 
 FORMS = ("read-back", "short answer", "full advice", "chronology", "draft")
 
-H26 = Card(
-    "H26", "Save the reply", "matter store", "the engine",
-    "Save NM's reply, and what it changes, at the end of a turn. Only after this is the reply shown.",
-    # Drafts, code's notes, Terra's faults, the disputes, the last days and the folder items come with the slices that make them.
-    {"save_reply": Task("Adds the reply and marks the turn done only if the accepted inbox revision has been read.", takes={
+_reply_task = Task("Adds the reply and marks the turn done only if the accepted inbox revision has been read.", takes={
         "account": _account, "turn": _turn, "hold": _hold,
         "expected_revision": required(whole_number(), "the last advocate message number read for this answer"),
         "words": required(words(), "the reply"),
@@ -240,8 +312,40 @@ H26 = Card(
         "state": required(one_of(*_STATES), "the turn's state now"),
         "entry": optional(label("M"), "the reply's label"),
         "stale": optional(one_of("yes"), "new input must be read before a reply can be saved"),
-    })},
-    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=2)
+    })
+H26 = Card(
+    "H26", "Save the reply", "matter store", "the engine",
+    "Save NM's reply, and what it changes, after current checks.",
+    {"save_reply": _reply_task,
+     "issue_checked": Task("Commit only the exactly assessed candidate.",
+                           {**_reply_task.takes, "review": required(fingerprint(), "current candidate assessment receipt")}, _reply_task.gives)},
+    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=3)
+
+H68 = Card(
+    "H68", "Independent assessment", "matter store", "engine",
+    "Bind the independent reader's own inspection to the exact candidate and its source revision.",
+    {"assign_review": Task("Bind the candidate before the first independent reading.", takes={
+        "account": _account, "turn": _turn, "hold": _hold,
+        "expected_revision": required(whole_number(), "current accepted source revision"),
+        "words": required(words(), "exact candidate to read"),
+        "form": required(one_of(*FORMS), "candidate form"),
+        "setting": required(fingerprint(), "approved independent setting"),
+        "step": _step,
+    }, gives={"assigned": required(one_of("yes", "stale", "stopped"), "whether this candidate can be read")}),
+     "record_review": Task("Preserve eligible assessment evidence for this candidate.", takes={
+        "account": _account, "turn": _turn, "hold": _hold,
+        "expected_revision": required(whole_number(), "current accepted source revision"),
+        "words": required(words(), "exact assessed candidate"),
+        "form": required(one_of(*FORMS), "candidate form"),
+        "lead_models": required(many(words()), "lead's actual model identities"),
+        "reader": required(words(), "independent reader's actual model identity"),
+        "setting": required(fingerprint(), "approved independent setting"),
+        "step": _step,
+        "mode": required(one_of("neutral", "full"), "actual assessment class"),
+        "inspections": required(many(step_name()), "reader's own completed inspection steps"),
+        "findings": required(words(), "reader's actual reason and findings"),
+    }, gives={"receipt": required(fingerprint(), "scoped assessment receipt")})},
+    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1)
 
 H28 = Card(
     "H28", "Save a step", "matter store", "the engine and the turn runner",
@@ -249,6 +353,8 @@ H28 = Card(
     # The research ledger's records come with S10. The step's stable name does the work of a request number: a step done is never saved again.
     {"save_step": Task("Saves that a step started, was done or failed, and whatever comes with it, in one transaction.", takes={
         "account": _account, "turn": _turn, "step": _step,
+        "hold": optional(whole_number(1), "the active worker fence"),
+        "request": optional(identifier("request"), "the stable usage observation"),
         "state": required(one_of("started", "done", "failed"), "what became of it"),
         "code": optional(failure_code(), "why it failed"),
         "produced": optional(words(), "what it produced, in whatever form it came"),
@@ -261,7 +367,7 @@ H28 = Card(
         "line": optional(words(), "a progress line for the advocate"),
         "event": optional(identifier("event"), "the number of the event the line goes with"),
     }, gives={
-        "saved": required(one_of("saved", "already", "deleted"), "already, if it was done before; deleted, if the matter is gone"),
+        "saved": required(one_of("saved", "already", "deleted", "stale"), "already, deleted or stale if the result cannot become current"),
         "produced": optional(words(), "what was saved the first time, if it was done before"),
     }),
      "find_step": Task("A step's saved result, or that there is none.", takes={"account": _account, "turn": _turn, "step": _step}, gives={
@@ -271,7 +377,8 @@ H28 = Card(
          "produced": optional(words(), "what it produced"),
          "working": optional(words(), "what the provider handed back with it"),
          "model": optional(written_as("a model's name", r"[a-z0-9][a-z0-9.:_-]{0,63}"), "the model that produced it"),
+         "instructions": optional(fingerprint(), "the setting that produced this step"),
      })},
-    failures=ALWAYS, side_effects="The step is saved, with its cost added to the turn's", bound=1)
+    failures=ALWAYS, side_effects="The step is saved, with its cost added to the turn's", bound=1, version=2)
 
-ALL = (H3, H7, H16, H23, H26, H28, H44, H48)
+ALL = (H3, H7, H16, H23, H26, H28, H44, H48, H68)

@@ -69,6 +69,9 @@ def run(name: str, work: Callable[..., object], *, closed: Callable[[threading.E
         record_failure(error, part=name)
         return 1
     else:
+        # A long-lived program may genuinely stop after its start event's
+        # original retention boundary. Keep the same run, not expired detail.
+        this_run["event"] = records.ending_occurrence(this_run["event"])
         records.event(edge="end", outcome="done", **this_run)
     finally:
         records.close()

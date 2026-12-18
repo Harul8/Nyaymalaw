@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import tempfile
 from contextlib import closing, contextmanager
+from datetime import timedelta
 from pathlib import Path
 
 import psycopg
@@ -20,6 +21,7 @@ from psycopg import sql
 from nm.front_door import accounts
 from nm.matter_store import shape as matters
 from nm.records import shape as records
+from nm.shared import clock
 from nm.shared.failures import Failure
 from nm.shared.postgres import AREAS, Postgres, Target, VERSION, manifest, restricted
 
@@ -93,10 +95,7 @@ class Cluster:
     def admit(self):
         name = self.database
         with self.admin(name) as db, db.transaction():
-            for area in AREAS:
-                db.execute(sql.SQL("SET LOCAL search_path TO pg_catalog, {}").format(sql.Identifier(area)))
-                if not restricted(db, area) or db.execute("SELECT manifest FROM about").fetchall() != [(manifest(db, area),)]:
-                    raise Failure("store.version_unknown")
+            _validate_shapes(db)
             for area in AREAS:
                 db.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
                     sql.Identifier(name), sql.Identifier("nm_" + area)))
@@ -172,11 +171,13 @@ def import_synthetic(cluster, folder):
                 db.execute("""
                     ALTER TABLE matter ADD COLUMN rowid bigint GENERATED ALWAYS AS IDENTITY,
                         ADD COLUMN message_no bigint NOT NULL DEFAULT 0, ADD COLUMN dispute_no bigint NOT NULL DEFAULT 0,
-                        ADD COLUMN act_no bigint NOT NULL DEFAULT 0, ADD COLUMN case_no bigint NOT NULL DEFAULT 0;
+                        ADD COLUMN act_no bigint NOT NULL DEFAULT 0, ADD COLUMN case_no bigint NOT NULL DEFAULT 0,
+                        ADD COLUMN calculation_no bigint NOT NULL DEFAULT 0;
                     UPDATE matter m SET message_no=coalesce((SELECT max(number) FROM entry WHERE matter=m.id),0),
                         dispute_no=coalesce((SELECT max(number) FROM dispute WHERE matter=m.id),0),
                         act_no=coalesce((SELECT max(number) FROM passage WHERE matter=m.id AND kind='P'),0),
-                        case_no=coalesce((SELECT max(number) FROM passage WHERE matter=m.id AND kind='J'),0);
+                        case_no=coalesce((SELECT max(number) FROM passage WHERE matter=m.id AND kind='J'),0),
+                        calculation_no=coalesce((SELECT max(number) FROM passage WHERE matter=m.id AND kind='C'),0);
                     CREATE SEQUENCE queue_position;
                     SELECT setval('queue_position', coalesce(max(in_line),0)+1, false) FROM turn;
                     CREATE FUNCTION immutable_entry() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -198,7 +199,11 @@ def import_synthetic(cluster, folder):
     cluster.admit()
 
 
-def _inventory(db):
+_EPHEMERAL = (("accounts", "session"), ("accounts", "device"), ("accounts", "email_code"),
+              ("matters", "browser_view"))
+
+
+def _inventory(db, *, omit_ephemeral=False):
     """Check relational links and every stored value without printing any row."""
     if db.execute("""
         SELECT 1 FROM matters.matter m LEFT JOIN accounts.account a ON m.account=a.id WHERE a.id IS NULL
@@ -209,15 +214,85 @@ def _inventory(db):
         UNION ALL
         SELECT 1 FROM matters.entry GROUP BY matter HAVING min(number)<>1 OR count(*)<>max(number)
         UNION ALL
-        SELECT 1 FROM matters.turn t LEFT JOIN matters.entry e ON t.matter=e.matter AND t.entry=e.number WHERE e.id IS NULL
+        SELECT 1 FROM matters.turn t LEFT JOIN matters.entry e ON t.matter=e.matter AND t.entry=e.number
+         WHERE e.id IS NULL OR e.turn<>t.id OR e.whose<>'message' OR t.entry<>(
+             SELECT min(number) FROM matters.entry WHERE matter=t.matter AND turn=t.id AND whose='message')
+        UNION ALL
+        SELECT 1 FROM matters.entry e LEFT JOIN matters.inbox i ON i.matter=e.matter AND i.entry=e.number
+         WHERE e.whose='message' AND (i.entry IS NULL OR i.turn<>e.turn)
+        UNION ALL
+        SELECT 1 FROM matters.inbox i JOIN matters.entry e ON e.matter=i.matter AND e.number=i.entry
+         WHERE e.whose<>'message' OR i.turn<>e.turn
+        UNION ALL
+        SELECT 1 FROM matters.step s JOIN matters.turn t ON s.turn=t.id WHERE s.matter<>t.matter
+        UNION ALL
+        SELECT 1 FROM matters.progress p JOIN matters.turn t ON p.turn=t.id WHERE p.matter<>t.matter
+        UNION ALL
+        SELECT 1 FROM matters.shown s JOIN matters.turn t ON s.turn=t.id WHERE s.matter<>t.matter
+        UNION ALL
+        SELECT 1 FROM matters.review_assessment r JOIN matters.turn t ON r.turn=t.id WHERE r.matter<>t.matter
+        UNION ALL
+        SELECT 1 FROM matters.reply r JOIN matters.entry e ON (r.matter,r.number)=(e.matter,e.number) WHERE e.whose<>'reply'
+        UNION ALL
+        SELECT 1 FROM matters.paper_intake p LEFT JOIN matters.matter m ON p.matter=m.id
+          LEFT JOIN accounts.account a ON a.id=p.account
+         WHERE a.id IS NULL OR p.ordinal<1 OR p.state NOT IN ('started','received','cleared','submitted','cancelled','infected')
+            OR (p.matter<>'new' AND (m.id IS NULL OR m.account<>p.account))
+            OR (p.state='submitted' AND (p.matter='new' OR p.packet IS NULL OR p.order_no IS NULL OR p.order_no<1))
+            OR (p.state<>'submitted' AND p.order_no IS NOT NULL)
+            OR (p.state IN ('started','received','cleared') AND p.packet IS NULL)
+            OR (p.state IN ('cancelled','infected') AND p.packet IS NOT NULL)
+        UNION ALL
+        SELECT 1 FROM matters.paper_intake WHERE state='submitted' GROUP BY matter HAVING min(order_no)<>1 OR max(order_no)<>count(*)
+        UNION ALL
+        SELECT 1 FROM matters.paper_intake GROUP BY bundle
+         HAVING min(ordinal)<>1 OR max(ordinal)<>count(*) OR count(DISTINCT account)<>1
+             OR count(DISTINCT matter)<>1 OR count(DISTINCT binding)<>1
+        UNION ALL
+        SELECT 1 FROM matters.browser_view v LEFT JOIN matters.matter m ON v.matter=m.id
+          LEFT JOIN accounts.account a ON a.id=v.account
+         WHERE a.id IS NULL OR v.generation<1 OR (v.matter<>'new' AND (m.id IS NULL OR m.account<>v.account))
+        UNION ALL
+        SELECT 1 FROM matters.turn WHERE state<>'done' GROUP BY in_line HAVING count(*)>1 OR in_line<1
+        UNION ALL
+        SELECT 1 FROM matters.matter m WHERE m.state<>'deleted' AND (
+            m.message_no<>coalesce((SELECT max(number) FROM matters.entry WHERE matter=m.id),0)
+            OR m.dispute_no<>coalesce((SELECT max(number) FROM matters.dispute WHERE matter=m.id),0)
+            OR m.act_no<>coalesce((SELECT max(number) FROM matters.passage WHERE matter=m.id AND kind='P'),0)
+            OR m.case_no<>coalesce((SELECT max(number) FROM matters.passage WHERE matter=m.id AND kind='J'),0)
+            OR m.calculation_no<>coalesce((SELECT max(number) FROM matters.passage WHERE matter=m.id AND kind='C'),0))
+        UNION ALL
+        SELECT 1 FROM matters.queue_position
+         WHERE last_value + CASE WHEN is_called THEN 1 ELSE 0 END
+                <= (SELECT coalesce(max(in_line),0) FROM matters.turn)
+        UNION ALL
+        SELECT 1 FROM records.evaluation_attempt a JOIN records.evaluation_setting s
+          ON (a.trial,a.role,a.revision)=(s.trial,s.role,s.revision)
+          JOIN records.outgoing o ON o.number=a.id
+         WHERE a.digest<>s.digest OR s.state<>'approved' OR a.turn<>o.belongs_to OR a.step<>o.step OR a.at<>o.at
+        UNION ALL
+        SELECT 1 FROM records.evaluation_attempt a JOIN records.evaluation_attempt p ON a.previous=p.id
+          LEFT JOIN records.evaluation_retry r ON r.previous=p.id AND r.revision=a.revision
+         WHERE (a.trial,a.role,a.account,a.matter,a.turn,a.step,a.digest,a.input_fingerprint) <>
+               (p.trial,p.role,p.account,p.matter,p.turn,p.step,p.digest,p.input_fingerprint)
+            OR r.previous IS NULL OR a.at<p.at OR a.at<r.at
     """).fetchone():
         raise Failure("store.backup_failed")
     inventory = {}
     tables = db.execute("SELECT schemaname, tablename FROM pg_tables WHERE schemaname IN ('accounts','matters','records')")
     for area, table in tables.fetchall():
-        rows = db.execute(sql.SQL("SELECT * FROM {}.{}").format(sql.Identifier(area), sql.Identifier(table))).fetchall()
+        rows = [] if omit_ephemeral and (area, table) in _EPHEMERAL else db.execute(
+            sql.SQL("SELECT * FROM {}.{}").format(sql.Identifier(area), sql.Identifier(table))).fetchall()
         inventory[f"{area}.{table}"] = [len(rows), hashlib.sha256(repr(sorted(map(repr, rows))).encode()).hexdigest()]
     return inventory
+
+
+def _validate_shapes(db):
+    for area, shape in SCHEMAS.items():
+        db.execute(sql.SQL("SET LOCAL search_path TO pg_catalog, {}").format(sql.Identifier(area)))
+        actual = db.execute("SELECT holds,version,shape,manifest FROM about").fetchall()
+        if not restricted(db, area) or actual != [(area, shape.version, shape.fingerprint, manifest(db, area))]:
+            raise Failure("store.version_unknown")
 
 
 def _matched_files(links, files, deleted):
@@ -231,20 +306,42 @@ def _matched_files(links, files, deleted):
     return kept
 
 
-def publish(cluster, package, key, files, deletions, *, interrupt=False):
+def _validate_papers(db, store_key):
+    """Synthetic custody proof for already submitted packets, without exposing contents."""
+    rows = db.execute("""SELECT id,account,matter,packet,order_no FROM matters.paper_intake
+                         WHERE state='submitted'""").fetchall()
+    if rows and store_key is None:
+        raise Failure("store.backup_failed")
+    for paper, account, matter, packet, order in rows:
+        try:
+            contents = json.loads(store_key.unlock(packet, f"{account}/{matter}/{paper}/evidence"))
+            pages = contents["pages"]
+            if not isinstance(pages, list) or not pages or any(
+                    page["anchor"] != f"D{order}.{index}" for index, page in enumerate(pages, 1)):
+                raise ValueError
+        except (Failure, ValueError, TypeError, KeyError):
+            raise Failure("store.backup_failed") from None
+
+
+def publish(cluster, package, key, files, deletions, *, interrupt=False, store_key=None):
     """Synthetic DR-038 drill, with a test-only table for the later file owner."""
     with tempfile.TemporaryDirectory(dir=package.parent) as work:
         dump = Path(work) / "cutoff"
         with cluster.admin(cluster.database) as db, db.transaction():
             db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             snapshot = db.execute("SELECT pg_export_snapshot()").fetchone()[0]
-            cluster.run("pg_dump", "--snapshot", snapshot, "-Fc", "--no-owner", "-f", dump, cluster.database, admin=True)
-            inventory = _inventory(db)
+            cutoff = clock.written(clock.now())
+            _validate_shapes(db)
+            inventory = _inventory(db, omit_ephemeral=True)
+            _validate_papers(db, store_key)
+            # A disaster checkpoint contains no reusable authentication state.
+            exclusions = [f"--exclude-table-data={area}.{table}" for area, table in _EPHEMERAL]
+            cluster.run("pg_dump", "--snapshot", snapshot, "-Fc", "--no-owner", *exclusions, "-f", dump, cluster.database, admin=True)
             links = db.execute("SELECT * FROM public.test_file").fetchall()
         copied = {p.name: p.read_bytes().hex() for p in files.iterdir()}
         deleted = deletions()
         kept = _matched_files(links, copied, deleted)
-        body = dict(dump=dump.read_bytes().hex(), files=kept, inventory=inventory, deleted=deleted)
+        body = dict(dump=dump.read_bytes().hex(), files=kept, inventory=inventory, deleted=deleted, cutoff=cutoff)
         staged = Path(work) / "sealed"
         with staged.open("xb") as handle:
             handle.write(key.lock(json.dumps(body), "synthetic-checkpoint"))
@@ -255,9 +352,15 @@ def publish(cluster, package, key, files, deletions, *, interrupt=False):
         staged.replace(package)
 
 
-def restore(cluster, package, key):
+def restore(cluster, package, key, *, store_key=None):
     """Restore to another closed target. Only return it after inventory, links and restrictions match."""
     body = json.loads(key.unlock(package.read_bytes(), "synthetic-checkpoint"))
+    try:
+        cutoff = clock.read(body["cutoff"])
+        if not cutoff <= clock.now() < cutoff + timedelta(days=30):
+            raise Failure("store.backup_failed")
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise Failure("store.backup_failed") from None
     fresh = copy.copy(cluster)
     fresh.database = "nm_test_" + secrets.token_hex(6)
     fresh.create(fresh.database)
@@ -266,12 +369,26 @@ def restore(cluster, package, key):
         dump.write_bytes(bytes.fromhex(body["dump"]))
         fresh.run("pg_restore", "--exit-on-error", "--no-owner", "-d", fresh.database, dump, admin=True)
     with fresh.admin(fresh.database) as db, db.transaction():
+        _validate_shapes(db)
         if _inventory(db) != body["inventory"]:
             raise Failure("store.backup_failed")
+        _validate_papers(db, store_key)
         links = db.execute("SELECT * FROM public.test_file").fetchall()
         kept = _matched_files(links, body["files"], body["deleted"])
         for matter in body["deleted"]:
             db.execute("UPDATE matters.matter SET state='deleted', title=NULL WHERE id=%s", (matter,))
+        # Authority from a lost host cannot be inferred from a consistent copy.
+        # Keep durable work and its receipts, but require a fresh session and an
+        # explicit decision on work whose continuity has not been established.
+        for area, table in _EPHEMERAL:
+            db.execute(sql.SQL("DELETE FROM {}.{}").format(sql.Identifier(area), sql.Identifier(table)))
+        db.execute("""UPDATE matters.turn SET state='stopped', code=NULL, worker=NULL,
+                      held_until=NULL, hold=hold+1 WHERE state IN ('waiting','running')""")
+        db.execute("DELETE FROM matters.paper_intake WHERE state <> 'submitted'")
+        db.execute("""INSERT INTO records.evaluation_setting(trial,role,revision,digest,manifest,state,proof,at)
+                      SELECT s.trial,s.role,s.revision+1,s.digest,s.manifest,'withdrawn',s.proof,s.at
+                      FROM records.evaluation_setting s WHERE s.state='approved' AND s.revision=(
+                        SELECT max(revision) FROM records.evaluation_setting WHERE trial=s.trial AND role=s.role)""")
         for name, encoded in kept.items():
             if not re.fullmatch("[a-z0-9]+", name):
                 raise Failure("store.backup_failed")

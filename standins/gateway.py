@@ -55,8 +55,10 @@ def pretend(call: dict[str, Any]) -> str | list:
 
 
 class Scripted:
-    def __init__(self, script: Script = pretend, *, takes: float = 0.0, costs: int = 0):
+    def __init__(self, script: Script = pretend, *, takes: float = 0.0, costs: int = 0, identity: str = "stand-in"):
         self._script, self._takes, self.one_call_costs = script, takes, costs
+        self.identity = identity
+        self.synthetic = True
         self.calls: Counter[str] = Counter()
         self.given: list[dict[str, Any]] = []
         self.call_model = H29.provides("call_model", self._call_model)
@@ -69,7 +71,7 @@ class Scripted:
         given = self._script(call)
         output, asked = (given, []) if isinstance(given, str) else ("", given)
         # The working says which call it came with, so that a test can see each come back.
-        return {"output": output, "asks": asked, "working": json.dumps([call["step"]]), "model": "stand-in", "cost": self.one_call_costs,
+        return {"output": output, "asks": asked, "working": json.dumps([call["step"]]), "model": self.identity, "cost": self.one_call_costs,
                 "tokens_out": len(output.split()), "tokens_in": sum(len(words.split()) for words in (call["instructions"], *call["material"]))}
 
     @staticmethod

@@ -26,3 +26,4 @@ def _words(job: str) -> str:
 
 
 LEAD = Version("lead", "luna", "medium", _words("lead"))
+REVIEWER = Version("reviewer", "terra", "medium", _words("reviewer"))
