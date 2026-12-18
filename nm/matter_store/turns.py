@@ -33,7 +33,8 @@ class Turns(Shared):
 
     @staticmethod
     def _turns(db: sqlite3.Connection, state: str) -> list[sqlite3.Row]:
-        return db.execute("SELECT * FROM turn WHERE state = ? ORDER BY in_line", (state,)).fetchall()
+        return db.execute("SELECT turn.* FROM turn JOIN matter ON matter.id = turn.matter AND matter.account = turn.account "
+                          "WHERE turn.state = ? AND matter.state <> 'deleted' ORDER BY turn.in_line", (state,)).fetchall()
 
     @staticmethod
     def _as_listed(row: sqlite3.Row) -> Answer:

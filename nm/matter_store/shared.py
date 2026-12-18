@@ -177,7 +177,8 @@ class Shared:
 
     @staticmethod
     def _owned_turn(db: sqlite3.Connection, account: str, turn: str) -> sqlite3.Row:
-        row = db.execute("SELECT * FROM turn WHERE id = ?", (turn,)).fetchone()
+        row = db.execute("SELECT turn.* FROM turn JOIN matter ON matter.id = turn.matter AND matter.account = turn.account "
+                         "WHERE turn.id = ? AND matter.state <> 'deleted'", (turn,)).fetchone()
         if row is None or row["account"] != account:
             raise Failure("access.not_yours", kind="AnotherAccounts" if row else "NotFound")
         return row
@@ -195,5 +196,7 @@ class Shared:
 
     @staticmethod
     def _ahead(db: sqlite3.Connection, turn: str) -> int:
-        return db.execute("SELECT count(*) FROM turn AS other, turn AS this WHERE this.id = ? AND other.state = 'waiting' "
-                          "AND other.in_line < this.in_line", (turn,)).fetchone()[0]
+        return db.execute("SELECT count(*) FROM turn AS other "
+                          "JOIN matter ON matter.id = other.matter AND matter.account = other.account "
+                          "CROSS JOIN turn AS this WHERE this.id = ? AND other.state = 'waiting' "
+                          "AND matter.state <> 'deleted' AND other.in_line < this.in_line", (turn,)).fetchone()[0]
