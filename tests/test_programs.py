@@ -1,4 +1,5 @@
 """The two programs start and stop in an orderly way (docs/02_architecture.md, AD-7; section 7)."""
+import json
 import os
 import signal
 import socket
@@ -140,10 +141,15 @@ def test_at_its_public_address_a_change_comes_only_from_there_and_the_browser_is
     # As the tunnel brings it: the browser came by HTTPS, and the last step is inside this computer.
     asked = urllib.request.Request(f"http://127.0.0.1:{port}/api/me", headers={"Host": "nm.example.com", "X-Forwarded-Proto": "https"})
     with urllib.request.urlopen(asked, timeout=5) as answer:
-        assert answer.headers["strict-transport-security"] and answer.read() == b'{"signed_in":false,"ways_in":[]}', "no registration, no way in"
+        assert answer.headers["strict-transport-security"]
+        state = json.loads(answer.read())
+        assert state["signed_in"] is False and state["ways_in"] == [] and state["email_sign_in"]
+        assert not state["joining_open"] and not state["email_codes"]
     keys.keep(folder, "google", '{"client": "1234.apps.example.com", "secret": "made-up-secret"}')
     with urllib.request.urlopen(asked, timeout=5) as answer:
-        assert answer.read() == b'{"signed_in":false,"ways_in":["google"]}', "the owner gave it while NM ran"
+        state = json.loads(answer.read())
+        assert state["signed_in"] is False and state["ways_in"] == ["google"] and state["email_sign_in"]
+        assert not state["joining_open"] and not state["email_codes"]
     one.communicate(timeout=20)
     wrong = started("nm.web_server", folder, "--port", str(port), "--address", "nm.example.com/page")
     _, said = wrong.communicate(timeout=20)

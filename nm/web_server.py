@@ -67,15 +67,10 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
         record_failure(error, part=NAME)
         return closed(stopping)
     gateway = gateway or Gateway(folder, reached_at)
-    pilot = REAL_SIGN_IN in sys.argv and not anyone
     password_access = accounts.email_access()
-    access = accounts.email_access(lambda delivery: gateway.send_access_mail(
-        recipient=delivery.address, purpose=delivery.purpose, code=delivery.code or None, ways=list(delivery.ways) or None))
 
     def email_access():
-        if pilot:
-            return password_access
-        return access if not anyone and gateway.access_mail_ready() else None
+        return password_access if not anyone else None
 
     here = {f"http://{host}:{port()}" for host in ("127.0.0.1", "localhost")}
     app = front_door.build(Parts(store=matter_store.asked_by_card(store), accounts=accounts, who_is=gateway.who_is,

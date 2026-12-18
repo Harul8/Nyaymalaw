@@ -102,17 +102,20 @@ def test_email_joining_from_home(served, person):
     page.get_by_role("link", name="Sign in", exact=True).click()
     page.get_by_role("button", name="Create an account").click()
     person.check(page)
-    page.get_by_label("Email address").fill("lawyer@example.test")
-    page.get_by_role("button", name="Send registration code").click()
-    expect(page.get_by_label("Six-digit code")).to_be_visible()
-    person.check(page)
-    page.get_by_label("Six-digit code").fill(mail[-1].code)
-    page.get_by_label("New password").fill("pavilion7old")
+    page.get_by_label("Email address").fill("invented.browser@example.test")
+    page.get_by_label("New password").fill("riverfoot42")
+    page.get_by_label("Confirm password").fill("riverfoot42")
     page.get_by_role("button", name="Create account").click()
+    expect(page.get_by_role("status")).to_contain_text("Your account is ready")
+    expect(page.get_by_label("Six-digit code")).to_have_count(0)
+    expect(page.get_by_role("button", name="Forgot your password?")).to_have_count(0)
+    page.get_by_label("Password", exact=True).fill("riverfoot42")
+    page.get_by_role("button", name="Sign in", exact=True).click()
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
-    page.goto(nm.address + "/trust")
-    page.get_by_role("link", name="Sign in", exact=True).click()
-    expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+    expect(page.locator("#contact-status")).to_contain_text("has not been verified")
+    assert not mail
+    person.check(page)
+
 
 
 def test_signing_in(served, person):

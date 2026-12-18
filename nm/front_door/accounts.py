@@ -156,6 +156,11 @@ class Accounts:
         with self._database.writing() as db:
             db.execute("DELETE FROM session WHERE secret_fingerprint = ?", (self._mark(secret),))
 
+    def contact_unconfirmed(self, account: str) -> bool:
+        """A password address, including an imported one, has no mailbox proof in version 1."""
+        with self._database.reading() as db:
+            return db.execute("SELECT 1 FROM password WHERE account = ?", (account,)).fetchone() is not None
+
     def page_value(self, secret: str) -> str:
         """What NM's own page must send with every change (part-02, section 3.3). Another website cannot read it, and it opens nothing by
         itself."""

@@ -209,22 +209,20 @@ def test_it38_stale_valid_password_form_closes_then_invented_control_works(whole
 
 
 def test_st38_legacy_join_code_cannot_be_issued_or_consumed_after_closing(whole):
+    # The previous S38 fixture exercised version 2 admission; DR-032 now closes it under both states.
     state, letters = [public.INVENTED_DEMONSTRATION], []
     nm = whole("https://testserver", working=False, mail=letters.append, claims=lambda: state[0])
     with TestClient(nm.app, base_url="https://testserver") as web:
         token = web.get("/api/me").json()["email_sign_in"]
         headers = {"origin": "https://testserver", "x-nm-page": token}
-        address = {"email": "invented@example.test"}
-        assert web.post("/api/email-access/join", headers=headers, json=address).status_code == 200
-        old = dict(address, password="riverfoot42", code=letters[0].code)
         before = _effects(nm)
-        state[0] = public.CLOSED
-        assert web.post("/api/email-access/join", headers=headers, json={"email": "other@example.test"}).status_code == 429
-        assert web.post("/api/email-access/confirm-join", headers=headers, json=old).status_code == 429
-        assert _effects(nm) == before and len(letters) == 1 and before["account"] == before["session"] == 0
-        state[0] = public.INVENTED_DEMONSTRATION
-        assert web.post("/api/email-access/confirm-join", headers=headers, json=old).json()["signed_in"]
-
+        for claims in (public.INVENTED_DEMONSTRATION, public.CLOSED, public.INVENTED_DEMONSTRATION):
+            state[0] = claims
+            for action in ("join", "confirm-join", "reset", "confirm-device"):
+                reply = web.post("/api/email-access/" + action, headers=headers,
+                                 json={"email": "other@example.test", "code": "123456"})
+                assert reply.status_code == 404
+            assert _effects(nm) == before and not letters
 
 def test_default_closed_even_with_the_invented_provider(whole):
     nm = whole("https://testserver", working=False, password_only=True, claims=None, anyone=True)

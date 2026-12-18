@@ -12,13 +12,12 @@ import anyio
 from anyio.to_thread import run_sync
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
-from starlette.background import BackgroundTask
 
 from nm import records
 from nm.front_door.accounts import LONGEST_SESSION, new_secret
 from nm.front_door.cards import H1, H2, H5
 from nm.front_door.door import Door
-from nm.front_door.email_access import DEVICE_LIFE, Delivery, SignedIn
+from nm.front_door.email_access import SignedIn
 from nm.front_door.words import told
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
@@ -38,8 +37,6 @@ STREAMS_AT_ONCE = 200
 _STATUS = {"access.not_signed_in": 401, "access.not_yours": 404, "access.other_site": 403, "access.signin_failed": 403, "handover.refused": 400,
            "store.busy": 503, "access.code_refused": 400, "access.password_weak": 400, "access.too_many_tries": 429,
            "access.codes_limit": 429, "access.joining_full": 429, "records.unwritable": 503}
-_CODE_ACTIONS = {"join", "reset", "confirm-join", "confirm-reset", "confirm-device"}
-_EMAIL_SENT = "If this address can be used here, a message is on its way."
 
 
 def routes(door: Door, stopping: threading.Event) -> APIRouter:
@@ -120,7 +117,7 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
     @router.post("/api/email-access/{action}")
     async def email_access(request: Request, action: str) -> Response:
         access = door.email_access()
-        if access is None or (action != "sign-in" and action not in (_CODE_ACTIONS if access.email_codes else {"register"})):
+        if access is None or action not in {"sign-in", "register"}:
             return JSONResponse({"told": told("access.not_yours")}, status_code=404)
         with records.step("H1 email_access", part="front door", bound=30, belongs_to=identifiers.new("request")) as one:
             try:
@@ -129,23 +126,13 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                     raise Failure("access.other_site")
                 door.from_our_page(browser, request.headers.get("origin"), request.headers.get(PAGE_VALUE))
                 given = await _email_fields(request)
-                address, password, code = (given.get(name, "") for name in ("email", "password", "code"))
+                address, password = (given.get(name, "") for name in ("email", "password"))
                 network = request.client.host if request.client else ""
                 if action == "register":
                     await run_sync(access.register, address, password, given.get("password_again", ""), network)
                     return JSONResponse({"told": "Your account is ready. Sign in with your email address and password."}, status_code=201)
-                if action in {"join", "reset"}:
-                    send = await run_sync(access.request_code, action, address, network)
-                    return _email_answer(access.send, send, _EMAIL_SENT)
-                if action == "sign-in":
-                    done = await run_sync(access.sign_in, address, password, request.cookies.get(DEVICE, ""), network, browser)
-                    return _email_signed_in(done) if isinstance(done, SignedIn) else _email_answer(access.send, done, _EMAIL_SENT, next_step="device")
-                purpose = action.removeprefix("confirm-")
-                done = await run_sync(lambda: access.confirm(purpose, address, code, password, browser=browser))
-                if isinstance(done, SignedIn):
-                    return _email_signed_in(done)
-                response = _email_answer(access.send, done, "Your password was changed. Sign in with your new password.")
-                return _without(_without(response, SESSION), DEVICE)
+                done = await run_sync(access.sign_in, address, password, "", network, browser)
+                return _email_signed_in(done)
             except Exception as error:
                 failure = one.fails(error)
                 words = told(failure.code)
@@ -248,11 +235,19 @@ async def _email_fields(request: Request) -> dict[str, str]:
         if len(body) + len(piece) > 8192:
             raise Failure("handover.refused", kind="EmailAccessForm")
         body.extend(piece)
+    def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        fields = {}
+        for field, value in pairs:
+            if field in fields:
+                raise ValueError("duplicate field")
+            fields[field] = value
+        return fields
+
     try:
-        given = json.loads(body)
+        given = json.loads(body, object_pairs_hook=unique_fields)
         if not isinstance(given, dict):
             raise ValueError
-        lengths = {"email": 254, "code": 6, "password": 256, "password_again": 256}
+        lengths = {"email": 254, "password": 256, "password_again": 256}
         if any(name not in lengths or not isinstance(value, str) or len(value) > lengths[name] for name, value in given.items()):
             raise ValueError
         for value in given.values():
@@ -262,21 +257,8 @@ async def _email_fields(request: Request) -> dict[str, str]:
     return given
 
 
-def _email_answer(send, delivery: Delivery | None, words: str, *, next_step: str = "") -> Response:
-    def deliver() -> None:
-        try:
-            send(delivery)
-        except Exception as error:
-            records.record_failure(error, part="gateway", step="H55 send_mail")
-
-    return JSONResponse({"told": words, "next": next_step}, background=BackgroundTask(deliver) if delivery else None)
-
-
 def _email_signed_in(done: SignedIn) -> Response:
     response = JSONResponse({"signed_in": True, "password_changed": done.changed})
     _with(response, SESSION, done.session, round(LONGEST_SESSION.total_seconds()))
-    if done.device:
-        _with(response, DEVICE, done.device, round(DEVICE_LIFE.total_seconds()))
-    else:
-        _without(response, DEVICE)
+    _without(response, DEVICE)
     return _without(response, BROWSER)

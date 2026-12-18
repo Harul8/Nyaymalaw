@@ -33,10 +33,6 @@
       <form id="email-form">
         <label for="email-address">Email address</label>
         <input id="email-address" name="email" type="email" autocomplete="username" maxlength="254" required>
-        <div id="email-code-field" hidden>
-          <label for="email-code">Six-digit code</label>
-          <input id="email-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
-        </div>
         <div id="email-password-field">
           <label id="email-password-label" for="email-password">Password</label>
           <input id="email-password" name="password" type="password" autocomplete="current-password" maxlength="256">
@@ -50,9 +46,7 @@
       </form>
       <div class="email-links">
         <button id="email-join" class="text-button" type="button">Create an account</button>
-        <button id="email-reset" class="text-button" type="button" hidden>Forgot your password?</button>
         <button id="email-back" class="text-button" type="button" hidden>Back to sign in</button>
-        <button id="email-resend" class="text-button" type="button" hidden>Send another code</button>
       </div>
     </section>
     <p><a id="google" class="button wide" href="/sign-in/google" hidden>Continue with Google</a></p>
@@ -64,6 +58,7 @@
   <main id="work" hidden>
     <!-- rehearsal-status -->
     <p id="password-changed" class="told waiting" role="status" hidden></p>
+    <p id="contact-status" class="quiet" hidden>Your email address has not been verified. Version 1 has no password reset by email. Keep your sign-in details safe.</p>
     <div id="start">
       <h1 id="start-title" tabindex="-1">Start a matter</h1>
       <p>Say what has happened and what you need, as you would to a colleague.</p>

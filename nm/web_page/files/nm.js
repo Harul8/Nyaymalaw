@@ -277,7 +277,7 @@ async function begin(changed = null) {
     for (const way of me.ways_in) at(way).hidden = false;
     if (me.email_sign_in) {
       at("sign-in-how").hidden = true;
-      emailAccess(me.email_sign_in, begin, me.email_codes, me.joining_open);
+      emailAccess(me.email_sign_in, begin, me.joining_open);
     } else if (!me.ways_in.length) {
       at("sign-in-how").textContent = "There is no way to sign in to this copy of NM yet.";
       at("sign-in-note").hidden = true;
@@ -292,6 +292,7 @@ async function begin(changed = null) {
   page.value = me.page_value;
   page.person = me.person;
   page.emailSignIn = me.email_enabled;
+  at("contact-status").hidden = !me.contact_unconfirmed;
   at("work").hidden = at("places").hidden = false;
   if (changed) say("password-changed", `Your password was changed on ${when(changed)}.`);
   // In the workspace the name starts a matter: leaving for the public pages would lose what is being written.

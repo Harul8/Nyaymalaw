@@ -46,69 +46,54 @@ def nm(whole):
 
 
 def test_join_known_and_new_devices_and_reset(nm):
+    """DR-032 supersedes the former code flow. Mail readiness is immaterial to password access."""
     app, mailbag = nm
     first, second = Browser(app.app), Browser(app.app)
-    began = clock.now()
-    with clock.set_to(began):
-        assert first.post("join").status_code == 200
-        join = mailbag[-1].code
-        assert first.post("confirm-join", password="password1234", code=join).status_code == 400
-        assert first.post("confirm-join", password=PASSWORD, code=join).json()["signed_in"]
-        assert second.post("confirm-join", password=PASSWORD, code=join).status_code == 400
-        identity = first.me()["person"]
-        first.sign_out()
-        assert first.post("sign-in", password=PASSWORD).json()["signed_in"]
-        assert len(mailbag) == 1
-    with clock.set_to(began + timedelta(minutes=2)):
-        assert second.post("sign-in", password=PASSWORD).json()["next"] == "device"
-        assert not second.me()["signed_in"]
-        stranger = Browser(app.app)
-        assert stranger.post("confirm-device", code=mailbag[-1].code).status_code == 400
-        assert second.post("confirm-device", code=mailbag[-1].code).json()["signed_in"]
-        assert second.me()["person"] == identity
-        previous_device = first.client.cookies[DEVICE]
-        previous_session = first.client.cookies[SESSION]
-    with clock.set_to(began + timedelta(minutes=4)):
-        reset = Browser(app.app)
-        assert reset.post("reset").status_code == 200
-        assert reset.post("confirm-reset", password=NEW_PASSWORD, code=mailbag[-1].code).status_code == 200
-        assert mailbag[-1].purpose == "changed"
-        assert not reset.me()["signed_in"] and not first.me()["signed_in"] and not second.me()["signed_in"]
-        assert app.accounts.who(previous_session) is None
-        assert first.client.cookies[DEVICE] == previous_device
-    with clock.set_to(began + timedelta(minutes=6)):
-        first.token = first.me()["email_sign_in"]
-        assert first.post("sign-in", password=PASSWORD).status_code == 403
-        assert first.post("sign-in", password=NEW_PASSWORD).json()["next"] == "device"
-        assert first.post("confirm-device", code=mailbag[-1].code).json()["password_changed"]
+    assert not first.me()["email_codes"] and not second.me()["email_codes"]
+    assert first.post("register", password=PASSWORD, password_again=PASSWORD).status_code == 201
+    assert first.post("sign-in", password=PASSWORD).json()["signed_in"]
+    assert first.me()["contact_unconfirmed"]
+    assert second.post("sign-in", password=PASSWORD).json()["signed_in"]
+    assert second.me()["person"] == first.me()["person"] and second.me()["contact_unconfirmed"]
+    assert DEVICE not in first.client.cookies and DEVICE not in second.client.cookies
+    for action in ("join", "reset", "confirm-join", "confirm-reset", "confirm-device"):
+        assert second.post(action, code="123456", password=NEW_PASSWORD).status_code == 404
+    assert not mailbag
+    with app.accounts._database.reading() as db:
+        assert db.execute("SELECT count(*) FROM account").fetchone()[0] == 1
+        assert all(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+                   for table in ("email_code", "device"))
 
 
 def test_codes_share_the_page_answer_and_have_limits(nm):
+    """Old code routes remain closed even before origin validation and with old issued rows."""
     app, mailbag = nm
     first = Browser(app.app)
-    start = clock.now()
-    with clock.set_to(start):
-        stranger = first.post("reset", email="stranger@example.test")
-        assert stranger.status_code == 200 and not mailbag
-        assert first.post("join").json() == stranger.json()
-        code = mailbag[-1].code
-        assert first.post("join").status_code == 429
-        wrong = "000000" if code != "000000" else "000001"
-        for _ in range(5):
-            assert first.post("confirm-join", password=PASSWORD, code=wrong).status_code == 400
-        assert first.post("confirm-join", password=PASSWORD, code=code).status_code == 400
-    with clock.set_to(start + timedelta(minutes=2)):
-        assert first.post("join").status_code == 200
-        code = mailbag[-1].code
-    with clock.set_to(start + timedelta(minutes=17)):
-        assert first.post("confirm-join", password=PASSWORD, code=code).status_code == 400
+    access = app.accounts.email_access(mailbag.append)
+    with app.accounts._database.writing() as db:
+        db.execute("INSERT INTO email_code VALUES (?, ?, ?, ?, 0)",
+                   ("invented-mark", "join", "invented-check", clock.written(clock.now())))
+    for email in (EMAIL, "another@example.test"):
+        for action in ("join", "reset", "confirm-join", "confirm-reset", "confirm-device"):
+            assert first.post(action, email=email, code="123456", password=PASSWORD).status_code == 404
+        for purpose in ("join", "reset", "device"):
+            with pytest.raises(Failure, match="access.not_yours"):
+                access.request_code(purpose, email, "local")
+            with pytest.raises(Failure, match="access.not_yours"):
+                access.confirm(purpose, email, "123456", PASSWORD)
+    with app.accounts._database.reading() as db:
+        assert db.execute("SELECT count(*) FROM account").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM email_code").fetchone()[0] == 1
+        assert db.execute("SELECT count(*) FROM device").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM access_attempt").fetchone()[0] == 0
+    assert not mailbag
 
 
 def test_code_and_password_changes_need_our_page(nm):
     app, mailbag = nm
     browser = Browser(app.app)
     for origin, token in (("https://other.example", browser.token), (HOME, "different")):
-        reply = browser.client.post("/api/email-access/join", headers={"origin": origin, "x-nm-page": token}, json={"email": EMAIL})
+        reply = browser.client.post("/api/email-access/sign-in", headers={"origin": origin, "x-nm-page": token}, json={"email": EMAIL, "password": PASSWORD})
         assert reply.status_code == 403
     assert not mailbag
     for _ in range(5):
@@ -133,7 +118,8 @@ def test_the_pilot_registers_then_signs_in_without_mail(whole):
         assert other.post(blocked).status_code == 404
     sent = []
     eventual_mail = nm.accounts.email_access(sent.append)
-    assert eventual_mail.request_code("reset", EMAIL, "new-network") is None
+    with pytest.raises(Failure, match="access.not_yours"):
+        eventual_mail.request_code("reset", EMAIL, "new-network")
     assert not sent
 
 
@@ -188,7 +174,7 @@ def test_only_the_legacy_owner_is_imported_and_can_use_the_old_password(tmp_path
         assert opened.execute("SELECT count(*) FROM account").fetchone()[0] == 1
         assert opened.execute("SELECT provider FROM way_in").fetchone()[0] == "imported_password"
     service = accounts.Accounts(db, key).email_access(lambda _: None)
-    assert service.sign_in(EMAIL, PASSWORD, "", "local", "browser").purpose == "device"
+    assert service.sign_in(EMAIL, PASSWORD, "", "local", "browser").session
     with db.reading() as opened:
         row = opened.execute("SELECT account, credential FROM password").fetchone()
         assert key.unlock(row["credential"], f"accounts/{row['account']}/password").startswith("$argon2id$")
@@ -196,15 +182,19 @@ def test_only_the_legacy_owner_is_imported_and_can_use_the_old_password(tmp_path
 
 
 def test_gateway_sends_fixed_mail_and_records_only_its_category(tmp_path, monkeypatch):
-    sent, logged = [], []
-    monkeypatch.setattr(keys, "find", lambda *_: json.dumps({"sender": "sender@example.test", "password": "invented"}))
-    monkeypatch.setattr(mail, "send", lambda letter, *_: sent.append(letter))
-    monkeypatch.setattr("nm.records.outgoing", lambda **fields: logged.append(fields))
-    Gateway(tmp_path).send_access_mail(recipient=EMAIL, purpose="reset", code="123456")
-    assert "123456" in sent[0].get_content()
-    assert "reset your password" in sent[0].get_content() and "https://" not in sent[0].get_content()
-    assert logged[0]["material"] == "an account email" and logged[0]["step"] == "H55 mail_reset"
-    assert EMAIL not in repr(logged) and "123456" not in repr(logged)
+    """DR-032: all currently enumerated account-mail purposes are deferred."""
+    calls = []
+    def forbidden(*args, **kwargs):
+        calls.append(True)
+        pytest.fail("V1 code mail reached a credential or transport boundary")
+    monkeypatch.setattr(keys, "find", forbidden)
+    monkeypatch.setattr(mail, "send", forbidden)
+    gateway = Gateway(tmp_path)
+    for purpose in ("join", "reset", "device", "changed", "existing"):
+        code = "123456" if purpose in {"join", "reset", "device"} else None
+        with pytest.raises(Failure, match="gateway.not_allowed"):
+            gateway.send_access_mail(recipient=EMAIL, purpose=purpose, code=code)
+    assert not calls
 
 
 def test_a_new_password_has_6_to_12_characters_and_is_not_a_common_one():
@@ -221,3 +211,68 @@ def test_a_new_password_has_6_to_12_characters_and_is_not_a_common_one():
 def test_a_password_longer_than_12_made_before_still_opens_its_account():
     longer = "a password from the earlier rules"
     assert passwords.matches(longer, passwords.make(longer))
+
+@pytest.mark.parametrize("password", ["palm7x", "woodbasket12"])
+def test_ft39_password_boundary_and_unconfirmed_contact(whole, password):
+    app = whole(HOME, working=False, password_only=True)
+    browser = Browser(app.app)
+    assert browser.post("register", password=password, password_again=password).status_code == 201
+    assert browser.post("sign-in", password=password).json()["signed_in"]
+    assert browser.me()["contact_unconfirmed"] is True
+
+
+@pytest.mark.parametrize("password", ["palm7", "woodbasket123", "123456", "abcabcabc"])
+def test_st39_invalid_new_password_is_refused_without_account(whole, password):
+    app = whole(HOME, working=False, password_only=True)
+    browser = Browser(app.app)
+    assert browser.post("register", password=password, password_again=password).status_code == 400
+    with app.accounts._database.reading() as db:
+        assert db.execute("SELECT count(*) FROM account").fetchone()[0] == 0
+
+
+def test_ft39_throttling_survives_new_browser_and_clears_at_deadline(whole):
+    app = whole(HOME, working=False, password_only=True)
+    first = Browser(app.app)
+    assert first.post("register", password=PASSWORD, password_again=PASSWORD).status_code == 201
+    now = clock.now()
+    with clock.set_to(now):
+        for _ in range(5):
+            assert Browser(app.app).post("sign-in", password="not-the-password").status_code == 403
+        assert Browser(app.app).post("sign-in", password=PASSWORD).status_code == 429
+    with clock.set_to(now + timedelta(minutes=15, microseconds=-1)):
+        assert Browser(app.app).post("sign-in", password=PASSWORD).status_code == 429
+    with clock.set_to(now + timedelta(minutes=15)):
+        assert Browser(app.app).post("sign-in", password=PASSWORD).json()["signed_in"]
+
+
+def test_st39_twenty_network_attempts_block_new_addresses_but_not_other_networks(whole):
+    app = whole(HOME, working=False, password_only=True)
+    access = app.accounts.email_access()
+    access.register(EMAIL, PASSWORD, PASSWORD, "network-a")
+    now = clock.now()
+    with clock.set_to(now):
+        for number in range(20):
+            with pytest.raises(Failure, match="access.signin_failed"):
+                access.sign_in(f"unknown-{number}@example.test", "wrong-password", "", "network-a", "")
+        with pytest.raises(Failure, match="access.too_many_tries"):
+            access.sign_in(EMAIL, PASSWORD, "", "network-a", "")
+        assert access.sign_in(EMAIL, PASSWORD, "", "network-b", "").session
+    with clock.set_to(now + timedelta(minutes=15)):
+        assert access.sign_in(EMAIL, PASSWORD, "", "network-a", "").session
+
+@pytest.mark.parametrize("body", [
+    '{"email":"reserved@example.test","email":"new@example.test","password":"riverfoot42","password_again":"riverfoot42"}',
+    '{"email":"new@example.test","password":"wrong","password":"riverfoot42","password_again":"riverfoot42"}',
+])
+def test_st39_ambiguous_credentials_are_refused_before_account_effect(whole, body):
+    app = whole(HOME, working=False, password_only=True)
+    app.accounts.let_in("reserved@example.test")
+    first = Browser(app.app)
+    response = first.client.post("/api/email-access/register",
+                                 headers={"origin": HOME, "x-nm-page": first.token, "content-type": "application/json"},
+                                 content=body)
+    assert response.status_code == 400
+    with app.accounts._database.reading() as db:
+        assert db.execute("SELECT count(*) FROM account").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM access_attempt").fetchone()[0] == 0
+    assert first.post("register", password=PASSWORD, password_again=PASSWORD).status_code == 201

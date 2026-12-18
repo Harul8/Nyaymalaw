@@ -2,19 +2,17 @@
 from __future__ import annotations
 
 import re
-import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 
 from nm.front_door import passwords
-from nm.front_door.accounts import new_secret, open_session, write_account
+from nm.front_door.accounts import open_session, write_account
 from nm.shared import clock
 from nm.shared.database import Database
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
 
-CODE_LIFE = timedelta(minutes=15)
 DEVICE_LIFE = timedelta(days=30)
 PAUSE = timedelta(minutes=15)
 _UNVERIFIED = "unverified_email"
@@ -47,8 +45,9 @@ def address_of(value: str) -> str:
 class EmailAccess:
     def __init__(self, db: Database, key: Key, send: Callable[[Delivery], None] | None,
                  joining_open: Callable[[], bool]):
-        self._db, self._key, self.send = db, key, send
+        self._db, self._key = db, key
         self.joining_open = joining_open
+        # The optional historical mail callback is never retained or invoked in v1.
 
     def _require_joining(self) -> None:
         if not self.joining_open():
@@ -56,12 +55,10 @@ class EmailAccess:
 
     @property
     def email_codes(self) -> bool:
-        return self.send is not None
+        return False  # DR-032. A configured mail route cannot activate version 2.
 
     def register(self, value: str, password: str, repeated: str, network: str) -> None:
         """For the scripted pilot, create a private account with an unverified address."""
-        if self.email_codes:
-            raise Failure("access.not_yours")
         self._require_joining()
         email, now = address_of(value), clock.now()
         address = self._mark(email)
@@ -81,33 +78,15 @@ class EmailAccess:
             self._mark_way(db, account, _UNVERIFIED)
 
     def request_code(self, purpose: str, value: str, network: str) -> Delivery | None:
-        if not self.email_codes:
-            raise Failure("access.not_yours")
-        email = address_of(value)
-        address = self._mark(email)
-        with self._db.writing() as db:
-            if purpose == "join":
-                self._require_joining()
-            exists = self._has_account(db, address)
-            row = self._password(db, address) if purpose == "reset" else None
-            resettable = purpose == "reset" and exists and (row is None or not self._unverified(db, row["account"]))
-            self._reserve_code(db, purpose, address, network, mailing=purpose != "reset" or resettable)
-            if purpose == "reset" and not resettable:
-                return None
-            ways = self._ways(db, address)
-            if (purpose == "join" and exists) or (purpose == "reset" and exists and "email" not in ways):
-                return Delivery(email, "existing", ways=ways)
-            return self._new_code(db, email, address, purpose)
+        """Refuse an old caller without reading an identity or creating a code."""
+        raise Failure("access.not_yours")
 
-    def sign_in(self, value: str, password: str, device: str, network: str, browser: str) -> SignedIn | Delivery:
+    def sign_in(self, value: str, password: str, device: str, network: str, browser: str) -> SignedIn:
         email = address_of(value)
         address, now = self._mark(email), clock.now()
         with self._db.writing() as db:
             row = self._password(db, address)
-            known = self.email_codes and row and self._known(db, row["account"], device, now)
-            scope = self._key.fingerprint("known device attempt", device) if known else self._network(network)
-            lane = "device" if known else "password"
-            attempt = self._reserve_password(db, lane, address, scope, now)
+            attempt = self._reserve_password(db, "password", address, self._network(network), now)
         account = row["account"] if row else None
         saved = row["credential"] if row else None
         credential = self._key.unlock(saved, f"accounts/{account}/password") if saved else None
@@ -119,48 +98,11 @@ class EmailAccess:
             if row is None or row["credential"] != saved:
                 raise Failure("access.signin_failed", kind="EmailOrPassword")
             self._refresh_legacy(db, row, password)
-            if not self.email_codes:
-                # A password-only session must not seed a trusted device for the later mail-backed mode.
-                return SignedIn(open_session(db, self._key, account, now))
-            if self._known(db, account, device, now):
-                return self._signed_in(db, account, now, device=device, password=row)
-            self._reserve_code(db, "device", address, network)
-            return self._new_code(db, email, address, "device", browser)
+            return SignedIn(open_session(db, self._key, account, now))
 
-    def confirm(self, purpose: str, value: str, code: str, password: str = "", *, browser: str = "") -> SignedIn | Delivery:
-        if not self.email_codes:
-            raise Failure("access.not_yours")
-        email = address_of(value)
-        address, now = self._mark(email), clock.now()
-        with self._db.writing() as db:
-            if purpose == "join":
-                self._require_joining()
-            if self._code_matches(db, address, purpose, code, now, browser if purpose == "device" else ""):
-                done = self._finish(db, purpose, email, address, password, now)
-                db.execute("DELETE FROM email_code WHERE address = ? AND purpose = ?", (address, purpose))
-                return done
-        # A wrong try must survive the refusal.
-        raise Failure("access.code_refused")
-
-    def _finish(self, db, purpose: str, email: str, address: str, password: str, now) -> SignedIn | Delivery:
-        row = self._password(db, address)
-        if purpose == "device" and row:
-            return self._signed_in(db, row["account"], now, password=row)
-        if purpose == "reset" and row and not self._unverified(db, row["account"]):
-            account = row["account"]
-            name = self._key.unlock(row["name"], f"accounts/{account}/name") if row["name"] else ""
-            passwords.check(password, email, name)
-            kept = self._key.lock(passwords.make(password), f"accounts/{account}/password")
-            db.execute("UPDATE password SET credential = ?, changed = ?, change_notice = 1 WHERE account = ?", (kept, clock.written(now), account))
-            db.execute("DELETE FROM session WHERE account = ?", (account,))
-            db.execute("DELETE FROM device WHERE account = ?", (account,))
-            db.execute("DELETE FROM email_code WHERE address = ?", (address,))
-            return Delivery(email, "changed")
-        if purpose != "join" or self._has_account(db, address):
-            raise Failure("access.code_refused")
-        passwords.check(password, email)
-        account = self._join(db, email, address, passwords.make(password), now)
-        return self._signed_in(db, account, now)
+    def confirm(self, purpose: str, value: str, code: str, password: str = "", *, browser: str = "") -> SignedIn:
+        """Version 1 cannot consume even a previously issued code."""
+        raise Failure("access.not_yours")
 
     def _join(self, db, email: str, address: str, credential: str, now) -> str:
         self._require_joining()
@@ -208,26 +150,6 @@ class EmailAccess:
         if passwords.old(self._key.unlock(row["credential"], field)):
             db.execute("UPDATE password SET credential = ? WHERE account = ?", (self._key.lock(passwords.make(password), field), account))
 
-    def _signed_in(self, db, account: str, now, *, device: str = "", password=None) -> SignedIn:
-        device = device or new_secret()
-        changed = None
-        if password is not None and password["change_notice"]:
-            changed = password["changed"]
-            db.execute("UPDATE password SET change_notice = 0 WHERE account = ?", (account,))
-        db.execute("INSERT INTO device VALUES (?, ?, ?) ON CONFLICT(fingerprint) DO UPDATE SET used = excluded.used",
-                   (self._key.fingerprint("device", device), account, clock.written(now)))
-        return SignedIn(open_session(db, self._key, account, now), device, changed)
-
-    def _known(self, db, account: str, device: str, now) -> bool:
-        return bool(device and db.execute("SELECT 1 FROM device WHERE fingerprint = ? AND account = ? AND used > ?",
-                                         (self._key.fingerprint("device", device), account, clock.written(now - DEVICE_LIFE))).fetchone())
-
-    def _ways(self, db, address: str) -> tuple[str, ...]:
-        rows = db.execute("SELECT DISTINCT provider FROM way_in JOIN account ON account.id = way_in.account "
-                          "WHERE email_fingerprint = ? ORDER BY provider", (address,))
-        ways = tuple(row["provider"] for row in rows if row["provider"] in {"google", "microsoft"})
-        return ("email", *ways) if self._password(db, address) else ways
-
     def _password(self, db, address: str):
         return db.execute("SELECT * FROM password WHERE address = ?", (address,)).fetchone()
 
@@ -250,42 +172,6 @@ class EmailAccess:
 
     def _network(self, network: str) -> str:
         return self._key.fingerprint("email access network", network)
-
-    def _new_code(self, db, email: str, address: str, purpose: str, browser: str = "") -> Delivery:
-        code = f"{secrets.randbelow(1_000_000):06d}"
-        mark = self._key.fingerprint("email code", address, purpose, browser, code)
-        db.execute("INSERT OR REPLACE INTO email_code VALUES (?, ?, ?, ?, 0)", (address, purpose, mark, clock.written(clock.now())))
-        return Delivery(email, purpose, code)
-
-    def _code_matches(self, db, address: str, purpose: str, code: str, now, browser: str) -> bool:
-        row = db.execute("SELECT * FROM email_code WHERE address = ? AND purpose = ?", (address, purpose)).fetchone()
-        if row is None or row["attempts"] >= 5 or clock.read(row["issued"]) + CODE_LIFE <= now:
-            return False
-        mark = self._key.fingerprint("email code", address, purpose, browser, code)
-        matched = re.fullmatch(r"[0-9]{6}", code) and secrets.compare_digest(mark, row["fingerprint"])
-        if not matched:
-            db.execute("UPDATE email_code SET attempts = attempts + 1 WHERE address = ? AND purpose = ?", (address, purpose))
-        return bool(matched)
-
-    def _reserve_code(self, db, purpose: str, address: str, network: str, *, mailing: bool = True) -> None:
-        now, network = clock.now(), self._network(network)
-        day = now.date().isoformat()
-        recent = clock.written(now - timedelta(minutes=1))
-        db.execute("DELETE FROM access_attempt WHERE at < ?", (clock.written(now - timedelta(days=1)),))
-        db.execute("DELETE FROM email_code WHERE issued < ?", (clock.written(now - timedelta(days=1)),))
-        their_day, their_minute, nearby = db.execute(
-            "SELECT count(CASE WHEN address = ? AND at >= ? THEN 1 END), count(CASE WHEN address = ? AND at > ? THEN 1 END), "
-            "count(CASE WHEN network = ? AND at >= ? THEN 1 END) FROM access_attempt WHERE kind = 'code' AND at >= ?",
-            (address, day, address, recent, network, day, min(day, recent))).fetchone()
-        joining, total = db.execute(
-            "SELECT count(CASE WHEN kind = 'mail:join' THEN 1 END), count(*) FROM access_attempt WHERE kind LIKE 'mail:%' AND at >= ?",
-            (day,)).fetchone()
-        if their_minute or their_day >= 5 or nearby >= 20 or total >= 200 or (purpose == "join" and joining >= 100):
-            raise Failure("access.codes_limit")
-        rows = [("code", address, network, clock.written(now))]
-        if mailing:
-            rows.append((f"mail:{purpose}", "", "", clock.written(now)))
-        db.executemany("INSERT INTO access_attempt (kind, address, network, at) VALUES (?, ?, ?, ?)", rows)
 
     def _reserve_password(self, db, lane: str, address: str, network: str, now) -> int:
         after = clock.written(now - PAUSE)

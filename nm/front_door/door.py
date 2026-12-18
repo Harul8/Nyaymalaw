@@ -60,9 +60,10 @@ class Door:
             raise Failure("access.not_signed_in")
         return account
 
-    def for_the_page(self, session: str, account: str) -> dict[str, str]:
+    def for_the_page(self, session: str, account: str) -> dict[str, str | bool]:
         """The value the page sends with every change, and a mark by which it sees that someone else has signed in."""
-        return {"page_value": self._parts.accounts.page_value(session), "person": self._parts.accounts.person(account)}
+        return {"page_value": self._parts.accounts.page_value(session), "person": self._parts.accounts.person(account),
+                "contact_unconfirmed": self._parts.accounts.contact_unconfirmed(account)}
 
     def from_our_page(self, session: str, origin: str | None, value: str | None) -> None:
         """A change is taken only from NM's own page. The browser says where a change comes from, and the page sends a value that only it
