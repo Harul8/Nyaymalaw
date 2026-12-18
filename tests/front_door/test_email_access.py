@@ -13,6 +13,7 @@ from nm.installation import import_owner, make_store
 from nm.shared import clock, database
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
+from nm.web_page import public
 
 HOME = "https://testserver"
 EMAIL = "learned.advocate@example.test"
@@ -156,7 +157,7 @@ def test_upgrade_preserves_saved_sessions_and_refuses_a_wrong_key(tmp_path):
     key = Key.new()
     path = tmp_path / accounts.NAME
     database.create(path, accounts.FIRST_SHAPE, key)
-    old = accounts.Accounts(database.Database(path, accounts.FIRST_SHAPE, key=key), key, anyone=True)
+    old = accounts.Accounts(database.Database(path, accounts.FIRST_SHAPE, key=key), key, anyone=True, claims=lambda: public.INVENTED_DEMONSTRATION)
     session = old.enter("google", "invented-id", EMAIL, confirmed=True)
     who = old.who(session)
     old.close()

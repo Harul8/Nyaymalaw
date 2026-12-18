@@ -16,6 +16,7 @@ from nm.shared.locking import Key
 from nm.turn_runner import GoOn
 from nm.turn_runner.loop import Loop
 from nm.turn_runner.runner import Runner
+from nm.web_page import public
 from nm.web_server import serving
 from standins import matter_store as standin_store
 from standins.gateway import Scripted, pretend
@@ -26,10 +27,10 @@ from standins.web_server import add_the_pretend_page, sign_in_page
 class Whole:
     """`model` answers the lead. Without `working`, no worker runs, and a turn stays in line."""
 
-    def __init__(self, address: str, script=pretend, *, working=True, mail=None, password_only=False):
+    def __init__(self, address: str, script=pretend, *, working=True, mail=None, password_only=False, claims=lambda: public.INVENTED_DEMONSTRATION, anyone=True):
         self.kept, self.stopping = standin_store.make(), threading.Event()
         self.store, self.model, key = matter_store.asked_by_card(self.kept), Scripted(script), Key.new()
-        self.accounts = accounts.Accounts(InMemory(accounts.SHAPE, key=key), key, anyone=True)
+        self.accounts = accounts.Accounts(InMemory(accounts.SHAPE, key=key), key, anyone=anyone, claims=claims)
         email_access = self.accounts.email_access(mail) if mail is not None or password_only else None
         self.app = build(Parts(store=self.store, accounts=self.accounts, who_is=self.model.who_is,
                                sign_in_pages=lambda: dict.fromkeys(("google", "microsoft"), sign_in_page), own_addresses=frozenset({address}),

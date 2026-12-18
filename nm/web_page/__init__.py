@@ -21,3 +21,5 @@ UNAVAILABLE = "unavailable.html"
 
 #: Each file's name under /static/, and where it is.
 FILES = {path.name: path for path in sorted(FOLDER.rglob("*")) if path.is_file()}
+
+from nm.web_page.public import CLOSED, NAMES as PUBLIC_NAMES, Claims, allows_joining, render

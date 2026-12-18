@@ -5,7 +5,7 @@
     python -m standins.start --paid [--port 8080] [--data FOLDER]
         a pretend sign-in, and everything else real: the library is searched, and each message is answered by the AI model and paid for
     python -m standins.start --real-sign-in [--port 8080] [--data FOLDER]
-        public email/password registration and sign-in with the scripted model, with no mail
+        existing email/password sign-in with the scripted model, with no mail
 """
 from __future__ import annotations
 

@@ -1,11 +1,14 @@
 """The public pages, which anyone can read before signing in (FR-71; docs/03_design/part-01-web-page.md, section 3.1)."""
 import re
+from dataclasses import replace
 from html.parser import HTMLParser
 
 import pytest
 from fastapi.testclient import TestClient
 
 from nm import web_page
+from nm.front_door import passwords
+from nm.web_page import public
 from nm.web_page import PAGES, WORKSPACE
 
 PUBLIC = {address: web_page.FILES[name] for address, name in PAGES.items() if address != WORKSPACE}
@@ -36,7 +39,7 @@ def part(text: str, start: str, end: str) -> str:
 
 
 def test_home_is_the_first_page_and_each_page_is_served(whole):
-    with TestClient(whole("http://testserver", working=False).app) as web:
+    with TestClient(whole("http://testserver", working=False, claims=lambda: public.CLOSED).app) as web:
         for address in PUBLIC:
             answer = web.get(address)
             assert answer.status_code == 200 and answer.text == TEXT[address] and not answer.headers.get("set-cookie")
@@ -89,3 +92,146 @@ def test_the_figures_are_the_ones_the_requirements_record():
 def test_no_detail_is_left_as_a_blank_to_fill():
     for text in TEXT.values():
         assert not re.search(r"\[[^\]]*\]", " ".join(Read(text).words))
+
+
+def _effects(nm):
+    with nm.accounts._database.reading() as db:
+        return {table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+                for table in ("account", "session", "way_in", "password", "email_join", "email_code")}
+
+
+@pytest.mark.parametrize("scripted", [False, True])
+@pytest.mark.parametrize("joining", [False, True])
+def test_ft38_public_claims_are_independent_and_static_aliases_agree(whole, scripted, joining):
+    state = [public.Claims(scripted_model=scripted, joining_open=joining)]
+    nm = whole("https://testserver", working=False, password_only=True, claims=lambda: state[0])
+    with TestClient(nm.app, base_url="https://testserver") as web:
+        for address in PUBLIC:
+            answer = web.get(address)
+            alias = web.get("/static/" + PAGES[address])
+            assert answer.text == alias.text and answer.headers["cache-control"] == alias.headers["cache-control"] == "no-store"
+            assert "Scripted model demonstration only" in answer.text if scripted else "Legal and model work is unavailable" in answer.text
+            assert "Joining is open for invented test accounts only" in answer.text if joining else "New accounts are closed" in answer.text
+            assert "Capability status, 18 December 2026." in answer.text
+            assert "site.js" not in answer.text and not answer.headers.get("set-cookie")
+        old = web.get("/", headers={"accept-encoding": "gzip"})
+        assert old.headers["content-encoding"] == "gzip"
+        state[0] = replace(state[0], scripted_model=not scripted, joining_open=not joining)
+        # A proxy or old browser may still send a validator from the former HTML.
+        changed = web.get("/static/home.html", headers={"if-none-match": old.headers["etag"], "accept-encoding": "gzip"})
+        assert changed.status_code == 200 and changed.text != old.text
+        assert "Joining is open for invented test accounts only" in changed.text if not joining else "New accounts are closed" in changed.text
+
+
+@pytest.mark.parametrize("state", [None, public.Claims(version="stale"), public.Claims(bundle="wrong"),
+                                    public.Claims(observed="2026-12-17")])
+def test_ft38_missing_or_mismatched_claims_fail_to_safe_text_and_close(whole, state):
+    nm = whole("https://testserver", working=False, password_only=True, claims=lambda: state)
+    with TestClient(nm.app, base_url="https://testserver") as web:
+        for address in ("/", "/static/home.html", "/static/legal.html"):
+            assert "Public information unavailable" in web.get(address).text
+        assert web.get("/api/me").json()["joining_open"] is False
+        assert not any(_effects(nm).values())
+
+
+def test_ft38_an_unapproved_page_invalidates_the_bundle(whole, monkeypatch):
+    pages = public.read_pages()
+    pages["home.html"] += b"Unapproved public statement"
+    monkeypatch.setattr(public, "read_pages", lambda: pages)
+    nm = whole("https://testserver", working=False, password_only=True)
+    with TestClient(nm.app, base_url="https://testserver") as web:
+        assert "Unapproved public statement" not in web.get("/").text
+        assert "Public information unavailable" in web.get("/static/legal.html").text
+        assert web.get("/api/me").json()["joining_open"] is False
+
+
+@pytest.mark.parametrize("provider", ["google", "microsoft"])
+@pytest.mark.parametrize("anyone", [False, True], ids=["invited", "fixture"])
+def test_st38_stale_provider_callback_cannot_create_an_account(whole, provider, anyone):
+    state = [public.INVENTED_DEMONSTRATION]
+    nm = whole("https://testserver", working=False, claims=lambda: state[0], anyone=anyone)
+    nm.accounts.let_in("first.advocate@example.com")
+    nm.accounts.let_in("second.advocate@example.com")
+    with TestClient(nm.app, base_url="https://testserver") as web:
+        def start():
+            return web.get("/sign-in/" + provider, follow_redirects=False).headers["location"].partition("check=")[2]
+
+        def finish(check, code):
+            return web.get("/sign-in/return", params={"check": check, "code": code}, follow_redirects=False)
+
+        assert finish(start(), "first-advocate").headers["location"] == WORKSPACE
+        before = _effects(nm)
+        stale = start()
+        state[0] = public.CLOSED
+        reply = finish(stale, "second-advocate")
+        assert reply.headers["location"] == WORKSPACE + "?sign-in=not-open"
+        assert all(not cookie.startswith("__Host-nm=") for cookie in reply.headers.get_list("set-cookie"))
+        assert _effects(nm) == before
+        assert finish(start(), "first-advocate").headers["location"] == WORKSPACE
+        assert _effects(nm)["account"] == before["account"]
+        assert _effects(nm)["session"] == before["session"] + 1
+        authenticated = web.get("/").text
+        with TestClient(nm.app, base_url="https://testserver") as anonymous:
+            assert authenticated == anonymous.get("/").text
+            assert not web.get("/").headers.get("set-cookie")
+
+
+def test_it38_stale_valid_password_form_closes_then_invented_control_works(whole, monkeypatch):
+    state = [public.INVENTED_DEMONSTRATION]
+    nm = whole("https://testserver", working=False, password_only=True, claims=lambda: state[0])
+    with TestClient(nm.app, base_url="https://testserver") as web:
+        token = web.get("/api/me").json()["email_sign_in"]
+        fields = {"email": "invented@example.test", "password": "riverfoot42", "password_again": "riverfoot42"}
+        headers = {"origin": "https://testserver", "x-nm-page": token}
+
+        def register():
+            return web.post("/api/email-access/register", headers=headers, json=fields)
+
+        # Page already held a valid anti-CSRF value when the closing decision arrived.
+        state[0] = public.CLOSED
+        assert register().status_code == 429 and not any(_effects(nm).values())
+        state[0] = public.INVENTED_DEMONSTRATION
+        original = passwords.make
+
+        def close_during_hash(password):
+            state[0] = public.CLOSED
+            return original(password)
+
+        with monkeypatch.context() as during:
+            during.setattr(passwords, "make", close_during_hash)
+            assert register().status_code == 429
+        assert not any(_effects(nm).values())
+        state[0] = public.INVENTED_DEMONSTRATION
+        assert register().status_code == 201
+        state[0] = public.CLOSED
+        assert web.post("/api/email-access/sign-in", headers=headers, json=fields).json()["signed_in"]
+        assert _effects(nm)["account"] == _effects(nm)["session"] == 1
+
+
+def test_st38_legacy_join_code_cannot_be_issued_or_consumed_after_closing(whole):
+    state, letters = [public.INVENTED_DEMONSTRATION], []
+    nm = whole("https://testserver", working=False, mail=letters.append, claims=lambda: state[0])
+    with TestClient(nm.app, base_url="https://testserver") as web:
+        token = web.get("/api/me").json()["email_sign_in"]
+        headers = {"origin": "https://testserver", "x-nm-page": token}
+        address = {"email": "invented@example.test"}
+        assert web.post("/api/email-access/join", headers=headers, json=address).status_code == 200
+        old = dict(address, password="riverfoot42", code=letters[0].code)
+        before = _effects(nm)
+        state[0] = public.CLOSED
+        assert web.post("/api/email-access/join", headers=headers, json={"email": "other@example.test"}).status_code == 429
+        assert web.post("/api/email-access/confirm-join", headers=headers, json=old).status_code == 429
+        assert _effects(nm) == before and len(letters) == 1 and before["account"] == before["session"] == 0
+        state[0] = public.INVENTED_DEMONSTRATION
+        assert web.post("/api/email-access/confirm-join", headers=headers, json=old).json()["signed_in"]
+
+
+def test_default_closed_even_with_the_invented_provider(whole):
+    nm = whole("https://testserver", working=False, password_only=True, claims=None, anyone=True)
+    with TestClient(nm.app, base_url="https://testserver") as web:
+        assert "New accounts are closed" in web.get("/").text
+        assert web.get("/api/me").json()["joining_open"] is False
+        check = web.get("/sign-in/google", follow_redirects=False).headers["location"].partition("check=")[2]
+        reply = web.get("/sign-in/return", params={"check": check, "code": "first-advocate"}, follow_redirects=False)
+        assert reply.headers["location"] == WORKSPACE + "?sign-in=not-open"
+        assert not any(_effects(nm).values())

@@ -111,7 +111,7 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 if access is None:
                     return methods
                 browser = request.cookies.get(BROWSER) or new_secret()
-                prepared = JSONResponse(methods | {"email_sign_in": door.sign_in_value(browser), "email_codes": access.email_codes})
+                prepared = JSONResponse(methods | {"email_sign_in": door.sign_in_value(browser), "email_codes": access.email_codes, "joining_open": access.joining_open()})
                 return _with(prepared, BROWSER, browser, 60 * 60)
             mode = {"email_enabled": True} if access is not None else {}
             return {"signed_in": True, **door.for_the_page(session, account), **mode}

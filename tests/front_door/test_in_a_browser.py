@@ -84,14 +84,14 @@ def test_from_home_to_the_workspace_and_back(served, person):
     expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
     page.get_by_role("link", name="Nyaymalaw").click()
     expect(page.get_by_role("heading", level=1)).to_have_text(re.compile("^Research, advice and drafts"))
-    page.get_by_role("link", name="Start with the trial").first.click()
+    page.get_by_role("link", name="Try the invented demonstration").first.click()
     page.get_by_role("link", name="Continue with Google").click()
     page.get_by_role("link", name="first.advocate@example.com").click()
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
     page.get_by_role("link", name="Nyaymalaw").click()
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
     page.goto(nm.address + "/trust")
-    page.get_by_role("link", name="Your workspace", exact=True).click()
+    page.get_by_role("link", name="Sign in", exact=True).click()
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
 
 
@@ -111,7 +111,7 @@ def test_email_joining_from_home(served, person):
     page.get_by_role("button", name="Create account").click()
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
     page.goto(nm.address + "/trust")
-    page.get_by_role("link", name="Your workspace", exact=True).click()
+    page.get_by_role("link", name="Sign in", exact=True).click()
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
 
 

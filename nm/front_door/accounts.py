@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from nm import web_page
 from nm.shared import clock, identifiers
 from nm.shared.database import Database, Shape
 from nm.shared.failures import Failure
@@ -85,15 +86,17 @@ def upgrade(folder: Path, key: Key) -> bool:
 
 
 class Accounts:
-    """Until joining is built (S24), an account is started only for someone whose address was named on the computer itself. `anyone` lets
-    everyone in: it is for the pretend sign-in alone."""
+    """Until joining is built (S24), an account is started only for someone whose address was named on the computer itself. `anyone` waives the address list for the pretend sign-in alone; it never opens joining."""
 
-    def __init__(self, database: Database, key: Key, *, anyone: bool = False):
+    def __init__(self, database: Database, key: Key, *, anyone: bool = False,
+                 claims: Callable[[], web_page.Claims | None] | None = None):
         self._database, self._key, self._anyone = database, key, anyone
+        self.public_claims = claims or (lambda: web_page.CLOSED)
 
     @classmethod
-    def in_folder(cls, folder: Path, key: Key, *, anyone: bool = False) -> Accounts:
-        return cls(Database(folder / NAME, SHAPE, key=key), key, anyone=anyone)
+    def in_folder(cls, folder: Path, key: Key, *, anyone: bool = False,
+                  claims: Callable[[], web_page.Claims | None] | None = None) -> Accounts:
+        return cls(Database(folder / NAME, SHAPE, key=key), key, anyone=anyone, claims=claims)
 
     def close(self) -> None:
         self._database.close()
@@ -101,7 +104,10 @@ class Accounts:
     def email_access(self, send: Callable[[Delivery], None] | None = None) -> EmailAccess:
         from nm.front_door.email_access import EmailAccess
 
-        return EmailAccess(self._database, self._key, send)
+        return EmailAccess(self._database, self._key, send, self.joining_open)
+
+    def joining_open(self) -> bool:
+        return web_page.allows_joining(self.public_claims())
 
     def let_in(self, email: str) -> None:
         """From now on, whoever the provider confirms has this address may start an account. Only its keyed fingerprint is kept."""
@@ -122,7 +128,7 @@ class Accounts:
                 account = found["account"]
             else:
                 named = confirmed and db.execute("SELECT 1 FROM let_in WHERE email_fingerprint = ?", (self._address(email),)).fetchone()
-                if not named and not self._anyone:
+                if not self.joining_open() or (not named and not self._anyone):
                     raise Failure("access.joining_full", kind="NotLetIn")
                 account = write_account(db, self._key, email, self._address(email), clock.written(now))
                 db.execute("INSERT INTO way_in VALUES (?, ?, ?)", (way, account, provider))

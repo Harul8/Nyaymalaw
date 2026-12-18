@@ -45,8 +45,14 @@ def address_of(value: str) -> str:
 
 
 class EmailAccess:
-    def __init__(self, db: Database, key: Key, send: Callable[[Delivery], None] | None):
+    def __init__(self, db: Database, key: Key, send: Callable[[Delivery], None] | None,
+                 joining_open: Callable[[], bool]):
         self._db, self._key, self.send = db, key, send
+        self.joining_open = joining_open
+
+    def _require_joining(self) -> None:
+        if not self.joining_open():
+            raise Failure("access.joining_full")
 
     @property
     def email_codes(self) -> bool:
@@ -56,12 +62,14 @@ class EmailAccess:
         """For the scripted pilot, create a private account with an unverified address."""
         if self.email_codes:
             raise Failure("access.not_yours")
+        self._require_joining()
         email, now = address_of(value), clock.now()
         address = self._mark(email)
         if password != repeated:
             raise Failure("access.password_weak", kind="Mismatch")
         passwords.check(password, email)
         with self._db.writing() as db:
+            self._require_joining()
             self._reserve_password(db, "registration", address, self._network(network), now)
         kept = passwords.make(password)
         with self._db.writing() as db:
@@ -78,6 +86,8 @@ class EmailAccess:
         email = address_of(value)
         address = self._mark(email)
         with self._db.writing() as db:
+            if purpose == "join":
+                self._require_joining()
             exists = self._has_account(db, address)
             row = self._password(db, address) if purpose == "reset" else None
             resettable = purpose == "reset" and exists and (row is None or not self._unverified(db, row["account"]))
@@ -123,6 +133,8 @@ class EmailAccess:
         email = address_of(value)
         address, now = self._mark(email), clock.now()
         with self._db.writing() as db:
+            if purpose == "join":
+                self._require_joining()
             if self._code_matches(db, address, purpose, code, now, browser if purpose == "device" else ""):
                 done = self._finish(db, purpose, email, address, password, now)
                 db.execute("DELETE FROM email_code WHERE address = ? AND purpose = ?", (address, purpose))
@@ -151,6 +163,7 @@ class EmailAccess:
         return self._signed_in(db, account, now)
 
     def _join(self, db, email: str, address: str, credential: str, now) -> str:
+        self._require_joining()
         count = db.execute("SELECT count(*) FROM email_join WHERE made >= ?", (now.date().isoformat(),)).fetchone()[0]
         if count >= 20:
             raise Failure("access.joining_full")

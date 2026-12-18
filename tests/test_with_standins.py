@@ -6,6 +6,11 @@ from contextlib import closing
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
+from nm.front_door.accounts import Accounts
+from nm.installation import KEY
+from nm.shared.locking import find
+from nm.web_page import public
+
 from tests.test_programs import a_free_port, answers, folder, started  # noqa: F401 - `folder` is a fixture
 
 WORDS = "My client paid for a plot at Kondapur and the seller will not register it."
@@ -14,6 +19,9 @@ WORDS = "My client paid for a plot at Kondapur and the seller will not register 
 @pytest.mark.browser
 def test_sign_in_write_watch_and_read_the_reply(folder):  # noqa: F811
     port = a_free_port()
+    accounts = Accounts.in_folder(folder, find(folder / KEY), anyone=True, claims=lambda: public.INVENTED_DEMONSTRATION)
+    accounts.enter("google", "google-first-advocate", "first.advocate@example.com", confirmed=True)
+    accounts.close()
     nm = started("standins.start", folder, "--stop-when-input-closes", "--port", str(port))
     assert answers(port)
     with sync_playwright() as play, play.chromium.launch() as browser:
@@ -37,7 +45,12 @@ def test_sign_in_write_watch_and_read_the_reply(folder):  # noqa: F811
 
 
 @pytest.mark.browser
-def test_the_public_pilot_registers_and_signs_in_on_a_fresh_browser(folder):  # noqa: F811
+def test_the_closed_pilot_signs_in_on_a_fresh_browser(folder):  # noqa: F811
+    # S38 closes real joining; preserve the sign-in controls using explicitly invented, pre-established accounts.
+    accounts = Accounts.in_folder(folder, find(folder / KEY), claims=lambda: public.INVENTED_DEMONSTRATION)
+    for width in (390, 1280):
+        accounts.email_access().register(f"new.advocate{width}@example.test", "autumnfield3", "autumnfield3", "fixture")
+    accounts.close()
     port = a_free_port()
     child = started("standins.start", folder, "--real-sign-in", "--stop-when-input-closes", "--port", str(port))
     try:
@@ -49,13 +62,8 @@ def test_the_public_pilot_registers_and_signs_in_on_a_fresh_browser(folder):  # 
                 password = "autumnfield3"
                 page.goto(f"http://127.0.0.1:{port}/")
                 page.get_by_role("link", name="Sign in").click()
-                page.get_by_role("button", name="Create an account").click()
-                expect(page.get_by_role("heading", name="Create an account")).to_be_visible()
+                expect(page.get_by_role("button", name="Create an account")).to_be_hidden()
                 page.get_by_label("Email address").fill(address)
-                page.get_by_label("New password").fill(password)
-                page.get_by_label("Confirm password").fill(password)
-                page.get_by_role("button", name="Create account").click()
-                expect(page.get_by_role("status")).to_have_text("Your account is ready. Sign in with your email address and password.")
                 expect(page.get_by_role("button", name="Forgot your password?")).to_be_hidden()
                 expect(page.get_by_label("Six-digit code")).to_be_hidden()
                 page.get_by_label("Password", exact=True).fill(password)

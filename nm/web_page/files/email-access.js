@@ -10,7 +10,7 @@ const steps = {
   "confirm-device": "Confirm this device",
 };
 
-export function emailAccess(token, signedIn, emailCodes) {
+export function emailAccess(token, signedIn, emailCodes, joiningOpen = false) {
   const form = at("email-form"), email = at("email-address"), code = at("email-code"), password = at("email-password");
   const repeat = at("email-password-again");
   const submit = at("email-submit"), status = at("email-status"), notice = at("sign-in-told");
@@ -39,7 +39,7 @@ export function emailAccess(token, signedIn, emailCodes) {
     password.autocomplete = newPassword ? "new-password" : "current-password";
     password.minLength = newPassword ? 6 : 0;
     at("email-password-label").textContent = newPassword ? "New password" : "Password";
-    at("email-join").hidden = !signingIn;
+    at("email-join").hidden = !signingIn || !joiningOpen;
     at("email-reset").hidden = !signingIn || !emailCodes;
     at("email-back").hidden = signingIn;
     at("email-resend").hidden = !confirming || step === "confirm-device";
@@ -78,7 +78,7 @@ export function emailAccess(token, signedIn, emailCodes) {
     event.preventDefault();
     send(action, Object.fromEntries(new FormData(form)));
   };
-  at("email-join").onclick = () => { if (!busy) show(emailCodes ? "join" : "register"); };
+  at("email-join").onclick = () => { if (!busy && joiningOpen) show(emailCodes ? "join" : "register"); };
   at("email-reset").onclick = () => { if (!busy) show("reset"); };
   at("email-back").onclick = () => { if (!busy) show("sign-in"); };
   at("email-resend").onclick = () => send(action.replace("confirm-", ""), { email: email.value });

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -38,13 +38,24 @@ class _Sent:
         return self
 
 
-def routes(pages: Mapping[str, str] = web_page.PAGES, files: Mapping[str, Path] = web_page.FILES) -> APIRouter:
+def routes(pages: Mapping[str, str] = web_page.PAGES, files: Mapping[str, Path] = web_page.FILES,
+           public_claims: Callable[[], web_page.Claims | None] = lambda: web_page.CLOSED) -> APIRouter:
     kept = {name: _Sent(path) for name, path in files.items()}
     router = APIRouter()
 
     def answer(request: Request, name: str) -> Response:
         if name not in kept:
             raise HTTPException(status_code=404)
+        if name in web_page.PUBLIC_NAMES:
+            # Public status is rendered fresh, including old static-file aliases.
+            plain = web_page.render(name, public_claims())
+            packed = len(plain) >= _SMALLEST_COMPRESSED and "gzip" in request.headers.get("accept-encoding", "")
+            tag = hashlib.sha256(plain).hexdigest()[:32]
+            headers = {"cache-control": "no-store", "vary": "Accept-Encoding", "etag": f'"{tag}{"-gzip" if packed else ""}"'}
+            if packed:
+                headers["content-encoding"] = "gzip"
+                plain = gzip.compress(plain, compresslevel=6, mtime=0)
+            return Response(plain, media_type=web_page.KINDS[".html"], headers=headers)
         file = kept[name].now()
         packed = file.small is not None and "gzip" in request.headers.get("accept-encoding", "")
         tag = f'"{file.tag}{"-gzip" if packed else ""}"'

@@ -8,7 +8,7 @@ const at = (id) => document.getElementById(id);
 const FIRST_TRY = 2000, SLOWEST_TRY = 30000;
 const NOT_SIGNED_IN = {
   "did-not-finish": "Signing in did not finish. Please try again.",
-  "not-open": "NM is not open to new accounts yet. If you have been let in, use the account with the address you gave.",
+  "not-open": "NM is not taking new accounts at present. If you already have an account, sign in with its existing method.",
 };
 const DOING = { waiting: "NM at work", running: "NM at work", paused: "paused", stopped: "stopped" };
 
@@ -277,7 +277,7 @@ async function begin(changed = null) {
     for (const way of me.ways_in) at(way).hidden = false;
     if (me.email_sign_in) {
       at("sign-in-how").hidden = true;
-      emailAccess(me.email_sign_in, begin, me.email_codes);
+      emailAccess(me.email_sign_in, begin, me.email_codes, me.joining_open);
     } else if (!me.ways_in.length) {
       at("sign-in-how").textContent = "There is no way to sign in to this copy of NM yet.";
       at("sign-in-note").hidden = true;
