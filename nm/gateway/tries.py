@@ -34,7 +34,8 @@ class Tries:
         self._sleep, self._places = sleep, threading.BoundedSemaphore(AT_ONCE)
         self._lock, self._quiet_until = threading.Lock(), 0.0
 
-    def until_answered(self, send: Callable[[float], Got], *, bound: float, failed: Callable[[Failure], object]) -> Got:
+    def until_answered(self, send: Callable[[float], Got], *, bound: float, failed: Callable[[Failure], object],
+                       retry_unknown: bool = True) -> Got:
         """`send` is given the seconds that are left. Each try that fails is told to `failed`."""
         ends = clock.running_seconds() + bound
         for wait in (*WAITS, None):
@@ -44,6 +45,8 @@ class Tries:
                     return send(max(1.0, ends - clock.running_seconds()))
             except Passing as passing:
                 failed(passing)
+                if passing.kind == "CostNotKnown" and not retry_unknown:
+                    raise
                 wait = None if wait is None else max(wait, passing.asked)
                 if wait is None or clock.running_seconds() + wait >= ends:
                     raise

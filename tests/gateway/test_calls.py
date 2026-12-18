@@ -104,12 +104,14 @@ def test_the_keys_of_a_connection_are_never_written_down(outside, monkeypatch):
 
 
 def test_a_failure_that_passes_is_tried_again_and_then_reported(outside):
-    assert outside.call(DOWN, None, answered("Yes."))["output"] == "Yes."
-    assert outside.waited == [2.0, 10.0]
+    assert outside.call(DOWN, answered("Yes."))["output"] == "Yes."
+    assert outside.waited == [2.0]
+    assert code_of(outside.call, None) == "gateway.provider_temporary"
+    assert outside.waited == [2.0], "an unknown-cost attempt must not be retried"
     failed = outside.rows("SELECT error, code FROM event WHERE part = 'gateway' ORDER BY rowid")
-    assert [row["error"] for row in failed] == ["TheirOwnFault", "CostNotKnown"], "a call cut off before its answer may have been paid for"
-    assert code_of(outside.call, DOWN, DOWN, DOWN, DOWN) == "gateway.provider_temporary" and outside.waited[2:] == [2.0, 10.0, 30.0]
-    assert [row["outcome"] for row in outside.rows(LOG)] == ["failed", "failed", "done", *["failed"] * 4]
+    assert [row["error"] for row in failed] == ["TheirOwnFault", "CostNotKnown"]
+    assert code_of(outside.call, DOWN, DOWN, DOWN, DOWN) == "gateway.provider_temporary" and outside.waited[1:] == [2.0, 10.0, 30.0]
+    assert [row["outcome"] for row in outside.rows(LOG)] == ["failed", "done", "failed", *["failed"] * 4]
 
 
 def test_while_the_provider_is_busy_every_call_waits(outside):

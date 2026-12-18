@@ -53,6 +53,11 @@ class Gateway:
                  public_list: str | None = None, tries: Callable[[], Tries] = Tries):
         self._folder, self._address, self._openai_at, self._google_at = folder, address, openai_at, google_at
         self._tries, self._tries_signing_in = tries(), tries()
+        # Only an explicitly supplied local TLS fixture may dispatch during Phase 1.
+        # Real model dispatch remains held until current funding, setting, intent,
+        # independent recovery, and trial authority have been proven together.
+        self._offline_model_fixture = (openai_at if public_list is not None and openai_at.host == "localhost"
+                                       and 1024 <= openai_at.port <= 65535 else None)
         self._connection = Connection(folder, public_list)
         if self._connection.exception:
             # The owner's exception (DR-026). It is recorded each time NM starts, so that nobody has to remember that it is there.
@@ -72,17 +77,19 @@ class Gateway:
     def _call_model(self, **call: Any) -> dict[str, Any]:
         sending = {"belongs_to": call["turn"], "step": call["step"], "processor": "openai", "material": MATTER_TEXT, "instructions": call["version"]}
         try:
-            model, key = self._may_be_sent(call)
+            model, _ = self._may_be_sent(call)
         except Failure as refused:
             records.outgoing(**sending, size=0, outcome="refused", code=refused.code)
             raise
         body = openai.request(model, call)
         return self._tries.until_answered(
-            lambda seconds: self._send(model, body, key, sending, seconds), bound=H29.bound,
+            lambda seconds: self._send(call, model, body, sending, seconds), bound=H29.bound, retry_unknown=False,
             failed=lambda failure: records.record_failure(failure, part="gateway", step=call["step"], belongs_to=call["turn"],
                                                           account=call["account"], matter=call["matter"], instructions=call["version"]))
 
     def _may_be_sent(self, call: dict[str, Any]) -> tuple[Model, str]:
+        if self._offline_model_fixture != self._openai_at:
+            raise Failure("gateway.not_allowed")
         model = MODELS.get(call["model"])
         if model is None:
             raise Failure("gateway.not_allowed")
@@ -90,18 +97,31 @@ class Gateway:
         check_version(call["version"], version_fingerprint(**{name: call[name] for name in ("job", "model", "effort", "instructions")}))
         return model, keys.find(self._folder, model.processor)
 
-    def _send(self, model: Model, body: bytes, key: str, sending: dict[str, Any], seconds: float) -> dict[str, Any]:
+    def _send(self, call: dict[str, Any], model: Model, body: bytes, sending: dict[str, Any], seconds: float) -> dict[str, Any]:
         """One try, and its line in the log of what left NM, however it ends."""
-        ended: dict[str, Any] = {"outcome": "done"}
         try:
-            answer = self._connection.ask(self._openai_at, openai.PATH, body, openai.headers(key), seconds=seconds)
+            current, key = self._may_be_sent(call)
+            if current != model:
+                raise Failure("gateway.not_allowed")
+        except Failure as refused:
+            records.outgoing(**sending, size=0, outcome="refused", code=refused.code)
+            raise
+        ended: dict[str, Any] = {"outcome": "done"}
+        size = len(body)
+        try:
+            answer = self._connection.ask(self._offline_model_fixture, openai.PATH, body, openai.headers(key), seconds=seconds)
             ended["their_number"] = openai.their_number(answer)
-            return openai.read(answer, model)
+            result = openai.read(answer, model)
+            if result["model"] != model.name:
+                raise Failure("gateway.not_allowed")
+            return result
         except Exception as error:
             ended |= {"outcome": "failed", "code": seen(error).code}
+            if isinstance(error, Failure) and (error.code == "gateway.connection_opened" or error.kind == "NotReached"):
+                size = 0
             raise
         finally:
-            records.outgoing(**sending, size=len(body), **ended)
+            records.outgoing(**sending, size=size, **ended)
 
     # ------------------------------------------------------------------------------------------------------------- signing in ---
 
