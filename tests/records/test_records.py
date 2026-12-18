@@ -1,11 +1,9 @@
 """Records (docs/03_design/part-12-records.md, section 7)."""
 import json
-import sqlite3
-from contextlib import closing
 
 import pytest
 
-from nm import installation, records
+from nm import records
 from nm.records.book import Book
 from nm.records.cards import H34, H35
 from nm.shared import identifiers
@@ -13,22 +11,14 @@ from nm.shared.failures import Failure
 
 
 @pytest.fixture
-def folder(tmp_path):
-    installation.make_store(tmp_path / "data")
-    return tmp_path / "data"
-
-
-@pytest.fixture
 def book(folder):
-    one = Book.in_folder("worker", folder)
+    one = Book.in_folder("worker", folder.path)
     yield one
     one.close()
 
 
 def kept(folder, table="event"):
-    with closing(sqlite3.connect(folder / "records.db")) as db:
-        db.row_factory = sqlite3.Row
-        return [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY rowid")]
+    return folder.rows(table)
 
 
 def an_event(book, **more):
@@ -95,32 +85,32 @@ def test_what_left_nm_has_a_line_of_its_own(folder, book):
 def test_when_the_records_cannot_be_written_the_work_goes_on_and_no_line_is_lost_or_doubled(folder, book, capsys):
     """F23: the file is out of reach for a while, as when the disk is full."""
     before = an_event(book)
-    writing, book._database.writing = book._database.writing, _cannot
+    writing, book._database.write = book._database.write, _cannot
     apart = [an_event(book) for _ in range(3)]
-    emergency = folder / "records-emergency-worker.jsonl"
+    emergency = folder.path / "records-emergency-worker.jsonl"
     lines = [json.loads(line)["row"] for line in emergency.read_text(encoding="utf-8").splitlines()]
     assert [line["event"] for line in lines[1:]] == apart and lines[0]["code"] == "records.unwritable"
     assert "FAILED records.unwritable (store.write_failed)" in capsys.readouterr().err
-    book._database.writing = writing
+    book._database.write = writing
     after = an_event(book)
     rows = [row["event"] for row in kept(folder)]
     assert rows == [before, lines[0]["event"], *apart, after] and not emergency.exists()
     assert "4 lines have moved across" in capsys.readouterr().err
 
 
-def _cannot():
+def _cannot(work):
     raise Failure("store.write_failed")
 
 
 def test_a_crash_while_lines_move_across_doubles_none(folder, book, monkeypatch):
-    writing, book._database.writing = book._database.writing, _cannot
+    writing, book._database.write = book._database.write, _cannot
     apart = an_event(book)
-    book._database.writing = writing
-    emergency = folder / "records-emergency-worker.jsonl"
+    book._database.write = writing
+    emergency = folder.path / "records-emergency-worker.jsonl"
     held = emergency.read_bytes()
     an_event(book)
     emergency.write_bytes(held + b'{"table": "event", "row": {"ev')  # as if the program had died before it emptied the file
-    again = Book.in_folder("worker", folder)
+    again = Book.in_folder("worker", folder.path)
     last = an_event(again)
     again.close()
     rows = [row["event"] for row in kept(folder)]
@@ -128,11 +118,11 @@ def test_a_crash_while_lines_move_across_doubles_none(folder, book, monkeypatch)
 
 
 def test_a_line_cut_off_by_a_crash_does_not_spoil_the_next(folder, book):
-    emergency = folder / "records-emergency-worker.jsonl"
+    emergency = folder.path / "records-emergency-worker.jsonl"
     emergency.write_bytes(b'{"table": "event", "row": {"ev')
-    writing, book._database.writing = book._database.writing, _cannot
+    writing, book._database.write = book._database.write, _cannot
     apart = an_event(book)
-    book._database.writing = writing
+    book._database.write = writing
     last = an_event(book)
     assert [row["event"] for row in kept(folder)][1:] == [apart, last]
 
@@ -140,16 +130,16 @@ def test_a_line_cut_off_by_a_crash_does_not_spoil_the_next(folder, book):
 def test_each_program_has_an_emergency_file_of_its_own(folder):
     names = []
     for program in ("worker", "web server"):
-        one = Book.in_folder(program, folder)
-        one._database.writing = _cannot
+        one = Book.in_folder(program, folder.path)
+        one._database.write = _cannot
         an_event(one)
         one.close()
-    names = sorted(path.name for path in folder.glob("records-emergency*"))
+    names = sorted(path.name for path in folder.path.glob("records-emergency*"))
     assert names == ["records-emergency-web-server.jsonl", "records-emergency-worker.jsonl"]
 
 
 def test_a_program_records_through_the_book_it_opened(folder, capsys):
-    records.open_book("worker", folder)
+    records.open_book("worker", folder.path)
     try:
         records.record_failure(ValueError("the sale deed of Plot 14"), part="worker")
     finally:

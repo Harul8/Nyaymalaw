@@ -24,10 +24,14 @@ def real(folder, key):
     store.close()
 
 
-@pytest.fixture(params=["the real store", "the stand-in"])
+@pytest.fixture(params=["the real store", "the stand-in", "PostgreSQL"])
 def store(request):
     """Every card's tests run on both, which is how the two are known to agree (shared.md, section 8)."""
-    one = standin.make() if request.param == "the stand-in" else request.getfixturevalue("real")
+    if request.param == "PostgreSQL":
+        key = request.getfixturevalue("key")
+        one = matter_store.MatterStore(request.getfixturevalue("pg_stores").new("matters", key), key)
+    else:
+        one = standin.make() if request.param == "the stand-in" else request.getfixturevalue("real")
     yield matter_store.asked_by_card(one)
     one.close()
 

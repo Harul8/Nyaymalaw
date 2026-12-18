@@ -14,7 +14,7 @@ import os
 import sqlite3
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -128,6 +128,11 @@ class Database:
             return True
         finally:
             previous.close()
+
+    def write[T](self, work: Callable[[sqlite3.Connection], T]) -> T:
+        """SQLite takes the writer lock before the first read. No automatic retries."""
+        with self.writing() as db:
+            return work(db)
 
     @contextmanager
     def reading(self) -> Iterator[sqlite3.Connection]:

@@ -52,3 +52,6 @@ tqdm==4.70.2                # used by transformers
 typer==0.29.3               # used by transformers
 typing-inspection==0.4.5    # used by fastapi and pydantic
 typing_extensions==4.16.0   # used by fastapi and pydantic
+psycopg==3.3.5              # PostgreSQL 17 disposable target
+psycopg-binary==3.3.5       # Windows CPython native driver for the same release
+tzdata==2026.4              # required by psycopg on Windows

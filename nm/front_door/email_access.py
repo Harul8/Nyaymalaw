@@ -5,6 +5,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 from nm.front_door import passwords
 from nm.front_door.accounts import open_session, write_account
@@ -12,6 +13,9 @@ from nm.shared import clock
 from nm.shared.database import Database
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
+
+if TYPE_CHECKING:
+    from nm.shared.postgres import Postgres
 
 DEVICE_LIFE = timedelta(days=30)
 PAUSE = timedelta(minutes=15)
@@ -43,7 +47,7 @@ def address_of(value: str) -> str:
 
 
 class EmailAccess:
-    def __init__(self, db: Database, key: Key, send: Callable[[Delivery], None] | None,
+    def __init__(self, db: Database | Postgres, key: Key, send: Callable[[Delivery], None] | None,
                  joining_open: Callable[[], bool]):
         self._db, self._key = db, key
         self.joining_open = joining_open
@@ -65,17 +69,21 @@ class EmailAccess:
         if password != repeated:
             raise Failure("access.password_weak", kind="Mismatch")
         passwords.check(password, email)
-        with self._db.writing() as db:
+
+        def reserve(db):
             self._require_joining()
             self._reserve_password(db, "registration", address, self._network(network), now)
+        self._db.write(reserve)
         kept = passwords.make(password)
-        with self._db.writing() as db:
+
+        def create(db):
             # Check under the same writer lock as insertion. The advertised private sign-in
             # address can never take over an account or consume a reserved address.
             if self._has_account(db, address) or db.execute("SELECT 1 FROM let_in WHERE email_fingerprint = ?", (address,)).fetchone():
                 raise Failure("access.signin_failed", kind="RegistrationUnavailable")
             account = self._join(db, email, address, kept, now)
             self._mark_way(db, account, _UNVERIFIED)
+        self._db.write(create)
 
     def request_code(self, purpose: str, value: str, network: str) -> Delivery | None:
         """Refuse an old caller without reading an identity or creating a code."""
@@ -84,21 +92,26 @@ class EmailAccess:
     def sign_in(self, value: str, password: str, device: str, network: str, browser: str) -> SignedIn:
         email = address_of(value)
         address, now = self._mark(email), clock.now()
-        with self._db.writing() as db:
+
+        def reserve(db):
             row = self._password(db, address)
             attempt = self._reserve_password(db, "password", address, self._network(network), now)
+            return row, attempt
+        row, attempt = self._db.write(reserve)
         account = row["account"] if row else None
         saved = row["credential"] if row else None
         credential = self._key.unlock(saved, f"accounts/{account}/password") if saved else None
         if not passwords.matches(password, credential):
             raise Failure("access.signin_failed", kind="EmailOrPassword")
-        with self._db.writing() as db:
-            db.execute("DELETE FROM access_attempt WHERE rowid = ?", (attempt,))
+
+        def authenticate(db):
+            db.execute("DELETE FROM access_attempt WHERE id = ?", (attempt,))
             row = self._password(db, address)
             if row is None or row["credential"] != saved:
                 raise Failure("access.signin_failed", kind="EmailOrPassword")
             self._refresh_legacy(db, row, password)
             return SignedIn(open_session(db, self._key, account, now))
+        return self._db.write(authenticate)
 
     def confirm(self, purpose: str, value: str, code: str, password: str = "", *, browser: str = "") -> SignedIn:
         """Version 1 cannot consume even a previously issued code."""
@@ -121,7 +134,8 @@ class EmailAccess:
         """Carry one credential in offline. An existing account is never linked or overwritten."""
         email = address_of(email)
         address = self._mark(email)
-        with self._db.writing() as db:
+
+        def carry_over(db):
             if self._owner_imported(db):
                 return False
             row = self._password(db, address)
@@ -136,6 +150,7 @@ class EmailAccess:
             account = self._add_password(db, email, address, clock.now(), credential, name)
             self._mark_way(db, account, _IMPORTED)
             return True
+        return self._db.write(carry_over)
 
     def _add_password(self, db, email: str, address: str, now, credential: str, name: str = "") -> str:
         account = write_account(db, self._key, email, address, clock.written(now))
@@ -182,5 +197,5 @@ class EmailAccess:
             (network, address, network, lane, after)).fetchone()
         if theirs >= 5 or nearby >= 20:
             raise Failure("access.too_many_tries")
-        return db.execute("INSERT INTO access_attempt (kind, address, network, at) VALUES (?, ?, ?, ?)",
-                          (lane, address, network, clock.written(now))).lastrowid
+        return db.execute("INSERT INTO access_attempt (kind, address, network, at) VALUES (?, ?, ?, ?) RETURNING id",
+                          (lane, address, network, clock.written(now))).fetchone()[0]

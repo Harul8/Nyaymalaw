@@ -24,6 +24,8 @@ class Turns(Shared):
     @staticmethod
     def _end_of_line(db: sqlite3.Connection) -> int:
         """A place in line is a number, not a time: a computer's clock moves in steps, and can be set back."""
+        if hasattr(db, "queue_position"):
+            return db.queue_position()
         return db.execute("SELECT coalesce(max(in_line), 0) + 1 FROM turn").fetchone()[0]
 
     def _start_turn(self, db: sqlite3.Connection, turn: str, matter: str, account: str, entry: int) -> None:

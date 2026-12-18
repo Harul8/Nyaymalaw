@@ -41,3 +41,33 @@ if hasattr(asyncio, "IocpProactor"):  # Windows' own way of connecting, which pa
 @pytest.fixture
 def reached_outside():
     return ReachedOutside
+
+
+@pytest.fixture(scope="session")
+def pg_pool(tmp_path_factory):
+    from nm import installation
+    from tests.pg_rehearsal import TestStores, temporary_cluster
+
+    with temporary_cluster() as cluster:
+        empty = tmp_path_factory.mktemp("pg_source") / "empty"
+        installation.make_store(empty)
+        yield TestStores(cluster, empty)
+
+
+@pytest.fixture
+def pg_stores(pg_pool):
+    try:
+        yield pg_pool
+    finally:
+        pg_pool.release()
+
+
+@pytest.fixture(autouse=True)
+def target_standins(request, monkeypatch):
+    """Keep failure scripts and production cards. Resolve a disposable target only on use."""
+    from standins import matter_store
+
+    def database(key):
+        return request.getfixturevalue("pg_stores").new("matters", key)
+
+    monkeypatch.setattr(matter_store, "FailsWhenTold", database)

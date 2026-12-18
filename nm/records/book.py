@@ -6,7 +6,7 @@ import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from nm import CODE_VERSION
 from nm.records.cards import H34, H35
@@ -15,6 +15,9 @@ from nm.records.shape import NAME, SHAPE
 from nm.shared import clock, failures, identifiers
 from nm.shared.database import Connection, Database
 from nm.shared.failures import Failure
+
+if TYPE_CHECKING:
+    from nm.shared.postgres import Postgres, Target
 
 #: Refused, not failed: NM did what it should.
 _REFUSALS = ("access.", "handover.refused")
@@ -63,7 +66,7 @@ class Book:
     """One program's way into the records file. When the file cannot be written, each line goes to the program's own emergency file,
     which no other program writes, and moves across, in order, once it can."""
 
-    def __init__(self, program: str, database: Database | None, emergency: Path | None):
+    def __init__(self, program: str, database: Database | Postgres | None, emergency: Path | None):
         self._program, self._database, self._emergency = program, database, emergency
         self._lock = threading.RLock()
         self.unavailable = self.gap = self.recovering = False
@@ -79,6 +82,11 @@ class Book:
     @classmethod
     def in_folder(cls, program: str, folder: Path) -> Book:
         return cls(program, Database(folder / NAME, SHAPE), folder / f"records-emergency-{program.replace(' ', '-')}.jsonl")
+
+    @classmethod
+    def on_target(cls, program: str, target: Target, folder: Path) -> Book:
+        from nm.shared.postgres import Postgres
+        return cls(program, Postgres(target, SHAPE, None), folder / f"records-emergency-{program.replace(' ', '-')}.jsonl")
 
     def close(self) -> None:
         if self._database is not None:
@@ -172,15 +180,16 @@ class Book:
                 if table == "event" and (line["event"], line["edge"]) in self._expired:
                     raise Gap
                 try:
-                    with self._database.writing() as db:
+
+                    def persist(db):
                         self._check_clock(db)
                         for row in journal.rows:
                             if line["at"] < deadline(row["at"]):
                                 self._insert(db, "event", row, replay=True)
-                            else:
-                                self._expired.add((row["event"], row["edge"]))
                         if not repeated:
                             self._insert(db, table, line)
+                    self._database.write(persist)
+                    self._expired.update((row["event"], row["edge"]) for row in journal.rows if line["at"] >= deadline(row["at"]))
                 except Failure as error:
                     if table != "event":
                         # An emergency diagnostic can never serve as permission to transmit.
@@ -221,8 +230,8 @@ class Book:
 
     @staticmethod
     def _check_clock(db: Connection) -> None:
-        latest = db.execute("SELECT max((SELECT coalesce(max(at), '') FROM event), "
-                            "(SELECT coalesce(max(at), '') FROM outgoing))").fetchone()[0]
+        latest = db.execute("SELECT coalesce(max(last_at),'') FROM (SELECT max(at) AS last_at FROM event "
+                            "UNION ALL SELECT max(at) FROM outgoing) AS latest").fetchone()[0]
         if latest > clock.written(clock.now()):
             raise Gap
 
@@ -240,7 +249,7 @@ class Book:
         prior = db.execute("SELECT * FROM event WHERE event=? AND edge=?", (row["event"], row["edge"])).fetchone()
         if prior is None:
             return None
-        original = {key: value for key, value in dict(prior).items() if value is not None}
+        original = {key: value for key, value in dict(prior).items() if key != "rowid" and value is not None}
         Book._same(original, row)
         return original
 

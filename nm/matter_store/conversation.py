@@ -24,6 +24,8 @@ class Conversation(Turns):
 
     @staticmethod
     def _next_number(db: sqlite3.Connection, matter: str) -> int:
+        if hasattr(db, "allocate"):
+            return db.allocate(matter, "M")
         return db.execute("SELECT coalesce(max(number), 0) + 1 FROM entry WHERE matter = ?", (matter,)).fetchone()[0]
 
     def _add_entry(self, db: sqlite3.Connection, matter: str, number: int, whose: str, words: str, turn: str, *,

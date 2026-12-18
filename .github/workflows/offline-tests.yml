@@ -28,6 +28,17 @@ jobs:
           python -m venv .venv
           .venv\Scripts\python -m pip install -r requirements.txt -r requirements-tests.txt
           .venv\Scripts\python -m playwright install chromium
+      - name: Verify the portable PostgreSQL used in the isolated tests
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'postgresql-17.12-4-windows-x64-binaries.zip'
+          Invoke-WebRequest -Uri 'https://get.enterprisedb.com/postgresql/postgresql-17.12-4-windows-x64-binaries.zip' -OutFile $archive
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne 'a8cc32b7b87f849fe02f53a07a08f5f3fea1941bd607d347f1454e0502806a08') {
+            throw 'Unexpected PostgreSQL archive'
+          }
+          $folder = Join-Path $env:RUNNER_TEMP 'nm-postgres'
+          Expand-Archive -LiteralPath $archive -DestinationPath $folder
+          "NM_TEST_PG_BIN=$folder\pgsql\bin" >> $env:GITHUB_ENV
       - name: The tests
         run: |
           .venv\Scripts\python -m pytest -rfE --tb=short | Tee-Object -FilePath tests.log

@@ -31,8 +31,13 @@ class Labels(Shared):
         if row is None:
             whole = self._key.fingerprint(matter, kind, document)
             known = db.execute("SELECT number FROM passage WHERE matter = ? AND kind = ? AND document = ?", (matter, kind, whole)).fetchone()
-            number = known["number"] if known else db.execute(
-                "SELECT coalesce(max(number), 0) + 1 FROM passage WHERE matter = ? AND kind = ?", (matter, kind)).fetchone()[0]
+            if known:
+                number = known["number"]
+            elif hasattr(db, "allocate"):
+                number = db.allocate(matter, kind)
+            else:
+                number = db.execute("SELECT coalesce(max(number), 0) + 1 FROM passage WHERE matter = ? AND kind = ?",
+                                    (matter, kind)).fetchone()[0]
             tied = (matter, "passage", kind, number, place)
             db.execute("INSERT INTO passage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (matter, kind, number, place, source, whole, self._lock(document, *tied, "held_as"),
@@ -51,7 +56,10 @@ class Labels(Shared):
         row = db.execute("SELECT number FROM dispute WHERE matter = ? AND named = ?", (matter, named)).fetchone()
         if row is not None:
             return {"label": f"X{row['number']}"}
-        number = db.execute("SELECT coalesce(max(number), 0) + 1 FROM dispute WHERE matter = ?", (matter,)).fetchone()[0]
+        if hasattr(db, "allocate"):
+            number = db.allocate(matter, "X")
+        else:
+            number = db.execute("SELECT coalesce(max(number), 0) + 1 FROM dispute WHERE matter = ?", (matter,)).fetchone()[0]
         db.execute("INSERT INTO dispute (matter, number, version, name, named, state, at, stamp) VALUES (?, ?, 1, ?, ?, 'proposed', ?, ?)",
                    (matter, number, self._lock(name, matter, "dispute", number, 1, "name"), named, moment_now(), stamp()))
         return {"label": f"X{number}"}
@@ -89,5 +97,5 @@ class Labels(Shared):
             self._resolve(db, account=account, matter=matter, label=one)
         if self._owned_turn(db, account, turn)["matter"] != matter:
             raise refused("H23 shown", "turn", "this turn is of another matter", "Name the matter's own turn.")
-        db.executemany("INSERT OR IGNORE INTO shown VALUES (?, ?, ?, ?, ?)", [(matter, one, turn, step, moment_now()) for one in labels])
+        db.executemany("INSERT INTO shown VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", [(matter, one, turn, step, moment_now()) for one in labels])
         return {}

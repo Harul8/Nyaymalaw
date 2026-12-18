@@ -33,6 +33,8 @@ BROKEN = {
     "another part's inside": ("nm/engine/lead.py", "from nm.front_door.headers import Headers"),
     "another part's inside, by a near name": ("nm/engine/lead.py", "from ..front_door import headers"),
     "shared uses a part": ("nm/shared/cards.py", "from nm.records import record_failure"),
+    "a second PostgreSQL driver": ("nm/front_door/accounts.py", "import psycopg"),
+    "another part imports the PostgreSQL adapter": ("nm/engine/lead.py", "from nm.shared.postgres import Target"),
     "a second place for databases": ("nm/engine/lead.py", "import sqlite3"),
     "the store opens one itself": ("nm/matter_store/store.py", "import sqlite3\nsqlite3.connect('x')"),
     "another part opens the matters file": ("nm/records/book.py", "Database(folder / 'matters.db', SHAPE)"),

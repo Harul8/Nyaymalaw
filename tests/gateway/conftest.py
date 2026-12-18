@@ -8,7 +8,6 @@ word in the clear, which Norton does not take for a locked connection.
 import datetime
 import json
 import socket
-import sqlite3
 import ssl
 import threading
 from functools import partial
@@ -132,9 +131,10 @@ def _begun_with_a_word(connect, there, *given, **named):
 class Outside:
     """NM's data folder, its gateway, and the pretend provider. The waits between tries are counted and not waited."""
 
-    def __init__(self, folder, authorities, monkeypatch):
+    def __init__(self, folder, authorities, monkeypatch, pg_stores):
         make_store(folder)
-        records.open_book("worker", folder)
+        self.database = pg_stores.new("records", None)
+        monkeypatch.setattr(records, "_book", records.Book("worker", self.database, folder / "records-emergency-worker.jsonl"))
         keys.keep(folder, "openai", KEY)
         self.folder, self.authorities, self.waited, self._providers = folder, authorities, [], []
         self.version = version_fingerprint(job="lead", model="luna", effort="medium", instructions=INSTRUCTIONS)
@@ -158,8 +158,7 @@ class Outside:
             "account": identifiers.new("user"), "matter": identifiers.new("matter")} | over)
 
     def rows(self, asked):
-        with sqlite3.connect(self.folder / "records.db") as db:
-            db.row_factory = sqlite3.Row
+        with self.database.reading() as db:
             return [dict(row) for row in db.execute(asked)]
 
     def close(self):
@@ -169,7 +168,7 @@ class Outside:
 
 
 @pytest.fixture
-def outside(tmp_path, authorities, monkeypatch):
-    one = Outside(tmp_path / "data", authorities, monkeypatch)
+def outside(tmp_path, authorities, monkeypatch, pg_stores):
+    one = Outside(tmp_path / "data", authorities, monkeypatch, pg_stores)
     yield one
     one.close()

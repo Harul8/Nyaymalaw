@@ -11,7 +11,6 @@ from nm.engine import Engine
 from nm.front_door import accounts
 from nm.front_door.door import Parts
 from nm.front_door.server import build
-from nm.shared.database import InMemory
 from nm.shared.locking import Key
 from nm.turn_runner import GoOn
 from nm.turn_runner.loop import Loop
@@ -27,10 +26,10 @@ from standins.web_server import add_the_pretend_page, sign_in_page
 class Whole:
     """`model` answers the lead. Without `working`, no worker runs, and a turn stays in line."""
 
-    def __init__(self, address: str, script=pretend, *, working=True, mail=None, password_only=False, claims=lambda: public.INVENTED_DEMONSTRATION, anyone=True):
+    def __init__(self, pg_stores, address: str, script=pretend, *, working=True, mail=None, password_only=False, claims=lambda: public.INVENTED_DEMONSTRATION, anyone=True):
         self.kept, self.stopping = standin_store.make(), threading.Event()
         self.store, self.model, key = matter_store.asked_by_card(self.kept), Scripted(script), Key.new()
-        self.accounts = accounts.Accounts(InMemory(accounts.SHAPE, key=key), key, anyone=anyone, claims=claims)
+        self.accounts = accounts.Accounts(pg_stores.new("accounts", key), key, anyone=anyone, claims=claims)
         email_access = self.accounts.email_access(mail) if mail is not None or password_only else None
         self.app = build(Parts(store=self.store, accounts=self.accounts, who_is=self.model.who_is,
                                sign_in_pages=lambda: dict.fromkeys(("google", "microsoft"), sign_in_page), own_addresses=frozenset({address}),
@@ -50,15 +49,16 @@ class Whole:
         if self.worker.is_alive():
             self.worker.join(10)
         self.kept.close()
+        self.accounts.close()
 
 
 @pytest.fixture
-def whole():
+def whole(pg_stores):
     """Makes one: `whole(address, script, working=...)`."""
     made = []
 
     def make(*given, **named):
-        made.append(Whole(*given, **named))
+        made.append(Whole(pg_stores, *given, **named))
         return made[-1]
     yield make
     for one in made:

@@ -227,7 +227,7 @@ def test_after_stop_no_step_starts():
 
 # -------------------------------------------------------------------------------------------------------------- crashes and stops ---
 
-def test_a_crash_at_any_save_ends_in_the_same_reply_with_no_call_made_twice():
+def test_a_crash_at_any_save_ends_in_the_same_reply_with_no_call_made_twice(pg_stores):
     """Every save of the turn is cut off in its turn, before it is made and after it, and the turn is then run again."""
     class Crash(BaseException):
         pass
@@ -268,6 +268,7 @@ def test_a_crash_at_any_save_ends_in_the_same_reply_with_no_call_made_twice():
     assert number == 4 + 3 * 3 + 6 + 1
     for cut_at in range(1, number + 1):
         for after in (False, True):
+            pg_stores.release()  # The preceding trial is finished. Reuse only its emptied test database.
             turn, saves = run(cut_at, after)
             made_twice = [step for step, count in turn.model.calls.items() if count > 1]
             if saves[-1] == "save_step" and not after and saves[-3:-1] == ["renew", "save_step"]:

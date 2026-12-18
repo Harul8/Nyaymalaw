@@ -8,7 +8,7 @@ import secrets
 import sqlite3
 import threading
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from nm import records
 from nm.shared import clock, identifiers
@@ -17,6 +17,9 @@ from nm.shared.database import Database
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
 from nm.shared.stamps import Stamp
+
+if TYPE_CHECKING:
+    from nm.shared.postgres import Postgres
 
 Answer = dict[str, Any]
 
@@ -44,7 +47,7 @@ def _canonical(fields: Answer) -> str:
 
 
 class Shared:
-    def __init__(self, database: Database, key: Key):
+    def __init__(self, database: Database | Postgres, key: Key):
         self._database, self._key = database, key
         self._let_go = threading.Event()
 
@@ -72,8 +75,9 @@ class Shared:
         return self._provide(card, task, in_one_look, news)
 
     def _writes(self, card: Card, task: str, work: Callable[..., Answer]) -> Callable[..., Answer]:
-        def in_one_transaction(**given: Any) -> Answer:
-            with self._database.writing() as db:
+        def in_one_transaction(**original: Any) -> Answer:
+            def save(db):
+                given = original.copy()
                 request = given.pop("request", None)
                 if request:
                     self._check_scope(db, given)
@@ -88,6 +92,7 @@ class Shared:
                     db.execute("INSERT INTO request VALUES (?, ?, ?, ?, ?)",
                                (given["account"], request, f"{card.number} {task}", json.dumps(receipt), moment_now()))
                 return answer
+            return self._database.write(save)
         return self._provide(card, task, in_one_transaction)
 
     def _provide(self, card: Card, task: str, work: Callable[..., Answer], news: Callable[..., bool] | None = None) -> Callable[..., Answer]:

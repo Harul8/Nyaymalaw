@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from nm.front_door.email_access import Delivery, EmailAccess
+    from nm.shared.postgres import Postgres, Target
 
 NAME = "accounts.db"
 
@@ -88,7 +89,7 @@ def upgrade(folder: Path, key: Key) -> bool:
 class Accounts:
     """Until joining is built (S24), an account is started only for someone whose address was named on the computer itself. `anyone` waives the address list for the pretend sign-in alone; it never opens joining."""
 
-    def __init__(self, database: Database, key: Key, *, anyone: bool = False,
+    def __init__(self, database: Database | Postgres, key: Key, *, anyone: bool = False,
                  claims: Callable[[], web_page.Claims | None] | None = None):
         self._database, self._key, self._anyone = database, key, anyone
         self.public_claims = claims or (lambda: web_page.CLOSED)
@@ -97,6 +98,12 @@ class Accounts:
     def in_folder(cls, folder: Path, key: Key, *, anyone: bool = False,
                   claims: Callable[[], web_page.Claims | None] | None = None) -> Accounts:
         return cls(Database(folder / NAME, SHAPE, key=key), key, anyone=anyone, claims=claims)
+
+    @classmethod
+    def on_target(cls, target: Target, key: Key, *, anyone: bool = False,
+                  claims: Callable[[], web_page.Claims | None] | None = None) -> Accounts:
+        from nm.shared.postgres import Postgres
+        return cls(Postgres(target, SHAPE, key), key, anyone=anyone, claims=claims)
 
     def close(self) -> None:
         self._database.close()
@@ -111,8 +118,10 @@ class Accounts:
 
     def let_in(self, email: str) -> None:
         """From now on, whoever the provider confirms has this address may start an account. Only its keyed fingerprint is kept."""
-        with self._database.writing() as db:
-            db.execute("INSERT OR IGNORE INTO let_in VALUES (?, ?)", (self._address(email), clock.written(clock.now())))
+
+        def allow(db):
+            db.execute("INSERT INTO let_in VALUES (?, ?) ON CONFLICT DO NOTHING", (self._address(email), clock.written(clock.now())))
+        self._database.write(allow)
 
     def _address(self, email: str) -> str:
         return self._key.fingerprint("email", email.strip().casefold())
@@ -122,7 +131,8 @@ class Accounts:
         number for them, never by their address: an address can change hands, and two accounts are never joined because theirs match."""
         way = self._key.fingerprint("way in", provider, number)
         now = clock.now()
-        with self._database.writing() as db:
+
+        def authenticate(db):
             found = db.execute("SELECT account FROM way_in WHERE number_fingerprint = ?", (way,)).fetchone()
             if found:
                 account = found["account"]
@@ -133,6 +143,7 @@ class Accounts:
                 account = write_account(db, self._key, email, self._address(email), clock.written(now))
                 db.execute("INSERT INTO way_in VALUES (?, ?, ?)", (way, account, provider))
             return open_session(db, self._key, account, now)
+        return self._database.write(authenticate)
 
     def who(self, secret: str | None) -> str | None:
         """The account whose live session this is, or None. A session that has run out is removed when it is next used."""
@@ -148,13 +159,17 @@ class Accounts:
             self.leave(secret)
             return None
         if last_used + USE_NOTED_EVERY <= now:
-            with self._database.writing() as db:
+
+            def refresh(db):
                 db.execute("UPDATE session SET last_used = ? WHERE secret_fingerprint = ?", (clock.written(now), mark))
+            self._database.write(refresh)
         return row["account"]
 
     def leave(self, secret: str) -> None:
-        with self._database.writing() as db:
+
+        def remove(db):
             db.execute("DELETE FROM session WHERE secret_fingerprint = ?", (self._mark(secret),))
+        self._database.write(remove)
 
     def contact_unconfirmed(self, account: str) -> bool:
         """A password address, including an imported one, has no mailbox proof in version 1."""
