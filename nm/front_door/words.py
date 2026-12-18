@@ -6,6 +6,10 @@ from nm.shared.failures import UNCLASSIFIED
 
 _SAVED = "Everything you wrote is saved."
 TOLD = {
+    "upload.unchecked": "Safety scan unavailable. The paper remains on hold. Retry after clearance is restored.",
+    "upload.malware": "The safety scan refused this file. Cancel it and choose a safe source.",
+    "paper.kind_not_read": "Only the approved two-page exercise PDFs can be read. Cancel this upload.",
+    "paper.unreadable_now": "The two visible pages could not be confirmed. Keep the original and check the file.",
     "access.not_signed_in": "Please sign in.",
     "access.not_yours": "This could not be found.",
     "access.other_site": "Please reload this page, and try again.",

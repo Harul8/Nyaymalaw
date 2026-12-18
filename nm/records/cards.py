@@ -15,6 +15,9 @@ _belongs_to = identifier("turn", "job", "request")
 _step = either(
     written_as("a numbered engine step", r"turn-[23456789abcdefghijkmnpqrstuvwxyz]{16}/(?:lead/[0-9]+|library/[0-9]+/[0-9]+)"),
     one_of("run", "exception", "H1 start", "H1 return", "H1 session", "H1 sign_out", "H1 email_access", "H2 send", "H3 send",
+           "H2 paper_start", "H2 paper_part", "H2 paper_finalise", "H2 paper_cancel", "H2 paper_submit",
+           "H3 paper_start", "H3 paper_part", "H3 paper_finalise", "H3 paper_cancel", "H3 paper_submit",
+           "H7 paper_pages", "H65 paper_pages",
            "H5 follow", "H7 list", "H7 open", "H7 passage", "H15 run_turn", "H16 read_inbox", "H19 search",
            "H23 give_out", "H23 name_dispute", "H23 resolve", "H23 shown", "H26 save_reply", "H28 find_step", "H28 save_step",
            "H33 who_is", "H34 write", "H44 conversation", "H44 disputes", "H48 waiting", "H48 running", "H48 claim",

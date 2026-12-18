@@ -24,11 +24,41 @@ _library_name = written_as("the library's own name for it, on one line", r"\S(?:
 _document = required(_library_name, "the library's own name for the Act's provision, or for the judgment")
 _place = optional(written_as("a paragraph as the judgment numbers it", r"[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*"), "for a judgment, the paragraph", "17")
 
+# S35. One ordered paper per submission. The browser never supplies the
+# account or authenticated document binding. Every child has a distinct ID.
+_paper = required(identifier("paper"), "the server-assigned quarantine handle")
+_scope = {"account": _account, "request": _request,
+          "matter": required(either(identifier("matter"), one_of("new")), "intended parent"),
+          "binding": required(fingerprint(), "session and volatile document binding"),
+          "expected_revision": required(whole_number(), "observed message revision"),
+          "length": required(whole_number(1, 65536), "total bytes in the single document"),
+          "digest": required(fingerprint(), "digest over the complete ordered bytes")}
+_bound = {**_scope, "paper": _paper}
+_staged = {"paper": _paper, "state": required(one_of("started", "received", "cleared", "cancelled", "infected"), "disposition")}
+PAPER_COMMANDS = {
+    "paper_start": Task("Reserve quarantine without starting work.", _scope, _staged),
+    "paper_part": Task("Append exactly one ordered chunk.", {**_bound,
+        "position": required(whole_number(0, 31), "zero-based part index"),
+        "chunk": required(words(), "base64 bytes")}, _staged),
+    "paper_finalise": Task("Verify the bytes and obtain scanner evidence.", _bound, _staged),
+    "paper_cancel": Task("Dispose of an unsubmitted upload.", _bound, _staged),
+    "paper_submit": Task("Append one cleared paper and the accompanying message.", {
+        **_bound, "words": required(words(), "the advocate message")}, {
+        "paper": _paper, "state": required(one_of("submitted", "infected"), "terminal disposition"),
+        "entry": optional(label("M"), "saved message if accepted"),
+        "matter": optional(identifier("matter"), "saved matter if accepted"),
+        "turn": optional(identifier("turn"), "queued work if accepted")}),
+}
+PAPER_PAGES = Task("Open the original cleared evaluator pages.", {"account": _account, "matter": _matter},
+                   {"papers": required(many(group(paper=_paper, pages=required(many(group(
+                       anchor=required(label("D"), "stable original page"), image=required(words(), "rendered page"), text=required(words(), "visible text"),
+                       quote=required(words(), "exact cited words"))), "ordered pages"))), "cleared papers")})
+PAPER_FAILURES = ("upload.unchecked", "upload.malware", "paper.kind_not_read", "paper.unreadable_now")
+
 H3 = Card(
     "H3", "Add to the conversation", "matter store", "front door",
     "Save what the advocate sent. The message and its turn are saved together, so neither is ever without the other.",
-    # Papers, sent in pieces, come with S35.
-    {"send": Task("Saves the message, and either adds it to the matter's open turn or puts a new turn in line.", takes={
+    {**PAPER_COMMANDS, "send": Task("Saves the message, and either adds it to the matter's open turn or puts a new turn in line.", takes={
         "account": _account,
         "matter": required(either(identifier("matter"), one_of("new")), "the matter, or new to start one"),
         "words": required(words(), "the message, as the advocate wrote it"),
@@ -43,7 +73,7 @@ H3 = Card(
         "state": required(one_of("waiting", "running", "stopped"), "the turn's state at acceptance; current authority comes from H48/H7"),
         "ahead": required(whole_number(), "turns waiting ahead at acceptance, not current status"),
     })},
-    failures=ALWAYS, side_effects="The entry and its turn are saved", bound=1, version=2)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="The entry and its turn are saved", bound=1, version=2)
 
 H23 = Card(
     "H23", "Labels", "matter store", "authority sources, code's checks and the engine",
@@ -145,7 +175,7 @@ H7 = Card(
     "H7", "Matters and the board", "matter store", "front door",
     "Everything the advocate's page shows or does with whole matters.",
     # The board comes with S11; renaming, deleting and the archive with S18.
-    {"list": Task("Each of the account's matters, the latest first, with what to know before opening it.", takes={"account": _account}, gives={
+    {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's matters, the latest first, with what to know before opening it.", takes={"account": _account}, gives={
         "matters": required(many(group(
             matter=_matter, name=required(words(), "its name, or the first words of its first message until it has one"),
             state=required(one_of("current", "archived"), "whether it is in the archive"),
@@ -177,7 +207,7 @@ H7 = Card(
          "account": _account, "matter": _matter, "entry": required(label("M"), "the reply"),
          "source": required(whole_number(1), "which of the sources it cites, in the order that opening it gives"),
      }, gives={"called": required(words(), "where it points, as it is named to a reader"), "words": required(words(), "its exact words")})},
-    failures=ALWAYS, side_effects="None; following does not acknowledge work", bound=1, version=2)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=2)
 
 H16 = Card(
     "H16", "Read the inbox", "matter store", "the engine, before each of the lead's steps and once more before the reply is saved",

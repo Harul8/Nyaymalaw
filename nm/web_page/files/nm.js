@@ -2,6 +2,7 @@
 // door, and what is typed is kept only in this page's memory, never in the browser's storage, because chambers share computers.
 
 import { laidOut, quotedBefore, withMarked } from "/static/reply.js";
+import { papers } from "/static/papers.js";
 import { emailAccess } from "/static/email-access.js";
 
 const at = (id) => document.getElementById(id);
@@ -22,9 +23,9 @@ class Refused extends Error {
   constructor(status, told) { super(told); this.status = status; this.told = told; }
 }
 
-async function ask(address, change) {
+async function ask(address, change, keepalive = false) {
   const answer = await fetch(address, change === undefined ? {} : {
-    method: "POST", headers: { "content-type": "application/json", "x-nm-page": page.value }, body: JSON.stringify(change),
+    method: "POST", keepalive, headers: { "content-type": "application/json", "x-nm-page": page.value }, body: JSON.stringify(change),
   });
   const said = await answer.json().catch(() => ({}));
   if (answer.ok) return said;
@@ -133,7 +134,7 @@ async function showMatters() {
     link.href = `#${matter.matter}`;
     if (matter.matter === page.matter) link.setAttribute("aria-current", "page");
     const mark = matter.question_waiting ? "NM asks" : matter.new_reply && matter.matter !== page.matter ? "new reply" : DOING[matter.doing];
-    if (mark) link.append(" ", made("span", mark, "mark-of-work"));
+    if (mark && !page.papers) link.append(" ", made("span", mark, "mark-of-work"));
     item.append(link);
     return item;
   }));
@@ -147,7 +148,7 @@ function take(news) {
   at("matter-name").textContent = news.name;
   document.title = `${news.name} – Nyaymalaw`;
   news.entries.forEach(showEntry);
-  showProgress(news);
+  if (!page.papers) showProgress(news);
   if (news.entries.length) at("conversation").lastElementChild.scrollIntoView({ block: "nearest" });
 }
 
@@ -184,6 +185,7 @@ async function open(matter) {
   if (page.shown !== undefined) drafts.set(page.shown, at("words").value);
   stopFollowing();
   Object.assign(page, { matter, shown: matter ?? "new", last: 0, revision: matter ? null : 0, tries: 0, doing: "" });
+  if (page.papers) page.papers(matter);
   for (const id of ["connection", "send-told"]) say(id);
   at("progress").hidden = true;
   closeReading(false);
@@ -206,7 +208,7 @@ async function open(matter) {
   } catch (refused) {
     if (page.matter === matter && refused.status !== 401) {
       at("matter-name").textContent = refused.told ?? "NM cannot be reached just now.";
-      at("write").hidden = refused.status === 404;
+      at("write").hidden = !!page.papers || refused.status === 404;
     }
   }
   await showMatters();
@@ -214,7 +216,7 @@ async function open(matter) {
 
 function openWhatTheAddressSays() {
   const matter = location.hash.slice(1);
-  at("write").hidden = false;
+  at("write").hidden = !!page.papers;
   open(matter || null).then(() => at(matter ? "matter-name" : "start-title").focus({ preventScroll: true })).catch(() => {});
 }
 
@@ -329,6 +331,7 @@ async function begin(changed = null) {
   page.value = me.page_value;
   page.person = me.person;
   page.emailSignIn = me.email_enabled;
+  if (me.paper_evaluation) page.papers = papers(page, ask, newRequest);
   at("contact-status").hidden = !me.contact_unconfirmed;
   at("work").hidden = at("places").hidden = false;
   if (changed) say("password-changed", `Your password was changed on ${when(changed)}.`);

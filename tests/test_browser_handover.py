@@ -7,6 +7,7 @@ loss and refuses it while a previous private screen may survive.
 from __future__ import annotations
 
 import os
+import re
 import socket
 import sqlite3
 import threading
@@ -335,7 +336,11 @@ def test_st41_independent_losses_hold_private_bytes(tmp_path,lost):
         if lost=="vanished":
             a.close()
         b.get_by_role("button",name="Open private view").click()
-        expect(b.get_by_role("status")).to_contain_text("held" if lost in ("worker","lock","suspension") else "Waiting." if lost=="vanished" else "Server holds")
+        if lost == "vanished":
+            expect(b.get_by_role("status")).to_have_text(re.compile(
+                r"^(?:Local (?:lock|worker) held\. Waiting\.|Server holds private material\. Return to the earlier view\.)$"))
+        else:
+            expect(b.get_by_role("status")).to_contain_text("held" if lost in ("worker","lock","suspension") else "Server holds")
         expect(b.locator("#private")).to_be_hidden()
         assert store.counts()=={"A":1}
         if not a.is_closed():
@@ -360,7 +365,7 @@ def test_st41_independent_losses_hold_private_bytes(tmp_path,lost):
             assert store.counts()=={"A":1}
         else:
             # No known safe retirement from a disappeared client. Denial is a feasibility outcome.
-            assert store.current()["actor"]=="A"
+            assert store.current()["actor"]=="A" and store.receipts()==[]
         if second:
             assert not extra
             second.close()

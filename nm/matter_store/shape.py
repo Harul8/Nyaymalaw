@@ -10,7 +10,7 @@ from nm.shared.database import Shape
 
 NAME = "matters.db"
 
-SHAPE = Shape("matters", 1, """
+SHAPE = Shape("matters", 2, """
 CREATE TABLE matter (
   id TEXT NOT NULL PRIMARY KEY, account TEXT NOT NULL, title BLOB, began TEXT NOT NULL, last_message TEXT NOT NULL,
   last_opened TEXT, changes INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0,
@@ -70,6 +70,11 @@ CREATE TABLE dispute (
 CREATE TABLE shown (
   matter TEXT NOT NULL REFERENCES matter, label TEXT NOT NULL, turn TEXT NOT NULL REFERENCES turn, step TEXT NOT NULL,
   at TEXT NOT NULL, PRIMARY KEY (matter, label, turn, step)) STRICT;
+
+CREATE TABLE paper_intake (
+  id TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, matter TEXT NOT NULL,
+  state TEXT NOT NULL, expires TEXT NOT NULL, packet BLOB) STRICT;
+CREATE INDEX intake_owner ON paper_intake (account, matter, state);
 
 CREATE TABLE request (
   account TEXT NOT NULL, number TEXT NOT NULL, card TEXT NOT NULL, answer TEXT NOT NULL, at TEXT NOT NULL,

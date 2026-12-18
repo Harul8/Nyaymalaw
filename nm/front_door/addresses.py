@@ -2,6 +2,7 @@
 (docs/03_design/part-02-front-door.md, section 3.3)."""
 from __future__ import annotations
 
+import hmac
 import json
 import threading
 from collections.abc import AsyncIterator, Callable
@@ -15,7 +16,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response, Streamin
 
 from nm import records
 from nm.front_door.accounts import LONGEST_SESSION, new_secret
-from nm.front_door.cards import H1, H2, H5
+from nm.front_door.cards import H1, H2, H5, H65
 from nm.front_door.door import Door
 from nm.front_door.email_access import SignedIn
 from nm.front_door.words import told
@@ -35,6 +36,7 @@ ONE_STREAM_SECONDS = 30 * 60
 STREAMS_AT_ONCE = 200
 
 _STATUS = {"access.not_signed_in": 401, "access.not_yours": 404, "access.other_site": 403, "access.signin_failed": 403, "handover.refused": 400,
+           "upload.unchecked": 423, "upload.malware": 422, "paper.kind_not_read": 422, "paper.unreadable_now": 422,
            "store.busy": 503, "access.code_refused": 400, "access.password_weak": 400, "access.too_many_tries": 429,
            "access.codes_limit": 429, "access.joining_full": 429, "records.unwritable": 503}
 
@@ -119,6 +121,8 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 prepared = JSONResponse(methods | {"email_sign_in": door.sign_in_value(browser), "email_codes": access.email_codes, "joining_open": access.joining_open()})
                 return _with(prepared, BROWSER, browser, 60 * 60)
             mode = {"email_enabled": True} if access is not None else {}
+            if door.paper_evaluator(account):
+                mode["paper_evaluation"] = True
             return {"signed_in": True, **door.for_the_page(session, account), **mode}
         return answer(request, "H1 session", H1.bound, look, signed_in=False)
 
@@ -157,6 +161,49 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 return JSONResponse({"told": words}, status_code=_STATUS.get(failure.code, 500))
 
     # --------------------------------------------------------------------------------------------------------------- the work ---
+
+    @router.post("/api/papers/{action}")
+    async def paper_command(request: Request, action: str) -> Response:
+        data = bytearray()
+        if request.headers.get("content-type", "").split(";")[0] != "application/json":
+            return Response(status_code=415)
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > 8192:
+                return Response(status_code=413)
+            data.extend(chunk)
+
+        def act(account: str) -> dict[str, Any]:
+            session = request.cookies[SESSION]
+            try:
+                fields = json.loads(data, object_pairs_hook=_unique_fields)
+                if not isinstance(fields, dict) or fields.keys() & {"account", "binding"}:
+                    raise ValueError
+                view = fields.pop("view", None)
+                if not identifiers.is_identifier(view, "request"):
+                    raise ValueError
+                for value in fields.values():
+                    if isinstance(value, str):
+                        value.encode("utf-8")
+            except (ValueError, UnicodeError, RecursionError):
+                raise Failure("handover.refused") from None
+            fields["binding"] = hmac.digest(session.encode(), view.encode(), "sha256").hex()
+            saved = door.paper("paper_" + action, account, fields)
+            if door.who(session) != account or not door.paper_evaluator(account):
+                raise Failure("access.not_signed_in")
+            return {**saved, "request": fields["request"]}
+
+        if action not in {"start", "part", "finalise", "cancel", "submit"}:
+            return Response(status_code=404)
+        return await run_sync(lambda: answer(request, "H2 paper_" + action, H2.bound, act, change=True))
+
+    @router.get("/api/papers/{matter}")
+    def paper_evidence(request: Request, matter: str) -> Response:
+        def read(account: str) -> dict[str, Any]:
+            result = door.paper("paper_pages", account, {"matter": matter})
+            if door.who(request.cookies.get(SESSION)) != account or not door.paper_evaluator(account):
+                raise Failure("access.not_signed_in")
+            return result
+        return answer(request, "H65 paper_pages", H65.bound, read)
 
     @router.post("/api/messages")
     async def send(request: Request) -> Response:

@@ -6,6 +6,7 @@ Who is asking comes from the signed-in session, never from the request. So `acco
 from __future__ import annotations
 
 from nm.gateway.cards import PROVIDERS
+from nm.matter_store.cards import PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES
 from nm.shared.cards import Card, Task, either, group, identifier, many, moment, one_of, optional, required, whole_number, words, written_as
 
 _account = required(identifier("user"), "the account, from the session")
@@ -33,8 +34,7 @@ H1 = Card(
 H2 = Card(
     "H2", "Send a message", "front door", "web page",
     "Take what the advocate sent, and say it was received only once it is saved.",
-    # Files come with S35, and the allowance is looked at first from S26.
-    {"send": Task("Passes the message to the matter store, which saves it and queues or continues the turn.", takes={
+    {**PAPER_COMMANDS, "send": Task("Passes the message to the matter store, which saves it and queues or continues the turn.", takes={
         "account": _account,
         "matter": required(either(identifier("matter"), one_of("new")), "the matter, or new to start one"),
         "words": required(words(), "the message"),
@@ -46,7 +46,7 @@ H2 = Card(
         "number": required(whole_number(1), "the message's place in the conversation"),
         "request": required(identifier("request"), "the submitted operation confirmed by this receipt"),
         "ahead": required(whole_number(), "how many turns were ahead at acceptance; current status comes from H5")})},
-    failures=("store.busy", "store.write_failed", "access.not_yours"), side_effects="The message and its turn are saved", bound=1, version=2)
+    failures=("store.busy", "store.write_failed", "access.not_yours") + PAPER_FAILURES, side_effects="The message and its turn are saved", bound=1, version=2)
 
 _entry = {
     "number": required(whole_number(1), "its place in the conversation"),
@@ -56,6 +56,13 @@ _entry = {
     "at": required(moment(), "when"),
     "answers": optional(whole_number(1), "the place of the question it answers"),
 }
+
+# Isolated synthetic projection only. S43 must provide the full live delivery guard.
+H65 = Card(
+    "H65", "Evaluator source", "front door", "web page",
+    "Show original pages only for the explicitly approved synthetic evaluation.",
+    {"paper_pages": PAPER_PAGES}, failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES,
+    side_effects="None", bound=1)
 
 H5 = Card(
     "H5", "Progress", "front door", "web page",

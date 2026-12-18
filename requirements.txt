@@ -5,6 +5,7 @@
 fastapi==0.168.1            # the web server's addresses and answers
 uvicorn==0.57.0             # runs the web server
 cryptography==51.0.1        # locks matter content and personal details (DD-2)
+pypdfium2==5.15.2            # local rendering of cleared synthetic text PDFs in the isolated paper evaluator
 certifi==2026.11.20         # the public list of certificate authorities, kept with NM's code and not the computer's (DR-019)
 
 # Chosen for NM: searching the library on this computer (DQ-25, DR-027)

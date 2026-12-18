@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from nm.front_door.accounts import Accounts, new_secret
-from nm.front_door.cards import H1, H2, H5
+from nm.front_door.cards import H1, H2, H5, H65, PAPER_COMMANDS
 from nm.front_door.email_access import EmailAccess
 from nm.front_door.words import told
 from nm.gateway.cards import H33
@@ -31,6 +31,8 @@ class Parts:
     #: NM's own addresses, such as https://nyaymalaw.in. A change is taken only from a page of one of these.
     own_addresses: frozenset[str]
     email_access: Callable[[], EmailAccess | None] = lambda: None
+    # Only a separately authorised synthetic evaluator can use this provisional paper route.
+    paper_evaluator: Callable[[str], bool] = lambda _: False
 
 
 class Door:
@@ -41,6 +43,14 @@ class Door:
         self.sign_out = H1.provides("sign_out", self._sign_out)
         self.send = H2.provides("send", self._send)
         self.follow = H5.provides("follow", self._follow)
+        self.paper_evaluator = parts.paper_evaluator
+
+    def paper(self, action: str, account: str, fields: dict[str, Any]) -> dict[str, Any]:
+        if not self.paper_evaluator(account) or action not in (*PAPER_COMMANDS, "paper_pages"):
+            raise Failure("access.not_yours")
+        card = H65 if action == "paper_pages" else H2
+        receiver = card.provides(action, getattr(self._parts.store, action))
+        return card.uses(action, receiver)(account=account, **fields)
 
     # ---------------------------------------------------------------------------------------------------- what stands before all ---
 
