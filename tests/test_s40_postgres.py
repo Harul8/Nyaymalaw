@@ -1,10 +1,13 @@
 """S40. All cluster credentials, stores and records are short-lived local inventions."""
 import hashlib
 import json
+import os
+import subprocess
 import time
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
+from pathlib import Path
 from threading import Barrier
 
 import psycopg
@@ -20,7 +23,7 @@ from nm.shared import identifiers
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
 from nm.shared.postgres import AREAS
-from tests.pg_rehearsal import import_synthetic, publish, restore, temporary_cluster
+from tests.pg_rehearsal import Cluster, _grant_runner_access, import_synthetic, publish, restore, temporary_cluster
 from tests.test_s2_invariants import M1, _served, _screenshot
 from tests.test_s3_invariants import _answer, _new, _send_to
 
@@ -533,3 +536,31 @@ def test_it3_pg_second_writer_acknowledges_before_worker_final_check(target):
     assert store.save_reply(**current) == store.save_reply(**current) == {"saved": "yes", "state": "done", "entry": "M3"}
     assert [entry["words"] for entry in store.conversation(account=actor, matter=matter)["entries"]] == [
         MARKER, correction["words"], "Updated"]
+
+def test_hosted_directory_grants_only_the_runner_identity(tmp_path, monkeypatch):
+    sid = "S-1-5-21-1-2-3-1001"
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("NM_TEST_RUNNER_SID", sid)
+    asked = []
+    monkeypatch.setattr(subprocess, "run", lambda args, **options: asked.append((args, options)))
+    _grant_runner_access(tmp_path)
+    assert len(asked) == 1
+    args, options = asked[0]
+    assert args == [Path(os.environ["SystemRoot"]) / "System32" / "icacls.exe",
+                    tmp_path.resolve(), "/grant", f"*{sid}:(OI)(CI)M"]
+    assert options["check"] and "shell" not in options
+    monkeypatch.setenv("NM_TEST_RUNNER_SID", "BUILTIN\\Users")
+    with pytest.raises(RuntimeError, match="Missing authenticated Windows runner user SID"):
+        _grant_runner_access(tmp_path)
+    assert len(asked) == 1
+
+
+def test_initdb_failure_reports_native_reason_without_credentials(tmp_path, monkeypatch):
+    cluster = Cluster(tmp_path / "data")
+    def fails(args, **options):
+        raise subprocess.CalledProcessError(1, args, output=f"initialising {cluster.credentials['bootstrap']}",
+                                           stderr=f"native access failure {cluster.credentials['accounts']}")
+    monkeypatch.setattr(subprocess, "run", fails)
+    with pytest.raises(RuntimeError, match="native access failure") as error:
+        cluster.run("initdb")
+    assert all(secret not in str(error.value) for secret in cluster.credentials.values())

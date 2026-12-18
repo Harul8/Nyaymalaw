@@ -43,8 +43,17 @@ class Cluster:
             env.update(PGHOST="127.0.0.1", PGSSLMODE="disable", PGGSSENCMODE="disable",
                         PGPORT=str(self.port), PGUSER="bootstrap", PGPASSWORD=self.credentials["bootstrap"])
         stream = subprocess.DEVNULL if program == "pg_ctl" else subprocess.PIPE
-        return subprocess.run([self.bin / (program + ".exe"), *args], env=env, check=True, text=True, stdout=stream, stderr=stream,
-                              timeout=60, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+        try:
+            return subprocess.run([self.bin / (program + ".exe"), *args], env=env, check=True, text=True, errors="replace",
+                                  stdout=stream, stderr=stream, timeout=60,
+                                  creationflags=subprocess.CREATE_NO_WINDOW).stdout
+        except subprocess.CalledProcessError as error:
+            if program != "initdb":
+                raise
+            detail = "\n".join((error.stdout or "", error.stderr or ""))
+            for credential in self.credentials.values():
+                detail = detail.replace(credential, "[redacted]")
+            raise RuntimeError(f"initdb failed ({error.returncode}): {detail[-2048:]}") from None
 
     def start(self):
         assert self.run("postgres", "--version").strip().endswith(" 17.12")
@@ -99,9 +108,22 @@ class Cluster:
         return Postgres(self.target(area), SCHEMAS[area], key)
 
 
+def _grant_runner_access(folder: Path):
+    """Allow the same hosted runner user to initialise its own disposable cluster."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    sid = os.environ.get("NM_TEST_RUNNER_SID", "")
+    if not re.fullmatch(r"S-1-5-21-(?:\d+-){3}\d+", sid):
+        raise RuntimeError("Missing authenticated Windows runner user SID")
+    icacls = Path(os.environ["SystemRoot"]) / "System32" / "icacls.exe"
+    subprocess.run([icacls, folder.resolve(strict=True), "/grant", f"*{sid}:(OI)(CI)M"],
+                   check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
 @contextmanager
 def temporary_cluster():
     with tempfile.TemporaryDirectory(prefix="nm-pg-") as tmp:
+        _grant_runner_access(Path(tmp))
         cluster = Cluster(Path(tmp) / "data")
         cluster.start()
         try:

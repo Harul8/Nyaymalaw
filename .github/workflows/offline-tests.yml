@@ -39,6 +39,15 @@ jobs:
           $folder = Join-Path $env:RUNNER_TEMP 'nm-postgres'
           Expand-Archive -LiteralPath $archive -DestinationPath $folder
           "NM_TEST_PG_BIN=$folder\pgsql\bin" >> $env:GITHUB_ENV
+          "NM_TEST_RUNNER_SID=$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)" >> $env:GITHUB_ENV
+      - name: Check the disposable PostgreSQL startup
+        run: |
+          @'
+          from tests.pg_rehearsal import temporary_cluster
+          with temporary_cluster():
+              print("Disposable PostgreSQL 17 test cluster ready.")
+          '@ | .venv\Scripts\python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: The tests
         run: |
           .venv\Scripts\python -m pytest -rfE --tb=short | Tee-Object -FilePath tests.log
