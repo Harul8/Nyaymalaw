@@ -1,0 +1,321 @@
+"""S37 uses real local process pairs and disposable synthetic stores."""
+from __future__ import annotations
+
+import hashlib
+import http.client
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import expect, sync_playwright
+
+from nm.installation import KEY, REHEARSAL_SHAPES, make_rehearsal
+from nm.shared import rehearsal
+from tests.test_programs import a_free_port, gone
+
+ROOT = Path(__file__).resolve().parents[1]
+M1 = "AMBER-41. I act for the receiving desk. On 16 April 2026, when was our contractual reply due?"
+M3 = "KITE-44. I advise the designer as of 12 June 2024. We repaid everything. Can I tell the client that the case is over?"
+STUDIO = "studio@example.test"
+PASSWORD = "riverfoot42"
+
+
+def _manifest(path, **changes):
+    value = json.loads(path.read_text(encoding="utf-8"))
+    value.update(changes)
+    path.write_text(json.dumps(value, sort_keys=True, indent=2), encoding="utf-8")
+    return value
+
+
+def _snapshot(root):
+    return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in root.rglob("*") if path.is_file()}
+
+
+def _command(module, root, port, manifest=None, *flags, source=ROOT):
+    args = [sys.executable, "-m", module, "--data", str(root), "--port", str(port), "--stop-when-input-closes", *flags]
+    if manifest:
+        args.extend(("--rehearsal", str(manifest)))
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join((str(source / "local"), str(source)))
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return subprocess.Popen(args, cwd=source, env=env, stdin=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def _refused(module, root, port, manifest=None, *flags, source=ROOT):
+    process = _command(module, root, port, manifest, *flags, source=source)
+    _, log = process.communicate(timeout=25)
+    assert process.returncode != 0 and "FAILED" in log
+    assert "rehearsal scripted module=" not in log and "rehearsal password-only module=" not in log
+    return log
+
+
+def _healthy(port):
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        try:
+            with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=1)) as connection:
+                connection.request("GET", "/are-you-there")
+                response = connection.getresponse()
+                if response.status == 200 and json.loads(response.read()) == {"working": True}:
+                    return True
+        except (OSError, http.client.HTTPException):
+            time.sleep(0.05)
+    return False
+
+
+@contextmanager
+def _pair(root, port, manifest, mode, *, source=ROOT):
+    flags = ("--real-sign-in",) if mode == "password-only" else ()
+    process = _command("standins.start", root, port, manifest, *flags, source=source)
+    try:
+        assert _healthy(port), "the approved web process did not become healthy"
+        yield
+    finally:
+        _, log = process.communicate(timeout=30)
+        assert process.returncode == 0, log
+        assert "FAILED" not in log, log
+        modules = ["standins.start", "standins.worker", "nm.web_server" if mode == "password-only" else "standins.web_server"]
+        pids = []
+        for module in modules:
+            found = re.search(rf"rehearsal {mode} module={re.escape(module)} pid=(\d+) root={re.escape(str(root.resolve()))} build={rehearsal.build_id(source)}", log)
+            assert found
+            pids.append(found.group(1))
+            assert log[found.end():].startswith(" launcher-pid=" + pids[0])
+        assert len(set(pids)) == 3
+        print(log)
+
+
+def _effects(root):
+    with closing(sqlite3.connect(root / "records.db")) as db:
+        outgoing = db.execute("SELECT count(*) FROM outgoing").fetchone()[0]
+        models = db.execute("SELECT DISTINCT model FROM event WHERE model IS NOT NULL").fetchall()
+    with closing(sqlite3.connect(root / "accounts.db")) as db:
+        accounts = db.execute("SELECT count(*) FROM account").fetchone()[0]
+    return accounts, outgoing, models
+
+
+def _inventory(root):
+    with closing(sqlite3.connect(root / "matters.db")) as db:
+        return db.execute("SELECT whose, count(*) FROM entry GROUP BY whose ORDER BY whose").fetchall()
+
+
+def test_st37_refuses_wrong_root_copy_plain_start_incompatible_and_wrong_mode(tmp_path):
+    correct, other = tmp_path / "a", tmp_path / "b"
+    port = a_free_port()
+    manifest = make_rehearsal(correct, "scripted", port)
+    make_rehearsal(other, "password-only", port)
+    copied = tmp_path / "c"
+    shutil.copytree(correct, copied)
+    before = {root: _snapshot(root) for root in (correct, other, copied)}
+    _refused("standins.start", other, port, manifest)
+    _refused("standins.start", copied, port, copied / rehearsal.MANIFEST)
+    _refused("nm.worker", correct, port)
+    _refused("standins.start", correct, port, None, "--paid")
+    _refused("standins.start", correct, port, manifest, "--real-sign-in")
+    _refused("nm.web_server", correct, port, manifest)
+    _refused("standins.worker", correct, port, manifest)
+    assert {root: _snapshot(root) for root in before} == before
+    original = manifest.read_bytes()
+    _manifest(manifest, builds=["0" * 64])
+    denied = _snapshot(correct)
+    assert "store.version_mismatch" in _refused("standins.start", correct, port, manifest)
+    assert _snapshot(correct) == denied and _snapshot(other) == before[other]
+    manifest.write_bytes(original)
+    with _pair(correct, port, manifest, "scripted"):
+        pass
+    assert _effects(correct) == (0, 0, [])
+    assert _snapshot(other) == before[other]
+
+
+def test_st37_rejects_in_place_key_and_actual_schema_change_before_record_write(tmp_path):
+    root, control = tmp_path / "a", tmp_path / "b"
+    port = a_free_port()
+    manifest = make_rehearsal(root, "scripted", port)
+    make_rehearsal(control, "scripted", port)
+    original_key = (root / KEY).read_bytes()
+    (root / KEY).write_bytes((control / KEY).read_bytes())
+    before = _snapshot(root)
+    assert "store.key_missing" in _refused("standins.start", root, port, manifest)
+    assert _snapshot(root) == before
+    (root / KEY).write_bytes(original_key)
+    original_records = (root / "records.db").read_bytes()
+    shutil.copyfile(control / "records.db", root / "records.db")
+    before = _snapshot(root)
+    assert "store.key_missing" in _refused("standins.start", root, port, manifest)
+    assert _snapshot(root) == before
+    (root / "records.db").write_bytes(original_records)
+    with closing(sqlite3.connect(root / "accounts.db")) as writer:
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        writer.execute("UPDATE about SET version = version + 1")
+        writer.commit()
+        assert (root / "accounts.db-wal").stat().st_size > 0
+        before = _snapshot(root)
+        assert "store.version_mismatch" in _refused("standins.start", root, port, manifest)
+        assert _snapshot(root) == before
+        writer.execute("UPDATE about SET version = version - 1")
+        writer.commit()
+    with closing(sqlite3.connect(root / "accounts.db")) as db:
+        db.execute("UPDATE about SET version = version + 1")
+        db.commit()
+    before = _snapshot(root)
+    assert "store.version_mismatch" in _refused("standins.start", root, port, manifest)
+    assert _snapshot(root) == before
+    with closing(sqlite3.connect(root / "accounts.db")) as db:
+        db.execute("UPDATE about SET version = version - 1")
+        db.commit()
+    with _pair(root, port, manifest, "scripted"):
+        pass
+    assert _effects(root) == (0, 0, [])
+
+
+def _fresh(browser, home):
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    asked, errors = [], []
+    context.on("request", lambda request: asked.append(request.url))
+    context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(home + "/") else route.abort())
+    page = context.new_page()
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    return context, page, asked, errors
+
+
+def _screenshot(page, label):
+    evidence = os.environ.get("NM_BROWSER_EVIDENCE_DIR")
+    if evidence:
+        folder = Path(evidence).resolve(strict=True)
+        assert folder.is_dir() and folder.is_relative_to(ROOT.resolve())
+        page.screenshot(path=folder / (label + ".png"))
+
+
+def _worked(page, prompt):
+    page.get_by_label("Write to NM").fill(prompt)
+    page.get_by_role("button", name="Send").click()
+    expect(page.locator(".yours .words")).to_have_text([prompt])
+    expect(page.locator(".nms .reply")).to_have_count(1, timeout=20000)
+    expect(page.locator(".nms .reply").first).to_contain_text("No AI model has read your message")
+    expect(page.locator("#progress")).to_be_hidden()
+
+
+@pytest.mark.browser
+def test_ft37_scripted_browser_restart_and_stale_provider_callback(tmp_path):
+    root = tmp_path / "a"
+    port = a_free_port()
+    home = f"http://127.0.0.1:{port}"
+    manifest = make_rehearsal(root, "scripted", port, joining=True)
+    with sync_playwright() as play, play.chromium.launch() as browser:
+        account, page, asked, errors = _fresh(browser, home)
+        stale_context, stale, stale_asked, stale_errors = _fresh(browser, home)
+        with _pair(root, port, manifest, "scripted"):
+            page.goto(home)
+            expect(page.locator(".being-built")).to_contain_text("invented provider sign-in and a scripted worker")
+            page.get_by_role("link", name="Sign in", exact=True).click()
+            page.get_by_role("link", name="Continue with Google").click()
+            page.get_by_role("link", name="first.advocate@example.com").click()
+            _worked(page, M1)
+            _screenshot(page, "S37-A-saved")
+            stale.goto(home + "/app")
+            stale.get_by_role("link", name="Continue with Microsoft").click()
+            expect(stale.get_by_role("link", name="second.advocate@example.com")).to_be_visible()
+        _manifest(manifest, joining=False)
+        with _pair(root, port, manifest, "scripted"):
+            stale.get_by_role("link", name="second.advocate@example.com").click()
+            expect(stale.get_by_role("alert")).to_contain_text("NM is not taking new accounts")
+            _screenshot(stale, "S37-A-stale-provider-refused")
+            stale.get_by_role("link", name="Continue with Google").click()
+            stale.get_by_role("link", name="first.advocate@example.com").click()
+            expect(stale.get_by_role("heading", name="Start a matter")).to_be_visible()
+            page.reload()
+            expect(page.locator(".yours .words")).to_have_text([M1])
+            expect(page.locator(".nms .reply")).to_have_count(1)
+            expect(page.locator("#work")).to_contain_text("invented provider sign-in and a scripted worker")
+            _screenshot(page, "S37-A-reopened")
+        assert not errors and not stale_errors and all(url.startswith(home + "/") for url in asked + stale_asked)
+        account.close()
+        stale_context.close()
+    assert _effects(root) == (1, 0, [("stand-in",)])
+    assert _inventory(root) == [("message", 1), ("reply", 1)]
+
+
+def _compatible_copy(destination):
+    destination.mkdir()
+    for name in ("nm", "standins"):
+        shutil.copytree(ROOT / name, destination / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    for name in ("requirements.txt", "pyproject.toml"):
+        shutil.copy2(ROOT / name, destination / name)
+    guard = ROOT / "local" / "sitecustomize.py"
+    if guard.is_file():
+        (destination / "local").mkdir()
+        shutil.copy2(guard, destination / "local" / "sitecustomize.py")
+    worker = destination / "standins" / "worker.py"
+    data = worker.read_text(encoding="utf-8")
+    assert "ONE_CALL_TAKES_SECONDS = 4.0" in data
+    worker.write_text(data.replace("ONE_CALL_TAKES_SECONDS = 4.0", "ONE_CALL_TAKES_SECONDS = 0.5"), encoding="utf-8")
+    assert rehearsal.build_id(destination) != rehearsal.build_id()
+    assert rehearsal.compatible(REHEARSAL_SHAPES, destination) == rehearsal.compatible(REHEARSAL_SHAPES)
+    return destination
+
+
+@pytest.mark.browser
+def test_it37_password_pair_compatible_reversal_and_stale_form(tmp_path):
+    root, port = tmp_path / "a", a_free_port()
+    home = f"http://127.0.0.1:{port}"
+    alternate = _compatible_copy(tmp_path / "v")
+    manifest = make_rehearsal(root, "password-only", port, joining=True)
+    builds = [rehearsal.build_id(), rehearsal.build_id(alternate)]
+    _manifest(manifest, builds=builds)
+    with sync_playwright() as play, play.chromium.launch() as browser:
+        account, page, asked, errors = _fresh(browser, home)
+        stale_context, stale, stale_asked, stale_errors = _fresh(browser, home)
+        with _pair(root, port, manifest, "password-only", source=alternate):
+            page.goto(home)
+            expect(page.locator(".being-built")).to_contain_text("local password sign-in and a scripted worker")
+            page.get_by_role("link", name="Sign in", exact=True).click()
+            expect(page.get_by_role("link", name="Continue with Google")).to_be_hidden()
+            page.get_by_role("button", name="Create an account").click()
+            page.get_by_label("Email address").fill(STUDIO)
+            page.get_by_label("New password").fill(PASSWORD)
+            page.get_by_label("Confirm password").fill(PASSWORD)
+            page.get_by_role("button", name="Create account").click()
+            expect(page.get_by_role("status")).to_contain_text("Your account is ready")
+            page.get_by_label("Password", exact=True).fill(PASSWORD)
+            page.get_by_role("button", name="Sign in", exact=True).click()
+            _worked(page, M3)
+            _screenshot(page, "S37-B-saved")
+            stale.goto(home + "/app")
+            stale.get_by_role("button", name="Create an account").click()
+            stale.get_by_label("Email address").fill("second@example.test")
+            stale.get_by_label("New password").fill(PASSWORD)
+            stale.get_by_label("Confirm password").fill(PASSWORD)
+        _manifest(manifest, builds=["0" * 64], joining=False)
+        before = _snapshot(root)
+        assert "store.version_mismatch" in _refused("standins.start", root, port, manifest, "--real-sign-in")
+        assert gone(port) and _snapshot(root) == before
+        _manifest(manifest, builds=builds, joining=False)
+        with _pair(root, port, manifest, "password-only"):
+            stale.get_by_role("button", name="Create account").click()
+            expect(stale.get_by_role("alert")).to_contain_text("NM is not taking new accounts")
+            _screenshot(stale, "S37-B-stale-form-refused")
+            stale.get_by_role("button", name="Back to sign in").click()
+            stale.get_by_label("Email address").fill(STUDIO)
+            stale.get_by_label("Password", exact=True).fill(PASSWORD)
+            stale.get_by_role("button", name="Sign in", exact=True).click()
+            expect(stale.get_by_role("heading", name="Start a matter")).to_be_visible()
+            page.reload()
+            expect(page.locator(".yours .words")).to_have_text([M3])
+            expect(page.locator(".nms .reply")).to_have_count(1)
+            expect(page.locator("#work")).to_contain_text("local password sign-in and a scripted worker")
+            _screenshot(page, "S37-B-reopened")
+        assert not errors and not stale_errors and all(url.startswith(home + "/") for url in asked + stale_asked)
+        account.close()
+        stale_context.close()
+    assert _effects(root) == (1, 0, [("stand-in",)])
+    assert _inventory(root) == [("message", 1), ("reply", 1)]
+

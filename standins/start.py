@@ -22,4 +22,5 @@ if __name__ == "__main__":
     server = "nm.web_server" if REAL_SIGN_IN in sys.argv else "standins.web_server"
     if REAL_SIGN_IN in sys.argv and PAID in sys.argv:
         sys.exit("Start NM without its stand-ins to use real sign-in and the real model together.")
-    sys.exit(program.run(start.NAME, partial(start.work, programs=(worker, server))))
+    pair = (worker, server)
+    sys.exit(program.run(start.NAME, partial(start.work, programs=pair), module=__spec__.name, programs=pair))

@@ -1,6 +1,7 @@
 """What NM's two programs share: how each starts and opens its book of records, how it is asked to stop, and how no error goes unseen."""
 from __future__ import annotations
 
+import os
 import signal
 import sys
 import threading
@@ -8,7 +9,7 @@ from collections.abc import Callable
 
 from nm import records
 from nm.records import record_failure, say
-from nm.shared import identifiers
+from nm.shared import identifiers, rehearsal
 from nm.shared.failures import Failure
 from nm.shared.place import folder_given
 
@@ -17,9 +18,24 @@ from nm.shared.place import folder_given
 STOP_WITH_INPUT = "--stop-when-input-closes"
 
 
-def run(name: str, work: Callable[[threading.Event], object], *, closed: Callable[[threading.Event], object] | None = None) -> int:
+def run(name: str, work: Callable[..., object], *, closed: Callable[[threading.Event], object] | None = None,
+        module: str | None = None, programs: tuple[str, ...] | None = None) -> int:
     """Runs a program's work until it ends. The work is given the sign that it should stop. `closed` is what the program does instead when
     its store cannot be opened; without it, the program ends."""
+    checked = None
+    if "--rehearsal" in sys.argv:
+        # Refusal belongs to the process log only; neither candidate store has been opened.
+        from nm.installation import KEY, REHEARSAL_FILES, REHEARSAL_PROTECTED, REHEARSAL_SHAPES
+        try:
+            checked = rehearsal.verify(sys.argv, module, programs, REHEARSAL_SHAPES, REHEARSAL_FILES, KEY, REHEARSAL_PROTECTED)
+        except Failure as refused:
+            record_failure(refused, part=name)
+            return 1
+        launch_pid = str(os.getpid()) if programs else os.environ[rehearsal.LAUNCHED_PID]
+        say(name, f"rehearsal {checked.mode} module={module} pid={os.getpid()} root={checked.folder} build={checked.build} launcher-pid={launch_pid}")
+    elif (folder_given(sys.argv) / rehearsal.MANIFEST).exists():
+        record_failure(Failure("handover.refused"), part=name)
+        return 1
     stopping = threading.Event()
 
     def ask_to_stop(*_) -> None:
@@ -33,17 +49,22 @@ def run(name: str, work: Callable[[threading.Event], object], *, closed: Callabl
     threading.excepthook = lambda failed: record_failure(failed.exc_value or failed.exc_type(), part=name)
     say(name, "started")
     try:
-        records.open_book(name, folder_given(sys.argv))
+        records.open_book(name, checked.folder if checked else folder_given(sys.argv))
     except Failure as error:
         record_failure(error, part=name)
         say(name, "there is no store it can use. A new one is made with: python -m nm.installation")
         if closed is None:
             return 1
+        if checked:
+            return 1
         work = closed
     this_run = {"event": identifiers.new("event"), "belongs_to": records.run(), "step": "run", "part": name}
     records.event(edge="start", **this_run)
     try:
-        work(stopping)
+        if checked:
+            work(stopping, rehearsal=checked)
+        else:
+            work(stopping)
     except Exception as error:
         record_failure(error, part=name)
         return 1

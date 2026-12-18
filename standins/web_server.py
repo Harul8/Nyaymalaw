@@ -42,4 +42,4 @@ def add_the_pretend_page(app: FastAPI) -> None:
 work = partial(web_server.work, gateway=Scripted(), sign_in_pages=lambda: dict.fromkeys(PROVIDERS, sign_in_page), add=add_the_pretend_page, anyone=True)
 
 if __name__ == "__main__":
-    sys.exit(program.run(web_server.NAME, work, closed=web_server.closed))
+    sys.exit(program.run(web_server.NAME, work, closed=web_server.closed, module=__spec__.name))

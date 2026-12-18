@@ -15,4 +15,4 @@ from standins.library import LibraryStandIn
 ONE_CALL_TAKES_SECONDS = 4.0
 
 if __name__ == "__main__":
-    sys.exit(program.run(worker.NAME, partial(worker.work, gateway=Scripted(takes=ONE_CALL_TAKES_SECONDS), library=LibraryStandIn)))
+    sys.exit(program.run(worker.NAME, partial(worker.work, gateway=Scripted(takes=ONE_CALL_TAKES_SECONDS), library=LibraryStandIn), module=__spec__.name))

@@ -25,15 +25,18 @@ from nm.front_door.email_access import address_of
 from nm.front_door.passwords import legacy
 from nm.matter_store import shape as matters
 from nm.records import shape as records
-from nm.shared import database, locking
+from nm.shared import database, locking, rehearsal
 from nm.shared.failures import Failure
 from nm.shared.place import WrongPlace, check_place, folder_given
 
 KEY = "store.key"
 FILES = "files"
+REHEARSAL_SHAPES = {matters.NAME: matters.SHAPE, accounts.NAME: accounts.SHAPE, records.NAME: records.SHAPE}
+REHEARSAL_FILES = (*REHEARSAL_SHAPES, KEY, FILES)
+REHEARSAL_PROTECTED = frozenset(REHEARSAL_SHAPES)
 
 
-def make_store(folder: Path) -> locking.Key:
+def make_store(folder: Path, *, rehearsal_key_check: bool = False) -> locking.Key:
     if folder.exists() and any(folder.iterdir()):
         raise WrongPlace("the data folder must be new or empty: nothing that is there is ever written over")
     folder.mkdir(parents=True, exist_ok=True)
@@ -41,9 +44,17 @@ def make_store(folder: Path) -> locking.Key:
     locking.keep(key, folder / KEY)
     database.create(folder / matters.NAME, matters.SHAPE, key)
     database.create(folder / accounts.NAME, accounts.SHAPE, key)
-    database.create(folder / records.NAME, records.SHAPE)
+    database.create(folder / records.NAME, records.SHAPE, key if rehearsal_key_check else None)
     (folder / FILES).mkdir()
     return key
+
+
+def make_rehearsal(folder: Path, mode: str, port: int, *, joining: bool = False) -> Path:
+    """Prepare a newly invented store and bind its identity to an explicit mode."""
+    if mode not in rehearsal.MODES or type(port) is not int or not 0 < port < 65536 or folder.is_symlink() or folder.is_junction() or type(joining) is not bool:
+        raise Failure("handover.refused")
+    make_store(folder, rehearsal_key_check=True)
+    return rehearsal.seal_new(folder, mode, port, REHEARSAL_SHAPES, REHEARSAL_FILES, KEY, joining=joining)
 
 
 def take_key(folder: Path, service: str, file: Path | None) -> str:

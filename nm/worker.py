@@ -23,6 +23,7 @@ from nm.records import say
 from nm.shared import locking
 from nm.shared.failures import ROOT
 from nm.shared.place import folder_given
+from nm.shared.rehearsal import Rehearsal
 from nm.turn_runner import GoOn
 from nm.turn_runner.loop import Loop
 from nm.turn_runner.runner import Runner
@@ -34,9 +35,10 @@ def library_place() -> Path:
     return Path(sys.argv[sys.argv.index("--library") + 1]) if "--library" in sys.argv else ROOT
 
 
-def work(stopping: threading.Event, gateway: Any = None, library: Callable[[SimpleNamespace], Any] | None = None) -> None:
+def work(stopping: threading.Event, gateway: Any = None, library: Callable[[SimpleNamespace], Any] | None = None,
+         *, rehearsal: Rehearsal | None = None) -> None:
     """`gateway`, and the `library` made with the store, are given where a stand-in takes the real one's place."""
-    folder = folder_given(sys.argv)
+    folder = rehearsal.folder if rehearsal else folder_given(sys.argv)
     kept = matter_store.open_store(folder, locking.find(folder / KEY))
     store = matter_store.asked_by_card(kept)
     program.when_asked_to_stop(stopping, kept.stop_waiting)
@@ -46,4 +48,4 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
 
 
 if __name__ == "__main__":
-    sys.exit(program.run(NAME, work))
+    sys.exit(program.run(NAME, work, module=__spec__.name))

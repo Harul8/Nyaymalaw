@@ -46,9 +46,15 @@ def routes(pages: Mapping[str, str] = web_page.PAGES, files: Mapping[str, Path] 
     def answer(request: Request, name: str) -> Response:
         if name not in kept:
             raise HTTPException(status_code=404)
-        if name in web_page.PUBLIC_NAMES:
-            # Public status is rendered fresh, including old static-file aliases.
-            plain = web_page.render(name, public_claims())
+        claims = public_claims() if name in web_page.PUBLIC_NAMES or name == web_page.PAGES[web_page.WORKSPACE] else None
+        banner = web_page.rehearsal_banner(claims)
+        if name in web_page.PUBLIC_NAMES or (name == web_page.PAGES[web_page.WORKSPACE] and banner):
+            # Public and rehearsal status are rendered fresh, including old static-file aliases.
+            if name in web_page.PUBLIC_NAMES:
+                plain = web_page.render(name, claims)
+            else:
+                message = b'<p class="told waiting">' + banner.encode("ascii") + b"</p>"
+                plain = kept[name].now().plain.replace(b"<!-- rehearsal-status -->", message)
             packed = len(plain) >= _SMALLEST_COMPRESSED and "gzip" in request.headers.get("accept-encoding", "")
             tag = hashlib.sha256(plain).hexdigest()[:32]
             headers = {"cache-control": "no-store", "vary": "Accept-Encoding", "etag": f'"{tag}{"-gzip" if packed else ""}"'}

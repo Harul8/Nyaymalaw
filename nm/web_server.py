@@ -16,16 +16,17 @@ from typing import Any
 import uvicorn
 from fastapi import FastAPI
 
-from nm import matter_store, program
+from nm import matter_store, program, web_page
 from nm.front_door import server as front_door
 from nm.front_door import accounts as account_store
 from nm.front_door.door import Parts
-from nm.gateway import Gateway
+from nm.gateway import Gateway, RehearsalAccess
 from nm.installation import KEY
 from nm.records import record_failure
 from nm.shared import locking
 from nm.shared.failures import Failure
 from nm.shared.place import folder_given
+from nm.shared.rehearsal import Rehearsal
 
 NAME = "web server"
 PORT = 8080
@@ -48,13 +49,20 @@ def address() -> str | None:
 
 
 def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable[[], Mapping[str, Callable[[str], str]]] | None = None,
-         add: Callable[[FastAPI], None] = lambda app: None, *, anyone: bool = False) -> None:
+         add: Callable[[FastAPI], None] = lambda app: None, *, anyone: bool = False, rehearsal: Rehearsal | None = None) -> None:
     """The last four are for the stand-ins. `anyone` lets in everyone who signs in."""
-    folder, reached_at = folder_given(sys.argv), address()
+    folder, reached_at = (rehearsal.folder if rehearsal else folder_given(sys.argv)), address()
+    claims = None
+    if rehearsal:
+        # The actual stand-in web module is separately checked before entry.
+        if rehearsal.mode == "password-only":
+            gateway = RehearsalAccess()
+            anyone = False
+        claims = web_page.Claims(scripted_model=True, joining_open=rehearsal.joining_open, sign_in_mode=rehearsal.mode)
     try:
         key = locking.find(folder / KEY)
         account_store.upgrade(folder, key)
-        store, accounts = matter_store.open_store(folder, key), account_store.Accounts.in_folder(folder, key, anyone=anyone)
+        store, accounts = matter_store.open_store(folder, key), account_store.Accounts.in_folder(folder, key, anyone=anyone, claims=(lambda: claims) if rehearsal else None)
     except Failure as error:
         record_failure(error, part=NAME)
         return closed(stopping)
@@ -102,4 +110,4 @@ def _serve(app: FastAPI, stopping: threading.Event) -> None:
 
 
 if __name__ == "__main__":
-    sys.exit(program.run(NAME, work, closed=closed))
+    sys.exit(program.run(NAME, work, closed=closed, module=__spec__.name))

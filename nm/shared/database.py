@@ -52,6 +52,22 @@ class Shape:
         return hashlib.sha256(self.tables.encode("utf-8")).hexdigest()
 
 
+def matches_shape(path: Path, shape: Shape, key: Key | None = None) -> bool:
+    """Read only the stored schema identity before a rehearsal opens any writer."""
+    try:
+        db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+        try:
+            actual = db.execute("SELECT holds, version, shape, key_check FROM about").fetchall()
+            if len(actual) != 1 or actual[0][:3] != (shape.holds, shape.version, shape.fingerprint):
+                return False
+            check = actual[0][3]
+            return (check is None) if key is None else bool(check and key.unlock(check, f"{shape.holds}/about/key_check") == _KEY_CHECK)
+        finally:
+            db.close()
+    except sqlite3.Error:
+        raise Failure("store.version_mismatch") from None
+
+
 def create(path: Path, shape: Shape, key: Key | None = None) -> None:
     """For the installation and a restore only. Refuses if a file is already there."""
     beside = path.with_name(path.name + ".being-made")

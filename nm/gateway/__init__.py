@@ -20,10 +20,29 @@ from nm.gateway.tries import Tries
 from nm.shared import identifiers
 from nm.shared.failures import Failure, seen
 
-__all__ = ["Gateway", "allow_norton", "keys"]
+__all__ = ["Gateway", "RehearsalAccess", "allow_norton", "keys"]
 
 #: Where a sign-in provider sends people back to, at NM's own address.
 BACK = "/sign-in/return"
+
+
+class RehearsalAccess:
+    """The password-only rehearsal uses no external identity or mail processor."""
+
+    def __init__(self):
+        self.who_is = H33.provides("who_is", self._refuse)
+
+    def sign_in_pages(self) -> dict:
+        return {}
+
+    def access_mail_ready(self) -> bool:
+        return False
+
+    def send_access_mail(self, **fields: Any) -> dict:
+        raise Failure("gateway.not_allowed")
+
+    def _refuse(self, *, provider: str, code: str, check: str, request: str) -> dict:
+        raise Failure("gateway.not_allowed")
 
 
 class Gateway:

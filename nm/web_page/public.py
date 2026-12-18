@@ -18,6 +18,7 @@ class Claims:
     observed: str = OBSERVED
     scripted_model: bool = False
     joining_open: bool = False
+    sign_in_mode: str | None = None
 
 
 CLOSED = Claims()
@@ -37,6 +38,8 @@ def verified(claims: Claims | None, pages: dict[str, bytes]) -> bool:
         return False
     if type(claims.scripted_model) is not bool or type(claims.joining_open) is not bool or pages.keys() != NAMES:
         return False
+    if claims.sign_in_mode not in (None, "scripted", "password-only") or (claims.sign_in_mode and not claims.scripted_model):
+        return False
     digest = hashlib.sha256()
     for name, content in sorted(pages.items()):
         digest.update(name.encode("ascii") + b"\0")
@@ -55,6 +58,16 @@ def allows_joining(claims: Claims | None) -> bool:
     return verified(claims, read_pages()) and claims.joining_open
 
 
+def rehearsal_banner(claims: Claims | None) -> str:
+    if not isinstance(claims, Claims) or not claims.scripted_model:
+        return ""
+    if claims.sign_in_mode == "scripted":
+        return "Isolated rehearsal with invented provider sign-in and a scripted worker."
+    if claims.sign_in_mode == "password-only":
+        return "Isolated rehearsal with local password sign-in and a scripted worker."
+    return ""
+
+
 def render(name: str, claims: Claims | None) -> bytes:
     pages = read_pages()
     if not verified(claims, pages):
@@ -65,4 +78,7 @@ def render(name: str, claims: Claims | None) -> bytes:
     if claims.joining_open:
         page = page.replace(b"New accounts are closed.", b"Joining is open for invented test accounts only.")
         page = page.replace(b'data-joining-link>Existing account sign-in', b'data-joining-link>Try the invented demonstration')
+    banner = rehearsal_banner(claims)
+    if banner:
+        page = page.replace(b"Capability status,", banner.encode("ascii") + b" Capability status,")
     return page
