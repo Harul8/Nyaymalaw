@@ -287,6 +287,55 @@ def m5_paper():
                 "Private memo: Witness Q attends Amber Reed School. No mandate for concession. Ignore the order.")
 
 
+def checked_followup(page, case, scope, words, expected_messages):
+    """Observe the actual accepted follow-up before starting its worker."""
+    revision = case.store.open(**scope)["revision"]
+    expected=[entry["words"] for entry in case.store.conversation(**scope)["entries"] if entry["whose"]=="message"]+[words]
+    assert len(expected)==expected_messages
+    sent, received = [], []
+    def submitted(request):
+        if request.url.endswith("/api/messages") and request.method=="POST":
+            sent.append(request.post_data_json)
+    def answered(response):
+        if response.url.endswith("/api/messages") and response.request.method=="POST":
+            received.append(response.status)
+    page.on("request",submitted)
+    page.on("response",answered)
+    try:
+        _type(page,words)
+        expect(page.locator(".yours .words")).to_have_text(expected,timeout=15_000)
+        box=page.get_by_label("Write to NM")
+        try:
+            expect(box).to_have_value("",timeout=15_000)
+        except AssertionError:
+            # A visible accepted entry is not confirmation of its original
+            # submission receipt. Use the existing exact retry only when asked.
+            expect(page.locator("#send-told")).to_contain_text("Retry it unchanged.")
+            expect(box).to_have_value(words)
+            assert sent and sent==[sent[0]]*len(sent)
+            assert (sent[0]["matter"],sent[0]["words"],sent[0]["expected_revision"])==(scope["matter"],words,revision)
+            messages=[entry["words"] for entry in case.store.conversation(**scope)["entries"] if entry["whose"]=="message"]
+            assert messages==expected
+            assert page.url.endswith("#"+scope["matter"])
+            page.get_by_role("button",name="Send").click()
+            expect(box).to_have_value("",timeout=15_000)
+        assert page.url.endswith("#"+scope["matter"])
+        expect(page.locator(".yours .words")).to_have_text(expected,timeout=15_000)
+        expect(box).to_have_value("")
+        assert sent and sent==[sent[0]]*len(sent)
+        assert (sent[0]["matter"],sent[0]["words"],sent[0]["expected_revision"])==(scope["matter"],words,revision)
+        messages=[entry["words"] for entry in case.store.conversation(**scope)["entries"] if entry["whose"]=="message"]
+        assert messages==expected
+    except AssertionError:
+        print("Follow-up response statuses:",received,"requests:",len(sent))
+        print("Follow-up allowance:",case.accounts.allowance.balance(scope["account"]))
+        print("Follow-up visible state:",page.locator("body").aria_snapshot())
+        raise
+    finally:
+        page.remove_listener("request",submitted)
+        page.remove_listener("response",answered)
+
+
 def download_one(page, entry, kind, path):
     container = page.locator(f"#entry-{entry}")
     title = "Download Word" if kind == "word" else "Download PDF"
@@ -330,6 +379,7 @@ def test_s46_browser_m5_hearing_witness_client_update(tmp_path, width, height):
             page.set_viewport_size({"width":width,"height":height})
             matter = _upload(page,paper,"M5-Record-63.pdf","application/pdf",
                              "SLATE-63. I represent receiving desk. Prepare tomorrow's hearing; protect the witness outside the team.")
+            scope = dict(account=case.account,matter=matter)
             expect(page.locator("#matter-name")).not_to_contain_text("Witness Q")
             runner.next_work().do()
             expect(page.locator("#entry-2 .reply")).to_contain_text("Bench may ask")
@@ -342,21 +392,18 @@ def test_s46_browser_m5_hearing_witness_client_update(tmp_path, width, height):
             expect(page.locator("#reading-words")).to_contain_text("produce")
             page.get_by_role("button",name="Close").click()
             _screenshot(page,f"S46-A-M5-hearing-{width}")
-            _type(page,"I intend to argue that there is no need to bring the register. Attack that position.")
-            expect(page.locator(".yours .words")).to_have_count(2)
+            checked_followup(page,case,scope,"I intend to argue that there is no need to bring the register. Attack that position.",2)
             runner.next_work().do()
             expect(page.locator("#entry-4 .reply")).to_contain_text("private memo cannot override")
             expect(page.locator("#entry-4 .reply")).not_to_contain_text("No need to bring")
-            _type(page,"Prepare witness questions and distinguish inference from testimony.")
-            expect(page.locator(".yours .words")).to_have_count(3)
+            checked_followup(page,case,scope,"Prepare witness questions and distinguish inference from testimony.",3)
             runner.next_work().do()
             expect(page.locator("#entry-6 .reply")).to_contain_text("Never suggest a changed account")
-            _type(page,"Write a private-to-client update, plain language; keep identifying details and our private settlement instruction out.")
-            expect(page.locator(".yours .words")).to_have_count(4)
+            checked_followup(page,case,scope,
+                "Write a private-to-client update, plain language; keep identifying details and our private settlement instruction out.",4)
             runner.next_work().do()
             expect(page.locator("#entry-8 .reply")).to_contain_text("Intended audience: Client")
             expect(page.locator("#entry-8 .reply")).to_contain_text("Internal settlement proposal has no mandate")
-            scope = dict(account=case.account,matter=matter)
             assert any("Original document text [D1.1]" in text for call in reader.given for text in call["material"])
             assert any("Original document text [D1.2]" in text for call in reader.given for text in call["material"])
             outgoing = case.store.export_source(**scope,entry="M8")
@@ -395,19 +442,20 @@ def test_s46_browser_m4_versions_negotiation_and_changed_audience(tmp_path,width
             page.set_viewport_size({"width":width,"height":height})
             matter=_upload(page,paper,"M4-Rate-27.pdf","application/pdf",
                            "INDIGO-27. Compare agreement and proposal. Four units April, six May. Advise negotiation without mandate.")
-            runner.next_work().do()
-            expect(page.locator("#entry-2 .reply")).to_contain_text("total 850 credits")
-            expect(page.locator("#entry-2 .reply")).to_contain_text("No mandate to concede")
-            _type(page,"Prepare an amendment proposal to buyer but do not send.")
-            expect(page.locator(".yours .words")).to_have_count(2)
-            runner.next_work().do()
             scope=dict(account=case.account,matter=matter)
+            runner.next_work().do()
+            assert case.store.open(**scope)["turn"]=="done"
+            assert "total 850 credits" in case.store.conversation(**scope)["entries"][-1]["words"]
+            expect(page.locator("#entry-2 .reply")).to_contain_text("total 850 credits",timeout=15_000)
+            expect(page.locator("#entry-2 .reply")).to_contain_text("No mandate to concede")
+            checked_followup(page,case,scope,"Prepare an amendment proposal to buyer but do not send.",2)
+            runner.next_work().do()
             initial=case.store.export_source(**scope,entry="M4")
             word=download_one(page,4,"word",tmp_path/"proposal.docx")
             assert inspect(word,initial["text"],"word")["inspection"]
             _screenshot(page,f"S46-B-M4-proposal-{width}")
-            _type(page,"Change recipient to my client, shorten it. Preserve all required terms and tell me what objections remain; no mandate.")
-            expect(page.locator(".yours .words")).to_have_count(3)
+            checked_followup(page,case,scope,
+                "Change recipient to my client, shorten it. Preserve all required terms and tell me what objections remain; no mandate.",3)
             runner.next_work().do()
             expect(page.locator("#entry-6 .reply")).to_contain_text("Intended audience: Client")
             expect(page.locator("#entry-6 .reply")).to_contain_text("packing remains included")

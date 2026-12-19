@@ -69,10 +69,18 @@ jobs:
               print("Disposable PostgreSQL 17 test cluster ready.")
           '@ | .venv\Scripts\python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check actual Word and PDF inspection on this clean runner
+        run: |
+          .venv\Scripts\python -m pytest -q --tb=short tests/test_s22_export.py::test_s22_actual_word_pdf_and_wrong_bytes tests/test_s22_export.py::test_s22_three_required_scripts_actual_word_pdf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check private-view recovery across the two actual rehearsal restarts
+        run: |
+          .venv\Scripts\python -m pytest -q --tb=short tests/test_rehearsal.py::test_ft37_scripted_browser_restart_and_stale_provider_callback tests/test_rehearsal.py::test_it37_password_pair_compatible_reversal_and_stale_form
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: The tests
         run: |
           .venv\Scripts\python -m pytest -rfE --tb=short | Tee-Object -FilePath tests.log
           $ended = $LASTEXITCODE
           # Each test that failed is named on the run's own page.
-          Select-String -Path tests.log -Pattern '^(FAILED|ERROR|E  )' | Select-Object -First 10 | ForEach-Object { "::error::$($_.Line)" }
+          Select-String -Path tests.log -Pattern '^(FAILED|ERROR) tests/' | ForEach-Object { "::error::$($_.Line)" }
           exit $ended

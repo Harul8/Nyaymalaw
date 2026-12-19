@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from contextlib import closing
 from functools import wraps
 
@@ -334,6 +335,100 @@ def test_s3_browser_m1_identical_retry_m2_changed_body_and_intentional_correctio
         assert len(_entries(folder, matter_b)) == 2 and _entries(folder, matter_a) == first
         assert _rows(folder, "matters.db", "SELECT count(*) FROM request") == [(3,)]
         assert _outgoing(folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
+        context.close()
+
+
+@pytest.mark.browser
+def test_s3_browser_slow_receipt_and_current_view_have_separate_bounds(disk):
+    folder, _, accounts, kept, store, _ = disk
+    with _served(accounts, kept, store) as address, sync_playwright() as play, play.chromium.launch() as browser:
+        context, page, asked, errors = _browser(browser, address)
+        expect(page.get_by_role("button", name="Send")).to_be_enabled()
+        attempts, checks, receipt_released = [], [], []
+
+        def slow_receipt(route):
+            attempts.append(route.request.post_data_json)
+            response = route.fetch()
+            assert response.ok
+            time.sleep(1.7)
+            receipt_released.append(True)
+            route.fulfill(response=response)
+
+        def slow_current_view(route):
+            if receipt_released and not checks:
+                response = route.fetch()
+                assert response.ok
+                checks.append(response.json()["view"])
+                time.sleep(1.7)
+                route.fulfill(response=response)
+            else:
+                route.continue_()
+
+        page.route("**/api/messages", slow_receipt)
+        page.route("**/api/view", slow_current_view)
+        _type(page, A)
+        expect(page.locator(".yours .words")).to_have_text([A], timeout=20000)
+        expect(page.get_by_label("Write to NM")).to_have_value("")
+        assert len(attempts) == 1 and checks == [attempts[0]["view"]]
+        matter = page.url.partition("#")[2]
+        assert len(_entries(folder, matter)) == 1
+        assert _rows(folder, "matters.db", "SELECT count(*) FROM request") == [(1,)]
+        page.unroute("**/api/messages", slow_receipt)
+        page.unroute("**/api/view", slow_current_view)
+        # The second operation is a new instruction in the newly opened,
+        # exactly current matter, after the first receipt was confirmed.
+        expect(page.locator(".yours .words")).to_have_text([A],timeout=20000)
+        expect(page.get_by_label("Write to NM")).to_have_value("")
+        expect(page.get_by_role("button",name="Send")).to_be_enabled()
+        assert page.url.endswith("#"+matter)
+        second, observed = [], []
+        def submitted(request):
+            if request.url.endswith("/api/messages") and request.method=="POST":
+                second.append(request.post_data_json)
+        def answered(response):
+            if response.url.endswith("/api/messages") and response.request.method=="POST":
+                observed.append(response.status)
+        page.on("request",submitted)
+        page.on("response",answered)
+        try:
+            _type(page,CORRECTION)
+            accepted = page.locator(".yours .words").filter(has_text=CORRECTION)
+            retry = page.locator("#send-told").filter(has_text="Retry it unchanged.")
+            expect(accepted.or_(retry).first).to_be_visible(timeout=20000)
+            box=page.get_by_label("Write to NM")
+            needs_retry=not accepted.is_visible()
+            if not needs_retry:
+                try:
+                    expect(box).to_have_value("",timeout=15000)
+                except AssertionError:
+                    needs_retry=True
+            if needs_retry:
+                expect(retry).to_be_visible()
+                expect(box).to_have_value(CORRECTION)
+                assert second and second==[second[0]]*len(second)
+                assert (second[0]["matter"],second[0]["words"],second[0]["expected_revision"])==(matter,CORRECTION,1)
+                assert second[0]["view"]!=attempts[0]["view"] and second[0]["request"]!=attempts[0]["request"]
+                assert page.url.endswith("#"+matter)
+                page.get_by_role("button",name="Send").click()
+            expect(page.locator(".yours .words")).to_have_text([A,CORRECTION],timeout=20000)
+            expect(box).to_have_value("",timeout=15000)
+            assert second and second==[second[0]]*len(second)
+            assert (second[0]["matter"],second[0]["words"],second[0]["expected_revision"])==(matter,CORRECTION,1)
+            assert second[0]["view"]!=attempts[0]["view"] and second[0]["request"]!=attempts[0]["request"]
+            assert 200 in observed
+        except (AssertionError,TimeoutError):
+            print("Distinct receipt response statuses:",observed,"requests:",len(second))
+            print("Distinct receipt durable entries:",len(_entries(folder,matter)))
+            print("Distinct receipt visible state:",page.locator("body").aria_snapshot())
+            _screenshot(page,"S3-bounded-receipt-distinct-failed")
+            raise
+        finally:
+            page.remove_listener("request",submitted)
+            page.remove_listener("response",answered)
+        assert len(_entries(folder, matter)) == 2
+        assert _rows(folder, "matters.db", "SELECT count(*) FROM request") == [(2,)]
+        assert _outgoing(folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
+        _screenshot(page, "S3-bounded-receipt-current-view")
         context.close()
 
 

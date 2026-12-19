@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import struct
 import zlib
 from contextlib import closing
@@ -14,10 +15,11 @@ import pytest
 from docx import Document
 from playwright.sync_api import expect, sync_playwright
 
-from nm.checks.rendition import RenditionCheck
+from nm.checks.rendition import RenditionCheck, _pdf
 from nm.export.render import Export, word_bytes, local_pdf
 from nm.front_door.registration import CAUTION
 from nm.shared.failures import Failure
+from nm.shared.rendering import visible_text
 from nm.turn_runner.runner import Runner
 from standins.gateway import Scripted, in_order, hand_in
 from tests.engine.test_lead import Turn
@@ -37,13 +39,39 @@ def inspect(data, text, format, caution=""):
     return RenditionCheck().inspect_rendition(text=text,caution=caution,format=format,data=base64.b64encode(data).decode("ascii"),review="checked synthetic reference",style="[]")
 
 
+def _inspect_generated_pdf(data,text,caution=""):
+    """Expose only the failed structural criterion for an invented positive case."""
+    try:
+        return inspect(data,text,"pdf",caution)
+    except Failure as original:
+        try:
+            _pdf(data,(caution+"\n" if caution else "")+visible_text(text))
+        except ValueError as error:
+            if str(error)=="unexpected PDF metadata":
+                import pypdfium2 as pdfium
+                with closing(pdfium.PdfDocument(data)) as document:
+                    metadata=document.get_metadata_dict()
+                    date=metadata.get("CreationDate") or ""
+                    date=date if re.fullmatch(r"[D0-9:+Z'\-]{1,32}",date) else "unrecognized format"
+                    print("PDF metadata diagnosis:",{
+                        "creator_matches":metadata.get("Creator")=="Writer",
+                        "producer_matches":metadata.get("Producer")=="LibreOffice 26.8.3.1 (X86_64)",
+                        "private_description_present":any(metadata.get(field) for field in ("Title","Author","Subject","Keywords")),
+                        "creation_date":date,
+                        "modification_date_present":bool(metadata.get("ModDate")),
+                        "attachment_count":document.count_attachments(),
+                    })
+            pytest.fail(f"Generated PDF inspection refused: {error}")
+        raise original
+
+
 def test_s22_actual_word_pdf_and_wrong_bytes():
     text = OUTWARD
     word = word_bytes(text,CAUTION,[])
     assert inspect(word,text,"word",CAUTION)["inspection"]
     converter = os.environ["NM_TEST_LO_BIN"]
     pdf = local_pdf(word,converter,os.environ.get('NM_TEST_LO_TEMP'))
-    assert inspect(pdf,text,"pdf",CAUTION)["inspection"]
+    assert _inspect_generated_pdf(pdf,text,CAUTION)["inspection"]
     document = Document(io.BytesIO(word))
     document.add_paragraph("Editable amendment")
     changed=io.BytesIO()
@@ -81,7 +109,7 @@ def test_s22_three_required_scripts_actual_word_pdf():
     word=word_bytes(text,"",[])
     assert inspect(word,text,"word")["inspection"]
     pdf=local_pdf(word,os.environ["NM_TEST_LO_BIN"],os.environ["NM_TEST_LO_TEMP"])
-    assert inspect(pdf,text,"pdf")["inspection"]
+    assert _inspect_generated_pdf(pdf,text)["inspection"]
     with pytest.raises(Failure):
         inspect(pdf,text.replace("\u200c",""),"pdf")
     with pytest.raises(Failure):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+import inspect
 import json
 import os
 import re
@@ -15,12 +16,14 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
+from nm import installation
+from nm.front_door.private_access import PrivateAccess
 from nm.installation import KEY, REHEARSAL_SHAPES, make_rehearsal
-from nm.shared import rehearsal
+from nm.shared import clock, locking, rehearsal
 from tests.test_programs import a_free_port, gone
-from tests.registered import register_if_new
+from tests.registered import PrivateRegistrationEvidence, register_if_new
 
 ROOT = Path(__file__).resolve().parents[1]
 M1 = "AMBER-41. I act for the receiving desk. On 16 April 2026, when was our contractual reply due?"
@@ -75,11 +78,17 @@ def _healthy(port):
 
 
 @contextmanager
-def _pair(root, port, manifest, mode, *, source=ROOT, verify_log=None):
+def _pair(root, port, manifest, mode, *, source=ROOT, verify_log=None, extra_start_window=False):
     flags = ("--real-sign-in",) if mode == "password-only" else ()
     process = _command("standins.start", root, port, manifest, *flags, source=source)
     try:
-        assert _healthy(port), "the approved web process did not become healthy"
+        began = time.monotonic()
+        ready = _healthy(port)
+        if extra_start_window and not ready:
+            ready = _healthy(port)
+        if extra_start_window:
+            print(f"Actual rehearsal readiness after {time.monotonic() - began:.1f}s: {ready}")
+        assert ready, "the approved web process did not become healthy"
         yield
     finally:
         _, log = process.communicate(timeout=30)
@@ -223,6 +232,89 @@ def _fresh(browser, home):
     return context, page, asked, errors
 
 
+class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
+    def __init__(self, home, *pages):
+        self.reads = []
+        super().__init__(home, *pages)
+
+    def observe_request(self, index, request):
+        super().observe_request(index, request)
+        document = request.headers.get("x-nm-document")
+        if request.method == "GET" and document and request.url.startswith(self.home + "/api/"):
+            self.reads.append((index, document, request))
+
+    def verify_prior_reads(self, db, root):
+        source, first = inspect.getsourcelines(PrivateAccess.member)
+        line = next(first + index for index, words in enumerate(source) if 'kind="PriorPrivateView"' in words)
+        place = f"nm/front_door/private_access.py:{line} in member"
+        rows = [one for one in db.execute("""SELECT event,step,at FROM event WHERE place=? AND edge='end'
+                AND outcome='failed' AND code='store.busy' AND part='front door' AND error='Failure'""",
+                                          (place,)) if one[0] not in self.seen]
+        assert all(step in ("H62 register", "H65 issue") for _, step, _ in rows), ("Unexpected prior-view diagnostic", rows)
+        if not rows:
+            return
+        key = locking.find(root / KEY)
+        recovered = {}
+        with closing(installation.open_rehearsal_positions(root)) as positions, closing(sqlite3.connect(root / "accounts.db")) as accounts:
+            for head in positions.heads("private-membership/"):
+                history = positions.history(head.scope)
+                for retired, successor in zip(history, history[1:]):
+                    old, new = retired.payload, successor.payload
+                    if (old["state"], new["state"], new["generation"]) != ("retired", "active", old["generation"] + 1):
+                        continue
+                    context = head.scope.removeprefix("private-membership/")
+                    for index, documents in self.registered.items():
+                        hashes = {key.fingerprint("private document", document): document for document in documents}
+                        if old["document"] in hashes and new["document"] in hashes:
+                            receipt = accounts.execute("SELECT at FROM private_retirement WHERE context=? AND generation=? AND document=?",
+                                                       (context, old["generation"], old["document"])).fetchone()
+                            assert receipt is not None
+                            recovered[(index, hashes[old["document"]])] = clock.read(receipt[0]).timestamp() * 1000
+        for event, step, at in rows:
+            point = clock.read(at).timestamp() * 1000
+            matched = []
+            for index, document, request in self.reads:
+                retired_at = recovered.get((index, document))
+                if retired_at is None or retired_at > point:
+                    continue
+                timing = request.timing
+                start, elapsed = timing["startTime"], timing["responseEnd"]
+                if start < 0 or point < start or (elapsed >= 0 and point > start + elapsed):
+                    continue
+                response = None
+                try:
+                    response = request.response()
+                    neutral = response is not None and response.status == 423 and response.json() == {
+                        "told": "Private work is waiting for current authority. Return to the earlier view and retry after clearance."
+                    } and response.headers.get("x-nm-private-hold") == "authority" and "x-nm-delivery" not in response.headers
+                except (Error, ValueError):
+                    neutral = False
+                # An old SSE connection may close without another private frame.
+                # An aborted old request carries no accepted response at all.
+                stream = step == "H65 issue" and request.url.split("?", 1)[0].endswith("/progress")
+                closed = False
+                if stream and elapsed >= 0 and response is not None and response.status == 200:
+                    try:
+                        closed = response.body() in (b"", b"event: closed\ndata: {}\n\n")
+                    except Error:
+                        pass
+                aborted = request.failure == "net::ERR_ABORTED" and (response is None or stream)
+                if neutral or aborted or closed:
+                    matched.append((index, document, request.url.split(self.home, 1)[1]))
+            assert len({one[:2] for one in matched}) == 1, (event, step, at, "No unique observed retired document and successor")
+            print("Checked prior-document denial", event, step, [(index, path) for index, _, path in matched])
+
+
+def _private_transition_log(private, root):
+    """Reconcile actual prior-document denials; every other failure remains fatal."""
+    def verify(log):
+        with closing(sqlite3.connect(root / "records.db")) as db:
+            private.verify_prior_reads(db, root)
+            checked = private.checked_log(log, db, "event", root)
+        assert "FAILED" not in checked, checked
+    return verify
+
+
 def _screenshot(page, label):
     evidence = os.environ.get("NM_BROWSER_EVIDENCE_DIR")
     if evidence:
@@ -249,7 +341,8 @@ def test_ft37_scripted_browser_restart_and_stale_provider_callback(tmp_path):
     with sync_playwright() as play, play.chromium.launch() as browser:
         account, page, asked, errors = _fresh(browser, home)
         stale_context, stale, stale_asked, stale_errors = _fresh(browser, home)
-        with _pair(root, port, manifest, "scripted"):
+        private = _RehearsalPrivateEvidence(home, page, stale)
+        with _pair(root, port, manifest, "scripted", extra_start_window=True):
             page.goto(home)
             expect(page.locator(".being-built")).to_contain_text("invented provider sign-in and a scripted worker")
             page.get_by_role("link", name="Sign in", exact=True).click()
@@ -262,7 +355,7 @@ def test_ft37_scripted_browser_restart_and_stale_provider_callback(tmp_path):
             stale.get_by_role("link", name="Continue with Microsoft").click()
             expect(stale.get_by_role("link", name="second.advocate@example.com")).to_be_visible()
         _manifest(manifest, joining=False)
-        with _pair(root, port, manifest, "scripted"):
+        with _pair(root, port, manifest, "scripted", verify_log=_private_transition_log(private, root), extra_start_window=True):
             stale.get_by_role("link", name="second.advocate@example.com").click()
             expect(stale.get_by_role("alert")).to_contain_text("NM is not taking new accounts")
             _screenshot(stale, "S37-A-stale-provider-refused")
@@ -275,6 +368,7 @@ def test_ft37_scripted_browser_restart_and_stale_provider_callback(tmp_path):
             expect(page.locator(".nms .reply")).to_have_count(1)
             expect(page.locator("#work")).to_contain_text("invented provider sign-in and a scripted worker")
             _screenshot(page, "S37-A-reopened")
+        assert not private.pending_transition
         assert not errors and not stale_errors and all(url.startswith(home + "/") for url in asked + stale_asked)
         account.close()
         stale_context.close()
@@ -312,7 +406,8 @@ def test_it37_password_pair_compatible_reversal_and_stale_form(tmp_path):
     with sync_playwright() as play, play.chromium.launch() as browser:
         account, page, asked, errors = _fresh(browser, home)
         stale_context, stale, stale_asked, stale_errors = _fresh(browser, home)
-        with _pair(root, port, manifest, "password-only", source=alternate):
+        private = _RehearsalPrivateEvidence(home, page, stale)
+        with _pair(root, port, manifest, "password-only", source=alternate, extra_start_window=True):
             page.goto(home)
             expect(page.locator(".being-built")).to_contain_text("local password sign-in and a scripted worker")
             page.get_by_role("link", name="Sign in", exact=True).click()
@@ -338,7 +433,7 @@ def test_it37_password_pair_compatible_reversal_and_stale_form(tmp_path):
         assert "store.version_mismatch" in _refused("standins.start", root, port, manifest, "--real-sign-in")
         assert gone(port) and _snapshot(root) == before
         _manifest(manifest, builds=builds, joining=False)
-        with _pair(root, port, manifest, "password-only"):
+        with _pair(root, port, manifest, "password-only", verify_log=_private_transition_log(private, root), extra_start_window=True):
             stale.get_by_role("button", name="Create account").click()
             expect(stale.get_by_role("alert")).to_contain_text("NM is not taking new accounts")
             _screenshot(stale, "S37-B-stale-form-refused")
@@ -353,6 +448,7 @@ def test_it37_password_pair_compatible_reversal_and_stale_form(tmp_path):
             expect(page.locator(".nms .reply")).to_have_count(1)
             expect(page.locator("#work")).to_contain_text("local password sign-in and a scripted worker")
             _screenshot(page, "S37-B-reopened")
+        assert not private.pending_transition
         assert not errors and not stale_errors and all(url.startswith(home + "/") for url in asked + stale_asked)
         account.close()
         stale_context.close()

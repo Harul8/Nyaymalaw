@@ -144,7 +144,9 @@ def test_preview_reuse_explicit_commit_view_and_parent_refusal(tmp_path):
 
 def m3_paper():
     pack=os.environ.get("NM_S28_PRACTICE_PACK")
-    return (Path(pack)/"M3-Kite-44.pdf").read_bytes() if pack else _pdf("Signed invoice. Disputed receipt; no agreement to settle.")
+    return (Path(pack)/"M3-Kite-44.pdf").read_bytes() if pack else _pdf(
+        "Signed studio invoice. Payment and receipt are disputed.",
+        "Settlement requires fresh authority. No signed agreement to settle.")
 
 
 def browser_page(browser,address,who,width,height):

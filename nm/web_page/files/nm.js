@@ -570,6 +570,7 @@ function take(news) {
   refreshAllowance();
   at("send").disabled = page.sending || page.paperStaged || page.held;
   if (news.entries.length) at("conversation").lastElementChild.scrollIntoView({ block: "nearest" });
+  remindPendingMessage();
   privacy.confirm(news);
 }
 
@@ -1112,6 +1113,7 @@ async function open(matter) {
     page.papers?.(matter);
     page.papers?.ready();
     document.title = "Nyaymalaw";
+    remindPendingMessage();
     await showMatters();
     return;
   }
@@ -1156,6 +1158,19 @@ function openWhatTheAddressSays() {
 
 // --------------------------------------------------------------------------------------------------------------------- sending ---
 
+function remindPendingMessage() {
+  // A transient masked workspace can recover after a send lost its current-view
+  // confirmation. Keep the original operation and invite its exact retry.
+  if (page.sending || page.masked || !page.view || page.restricted || page.confirmation ||
+      at("again").open || (privacy.enabled() && !privacy.active())) return;
+  const message = pendingMessages.get(page.shown), told = at("send-told").textContent;
+  if (!message || (told && told !== "Checking whether your message was saved…")) return;
+  const same = at("words").value === message.words && answerDrafts.get(page.shown) === message.answers;
+  say("send-told", same
+    ? "NM cannot confirm receipt. Your message is still in the box. Retry it unchanged."
+    : "An earlier submission is unconfirmed. Restore its text and retry it unchanged first.");
+}
+
 function matchesReceipt(receipt, message) {
   return receipt && typeof receipt === "object" && !Array.isArray(receipt)
     && Object.keys(receipt).sort().join(",") === "ahead,matter,number,request"
@@ -1190,22 +1205,27 @@ async function send(event) {
     let saved;
     for (let tries = 0; !saved && tries < SEND_TRIES; tries++) {
       if (!active()) return;  // retry only in its still-admitted matter and session
-      const controller = new AbortController(), deadline = setTimeout(() => controller.abort(), RECEIPT_WAIT);
+      let timedOut = false;
+      // The receipt and each current-view read are distinct bounded requests.
+      // A slow successful send must still have time to check current authority.
+      const bounded = async operation => {
+        const controller = new AbortController(), deadline = setTimeout(() => controller.abort(), RECEIPT_WAIT);
+        try { return await operation(controller.signal); }
+        finally { timedOut = controller.signal.aborted; clearTimeout(deadline); }
+      };
       try {
-        if (tries && !await currentView(view, controller.signal)) return;
+        if (tries && !await bounded(signal => currentView(view, signal))) return;
         if (!active()) return;
-        const receipt = await ask("/api/messages", { ...message, version: COMMAND_VERSION, view }, false, controller.signal);
+        const receipt = await bounded(signal => ask("/api/messages", { ...message, version: COMMAND_VERSION, view }, false, signal));
         if (!matchesReceipt(receipt, message)) throw new Error("Incomplete message receipt");
-        if (!active() || !await currentView(view, controller.signal) || !active()) return;
+        if (!active() || !await bounded(signal => currentView(view, signal)) || !active()) return;
         saved = receipt;
       } catch (refused) {
         if (refused instanceof Refused) throw refused;
-      } finally {
-        clearTimeout(deadline);
       }
       if (!saved && tries + 1 < SEND_TRIES && active()) {
         say("send-told", "Checking whether your message was saved…");
-        if (!controller.signal.aborted) await wait(nextTry(tries));
+        if (!timedOut) await wait(nextTry(tries));
       }
     }
     if (!active()) return;
@@ -1235,6 +1255,7 @@ async function send(event) {
   } finally {
     page.sending = false;
     at("send").disabled = !page.view || page.masked || at("again").open || !Number.isInteger(page.revision) || !!page.paperStaged || page.held;
+    remindPendingMessage();
   }
 }
 

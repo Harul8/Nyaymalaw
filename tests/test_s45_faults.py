@@ -25,7 +25,9 @@ from tests.test_s11_review import SEARCH,OPEN,decision
 
 def m1_paper():
     pack=os.environ.get("NM_S14_PRACTICE_PACK")
-    return (Path(pack)/"M1-Loom-41.pdf").read_bytes() if pack else _pdf("A private agreement requires ten days. Receipt on 5 April needs verification.")
+    return (Path(pack)/"M1-Loom-41.pdf").read_bytes() if pack else _pdf(
+        "A private agreement requires ten days from receipt.",
+        "The register mentions 5 April; the actual receipt date needs verification.")
 
 
 def owner_session(case):

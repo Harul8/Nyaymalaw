@@ -559,7 +559,8 @@ def checked_refusals(nm, page, person, refusals, fault=()):
             assert row is not None
             receipt = nm.nm.positions.replay(f"retire/{row['context']}/{row['generation']}/{document}")
             assert receipt is not None and receipt.payload == {"state": "retired", "document": document, "generation": row["generation"]}
-        elif (status == 401 and re.fullmatch(re.escape(nm.address + "/api/view?position=") + r"\d+", address)
+        elif (status == 401 and (re.fullmatch(re.escape(nm.address + "/api/view?position=") + r"\d+", address)
+                                or (refusal in fault and address == nm.address + "/api/matters"))
                 and refusal["body"] == {"told": "Please sign in."}):
             # The old document can finish an already-issued status read after
             # sign-out. Prove the exact retirement and a body with no delivery.
