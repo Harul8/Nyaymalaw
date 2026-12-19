@@ -542,7 +542,9 @@ class Door:
         return {**self._status(found, account, matter, view), "name": found["name"], "board": found["board"],
             "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _without_labels(one["words"], one["cites"]), "at": one["at"],
                          "sources": [_to_its_reader(source["called"]) for source in one["cites"]],
-                         "answers": _place(one["answers"]) if one.get("answers") else None} for one in found["entries"]],
+                         "answers": _place(one["answers"]) if one.get("answers") else None,
+                         **({"draft": {"previous": _place(one["draft"]["previous"]) if one["draft"].get("previous") else None}}
+                            if one.get("draft") else {})} for one in found["entries"]],
         }
 
     def _passage(self, *, account: str, matter: str, browser: str, view: str, number: int, source: int) -> dict[str, Any]:

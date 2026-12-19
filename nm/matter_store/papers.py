@@ -214,7 +214,8 @@ class Papers(Shared):
                 page["anchor"] = f"D{ordinal}.{index}"
                 if "translation" in page:
                     page["translation"]["revision"] = int(result["entry"][1:])
-            saved = {"data": payload["data"], "clearance": payload["clearance"], "pages": pages}
+            saved = {"data": payload["data"], "clearance": payload["clearance"], "pages": pages,
+                     "submitted_revision": int(result["entry"][1:])}
             locked = self._lock(json.dumps(saved), account, matter, paper, "evidence")
             db.execute("UPDATE paper_intake SET state='submitted',matter=?,packet=?,order_no=? WHERE id=?", (matter, locked, ordinal, paper))
         return {"state": "submitted", "entry": result["entry"], "matter": matter, "turn": result["turn"]}
@@ -431,6 +432,8 @@ class Papers(Shared):
                     else:
                         place = f"page {one.place}"
                     result = {"points_to": f"the advocate's paper {one.number}, {place}", "words": page["text"]}
+                    if "submitted_revision" in saved:
+                        result["submitted_revision"] = saved["submitted_revision"]
                     if "translation" in page:
                         result.update(translation=page["translation"], reading_status=page["status"])
                     return result

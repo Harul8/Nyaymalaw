@@ -53,13 +53,15 @@ class IndependentReader:
                 answer = answered.get(entry["label"])
                 status = f'answered by [{answer}]' if answer else "awaiting an answer"
                 material.append(f'Earlier NM question [{entry["label"]}], {status}:\n{entry["words"]}')
+            elif form == "draft" and entry.get("draft"):
+                material.append(f'Earlier exact reviewed draft [{entry["label"]}], historical work to compare, not evidence:\n{entry["words"]}')
         material.extend(originals(self.store, scope))
         material.extend(standing(self.store, scope, conversation))
         if research_limits:
             material.append("The lead's actual unqualified inquiries, to reconsider during your own inspection:\n" + "\n".join(research_limits))
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
         if projection:
-            material.append("Proposed checked matter board changes and actual question links, for assessment with the response:\n" +
+            material.append("Proposed checked matter board changes and actual question links, with any exact draft, for assessment with the response:\n" +
                             json.dumps(projection, sort_keys=True, ensure_ascii=False))
         rounds, inspections = [], []
 
@@ -129,6 +131,8 @@ class IndependentReader:
                 return {"findings": decision["findings"]}
             if self.store.open(**scope)["revision"] != revision:
                 return {"stale": "yes"}
+            if self.store.renew(**about, hold=hold, seconds=120)["held"] != "yes":
+                return None
             try:
                 validate = getattr(self.gateway, "validate_review", None)
                 if validate is not None:
@@ -141,6 +145,8 @@ class IndependentReader:
             except Failure:
                 if self.store.open(**scope)["revision"] != revision:
                     return {"stale": "yes"}
+                if self.store.renew(**about, hold=hold, seconds=120)["held"] != "yes":
+                    return None
                 raise
             return receipt | {"setting": self.setting.version}
         raise Failure("turn.safety_stop")

@@ -186,6 +186,7 @@ H23 = Card(
          "version_digest": optional(fingerprint(), "the exact cleared original digest"),
          "translation": optional(TRANSLATION, "the current English rendering of this original"),
          "reading_status": optional(one_of("read", "uncertain", "unread"), "original reading qualification"),
+         "submitted_revision": optional(whole_number(1), "advocate revision in which this paper was submitted"),
      }),
      "admit_supplied": Task("Records qualification against cleared originals and the exact scoped proof.",
                             ADMISSION_FIELDS, ADMISSION_RESULT),
@@ -211,7 +212,7 @@ H23 = Card(
          "revision": required(whole_number(), "current inbox revision"),
          "label": required(label("C"), "calculation reference"),
      }, gives={"current": required(yes_or_no(), "this lead actually inspected the current calculation")})},
-    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=3)
+    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=4)
 
 H45 = Card(
     "H45", "Save a translation rereading", "matter store", "paper reader and runner",
@@ -237,6 +238,23 @@ SITUATION = group(
     missing=optional(words(), "missing evidence or information identified"),
 )
 
+DRAFT = group(
+    document=required(words(), "kind of instrument, including its form"),
+    audience=required(words(), "intended recipient and use"),
+    instrument=required(words(), "exact outward draft; mark missing fields visibly inside it"),
+    blanks=required(words(), "unresolved instructions, or explicit absence"),
+    conflicts=required(words(), "prior client positions, conflicts and needed explanations, or explicit absence"),
+    sworn_conflicts=optional(many(group(
+        fact=required(words(), "exact contradicted fact proposed for a sworn instrument"),
+        prior=required(label("M", "D"), "prior contradictory statement or original evidence"),
+        wording=required(words(), "exact affirmed wording or unresolved bracketed blank in the instrument"),
+        confirmation=optional(label("M"), "later actual advocate message confirming precisely this fact"))),
+        "every contradicted sworn assertion, with its resolution or visible unresolved blank"),
+    previous=optional(label("M"), "earlier checked draft being revised"),
+    changes=optional(words(), "actual changed passages and reasons"),
+    checks=optional(words(), "dependencies and checks affected by the revision"),
+)
+
 H44 = Card(
     "H44", "Read the matter", "matter store", "the engine, code's checks and export",
     "Give the parts that work on a matter what they need to read.",
@@ -247,10 +265,22 @@ H44 = Card(
             whose=required(one_of("message", "reply", "question"), "the advocate's message, NM's reply, or NM's question"),
             words=required(words(), "its words"),
             at=required(moment(), "when"),
-            answers=optional(label("M"), "the question it answers"))), "the entries"),
+            answers=optional(label("M"), "the question it answers"),
+            draft=optional(yes_or_no(), "whether this entry is a structured checked draft"))), "the entries"),
         "resolved": optional(many(group(question=required(label("M"), "earlier question"),
                                         answer=required(label("M"), "later ordinary answer"))), "checked links to ordinary answers"),
         "situation": optional(SITUATION, "latest recorded checked situation")}),
+     "draft_position": Task("Read the immutable draft identity; historical work is displayable but cannot be issued.",
+                              {"account": _account, "matter": _matter, "entry": required(label("M"), "checked draft")},
+                              {"key": required(fingerprint(), "exact checked version"),
+                               "revision": required(whole_number(1), "reviewed input revision"),
+                               "audience": required(words(), "checked audience"), "document": required(words(), "checked form")}),
+     "draft_for_render": Task("Obtain the exact current checked instrument for the requested use.",
+                              {"account": _account, "matter": _matter, "entry": required(label("M"), "checked draft"),
+                               "key": required(fingerprint(), "exact checked version"),
+                               "revision": required(whole_number(1), "reviewed input revision"),
+                               "audience": required(words(), "intended audience"), "document": required(words(), "intended form")},
+                              {"instrument": required(words(), "checked outward words only")}),
      "disputes": Task("Every dispute as it now is. One that no saved reply has added yet is marked proposed.",
                       takes={"account": _account, "matter": _matter}, gives={
          "disputes": required(many(group(
@@ -259,7 +289,7 @@ H44 = Card(
              standing=optional(words(), "where it now stands"),
              priority=optional(whole_number(1), "checked priority"),
              reply=optional(label("M"), "the reply that said so"))), "the disputes")})},
-    failures=ALWAYS, side_effects="None", bound=1, version=2)
+    failures=ALWAYS, side_effects="None", bound=1, version=3)
 
 _STATES = ("waiting", "running", "paused", "stopped", "done")
 _a_turn = {
@@ -335,6 +365,7 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
              label=required(label("M"), "its label"), whose=required(one_of("message", "reply", "question"), "whose it is"),
              words=required(words(), "its words"), at=required(moment(), "when"),
              answers=optional(label("M"), "the question it answers"),
+             draft=optional(group(previous=optional(label("M"), "earlier reviewed draft")), "this checked draft's history"),
              cites=required(many(group(label=required(label("M", "P", "J", "X", "C", "D", "S"), "the label"),
                                        called=required(words(), "where it points, as it is named to a reader"))),
                             "what a reply of NM's cites, each once"))), "the entries, in order"),
@@ -393,7 +424,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=8)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=9)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),
@@ -423,6 +454,7 @@ H16 = Card(
 FORMS = ("read-back", "short answer", "full advice", "chronology", "draft", "question")
 
 CHECKED_PROJECTION = optional(group(
+    draft=optional(DRAFT, "exact outward draft and private review material, assessed with the response"),
     issues=optional(many(group(
         label=optional(label("X"), "existing issue identity"),
         name=optional(words(), "new issue name, only for a new current issue"),
@@ -436,7 +468,7 @@ CHECKED_PROJECTION = optional(group(
     urgent=optional(words(), "urgent dates or constraints with unresolved conditions"),
     next=optional(words(), "next useful action"),
     missing=optional(words(), "material missing information"),
-), "optional changes to the matter board, assessed with the exact response")
+), "optional draft and changes to the matter board, assessed with the exact response")
 
 _reply_task = Task("Adds the reply and marks the turn done only if the accepted inbox revision has been read.", takes={
         "account": _account, "turn": _turn, "hold": _hold,
@@ -466,7 +498,7 @@ H26 = Card(
                              {"entry": optional(label("M"), "completed original reply, or nothing if uncertain")}),
      "earning_origin": Task("Find the original entitlement across an explicit linked clarification, without content.",
                             {"account": _account, "turn": _turn}, {"unit": _turn})},
-    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=4)
+    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=5)
 
 H27 = Card(
     "H27", "Ask a checked question", "matter store", "engine",
@@ -509,7 +541,7 @@ H68 = Card(
         "supplied": optional(many(label("S")), "each cited supplied range independently established as eligible authority"),
         "projection": CHECKED_PROJECTION,
     }, gives={"receipt": required(fingerprint(), "scoped assessment receipt")})},
-    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=3)
+    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=4)
 
 H28 = Card(
     "H28", "Save a step", "matter store", "the engine and the turn runner",

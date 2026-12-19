@@ -12,6 +12,7 @@ from nm.shared import clock
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
 from nm.shared.labels import read as label_of
+from nm.shared.projection import candidate_fingerprint, draft_matches
 
 #: How much of a first message stands in for a matter's name until it has one.
 OPENING_WORDS = 80
@@ -21,6 +22,8 @@ class Reading(Labels):
     def __init__(self, database, key):
         super().__init__(database, key)
         self.conversation = self._reads(H44, "conversation", self._conversation)
+        self.draft_position = self._reads(H44, "draft_position", self._draft_position)
+        self.draft_for_render = self._reads(H44, "draft_for_render", self._draft_for_render)
         self.disputes = self._reads(H44, "disputes", self._disputes)
         self.list = self._reads(H7, "list", self._list)
         self.list_position = self._reads(H7, "list_position", self._list_position)
@@ -41,8 +44,45 @@ class Reading(Labels):
             "label": f"M{row['number']}", "whose": row["whose"], "at": clock.read(row["at"]),
             "words": self._unlock(row["words"], matter, "entry", row["number"], "words"),
             "answers": f"M{row['answers']}" if row["answers"] else None,
-        } for row in db.execute("SELECT * FROM entry WHERE matter = ? ORDER BY number", (matter,))],
+            **({"draft": True} if row["form"] == "draft" and row["structured"] else {}),
+        } for row in db.execute("SELECT e.*,r.form,r.projection IS NOT NULL AS structured FROM entry e LEFT JOIN reply r "
+                                "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? ORDER BY e.number", (matter,))],
                 **({"resolved": resolved} if resolved else {}), **({"situation": situation} if situation else {})}
+
+    def _draft_record(self, db, matter, number):
+        row = db.execute("SELECT e.words,e.turn,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number "
+                         "WHERE e.matter=? AND e.number=? AND r.form='draft'", (matter, number)).fetchone()
+        if not row or not row["projection"]:
+            raise Failure("handover.refused", kind="DraftMissing")
+        projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection"))
+        draft = projection.get("draft")
+        words = self._unlock(row["words"], matter, "entry", number, "words")
+        revision = db.execute("SELECT max(number) FROM entry WHERE matter=? AND number<? AND whose='message'", (matter, number)).fetchone()[0]
+        if not draft or not revision or not draft_matches(draft, words):
+            raise Failure("handover.refused", kind="DraftMissing")
+        key = candidate_fingerprint(self._key, matter, row["turn"], revision, "draft", words, projection)
+        proof = db.execute("SELECT receipt,reader,setting,evidence FROM review_assessment WHERE matter=? AND turn=? AND revision=? AND candidate=? "
+                           "ORDER BY at DESC LIMIT 1",
+                           (matter, row["turn"], revision, key)).fetchone()
+        if not proof:
+            raise Failure("handover.refused", kind="ReviewMissing")
+        evidence = self._unlock(proof["evidence"], matter, row["turn"], proof["receipt"])
+        if self._key.fingerprint("review", key, proof["reader"], proof["setting"], evidence) != proof["receipt"]:
+            raise Failure("handover.refused", kind="ReviewMissing")
+        return {"key": key, "revision": revision, "audience": draft["audience"], "document": draft["document"]}, draft
+
+    def _draft_position(self, db, *, account, matter, entry):
+        self._owned(db, account, matter)
+        position, _ = self._draft_record(db, matter, label_of(entry).number)
+        return position
+
+    def _draft_for_render(self, db, *, account, matter, entry, key, revision, audience, document):
+        self._owned(db, account, matter)
+        position, draft = self._draft_record(db, matter, label_of(entry).number)
+        if (self._missing_revision(db, matter) or position != dict(key=key, revision=revision, audience=audience, document=document)
+                or revision != self._inbox_revision(db, matter)):
+            raise Failure("handover.refused", kind="DraftStale")
+        return {"instrument": draft["instrument"]}
 
     def _disputes(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
         self._owned(db, account, matter)
@@ -220,6 +260,10 @@ class Reading(Labels):
 
     def _as_shown(self, db: sqlite3.Connection, matter: str, one: sqlite3.Row) -> Answer:
         words = self._unlock(one["words"], matter, "entry", one["number"], "words")
+        row = db.execute("SELECT projection FROM reply WHERE matter=? AND number=? AND form='draft'",
+                         (matter, one["number"])).fetchone() if one["whose"] == "reply" else None
+        draft = (json.loads(self._unlock(row["projection"], matter, "reply", one["number"], "projection")).get("draft")
+                 if row and row["projection"] else None)
         cites = []
         for label, found in self._cited(db, matter, one["whose"], words):
             called = found["points_to"]
@@ -229,7 +273,7 @@ class Reading(Labels):
             cites.append({"label": label, "called": called})
         return {"label": f"M{one['number']}", "whose": one["whose"], "at": clock.read(one["at"]), "words": words,
                 "answers": f"M{one['answers']}" if one["answers"] else None,
-                "cites": cites}
+                "cites": cites, **({"draft": {"previous": draft.get("previous")}} if draft else {})}
 
     def _cited(self, db: sqlite3.Connection, matter: str, whose: str, words: str) -> list[tuple[str, Answer]]:
         """The sources that NM's words cite, each once, in the order it first cites them. What the advocate types is theirs, even where it looks

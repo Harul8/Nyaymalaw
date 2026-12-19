@@ -153,6 +153,7 @@ _entry = {
     "sources": required(many(words()), "what it cites, each as it is named to a reader"),
     "at": required(moment(), "when"),
     "answers": optional(whole_number(1), "the place of the question it answers"),
+    "draft": optional(group(previous=optional(whole_number(1), "previous checked draft")), "checked draft history"),
 }
 
 _status = {
@@ -185,7 +186,7 @@ H65 = Card(
           {**READ_SCOPE, "number": required(whole_number(1), "saved conversation item"),
            "source": required(whole_number(1), "its cited source")},
           H7.tasks["passage_in_view"].gives)},
-    failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES, side_effects="None", bound=1, version=5)
+    failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES, side_effects="None", bound=1, version=6)
 
 H53 = Card("H53", "Local dictation evaluation", "front door", "web page",
            "Return a scoped offline reading draft before any submission.",

@@ -168,6 +168,10 @@ function showEntry(entry) {
   if (entry.whose === "message") one.append(whose, ...entry.words.split(/\n{2,}/).map((words) => made("p", words, "words")));
   else {
     const reply = made("div", undefined, "reply");
+    if (entry.draft) {
+      whose.append(` · Draft M${entry.number}`);
+      if (entry.draft.previous) whose.append(" · ", boardLink(`Open draft M${entry.draft.previous}`, entry.draft.previous));
+    }
     reply.append(laidOut(entry.words, entry.sources, (source, button) => read(entry.number, source, button)));
     one.append(whose, reply);
   }

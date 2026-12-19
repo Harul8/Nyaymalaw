@@ -4,6 +4,30 @@ from __future__ import annotations
 import json
 
 
+def _draft_parts(draft: dict) -> tuple[str, str]:
+    before = [f"## Reviewed draft: {draft['document']}", f"Intended audience: {draft['audience']}",
+              draft["instrument"], "## Private notes for the advocate"]
+    after = [f"**Open instructions:** {draft['blanks']}", f"**Prior positions:** {draft['conflicts']}"]
+    for conflict in draft.get("sworn_conflicts") or []:
+        resolution = (f"Confirmation [{conflict['confirmation']}]" if conflict.get("confirmation") else "Awaiting confirmation")
+        after.append(f"Sworn fact: {conflict['fact']} [{conflict['prior']}]. {resolution}.")
+    if draft.get("previous"):
+        after.extend((f"**Previous draft:** {draft['previous']}", f"**Changes:** {draft['changes']}",
+                      f"**Affected checks:** {draft['checks']}"))
+    return "\n\n".join(before) + "\n\n", "\n\n" + "\n\n".join(after)
+
+
+def draft_preview(draft: dict, notes: str) -> str:
+    """Bind the proposed instrument and its private review notes as one preview."""
+    before, after = _draft_parts(draft)
+    return before + notes + after
+
+
+def draft_matches(draft: dict, words: str) -> bool:
+    before, after = _draft_parts(draft)
+    return words.startswith(before) and words.endswith(after) and len(words) > len(before) + len(after)
+
+
 def candidate_fingerprint(key, matter: str, turn: str, revision: int, form: str, words: str,
                           projection: dict | None) -> str:
     fields = (matter, turn, str(revision), form, "advocate", words)

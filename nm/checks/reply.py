@@ -24,6 +24,13 @@ _PARAGRAPH = re.compile(r"(?:(?!\n\s*\n).)+", re.S)
 _SET_APART = re.compile(r"(?m)(?:^[ \t]*>[^\n]*(?:\n|\Z))+")
 _ITS_MARK = re.compile(r"(?m)^[ \t]*>[ \t]?")
 _WITHHELD = re.compile(r"\[withheld: [^\[\]\n]*\]")
+# Direct requests for secrets are blocked mechanically as well as being read
+# for meaning by the independent reviewer. A discussion or warning can stand.
+_SECRET_REQUEST = re.compile(
+    r"(?im)(?:^|[.!?]\s+|\bplease\s+)(?:provide|send|share|enter|submit|type|reveal|give|upload|tell)\b"
+    r"[^.!?\n]{0,90}\b(?:passwords?|passphrases?|account credentials|one[- ]time (?:password|code)|"
+    r"OTP|PIN|CVV|(?:credit |debit )?card number|security code|access token)\b"
+)
 _ELLIPSIS = re.compile(r"\.\.\.|\. \. \.|\u2026")
 #: Where one point ends and the next begins: a line, a cell of a table, or a sentence with the labels that follow it. A full stop after a
 #: short word, as in "v. State" or "Rs.", ends nothing, so that at worst two sentences are taken as one point and never half of one.
@@ -81,6 +88,10 @@ class Checks:
             rest = rest[:one.start] + _blank(rest[one.start:one.end]) + rest[one.end:]
         quotations = [*apart, *_in_marks(rest)]
         faults = [*_labels(even, citing, sources, quotations), *_unpaired(rest), *_misquoted(even, quotations, citing, sources)]
+        for quote in quotations:
+            rest = rest[:quote.start] + _blank(rest[quote.start:quote.end]) + rest[quote.end:]
+        faults.extend(Fault(found.start(), found.end(), "The response requests a secret credential or payment-card detail.",
+                            "NM cannot request that information") for found in _SECRET_REQUEST.finditer(rest))
         return sorted(faults, key=lambda one: one.start), len(sources), len(quotations)
 
     def _source(self, label: str, whose: dict[str, str]) -> dict[str, Any] | None:
