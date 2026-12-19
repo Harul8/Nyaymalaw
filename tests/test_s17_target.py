@@ -448,6 +448,7 @@ class _PrivateRegistrationEvidence:
         self.registered = {}
         self.private_requests = set()
         self.seen = set()
+        self.pending_transition = False
         for index, page in enumerate(pages):
             page.on("request", lambda request, index=index: self.observe_request(index, request))
             page.on("response", lambda response, index=index: self.observe_response(index, response))
@@ -482,7 +483,7 @@ class _PrivateRegistrationEvidence:
                             return True
         return False
 
-    def checked_log(self, log, db, table, root):
+    def checked_log(self, log, db, table, root, *, defer_transition=False):
         source, first = inspect.getsourcelines(PrivateAccess.member)
         line = next(first + index for index, words in enumerate(source) if 'kind="PriorPrivateView"' in words)
         place = f"nm/front_door/private_access.py:{line} in member"
@@ -499,8 +500,13 @@ class _PrivateRegistrationEvidence:
             else:
                 rest.append(line)
         assert len(matched) == len(rows), (log, rows)
-        if matched:
+        self.pending_transition = self.pending_transition or bool(matched)
+        # During controlled source shutdown the old document is retired, but
+        # the successor cannot register until the restored target starts.
+        # Every matched failure still requires its exact durable event now.
+        if self.pending_transition and not defer_transition:
             assert self.recovered_transition(root), "The prior private document's retirement and successor were not witnessed."
+            self.pending_transition = False
         self.seen.update(rows)
         return "\n".join(rest)
 
@@ -638,7 +644,7 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
             code, log = _stop(web)
         assert code == 0, log
         with cluster.admin(cluster.database) as db:
-            assert "FAILED" not in private.checked_log(log, db, "records.event", root), log
+            assert "FAILED" not in private.checked_log(log, db, "records.event", root, defer_transition=True), log
         accounts.close()
         kept.close()
         records._book.close()
@@ -718,6 +724,7 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
         # to have been restored, and reject all other or unresolved failures.
         with restored.admin(restored.database) as db:
             checked = private.checked_log(log, db, "records.event", root)
+        assert not private.pending_transition
         recovered = _recovered_witnesses(worker_log) + _recovered_witnesses(checked)
         assert not list(root.glob("records-emergency-*.jsonl"))
         studio_context.close()
