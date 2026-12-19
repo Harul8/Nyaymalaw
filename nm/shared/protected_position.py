@@ -107,6 +107,65 @@ class Positions:
             return current_mark
         return self._db.write(retire)
 
+    def dispose_private(self, receipt: Position, account_ref: str) -> None:
+        """Verified terminal deletion removes private issues and account linkage.
+
+        Preserve exact anonymous retirements and any still unresolved document
+        barrier. The supplied keyed account reference comes from P2's owning
+        key and uses the same account exclusion as admission and first write.
+        """
+        if len(account_ref) != 64 or any(one not in "0123456789abcdef" for one in account_ref):
+            raise Failure("handover.refused")
+        payload = receipt.payload
+        if payload.get("kind") == "matter":
+            account, matter = payload["account"], payload["matter"]
+            expected_scope = "matter-denial/" + matter
+        elif payload.get("kind") == "account_close":
+            account, matter = payload["access"]["account"], None
+            expected_scope = "account-denial/" + account
+        else:
+            raise Failure("handover.refused")
+        if receipt.scope != expected_scope:
+            raise Failure("handover.refused")
+
+        def remove(db):
+            stored = self._position(db.execute("SELECT * FROM position WHERE scope=? AND sequence=?",
+                                               (receipt.scope, receipt.sequence)).fetchone())
+            if stored != receipt:
+                raise Failure("store.file_damaged")
+            for prefix in ("private-issue/", "private-issue-outcome/"):
+                for raw in db.execute("SELECT * FROM position WHERE substr(scope,1,?)=?", (len(prefix), prefix)).fetchall():
+                    item = self._position(raw)
+                    if item.payload.get("account") == account and (matter is None or item.payload.get("matter") == matter):
+                        db.execute("DELETE FROM position WHERE scope=? AND sequence=?", (item.scope, item.sequence))
+            if matter is not None:
+                return
+            prefix = "private-membership/"
+            scopes = {}
+            for raw in db.execute("SELECT * FROM position WHERE substr(scope,1,?)=? ORDER BY scope,sequence", (len(prefix), prefix)).fetchall():
+                item = self._position(raw)
+                scopes.setdefault(item.scope, []).append(item)
+            for scope, history in scopes.items():
+                head = history[-1]
+                if head.payload.get("account_ref") == account_ref:
+                    if head.payload.get("state") != "active":
+                        raise Failure("store.file_damaged")
+                    # Closing never pretends that the old surface was
+                    # cleared. Keep the exact anonymous pending challenge.
+                    anonymous = {"state": "active", "terminal": True, "document": head.payload["document"],
+                                 "generation": head.payload["generation"]}
+                    sequence = head.sequence + 1
+                    operation = self._key.fingerprint("anonymous private closure", receipt.operation, scope, str(sequence))
+                    plain = json.dumps(anonymous, sort_keys=True, separators=(",", ":"))
+                    digest = self._key.fingerprint("protected position", scope, str(sequence), operation, plain)
+                    locked = self._key.lock(plain, self._purpose(scope, sequence, operation))
+                    db.execute("INSERT INTO position VALUES (?,?,?,?,?)", (scope, sequence, operation, digest, locked))
+                for item in history:
+                    if item.payload.get("account_ref") == account_ref:
+                        db.execute("DELETE FROM position WHERE scope=? AND sequence=?", (scope, item.sequence))
+            db.execute("DELETE FROM position WHERE scope=?", ("effective-declaration/" + account,))
+        self._db.write(remove)
+
     def expire_trial_marks(self) -> int:
         """Dispose only authenticated anonymous trial marks whose original anniversary is due."""
         now = clock.now()
@@ -177,6 +236,10 @@ class Positions:
                     raise Failure("access.not_yours", kind="AccountClosed")
             if scope.startswith("work-position/") and db.execute("SELECT 1 FROM position WHERE scope=?", ("matter-denial/" + payload["matter"],)).fetchone():
                 raise Failure("access.not_yours")
+            matter = payload.get("matter")
+            if isinstance(matter, str) and scope.startswith(("private-issue/", "private-issue-outcome/")):
+                if db.execute("SELECT 1 FROM position WHERE scope=?", ("matter-denial/" + matter,)).fetchone():
+                    raise Failure("access.not_yours", kind="MatterDeleted")
             prior = db.execute("SELECT * FROM position WHERE operation=?", (operation,)).fetchone()
             if prior:
                 recorded = self._position(prior)

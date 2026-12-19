@@ -13,7 +13,7 @@ from nm.shared.failures import CODES, Failure
 from nm.web_page import WORKSPACE
 from standins.gateway import asks, hand_in, in_order
 from standins.gateway import ISSUERS
-from tests.registered import register_by_page
+from tests.registered import register_by_page, register_private, retire_private
 
 HOME = "https://testserver"
 
@@ -26,11 +26,14 @@ class Person:
 
     def sign_in(self, code="first-advocate", provider="google", register=True):
         """Signs in, and (S24) registers a new person as the page would, unless `register` is False."""
+        retire_private(self.web, HOME)
         there = self.web.get(f"/sign-in/{provider}", follow_redirects=False)
         check = there.headers["location"].partition("check=")[2]
         back = self.web.get("/sign-in/return", params={"check": check, "code": code}, follow_redirects=False)
         if register and back.headers.get("location") == WORKSPACE:
             register_by_page(self.web, HOME)
+        elif back.headers.get("location") == WORKSPACE:
+            register_private(self.web, HOME)
         return back
 
     def me(self):

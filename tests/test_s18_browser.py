@@ -1,5 +1,5 @@
 """S18 M2/M4 real browser walkthrough with explicit synthetic independent protection."""
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import datetime
 from pathlib import Path
 
@@ -33,7 +33,7 @@ def test_s18_archive_preview_cancel_confirm_then_old_restore_preserves_sibling(d
                              confirmed=True, issuer=ISSUERS["google"])
     owner = accounts.who(session)
     register(accounts, session)
-    with closing(Positions.make(tmp_path / "independent.db", Key.new())) as positions:
+    with nullcontext(accounts.positions) as positions:
         kept = MatterStore.in_folder(folder, key, positions=positions)
         old = None
         try:

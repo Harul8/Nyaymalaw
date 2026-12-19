@@ -103,6 +103,7 @@ CREATE TABLE review_assessment (
   receipt TEXT NOT NULL PRIMARY KEY, matter TEXT NOT NULL REFERENCES matter, turn TEXT NOT NULL REFERENCES turn,
   revision INTEGER NOT NULL, candidate TEXT NOT NULL, reader TEXT NOT NULL, setting TEXT NOT NULL,
   evidence BLOB NOT NULL, at TEXT NOT NULL) STRICT;
+
 """)
 
 # S27: the last successful dispatch for each account; no matter content or private identity.
@@ -132,4 +133,11 @@ DELETION_TABLES = (
        frozen_at TEXT NOT NULL, deadline TEXT NOT NULL, protection TEXT NOT NULL,
        phase TEXT NOT NULL CHECK (phase IN ('frozen','accepted')), protected_sequence INTEGER) STRICT""",
 )
-SHAPE = Shape("matters", 8, ROTATION_SHAPE.tables + ";\n".join(DELETION_TABLES) + ";\n")
+DELETION_SHAPE = Shape("matters", 8, ROTATION_SHAPE.tables + ";\n".join(DELETION_TABLES) + ";\n")
+
+PRESENTATION_TABLES = ("""CREATE TABLE private_delivery (
+  id TEXT PRIMARY KEY, account TEXT NOT NULL, matter TEXT, browser TEXT, view TEXT, guard TEXT NOT NULL,
+  digest TEXT NOT NULL, rendition BLOB NOT NULL, caution TEXT NOT NULL, at TEXT NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('possible','consumed','confirmed','unsent'))) STRICT""",
+    "CREATE INDEX delivery_scope ON private_delivery(account,matter)")
+SHAPE = Shape("matters", 9, DELETION_SHAPE.tables + ";\n".join(PRESENTATION_TABLES) + ";\n")

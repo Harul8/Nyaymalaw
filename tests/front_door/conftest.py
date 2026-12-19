@@ -29,16 +29,20 @@ from standins.web_server import add_the_pretend_page, sign_in_page
 class Whole:
     """`model` answers the lead. Without `working`, no worker runs, and a turn stays in line."""
 
-    def __init__(self, pg_stores, address: str, script=pretend, *, working=True, mail=None, password_only=False, claims=lambda: public.INVENTED_DEMONSTRATION, anyone=True):
-        self.kept, self.stopping = standin_store.make(), threading.Event()
-        self.store, self.model, key = matter_store.asked_by_card(self.kept), Scripted(script), Key.new()
+    def __init__(self, pg_stores, address: str, script=pretend, *, working=True, mail=None, password_only=False,
+                 claims=lambda: public.INVENTED_DEMONSTRATION, anyone=True, protected_private=True):
+        self.stopping = threading.Event()
+        key = Key.new()
         self._protected_folder = tempfile.TemporaryDirectory(prefix="nm-protected-")
         self.positions = Positions.make(Path(self._protected_folder.name) / "positions.db", Key.new())
+        self.positions.commit("private-fault-gate", 0, "synthetic-fixture-start", {"state": "clear"})
+        self.kept = standin_store.make(key=key, positions=self.positions)
+        self.store, self.model = matter_store.asked_by_card(self.kept), Scripted(script)
         self.accounts = accounts.Accounts(pg_stores.new("accounts", key), key, anyone=anyone, claims=claims, positions=self.positions)
         email_access = self.accounts.email_access(mail) if mail is not None or password_only else None
         self.app = build(Parts(store=self.store, accounts=self.accounts, who_is=self.model.who_is,
                                sign_in_pages=lambda: dict.fromkeys(("google", "microsoft"), sign_in_page), own_addresses=frozenset({address}),
-                               email_access=lambda: email_access), self.stopping)
+                               email_access=lambda: email_access, protected_private=protected_private), self.stopping)
         add_the_pretend_page(self.app)
         self.worker = threading.Thread(target=self._work, daemon=True)
         if working:

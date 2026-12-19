@@ -206,3 +206,53 @@ def test_h40_terminal_receipt_redacts_records_replays_and_late_costs(protected_c
                     assert db.execute("SELECT count(*) FROM diagnostic_denial").fetchone()[0] == 2
                 assert old_book.operations.inspect_turn(closed["turn"])["known_subtotal"] == 12
                 assert old_book.operations.inspect_turn(other["turn"])["known_subtotal"] == 12
+
+
+def test_h40_wrong_scope_previous_attempt_cannot_deny_sibling_matter(protected_case, tmp_path):
+    access, store, book, witness, _ = protected_case
+    mail = access.email_access()
+    mail.register(EMAIL, PASSWORD, PASSWORD, "loopback")
+    secret = mail.sign_in(EMAIL, PASSWORD, "", "loopback", "").session
+    owner = access.who(secret)
+    register(access, secret)
+    sibling_secret = access.enter("google", "other", "other-records@example.test", confirmed=True, issuer=ISSUER)
+    sibling = access.who(sibling_secret)
+    register(access, sibling_secret)
+    closed = store.send(account=owner, matter="new", words="Invented closed matter", expected_revision=0,
+                        request=identifiers.new("request"))
+    other = store.send(account=sibling, matter="new", words="Unrelated surviving matter", expected_revision=0,
+                       request=identifiers.new("request"))
+    valid_event = _event(sibling, other["matter"], other["turn"])
+    crossed = _event(owner, other["matter"], closed["turn"])
+    # An invented wrong-scope P12 position must not give the closing account
+    # terminal authority over another account's matter.
+    wrong = {"account": owner, "matter": other["matter"], "turn": closed["turn"]}
+    ledger, trial, evaluation, adapter, wrong_attempt = _bill(book, access, wrong, tmp_path)
+    sibling_scope = {"account": sibling, "matter": other["matter"], "turn": other["turn"]}
+    sibling_ledger, sibling_trial, sibling_eval, sibling_adapter, sibling_attempt = _bill(book, access, sibling_scope, tmp_path)
+    door = Door(Parts(store, access, Scripted().who_is, lambda: {}, frozenset({"http://localhost"}),
+                      email_access=lambda: mail))
+    operation = identifiers.new("request")
+    prepared = door.closure_prepare(account=owner, session=secret, operation=operation)
+    proof = door.security_request(account=owner, session=secret, operation=identifiers.new("request"),
+                                  action="close_proof", expected=prepared["expected"],
+                                  fields={"target": operation, "challenge": prepared["challenge"]}, password=PASSWORD)
+    assert door.confirm_fresh_proof(owner, secret, proof)["closure"]["phase"] == "accepted"
+    assert [one["matter"] for one in witness.read("account-denial/" + owner).payload["matter_store"]["children"]] == [closed["matter"]]
+    access.closure.maintain(store)
+    with book._database.reading() as db:
+        assert tuple(db.execute("SELECT account,matter FROM event WHERE event=?", (crossed["event"],)).fetchone()) == (None, None)
+        assert tuple(db.execute("SELECT account,matter FROM event WHERE event=?", (valid_event["event"],)).fetchone()) == (sibling, other["matter"])
+        assert tuple(db.execute("SELECT account,matter FROM evaluation_attempt WHERE id=?", (wrong_attempt,)).fetchone()) == ("", "")
+        assert db.execute("SELECT count(*) FROM diagnostic_denial").fetchone()[0] == 2
+    adapter.invoices[wrong_attempt] = replace(adapter.invoices[wrong_attempt], revision=2, receipt="anonymous-correction", units=7, amount=7)
+    assert evaluation.resolve(attempt=wrong_attempt)["state"] == "accepted"
+    assert ledger.actual_position(trial, wrong_attempt)["account"] == ""
+    sibling_adapter.invoices[sibling_attempt] = replace(sibling_adapter.invoices[sibling_attempt], revision=2, receipt="current-sibling-cost", units=8, amount=8)
+    assert sibling_eval.resolve(attempt=sibling_attempt)["state"] == "accepted"
+    assert sibling_ledger.actual_position(sibling_trial, sibling_attempt)["account"] == sibling
+    # A new setting and actual synthetic reservation on the same surviving
+    # matter remain eligible after the unrelated closure.
+    _, _, _, _, new_attempt = _bill(book, access, sibling_scope, tmp_path)
+    assert new_attempt != sibling_attempt
+    assert store.open(account=sibling, matter=other["matter"])["entries"][0]["words"] == "Unrelated surviving matter"

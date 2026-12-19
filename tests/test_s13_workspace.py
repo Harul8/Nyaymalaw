@@ -17,6 +17,7 @@ from standins.gateway import Scripted, hand_in, in_order
 from standins.library import LibraryStandIn
 from tests.pg_rehearsal import temporary_cluster
 from tests.test_s2_invariants import _served, _screenshot
+from tests.registered import browser_private_headers
 from tests.test_s3_invariants import _browser, _type
 from tests.test_s35_intake import _exercise, _query
 from tests.test_s7_media import AUDIO, Media
@@ -182,38 +183,82 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             expect(page.get_by_role("link", name="REED-26", exact=False)).to_be_visible()
             expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."])
             assert page.url.endswith("#"+control)
-            assert page.evaluate("fetch('/api/view?position=1').then(response => response.json())")["position"] != stale_position
+            assert page.evaluate("headers => fetch('/api/view?position=1', {headers}).then(response => response.json())", browser_private_headers(page))["position"] != stale_position
             _screenshot(page, "S13-B-stale-sibling-refused")
             page.get_by_role("link", name="OCHRE-14", exact=False).click()
             expect(page.locator(".yours .words")).to_have_text([prompt])
-            # Record true native EventSource instances and their actual wire
-            # events. The fixture can break a connection and deliver a queued
-            # old event without changing application state or its decisions.
-            page.add_init_script("""
-                const NativeStream = EventSource;
+            # Observe actual protected fetch/SSE bytes. The network fixture
+            # can break a reader and attempt an old queued frame, without
+            # changing the application's authority or display decisions.
+            page.add_init_script(r"""
+                const nativeFetch = fetch.bind(window);
                 window.s13streams = [];
-                window.EventSource = class extends NativeStream {
-                    constructor(url) {
-                        super(url); window.s13streams.push(this);
-                        this.addEventListener('message', event => {
-                            this.lastMessage = event.data;
-                            const news = JSON.parse(event.data);
-                            if (window.s13HoldStatus && this === window.s13StatusStream
-                                    && news.state === 'waiting' && news.last > window.s13HoldAfter) {
-                                window.s13HoldStatus = false;
-                                window.s13HeldStatus = event.data;
-                                event.stopImmediatePropagation();
+                window.fetch = async (input, options) => {
+                    const response = await nativeFetch(input, options);
+                    const url = typeof input === 'string' ? input : input.url;
+                    if (!url.includes('/progress?') || !response.ok) return response;
+                    const reader = response.body.getReader(), decoder = new TextDecoder();
+                    let pending = '', closed = false, controller;
+                    const stream = {
+                        get open() { return !closed; },
+                        break() {
+                            if (closed) return;
+                            closed = true;
+                            controller.error(Error('invented transport break'));
+                            reader.cancel().catch(() => {});
+                        },
+                        inject(frame) {
+                            if (closed) return false;
+                            controller.enqueue(new TextEncoder().encode(frame + '\n\n'));
+                            return true;
+                        }
+                    };
+                    window.s13streams.push(stream);
+                    const body = new ReadableStream({
+                        start(one) { controller = one; },
+                        async pull(one) {
+                            try {
+                                const next = await reader.read();
+                                if (closed) return;
+                                if (next.done) {
+                                    if (window.s13HoldClosure && stream === window.s13StatusStream) return await new Promise(resolve => { stream.unblock = resolve; });
+                                    closed = true; one.close(); return;
+                                }
+                                pending += decoder.decode(next.value, {stream: true});
+                                for (let end = pending.indexOf('\n\n'); end >= 0; end = pending.indexOf('\n\n')) {
+                                    const frame = pending.slice(0, end);
+                                    pending = pending.slice(end + 2);
+                                    const line = frame.split('\n').find(line => line.startsWith('data: '));
+                                    if (line && frame.startsWith('id:')) {
+                                        stream.lastFrame = frame; stream.lastMessage = line.slice(6);
+                                        const news = JSON.parse(stream.lastMessage);
+                                        if (window.s13HoldStatus && stream === window.s13StatusStream
+                                                && news.state === 'waiting' && news.last > window.s13HoldAfter) {
+                                            window.s13HoldStatus = false;
+                                            window.s13HeldStatus = stream.lastMessage;
+                                            window.s13HeldFrame = frame;
+                                            continue;
+                                        }
+                                    }
+                                    if (frame.startsWith('event: closed') && window.s13HoldClosure && stream === window.s13StatusStream) continue;
+                                    one.enqueue(new TextEncoder().encode(frame + '\n\n'));
+                                }
+                            } catch (error) {
+                                if (!closed) { closed = true; one.error(error); }
                             }
-                        });
-                        for (const name of ['closed', 'error']) this.addEventListener(name, event => {
-                            if (window.s13HoldClosure && this === window.s13StatusStream) event.stopImmediatePropagation();
-                        });
-                    }
+                        },
+                        cancel(reason) { closed = true; stream.unblock?.(); return reader.cancel(reason); }
+                    });
+                    return new Response(body, {status: response.status, headers: response.headers});
                 };
             """)
             page.reload()
             expect(page.locator(".yours .words")).to_have_text([prompt])
-            page.wait_for_function("window.s13streams?.length > 0")
+            for _ in range(150):
+                if page.evaluate("() => window.s13streams?.length > 0"):
+                    break
+                page.wait_for_timeout(50)
+            assert page.evaluate("() => window.s13streams?.length > 0")
             turn = _turn(case, matter)
             held = case.store.claim(account=case.account, turn=turn, worker=identifiers.new("job"), seconds=60)
             case.store.save_step(account=case.account, turn=turn, step=identifiers.step_name(turn,"lead",1),
@@ -221,6 +266,7 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
                                  line="Searching the law: private invented query and unchecked reasoning")
             expect(page.locator("#doing")).to_have_text("Searching the law")
             payload = page.evaluate("JSON.parse(window.s13streams[0].lastMessage)")
+            assert isinstance(payload.pop("_nmDelivery"), str)
             assert set(payload) <= {"view", "last", "revision", "entry_last", "reset", "progress",
                                     "state", "control", "turn_change", "ahead", "told"}
             assert {"name", "entries", "turn_id", "working"}.isdisjoint(payload)
@@ -232,22 +278,45 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             before = _saved_state(case,matter)
             # Read an old cursor through a real stream after Stop, not a
             # simulated status object. Closing it causes no queue side effect.
-            stopped = page.evaluate("""async ({matter, cursor}) => await new Promise((resolve, reject) => {
-                const one = new EventSource('/api/matters/' + matter + '/progress?after=' + cursor);
-                const limit = setTimeout(() => {one.close(); reject(Error('no status'));}, 8000);
-                one.onmessage = event => {clearTimeout(limit); one.close(); resolve(JSON.parse(event.data));};
-            })""", {"matter":matter,"cursor":old_cursor})
+            stopped = page.evaluate(r"""async ({matter, cursor, headers}) => {
+                const controller = new AbortController();
+                const deadline = setTimeout(() => controller.abort(), 8000);
+                try {
+                    const response = await fetch('/api/matters/' + matter + '/progress?after=' + cursor,
+                                                 {headers, signal: controller.signal});
+                    if (!response.ok) throw Error('progress refused');
+                    const reader = response.body.getReader(), decoder = new TextDecoder();
+                    let pending = '';
+                    for (;;) {
+                        const next = await reader.read();
+                        if (next.done) throw Error('no status');
+                        pending += decoder.decode(next.value, {stream:true});
+                        for (let end = pending.indexOf('\n\n'); end >= 0; end = pending.indexOf('\n\n')) {
+                            const frame = pending.slice(0, end);
+                            pending = pending.slice(end + 2);
+                            if (!frame.startsWith('id:')) continue;
+                            window.s13StoppedFrame = frame;
+                            return JSON.parse(frame.split('\n').find(line => line.startsWith('data: ')).slice(6));
+                        }
+                    }
+                } finally { clearTimeout(deadline); controller.abort(); }
+            }""", {"matter":matter,"cursor":old_cursor,"headers":browser_private_headers(page)})
+            assert isinstance(stopped.pop("_nmDelivery"), str)
             assert stopped["state"] == "stopped" and stopped["last"] > old_cursor
             assert _saved_state(case,matter) == before
             cursors = []
             page.on("request",lambda request: cursors.append(parse_qs(urlsplit(request.url).query).get("after",[None])[0])
                     if "/progress?" in request.url else None)
-            page.evaluate("""() => {const old = window.s13streams[0]; old.close(); old.dispatchEvent(new Event('error'));}""")
+            page.evaluate("""() => {window.s13streams[0].break();}""")
             expect(page.locator("#board")).to_be_hidden()
             expect(page.locator("body")).not_to_contain_text("OCHRE-14")
             expect(page.locator(".yours .words")).to_have_text([prompt], timeout=12_000)
             expect(page.locator("#progress")).to_have_attribute("data-state","stopped")
-            page.wait_for_function("window.s13streams.length >= 3")
+            for _ in range(150):
+                if page.evaluate("() => window.s13streams.length >= 3"):
+                    break
+                page.wait_for_timeout(50)
+            assert page.evaluate("() => window.s13streams.length >= 3")
             assert str(stopped["last"]) in cursors
             assert _saved_state(case,matter) == before
             _screenshot(page, "S13-B-reconnected-stopped")
@@ -260,7 +329,7 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
                 assert received.ok
                 delayed.append((route,received))
             page.route("**/api/matters/" + matter + "?after=0",hold_read)
-            page.evaluate("""() => {const old = window.s13streams.at(-1); old.close(); old.dispatchEvent(new Event('error'));}""")
+            page.evaluate("""() => {window.s13streams.at(-1).break();}""")
             for _ in range(150):
                 if delayed:
                     break
@@ -271,10 +340,11 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             delayed[0][0].fulfill(response=delayed[0][1])
             page.unroute("**/api/matters/" + matter + "?after=0")
             expect(page.locator("#matter-name")).to_contain_text("could not be found", timeout=10_000)
-            page.evaluate("""payload => window.s13streams[0].dispatchEvent(new MessageEvent('message',{data:payload}))""",json.dumps(stopped))
-            assert page.evaluate("""async ([matter, proof]) => (await fetch('/api/matters/' + matter,
-                 {headers: {'x-nm-view': proof}})).status""",[matter,proof])==404
-            assert page.evaluate("""async matter => (await fetch('/api/matters/' + matter + '/progress?after=0')).status""",matter)==404
+            # The old reader cannot accept its real previously queued frame after cancellation.
+            assert page.evaluate("window.s13streams[0].inject(window.s13StoppedFrame)") is False
+            assert page.evaluate("""async ([matter, proof, headers]) => (await fetch('/api/matters/' + matter,
+                 {headers: {...headers, 'x-nm-view': proof}})).status""",[matter,proof,browser_private_headers(page)])==404
+            assert page.evaluate("""async ([matter, headers]) => (await fetch('/api/matters/' + matter + '/progress?after=0', {headers})).status""",[matter,browser_private_headers(page)])==404
             expect(page.locator("body")).not_to_contain_text("OCHRE-14")
             expect(page.locator("#board")).to_be_hidden()
             expect(page.locator("#turn-control")).to_be_hidden()
@@ -288,16 +358,17 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             assert _saved_state(case,matter)==before
             # Scope-specific non-content identity and recent-matter fields.
             # Compare keys only; session and person proofs never enter logs.
-            profile = page.evaluate("fetch('/api/me').then(response => response.json())")
+            profile = page.evaluate("headers => fetch('/api/me', {headers}).then(response => response.json())", browser_private_headers(page))
             assert set(profile) <= {"signed_in", "page_value", "person", "contact_unconfirmed", "paper_evaluation", "email_enabled",
-                                    "account", "caution_text"}
+                                    "account", "caution_text", "deletion_enabled", "closure_enabled"}
+            assert type(profile["deletion_enabled"]) is bool and type(profile["closure_enabled"]) is bool
             assert set(profile["account"]) == {"state", "revision", "name", "declaration", "qualification", "notices", "needs",
                                                "complete", "caution"}
             for notice in profile["account"]["notices"]:
                 assert set(notice) == {"name", "title", "revision", "published", "summary", "accepted", "changed", "previous"}
                 assert all(set(version) == {"revision", "published"} for version in notice["previous"])
             assert profile["signed_in"] is True
-            listed = page.evaluate("fetch('/api/matters').then(response => response.json())")
+            listed = page.evaluate("headers => fetch('/api/matters', {headers}).then(response => response.json())", browser_private_headers(page))
             assert set(listed) == {"matters", "position"} and len(listed["position"]) == 64
             assert all(set(row) == {"matter", "name", "state", "last_message", "doing", "new_reply", "question_waiting"}
                        for row in listed["matters"])
@@ -326,10 +397,10 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             stopped_control = case.store.open(**_scope(case, control))
             assert stopped_control["turn"] == "stopped"
             for _ in range(150):
-                if page.evaluate("() => window.s13streams.at(-1)?.readyState === EventSource.OPEN"):
+                if page.evaluate("() => window.s13streams.at(-1)?.open === true"):
                     break
                 page.wait_for_timeout(50)
-            assert page.evaluate("() => window.s13streams.at(-1)?.readyState === EventSource.OPEN")
+            assert page.evaluate("() => window.s13streams.at(-1)?.open === true")
             page.evaluate("""after => {
                 window.s13StatusStream = window.s13streams.at(-1);
                 window.s13HoldAfter = after;
@@ -356,7 +427,7 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             assert late["turn_change"] == continued["turn_change"] > stopped_control["turn_change"]
             assert page.evaluate("() => window.s13streams.at(-1) === window.s13StatusStream")
             case.kept._database.write(lambda db: db.execute("UPDATE matter SET state='deleted' WHERE id=?", (control,)))
-            page.evaluate("""() => window.s13StatusStream.dispatchEvent(new MessageEvent('message',{data:window.s13HeldStatus}))""")
+            page.evaluate("""() => window.s13StatusStream.inject(window.s13HeldFrame)""")
             expect(page.locator("#matter-name")).to_contain_text("could not be found", timeout=10_000)
             expect(page.locator("#turn-control")).to_be_hidden()
             expect(page.locator("#board")).to_be_hidden()

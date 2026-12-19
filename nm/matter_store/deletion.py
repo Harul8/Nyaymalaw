@@ -10,6 +10,7 @@ from nm.matter_store.cards import H38, H86
 from nm.matter_store.shared import Answer, Shared, moment_now
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
+from nm.shared.locking import issue_exclusion
 
 if TYPE_CHECKING:
     from nm.shared.protected_position import Position, Positions
@@ -180,7 +181,9 @@ class Deletion(Shared):
         if (protected.scope, protected.sequence, protected.operation, protected.payload) != (
                 self._scope(row["matter"]), 1, row["operation"], self._terminal(row)):
             raise Failure("store.file_damaged")
-        witness.retire_work(protected)
+        with issue_exclusion(self._key, row["account"]):
+            witness.retire_work(protected)
+            witness.dispose_private(protected, self._key.fingerprint("issue exclusion", row["account"]))
 
         def apply(db):
             current = self._intent(db, row["account"], row["operation"])
@@ -254,6 +257,7 @@ class Deletion(Shared):
     def _purge(self, db, account: str, matter: str, deadline: str, marks: list[str]) -> None:
         """Remove only this frozen parent's rows; reject exact earlier operation replays."""
         self._deny_requests(db, marks, deadline)
+        db.execute("DELETE FROM private_delivery WHERE account=? AND matter=?", (account, matter))
         row = db.execute("SELECT account,state FROM matter WHERE id=?", (matter,)).fetchone()
         if row is None:
             return
@@ -280,6 +284,8 @@ class Deletion(Shared):
         for position in witness.heads("matter-denial/"):
             self._apply_restored_denial(position)
             witness.retire_work(position)
+            with issue_exclusion(self._key, position.payload["account"]):
+                witness.dispose_private(position, self._key.fingerprint("issue exclusion", position.payload["account"]))
 
     def _apply_restored_denial(self, position: Position) -> None:
         payload = position.payload
@@ -459,6 +465,7 @@ class Deletion(Shared):
     def _purge_account(self, db, protected: dict[str, Any]) -> None:
         account, deadline = protected["account"], protected["deadline"]
         self._restrict_account(db, account)
+        db.execute("DELETE FROM private_delivery WHERE account=?", (account,))
         self._deny_requests(db, protected["request_marks"], deadline)
         known = {child["matter"]: child for child in protected["children"]}
         for child in known.values():

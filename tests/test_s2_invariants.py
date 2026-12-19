@@ -44,6 +44,7 @@ def disk(tmp_path):
     folder = tmp_path / "store"
     key = installation.make_store(folder)
     positions = Positions.make(tmp_path / "positions.db", Key.new())
+    positions.commit("private-fault-gate", 0, "synthetic-fixture-start", {"state": "clear"})
     account_files = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION, positions=positions)
     kept = matter_store.open_store(folder, key)
     records.open_book("S2", folder)

@@ -25,6 +25,7 @@ import re
 import shutil
 import sys
 import sysconfig
+from contextlib import closing
 from getpass import getpass
 from pathlib import Path
 
@@ -125,7 +126,8 @@ def make_rehearsal_positions(folder: Path) -> None:
     destination.mkdir()
     key = locking.Key.new()
     locking.keep(key, destination / POSITION_KEY)
-    Positions.make(destination / POSITION_FILE, key).close()
+    with closing(Positions.make(destination / POSITION_FILE, key)) as positions:
+        positions.commit("private-fault-gate", 0, "synthetic-fixture-start", {"state": "clear"})
 
 
 def open_rehearsal_positions(folder: Path) -> Positions:
@@ -487,8 +489,14 @@ def work(words: list[str]) -> str:
             if later.code != "store.version_unknown":
                 raise
             changed = False
-        changed = database.Database.upgrade(folder / matters.NAME, matters.ROTATION_SHAPE, matters.SHAPE,
-                                            matters.DELETION_TABLES, key=key) or changed
+        try:
+            changed = database.Database.upgrade(folder / matters.NAME, matters.ROTATION_SHAPE, matters.DELETION_SHAPE,
+                                                matters.DELETION_TABLES, key=key) or changed
+        except Failure as later:
+            if later.code != "store.version_unknown":
+                raise
+        changed = database.Database.upgrade(folder / matters.NAME, matters.DELETION_SHAPE, matters.SHAPE,
+                                            matters.PRESENTATION_TABLES, key=key) or changed
         return "The matters file was updated" if changed else "The matters file is already current"
     if "--upgrade-accounts" in words:
         changed = accounts.upgrade(folder, locking.find(folder / KEY))

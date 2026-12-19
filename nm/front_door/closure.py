@@ -196,16 +196,18 @@ class Closure:
         if receipt is None or receipt.operation != operation:
             raise Failure("access.keeping_failed", kind="ClosureProtection")
         access = self._validated(receipt)
-        current_mark = witness.retire_closed_account(receipt)
-        def apply(db):
-            row = self._intent(db, account, operation)
-            if row["phase"] != "accepted":
-                if row["phase"] != "frozen" or row["frozen_at"] != access["freeze"] or row["deadline"] != access["deadline"]:
-                    raise Failure("store.file_damaged")
-                self._purge(db, account, access, current_mark)
-                db.execute("UPDATE account_closure SET phase='accepted',session=NULL,challenge=NULL,expires=NULL,access=NULL WHERE operation=?", (operation,))
-            return self._answer(self._intent(db, account, operation))
-        result = self._db.write(apply)
+        with self._accounts.private.exclusion(account):
+            self._accounts.private.dispose_terminal(receipt)
+            current_mark = witness.retire_closed_account(receipt)
+            def apply(db):
+                row = self._intent(db, account, operation)
+                if row["phase"] != "accepted":
+                    if row["phase"] != "frozen" or row["frozen_at"] != access["freeze"] or row["deadline"] != access["deadline"]:
+                        raise Failure("store.file_damaged")
+                    self._purge(db, account, access, current_mark)
+                    db.execute("UPDATE account_closure SET phase='accepted',session=NULL,challenge=NULL,expires=NULL,access=NULL WHERE operation=?", (operation,))
+                return self._answer(self._intent(db, account, operation))
+            result = self._db.write(apply)
         # Complete authorised P2 removal even if the independent P12 path is
         # unavailable. Its own cleanup is retried with the same receipt.
         try:
@@ -251,6 +253,7 @@ class Closure:
         if self._positions is not None:
             for row in pending:
                 self.resume(row["account"], row["operation"], store)
+            self._accounts.private.reconcile_matter_terminals()
             # Also replay against an older P12 copy while local P2 already says accepted.
             for receipt in self._positions.heads("account-denial/"):
                 try:

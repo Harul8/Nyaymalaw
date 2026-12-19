@@ -32,7 +32,7 @@ _step = either(
            "H28 find_step", "H28 save_step",
            "H33 who_is", "H34 write", "H44 conversation", "H44 disputes", "H48 waiting", "H48 running", "H48 claim", "H48 claim_next",
            "H48 renew", "H48 set", "H48 stop", "H48 continue", "H55 mail_join", "H55 mail_device", "H55 mail_reset",
-           "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index", "H74 alert", "H74 inspect", "H86 prepare", "H86 confirm", "H86 cancel", "H86 status", "H86 pending", "H86 freeze_account", "H86 accept_account", "H86 account_status", "H38 archive_due", "H38 maintain_deletions", "H85 prepare", "H85 confirm", "H85 cancel", "H85 status", "H85 pending", "H41 prepare", "H41 cancel", "H41 confirm", "H41 status"))
+           "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index", "H74 alert", "H74 inspect", "H86 prepare", "H86 confirm", "H86 cancel", "H86 status", "H86 pending", "H86 freeze_account", "H86 accept_account", "H86 account_status", "H38 archive_due", "H38 maintain_deletions", "H85 prepare", "H85 confirm", "H85 cancel", "H85 status", "H85 pending", "H41 prepare", "H41 cancel", "H41 confirm", "H41 status", "H62 register", "H62 retire", "H62 reconcile", "H62 drain", "H62 mode", "H62 reveal", "H62 confirm", "H63 issue_prepare", "H64 issue_consume", "H64 issue_unsent", "H64 issue_confirm", "H65 issue"))
 
 H34 = Card(
     "H34", "An event", "records", "every part, in either program",

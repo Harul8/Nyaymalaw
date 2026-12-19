@@ -25,7 +25,7 @@ from nm.shared.protected_position import Positions
 from tests.pg_rehearsal import import_synthetic, temporary_cluster
 from tests.test_s2_invariants import _served
 from tests.test_s3_invariants import _browser
-from tests.registered import register_by_page, register_if_new
+from tests.registered import register_by_page, register_if_new, register_private, retire_private
 from standins.gateway import ISSUERS
 
 
@@ -73,11 +73,11 @@ def _exercise(tmp_path, documents=(NOTICE, TWIN), select=lambda text: text, *, t
     folder = tmp_path / "store"
     key = installation.make_store(folder)
     positions = Positions.make(tmp_path / "positions.db", Key.new())
+    positions.commit("private-fault-gate", 0, "synthetic-fixture-start", {"state": "clear"})
     if target:
         import_synthetic(target, folder)
         records._book = records.Book.on_target("S35", target.target("records"), tmp_path)
-        accounts = Accounts.on_target(target.target("accounts"), key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION,
-                                      positions=positions)
+        accounts = Accounts.on_target(target.target("accounts"), key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION, positions=positions)
     else:
         records.open_book("S35", folder)
         accounts = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION, positions=positions)
@@ -463,13 +463,16 @@ def test_actual_front_door_binds_view_matter_and_account_before_going_to_store(e
         assert not case.cited and not case.calls
         _counts(case, 1)
         who = case.accounts.enter("google", "google-second-advocate", "second.advocate@example.com", confirmed=True, issuer=ISSUERS["google"])
+        retire_private(web, address)
         web.cookies.set(SESSION, who)
         assert register_by_page(web, address).status_code == 200
         allowed.add(case.accounts.who(who))
         headers["x-nm-page"] = web.get("/api/me").json()["page_value"]
         assert act("submit", submit).status_code == 404
         assert not case.cited and not case.calls
+        retire_private(web, address)
         web.cookies.set(SESSION, secret)
+        register_private(web, address)
         headers["x-nm-page"] = me["page_value"]
         reply = act("submit", submit)
         assert reply.status_code == 200
@@ -557,9 +560,9 @@ def test_s35_covered_text_and_replaced_view_are_held_on_postgres(tmp_path):
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             expect(stage).to_be_enabled()
             select(TWIN)
-            result = page.evaluate("""async ([body, proof]) => (await fetch("/api/papers/submit", {
-              method: "POST", headers: {"content-type": "application/json", "x-nm-page": proof}, body: JSON.stringify(body)
-            })).status""", [body, old.headers["x-nm-page"]])
+            result = page.evaluate("""async ([body, proof, document]) => (await fetch("/api/papers/submit", {
+              method: "POST", headers: {"content-type": "application/json", "x-nm-page": proof, "x-nm-document": document}, body: JSON.stringify(body)
+            })).status""", [body, old.headers["x-nm-page"], old.headers["x-nm-document"]])
             assert result == 404
             assert not case.cited
             _counts(case, 1)

@@ -2,9 +2,56 @@
 page or through the front door, with invented details, so a test about something else starts from an active account."""
 from __future__ import annotations
 
+import secrets
+
 from playwright.sync_api import expect
 
 from nm.shared import identifiers
+
+
+def observe_private_document(page):
+    """Capture the actual volatile binding only for explicit adverse HTTP probes."""
+    page._nm_document_headers = {}
+
+    def observed(request):
+        document = request.headers.get("x-nm-document")
+        if document:
+            page._nm_document_headers["x-nm-document"] = document
+
+    page.on("request", observed)
+
+
+def browser_private_headers(page):
+    assert page._nm_document_headers
+    return page._nm_document_headers.copy()
+
+
+def register_private(web, home: str):
+    """Synthetic HTTP unit boundary for clients that do not execute browser JS."""
+    if not web.get("/api/continuity").json()["required"]:
+        return
+    document = web.headers.get("x-nm-document") or secrets.token_hex(32)
+    result = web.post("/api/continuity/register", headers={"origin": home}, json={"document": document})
+    assert result.status_code == 200, result.text
+    if result.json()["signed_in"]:
+        web.headers["x-nm-document"] = document
+        web._nm_retirement = {"document": document, "generation": result.json()["generation"], "clearance": result.json()["clearance"]}
+
+
+def retire_private(web, home: str):
+    retirement = getattr(web, "_nm_retirement", None)
+    if retirement:
+        result = web.post("/api/continuity/retire", headers={"origin": home}, json=retirement)
+        assert result.status_code == 200 and result.json()["retired"]
+        web._nm_retirement = None
+        web.headers.pop("x-nm-document", None)
+
+
+def private_mode(web, home: str, mode: str):
+    if "x-nm-document" in web.headers:
+        result = web.post("/api/continuity/mode", headers={"origin": home},
+                          json={"document": web.headers["x-nm-document"], "mode": mode})
+        assert result.status_code == 200
 
 STATEMENTS = {"advocate": "I am enrolled as an advocate",
               "other": "I am not an advocate, and hold another legal qualification",
@@ -28,13 +75,17 @@ def register_if_new(page, name: str = "Asha Rao", declaration: str = "advocate",
 
 def register_by_page(web, home: str, name: str = "Asha Rao", declaration: str = "advocate"):
     """The same, as the page asks it over HTTP: `web` is a signed-in test client. Gives the last answer."""
+    register_private(web, home)
+    private_mode(web, home, "profile")
     me = web.get("/api/me").json()
     standing = me["account"]
     headers = {"origin": home, "x-nm-page": me["page_value"]}
     accepted = {notice["name"]: notice["revision"] for notice in standing["notices"] if not notice["accepted"]}
     if standing["state"] == "registering":
-        return web.post("/api/registration/register", headers=headers, json={"operation": identifiers.new("request"), "fields": {
+        answer = web.post("/api/registration/register", headers=headers, json={"operation": identifiers.new("request"), "fields": {
             "name": name, "declaration": declaration, "accepted": accepted, "expected": standing["revision"]}})
+        private_mode(web, home, "workspace")
+        return answer
     answer = None
     if not standing["complete"]:
         answer = web.post("/api/registration/edit", headers=headers, json={"operation": identifiers.new("request"), "fields": {
@@ -42,6 +93,7 @@ def register_by_page(web, home: str, name: str = "Asha Rao", declaration: str = 
     if accepted:
         answer = web.post("/api/registration/accept", headers=headers, json={"operation": identifiers.new("request"),
                                                                             "fields": {"accepted": accepted}})
+    private_mode(web, home, "workspace")
     return answer
 
 

@@ -22,9 +22,9 @@ function dated(text) {
   return Number.isNaN(moment.getTime()) ? "" : moment.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
 }
 
-export function account({ ask, newRequest, Refused, reload, back, signOut }) {
+export function account({ ask, newRequest, Refused, reload, back, signOut, leaveForProvider }) {
   let standing = null, mode = null, pending = null, busy = false;
-  const security = securityPanel({ ask, newRequest, Refused, reload });
+  const security = securityPanel({ ask, newRequest, Refused, reload, leaveForProvider });
 
   function chosenDeclaration() {
     return at("account-form").querySelector('input[name="declaration"]:checked')?.value ?? "";
@@ -127,6 +127,7 @@ export function account({ ask, newRequest, Refused, reload, back, signOut }) {
   async function settle(action, fields) {
     if (busy) return;
     const same = pending && pending.action === action && JSON.stringify(pending.fields) === JSON.stringify(fields);
+    if (pending && !same) return tell("An earlier save is unconfirmed. Retry the same details before changing them.");
     if (!same) pending = { action, fields, operation: newRequest() };
     busy = true;
     for (const id of ["account-register", "account-save", "account-accept"]) at(id).disabled = true;
@@ -140,7 +141,7 @@ export function account({ ask, newRequest, Refused, reload, back, signOut }) {
           return finished(done.standing);
         } catch (error) {
           if (error instanceof Refused) {
-            pending = null;
+            if (error.status < 500) pending = null;
             tell(error.told);
             // A notice may have changed while it was being read: show the current one.
             if (error.status === 403 || error.status === 400) await reload(mode);
@@ -151,7 +152,7 @@ export function account({ ask, newRequest, Refused, reload, back, signOut }) {
       }
     } finally {
       busy = false;
-      say("account-status");
+      if (at("account-status").textContent === "Saving…") say("account-status");
       for (const id of ["account-register", "account-save", "account-accept"]) at(id).disabled = false;
     }
   }

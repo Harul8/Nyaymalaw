@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import itertools
 import json
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from typing import Any
 
@@ -44,7 +45,7 @@ class Engine:
 
     def __init__(self, store: SimpleNamespace, gateway: Any, library: Any, checks: Any, go_on: Any,
                  *, reviewer: Any = None, review_setting=REVIEWER, lead_setting=LEAD,
-                 before_model=None, before_issue=None, finish_work=None):
+                 before_model=None, before_issue=None, finish_work=None, issue_exclusion=None):
         tools = Tools(library, Calculations(store), store)
         self._with = SimpleNamespace(
             store=store, tools=tools, call_model=H29.uses("call_model", gateway.call_model), check=H24.uses("check", checks.check),
@@ -53,7 +54,7 @@ class Engine:
                                      protected=bool(before_model or before_issue)) if reviewer is not None else None,
             setting=lead_setting, validate_step=getattr(gateway, "validate_step", None),
             synthetic=getattr(gateway, "synthetic", False), before_model=before_model,
-            before_issue=before_issue or before_model, finish_work=finish_work)
+            before_issue=before_issue or before_model, finish_work=finish_work, issue_exclusion=issue_exclusion)
         self.run_turn = H15.provides("run_turn", lambda **turn: _Turn(self._with, **turn).run())
 
 
@@ -295,6 +296,14 @@ class _Turn:
         return [*before, *(_as_read("The advocate", entry) for entry in new), *self._originals,
                 *standing(self._store, self._whose, conversation)]
 
+    @contextmanager
+    def _issuing(self):
+        account = self._about["account"]
+        with self._using.issue_exclusion(account) if self._using.issue_exclusion else nullcontext():
+            if self._using.before_issue:
+                self._using.before_issue(account, self._turn, self._hold)
+            yield
+
     def _save(self, fields: dict[str, Any], number: int, *, withhold: bool) -> dict[str, Any]:
         words = self._using.withhold(**self._whose, turn=self._turn, revision=self._read_revision, words=fields["reply"])["words"] if withhold else fields["reply"]
         projection = fields.get("projection")
@@ -310,9 +319,9 @@ class _Turn:
         common = dict(self._about, hold=self._hold, words=words, form=fields["form"], name=fields.get("name"),
                       instructions=sorted(self._versions | {self._using.setting.version}), models=sorted(self._models), request=identifiers.new("request"),
                       expected_revision=self._read_revision)
-        if self._using.before_issue:
-            self._using.before_issue(self._about["account"], self._turn, self._hold)
         if self._using.reader is not None:
+            if self._using.before_issue:
+                self._using.before_issue(self._about["account"], self._turn, self._hold)
             if self._using.validate_step is not None:
                 self._using.validate_step(**self._whose, turn=self._turn, step=self._step(number), job="lead")
             try:
@@ -334,20 +343,21 @@ class _Turn:
                 self._using.validate_step(**self._whose, turn=self._turn, step=self._step(number), job="lead")
             common["instructions"].append(reviewed["setting"])
             common["projection"] = projection
-            if self._using.before_issue:
-                self._using.before_issue(self._about["account"], self._turn, self._hold)
             if fields["form"] == "question":
-                saved = self._store.ask_question(**common, review=reviewed["receipt"], reopens=fields.get("reopens"), conflict=fields.get("conflict"))
+                with self._issuing():
+                    saved = self._store.ask_question(**common, review=reviewed["receipt"], reopens=fields.get("reopens"), conflict=fields.get("conflict"))
                 if saved.get("repeat"):
                     return {"saved": "no", "question_hold": f"The same question [{saved['repeat']}] is already saved. Use its existing answer or leave the unresolved question in place; explain a genuinely new conflict."}
             else:
-                saved = self._store.issue_checked(**common, review=reviewed["receipt"])
+                with self._issuing():
+                    saved = self._store.issue_checked(**common, review=reviewed["receipt"])
         elif self._using.synthetic:
             if fields["form"] == "question" or projection:
                 raise Failure("gateway.instructions_not_approved", kind="ReviewMissing")
             # Historical whole-program stand-in demonstrations remain exercises.
             # The actual gateway cannot release an unassessed candidate.
-            saved = self._store.save_reply(**common)
+            with self._issuing():
+                saved = self._store.save_reply(**common)
         else:
             raise Failure("gateway.instructions_not_approved", kind="ReviewMissing")
         if self._using.finish_work and saved["saved"] == "yes" and fields["form"] != "question":

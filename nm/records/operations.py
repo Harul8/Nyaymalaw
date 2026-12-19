@@ -307,9 +307,9 @@ class Operations:
         def anonymize(db):
             if known(db):
                 return {"state": "current"}
-            inherited = db.execute("SELECT DISTINCT trial,role,revision,matter FROM evaluation_attempt WHERE account=?",
+            inherited = db.execute("SELECT DISTINCT trial,role,revision FROM evaluation_attempt WHERE account=?",
                                    (account,)).fetchall()
-            children = set(matters) | {row["matter"] for row in inherited}
+            children = set(matters)
             for key in [mark, *(scope_mark("matter", child) for child in sorted(children))]:
                 previous = db.execute("SELECT receipt FROM diagnostic_denial WHERE fingerprint=?", (key,)).fetchone()
                 if previous and previous[0] != receipt:

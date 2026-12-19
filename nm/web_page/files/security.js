@@ -1,7 +1,7 @@
 // H56 profile actions. Sensitive fields stay in a live form and are cleared after an operation.
 const title = { google: "Google", microsoft: "Microsoft", password: "Email and password" };
 
-export function securityPanel({ ask, newRequest, reload, Refused }) {
+export function securityPanel({ ask, newRequest, reload, Refused, leaveForProvider }) {
   const box = document.createElement("section");
   box.id = "account-security";
   box.hidden = true;
@@ -112,7 +112,7 @@ export function securityPanel({ ask, newRequest, reload, Refused }) {
           ...(password !== undefined ? { password } : {}), ...(proof_provider !== undefined ? { proof_provider } : {}) });
         if (current !== generation) return;
         clear();
-        if (result.page) return location.assign(result.page);
+        if (result.page) return leaveForProvider(result.page);
         status.textContent = "Change saved.";
         await reload("profile");
       } catch (error) {

@@ -4,6 +4,7 @@ work, and recovery after a missing key or a mismatched worker. Synthetic stores,
 from __future__ import annotations
 
 import http.client
+import inspect
 import json
 import os
 import platform
@@ -17,11 +18,13 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as BrowserTimeout, expect, sync_playwright
 
 from nm import installation, records, web_page
 from nm.front_door.accounts import Accounts
+from nm.front_door.addresses import SESSION
 from nm.front_door.passwords import make as password_hash
+from nm.front_door.private_access import PrivateAccess
 from nm.gateway import Gateway, keys
 from nm.installation import KEY, REHEARSAL_SHAPES, make_rehearsal
 from nm.shared import locking, rehearsal
@@ -308,6 +311,7 @@ def test_st17b_browser_unreadable_google_key_keeps_password_sign_in(tmp_path):
     root, port = tmp_path / "installed", a_free_port()
     home = f"http://localhost:{port}"
     key = installation.make_store(root)
+    installation.make_rehearsal_positions(root)
     with closing(Accounts.in_folder(root, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION)) as accounts:
         # This installed-route test uses a carried-in account. A newly joining
         # account requires the independent allowance grant witnessed in S26.
@@ -316,7 +320,7 @@ def test_st17b_browser_unreadable_google_key_keeps_password_sign_in(tmp_path):
     with sync_playwright() as play, play.chromium.launch() as browser:
         print("Chromium", browser.version)
         context, page, asked, errors = _fresh(browser, home)
-        web = _command("nm.web_server", root, port, None, "--address", home)
+        web = _command("tests.raw_web_process", root, port, None, "--address", home)
         try:
             assert _healthy(port)
             page.goto(home + "/app")
@@ -326,7 +330,7 @@ def test_st17b_browser_unreadable_google_key_keeps_password_sign_in(tmp_path):
             code, log = _stop(web)
         assert code == 0 and "FAILED" not in log
         keys._file(root, "google").write_bytes(b"not protected for this account")
-        web = _command("nm.web_server", root, port, None, "--address", home)
+        web = _command("tests.raw_web_process", root, port, None, "--address", home)
         answers = []
         page.on("response", lambda response: answers.append(response.status) if response.url == home + "/api/me" else None)
         try:
@@ -405,12 +409,100 @@ def _web_only(root, port, manifest, source=ROOT):
 
 
 def _sign_in(page, home, who):
+    observed = []
+    def see(response):
+        if response.url.startswith(home + "/api/") or response.url.startswith(home + "/sign-in/"):
+            observed.append((response.request.method, response.url.removeprefix(home).split("?")[0], response.status))
+    page.on("response", see)
     page.goto(home + "/app")
     page.get_by_role("link", name="Continue with Google").click(timeout=15000)
     page.get_by_role("link", name=f"{who}.advocate@example.com").click()
+    # Retry only the visible neutral connection hold, once, as a user would.
+    # Do this before registration so no submitted registration is repeated.
+    try:
+        page.wait_for_selector("#account:not([hidden]), #work:not([hidden])", timeout=15000)
+    except BrowserTimeout:
+        _screenshot(page, "S17-sign-in-timeout-" + who)
+        print("S17 exact timed out visible landmarks:", page.locator("body").aria_snapshot())
+        print("S17 observed statuses:", observed)
+        status = page.locator("#starting-status")
+        retry = page.get_by_role("link", name="Retry connection")
+        if not (status.is_visible() and retry.is_visible() and
+                status.inner_text().startswith(("NM has not confirmed your sign-in. Trying again",
+                                                "Private work is waiting for current authority. Retry after clearance."))):
+            raise
+        _screenshot(page, "S17-neutral-connection-hold-" + who)
+        retry.click()
+        print("S17: recovered through visible Retry connection for", who)
     register_if_new(page)
-    # A just-started target answers its first sign-in check more slowly under load; the page itself retries.
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible(timeout=15000)
+    page.remove_listener("response", see)
+
+
+class _PrivateRegistrationEvidence:
+    """Allow only a witnessed prior-view hold during the real browser transition."""
+
+    def __init__(self, home, *pages):
+        self.register = home + "/api/continuity/register"
+        self.home = home
+        self.registered = {}
+        self.private_requests = set()
+        self.seen = set()
+        for index, page in enumerate(pages):
+            page.on("request", lambda request, index=index: self.observe_request(index, request))
+            page.on("response", lambda response, index=index: self.observe_response(index, response))
+
+    def observe_request(self, index, request):
+        document = request.headers.get("x-nm-document")
+        if document and request.url.startswith(self.home + "/api/"):
+            self.private_requests.add((index, document))
+
+    def observe_response(self, index, response):
+        if response.url == self.register and response.request.method == "POST" and response.status == 200:
+            document = response.request.post_data_json["document"]
+            self.registered.setdefault(index, set()).add(document)
+
+    def recovered_transition(self, root):
+        # The old document may abort its request while navigating, before
+        # Playwright can observe a 423 or an empty SSE terminal body. Check
+        # the actual browser-issued requests and the independent retirement
+        # and successor positions, not a timing-dependent HTTP status.
+        key = locking.find(root / KEY)
+        with closing(installation.open_rehearsal_positions(root)) as positions:
+            for head in positions.heads("private-membership/"):
+                history = positions.history(head.scope)
+                for retired, successor in zip(history, history[1:]):
+                    old, new = retired.payload, successor.payload
+                    if (old["state"], new["state"], new["generation"]) != ("retired", "active", old["generation"] + 1):
+                        continue
+                    for index, documents in self.registered.items():
+                        hashes = {key.fingerprint("private document", document): document for document in documents}
+                        previous = hashes.get(old["document"])
+                        if previous and new["document"] in hashes and (index, previous) in self.private_requests:
+                            return True
+        return False
+
+    def checked_log(self, log, db, table, root):
+        source, first = inspect.getsourcelines(PrivateAccess.member)
+        line = next(first + index for index, words in enumerate(source) if 'kind="PriorPrivateView"' in words)
+        place = f"nm/front_door/private_access.py:{line} in member"
+        rows = [event for event, where in db.execute(f"""SELECT event,place FROM {table}
+                WHERE step IN ('H62 register','H65 issue') AND edge='end' AND outcome='failed'
+                AND code='store.busy' AND part='front door' AND error='Failure'""")
+                if where == place and event not in self.seen]
+        expected = f"web server: FAILED store.busy (Failure at {place})"
+        matched, rest = [], []
+        for line in log.splitlines():
+            portion = line.partition("  ")[2]
+            if portion == expected:
+                matched.append(portion)
+            else:
+                rest.append(line)
+        assert len(matched) == len(rows), (log, rows)
+        if matched:
+            assert self.recovered_transition(root), "The prior private document's retirement and successor were not witnessed."
+        self.seen.update(rows)
+        return "\n".join(rest)
 
 
 @pytest.mark.browser
@@ -423,6 +515,7 @@ def test_ft17_s17a_queued_agreement_request_survives_a_compatible_upgrade_once(t
         print("Chromium", browser.version)
         supplier_context, supplier, supplier_asked, supplier_errors = _fresh(browser, home)
         other_context, other, other_asked, other_errors = _fresh(browser, home)
+        private = _PrivateRegistrationEvidence(home, supplier, other)
         web = _web_only(root, port, manifest)
         try:
             assert _healthy(port)
@@ -442,13 +535,18 @@ def test_ft17_s17a_queued_agreement_request_survives_a_compatible_upgrade_once(t
             _screenshot(other, "S17-A-restriction-before-upgrade")
         finally:
             code, log = _stop(web)
-        assert code == 0 and "FAILED" not in log, log
+        assert code == 0, log
+        with closing(sqlite3.connect(root / "records.db")) as db:
+            assert "FAILED" not in private.checked_log(log, db, "event", root), log
         stores = {name: (root / name).read_bytes() for name in REHEARSAL_SHAPES}
         code, said = _installation(upgrade, "--admit-build", "--data", root)
         assert code == 0 and "is the only build admitted" in said
         # Admission writes the manifest only: every saved restriction is carried byte for byte.
         assert {name: (root / name).read_bytes() for name in REHEARSAL_SHAPES} == stores
-        with _pair(root, port, manifest, "scripted", source=upgrade):
+        def verify(log):
+            with closing(sqlite3.connect(root / "records.db")) as db:
+                assert "FAILED" not in private.checked_log(log, db, "event", root), log
+        with _pair(root, port, manifest, "scripted", source=upgrade, verify_log=verify):
             supplier.reload()
             expect(supplier.locator(".yours .words")).to_have_text([M4])
             expect(supplier.locator(".nms .reply")).to_have_count(1, timeout=20000)
@@ -497,6 +595,7 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
         print("Chromium", browser.version, "PostgreSQL", server)
         studio_context, studio, studio_asked, studio_errors = _fresh(browser, home)
         other_context, other, other_asked, other_errors = _fresh(browser, home)
+        private = _PrivateRegistrationEvidence(home, studio, other)
         web = _target_process(cluster, root, port, "web server", current)
         try:
             assert _healthy(port)
@@ -506,9 +605,40 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
             expect(studio.locator(".yours .words")).to_have_text([M3])
             expect(studio.locator(".nms .reply")).to_have_count(0)
             _screenshot(studio, "S17-B-queued-before-backup")
+            # This is a controlled backup/restore, so close the actual private
+            # view while its accepting server is still available. The ordinary
+            # account session must remain live for the later revoke challenge.
+            old_session = next(cookie["value"] for cookie in studio_context.cookies() if cookie["name"] == SESSION)
+            session_mark = accounts._mark(old_session)
+            with cluster.admin(cluster.database) as db:
+                old_account = db.execute("SELECT account FROM accounts.session WHERE secret_fingerprint=%s", (session_mark,)).fetchone()
+                assert old_account
+            with closing(installation.open_rehearsal_positions(root)) as positions, cluster.admin(cluster.database) as db:
+                active, = positions.heads("private-membership/")
+                assert active.payload["state"] == "active"
+                scope = (active.scope.removeprefix("private-membership/"), active.payload["generation"], active.payload["document"])
+                assert studio.goto(home + "/").ok
+                expect(studio.get_by_role("heading", level=1, name="Research, advice and drafts for advocates.")).to_be_visible()
+                expect(studio.locator("body")).not_to_contain_text(M3)
+                deadline = time.monotonic() + 10
+                committed = None
+                while committed is None and time.monotonic() < deadline:
+                    committed = db.execute("SELECT 1 FROM accounts.private_retirement WHERE context=%s AND generation=%s AND document=%s", scope).fetchone()
+                    if committed is None:
+                        studio.wait_for_timeout(100)
+                assert committed == (1,), "The actual old document did not complete its retirement."
+                retired = positions.read(active.scope)
+                assert retired.sequence == active.sequence + 1
+                assert retired.payload == {"state": "retired", "document": active.payload["document"],
+                                           "generation": active.payload["generation"]}
+                assert db.execute("SELECT account FROM accounts.session WHERE secret_fingerprint=%s", (session_mark,)).fetchone() == old_account
+            assert next(cookie["value"] for cookie in studio_context.cookies() if cookie["name"] == SESSION) == old_session
+            _screenshot(studio, "S17-B-view-retired-before-backup")
         finally:
             code, log = _stop(web)
         assert code == 0, log
+        with cluster.admin(cluster.database) as db:
+            assert "FAILED" not in private.checked_log(log, db, "records.event", root), log
         accounts.close()
         kept.close()
         records._book.close()
@@ -544,8 +674,9 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
             refused = _target_process(restored, root, port, "worker", current, bad_build=True)
             code, worker_log = _ended(refused)
             assert code == 1 and "store.version_mismatch" in worker_log and installation.RECOVERY["target build"] in worker_log
-            # The session from before the restore no longer opens anything; access is checked again.
-            studio.reload()
+            # The same ordinary session from before the restore no longer opens anything; access is checked again.
+            assert next(cookie["value"] for cookie in studio_context.cookies() if cookie["name"] == SESSION) == old_session
+            studio.goto(home + "/app")
             expect(studio.get_by_role("link", name="Continue with Google")).to_be_visible()
             expect(studio.locator(".yours .words")).to_have_count(0)
             _sign_in(studio, home, "second")
@@ -585,7 +716,9 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
         # The target can exhaust a bounded records transaction under competing
         # legitimate writes. Require the exact original emergency witnesses
         # to have been restored, and reject all other or unresolved failures.
-        recovered = _recovered_witnesses(worker_log) + _recovered_witnesses(log)
+        with restored.admin(restored.database) as db:
+            checked = private.checked_log(log, db, "records.event", root)
+        recovered = _recovered_witnesses(worker_log) + _recovered_witnesses(checked)
         assert not list(root.glob("records-emergency-*.jsonl"))
         studio_context.close()
         other_context.close()

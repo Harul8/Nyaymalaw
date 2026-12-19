@@ -75,7 +75,7 @@ def _healthy(port):
 
 
 @contextmanager
-def _pair(root, port, manifest, mode, *, source=ROOT):
+def _pair(root, port, manifest, mode, *, source=ROOT, verify_log=None):
     flags = ("--real-sign-in",) if mode == "password-only" else ()
     process = _command("standins.start", root, port, manifest, *flags, source=source)
     try:
@@ -84,7 +84,10 @@ def _pair(root, port, manifest, mode, *, source=ROOT):
     finally:
         _, log = process.communicate(timeout=30)
         assert process.returncode == 0, log
-        assert "FAILED" not in log, log
+        if verify_log is None:
+            assert "FAILED" not in log, log
+        else:
+            verify_log(log)
         modules = ["standins.start", "standins.worker", "nm.web_server" if mode == "password-only" else "standins.web_server"]
         pids = []
         for module in modules:

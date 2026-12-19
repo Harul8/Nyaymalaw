@@ -4,6 +4,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from tests.registered import browser_private_headers
 from playwright.sync_api import expect
 
 from nm.front_door.addresses import CHECK
@@ -122,7 +123,7 @@ def test_s24_b_m3_the_studio_user_who_declines_a_notice_reaches_no_work(served, 
     expect(page.get_by_label(re.compile("Accepted on"))).to_have_count(2)
     expect(_box(page, declined)).not_to_be_checked()
     before = len(person.said(page))
-    assert page.evaluate("fetch('/api/matters').then(r => r.status)") == 403
+    assert page.evaluate("headers => fetch('/api/matters', {headers}).then(r => r.status)", browser_private_headers(page)) == 403
     _refused_on_purpose(person, page, before)
     person.check(page)
     page.get_by_role("button", name="Sign out").click()
@@ -158,12 +159,12 @@ def test_s24_b_m3_a_notice_changed_while_paused_holds_continuing_until_accepted_
     _screenshot(page, f"S24-B-{size}-changed-while-paused")
     # The page's own buttons are held; asking directly is refused too, with nothing taken in.
     before = len(person.said(page))
-    told = page.evaluate("""async () => {
-        const me = await (await fetch('/api/me')).json();
-        const r = await fetch('/api/messages', {method: 'POST', headers: {'content-type': 'application/json', 'x-nm-page': me.page_value},
+    told = page.evaluate("""async headers => {
+        const me = await (await fetch('/api/me', {headers})).json();
+        const r = await fetch('/api/messages', {method: 'POST', headers: {...headers, 'content-type': 'application/json', 'x-nm-page': me.page_value},
                                                 body: JSON.stringify({version: 3})});
         return [r.status, (await r.json()).told];
-    }""")
+    }""", browser_private_headers(page))
     assert told[0] == 403 and told[1].startswith("Finish registering, or accept the changed notice")
     _refused_on_purpose(person, page, before)
     # An old callback from before the change opens nothing, even with the browser's own check cookie for it put back.

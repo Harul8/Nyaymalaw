@@ -130,7 +130,8 @@ def run():
                     access.allowance.complete_checked(account, store.earning_origin(account=account, turn=turn)["unit"], entry)
                 access.allowance.reconcile_checked(store.earning_witness)
                 engine = Engine(store, gateway, LibraryStandIn(store), Checks(store), GoOn(store),
-                                before_model=guard, finish_work=settle_checked)
+                                before_model=guard, finish_work=settle_checked,
+                                issue_exclusion=lambda account: locking.issue_exclusion(key, account))
                 from nm.worker import maintain
                 Loop(Runner(store, engine, before_work=guard).next_work, say=lambda words: records.say(role, words),
                      watch=lambda: maintain(store, access)).run(stopping)

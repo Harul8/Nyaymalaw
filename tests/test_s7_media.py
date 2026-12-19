@@ -17,7 +17,7 @@ from tests.test_s2_invariants import _served, _screenshot
 from tests.test_s3_invariants import _browser
 from tests.test_s35_intake import _pdf, _exercise, _digest, _request, _query, _drop_ack, _counts
 from tests.test_s6_intake import scope, stage
-from tests.registered import register_if_new
+from tests.registered import browser_private_headers, observe_private_document, register_if_new
 
 
 def _image(words, scale):
@@ -229,7 +229,7 @@ def test_s7_late_dictation_cannot_cross_browser_account(tmp_path):
         with _served(case.accounts, case.kept, case.store, paper_evaluator=lambda u: u == case.account) as address, \
                 sync_playwright() as play, play.chromium.launch() as browser:
             context, first, asked, errors = _browser(browser, address)
-            first_id = first.evaluate("fetch('/api/me').then(r => r.json()).then(row => row.person)")
+            first_id = first.evaluate("headers => fetch('/api/me', {headers}).then(r => r.json()).then(row => row.person)", browser_private_headers(first))
             field = first.get_by_label("Approved PDF papers")
             expect(field).to_be_enabled()
             field.set_input_files({"name": "Invented.wav", "mimeType": "audio/wav", "buffer": AUDIO})
@@ -248,16 +248,18 @@ def test_s7_late_dictation_cannot_cross_browser_account(tmp_path):
                     break
                 first.wait_for_timeout(100)
             assert len(delayed) == 1
+            # Retire the original document before opening another private one.
+            first.get_by_role("button", name="Sign out").click()
+            expect(first.get_by_role("heading", name="Sign in")).to_be_visible()
             second = context.new_page()
+            observe_private_document(second)
             second.goto(address + "/app")
-            expect(second.get_by_role("heading", name="Start a matter")).to_be_visible()
-            second.get_by_role("button", name="Sign out").click()
             expect(second.get_by_role("heading", name="Sign in")).to_be_visible()
             second.get_by_role("link", name="Continue with Google").click()
             second.get_by_role("link", name="second.advocate@example.com").click()
             register_if_new(second)
             expect(second.get_by_role("heading", name="Start a matter")).to_be_visible()
-            second_id = second.evaluate("fetch('/api/me').then(r => r.json()).then(row => row.person)")
+            second_id = second.evaluate("headers => fetch('/api/me', {headers}).then(r => r.json()).then(row => row.person)", browser_private_headers(second))
             assert second_id != first_id
             route, response = delayed[0]
             try:

@@ -16,6 +16,7 @@ from nm.shared.locking import Key
 from nm.shared.stamps import Stamp
 from nm.web_page import public
 from standins.gateway import ISSUERS
+from tests.registered import register_private, retire_private
 
 HOME = "https://testserver"
 EMAIL = "learned.advocate@example.test"
@@ -32,12 +33,17 @@ class Browser:
         return self.client.get("/api/me").json()
 
     def post(self, action, **fields):
-        return self.client.post(f"/api/email-access/{action}", headers={"origin": HOME, "x-nm-page": self.token},
-                                json={"email": EMAIL, **fields})
+        result = self.client.post(f"/api/email-access/{action}", headers={"origin": HOME, "x-nm-page": self.token},
+                                  json={"email": EMAIL, **fields})
+        if action == "sign-in" and result.status_code == 200 and result.json().get("signed_in"):
+            retire_private(self.client, HOME)
+            register_private(self.client, HOME)
+        return result
 
     def sign_out(self):
         reply = self.client.post("/api/sign-out", json={}, headers={"origin": HOME, "x-nm-page": self.me()["page_value"]})
         assert reply.status_code == 200
+        retire_private(self.client, HOME)
         self.token = self.me()["email_sign_in"]
 
 

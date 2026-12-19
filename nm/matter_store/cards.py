@@ -601,4 +601,24 @@ H38 = Card(
                            "pending": required(whole_number(), "confirmed freezes awaiting protection")})},
     failures=ALWAYS, side_effects="Only due current matters are archived", bound=30)
 
-ALL = (H3, H7, H16, H23, H26, H27, H28, H38, H44, H45, H48, H68, H86)
+_delivery = {"delivery": required(identifier("request"), "one issue identity"), "account": _account,
+             "matter": optional(identifier("matter"), "the parent when a single matter was issued"),
+             "browser": optional(fingerprint(), "current browser binding"),
+             "view": optional(fingerprint(), "current scoped matter view"),
+             "guard": required(fingerprint(), "the live scope and declaration guard")}
+H63 = Card("H63", "Prepare a private issue", "matter store", "front door",
+           "Match the protected exact possible presentation and record it before first write.",
+           {"issue_prepare": Task("Keep the exact protected issue", takes={**_delivery,
+               "digest": required(fingerprint(), "protected presentation digest"),
+               "rendition": required(words(), "immutable work and projection references"),
+               "caution": required(words(), "applicable caution or explicit empty absence")}, gives={})},
+           failures=ALWAYS, side_effects="One possible private delivery", bound=5)
+H64 = Card("H64", "Consume private issue", "matter store", "front door",
+           "Recheck the exact scope and consume once before transport, reconciling the possible outcome separately.",
+           {"issue_consume": Task("Consume the prepared claim once", takes=_delivery, gives={}),
+            "issue_unsent": Task("Record the exact proved-before-consumption cancellation", takes=_delivery, gives={}),
+            "issue_confirm": Task("Acknowledge the already consumed presentation", takes=_delivery, gives={})},
+           failures=ALWAYS, side_effects="Consume or acknowledge one original issue", bound=5)
+
+
+ALL = (H3, H7, H16, H23, H26, H27, H28, H38, H44, H45, H48, H63, H64, H68, H86)

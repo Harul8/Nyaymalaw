@@ -270,8 +270,11 @@ def test_the_stand_in_fails_when_it_is_told_to_and_then_works():
 def test_every_strict_field_is_refused_when_it_is_wrong_and_the_refusal_names_it(store, advocate):
     from nm.matter_store.cards import ALL
     tried = 0
+    # A provider may expose a more specific public name than the card task
+    # (e.g. H86 prepare is delete_prepare). Use the actual verified card binding.
+    bindings = {receiver.card: receiver for receiver in vars(store).values()}
     for card, (task, one) in itertools.chain.from_iterable(((card, pair) for pair in card.tasks.items()) for card in ALL):
-        call = getattr(store, "continue_" if task == "continue" else task)
+        call = bindings[(card.number, card.version, task)]
         for name, field in one.takes.items():
             if field.kind.strict and field.required:
                 with pytest.raises(Failure) as caught:

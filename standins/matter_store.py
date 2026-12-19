@@ -30,9 +30,9 @@ class FailsWhenTold(InMemory):
             yield db
 
 
-def make(*failures: str) -> MatterStore:
+def make(*failures: str, key=None, positions=None) -> MatterStore:
     """A store in memory. Each code named is what one of the next calls fails with, in order."""
-    key = Key.new()
+    key = key or Key.new()
     database = FailsWhenTold(key)
     database.next_failures.extend(failures)
-    return MatterStore(database, key)
+    return MatterStore(database, key, positions=positions)

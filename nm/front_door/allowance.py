@@ -6,12 +6,14 @@ belongs to the separate records ledger and cannot determine the amount earned he
 from __future__ import annotations
 
 from calendar import monthrange
+from contextlib import nullcontext
 from datetime import date, timedelta
 import json
 from typing import Any
 
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
+from nm.shared.locking import issue_exclusion
 from nm.front_door.allowance_cards import H52, H70, H72
 
 TRIAL = 100
@@ -532,7 +534,8 @@ class Allowance:
                 db.execute("INSERT INTO allowance_credit VALUES (?, ?, ?)", (unit, operation, amount))
             self._protect(db, account, before, f"adjustment/{operation}", now, adjustment=operation)
             return result
-        return self._database.write(apply)
+        with issue_exclusion(self._key, account) if action in ("suspend", "lift") else nullcontext():
+            return self._database.write(apply)
 
     def reserve(self, account: str, unit: str, *, original: str | None = None) -> dict[str, Any]:
         if not (identifiers.is_identifier(unit, "request") or identifiers.is_identifier(unit, "turn")):

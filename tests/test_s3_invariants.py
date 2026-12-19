@@ -18,7 +18,7 @@ from nm.turn_runner import GoOn
 from standins.gateway import Scripted, hand_in, in_order
 from standins.library import LibraryStandIn
 from tests.test_s2_invariants import disk, _entries, _outgoing, _request_receipt, _rows, _screenshot, _served
-from tests.registered import register_if_new
+from tests.registered import observe_private_document, register_if_new
 
 A = "AMBER-41 arrived on 5 April."
 B = "OCHRE-14 was for 24,000."
@@ -195,6 +195,7 @@ def _browser(browser, address):
     context.on("request", lambda request: asked.append(request.url))
     context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(address + "/") else route.abort())
     page = context.new_page()
+    observe_private_document(page)
     page.on("pageerror", lambda error: errors.append(str(error)))
     started = []
     def observe(response):
@@ -425,9 +426,9 @@ def test_s3_sibling_substitution_stale_view_and_reopen_on_postgres(tmp_path):
             page.unroute("**/api/messages", lose)
             # Browser fetch retains the secure loopback session cookie. The
             # APIRequestContext would not send that cookie on HTTP.
-            stale = page.evaluate("""async ([body, proof]) => (await fetch("/api/messages", {
-              method: "POST", headers: {"content-type": "application/json", "x-nm-page": proof}, body: JSON.stringify(body)
-            })).status""", [command, previous.headers["x-nm-page"]])
+            stale = page.evaluate("""async ([body, proof, document]) => (await fetch("/api/messages", {
+              method: "POST", headers: {"content-type": "application/json", "x-nm-page": proof, "x-nm-document": document}, body: JSON.stringify(body)
+            })).status""", [command, previous.headers["x-nm-page"], previous.headers["x-nm-document"]])
             assert stale == 404
             assert _query(case, "SELECT count(*) FROM entry") == [(3,)]
             _screenshot(page, "S3-stale-denied-unaffected")

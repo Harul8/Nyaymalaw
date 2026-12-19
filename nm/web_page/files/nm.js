@@ -6,6 +6,7 @@ import { papers, originalMedia, originalNotes, retireAudio } from "/static/paper
 import { emailAccess } from "/static/email-access.js";
 import { account } from "/static/account.js";
 import { ownerPanel } from "/static/owner.js";
+import { privateAccess, privateStream } from "/static/private-access.js";
 
 const at = (id) => document.getElementById(id);
 const FIRST_TRY = 2000, SLOWEST_TRY = 30000, SEND_TRIES = 3;
@@ -20,12 +21,13 @@ const page = { value: null, matter: null, last: 0, revision: 0, stream: null, tr
 let balanceRequest, balanceAgain = false;
 const COMMAND_VERSION = 3;
 let serverView, viewTail = Promise.resolve(), navigation = 0;
-let deletionAttempt = null, closureAttempt = null;
+let deletionAttempt = null, closureAttempt = null, confirmationTransition = false;
 const pendingMessages = new Map();
 const pendingControls = new Map();
 const drafts = new Map();   // what is typed in each matter's box, and in a new one's
 const answerDrafts = new Map(); // the selected question, bound to its unsent matter
 const authSignals = typeof BroadcastChannel === "function" ? new BroadcastChannel("nm-session-change") : null; // no account details or content
+const privacy = privateAccess({ clear: concealPrivate, waiting: privateWaiting });
 
 // ---------------------------------------------------------------------------------------------------------- asking the front door ---
 
@@ -34,23 +36,40 @@ class Refused extends Error {
 }
 
 async function ask(address, change, keepalive = false, signal, view = null) {
-  const answer = await fetch(address, change === undefined ? { signal, headers: view ? { "x-nm-view": view } : {} } : {
-    method: "POST", keepalive, signal, headers: { "content-type": "application/json", "x-nm-page": page.value }, body: JSON.stringify(change),
+  if (privacy.enabled() && !privacy.active() && address !== "/api/me" && address !== "/api/closure/status") {
+    throw new Error("The earlier private view has closed.");
+  }
+  const captured = privacy.epoch();
+  const answer = await fetch(address, change === undefined ? { signal, headers: { ...privacy.headers(), ...(view ? { "x-nm-view": view } : {}) } } : {
+    method: "POST", keepalive, signal, headers: { ...privacy.headers(), "content-type": "application/json", "x-nm-page": page.value }, body: JSON.stringify(change),
   });
-  if (answer.ok) return answer.json();
+  if (answer.ok) return privacy.load(answer, captured, address === "/api/sign-out" || answer.headers.get("x-nm-terminal-receipt") === "closure");
   const said = await answer.json().catch(() => ({}));
-  if (answer.status === 401) signInAgain();
+  if (privacy.enabled() && answer.status === 409 && said.retry === "fresh") throw new Error(said.told);
+  if (privacy.enabled() && answer.status === 503 && said.retry === "same") {
+    if (said.clear && captured === privacy.epoch() && !confirmationTransition) {
+      privateWaiting(said.told);
+      if (privacy.active()) await privacy.retire();
+    }
+    throw new Error(said.told);
+  }
+  if (privacy.enabled() && answer.status === 423 && answer.headers.get("x-nm-private-hold") === "authority" &&
+      captured === privacy.epoch() && !confirmationTransition) {
+    privateWaiting(said.told);
+    if (privacy.active()) await privacy.retire();
+  }
+  if (answer.status === 401 && captured === privacy.epoch()) await revokedIdentity();
   throw new Refused(answer.status, said.told ?? "Something went wrong.");
 }
 
 function refreshAllowance() {
-  if (!page.value || page.restricted || !at("owner-panel").hidden || at("again").open) return;
-  const value = page.value;
+  if (!page.value || page.confirmation || page.restricted || !at("owner-panel").hidden || at("again").open) return;
+  const value = page.value, epoch = privacy.epoch();
   if (balanceRequest) { balanceAgain = true; return balanceRequest; }
   balanceRequest = (async () => {
     try {
       const balance = await ask("/api/allowance");
-      if (page.value !== value || page.restricted || at("again").open || !at("owner-panel").hidden) return;
+      if (page.value !== value || epoch !== privacy.epoch() || page.restricted || at("again").open || !at("owner-panel").hidden) return;
       const percent = balance.funded > 0 ? Math.floor(balance.available * 100 / balance.funded) : 0;
       at("allowance-values").textContent = `Allowance: ${balance.available} available · ${balance.held} held · ${balance.settled} settled units (${percent}% remaining)`;
       const reason = balance.available === 0
@@ -73,14 +92,15 @@ function refreshAllowance() {
 
 // A reply may arrive after another tab has changed its cookies and command view.
 async function currentView(view, signal, position) {
+  const captured = privacy.epoch();
   if (!view || page.view !== view || at("again").open) return false;
   let found;
   try { found = await ask(position === undefined ? "/api/view" : "/api/view?position=1", undefined, false, signal, view); }
   catch (error) {
-    if (error.status === 404 && page.view === view) { denyMatter(); return false; }
+    if (error.status === 404 && page.view === view && captured === privacy.epoch()) { denyMatter(); return false; }
     throw error;
   }
-  if (page.view !== view || at("again").open) return false;
+  if (page.view !== view || at("again").open || captured !== privacy.epoch()) return false;
   if (found.view === view) return position === undefined || found.position === position;
   if (await verifySession(signal) && page.view === view) denyMatter("This view has changed. Reopen it to continue.", false);
   return false;
@@ -285,6 +305,7 @@ async function read(number, source, button) {
       at("reading-original").append(originalNotes(original, false), originalMedia(original, place));
     }
     at("reading-words").querySelector("mark")?.scrollIntoView({ block: "center" });
+    privacy.confirm(found);
   } catch (refused) {
     if (refused.status === 404 && page.view === view) {
       try { if (!await currentView(view)) return; }
@@ -339,14 +360,17 @@ function showProgress(news) {
 }
 
 async function showMatters() {
-  if (page.restricted || !at("owner-panel").hidden) return false;
+  if (page.restricted || page.confirmation || !at("owner-panel").hidden) return false;
   const view = page.view, value = page.value, visit = navigation;
   const same = () => visit === navigation && page.view === view && page.value === value && !at("again").open;
   if (!value || !same()) return false;
   // Recent matters are a session-scoped read. Even a refused target view
   // leaves the signed-in advocate free to return to their authorised matters.
   for (let attempt = 0; attempt < 2 && same(); attempt++) {
-    const { matters, position } = await ask("/api/matters");
+    let found;
+    try { found = await ask("/api/matters"); }
+    catch (error) { if (error instanceof Refused || !same()) throw error; else continue; }
+    const { matters, position } = found;
     if (!same() || !/^[0-9a-f]{64}$/.test(position)) return false;
     const authorized = view ? await currentView(view, undefined, position)
       : await verifySession() && (await ask("/api/view?position=1")).position === position;
@@ -378,6 +402,7 @@ async function showMatters() {
       }
       return item;
     }));
+    privacy.confirm(found);
     return true;
   }
   return false;
@@ -392,6 +417,7 @@ function takeStatus(news) {
   showProgress(news);
   page.papers?.ready();
   refreshAllowance();
+  privacy.confirm(news);
 }
 
 function take(news) {
@@ -410,22 +436,32 @@ function take(news) {
   at("delete-matter").hidden = !page.deletionEnabled;
   document.title = "Nyaymalaw";
   news.entries.forEach(showEntry);
+  for (const earlier of at("conversation").querySelectorAll(".issue-caution")) earlier.remove();
+  if (news.issue_caution) {
+    for (const reply of at("conversation").querySelectorAll(".nms")) {
+      reply.append(made("p", news.issue_caution, "issue-caution told"));
+    }
+  }
   showBoard(news.board);
   showProgress(news);
   page.papers?.ready();
   refreshAllowance();
   at("send").disabled = page.sending || page.paperStaged || page.held;
   if (news.entries.length) at("conversation").lastElementChild.scrollIntoView({ block: "nearest" });
+  privacy.confirm(news);
 }
 
 async function readWorkspace(matter, view, after = 0) {
-  for (let attempt = 0; attempt < 2 && page.view === view; attempt++) {
+  const captured = privacy.epoch();
+  for (let attempt = 0; attempt < 2 && page.view === view && captured === privacy.epoch(); attempt++) {
     const controller = new AbortController(), limit = setTimeout(() => controller.abort(), 3000);
     try {
       const found = await ask(`/api/matters/${matter}?after=${after}`, undefined, false, controller.signal, view);
+      if (captured !== privacy.epoch()) return null;
       if (found.view !== view) throw new Refused(404, "This view could not be confirmed.");
       return await currentView(view, controller.signal) ? found : null;
     } catch (error) {
+      if (captured !== privacy.epoch()) return null;
       if (error.status === 404 && page.view === view) {
         if (await currentView(view, controller.signal)) denyMatter();
         return null;
@@ -479,10 +515,10 @@ function denyMatter(message = "This could not be found.", permanent = true) {
 }
 
 async function refreshDeletionStatuses() {
-  const value = page.value;
-  if (!page.deletionEnabled) return;
+  const value = page.value, epoch = privacy.epoch();
+  if (!value || !page.deletionEnabled || page.confirmation) return;
   const found = await ask("/api/deletion/pending", {});
-  if (page.value !== value || !await verifySession()) return;
+  if (page.value !== value || epoch !== privacy.epoch() || !await verifySession() || epoch !== privacy.epoch()) return;
   const list = at("deletion-receipt-list");
   list.replaceChildren();
   for (const receipt of found.receipts) {
@@ -523,7 +559,57 @@ async function refreshDeletionStatuses() {
 }
 
 const proofNames = { google: "Google", microsoft: "Microsoft", password: "Email and password" };
+async function enterConfirmation(attempt, kind) {
+  if (!privacy.enabled()) return attempt;
+  // Keep only the opaque preparation and same-identity check. Retiring the
+  // original document clears all ordinary displays, input and queued actions.
+  const saved = {operation: attempt.operation, challenge: attempt.challenge, person: attempt.person, phase: "prepared"};
+  confirmationTransition = true;
+  try {
+    if (!await privacy.retire() || !await privacy.start(true)) return null;
+    const me = await ask("/api/me");
+    if (!me.signed_in || me.person !== saved.person) {
+      await privacy.retire();
+      return null;
+    }
+    page.value = me.page_value;
+    page.person = me.person;
+    page.restricted = Boolean(me.restricted);
+    page.confirmation = true;
+    at("starting").hidden = true;
+    if (kind === "deletion") {
+      deletionAttempt = saved;
+      at("delete-target").textContent = "";
+      at("delete-status").textContent = "This selection is prepared. Confirm or cancel.";
+      at("delete-next").textContent = "Confirm deletion";
+      at("delete-next").hidden = at("delete-cancel").hidden = false;
+      at("delete-dialog").showModal();
+    } else {
+      closureAttempt = saved;
+      at("closure-told").textContent = "";
+      at("closure-confirm").disabled = false;
+      at("closure-dialog").showModal();
+    }
+    return saved;
+  } finally {
+    confirmationTransition = false;
+  }
+}
+
+async function leaveConfirmation(matter = null) {
+  if (!privacy.enabled()) return matter ? open(matter) : begin();
+  confirmationTransition = true;
+  try {
+    if (!await privacy.retire()) return;
+    if (matter) history.replaceState(null, "", location.pathname + "#" + matter);
+  } finally {
+    confirmationTransition = false;
+  }
+  await begin();
+}
+
 async function showFreshProof(attempt, id) {
+  await privacy.drain();
   const found = await ask("/api/account-security");
   if (attempt !== deletionAttempt && attempt !== closureAttempt) return;
   const methods = found.restricted ? found.proof_methods : found.methods.map(method => method.provider);
@@ -555,13 +641,17 @@ async function showFreshProof(attempt, id) {
 }
 
 async function prove(attempt, action) {
+  await privacy.drain();
   if (!attempt.fresh) throw new Error("No proof method");
   const {select, password, revision, operation} = attempt.fresh;
   const values = select.value === "password" ? {password: password.value} : {proof_provider: select.value};
   password.value = "";
   const answer = await ask("/api/account-security", {operation, expected: revision, action,
     fields: {target: attempt.operation, challenge: attempt.challenge}, ...values});
-  if (answer.page) { location.assign(answer.page); return null; }
+  if (answer.page) {
+    if (!privacy.enabled() || await privacy.retire()) location.assign(answer.page);
+    return null;
+  }
   return answer;
 }
 
@@ -577,35 +667,46 @@ function chooseDeletion() {
   at("delete-dialog").showModal();
 }
 
-function deletionResult(result, attempt) {
+async function deletionResult(result, attempt) {
   if (deletionAttempt !== attempt || page.person !== attempt.person) return;
   attempt.phase = result.phase;
   if (result.phase === "prepared") {
     attempt.challenge = result.challenge;
-    navigation++;
-    stopFollowing();
-    maskMatter();
-    page.view = null;
-    serverView = undefined;
-    at("delete-target").textContent = "";
-    at("delete-status").textContent = "This selection is prepared. Confirm or cancel.";
-    at("delete-next").textContent = "Confirm deletion";
-    showFreshProof(attempt, "delete-proof").catch(() => { at("delete-status").textContent = "NM could not confirm your sign-in methods. Retry this preparation."; });
+    if (privacy.enabled() && !page.confirmation) {
+      attempt = await enterConfirmation(attempt, "deletion");
+      if (!attempt) return;
+    } else {
+      navigation++;
+      stopFollowing();
+      maskMatter();
+      page.view = null;
+      serverView = undefined;
+      at("delete-target").textContent = "";
+      at("delete-status").textContent = "This selection is prepared. Confirm or cancel.";
+      at("delete-next").textContent = "Confirm deletion";
+    }
+    try { await showFreshProof(attempt, "delete-proof"); }
+    catch (error) { at("delete-status").textContent = error.told ?? "The earlier private view must be cleared. Retry this preparation."; }
   } else if (result.phase === "cancelled") {
+    const matter = result.matter;
     deletionAttempt = null;
     at("delete-proof").replaceChildren();
     at("delete-dialog").close();
-    open(attempt.matter).catch(() => {});
+    if (privacy.enabled()) await leaveConfirmation(matter);
+    else open(matter ?? attempt.matter).catch(() => {});
   } else if (["frozen", "accepted"].includes(result.phase)) {
     at("delete-proof").replaceChildren();
-    denyMatter("This matter is unavailable.");
     at("delete-target").textContent = "";
     at("delete-cancel").hidden = true;
     at("delete-next").textContent = result.phase === "accepted" ? "Close" : "Check status";
     at("delete-status").textContent = result.phase === "accepted"
       ? `Deleted from NM. Remaining copies are due by ${when(result.deadline)} IST.`
       : `Access has been stopped. NM cannot yet confirm protected deletion. Deadline ${when(result.deadline)} IST.`;
-    refreshDeletionStatuses().catch(() => {});
+    if (!privacy.enabled()) { denyMatter("This matter is unavailable."); refreshDeletionStatuses().catch(() => {}); }
+    else if (result.phase === "accepted") {
+      deletionAttempt = null;
+      await leaveConfirmation();
+    }
   }
 }
 
@@ -616,7 +717,7 @@ async function deletionAction(cancel = false) {
     deletionAttempt = null; at("delete-dialog").close(); return;
   }
   if (attempt.phase === "accepted") {
-    deletionAttempt = null; at("delete-dialog").close(); return;
+    deletionAttempt = null; at("delete-dialog").close(); if (page.confirmation) await leaveConfirmation(); return;
   }
   const recoveringPreparation = attempt.phase === "preparing";
   const action = attempt.phase === "preview" || recoveringPreparation ? "prepare"
@@ -636,7 +737,7 @@ async function deletionAction(cancel = false) {
     if (cancel && action === "prepare" && result.phase === "prepared") {
       result = await ask("/api/deletion/cancel", { operation: attempt.operation, challenge: result.challenge });
     }
-    deletionResult(result, attempt);
+    await deletionResult(result, attempt);
   } catch (error) {
     at("delete-status").textContent = error.told ?? "NM could not confirm this step. Retry the same operation.";
   } finally {
@@ -651,7 +752,7 @@ at("delete-dialog").addEventListener("cancel", event => { event.preventDefault()
 
 async function prepareClosure() {
   if (closureAttempt) return;
-  const attempt = closureAttempt = { operation: newRequest(), person: page.person };
+  let attempt = closureAttempt = { operation: newRequest(), person: page.person };
   at("closure-told").textContent = "";
   at("closure-proof").replaceChildren();
   at("closure-confirm").disabled = true;
@@ -660,6 +761,10 @@ async function prepareClosure() {
     const found = await ask("/api/closure/prepare", {operation: attempt.operation});
     if (closureAttempt !== attempt) return;
     attempt.challenge = found.challenge;
+    if (privacy.enabled()) {
+      attempt = await enterConfirmation(attempt, "closure");
+      if (!attempt) return;
+    }
     await showFreshProof(attempt, "closure-proof");
     if (closureAttempt === attempt) at("closure-confirm").disabled = false;
   } catch (error) { at("closure-told").textContent = error.told ?? "Could not prepare closure. Cancel and try again."; }
@@ -674,6 +779,7 @@ async function confirmClosure() {
     if (!done) return;
     if (done.closure) {
       authSignals?.postMessage("signed-out");
+      if (privacy.enabled()) await privacy.retire();
       retirePrivate();
       location.replace("/app?closure=1");
     }
@@ -693,6 +799,7 @@ async function cancelClosure() {
     closureAttempt = null;
     at("closure-proof").replaceChildren();
     at("closure-dialog").close();
+    if (page.confirmation) await leaveConfirmation();
   } catch (error) { at("closure-told").textContent = error.told ?? "Could not cancel this preparation. Retry."; }
 }
 async function checkClosure() {
@@ -769,7 +876,8 @@ function follow(after = page.last) {
   stopFollowing();
   const matter = page.matter, view = page.view;
   if (!matter || !view) return;
-  const stream = page.stream = new EventSource(`/api/matters/${matter}/progress?after=${after}`);
+  const path = `/api/matters/${matter}/progress?after=${after}`;
+  const stream = page.stream = privacy.enabled() ? privateStream(path, privacy) : new EventSource(path);
   let updates = Promise.resolve();
   const active = () => page.matter === matter && page.view === view && page.stream === stream && !at("again").open;
   const lost = () => {
@@ -798,7 +906,7 @@ function follow(after = page.last) {
   stream.onmessage = (sent) => {
     updates = updates.then(async () => {
       if (!active()) return;
-      const news = JSON.parse(sent.data);
+      const news = sent.value ?? JSON.parse(sent.data);
       if (news.view !== view) { denyMatter("This view has changed. Reopen it to continue.", false); return; }
       if (!news.reset && news.last <= page.last) return;
       if (news.reset || news.entry_last !== page.entryLast) {
@@ -816,6 +924,7 @@ function follow(after = page.last) {
 
 async function open(matter) {
   const visit = ++navigation;
+  if (privacy.enabled()) privacy.invalidate();
   if (page.shown !== undefined && !page.masked) drafts.set(page.shown, at("words").value);
   stopFollowing();
   Object.assign(page, { matter, shown: matter ?? "new", last: 0, contentLast: 0, entryLast: 0, masked: false,
@@ -874,10 +983,17 @@ async function open(matter) {
 }
 
 function openWhatTheAddressSays() {
-  if (page.restricted || !at("owner-panel").hidden) return;
+  if (!page.value || (privacy.enabled() && !privacy.active()) || page.restricted || page.confirmation ||
+      confirmationTransition || !at("owner-panel").hidden) return;
   const matter = location.hash.slice(1);
+  const visit = navigation + 1;
   at("write").hidden = false;
-  open(matter || null).then(() => at(matter ? "matter-name" : "start-title").focus({ preventScroll: true })).catch(() => {});
+  return open(matter || null).then(() => {
+    if (visit !== navigation || !page.value) return;
+    at(matter ? "matter-name" : "start-title").focus({ preventScroll: true });
+    refreshAllowance();
+    refreshDeletionStatuses().catch(() => {});
+  }).catch(() => {});
 }
 
 // --------------------------------------------------------------------------------------------------------------------- sending ---
@@ -979,9 +1095,22 @@ function signInAgain() {
   }
 }
 
+async function revokedIdentity() {
+  if (!privacy.enabled()) return signInAgain();
+  if (!await privacy.retire()) return;
+  // Show only the familiar neutral sign-in-again control after the full
+  // prior private document has positively retired.
+  if (!at("sign-in").hidden) return;
+  at("starting").hidden = true;
+  at("again-note").textContent = "Your sign-in has ended. This view has been cleared. Sign in again to check your saved work.";
+  if (!at("again").open) at("again").showModal();
+}
+
 // Explicit sign-out across tabs or a different signed-in identity retires all
 // earlier private DOM and pending actions, including those awaiting a response.
 function retirePrivate() {
+  page.confirmation = false;
+  accountView.retire();
   closureAttempt = null;
   at("closure-proof").replaceChildren();
   if (at("closure-dialog").open) at("closure-dialog").close();
@@ -993,7 +1122,7 @@ function retirePrivate() {
   if (at("delete-dialog").open) at("delete-dialog").close();
   navigation++;
   stopFollowing();
-  page.view = null;
+  Object.assign(page, {matter:null, shown:null, view:null, revision:0, last:0, contentLast:0, entryLast:0, turnId:null, turnChange:null, doing:""});
   serverView = undefined;
   pendingMessages.clear();
   pendingControls.clear();
@@ -1002,6 +1131,7 @@ function retirePrivate() {
   showAnswering();
   at("words").value = "";
   page.papers?.clear();
+  page.papers = null;
   closeReading(false);
   at("conversation").replaceChildren();
   at("board-body").replaceChildren();
@@ -1021,11 +1151,25 @@ function retirePrivate() {
   signInAgain();
 }
 
+function concealPrivate() {
+  retirePrivate();
+  page.value = page.person = null;
+  at("again").close();
+  at("account").hidden = at("recent").hidden = at("sign-in").hidden = true;
+  at("starting").hidden = false;
+  history.replaceState(null, "", location.pathname);
+}
+
+function privateWaiting(words = "Private work is waiting for current authority. Retry after clearance.") {
+  concealPrivate();
+  at("starting-status").textContent = words;
+}
+
 async function verifySession(signal) {
-  if (!page.value) return false;
-  const value = page.value, me = await ask("/api/me", undefined, false, signal);
-  if (value !== page.value) return false;
-  if (!me.signed_in) { signInAgain(); return false; }
+  if (!page.value || (privacy.enabled() && !privacy.active())) return false;
+  const value = page.value, epoch = privacy.epoch(), me = await ask("/api/me", undefined, false, signal);
+  if (value !== page.value || epoch !== privacy.epoch()) return false;
+  if (!me.signed_in) { await revokedIdentity(); return false; }
   if (me.person !== page.person || Boolean(me.restricted) !== Boolean(page.restricted) || (!at("again").open && me.page_value !== value)) {
     retirePrivate();
     location.replace(location.pathname);
@@ -1037,16 +1181,17 @@ async function verifySession(signal) {
 if (authSignals) authSignals.onmessage = async (event) => {
   if (!page.value) return;
   try {
-    if (event.data === "signed-out") retirePrivate();
+    if (event.data === "signed-out") { if (privacy.enabled() && privacy.active()) await privacy.retire(); else retirePrivate(); }
     else if (at("again").open) await seeWhetherSignedInAgain();
     else await verifySession();
   } catch { /* Keep the current signed-out or visibly disconnected state. */ }
 };
 
 async function seeWhetherSignedInAgain() {
-  if (!at("again").open) return;
+  if (!at("again").open || (privacy.enabled() && !privacy.active())) return;
+  const epoch = privacy.epoch();
   const me = await ask("/api/me").catch(() => ({}));
-  if (!me.signed_in) return;
+  if (!me.signed_in || epoch !== privacy.epoch()) return;
   // Someone else has signed in: nothing of the first person's stays on the screen.
   if (me.person !== page.person || me.restricted) {
     retirePrivate();
@@ -1060,12 +1205,15 @@ async function seeWhetherSignedInAgain() {
 }
 
 async function begin(changed = null) {
+  if (confirmationTransition || page.confirmation) return;
+  at("open-owner").hidden = true;
   if (new URLSearchParams(location.search).get("closure") === "1") {
     at("starting").hidden = true;
     at("closure-receipt").hidden = false;
     await checkClosure();
     return;
   }
+  if (!await privacy.start()) return;
   let me;
   for (let tries = 0; !me; tries++) {
     const controller = new AbortController();
@@ -1091,6 +1239,11 @@ async function begin(changed = null) {
   const securityResult = query.get("security");
   if (location.search) history.replaceState(null, "", location.pathname + location.hash);
   if (!me.signed_in) {
+    // A restored history entry may carry the neutral revoked-session
+    // dialog. The confirmed public sign-in page is now the active surface.
+    if (page.value) concealPrivate();
+    at("again").close();
+    at("starting").hidden = true;
     for (const way of me.ways_in) at(way).hidden = false;
     if (me.email_sign_in) {
       at("sign-in-how").hidden = true;
@@ -1110,8 +1263,9 @@ async function begin(changed = null) {
   page.value = me.page_value;
   page.person = me.person;
   page.restricted = Boolean(me.restricted);
-  at("open-owner").hidden = !me.owner || page.restricted;
   if (page.restricted) {
+    await privacy.mode("profile");
+    if (privacy.enabled()) me = await ask("/api/me");
     at("places").hidden = at("work").hidden = at("recent").hidden = true;
     return accountView.show(me.account, "restricted", accountExtras(me),
       securityResult === "saved" ? "Change saved." : securityResult ? "The account change could not be confirmed." : "");
@@ -1120,22 +1274,31 @@ async function begin(changed = null) {
   page.deletionEnabled = me.deletion_enabled === true;
   // Registering reaches no matter and no workspace: only the registration screen and sign-out (S24).
   if (me.account?.state !== "active") {
+    await privacy.mode("profile");
+    if (privacy.enabled()) me = await ask("/api/me");
     at("places").hidden = at("work").hidden = true;
-    return accountView.show(me.account, "register", accountExtras(me));
+    accountView.show(me.account, "register", accountExtras(me));
+    privacy.confirm(me);
+    return;
   }
   if (securityResult) {
+    await privacy.mode("profile");
+    if (privacy.enabled()) me = await ask("/api/me");
     at("work").hidden = at("places").hidden = true;
-    return accountView.show(me.account, "profile", accountExtras(me),
+    accountView.show(me.account, "profile", accountExtras(me),
       securityResult === "saved" ? "Change saved." : "The account change could not be confirmed. Start again from your profile.");
+    privacy.confirm(me);
+    return;
   }
+  try { await privacy.mode("workspace"); if (privacy.enabled()) me = await ask("/api/me"); }
+  catch { privateWaiting(); return; }
+  at("open-owner").hidden = !me.owner;
   at("account").hidden = true;
   showNoticeChanged(me.account);
   page.emailSignIn = me.email_enabled;
   if (me.paper_evaluation) page.papers = papers(page, ask, newRequest, currentView);
-  if (page.deletionEnabled) refreshDeletionStatuses().catch(() => {});
   at("contact-status").hidden = !me.contact_unconfirmed;
   at("work").hidden = at("places").hidden = false;
-  refreshAllowance();
   if (changed) say("password-changed", `Your password was changed on ${when(changed)}.`);
   // In the workspace the name starts a matter: leaving for the public pages would lose what is being written.
   at("name").href = "#";
@@ -1176,52 +1339,102 @@ async function refreshAccount(how) {
 }
 
 function signOutHere() {
-  return ask("/api/sign-out", {}).then(() => {
+  if (privacy.enabled()) {
+    maskMatter();
+    stopFollowing();
+    navigation++;
+    page.view = null;
+    privacy.invalidate();
+    at("account").hidden = at("work").hidden = true;
+  }
+  return ask("/api/sign-out", {}).then(async () => {
     authSignals?.postMessage("signed-out");
+    if (privacy.enabled() && !await privacy.retire()) return;
     retirePrivate();
     location.replace(location.pathname);
   }).catch(() => {});
 }
 
 const accountView = account({ ask, newRequest, Refused, reload: refreshAccount, signOut: signOutHere,
-                              back: () => { at("work").hidden = at("places").hidden = false; refreshAccount("work-banner").catch(() => {}); refreshAllowance(); } });
+                              leaveForProvider: async (url) => {
+                                if (!privacy.enabled() || await privacy.retire()) location.assign(url);
+                              },
+                              back: async () => {
+                                if (privacy.enabled()) {
+                                  try { await privacy.mode("workspace"); return begin(); }
+                                  catch { privateWaiting(); return; }
+                                }
+                                at("work").hidden = false; refreshAccount("work-banner").catch(() => {});
+                              } });
 const ownerView = ownerPanel({ ask, newRequest, Refused });
 
-at("open-owner").addEventListener("click", () => {
+at("open-owner").addEventListener("click", async () => {
   if (page.restricted) return;
+  navigation++;
+  maskMatter();
   stopFollowing();
+  page.view = null;
+  at("matters").replaceChildren();
   closeReading(false);
   at("account").hidden = at("work").hidden = at("recent").hidden = true;
+  await privacy.mode("profile");
   ownerView.show();
 });
-at("owner-back").addEventListener("click", () => {
+at("owner-back").addEventListener("click", async () => {
   ownerView.hide();
+  if (privacy.enabled()) { await privacy.mode("workspace"); return begin(); }
   at("work").hidden = false;
   openWhatTheAddressSays();
 });
 
 async function openProfile() {
+  if (privacy.enabled()) {
+    navigation++;
+    maskMatter();
+    stopFollowing();
+    page.view = null;
+    at("matters").replaceChildren();
+    at("recent").hidden = true;
+    await privacy.mode("profile");
+  }
   const me = await ask("/api/me");
   if (!me.signed_in) return;
   ownerView.hide();
   at("work").hidden = true;
   accountView.show(me.account, me.restricted ? "restricted" : me.account.state === "active" ? "profile" : "register", accountExtras(me));
+  privacy.confirm(me);
 }
 
 at("open-profile").addEventListener("click", () => openProfile().catch(() => {}));
+at("retry-connection").addEventListener("click", event => { event.preventDefault(); begin().catch(() => privateWaiting()); });
 at("notice-review").addEventListener("click", () => openProfile().catch(() => {}));
 at("write").addEventListener("submit", send);
 at("turn-control").addEventListener("click", () => controlTurn().catch(() => {}));
 at("reading-close").addEventListener("click", () => closeReading());
 document.addEventListener("keydown", (event) => { if (event.key === "Escape" && page.reading && !at("again").open) closeReading(); });
 at("sign-out").addEventListener("click", signOutHere);
-at("again-open").addEventListener("click", () => window.open(page.emailSignIn ? "/app" : "/sign-in/google", "nm-sign-in", "width=520,height=640"));
+at("again-open").addEventListener("click", async () => {
+  if (privacy.enabled()) {
+    if (await privacy.retire()) location.assign(page.emailSignIn ? "/app" : "/sign-in/google");
+  } else window.open(page.emailSignIn ? "/app" : "/sign-in/google", "nm-sign-in", "width=520,height=640");
+});
 at("again").addEventListener("cancel", (event) => event.preventDefault());
 window.addEventListener("hashchange", openWhatTheAddressSays);
 window.addEventListener("focus", async () => {
   try {
+    if (confirmationTransition || page.confirmation) return;
+    if (privacy.enabled() && !privacy.active()) { await begin(); return; }
     if (at("again").open) await seeWhetherSignedInAgain();
     else if (await verifySession() && !page.restricted && at("owner-panel").hidden) { await showMatters(); refreshAllowance(); }
   } catch { /* An offline tab cannot establish a new identity. */ }
 });
-begin();
+window.addEventListener("pagehide", () => { if (privacy.enabled()) privacy.retire({leaving:true}); });
+document.addEventListener("visibilitychange", () => {
+  if (!privacy.enabled()) return;
+  if (document.hidden && privacy.active()) privacy.retire({leaving:true}).then(done => {
+    if (done && !document.hidden) begin().catch(() => privateWaiting());
+  });
+  else if (!document.hidden && !privacy.active()) begin().catch(() => privateWaiting());
+});
+window.addEventListener("pageshow", (event) => { if (event.persisted && privacy.enabled()) begin().catch(() => privateWaiting()); });
+begin().catch(() => privateWaiting());

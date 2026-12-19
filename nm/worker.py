@@ -63,11 +63,14 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
     def settle_checked(account, turn, entry):
         allowance.complete_checked(account, origin(account=account, turn=turn)["unit"], entry)
 
-    chosen = gateway or Gateway(folder, before_model=guard)
+    def exclusion(account):
+        return locking.issue_exclusion(key, account)
+
+    chosen = gateway or Gateway(folder, before_model=guard, model_exclusion=exclusion)
     engine = Engine(store, chosen, library(store) if library else Library(store, library_place()), Checks(store), GoOn(store),
                     reviewer=chosen if isinstance(chosen, Gateway) else None,
                     before_model=guard if gateway is not None else None,
-                    before_issue=guard, finish_work=settle_checked)
+                    before_issue=guard, finish_work=settle_checked, issue_exclusion=exclusion)
     runner = Runner(store, engine, before_work=guard)
     try:
         Loop(runner.next_work, say=lambda words: say(NAME, words), watch=lambda: maintain(store, access)).run(stopping)

@@ -1,8 +1,10 @@
 """S19-A M6 and S19-B M3 in Chromium, invented fixtures and a local alert substitute."""
+import json
 from datetime import timedelta
 from hashlib import sha256
 
 import pytest
+from tests.registered import browser_private_headers
 from playwright.sync_api import expect
 
 from nm import records
@@ -37,15 +39,46 @@ def test_s19_a_m6_failed_read_visible_and_opaque_turn_diagnostics(records_book, 
     monkeypatch.setattr(setup, "LibraryStandIn", lambda store: LibraryStandIn(store, unavailable=True))
     model = in_order(asks(("read_exactly", {"act": "Invented attendance rule", "provision": "17"})),
                      hand_in("The library could not be read. Please provide the original notice and confirm whether the clerk is detained."))
-    page = person(served(model))
-    write(page, M6 + "\n" + PRIVATE)
+    nm = served(model)
+    page = person(nm)
+    original = M6 + "\n" + PRIVATE
+    attempts = []
+
+    def submitted(request):
+        if request.url == nm.address + "/api/messages" and request.method == "POST":
+            attempts.append(request.post_data_json)
+
+    page.on("request", submitted)
+    write(page, original)
+    accepted = page.locator(".yours .words")
+    retry = page.locator("#send-told").filter(has_text="NM cannot confirm receipt. Your message is still in the box. Retry it unchanged.")
+    # Allow the normal bounded receipt reconciliation to finish. If it
+    # explicitly offers a retry, submit the unchanged draft once.
+    expect(accepted.or_(retry).first).to_be_visible(timeout=20_000)
+    if not accepted.is_visible():
+        expect(page.locator("#words")).to_have_value(original)
+        page.get_by_role("button", name="Send").click()
+    expect(accepted).to_have_text([original], timeout=20_000)
     reply = page.locator(".nms .reply")
-    expect(reply).to_contain_text("The library could not be read")
+    expect(reply).to_contain_text("The library could not be read", timeout=20_000)
     expect(reply).to_contain_text("Please provide the original notice")
+    expect(reply).to_have_count(1)
+    page.remove_listener("request", submitted)
+    assert attempts and len({one["request"] for one in attempts}) == 1
+    assert all(one["words"] == original and one["matter"] == "new" and one["expected_revision"] == 0 for one in attempts)
+    matter = page.url.rsplit("#", 1)[1]
+    with nm.nm.kept._database.reading() as db:
+        receipts = db.execute("SELECT number,answer FROM request WHERE card='H3 send'").fetchall()
+        entries = db.execute("SELECT number,whose,turn FROM entry WHERE matter=? ORDER BY number", (matter,)).fetchall()
+    assert len(receipts) == 1 and receipts[0]["number"] == attempts[0]["request"]
+    saved = json.loads(receipts[0]["answer"])["result"]
+    assert saved["entry"] == "M1" and saved["matter"] == matter
+    assert [tuple(one) for one in entries] == [(1, "message", saved["turn"]), (2, "reply", saved["turn"])]
     person.check(page)
     with records_book._database.reading() as db:
         failed = db.execute("SELECT belongs_to FROM event WHERE code='library.unavailable' AND part='engine'").fetchall()
     assert len(failed) == 1 and failed[0]["belongs_to"].startswith("turn-")
+    assert failed[0]["belongs_to"] == saved["turn"]
     evidence = records_book.operations.inspect_turn(failed[0]["belongs_to"])
     failures = [event for event in evidence["events"] if event["code"] == "library.unavailable"]
     assert len(failures) == 1 and failures[0]["outcome"] == "failed"
@@ -105,19 +138,21 @@ def test_s19_b_m3_public_probe_recovery_after_the_omitted_checkpoint(records_boo
         _screenshot(owner, f"S19-B-M3-{_device(owner)}-owner-missed")
         # A newly signed-in ordinary advocate and a signed-out visitor cannot get the same projection.
         ordinary = person(nm)
-        inspect = """async () => {
-          const response = await fetch("/api/owner/operations");
+        inspect = """async headers => {
+          const response = await fetch("/api/owner/operations",{headers});
           return {status: response.status, text: await response.text()};
         }"""
-        assert owner.evaluate(inspect)["status"] == 200
-        before = len(person.said(ordinary))
-        denied = ordinary.evaluate(inspect)
+        assert owner.evaluate(inspect, browser_private_headers(owner))["status"] == 200
+        person.clear_discards(ordinary)
+        assert person.said(ordinary) == []
+        denied = ordinary.evaluate(inspect, browser_private_headers(ordinary))
         assert denied["status"] == 404
         assert due_at not in denied["text"] and "checkpoint" not in denied["text"]
         ordinary.wait_for_timeout(100)
-        assert person.said(ordinary)[before:] == ["Failed to load resource: the server responded with a status of 404 (Not Found)"]
-        del person.said(ordinary)[before:]
-        denied = public.evaluate(inspect)
+        person.clear_discards(ordinary)
+        assert person.said(ordinary) == ["Failed to load resource: the server responded with a status of 404 (Not Found)"]
+        person.said(ordinary).clear()
+        denied = public.evaluate(inspect, {})
         assert denied["status"] == 401 and due_at not in denied["text"] and "checkpoint" not in denied["text"]
         op.start("checkpoint", due_at)
         receipt = sha256(b"verified synthetic checkpoint after missed deadline").hexdigest()
@@ -136,13 +171,15 @@ def test_s19_b_m3_public_probe_recovery_after_the_omitted_checkpoint(records_boo
         _screenshot(owner, f"S19-B-M3-{_device(owner)}-owner-recovered")
         # A long-lived signed-in owner session is not fresh enough to inspect operating incidents.
         timeline[0] += timedelta(minutes=11)
-        before = len(person.said(owner))
-        stale = owner.evaluate(inspect)
+        person.clear_discards(owner)
+        assert person.said(owner) == []
+        stale = owner.evaluate(inspect, browser_private_headers(owner))
         assert stale["status"] == 403 and due_at not in stale["text"]
         assert "Sign in again through the designated provider" in stale["text"]
         owner.wait_for_timeout(100)
-        assert person.said(owner)[before:] == ["Failed to load resource: the server responded with a status of 403 (Forbidden)"]
-        del person.said(owner)[before:]
+        person.clear_discards(owner)
+        assert person.said(owner) == ["Failed to load resource: the server responded with a status of 403 (Forbidden)"]
+        person.said(owner).clear()
         # The actual retention tests produce this durable P12 hold at expiry. Here,
         # exercise the receiving browser against that same content-free state.
         records_book._database.write(lambda db: db.execute("INSERT INTO actual_reconciliation_hold VALUES (1)"))

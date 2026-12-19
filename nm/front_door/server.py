@@ -13,14 +13,18 @@ from nm.shared.failures import Failure
 from nm.front_door import addresses, files
 from nm.front_door.door import Door, Parts
 from nm.front_door.headers import Headers
+from nm.front_door.presentation import PrivateBoundary
 from nm.front_door.words import told
 
 
 def build(parts: Parts, stopping: threading.Event) -> FastAPI:
-    app = _bare()
+    app = _bare(headers=False)
+    door = Door(parts)
+    app.add_middleware(PrivateBoundary, door=door)
+    app.add_middleware(Headers)
     app.include_router(files.routes(public_claims=parts.accounts.public_claims,
                                     notice_versions=parts.accounts.registration.notice_index))
-    app.include_router(addresses.routes(Door(parts), stopping))
+    app.include_router(addresses.routes(door, stopping))
 
     @app.get("/are-you-there")
     def are_you_there() -> Response:
@@ -60,8 +64,9 @@ def closed() -> FastAPI:
     return app
 
 
-def _bare() -> FastAPI:
+def _bare(*, headers=True) -> FastAPI:
     # The framework's own pages, which would list every address to anyone, are off.
     app = FastAPI(title="NM", docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(Headers)
+    if headers:
+        app.add_middleware(Headers)
     return app

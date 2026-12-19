@@ -5,13 +5,14 @@ import threading
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from playwright.sync_api import TimeoutError, expect, sync_playwright
+from playwright.sync_api import Error, TimeoutError, expect, sync_playwright
 
 from nm.front_door.server import closed
+from nm.front_door.words import told
 from nm.shared.failures import Failure
 from nm.web_page import PAGES, WORKSPACE
 from standins.gateway import asks, hand_in, in_order
-from tests.registered import register_if_new
+from tests.registered import observe_private_document, register_if_new
 
 pytestmark = pytest.mark.browser
 
@@ -33,11 +34,86 @@ def person(request, browser):
     def arrive(served, code="first-advocate", at=WORKSPACE):
         context = browser.new_context(viewport={"width": width, "height": height})
         page = context.new_page()
-        said, asked = [], []
+        observe_private_document(page)
+        said, asked, safe, refused = [], [], [], []
+        waiting_retirements = []
         page.on("console", lambda one: said.append(one.text))
         page.on("pageerror", lambda one: said.append(f"error: {one}"))
         context.on("request", lambda one: asked.append(one.url))
-        opened.append((context, page, served.address, said, asked))
+        def retired(document):
+            if not document:
+                return False
+            document = served.nm.accounts.private._document(document)
+            with served.nm.accounts._database.reading() as db:
+                row = db.execute("SELECT context,generation FROM private_retirement WHERE document=?", (document,)).fetchone()
+            if row is None:
+                return False
+            receipt = served.nm.positions.replay(f"retire/{row['context']}/{row['generation']}/{document}")
+            return receipt is not None and receipt.payload == {"state": "retired", "document": document, "generation": row["generation"]}
+
+        def finished(request):
+            try:
+                response = request.response()
+                if response.status >= 400:
+                    refused.append((response.url.removeprefix(served.address), response.status))
+                if response.status == 409:
+                    if response.json() == {"told": "The projection changed. Read its current position again.", "retry": "fresh"} and not response.headers.get("x-nm-delivery"):
+                        safe.append("Failed to load resource: the server responded with a status of 409 (Conflict)")
+                elif response.status in (404, 503) and response.url in (
+                        served.address + "/api/continuity/reveal", served.address + "/api/continuity/confirm"):
+                    posted = request.post_data_json
+                    delivery = posted["delivery"]
+                    with served.nm.accounts._database.reading() as db:
+                        row = db.execute("SELECT consumed,revealed FROM private_issue WHERE id=?", (delivery,)).fetchone()
+                    if row is None:
+                        with served.nm.accounts.private.lock:
+                            grant = served.nm.accounts.private.metadata.get(delivery)
+                            if grant: row = (grant.consumed, grant.revealed)
+                    denied = response.json() in ({"told": told("store.busy")}, {"told": told("access.not_yours")})
+                    stale = response.url.endswith("/reveal") and row is not None and tuple(row) == (1, 0)
+                    if (stale or retired(posted["document"])) and denied and not response.headers.get("x-nm-delivery"):
+                        safe.append(f"Failed to load resource: the server responded with a status of {response.status} ({'Not Found' if response.status == 404 else 'Service Unavailable'})")
+                elif response.status == 423 and response.url.startswith(served.address + "/api/"):
+                    document = request.headers.get("x-nm-document")
+                    if (response.json() == {"told": "Private work is waiting for current authority. Return to the earlier view and retry after clearance."}
+                            and response.headers.get("x-nm-private-hold") == "authority"
+                            and "x-nm-delivery" not in response.headers and re.fullmatch(r"[0-9a-f]{64}", document or "")):
+                        # The refusal can arrive before its retiring view's
+                        # authenticated receipt is committed. Keep the exact
+                        # document for proof at the later console check.
+                        waiting_retirements.append(document)
+                elif response.status == 503 and response.url == served.address + "/api/view" and request.method == "POST":
+                    # The startup view may commit during an intentional
+                    # profile/owner switch. Only its exact retained command
+                    # and a neutral retry-same result account for the refusal.
+                    given = request.post_data_json
+                    body = response.json()
+                    clear = body.get("clear")
+                    told_words = ("NM could not confirm the result. Reopen the page and check your saved work before sending again." if clear
+                                  else "NM could not confirm the result. Retry the same operation.")
+                    with served.nm.kept._database.reading() as db:
+                        row = db.execute("SELECT matter,operation FROM browser_view WHERE browser=?", (request.headers.get("x-nm-page"),)).fetchone()
+                    if (row is not None and tuple(row) == (given["matter"], given["operation"]) and given["version"] == 3
+                            and body == {"told": told_words, "retry": "same", "clear": clear}
+                            and type(clear) is bool and not response.headers.get("x-nm-delivery")):
+                        safe.append("Failed to load resource: the server responded with a status of 503 (Service Unavailable)")
+            except Error:
+                # The resource went away before the receipt could be examined.
+                # Leave any resulting console error unaccounted.
+                pass
+        def drain_discards():
+            locked = "Failed to load resource: the server responded with a status of 423 (Locked)"
+            for document in waiting_retirements[:]:
+                if locked in said and retired(document):
+                    said.remove(locked)
+                    waiting_retirements.remove(document)
+            for message in safe[:]:
+                if message in said:
+                    said.remove(message)
+                    safe.remove(message)
+
+        page.on("requestfinished", finished)
+        opened.append((context, page, served.address, said, asked, drain_discards, finished, refused))
         page.goto(served.address + at)
         if code:
             page.get_by_role("link", name="Continue with Google").click()
@@ -45,7 +121,12 @@ def person(request, browser):
             register_if_new(page)
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
         return page
-    arrive.said = lambda page: next(said for _, one, _, said, _ in opened if one is page)
+    arrive.said = lambda page: next(said for _, one, _, said, _, _, _, _ in opened if one is page)
+
+    def clear_discards(page):
+        _, _, _, _, _, drain_discards, _, _ = next(one for one in opened if one[1] is page)
+        drain_discards()
+    arrive.clear_discards = clear_discards
 
     def check(page):
         before = len(arrive.said(page))
@@ -55,9 +136,11 @@ def person(request, browser):
         del arrive.said(page)[before:]
     arrive.check = check
     yield arrive
-    for context, page, address, said, asked in opened:
+    for context, page, address, said, asked, drain_discards, finished, refused in opened:
+        page.remove_listener("requestfinished", finished)
         assert all(one.startswith(address) for one in asked)
-        assert said == []
+        drain_discards()
+        assert said == [], refused
         context.close()
 
 
@@ -214,13 +297,42 @@ def test_an_answer_that_never_comes_is_looked_into_and_the_message_is_saved_once
     person.said(page)[:] = [one for one in person.said(page) if "net::ERR_FAILED" not in one]
 
 
-def test_when_the_sign_in_ends_what_was_typed_stays(served, person):
+def test_when_the_sign_in_ends_private_draft_clears_and_saved_work_returns_once(served, person):
     nm = served(working=False)
     page = person(nm)
-    page.get_by_label("Write to NM").fill("A long account of the matter")
+    outsider = person(nm, "second-advocate")
+    saved = "An invented matter saved before the sign-in expired."
+    draft = "A long unsent account of the matter"
+    fresh = "A fresh message after signing in again."
+    unrelated = "An unrelated account's invented matter."
+    write(page, saved)
+    expect(page.locator(".yours .words")).to_have_text([saved])
+    saved_address = page.url
+    write(outsider, unrelated)
+    expect(outsider.locator(".yours .words")).to_have_text([unrelated])
+    page.get_by_label("Write to NM").fill(draft)
+    expect(page.locator("#words")).to_have_value(draft)
+
+    secret = next(cookie["value"] for cookie in page.context.cookies() if cookie["name"] == "__Host-nm")
+    account = nm.nm.accounts.who(secret)
+    assert account
+    denied = []
+
+    def expired(request):
+        response = request.response()
+        if response.status == 401:
+            assert response.url.startswith(nm.address + "/api/")
+            assert response.json() == {"told": told("access.not_signed_in")}
+            assert "x-nm-delivery" not in response.headers
+            denied.append(response.url)
+
+    page.on("requestfinished", expired)
+    person.clear_discards(page)
+    assert person.said(page) == []
     with nm.nm.accounts._database.writing() as db:
-        db.execute("DELETE FROM session")
-    dialog = page.get_by_role("dialog")
+        assert db.execute("DELETE FROM session WHERE secret_fingerprint=?", (nm.nm.accounts._mark(secret),)).rowcount == 1
+    assert nm.nm.accounts.who(secret) is None
+    dialog = page.locator("#again")
     if not dialog.is_visible():
         try:
             page.get_by_role("button", name="Send").click(timeout=1500)
@@ -228,18 +340,35 @@ def test_when_the_sign_in_ends_what_was_typed_stays(served, person):
             # Another current-view read may detect the expiry first.
             expect(dialog).to_be_visible()
     expect(dialog).to_be_visible()
+    expect(page.locator("#again-note")).to_contain_text("This view has been cleared.")
     expect(page.locator("#work")).to_be_hidden()
+    expect(page.locator("#words")).to_have_value("")
+    expect(page.locator(".yours")).to_have_count(0)
+    expect(page.locator("#matters li")).to_have_count(0)
+    assert saved not in page.locator("body").inner_text() and draft not in page.locator("body").inner_text()
+    assert page.title() == "Nyaymalaw"
     person.check(page)
-    with page.expect_popup() as window:
-        page.get_by_role("button", name="Sign in", exact=True).click()
-    with window.value.expect_event("close"):
-        window.value.get_by_role("link", name="first.advocate@example.com").click()
-    page.evaluate("window.dispatchEvent(new Event('focus'))")
-    expect(page.get_by_role("dialog")).to_be_hidden()
-    expect(page.get_by_label("Write to NM")).to_have_value("A long account of the matter")
-    page.get_by_role("button", name="Send").click()
-    expect(page.locator(".yours")).to_have_count(1)
-    person.said(page)[:] = [one for one in person.said(page) if "401" not in one]
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    expect(page.get_by_role("heading", name="Pretend sign-in")).to_be_visible()
+    page.get_by_role("link", name="first.advocate@example.com").click()
+    expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+    page.goto(saved_address)
+    expect(page.locator(".yours .words")).to_have_text([saved])
+    expect(page.locator("#words")).to_have_value("")
+    expect(page.locator("#again")).to_be_hidden()
+    write(page, fresh)
+    expect(page.locator(".yours .words")).to_have_text([saved, fresh])
+    matter = saved_address.rsplit("#", 1)[1]
+    with nm.nm.kept._database.reading() as db:
+        assert db.execute("SELECT count(*) FROM entry WHERE matter=?", (matter,)).fetchone()[0] == 2
+    expect(outsider.locator(".yours .words")).to_have_text([unrelated])
+    expect(outsider.get_by_text(saved, exact=True)).to_have_count(0)
+    expect(outsider.get_by_text(draft, exact=True)).to_have_count(0)
+    page.wait_for_timeout(100)
+    page.remove_listener("requestfinished", expired)
+    person.clear_discards(page)
+    assert denied and person.said(page) == ["Failed to load resource: the server responded with a status of 401 (Unauthorized)"] * len(denied)
+    person.said(page).clear()
 
 
 def test_one_persons_matter_never_shows_in_anothers_list(served, person):

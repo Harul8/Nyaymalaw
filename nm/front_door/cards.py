@@ -104,7 +104,7 @@ H85 = Card(
                       "revision": required(whole_number(), "the selected revision"),
                       "view": required(fingerprint(), "the selected matter view")}, DELETION_STATUS),
      "confirm": Task("Confirm the exact prepared operation.", {**_delete_confirmation, "proof": required(identifier("request"), "fresh scoped proof")}, DELETION_STATUS),
-     "cancel": Task("Cancel a preparation before freezing.", _delete_confirmation, DELETION_STATUS),
+     "cancel": Task("Cancel a preparation before freezing.", _delete_confirmation, DELETION_STATUS | {"matter": optional(identifier("matter"), "reopen the cancelled selection")}),
      "status": Task("Read the authenticated receipt.", _delete_subject, DELETION_STATUS),
      "pending": Task("Find recoverable non-content receipts.", {"account": _account, "session": required(_secret, "live session")},
                      {"receipts": required(many(group(**DELETION_STATUS)), "the recoverable operations")})},

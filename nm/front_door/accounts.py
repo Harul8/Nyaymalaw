@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from nm import web_page
-from nm.front_door import allowance, closure, registration, security
+from nm.front_door import allowance, closure, registration, security, private_access
 from nm import records
 from nm.shared import clock, identifiers
 from nm.shared.database import Database, Shape
@@ -67,7 +67,8 @@ _ALLOWANCE_TABLES = (*allowance.TABLES, _RESTRICTED_SESSIONS)
 FIFTH_SHAPE = Shape("accounts", 5, FOURTH_SHAPE.tables + ";\n".join(_ALLOWANCE_TABLES) + ";\n")
 _ACTUAL_UPGRADE = (allowance.ACTUAL_TOTAL_TABLE, allowance.ACTUAL_EXPIRY_INDEX)
 SIXTH_SHAPE = Shape("accounts", 6, FIFTH_SHAPE.tables + ";\n".join(_ACTUAL_UPGRADE) + ";\n")
-SHAPE = Shape("accounts", 7, SIXTH_SHAPE.tables + ";\n".join(closure.TABLES) + ";\n")
+SEVENTH_SHAPE = Shape("accounts", 7, SIXTH_SHAPE.tables + ";\n".join(closure.TABLES) + ";\n")
+SHAPE = Shape("accounts", 8, SEVENTH_SHAPE.tables + ";\n".join(private_access.TABLES) + ";\n")
 
 #: Starting values, from part 2, section 5.
 LONGEST_SESSION = timedelta(hours=12)
@@ -150,7 +151,12 @@ def upgrade(folder: Path, key: Key) -> bool:
     except Failure as later:
         if later.code != "store.version_unknown":
             raise
-    return Database.upgrade(folder / NAME, SIXTH_SHAPE, SHAPE, closure.TABLES, key=key) or changed
+    try:
+        changed = Database.upgrade(folder / NAME, SIXTH_SHAPE, SEVENTH_SHAPE, closure.TABLES, key=key) or changed
+    except Failure as later:
+        if later.code != "store.version_unknown":
+            raise
+    return Database.upgrade(folder / NAME, SEVENTH_SHAPE, SHAPE, private_access.TABLES, key=key) or changed
 
 
 class Accounts:
@@ -174,8 +180,10 @@ class Accounts:
         self.allowance = allowance.Allowance(database, key, positions)
         self._allowance_held: set[str] = set()
         self._registration_held: set[str] = set()
+        self.private = private_access.PrivateAccess(self)
         self.closure = closure.Closure(self)
         self.closure.restore()
+        self.private.reconcile_matter_terminals()
         self._restore_registrations()
         self._recover_accounts()
 
@@ -413,7 +421,8 @@ class Accounts:
             db.execute("DELETE FROM owner")
             db.execute("INSERT INTO owner VALUES (?, ?)", (found[0]["fingerprint"], clock.written(clock.now())))
             return found[0]["fingerprint"]
-        designated = self._database.write(designate)
+        with self.private.owner_exclusion():
+            designated = self._database.write(designate)
         return self._owner_proof_of(designated)
 
     def owner_proof(self, secret: str | None) -> str:

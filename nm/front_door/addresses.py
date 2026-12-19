@@ -20,6 +20,7 @@ from nm.front_door.allowance_cards import H52
 from nm.owner_console import H59
 from nm.records.cards import H74
 from nm.front_door.door import Door
+from nm.front_door.presentation import CONTEXT, DOCUMENT
 from nm.front_door.email_access import SignedIn
 from nm.front_door.words import told
 from nm.shared import clock, identifiers
@@ -86,6 +87,62 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 return otherwise(code) if otherwise else JSONResponse({"told": told(code)}, status_code=_STATUS.get(code, 500))
 
     # -------------------------------------------------------------------------------------------------------------- signing in ---
+
+    @router.get("/api/continuity")
+    def neutral(request: Request) -> Response:
+        response = JSONResponse({"required": door.protected_private})
+        if door.protected_private and not request.cookies.get(CONTEXT):
+            return _with(response, CONTEXT, new_secret(), 365 * 24 * 60 * 60)
+        return response
+
+    @router.post("/api/continuity/{action}")
+    async def continuity(request: Request, action: str) -> Response:
+        """H62 neutral controls never carry private content or grant a new issuer."""
+        if not door.protected_private or request.headers.get("origin") not in door._parts.own_addresses:
+            return JSONResponse({"told": told("access.other_site")}, status_code=403)
+        if request.headers.get("content-type", "").split(";")[0] != "application/json":
+            return Response(status_code=415)
+        if action not in ("register", "retire", "reconcile", "mode", "reveal", "confirm", "drain"):
+            return Response(status_code=404)
+        raw = await request.body()
+        if len(raw) > 2048:
+            return Response(status_code=413)
+
+        def control() -> dict[str, Any]:
+            try:
+                fields = json.loads(raw, object_pairs_hook=_unique_fields)
+                if not isinstance(fields, dict):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise Failure("handover.refused") from None
+            context = request.cookies.get(CONTEXT, "")
+            session = request.cookies.get(SESSION)
+            required = {"register": {"document"}, "retire": {"document", "generation", "clearance"},
+                        "reconcile": {"document", "generation"}, "mode": {"document", "mode"},
+                        "reveal": {"document", "delivery"}, "confirm": {"document", "delivery"}, "drain": {"document"}}
+            expected = required[action]
+            if action == "register" and "confirmation" in fields:
+                expected = expected | {"confirmation"}
+                if type(fields["confirmation"]) is not bool:
+                    raise Failure("handover.refused")
+            if set(fields) != expected:
+                raise Failure("handover.refused")
+            document = fields["document"]
+            if action == "register":
+                return door.private.register(context, document, session, confirmation=fields.get("confirmation", False))
+            if action == "retire":
+                return door.private.retire(context, document, fields["generation"], fields["clearance"])
+            if action == "reconcile":
+                return door.private.reconciled(context, document, fields["generation"])
+            if action == "drain":
+                member = door.private.member(context, document, session)
+                door.private.require_drained(member.account, member)
+                return {"ready": True}
+            if action == "mode":
+                door.private.mode(context, document, session, fields["mode"])
+                return {}
+            return door.presentation(fields["delivery"], context, document, session, action == "confirm")
+        return await run_sync(lambda: answer(request, "H62 " + action, 5, control, signed_in=False))
 
     def not_signed_in(code: str) -> Response:
         # The page says which of the two it was, and offers the buttons again.
@@ -184,6 +241,9 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 raise Failure("handover.refused") from None
             session = request.cookies[SESSION]
             with door.command(session, account):
+                if action == "confirm" and door.protected_private:
+                    member = door.private.member(request.cookies.get(CONTEXT, ""), request.headers.get(DOCUMENT, ""), session)
+                    return door.confirm_private_deletion(member, account=account, session=session, **fields)
                 return handlers[action](account=account, session=session, **fields)
         return await run_sync(lambda: answer(request, "H85 " + action, 30, enact, change=True))
 
@@ -325,9 +385,12 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             if "page" in done:
                 response = JSONResponse({"page": done["page"]})
                 return _with(response, CHECK, f"proof-{done['provider']}.{done['check']}", SIGN_IN_SECONDS)
-            done = door.confirm_fresh_proof(account, request.cookies[SESSION], done)
+            permitted = None
+            if done.get("binding") and door.protected_private:
+                permitted = door.private.member(request.cookies.get(CONTEXT, ""), request.headers.get(DOCUMENT, ""), request.cookies[SESSION])
+            done = door.confirm_fresh_proof(account, request.cookies[SESSION], done, permitted)
             if "closure" in done:
-                return _without(JSONResponse(done), SESSION)
+                return _without(JSONResponse(done, headers={"x-nm-terminal-receipt": "closure"}), SESSION)
             return JSONResponse(done)
         return await run_sync(lambda: answer(request, "H56 request", H56.bound, change, change=True, need=None))
 

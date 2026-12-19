@@ -27,7 +27,7 @@
   <main id="starting" class="middle">
     <h1>Connecting to NM</h1>
     <p id="starting-status" role="status">Checking whether you are signed in…</p>
-    <p><a href="">Retry connection</a></p>
+    <p><a id="retry-connection" href="">Retry connection</a></p>
   </main>
 
   <main id="sign-in" class="middle" hidden>
@@ -211,7 +211,7 @@
   </main>
   <dialog id="again" aria-labelledby="again-title">
     <h2 id="again-title">Please sign in again</h2>
-    <p>Your sign-in has ended. What you have typed is still here.</p>
+    <p id="again-note">Your sign-in has ended. What you have typed is still here.</p>
     <p><button id="again-open" type="button" class="button">Sign in</button></p>
     <p class="quiet">A small window opens. When you have signed in there, this page goes on.</p>
   </dialog>

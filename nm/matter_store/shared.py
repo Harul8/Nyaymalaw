@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 import threading
 from collections.abc import Callable
+from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 
 from nm import records
@@ -15,7 +16,7 @@ from nm.shared import clock, identifiers
 from nm.shared.cards import Card
 from nm.shared.database import Database
 from nm.shared.failures import Failure
-from nm.shared.locking import Key
+from nm.shared.locking import Key, issue_exclusion
 from nm.shared.stamps import Stamp
 
 if TYPE_CHECKING:
@@ -118,10 +119,14 @@ class Shared:
                     if identifiers.is_identifier(parent, "matter"):
                         db.execute("INSERT INTO request_scope VALUES (?,?,?)", (given["account"], request, parent))
                 return answer
-            recovery = getattr(self, "_recovery", None)
-            if recovery is not None and recovery.protects(card, task):
-                return recovery.execute(card, task, original, save)
-            return self._database.write(save)
+            user_control = card.number == "H48" and task in ("stop", "continue", "control", "control_in_view")
+            # The same account exclusion orders the Stop against a provider's
+            # bounded first write and a final checked issue.
+            with issue_exclusion(self._key, original["account"]) if user_control else nullcontext():
+                recovery = getattr(self, "_recovery", None)
+                if recovery is not None and recovery.protects(card, task):
+                    return recovery.execute(card, task, original, save)
+                return self._database.write(save)
         return self._provide(card, task, in_one_transaction)
 
     def _provide(self, card: Card, task: str, work: Callable[..., Answer], news: Callable[..., bool] | None = None) -> Callable[..., Answer]:

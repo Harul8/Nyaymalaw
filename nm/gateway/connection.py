@@ -11,7 +11,8 @@ from __future__ import annotations
 import http.client
 import socket
 import ssl
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from nm.shared.failures import Failure
 ALLOWED = "norton-allowed-until-launch.pem"
 NORTON = "Norton Web/Mail Shield Root"
 CONNECT_SECONDS = 10.0
+FIRST_WRITE_SECONDS = 1.0
 #: After 30 seconds of silence the other end is asked every 10 whether it is still there, and after 3 asks with no answer the connection has
 #: failed. One whose answer is still being worked on answers the asks. The numbers are the earlier engine's (reuse.md, section 5).
 _STILL_THERE = ((socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1), (socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 30),
@@ -54,7 +56,8 @@ class Connection:
         if self.exception:
             self._who_vouches.load_verify_locations(allowed)
 
-    def ask(self, service: Service, path: str, body: bytes, headers: Mapping[str, str], *, seconds: float) -> Answer:
+    def ask(self, service: Service, path: str, body: bytes, headers: Mapping[str, str], *, seconds: float,
+            request_right: Callable[[], AbstractContextManager] | None = None) -> Answer:
         """Sends one request, and waits for its whole answer. It follows no redirection, and uses no go-between."""
         line = http.client.HTTPSConnection(service.host, service.port, timeout=min(CONNECT_SECONDS, seconds), context=self._who_vouches)
         sent = False
@@ -62,9 +65,12 @@ class Connection:
             line.connect()
             for option in _STILL_THERE:
                 line.sock.setsockopt(*option)
-            line.sock.settimeout(seconds)
-            sent = True
-            line.request("POST", path, body, dict(headers))
+            line.sock.settimeout(min(seconds, FIRST_WRITE_SECONDS) if request_right else seconds)
+            with request_right() if request_right else nullcontext():
+                sent = True
+                line.request("POST", path, body, dict(headers))
+            if request_right:
+                line.sock.settimeout(seconds)
             answer = line.getresponse()
             return Answer(answer.status, {name.lower(): value for name, value in answer.getheaders()}, answer.read())
         except ssl.SSLCertVerificationError as error:

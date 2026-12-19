@@ -19,6 +19,7 @@ from nm.shared.failures import Failure
 from nm.web_page import WORKSPACE
 from standins.gateway import ISSUERS, hand_in
 from tests.front_door.test_signed_in import HOME, Person
+from tests.registered import private_mode, register_private, retire_private
 from tests.gateway.test_s5_evaluation import approve, change, exercise  # noqa: F401  (`exercise` is a fixture)
 
 HELD = TOLD["access.terms_changed"]
@@ -33,8 +34,15 @@ def _headers(person):
 
 
 def settle(person, action, operation=None, headers=None, **fields):
-    return person.web.post(f"/api/registration/{action}", headers=headers or _headers(person),
-                           json={"operation": operation or identifiers.new("request"), "fields": fields})
+    restricted = action == "edit" and person.me().get("restricted", False)
+    if action == "edit":
+        private_mode(person.web, HOME, "profile")
+    try:
+        return person.web.post(f"/api/registration/{action}", headers=headers or _headers(person),
+                               json={"operation": operation or identifiers.new("request"), "fields": fields})
+    finally:
+        if action == "edit" and not restricted:
+            private_mode(person.web, HOME, "workspace")
 
 
 def standing(person):
@@ -72,8 +80,12 @@ class Password:
         self.token = self.web.get("/api/me").json()["email_sign_in"]
 
     def post(self, action, **fields):
-        return self.web.post(f"/api/email-access/{action}", headers={"origin": HOME, "x-nm-page": self.token},
-                             json={"email": self.email, **fields})
+        result = self.web.post(f"/api/email-access/{action}", headers={"origin": HOME, "x-nm-page": self.token},
+                               json={"email": self.email, **fields})
+        if action == "sign-in" and result.status_code == 200 and result.json().get("signed_in"):
+            retire_private(self.web, HOME)
+            register_private(self.web, HOME)
+        return result
 
     def join(self):
         assert self.post("register", password=PASSWORD, password_again=PASSWORD).status_code == 201
@@ -318,6 +330,7 @@ def test_ft24i_an_address_the_provider_has_not_confirmed_is_never_treated_as_con
     secret = nm.accounts.enter("google", "unconfirmed-number", "unconfirmed@example.test", confirmed=False, issuer=ISSUERS["google"])
     person = Person(nm)
     person.web.cookies.set(SESSION, secret)
+    register_private(person.web, HOME)
     assert person.me()["contact_unconfirmed"] is True
     with pytest.raises(Failure, match="access.not_yours"):
         nm.accounts.designate_owner("unconfirmed@example.test", "google")

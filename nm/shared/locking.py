@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import os
 import secrets
+from contextlib import contextmanager
 from pathlib import Path
 
 from cryptography.exceptions import InvalidKey, InvalidTag
@@ -77,6 +78,51 @@ class Key:
         """A fingerprint that only this key can make, by which code finds a thing again without keeping what it is."""
         pieces = [part.encode("utf-8") for part in parts]
         return hmac.new(self._printing, b"".join(len(one).to_bytes(4, "big") + one for one in pieces), hashlib.sha256).hexdigest()
+
+
+def issue_exclusion(key: Key, account: str):
+    return issue_exclusion_for_ref(key.fingerprint("issue exclusion", account))
+
+@contextmanager
+def issue_exclusion_for_ref(reference: str):
+    """Bounded installation-specific Windows account exclusion for issue and revocation.
+
+    The actual transport owns it on the sending thread until its first write
+    begins. An abandoned mutex holds the affected operation for reconciliation.
+    """
+    if len(reference) != 64 or any(one not in "0123456789abcdef" for one in reference):
+        raise Failure("handover.refused")
+    if os.name != "nt":
+        raise Failure("store.busy", kind="PrivateTransportUnavailable")
+    kernel = ctypes.windll.kernel32
+    make = kernel.CreateMutexW
+    make.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p)
+    make.restype = ctypes.c_void_p
+    wait = kernel.WaitForSingleObject
+    wait.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+    wait.restype = ctypes.c_uint32
+    release = kernel.ReleaseMutex
+    release.argtypes = (ctypes.c_void_p,)
+    release.restype = ctypes.c_int
+    close = kernel.CloseHandle
+    close.argtypes = (ctypes.c_void_p,)
+    close.restype = ctypes.c_int
+    handle = make(None, 0, "Local\\NM-private-" + reference)
+    if not handle:
+        raise Failure("store.busy")
+    try:
+        result = wait(handle, 2000)
+        if result == 0x80:
+            release(handle)
+            raise Failure("records.unwritable", kind="AbandonedPrivateIssue")
+        if result != 0:
+            raise Failure("store.busy")
+        try:
+            yield
+        finally:
+            release(handle)
+    finally:
+        close(handle)
 
 
 # ------------------------------------------------------------------------------------------- what is secret, as it is kept on the computer ---

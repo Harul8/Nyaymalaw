@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from nm.matter_store.shared import refused
 from nm.shared import clock, identifiers, labels
 from nm.shared.failures import Failure
 
@@ -189,7 +190,9 @@ class Recovery:
         account, matter = given["account"], given["matter"]
         if action == "text":
             revision = 0 if matter == "new" else self.store._inbox_revision(db, matter)
-            if not given["words"].strip() or revision != given["expected_revision"]:
+            if not given["words"].strip():
+                raise refused("H3 send", "words", "there is nothing in the message", "Send some words.")
+            if revision != given["expected_revision"]:
                 raise Failure("handover.refused", kind="InboxChanged")
             missing = self.store._missing_revision(db, matter) if matter != "new" else None
             if missing and self.store._text_digest(account, matter, missing["revision"], missing["entry_id"], given["words"], given.get("answers")) != missing["digest"]:

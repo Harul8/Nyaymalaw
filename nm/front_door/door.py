@@ -2,10 +2,12 @@
 (docs/03_design/part-02-front-door.md, sections 2.1, 3.2 and 3.3). The addresses are in addresses.py."""
 from __future__ import annotations
 
+import json
 import secrets
 import threading
 from collections.abc import Callable, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from functools import partial
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
@@ -15,6 +17,7 @@ from nm.front_door.cards import H1, H2, H5, H41, H51, H53, H56, H65, H85, PAPER_
 from nm.front_door.allowance_cards import H52
 from nm.front_door.email_access import EmailAccess
 from nm.front_door.registration import CAUTION
+from nm.front_door.private_access import Guard
 from nm.front_door.words import told
 from nm.gateway.cards import H33
 from nm.owner_console import Console, H59
@@ -42,12 +45,17 @@ class Parts:
     email_access: Callable[[], EmailAccess | None] = lambda: None
     # Only a separately authorised synthetic evaluator can use this provisional paper route.
     paper_evaluator: Callable[[str], bool] = lambda _: False
+    # Only a named, older unit-level synthetic fixture may explicitly disable
+    # the new presentation gate. Normal application entry is protected.
+    protected_private: bool = True
 
 
 class Door:
     def __init__(self, parts: Parts):
         self._parts, self._who_is = parts, H33.uses("who_is", parts.who_is)
         self._commands = threading.RLock()
+        self.private = parts.accounts.private
+        self.protected_private = parts.protected_private
         if parts.accounts.positions is not None:
             parts.accounts.security.reconcile_pending(self._ways_available())
         self.start = H1.provides("start", self._start)
@@ -261,6 +269,12 @@ class Door:
         return self.confirm_fresh_proof(account, session, self._security_page(result))
 
     def _settle(self, *, account: str, operation: str, action: str, fields: dict[str, Any]) -> dict[str, Any]:
+        if self.protected_private and action == "edit":
+            with self.private.exclusion(account), self.private.lock:
+                self.private.prepare_declaration(account, operation, fields)
+                result = self._parts.accounts.registration.settle(account, operation=operation, action=action, fields=fields)
+                self.private.finish_declaration(account, operation)
+                return result
         return self._parts.accounts.registration.settle(account, operation=operation, action=action, fields=fields)
 
     def _deletion_authority(self, session: str, account: str) -> str:
@@ -270,24 +284,34 @@ class Door:
         return self._parts.accounts.page_value(session)
 
     def _delete_prepare(self, *, account: str, session: str, operation: str, matter: str, revision: int, view: str) -> dict[str, Any]:
-        browser = self._deletion_authority(session, account)
-        prepared = self._parts.store.delete_prepare(account=account, matter=matter, operation=operation,
-                                                revision=revision, browser=browser, view=view)
-        if prepared["phase"] != "prepared":
+        with self.private.exclusion(account):
+            browser = self._deletion_authority(session, account)
+            prepared = self._parts.store.delete_prepare(account=account, matter=matter, operation=operation,
+                                                    revision=revision, browser=browser, view=view)
+            if prepared["phase"] != "prepared":
+                return prepared
+            accounts = self._parts.accounts
+            def remember(db):
+                session_mark = accounts._mark(session)
+                old = db.execute("SELECT * FROM deletion_selection WHERE operation=?", (operation,)).fetchone()
+                if old and (old["account"], old["session"], old["matter"], old["revision"], old["view"]) != (account, session_mark, matter, revision, view):
+                    raise Failure("access.not_yours")
+                if old is None:
+                    db.execute("INSERT INTO deletion_selection VALUES (?,?,?,?,?,?,?,?,?,NULL)",
+                               (operation, account, session_mark, matter, revision, view, prepared["challenge"], state(db, account)["revision"], prepared["expires"]))
+            accounts._database.write(remember)
             return prepared
-        accounts = self._parts.accounts
-        def remember(db):
-            session_mark = accounts._mark(session)
-            old = db.execute("SELECT * FROM deletion_selection WHERE operation=?", (operation,)).fetchone()
-            if old and (old["account"], old["session"], old["matter"], old["revision"], old["view"]) != (account, session_mark, matter, revision, view):
-                raise Failure("access.not_yours")
-            if old is None:
-                db.execute("INSERT INTO deletion_selection VALUES (?,?,?,?,?,?,?,?,?,NULL)",
-                           (operation, account, session_mark, matter, revision, view, prepared["challenge"], state(db, account)["revision"], prepared["expires"]))
-        accounts._database.write(remember)
-        return prepared
 
-    def _delete_confirm(self, *, account: str, session: str, operation: str, challenge: str, proof: str) -> dict[str, Any]:
+    def _delete_confirm(self, *, account: str, session: str, operation: str, challenge: str, proof: str, permitted=None) -> dict[str, Any]:
+        with self.private.exclusion(account):
+            if self.protected_private:
+                self.private.require_drained(account, permitted)
+            return self._delete_effect(account=account, session=session, operation=operation, challenge=challenge, proof=proof)
+
+    def confirm_private_deletion(self, permitted, **fields):
+        return H85.provides("confirm", partial(self._delete_confirm, permitted=permitted))(**fields)
+
+    def _delete_effect(self, *, account: str, session: str, operation: str, challenge: str, proof: str) -> dict[str, Any]:
         browser = self._deletion_authority(session, account)
         accounts = self._parts.accounts
         def authorize(db):
@@ -302,21 +326,41 @@ class Door:
                                                  binding={"target": operation,"challenge": challenge}, kind="delete_proof")
             db.execute("UPDATE deletion_selection SET authorized_proof=? WHERE operation=?", (proof,operation))
         accounts._database.write(authorize)
-        return self._parts.store.delete_confirm(account=account, operation=operation, browser=browser, challenge=challenge)
+        found = self._parts.store.delete_confirm(account=account, operation=operation, browser=browser, challenge=challenge)
+        self._dispose_deletion(account, operation)
+        return found
 
     def _delete_cancel(self, *, account: str, session: str, operation: str, challenge: str) -> dict[str, Any]:
         browser = self._deletion_authority(session, account)
-        return self._parts.store.delete_cancel(account=account, operation=operation, browser=browser, challenge=challenge)
+        found = self._parts.store.delete_cancel(account=account, operation=operation, browser=browser, challenge=challenge)
+        if found["phase"] == "cancelled":
+            accounts = self._parts.accounts
+            with accounts._database.reading() as db:
+                selected = db.execute("SELECT matter FROM deletion_selection WHERE operation=? AND account=? AND session=? AND challenge=?",
+                                      (operation, account, accounts._mark(session), challenge)).fetchone()
+            if selected:
+                return found | {"matter": selected["matter"]}
+        return found
 
     def _delete_status(self, *, account: str, session: str, operation: str) -> dict[str, Any]:
         self._deletion_authority(session, account)
-        return self._parts.store.delete_status(account=account, operation=operation)
+        found = self._parts.store.delete_status(account=account, operation=operation)
+        self._dispose_deletion(account, operation)
+        return found
+
+    def _dispose_deletion(self, account, operation):
+        positions = self._parts.accounts.positions
+        if positions is None:
+            return
+        receipt = positions.replay(operation)
+        if receipt and receipt.payload.get("kind") == "matter" and receipt.payload.get("account") == account:
+            self.private.reconcile_matter(receipt)
 
     def _delete_pending(self, *, account: str, session: str) -> dict[str, Any]:
         browser = self._deletion_authority(session, account)
         return self._parts.store.delete_pending(account=account, browser=browser)
 
-    def confirm_fresh_proof(self, account, session, receipt):
+    def confirm_fresh_proof(self, account, session, receipt, permitted=None):
         binding = receipt.get("binding")
         if not binding:
             return receipt
@@ -324,9 +368,9 @@ class Door:
                   "challenge": binding["challenge"], "proof": receipt["proof"]}
         if receipt["proof_kind"] == "delete_proof":
             with self.command(session, account):
-                return {"deletion": self.delete_confirm(**fields)}
+                return {"deletion": self.confirm_private_deletion(permitted, **fields)}
         if receipt["proof_kind"] == "close_proof":
-            return {"closure": self.closure_confirm(**fields)}
+            return {"closure": H41.provides("confirm", partial(self._closure_confirm, permitted=permitted))(**fields)}
         raise Failure("access.not_yours")
 
     def _closure_prepare(self, *, account, session, operation):
@@ -337,8 +381,10 @@ class Door:
         with self.command(session, account):
             return self._parts.accounts.closure.cancel(account, session, operation, challenge)
 
-    def _closure_confirm(self, *, account, session, operation, challenge, proof):
-        with self.command(session, account):
+    def _closure_confirm(self, *, account, session, operation, challenge, proof, permitted=None):
+        with self.command(session, account), self.private.exclusion(account):
+            if self.protected_private:
+                self.private.require_drained(account, permitted)
             frozen = self._parts.accounts.closure.freeze(account, session, operation, challenge, proof)
         return self._finish_closure(account, operation, frozen)
 
@@ -351,6 +397,82 @@ class Door:
     def _closure_status(self, *, operation, token):
         account, status = self._parts.accounts.closure.lookup(operation, token)
         return self._finish_closure(account, operation, status)
+
+    def private_guard(self, context: str, document: str, session: str, matter_issue: bool,
+                      matter: str | None = None, declaration_required: bool = False, owner_kind: str | None = None) -> Guard:
+        member = self.private.member(context, document, session)
+        view = position = owner_authority = None
+        if owner_kind:
+            if self.restricted(session):
+                raise Failure("access.suspended")
+            if member.confirmation:
+                raise Failure("access.not_yours", kind="NotOwner")
+            proof = self._parts.accounts.owner_proof(session)
+            owner_authority = self._parts.accounts.owner_authority(proof, fresh=owner_kind == "fresh")
+        if matter_issue:
+            if self.restricted(session):
+                raise Failure("access.suspended")
+            # Registration is still checked at the owning boundary. A refusal
+            # supplies no private response and preserves the existing semantics.
+            self.allows(member.account, "reading")
+            browser = self._parts.accounts.page_value(session)
+            try:
+                current = self._parts.store.view_current(account=member.account, browser=browser)
+                view = current["view"]
+                if matter:
+                    if current["matter"] != matter or not view:
+                        raise Failure("access.not_yours")
+                    self.verify_read(session, {"account": member.account, "matter": matter, "browser": browser, "view": view})
+                position = self._parts.store.list_position(account=member.account)["position"]
+            except Failure as error:
+                if error.code == "access.not_yours":
+                    raise Failure(error.code, kind="PrivateScopeNotFound") from error
+                if error.code == "store.busy":
+                    raise Failure(error.code, kind="PrivateScopeUnavailable") from error
+                raise
+        return self.private.guard(context, document, session, matter=matter, view=view, position=position,
+                                  matter_issue=matter_issue, declaration_required=declaration_required, owner_kind=owner_kind, owner_authority=owner_authority)
+
+    def _issue_scope(self, delivery: str, guard: Guard, session: str) -> dict[str, Any]:
+        return {"delivery": delivery, "account": guard.member.account, "guard": guard.digest, "matter": guard.matter,
+                "browser": self._parts.accounts.page_value(session) if guard.matter else None, "view": guard.view}
+
+    def prepare_issue(self, delivery: str, guard: Guard, session: str, body: bytes, matter_issue: bool,
+                      manifest: dict[str, Any], content_issue: bool) -> None:
+        digest = self.private.prepare_issue(guard, body, matter_issue, delivery, manifest, content_issue)
+        if content_issue:
+            self._parts.store.issue_prepare(**self._issue_scope(delivery, guard, session), digest=digest,
+                                            rendition=json.dumps(manifest, sort_keys=True, separators=(",", ":")), caution=guard.caution)
+
+    def consume_issue(self, delivery: str, guard: Guard, session: str, content_issue: bool) -> None:
+        if content_issue:
+            self._parts.store.issue_consume(**self._issue_scope(delivery, guard, session))
+        self.private.consume(delivery, guard)
+
+    def cancel_unsent_issue(self, delivery: str, guard: Guard, session: str) -> None:
+        """The actual transport proved the prepared issue never began consumption."""
+        self._parts.store.issue_unsent(**self._issue_scope(delivery, guard, session))
+        self.private.mark_unsent(delivery, guard)
+
+    def presentation(self, delivery: str, context: str, document: str, session: str, confirm: bool) -> dict[str, Any]:
+        member = self.private.member(context, document, session)
+        owner = self.private.owner_grant(delivery)
+        with (self.private.owner_exclusion() if owner else nullcontext()), self.private.exclusion(member.account), self.private.lock:
+            member = self.private.member(context, document, session)
+            row, protected = self.private.issue(delivery, member)
+            if bool(protected.get("owner_kind")) != owner:
+                raise Failure("access.not_yours")
+            if confirm:
+                # A late receipt confirms only the original exposed issue. It
+                # neither reopens the parent nor authorises new presentation.
+                self.private.acknowledge(delivery, member, protected)
+                if row["content_issue"]:
+                    self._parts.store.issue_confirm(delivery=delivery, account=member.account, guard=row["guard"],
+                                                    matter=protected["matter"], view=protected["view"],
+                                                    browser=self._parts.accounts.page_value(session) if protected["matter"] else None)
+                return {"confirmed": True}
+            guard = self.private_guard(context, document, session, bool(row["matter_issue"]), protected["matter"], protected["requires_declaration"], protected.get("owner_kind"))
+            return {"digest": self.private.reveal(delivery, guard)}
 
     def _sign_out(self, *, session: str) -> dict[str, Any]:
         with self._commands:

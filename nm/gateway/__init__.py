@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -52,11 +53,13 @@ class Gateway:
 
     def __init__(self, folder: Path, address: str | None = None, *, openai_at: Service = openai.SERVICE, google_at: Service = google.SERVICE,
                  public_list: str | None = None, tries: Callable[[], Tries] = Tries, evaluation: Evaluation | None = None,
-                 before_model: Callable[[str, str, int | None], None] | None = None):
+                 before_model: Callable[[str, str, int | None], None] | None = None,
+                 model_exclusion: Callable[[str], AbstractContextManager] | None = None):
         self._folder, self._address, self._openai_at, self._google_at = folder, address, openai_at, google_at
         self._tries, self._tries_signing_in = tries(), tries()
         self._evaluation = evaluation
         self._before_model = before_model
+        self._model_exclusion = model_exclusion
         self._registration_refused = False
         self.synthetic = False
         # Only an explicitly supplied local TLS fixture may dispatch during Phase 1.
@@ -129,8 +132,25 @@ class Gateway:
         intent = records.begin_outgoing(**sending)
         ended: dict[str, Any] = {"outcome": "done"}
         size = len(body)
+        ready_to_write, refused_at_write = False, False
+
+        @contextmanager
+        def current_right():
+            nonlocal ready_to_write, refused_at_write
+            try:
+                with self._model_exclusion(call["account"]) if self._model_exclusion else nullcontext():
+                    if self._before_model:
+                        self._before_model(call["account"], call["turn"], call.get("hold"))
+                    ready_to_write = True
+                    yield
+            except Failure:
+                # The refusal was obtained before the transport could write
+                # any request bytes. A failure after that boundary is uncertain.
+                refused_at_write = not ready_to_write
+                raise
         try:
-            answer = self._connection.ask(self._offline_model_fixture, openai.PATH, body, openai.headers(key), seconds=seconds)
+            right = {"request_right": current_right} if self._before_model or self._model_exclusion else {}
+            answer = self._connection.ask(self._offline_model_fixture, openai.PATH, body, openai.headers(key), seconds=seconds, **right)
             ended["their_number"] = openai.their_number(answer)
             result = openai.read(answer, model)
             if result["model"] != model.name:
@@ -138,7 +158,10 @@ class Gateway:
             return result
         except Exception as error:
             ended |= {"outcome": "failed", "code": seen(error).code}
-            if isinstance(error, Failure) and (error.code == "gateway.connection_opened" or error.kind == "NotReached"):
+            if refused_at_write:
+                ended["outcome"] = "refused"
+                size = 0
+            elif isinstance(error, Failure) and (error.code == "gateway.connection_opened" or error.kind == "NotReached"):
                 size = 0
             raise
         finally:
