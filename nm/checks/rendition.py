@@ -24,6 +24,8 @@ from nm.shared.outward import clear_projection
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _FORBIDDEN = {"hyperlink","fldSimple","fldChar","instrText","ins","del","vanish","object","drawing","commentRangeStart","commentRangeEnd","commentReference"}
 _EXTERNAL = re.compile(r"(?:https?://|www\.)", re.I)
+# The pinned Writer UTC renderer may include a trailing apostrophe after Z.
+_CREATION_DATE = re.compile(r"D:[0-9]{14}(?:Z'?|[+-][0-9]{2}'[0-9]{2}')")
 
 
 def _normal(text):
@@ -131,7 +133,7 @@ def _pdf(data, expected):
         metadata = document.get_metadata_dict()
         if (any(metadata.get(field) for field in ("Title", "Author", "Subject", "Keywords"))
                 or metadata.get("Creator") != "Writer" or metadata.get("Producer") != "LibreOffice 26.8.3.1 (X86_64)"
-                or not re.fullmatch(r"D:\d{14}(?:Z|[+-]\d\d'\d\d')",metadata.get("CreationDate") or "")
+                or not _CREATION_DATE.fullmatch(metadata.get("CreationDate") or "")
                 or metadata.get("ModDate")
                 or document.count_attachments()):
             raise ValueError("unexpected PDF metadata")

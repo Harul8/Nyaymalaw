@@ -15,7 +15,7 @@ import pytest
 from docx import Document
 from playwright.sync_api import expect, sync_playwright
 
-from nm.checks.rendition import RenditionCheck, _pdf
+from nm.checks.rendition import RenditionCheck, _pdf, _CREATION_DATE
 from nm.export.render import Export, word_bytes, local_pdf
 from nm.front_door.registration import CAUTION
 from nm.shared.failures import Failure
@@ -63,6 +63,15 @@ def _inspect_generated_pdf(data,text,caution=""):
                     })
             pytest.fail(f"Generated PDF inspection refused: {error}")
         raise original
+
+
+def test_s22_creation_date_accepts_only_pinned_renderer_timestamp_shapes():
+    # Exact hosted UTC observations, ordinary UTC and the local IST shape.
+    for value in ("D:20261219214302Z'","D:20261219214310Z'","D:20261219214310Z","D:20261219205819+05'30'"):
+        assert _CREATION_DATE.fullmatch(value)
+    for value in ("D:20261219214302z'","D:20261219214302Z''","D:20261219214302Z'Hidden",
+                  "D:2026121921430Z'","D:20261219214302","D:20261219214302+05'30"):
+        assert not _CREATION_DATE.fullmatch(value)
 
 
 def test_s22_actual_word_pdf_and_wrong_bytes():
