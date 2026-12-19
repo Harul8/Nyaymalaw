@@ -19,7 +19,7 @@ jobs:
     runs-on: windows-latest
     # The expanded browser and PostgreSQL suite needs room for runner variance
     # as well as dependency installation and the disposable target preflight.
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -74,8 +74,9 @@ jobs:
           .venv\Scripts\python -m pytest -q --tb=short tests/test_s22_export.py::test_s22_actual_word_pdf_and_wrong_bytes tests/test_s22_export.py::test_s22_three_required_scripts_actual_word_pdf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check private-view recovery across the two actual rehearsal restarts
+        timeout-minutes: 8
         run: |
-          .venv\Scripts\python -m pytest -q --tb=short tests/test_rehearsal.py::test_ft37_scripted_browser_restart_and_stale_provider_callback tests/test_rehearsal.py::test_it37_password_pair_compatible_reversal_and_stale_form
+          .venv\Scripts\python -m pytest -vv --tb=short -o faulthandler_timeout=120 tests/test_rehearsal.py::test_ft37_scripted_browser_restart_and_stale_provider_callback tests/test_rehearsal.py::test_it37_password_pair_compatible_reversal_and_stale_form
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: The tests
         run: |

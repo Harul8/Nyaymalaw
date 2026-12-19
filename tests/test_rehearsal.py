@@ -234,14 +234,52 @@ def _fresh(browser, home):
 
 class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
     def __init__(self, home, *pages):
-        self.reads = []
+        self.reads = {}
+        self.pages = pages
         super().__init__(home, *pages)
+        for page in pages:
+            page.on("requestfinished", self.observe_finished)
+            page.on("requestfailed", self.observe_failed)
 
     def observe_request(self, index, request):
         super().observe_request(index, request)
         document = request.headers.get("x-nm-document")
         if request.method == "GET" and document and request.url.startswith(self.home + "/api/"):
-            self.reads.append((index, document, request))
+            self.reads[request] = {"index": index, "document": document, "path": request.url.removeprefix(self.home)}
+
+    def observe_response(self, index, response):
+        super().observe_response(index, response)
+        read = self.reads.get(response.request)
+        if read is not None:
+            read["status"] = response.status
+            read["neutral_headers"] = (response.headers.get("x-nm-private-hold") == "authority"
+                                       and "x-nm-delivery" not in response.headers)
+
+    def observe_finished(self, request):
+        read = self.reads.get(request)
+        if read is None:
+            return
+        read["timing"] = request.timing
+        # The body is downloaded at requestfinished. existing_response does
+        # not wait for a response, unlike the retrospective response() call.
+        response = request.existing_response
+        if response is None:
+            return
+        try:
+            if read.get("status") == 423 and read.get("neutral_headers"):
+                read["neutral"] = response.json() == {
+                    "told": "Private work is waiting for current authority. Return to the earlier view and retry after clearance."
+                }
+            if read.get("status") == 200 and read["path"].split("?", 1)[0].endswith("/progress"):
+                read["closed"] = response.body() in (b"", b"event: closed\ndata: {}\n\n")
+        except (Error, ValueError):
+            pass
+        read["terminal"] = True
+
+    def observe_failed(self, request):
+        read = self.reads.get(request)
+        if read is not None:
+            read.update(timing=request.timing, failure=request.failure, terminal=True)
 
     def verify_prior_reads(self, db, root):
         source, first = inspect.getsourcelines(PrivateAccess.member)
@@ -273,34 +311,24 @@ class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
         for event, step, at in rows:
             point = clock.read(at).timestamp() * 1000
             matched = []
-            for index, document, request in self.reads:
+            for read in self.reads.values():
+                if not read.get("terminal"):
+                    continue
+                index, document, path = read["index"], read["document"], read["path"]
                 retired_at = recovered.get((index, document))
                 if retired_at is None or retired_at > point:
                     continue
-                timing = request.timing
+                timing = read["timing"]
                 start, elapsed = timing["startTime"], timing["responseEnd"]
                 if start < 0 or point < start or (elapsed >= 0 and point > start + elapsed):
                     continue
-                response = None
-                try:
-                    response = request.response()
-                    neutral = response is not None and response.status == 423 and response.json() == {
-                        "told": "Private work is waiting for current authority. Return to the earlier view and retry after clearance."
-                    } and response.headers.get("x-nm-private-hold") == "authority" and "x-nm-delivery" not in response.headers
-                except (Error, ValueError):
-                    neutral = False
                 # An old SSE connection may close without another private frame.
                 # An aborted old request carries no accepted response at all.
-                stream = step == "H65 issue" and request.url.split("?", 1)[0].endswith("/progress")
-                closed = False
-                if stream and elapsed >= 0 and response is not None and response.status == 200:
-                    try:
-                        closed = response.body() in (b"", b"event: closed\ndata: {}\n\n")
-                    except Error:
-                        pass
-                aborted = request.failure == "net::ERR_ABORTED" and (response is None or stream)
-                if neutral or aborted or closed:
-                    matched.append((index, document, request.url.split(self.home, 1)[1]))
+                stream = step == "H65 issue" and path.split("?", 1)[0].endswith("/progress")
+                closed = stream and elapsed >= 0 and read.get("closed")
+                aborted = read.get("failure") == "net::ERR_ABORTED" and (read.get("status") is None or stream)
+                if read.get("neutral") or aborted or closed:
+                    matched.append((index, document, path))
             assert len({one[:2] for one in matched}) == 1, (event, step, at, "No unique observed retired document and successor")
             print("Checked prior-document denial", event, step, [(index, path) for index, _, path in matched])
 
@@ -308,6 +336,10 @@ class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
 def _private_transition_log(private, root):
     """Reconcile actual prior-document denials; every other failure remains fatal."""
     def verify(log):
+        # Dispatch already-queued browser completion/failure callbacks, with
+        # no network wait for a response from the stopped process.
+        for page in private.pages:
+            page.wait_for_timeout(0)
         with closing(sqlite3.connect(root / "records.db")) as db:
             private.verify_prior_reads(db, root)
             checked = private.checked_log(log, db, "event", root)
