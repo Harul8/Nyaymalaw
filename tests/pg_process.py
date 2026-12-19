@@ -88,7 +88,8 @@ def run():
         raise Failure("handover.refused")
     actual_build = rehearsal.build_id()
     if actual_build != configuration["build"] or rehearsal.compatible(REHEARSAL_SHAPES) != configuration["compatible"]:
-        raise Failure("store.version_mismatch")
+        raise Failure("store.version_mismatch", kind="TargetBuild")
+    rehearsal.settle(actual_build)
     root = Path(configuration["root"]).resolve(strict=True)
     if root != Path(sys.argv[sys.argv.index("--data") + 1]).resolve(strict=True):
         raise Failure("handover.refused")
@@ -137,4 +138,5 @@ if __name__ == "__main__":
     except Failure as error:
         # Never print manifest contents, credentials or a raw database exception.
         records.say("target rehearsal", error.code)
+        program.tell_recovery(error, "target rehearsal")
         sys.exit(1)

@@ -7,7 +7,6 @@ address that the owner registered.
 """
 from __future__ import annotations
 
-import re
 import sys
 import threading
 from collections.abc import Callable, Mapping
@@ -21,7 +20,7 @@ from nm.front_door import server as front_door
 from nm.front_door import accounts as account_store
 from nm.front_door.door import Parts
 from nm.gateway import Gateway, RehearsalAccess
-from nm.installation import KEY
+from nm.installation import ADDRESS, KEY
 from nm.records import record_failure
 from nm.shared import locking
 from nm.shared.failures import Failure
@@ -43,7 +42,7 @@ def address() -> str | None:
     if "--address" not in sys.argv:
         return None
     given = sys.argv[sys.argv.index("--address") + 1]
-    if not re.fullmatch(r"https://[a-z0-9-]+(\.[a-z0-9-]+)+|http://localhost:[0-9]{2,5}", given):
+    if not ADDRESS.fullmatch(given):
         raise ValueError("the address is written as https://nyaymalaw.in, with nothing after it")
     return given
 
@@ -65,6 +64,8 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
         store, accounts = matter_store.open_store(folder, key), account_store.Accounts.in_folder(folder, key, anyone=anyone, claims=(lambda: claims) if rehearsal else None)
     except Failure as error:
         record_failure(error, part=NAME)
+        # The run's own start is already recorded, and an accounts upgrade may have been applied.
+        program.tell_recovery(error, NAME, before_writing=False)
         return closed(stopping)
     gateway = gateway or Gateway(folder, reached_at)
     password_access = accounts.email_access()

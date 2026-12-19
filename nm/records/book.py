@@ -8,13 +8,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from nm import CODE_VERSION
 from nm.records.cards import H34, H35
 from nm.records.journal import Gap, Journal, deadline
 from nm.records.shape import NAME, SHAPE
 from nm.shared import clock, failures, identifiers
 from nm.shared.database import Connection, Database
 from nm.shared.failures import Failure
+from nm.shared.rehearsal import release
 
 if TYPE_CHECKING:
     from nm.shared.postgres import Postgres, Target
@@ -217,7 +217,7 @@ class Book:
         with self._lock:
             now = clock.now()
             current = clock.written(now)
-            line = {"at": current, "code_version": CODE_VERSION}
+            line = {"at": current, "code_version": release()}
             line.update({name: value for name, value in fields.items() if value is not None})
             journal = Journal(self._emergency)
             try:
@@ -346,7 +346,7 @@ class Book:
             assert began is not None
             say(self._program, f"FAILED records.unwritable ({failure.code}): lines go to this program's emergency file")
             lines.insert(0, {
-                "at": clock.written(began), "code_version": CODE_VERSION, "event": occurrence,
+                "at": clock.written(began), "code_version": release(), "event": occurrence,
                 "edge": "end", "belongs_to": self.run,
                 "step": "H34 write", "part": "records", "outcome": "failed", "code": "records.unwritable"})
         journal.append(lines)

@@ -5,7 +5,7 @@ import json
 from datetime import timedelta
 from typing import Any
 
-from nm import CODE_VERSION
+from nm.shared.rehearsal import release
 from nm.records.book import Book
 from nm.records.journal import Gap, deadline
 from nm.shared import clock
@@ -112,7 +112,7 @@ class EvaluationLedger:
                 raise Failure("gateway.not_allowed")
             db.execute("""INSERT INTO outgoing(number,at,belongs_to,step,processor,material,size,instructions,outcome,code_version)
                          VALUES (?,?,?,?,?,?,0,?,'paused',?)""",
-                       (attempt, now, turn, step, processor, "matter text", fingerprint, CODE_VERSION))
+                       (attempt, now, turn, step, processor, "matter text", fingerprint, release()))
             db.execute("""INSERT INTO evaluation_attempt(id,trial,role,revision,digest,account,matter,turn,step,input_fingerprint,
                                                         price,unit_rate,maximum,at,final_by,previous)
                          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",

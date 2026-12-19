@@ -131,3 +131,9 @@ def find(path: Path) -> Key:
         return Key(find_secret(path))
     except SecretMissing as error:
         raise Failure("store.key_missing") from error
+
+
+def running_elevated() -> bool:
+    """Whether this process holds administrator rights, which NM never needs (S17, service privilege). Asked of Windows here because this
+    is the one place that speaks to Windows directly."""
+    return bool(ctypes.windll.shell32.IsUserAnAdmin())

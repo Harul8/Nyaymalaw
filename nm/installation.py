@@ -1,5 +1,5 @@
 """Makes NM's store on a new computer: the store key, the three database files and the files folder (docs/03_design/data.md, sections 2
-to 4). It makes a store only where there is none. It grows into the whole installation in S17.
+to 4). It makes a store only where there is none. Since S17 it also qualifies an installation and admits a compatible new build.
 
     python -m nm.installation [--data FOLDER]                   makes the store
     python -m nm.installation --key openai [--data FOLDER]      asks for NM's key to a service, and keeps it protected by Windows
@@ -10,16 +10,23 @@ to 4). It makes a store only where there is none. It grows into the whole instal
     python -m nm.installation --import-owner DIR --data FOLDER  imports the sole eligible administrator's email and one-way password
     python -m nm.installation --let-in ADDRESS [--data FOLDER]  lets in whoever Google says has this email address, until joining is built
     python -m nm.installation --allow-norton [--data FOLDER]    allows the connections that Norton opens, until the public launch (DR-026)
+    python -m nm.installation --qualify [--address A] --data F  prints what this installation runs and holds, and refuses what is unsafe
+    python -m nm.installation --admit-build --data FOLDER       lets this compatible build, and no other, start the stopped installation
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import platform
 import re
+import shutil
 import sys
+import sysconfig
 from getpass import getpass
 from pathlib import Path
 
-from nm import gateway
+from nm import CODE_VERSION, gateway
 from nm.front_door import accounts
 from nm.front_door.email_access import address_of
 from nm.front_door.passwords import legacy
@@ -34,6 +41,54 @@ FILES = "files"
 REHEARSAL_SHAPES = {matters.NAME: matters.SHAPE, accounts.NAME: accounts.SHAPE, records.NAME: records.SHAPE}
 REHEARSAL_FILES = (*REHEARSAL_SHAPES, KEY, FILES)
 REHEARSAL_PROTECTED = frozenset(REHEARSAL_SHAPES)
+#: The only public address form: https and a name, with nothing after it, or this computer itself.
+ADDRESS = re.compile(r"https://[a-z0-9-]+(\.[a-z0-9-]+)+|http://localhost:[0-9]{2,5}")
+
+#: What the operator does when a start or a qualification check fails. The code's own words: never a secret, an address or a matter.
+RECOVERY = {
+    "build": "Start the admitted build, or admit this compatible build while NM is stopped: python -m nm.installation --admit-build --data FOLDER.",
+    "contracts": "This build changes a card or a store shape. Start the admitted build; converting a store needs its own migration decision.",
+    "store key": "Put the store key back in the data folder from the owner's custody, under the Windows account that runs NM, then start again.",
+    "stores": "Restore the three stores from the latest verified package, with their own key, then qualify again.",
+    "folder": "Start NM with the data folder, port and manifest that belong to this installation.",
+    "space": "Free at least the measured restore space on the data volume, then qualify again.",
+    "stopped": ("A store of this rehearsal has writes not yet taken in: NM is still running or did not stop cleanly. If it is running, stop "
+                "it normally and try again. If it is not, restore the three stores from the latest verified package, with their own key: a "
+                "rehearsal never starts on such writes."),
+    "stopped, installed": ("A store has writes not yet taken in: NM is still running or did not stop cleanly. If it is running, stop it "
+                           "normally and try again. If it is not, start NM normally once, so its stores take in their confirmed writes, stop "
+                           "it, and qualify again. Restore from the latest verified package only if that start is refused."),
+    "launcher": "Start the web server and worker together through NM's own launcher, not one program on its own.",
+    "links": "Replace each link or shortcut inside the data folder with NM's own files; nothing is read through a link.",
+    "source": "Install this build's code again from its package: one of its files is a link or lies outside it.",
+    "target build": ("Start the target with the build it was installed with. Admitting another build to a PostgreSQL target has no "
+                     "qualified control yet (return at S32)."),
+    "privilege": "Run NM from an ordinary Windows account, not as an administrator.",
+    "address": "Give the public address as https://name with nothing after it, or leave it out for this computer only.",
+    "packages": "Install exactly the versions in requirements.txt into NM's own Python, then qualify again.",
+    "service keys": "Enter the affected service key again with: python -m nm.installation --key SERVICE --data FOLDER. Its route stays off until then.",
+}
+#: A refused start names its failure code. Where one code covers different situations, each refusal site gives its own kind, and the
+#: step follows the kind; otherwise the code. A code with no single right step has none, rather than a wrong one.
+RECOVERY_BY_KIND = {"Contracts": "contracts", "NotAdmitted": "build", "NotStopped": "stopped", "Shape": "stores", "Source": "source",
+                    "TargetBuild": "target build", "Links": "links", "NotLaunched": "launcher"}
+RECOVERY_BY_CODE = {"store.key_missing": "store key", "store.version_unknown": "stores", "handover.refused": "folder",
+                    "gateway.key_missing": "service keys"}
+#: Routes that stay off on this installation until each has its own qualification and the owner's approval (S17, 5H paid evaluation).
+#: Held by code, not observed at run time: the record says so.
+ROUTES_OFF = {
+    "model provider": "off: dispatch is held in code to a local test fixture",
+    "web search": "off: not part of this build",
+    "access mail": "off: refused before any credential is read or transport started",
+    "independent recovery (H73)": "off: no destination is qualified",
+}
+#: Operating restrictions that are the owner's to manage and that no test here can change.
+RESTRICTIONS = (
+    "PostgreSQL and the web server listen on this computer only; the tunnel that brings others in is the owner's to disclose and run",
+    "the security-software exception for this computer is the owner's (DR-026) and is never changed by NM",
+    "NM runs as a program the owner starts; the Windows service, its account and its restart policy are a separate qualification",
+    "a held start (records not confirmed) ends the program; the restart policy must start it again",
+)
 
 
 def make_store(folder: Path, *, rehearsal_key_check: bool = False) -> locking.Key:
@@ -170,8 +225,185 @@ def _key_in(file: Path, called: str) -> str:
     raise WrongPlace(f"{file} has no line that begins {called}=")
 
 
+def recovery_for(refused: Failure) -> str | None:
+    """The written step for a refusal: by the refusing site's kind where it gave one, else by its code, else none."""
+    name = RECOVERY_BY_KIND.get(refused.kind or "") or RECOVERY_BY_CODE.get(refused.code)
+    return RECOVERY[name] if name else None
+
+
+def _custody(read) -> str:
+    try:
+        read()
+    except Failure as missing:
+        if missing.code not in ("store.key_missing", "gateway.key_missing"):
+            raise
+        return "unreadable by this Windows account"
+    return "held, protected by Windows for this account"
+
+
+def _packages() -> tuple[dict[str, str], list[str]]:
+    """Each pinned package against the version actually installed in this Python, read from the installed package folders."""
+    pinned = {}
+    for line in (rehearsal.ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines():
+        found = re.match(r"([A-Za-z0-9_.-]+)==([^\s#]+)", line)
+        if found:
+            pinned[re.sub(r"[-_.]+", "_", found[1]).lower()] = found[2]
+    installed = {}
+    for place in {sysconfig.get_paths()["purelib"], sysconfig.get_paths()["platlib"]}:
+        for info in Path(place).glob("*.dist-info"):
+            name, _, version = info.name.removesuffix(".dist-info").rpartition("-")
+            installed[re.sub(r"[-_.]+", "_", name).lower()] = version
+    # As pip reads a pin: a pin without a local label is met by the same version with one (a local build such as +cpu).
+    return pinned, sorted(name for name, version in pinned.items()
+                          if installed.get(name) != version and ("+" in version or installed.get(name, "").split("+")[0] != version))
+
+
+def _bytes_in(folder: Path) -> int:
+    return sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
+
+
+def _links_in(folder: Path) -> bool:
+    """Whether the data folder holds a link, a junction or a file with a second name. Nothing is followed to find out."""
+    waiting = [folder]
+    while waiting:
+        with os.scandir(waiting.pop()) as entries:
+            for entry in entries:
+                if entry.is_symlink() or entry.is_junction():
+                    return True
+                if entry.is_dir(follow_symlinks=False):
+                    waiting.append(Path(entry.path))
+                elif os.stat(entry.path, follow_symlinks=False).st_nlink != 1:
+                    return True
+    return False
+
+
+SPACE_CHECK_MARK = ".nm-space-check"
+SPACE_BASIS = ("local estimate: the stores and files copied whole twice beside the data folder; the real package format, the PostgreSQL "
+               "restore and production volume and timing are measured at the target (S32)")
+
+
+def measure_space(folder: Path) -> dict[str, int]:
+    """Measured, never assumed: a consistent copy of the stores and files is made beside the data folder, as a package, and restored into a
+    second copy, and what both occupy at once is counted with the live stores. Both copies are removed before this returns."""
+    scratch = folder.parent / f".{folder.name}.space-check"
+    if scratch.exists() or scratch.is_symlink():
+        if scratch.is_symlink() or scratch.is_junction() or not (scratch / SPACE_CHECK_MARK).is_file():
+            raise WrongPlace(f"{scratch} is in the way of the space check and is not one of its own copies; move it elsewhere first")
+        # An interrupted check's own copies of the stores: removed before measuring again, so no copy outlives the check.
+        shutil.rmtree(scratch)
+    working = _bytes_in(folder)
+    try:
+        scratch.mkdir()
+        (scratch / SPACE_CHECK_MARK).touch()
+        package, restored = scratch / "package", scratch / "restored"
+        for copy_to, copy_from in ((package, folder), (restored, package)):
+            copy_to.mkdir(parents=True)
+            for name in REHEARSAL_SHAPES:
+                database.copy_whole(copy_from / name, copy_to / name)
+            shutil.copytree(copy_from / FILES, copy_to / FILES)
+        package_bytes, peak = _bytes_in(package), _bytes_in(scratch)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    if scratch.exists():
+        raise WrongPlace(f"the space check could not remove {scratch}")
+    return {"working_bytes": working, "package_bytes": package_bytes, "restore_peak_bytes": peak,
+            "free_bytes": shutil.disk_usage(folder).free, "basis": SPACE_BASIS}
+
+
+def qualify(folder: Path, address: str | None = None) -> dict:
+    """S17: what this installation actually runs and holds, by role, and whether it is safe to start. It is printed for the operator and
+    kept with the evidence, never in the records. It holds no secret, key, address or matter. A failed check names its recovery step."""
+    checks: dict[str, bool] = {}
+    linked = folder.is_symlink() or folder.is_junction()
+    folder = folder.resolve(strict=True)
+    manifest = folder / rehearsal.MANIFEST
+    expected = None
+    if manifest.is_file():
+        try:
+            expected = json.loads(manifest.read_text(encoding="utf-8"))
+            if not isinstance(expected, dict) or not isinstance(expected.get("builds"), list):
+                raise ValueError
+        except (OSError, UnicodeError, ValueError):
+            raise WrongPlace("this installation's manifest cannot be read; restore it with the stores from the latest verified package") from None
+    checks["privilege"] = not locking.running_elevated()
+    checks["address"] = address is None or ADDRESS.fullmatch(address) is not None
+    pinned, differing = _packages()
+    checks["packages"] = not differing
+    build = rehearsal.build_id()
+    if expected is not None:
+        checks["build"] = build in expected.get("builds", [])
+        checks["contracts"] = expected.get("compatible") == rehearsal.compatible(REHEARSAL_SHAPES)
+    key = None
+    try:
+        key = locking.find(folder / KEY)
+    except Failure as missing:
+        if missing.code != "store.key_missing":
+            raise
+    checks["store key"] = key is not None
+    # The records file carries the key's check only in a rehearsal; an installed store never locks its records.
+    protected = REHEARSAL_PROTECTED if expected is not None else frozenset({matters.NAME, accounts.NAME})
+    stores = {name: {"shape": [shape.holds, shape.version],
+                     "fits": key is not None and database.matches_shape(folder / name, shape, key if name in protected else None)}
+              for name, shape in REHEARSAL_SHAPES.items()}
+    checks["stores"] = all(store["fits"] for store in stores.values())
+    # Space is measured on stopped stores only: a store still being written belongs to a running pair.
+    checks["stopped"] = not any((folder / (name + "-wal")).is_file() and (folder / (name + "-wal")).stat().st_size for name in REHEARSAL_SHAPES)
+    checks["links"] = not (linked or _links_in(folder))
+    measurable = checks["stores"] and checks["stopped"] and checks["links"]
+    space = measure_space(folder) if measurable else {}
+    if measurable:
+        checks["space"] = space["free_bytes"] >= space["restore_peak_bytes"]
+    custody = {"store key": "held, protected by Windows for this account" if key else "absent or unreadable"}
+    for service in gateway.keys.SERVICES:
+        custody[service] = _custody(lambda: gateway.keys.find(folder, service)) if gateway.keys.held(folder, service) else "absent"
+    checks["service keys"] = not any(state.startswith("unreadable") for state in custody.values())
+    google = custody["google"].startswith("held") and address is not None and checks["address"]
+    failed = [name for name, passed in checks.items() if not passed]
+    return {
+        "result": "refused" if failed else "qualified",
+        "versions": {"code": CODE_VERSION, "build": build, "release": rehearsal.release(), "python": platform.python_version(),
+                     "database engine": database.engine(), "packages pinned": len(pinned),
+                     "requirements digest": hashlib.sha256((rehearsal.ROOT / "requirements.txt").read_bytes()).hexdigest(),
+                     "packages differing": differing},
+        "stores": stores,
+        "space": space,
+        "custody": custody,
+        "settings": {"installation": f"rehearsal ({expected['mode']})" if expected else "installed",
+                     "joining open": bool(expected and expected.get("joining")),
+                     "admitted builds": list(expected.get("builds", [])) if expected else [],
+                     "public address": ("refused" if address and not checks["address"] else "this computer only" if address is None
+                                        else "given, this computer" if address.startswith("http://localhost:") else "given, https"),
+                     "sign-in": (["invented provider (scripted rehearsal)"] if expected and expected["mode"] == "scripted"
+                                 else ["email and password"] + (["google"] if google and not expected else []))},
+        "routes": dict(ROUTES_OFF) | {"basis": "held by code, not observed at run time"},
+        "restrictions": list(RESTRICTIONS),
+        "checks": {name: "passed" if passed else "failed" for name, passed in checks.items()} | ({} if measurable else {"space": "not measured"}),
+        # A rehearsal never starts on unconfirmed writes; an installed store takes them in when it next starts normally.
+        "recovery": {name: RECOVERY["stopped, installed" if name == "stopped" and expected is None else name] for name in failed},
+    }
+
+
+def admit_build(folder: Path) -> str:
+    """S17 clean upgrade: admit this compatible build to the stopped installation, in place of the build admitted before."""
+    admitted = rehearsal.admit(folder, REHEARSAL_SHAPES, REHEARSAL_FILES, KEY, REHEARSAL_PROTECTED)
+    retired = [build[:16] for build in admitted["previous"] if build != admitted["admitted"]]
+    return (f"Build {admitted['admitted'][:16]} is the only build admitted"
+            + (f"; {', '.join(retired)} can no longer start" if retired else "; it already was"))
+
+
 def work(words: list[str]) -> str:
     folder = folder_given(words)
+    if "--qualify" in words:
+        if "--data" not in words:
+            raise WrongPlace("say which data folder to qualify with --data FOLDER")
+        given = None
+        if "--address" in words:
+            given = (words[words.index("--address") + 1:] or [""])[0]
+            if not given or given.startswith("--"):
+                raise WrongPlace("--address needs the public address after it")
+        return json.dumps(qualify(folder, given), indent=2)
+    if "--admit-build" in words:
+        return admit_build(folder)
     if {"--key", "--allow-norton", "--let-in", "--upgrade-accounts", "--import-owner"} & set(words):
         if not (folder / KEY).exists():
             raise WrongPlace(f"there is no store of NM's in {folder}")
@@ -194,6 +426,12 @@ def work(words: list[str]) -> str:
 
 if __name__ == "__main__":
     try:
-        print(work(sys.argv))
+        said = work(sys.argv)
     except WrongPlace as problem:
         raise SystemExit(f"Nothing was done: {problem}.") from problem
+    except Failure as refused:
+        step = recovery_for(refused)
+        raise SystemExit(f"Nothing was done: {refused.code}." + (f" {step}" if step else "")) from refused
+    print(said)
+    if "--qualify" in sys.argv and json.loads(said)["result"] != "qualified":
+        sys.exit(1)

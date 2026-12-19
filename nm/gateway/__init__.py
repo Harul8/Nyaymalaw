@@ -55,6 +55,7 @@ class Gateway:
         self._folder, self._address, self._openai_at, self._google_at = folder, address, openai_at, google_at
         self._tries, self._tries_signing_in = tries(), tries()
         self._evaluation = evaluation
+        self._registration_refused = False
         self.synthetic = False
         # Only an explicitly supplied local TLS fixture may dispatch during Phase 1.
         # Real model dispatch remains held until current funding, setting, intent,
@@ -140,11 +141,24 @@ class Gateway:
     # ------------------------------------------------------------------------------------------------------------- signing in ---
 
     def sign_in_pages(self) -> dict[str, Callable[[str], str]]:
-        """For each provider that NM is registered with, the address of its sign-in page, given the check value."""
-        return {"google": partial(google.page, self._registered())} if self._address and keys.held(self._folder, "google") else {}
+        """For each provider that NM is registered with, the address of its sign-in page, given the check value. A registration this
+        Windows account cannot read withholds that route, as a missing one does, and leaves every other way in working (S17)."""
+        if not (self._address and keys.held(self._folder, "google")):
+            return {}
+        try:
+            registered = self._registered()
+        except Failure as unreadable:
+            if not self._registration_refused:
+                records.record_failure(unreadable, part="gateway", step="H1 session")
+                self._registration_refused = True
+            return {}
+        return {"google": partial(google.page, registered)}
 
     def _registered(self) -> google.Registration:
-        return google.Registration(**json.loads(keys.find(self._folder, "google")), back=f"{self._address}{BACK}")
+        try:
+            return google.Registration(**json.loads(keys.find(self._folder, "google")), back=f"{self._address}{BACK}")
+        except (ValueError, TypeError) as damaged:
+            raise Failure("gateway.key_missing") from damaged
 
     def _who_is(self, *, provider: str, code: str, check: str, request: str) -> dict[str, Any]:
         if provider != "google" or not self._address:

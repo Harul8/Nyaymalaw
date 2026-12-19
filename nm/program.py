@@ -30,12 +30,24 @@ def run(name: str, work: Callable[..., object], *, closed: Callable[[threading.E
             checked = rehearsal.verify(sys.argv, module, programs, REHEARSAL_SHAPES, REHEARSAL_FILES, KEY, REHEARSAL_PROTECTED)
         except Failure as refused:
             record_failure(refused, part=name)
+            tell_recovery(refused, name)
             return 1
+        rehearsal.settle(checked.build)
         launch_pid = str(os.getpid()) if programs else os.environ[rehearsal.LAUNCHED_PID]
         say(name, f"rehearsal {checked.mode} module={module} pid={os.getpid()} root={checked.folder} build={checked.build} launcher-pid={launch_pid}")
     elif (folder_given(sys.argv) / rehearsal.MANIFEST).exists():
-        record_failure(Failure("handover.refused"), part=name)
+        refused = Failure("handover.refused")
+        record_failure(refused, part=name)
+        tell_recovery(refused, name)
         return 1
+    else:
+        # Every record of this run names the release read now, at start; a file changed or lost later cannot change it or stop a write.
+        try:
+            rehearsal.release()
+        except (Failure, OSError) as unreadable:
+            record_failure(unreadable, part=name)
+            tell_recovery(unreadable, name)
+            return 1
     stopping = threading.Event()
 
     def ask_to_stop(*_) -> None:
@@ -52,6 +64,7 @@ def run(name: str, work: Callable[..., object], *, closed: Callable[[threading.E
         records.open_book(name, checked.folder if checked else folder_given(sys.argv))
     except Failure as error:
         record_failure(error, part=name)
+        tell_recovery(error, name)
         say(name, "there is no store it can use. A new one is made with: python -m nm.installation")
         if closed is None:
             return 1
@@ -72,7 +85,7 @@ def run(name: str, work: Callable[..., object], *, closed: Callable[[threading.E
         if stopping.is_set():
             say(name, "ended")
             return 0
-        say(name, "startup held: records are not confirmed")
+        say(name, "startup held: records are not confirmed; nothing was taken. Start NM again once the records store answers")
         return 1
     try:
         if stopping.is_set():
@@ -85,6 +98,7 @@ def run(name: str, work: Callable[..., object], *, closed: Callable[[threading.E
             work(stopping)
     except Exception as error:
         record_failure(error, part=name)
+        tell_recovery(error, name, before_writing=False)
         return 1
     else:
         # A long-lived program may genuinely stop after its start event's
@@ -95,6 +109,16 @@ def run(name: str, work: Callable[..., object], *, closed: Callable[[threading.E
         records.close()
     say(name, "ended")
     return 0
+
+
+def tell_recovery(error: BaseException, name: str, *, before_writing: bool = True) -> None:
+    """Where the installation has a written step for a recorded refusal, says that step in the program's log, so a held start always
+    tells the operator what to do (S17). Only a refusal before the program wrote anything says that nothing was written."""
+    if isinstance(error, Failure):
+        from nm.installation import recovery_for
+        step = recovery_for(error)
+        if step:
+            say(name, f"recovery for {error.code}: {step}" + (" Nothing was written." if before_writing else ""))
 
 
 def when_asked_to_stop(stopping: threading.Event, do: Callable[[], object]) -> None:

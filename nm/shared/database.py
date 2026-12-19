@@ -76,6 +76,25 @@ def matches_shape(path: Path, shape: Shape, key: Key | None = None) -> bool:
         raise Failure("store.version_mismatch") from None
 
 
+def engine() -> str:
+    """The version of the database engine actually loaded, for the installation's qualification record."""
+    return sqlite3.sqlite_version
+
+
+def copy_whole(source: Path, destination: Path) -> None:
+    """A whole copy of a stopped store into a new file, through the engine's own backup, for measuring the space a backup and restore
+    need (S17). The source is read as unchanging, so nothing is added beside it; the destination must not exist."""
+    with open(destination, "xb"):
+        pass
+    reading = sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+    writing = sqlite3.connect(destination)
+    try:
+        reading.backup(writing)
+    finally:
+        writing.close()
+        reading.close()
+
+
 def create(path: Path, shape: Shape, key: Key | None = None) -> None:
     """For the installation and a restore only. Refuses if a file is already there."""
     beside = path.with_name(path.name + ".being-made")
