@@ -19,7 +19,7 @@ jobs:
     runs-on: windows-latest
     # The expanded browser and PostgreSQL suite needs room for runner variance
     # as well as dependency installation and the disposable target preflight.
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
