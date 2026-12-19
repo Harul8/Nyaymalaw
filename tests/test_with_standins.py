@@ -7,7 +7,7 @@ import pytest
 from playwright.sync_api import expect, sync_playwright
 
 from nm.front_door.accounts import Accounts
-from nm.installation import KEY
+from nm.installation import KEY, make_rehearsal
 from nm.shared.locking import find
 from nm.web_page import public
 
@@ -19,12 +19,14 @@ WORDS = "My client paid for a plot at Kondapur and the seller will not register 
 
 
 @pytest.mark.browser
-def test_sign_in_write_watch_and_read_the_reply(folder):  # noqa: F811
+def test_sign_in_write_watch_and_read_the_reply(tmp_path):
     port = a_free_port()
+    folder = tmp_path / "data"
+    manifest = make_rehearsal(folder, "scripted", port, joining=True)
     accounts = Accounts.in_folder(folder, find(folder / KEY), anyone=True, claims=lambda: public.INVENTED_DEMONSTRATION)
     accounts.enter("google", "google-first-advocate", "first.advocate@example.com", confirmed=True, issuer=ISSUERS["google"])
     accounts.close()
-    nm = started("standins.start", folder, "--stop-when-input-closes", "--port", str(port))
+    nm = started("standins.start", folder, "--rehearsal", str(manifest), "--stop-when-input-closes", "--port", str(port))
     try:
         assert answers(port)
         with sync_playwright() as play, play.chromium.launch() as browser:
@@ -52,14 +54,16 @@ def test_sign_in_write_watch_and_read_the_reply(folder):  # noqa: F811
 
 
 @pytest.mark.browser
-def test_the_closed_pilot_signs_in_on_a_fresh_browser(folder):  # noqa: F811
+def test_the_closed_pilot_signs_in_on_a_fresh_browser(tmp_path):
     # S38 closes real joining; preserve the sign-in controls using explicitly invented, pre-established accounts.
+    port = a_free_port()
+    folder = tmp_path / "data"
+    manifest = make_rehearsal(folder, "password-only", port)
     accounts = Accounts.in_folder(folder, find(folder / KEY), claims=lambda: public.INVENTED_DEMONSTRATION)
     for width in (390, 1280):
         accounts.email_access().register(f"new.advocate{width}@example.test", "autumnfield3", "autumnfield3", "fixture")
     accounts.close()
-    port = a_free_port()
-    child = started("standins.start", folder, "--real-sign-in", "--stop-when-input-closes", "--port", str(port))
+    child = started("standins.start", folder, "--rehearsal", str(manifest), "--real-sign-in", "--stop-when-input-closes", "--port", str(port))
     try:
         assert answers(port)
         with sync_playwright() as play, play.chromium.launch() as browser:

@@ -12,6 +12,8 @@ from datetime import timedelta
 from typing import Any
 
 from nm.front_door.notice_text import INITIAL_NOTICES
+from nm.front_door.allowance import read_settings
+from nm import records
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
@@ -85,16 +87,35 @@ def day_of(moment) -> str:
 class Registration:
     """H51 and the account standing that every request is checked against. `database` is the accounts file's."""
 
-    def __init__(self, database, key: Key, grant: Callable[[Any, str, Any], bool] | None = None):
-        # `grant` is where S26's eligibility and trial grant will be decided, inside the activation's own transaction. Until S26 there
-        # is none, and an eligible account is granted nothing (pending integration at S26).
+    def __init__(self, database, key: Key, grant: Callable[[Any, str, Any], bool] | None = None,
+                 prepare_activation: Callable[..., Any] | None = None, apply_activation: Callable[..., Any] | None = None,
+                 refresh_settings: Callable[..., Any] | None = None):
+        # A supplied local-only eligibility fixture uses the earlier single-transaction callback.
+        # Actual S26 registration stages a slot before independently protecting the original grant.
         self._database, self._key, self._grant = database, key, grant
+        self._prepare_activation, self._apply_activation = prepare_activation, apply_activation
+        self._refresh_settings = refresh_settings
 
     # ----------------------------------------------------------------------------------------------------------------- standing ---
 
     def standing(self, account: str) -> dict[str, Any]:
         with self._database.reading() as db:
-            return self._standing(db, account)
+            standing = self._standing(db, account)
+            pending = self._pending(db, account) if self._prepare_activation else None
+        if pending and standing["complete"] and not standing["needs"]:
+            try:
+                return self._finish_pending(account, pending)["standing"]
+            except Failure as error:
+                records.record_failure(error, part="front door", step="H51 settle", account=account)
+        return standing
+
+    @staticmethod
+    def _pending(db, account):
+        return db.execute("SELECT operation,digest,made,trial,registration FROM registration_pending WHERE account=?", (account,)).fetchone()
+
+    @staticmethod
+    def _pending_purpose(account, operation):
+        return f"accounts/{account}/registration_pending/{operation}"
 
     def _standing(self, db, account: str) -> dict[str, Any]:
         profile = db.execute("SELECT * FROM profile WHERE account = ?", (account,)).fetchone()
@@ -126,11 +147,18 @@ class Registration:
     def allows(self, account: str, need: str) -> None:
         """Whether this account may do what a request needs: `reading` its own work, or `new` material and continuation. A person still
         registering may do neither; a changed notice or missing details stop only new material (F33)."""
-        standing = self.standing(account)
+        from nm.front_door.accounts import suspended
+        with self._database.reading() as db:
+            if suspended(db, account):
+                raise Failure("access.suspended")
+            standing = self._standing(db, account)
+            has_allowance = db.execute("SELECT 1 FROM allowance WHERE account=?", (account,)).fetchone() is not None
         if standing["state"] != "active":
             raise Failure("access.terms_changed", kind="Registering")
         if need == "new" and (standing["needs"] or not standing["complete"]):
             raise Failure("access.terms_changed", kind="NoticeChanged" if standing["needs"] else "DetailsMissing")
+        if need == "new" and not has_allowance:
+            raise Failure("access.keeping_failed", kind="AllowanceProtection")
 
     # ---------------------------------------------------------------------------------------------------------------------- H51 ---
 
@@ -143,13 +171,33 @@ class Registration:
         digest = self._key.fingerprint("registration operation", account, action, json.dumps(given, sort_keys=True))
         purpose = f"accounts/{account}/operation/{operation}"
         now = clock.now()
+        if self._refresh_settings and action in ("register", "accept"):
+            with self._database.reading() as db:
+                profile = db.execute("SELECT state FROM profile WHERE account=?", (account,)).fetchone()
+                needs_current_setting = profile and profile[0] == "registering" and self._pending(db, account) is None
+            if needs_current_setting:
+                self._refresh_settings()
 
         def apply(db):
+            from nm.front_door.accounts import suspended
+            if suspended(db, account) and action != "edit":
+                raise Failure("access.suspended")
             done = db.execute("SELECT account, digest, result FROM operation WHERE id = ?", (operation,)).fetchone()
             if done:
                 if done["account"] != account or done["digest"] != digest:
                     raise Failure("handover.refused", kind="RequestConflict")
-                return json.loads(self._key.unlock(bytes(done["result"]), purpose))
+                return json.loads(self._key.unlock(bytes(done["result"]), purpose)), None, False
+            pending = self._pending(db, account) if self._prepare_activation else None
+            if self._prepare_activation:
+                other = db.execute("SELECT account,digest FROM registration_pending WHERE operation=?", (operation,)).fetchone()
+                if other and (other["account"] != account or other["digest"] != digest):
+                    raise Failure("handover.refused", kind="RequestConflict")
+            if pending and pending["operation"] == operation:
+                if pending["digest"] != digest:
+                    raise Failure("handover.refused", kind="RequestConflict")
+                return None, pending, True
+            if pending and action != "accept":
+                raise Failure("access.keeping_failed", kind="RegistrationPending")
             profile = db.execute("SELECT state, revision FROM profile WHERE account = ?", (account,)).fetchone()
             # Registering: register, or accept one notice at a time. Active: accept, or edit the profile.
             registering = profile is not None and profile["state"] == "registering"
@@ -161,13 +209,107 @@ class Registration:
                 self._write_profile(db, account, given, profile["revision"] + 1, now)
             if action in ("register", "accept"):
                 self._accept(db, account, given["accepted"], now)
-            if registering:
-                self._activate(db, account, now)
-            result = {"standing": self._standing(db, account)}
-            receipt = self._key.lock(json.dumps(result), purpose)
-            db.execute("INSERT INTO operation VALUES (?, ?, ?, ?, ?)", (operation, account, digest, receipt, clock.written(now)))
+            if registering and not pending:
+                pending = self._activate(db, account, now, operation, digest)
+                if pending:
+                    return None, pending, True
+            if pending:
+                # A notice published while activation was pending needs its own explicit acceptance.
+                # The original daily slot and grant operation remain reserved.
+                result = self._save_receipt(db, account, operation, digest, clock.written(now))
+                return result, pending, False
+            return self._save_receipt(db, account, operation, digest, clock.written(now)), None, False
+        result, pending, original = self._database.write(apply)
+        if pending:
+            if original:
+                return self._finish_pending(account, pending)
+            # Preserve this additional consent's exact receipt. The next standing read can complete the original grant.
+            self.standing(account)
+        return result
+
+    def _save_receipt(self, db, account, operation, digest, made):
+        result = {"standing": self._standing(db, account)}
+        purpose = f"accounts/{account}/operation/{operation}"
+        receipt = self._key.lock(json.dumps(result), purpose)
+        db.execute("INSERT INTO operation VALUES (?, ?, ?, ?, ?)", (operation, account, digest, receipt, made))
+        return result
+
+    def _finish_pending(self, account, pending):
+        # No accounts transaction spans the independently durable activation write.
+        operation, digest, made, trial = (pending[name] for name in ("operation", "digest", "made", "trial"))
+        original = json.loads(self._key.unlock(bytes(pending["registration"]), self._pending_purpose(account, operation)))
+        with self._database.reading() as db:
+            standing = self._standing(db, account)
+            complete = standing["complete"] and not standing["needs"]
+            if not complete:
+                return {"standing": standing}
+        receipt = self._prepare_activation(account, operation, digest, made, trial, original)
+
+        def finish(db):
+            done = db.execute("SELECT account,digest,result FROM operation WHERE id=?", (operation,)).fetchone()
+            if done:
+                if done["account"] != account or done["digest"] != digest:
+                    raise Failure("handover.refused", kind="RequestConflict")
+                return json.loads(self._key.unlock(bytes(done["result"]), f"accounts/{account}/operation/{operation}"))
+            current = self._pending(db, account)
+            if current is None or tuple(current)[:4] != (operation, digest, made, trial) or bytes(current["registration"]) != bytes(pending["registration"]):
+                raise Failure("access.keeping_failed", kind="RegistrationPending")
+            standing = self._standing(db, account)
+            if standing["needs"] or not standing["complete"]:
+                return {"standing": standing}
+            self._apply_activation(db, account, receipt)
+            db.execute("INSERT INTO activation VALUES (?,?)", (account, made))
+            db.execute("UPDATE profile SET state='active' WHERE account=?", (account,))
+            result = self._save_receipt(db, account, operation, digest, made)
+            db.execute("DELETE FROM registration_pending WHERE account=? AND operation=?", (account, operation))
             return result
-        return self._database.write(apply)
+        return self._database.write(finish)
+
+    def restore_pending(self, account, receipt):
+        """Recreate an original known pending registration from its authenticated independent receipt."""
+        payload = receipt.payload
+        operation = receipt.operation.removeprefix("activation/")
+        if not receipt.operation.startswith("activation/") or not identifiers.is_identifier(operation, "request") or payload.get("account") != account:
+            raise Failure("access.keeping_failed", kind="RegistrationPosition")
+        original = payload.get("registration")
+        if not isinstance(original, dict) or set(original) != {"name", "declaration", "qualification", "revision", "acceptances"}:
+            raise Failure("access.keeping_failed", kind="RegistrationPosition")
+        try:
+            made = clock.read(payload["made"])
+            acceptance = {row["notice"]: row for row in original["acceptances"]}
+            if (type(original["revision"]) is not int or original["revision"] < 1 or set(acceptance) != set(NOTICES)
+                    or len(original["acceptances"]) != len(NOTICES)
+                    or any(type(row["revision"]) is not int or row["revision"] < 1 or clock.read(row["at"]) > made for row in acceptance.values())):
+                raise ValueError
+            given = self._checked("register", {"name": original["name"], "declaration": original["declaration"],
+                                               "qualification": original["qualification"], "expected": 0,
+                                               "accepted": {name: row["revision"] for name, row in acceptance.items()}})
+        except (ValueError, KeyError, TypeError, Failure):
+            raise Failure("access.keeping_failed", kind="RegistrationPosition") from None
+        locked = self._key.lock(json.dumps(original, sort_keys=True), self._pending_purpose(account, operation))
+
+        def restore(db):
+            if self._pending(db, account) is not None:
+                return
+            current = self._standing(db, account)
+            if current["state"] != "registering" or current["revision"] > original["revision"]:
+                raise Failure("access.keeping_failed", kind="RegistrationPosition")
+            if current["revision"] == original["revision"] and any(current[key] != original[key] for key in ("name", "declaration", "qualification")):
+                raise Failure("access.keeping_failed", kind="RegistrationPosition")
+            for name, row in acceptance.items():
+                if not db.execute("SELECT 1 FROM notice WHERE name=? AND revision=?", (name, row["revision"])).fetchone():
+                    raise Failure("access.keeping_failed", kind="NoticePosition")
+                previous = db.execute("SELECT at FROM acceptance WHERE account=? AND notice=? AND revision=?",
+                                      (account, name, row["revision"])).fetchone()
+                if previous and previous[0] != row["at"]:
+                    raise Failure("access.keeping_failed", kind="RegistrationPosition")
+                db.execute("INSERT INTO acceptance VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+                           (account, name, row["revision"], row["at"]))
+            self._write_profile(db, account, given, original["revision"], made)
+            db.execute("INSERT INTO registration_pending VALUES (?,?,?,?,?,?)",
+                       (account, operation, payload["digest"], payload["made"], payload["trial"], locked))
+        self._database.write(restore)
+        return self.standing(account)
 
     def _checked(self, action: str, fields: dict[str, Any]) -> dict[str, Any]:
         def text(name: str, longest: int, needed: bool) -> str:
@@ -218,27 +360,41 @@ class Registration:
                 raise Failure("access.terms_changed", kind="StaleNotice")
             db.execute("INSERT INTO acceptance VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", (account, name, revision, clock.written(now)))
 
-    def _activate(self, db, account: str, now) -> None:
-        """Registering to active, in the one transaction that also counts the day's joins across every way in. The trial grant decided by
-        S26 belongs in this same transaction; until then an eligible account is granted nothing here (pending integration at S26)."""
+    def _activate(self, db, account: str, now, operation: str, digest: str):
+        """Current notices, daily admission and the original trial decision commit together."""
         standing = self._standing(db, account)
         if standing["needs"] or not standing["complete"]:
             return
         if not self._eligible(db, now):
             raise Failure("access.joining_full", kind="DailyAllowance")
-        if self._grant is not None and not self._grant(db, account, now):
-            # Held or refused by the eligibility decision: the account stays registering, and nothing of this activation is kept.
-            raise Failure("access.joining_full", kind="NotEligible")
-        db.execute("INSERT INTO activation VALUES (?, ?)", (account, clock.written(now)))
-        db.execute("UPDATE profile SET state = 'active' WHERE account = ?", (account,))
+        if self._grant is not None:
+            # An explicitly injected eligibility fixture has no external protection effect.
+            if not self._grant(db, account, now):
+                raise Failure("access.joining_full", kind="NotEligible")
+            db.execute("INSERT INTO activation VALUES (?, ?)", (account, clock.written(now)))
+            db.execute("UPDATE profile SET state = 'active' WHERE account = ?", (account,))
+            return None
+        if self._prepare_activation is not None:
+            if self._apply_activation is None:
+                raise Failure("access.keeping_failed", kind="AllowanceProtection")
+            trial = read_settings(db)["trial"]
+            original = {key: standing[key] for key in ("name", "declaration", "qualification", "revision")}
+            original["acceptances"] = [{"notice": row["name"], "revision": row["revision"], "at": row["accepted"]} for row in standing["notices"]]
+            locked = self._key.lock(json.dumps(original, sort_keys=True), self._pending_purpose(account, operation))
+            db.execute("INSERT INTO registration_pending VALUES (?,?,?,?,?,?)", (account, operation, digest, clock.written(now), trial, locked))
+            return self._pending(db, account)
+        raise Failure("access.keeping_failed", kind="AllowanceProtection")
 
     def _eligible(self, db, now) -> bool:
         """The day's shared allowance across every way in is not used up. Whether joining is open was decided when the account was
         made: a person the owner named on a closed copy still finishes registering."""
         day = day_of(now)
-        joined = db.execute("SELECT count(*) AS joined FROM activation WHERE made >= ? AND made < ?",
-                            (day, day_of(now + timedelta(days=1)))).fetchone()["joined"]
-        return joined < JOINS_A_DAY
+        end = day_of(now + timedelta(days=1))
+        joined = db.execute("SELECT count(*) AS joined FROM activation WHERE made >= ? AND made < ?", (day, end)).fetchone()["joined"]
+        if self._prepare_activation:
+            joined += db.execute("SELECT count(*) FROM registration_pending WHERE made >= ? AND made < ?", (day, end)).fetchone()[0]
+        setting = read_settings(db)
+        return joined < (setting["daily"] if setting["revision"] > 0 else JOINS_A_DAY)
 
     # ------------------------------------------------------------------------------------------------------------------ notices ---
 

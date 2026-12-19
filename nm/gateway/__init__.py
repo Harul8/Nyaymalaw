@@ -51,10 +51,12 @@ class Gateway:
     this computer."""
 
     def __init__(self, folder: Path, address: str | None = None, *, openai_at: Service = openai.SERVICE, google_at: Service = google.SERVICE,
-                 public_list: str | None = None, tries: Callable[[], Tries] = Tries, evaluation: Evaluation | None = None):
+                 public_list: str | None = None, tries: Callable[[], Tries] = Tries, evaluation: Evaluation | None = None,
+                 before_model: Callable[[str, str, int | None], None] | None = None):
         self._folder, self._address, self._openai_at, self._google_at = folder, address, openai_at, google_at
         self._tries, self._tries_signing_in = tries(), tries()
         self._evaluation = evaluation
+        self._before_model = before_model
         self._registration_refused = False
         self.synthetic = False
         # Only an explicitly supplied local TLS fixture may dispatch during Phase 1.
@@ -88,7 +90,9 @@ class Gateway:
 
     def _call_model(self, **call: Any) -> dict[str, Any]:
         if self._evaluation is not None:
-            return self._evaluation.call(**call)
+            if self._before_model:
+                self._before_model(call["account"], call["turn"], call.get("hold"))
+            return self._evaluation.call(**{name: value for name, value in call.items() if name != "hold"})
         sending = {"belongs_to": call["turn"], "step": call["step"], "processor": "openai", "material": MATTER_TEXT, "instructions": call["version"]}
         try:
             model, _ = self._may_be_sent(call)
@@ -117,6 +121,8 @@ class Gateway:
             current, key = self._may_be_sent(call)
             if current != model:
                 raise Failure("gateway.not_allowed")
+            if self._before_model:
+                self._before_model(call["account"], call["turn"], call.get("hold"))
         except Failure as refused:
             records.outgoing(**sending, size=0, outcome="refused", code=refused.code)
             raise

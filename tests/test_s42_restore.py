@@ -46,8 +46,9 @@ def test_s42_only_current_writer_with_original_deadline():
 
 
 @contextmanager
-def _workspace(folder, key, browser):
-    accounts = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION)
+def _workspace(folder, key, browser, positions_folder):
+    positions = installation.open_rehearsal_positions(positions_folder)
+    accounts = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION, positions=positions)
     kept = matter_store.open_store(folder, key)
     records.open_book("web server", folder)
     try:
@@ -75,6 +76,7 @@ def _workspace(folder, key, browser):
     finally:
         kept.close()
         accounts.close()
+        positions.close()
         records.close()
 
 
@@ -91,9 +93,10 @@ def _send(page, words):
 def test_s42_browser_old_copy_denies_m2_and_preserves_m3(tmp_path):
     old, package, restored = (tmp_path / name for name in ("former", "cutoff", "restore"))
     key = installation.make_store(old)
+    installation.make_rehearsal_positions(old)
     with sync_playwright() as play, play.chromium.launch() as browser:
         print("S42 default Chromium", browser.version)
-        with clock.set_to(C), _workspace(old, key, browser) as (page, _):
+        with clock.set_to(C), _workspace(old, key, browser, old) as (page, _):
             affected = _send(page, M2)
             _screenshot(page, "S42-A-before")
             page.get_by_role("link", name="+ New matter").click()
@@ -112,7 +115,7 @@ def test_s42_browser_old_copy_denies_m2_and_preserves_m3(tmp_path):
                 assert db.execute("UPDATE matter SET state='deleted' WHERE id=? AND state='current'", (matter,)).rowcount == 1
         with closing(sqlite3.connect(restored / "accounts.db")) as db, db:
             db.execute("DELETE FROM session")  # Test-only cold recovery requires fresh sign-in.
-        with clock.set_to(later), _workspace(restored, key, browser) as (page, address):
+        with clock.set_to(later), _workspace(restored, key, browser, old) as (page, address):
             observed, denied_views = [], []
             def observe(response):
                 if response.url == address + "/api/matters/" + affected:

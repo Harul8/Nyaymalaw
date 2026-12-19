@@ -14,6 +14,7 @@
     <nav id="places" aria-label="Workspace" hidden>
       <a id="new-matter" href="#">+ New matter</a>
       <button id="open-profile" type="button">Profile</button>
+      <button id="open-owner" type="button" hidden>Owner console</button>
       <button id="sign-out" type="button">Sign out</button>
     </nav>
   </header>
@@ -64,6 +65,7 @@
 
   <main id="account" class="middle" hidden aria-labelledby="account-title">
     <h1 id="account-title" tabindex="-1">Register</h1>
+    <p id="account-suspended" class="told waiting" role="status" hidden>Your account is suspended. You can check or correct your profile while your work stays saved.</p>
     <p id="account-separate" class="quiet" hidden>This way of signing in has its own account. NM never joins it to another account because
       the email address matches. Once you are registered, other ways to sign in are linked from your profile.</p>
     <p id="account-contact" class="quiet" hidden>Your email address has not been confirmed by its provider, and NM does not treat it as confirmed.</p>
@@ -95,6 +97,14 @@
        <button id="account-sign-out" class="text-button" type="button">Sign out</button></p>
   </main>
 
+  <main id="owner-panel" class="middle" hidden aria-labelledby="owner-title">
+    <h1 id="owner-title" tabindex="-1">Owner console</h1>
+    <p>Account allowance and actual provider expense in this synthetic rehearsal.</p>
+    <p id="owner-status" role="status"></p>
+    <section id="owner-accounts" aria-label="Accounts"></section>
+    <button id="owner-back" class="text-button" type="button">Back to your work</button>
+  </main>
+
   <main id="work" hidden>
     <!-- rehearsal-status -->
     <section id="notice-changed" class="told waiting" role="status" hidden>
@@ -103,6 +113,10 @@
     </section>
     <p id="password-changed" class="told waiting" role="status" hidden></p>
     <p id="contact-status" class="quiet" hidden>Your email address has not been verified. Version 1 has no password reset by email. Keep your sign-in details safe.</p>
+    <section id="allowance-panel" class="allowance-panel" aria-label="Your allowance" hidden>
+      <p id="allowance-values" role="status"></p>
+      <p id="allowance-reason" class="quiet" hidden></p>
+    </section>
     <div id="start">
       <h1 id="start-title" tabindex="-1">Start a matter</h1>
       <p>Say what has happened and what you need, as you would to a colleague.</p>

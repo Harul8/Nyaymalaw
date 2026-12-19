@@ -48,9 +48,11 @@ def address_of(value: str) -> str:
 
 class EmailAccess:
     def __init__(self, db: Database | Postgres, key: Key, send: Callable[[Delivery], None] | None,
-                 joining_open: Callable[[], bool], account_security: security.Security | None = None):
+                 joining_open: Callable[[], bool], account_security: security.Security | None = None,
+                 recover_allowance: Callable[[str], None] | None = None):
         self._db, self._key = db, key
         self._security = account_security
+        self._recover_allowance = recover_allowance
         self.joining_open = joining_open
         # The optional historical mail callback is never retained or invoked in v1.
 
@@ -106,6 +108,8 @@ class EmailAccess:
         credential = self._key.unlock(saved, f"accounts/{account}/password") if saved else None
         if not passwords.matches(password, credential):
             raise Failure("access.signin_failed", kind="EmailOrPassword")
+        if self._recover_allowance:
+            self._recover_allowance(account)
         current_revision = self._security.authenticate(account) if self._security is not None else 0
 
         def authenticate(db):

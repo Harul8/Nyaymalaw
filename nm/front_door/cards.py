@@ -68,7 +68,7 @@ H51 = Card(
                                        for name, title in NOTICES.items()}), "each notice accepted, by its revision"),
             expected=optional(whole_number(0), "the profile revision the page last saw")), "what the person gave")},
         gives={"standing": required(STANDING, "where the account now stands")})},
-    failures=("access.terms_changed", "access.joining_full", "store.busy", "store.write_failed"),
+    failures=("access.terms_changed", "access.joining_full", "access.suspended", "access.keeping_failed", "store.busy", "store.write_failed"),
     side_effects="A profile, acceptances and an activation saved", bound=30)
 
 H56 = Card(

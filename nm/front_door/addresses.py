@@ -16,6 +16,8 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response, Streamin
 from nm import records
 from nm.front_door.accounts import LONGEST_SESSION, new_secret
 from nm.front_door.cards import H1, H2, H5, H51, H56, H65
+from nm.front_door.allowance_cards import H52
+from nm.owner_console import H59
 from nm.front_door.door import Door
 from nm.front_door.email_access import SignedIn
 from nm.front_door.words import told
@@ -38,7 +40,8 @@ STREAMS_AT_ONCE = 200
 _STATUS = {"access.not_signed_in": 401, "access.not_yours": 404, "access.other_site": 403, "access.signin_failed": 403, "handover.refused": 400,
            "upload.unchecked": 423, "upload.malware": 422, "paper.kind_not_read": 422, "paper.unreadable_now": 422,
            "store.busy": 503, "access.code_refused": 400, "access.password_weak": 400, "access.too_many_tries": 429,
-           "access.codes_limit": 429, "access.joining_full": 429, "records.unwritable": 503, "access.terms_changed": 403}
+           "access.codes_limit": 429, "access.joining_full": 429, "records.unwritable": 503, "access.terms_changed": 403,
+           "access.suspended": 403, "access.allowance_used": 403, "access.keeping_failed": 503}
 
 
 def routes(door: Door, stopping: threading.Event) -> APIRouter:
@@ -66,6 +69,8 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 return done if isinstance(done, Response) else JSONResponse(_plain(done))
             except Exception as error:
                 code = one.fails(error).code
+                if name in ("H59 adjust", "H59 settings") and isinstance(error, Failure) and error.kind == "FreshOwnerProof":
+                    return JSONResponse({"told": "Sign in again through the designated provider before changing an account."}, status_code=403)
                 if name == "H2 send" and isinstance(error, Failure) and error.code == "handover.refused":
                     conflict = {
                         "RequestConflict": "This submission conflicts with one already recorded. Check the saved conversation and submit a correction intentionally.",
@@ -139,7 +144,11 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             except (ValueError, RecursionError):
                 raise Failure("handover.refused") from None
             with door.command(request.cookies[SESSION], account):
-                return door.register(account=account, action=action, **given)
+                restricted = door.restricted(request.cookies[SESSION])
+                if restricted and action != "edit":
+                    raise Failure("access.suspended")
+                done = door.register(account=account, action=action, **given)
+                return {"standing": door.restricted_profile(done["standing"])} if restricted else done
         if action not in ("register", "accept", "edit"):
             return Response(status_code=404)
         return await run_sync(lambda: answer(request, "H51 settle", H51.bound, settle, change=True, need=None))
@@ -163,10 +172,59 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 prepared = JSONResponse(methods | {"email_sign_in": door.sign_in_value(browser), "email_codes": access.email_codes, "joining_open": access.joining_open()})
                 return _with(prepared, BROWSER, browser, 60 * 60)
             mode = {"email_enabled": True} if access is not None else {}
-            if door.paper_evaluator(account):
+            if not door.restricted(session) and door.paper_evaluator(account):
                 mode["paper_evaluation"] = True
             return {"signed_in": True, **door.for_the_page(session, account), **mode}
         return answer(request, "H1 session", H1.bound, look, signed_in=False)
+
+    @router.get("/api/allowance")
+    def allowance_balance(request: Request) -> Response:
+        return answer(request, "H52 balance", H52.bound, door.balance)
+
+    @router.get("/api/owner/accounts")
+    def owner_accounts(request: Request) -> Response:
+        return answer(request, "H59 overview", H59.bound, lambda _: door.owner_overview(request.cookies[SESSION]))
+
+    @router.post("/api/owner/accounts")
+    async def owner_adjust(request: Request) -> Response:
+        if request.headers.get("content-type", "").split(";")[0] != "application/json":
+            return Response(status_code=415)
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 8192:
+                return Response(status_code=413)
+            raw.extend(chunk)
+
+        def apply(account: str) -> dict[str, Any]:
+            try:
+                fields = json.loads(raw, object_pairs_hook=_unique_fields)
+                required = {"target", "operation", "expected", "action", "reason", "amount", "begins", "ends"}
+                if not isinstance(fields, dict) or not required.issubset(fields) or set(fields) - (required | {"unit"}):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise Failure("handover.refused") from None
+            return door.owner_adjust(request.cookies[SESSION], account, fields)
+        return await run_sync(lambda: answer(request, "H59 adjust", H59.bound, apply, change=True))
+
+    @router.post("/api/owner/settings")
+    async def owner_settings(request: Request) -> Response:
+        if request.headers.get("content-type", "").split(";")[0] != "application/json":
+            return Response(status_code=415)
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 8192:
+                return Response(status_code=413)
+            raw.extend(chunk)
+
+        def apply(account: str) -> dict[str, Any]:
+            try:
+                fields = json.loads(raw, object_pairs_hook=_unique_fields)
+                if not isinstance(fields, dict) or set(fields) != {"operation", "expected", "action", "reason", "amount"}:
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise Failure("handover.refused") from None
+            return door.owner_settings(request.cookies[SESSION], account, fields)
+        return await run_sync(lambda: answer(request, "H59 settings", H59.bound, apply, change=True))
 
     @router.get("/api/account-security")
     def security_overview(request: Request) -> Response:

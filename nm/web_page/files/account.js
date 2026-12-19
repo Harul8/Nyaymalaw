@@ -90,16 +90,19 @@ export function account({ ask, newRequest, Refused, reload, back, signOut }) {
     standing = next;
     mode = how;
     const registering = how === "register";
-    at("account-title").textContent = registering ? "Register" : "Your profile";
+    const restricted = how === "restricted";
+    at("account-title").textContent = registering ? "Register" : restricted ? "Your restricted profile" : "Your profile";
+    at("account-suspended").hidden = !restricted;
     at("account-separate").hidden = !registering;
     at("account-contact").hidden = !standing.contact_unconfirmed;
     at("account-name").value = standing.name;
     for (const radio of at("account-form").querySelectorAll('input[name="declaration"]')) radio.checked = radio.value === standing.declaration;
     at("account-qualification").value = standing.qualification;
     at("account-save").hidden = at("account-accept").hidden = registering;
-    at("account-accept").hidden = registering || !standing.needs.length;
+    at("account-accept").hidden = registering || restricted || !standing.needs.length;
+    at("account-notices").hidden = restricted;
     at("account-register").hidden = !registering;
-    at("account-back").hidden = registering;
+    at("account-back").hidden = registering || restricted;
     noticeRows();
     showCaution();
     at("account").hidden = false;
@@ -159,6 +162,7 @@ export function account({ ask, newRequest, Refused, reload, back, signOut }) {
       const missing = next.notices.filter((notice) => !notice.accepted).map((notice) => notice.title);
       if (!next.complete) tell("Give your name and say which statement describes you.");
       else if (missing.length) tell(`You have not accepted: ${missing.join(", ")}. NM can be used once each notice is accepted.`);
+      else return reload("workspace");
     } else {
       say("account-status", "Saved.");
     }
@@ -188,7 +192,7 @@ export function account({ ask, newRequest, Refused, reload, back, signOut }) {
     },
     show(next, how, extra, securityMessage = "") {
       render({ ...next, ...extra }, how);
-      if (how === "profile") security.show().then(() => { if (securityMessage) security.tell(securityMessage); });
+      if (how === "profile" || how === "restricted") security.show().then(() => { if (securityMessage) security.tell(securityMessage); });
       else security.hide();
       at("account-title").focus();
     },

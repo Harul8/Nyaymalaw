@@ -25,6 +25,8 @@ class Conversation(Turns):
         self.restore_text_revision = self._writes(H16, "restore_text_revision", self._restore_text_revision)
         self.save_reply = self._writes(H26, "save_reply", self._save_reply)
         self.issue_checked = self._writes(H26, "issue_checked", self._issue_checked)
+        self.earning_witness = self._reads(H26, "earning_witness", self._earning_witness)
+        self.earning_origin = self._reads(H26, "earning_origin", self._earning_origin)
         self.ask_question = self._writes(H27, "ask_question", self._ask_question)
         self.assign_review = self._writes(H68, "assign_review", self._assign_review)
         self.record_review = self._writes(H68, "record_review", self._record_review)
@@ -505,6 +507,34 @@ class Conversation(Turns):
                 db.execute("UPDATE passage SET qualified_review=? WHERE matter=? AND kind='S' AND number=? AND place=?",
                            (review, row["matter"], one.number, one.place))
         return saved
+
+    def _earning_witness(self, db: sqlite3.Connection, *, account: str, turn: str) -> Answer:
+        row = self._owned_turn(db, account, turn)
+        if row["state"] != "done":
+            return {"entry": None}
+        reply = db.execute("""WITH RECURSIVE related(unit) AS (
+                             SELECT ? UNION SELECT a.turn FROM related t JOIN entry q ON q.turn=t.unit
+                             JOIN entry a ON a.matter=q.matter AND a.answers=q.number
+                             WHERE q.matter=? AND q.whose='question' AND a.whose='message')
+                            SELECT e.number FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number
+                            JOIN related t ON t.unit=e.turn
+                            WHERE e.matter=? AND e.whose='reply' ORDER BY e.number DESC LIMIT 1""",
+                           (turn, row["matter"], row["matter"])).fetchone()
+        return {"entry": f"M{reply['number']}" if reply else None}
+
+    def _earning_origin(self, db: sqlite3.Connection, *, account: str, turn: str) -> Answer:
+        row = self._owned_turn(db, account, turn)
+        roots = db.execute("""WITH RECURSIVE related(unit) AS (
+                             SELECT ? UNION SELECT q.turn FROM related t JOIN entry a ON a.turn=t.unit
+                             JOIN entry q ON q.matter=a.matter AND q.number=a.answers
+                             WHERE a.matter=? AND a.whose='message' AND q.whose='question')
+                            SELECT t.unit FROM related t WHERE NOT EXISTS (
+                             SELECT 1 FROM entry a JOIN entry q ON q.matter=a.matter AND q.number=a.answers
+                             WHERE a.matter=? AND a.turn=t.unit AND a.whose='message' AND q.whose='question')""",
+                           (turn, row["matter"], row["matter"])).fetchall()
+        if len(roots) != 1:
+            raise Failure("records.balance_differs", kind="OriginalUnits")
+        return {"unit": roots[0]["unit"]}
 
     def _ask_question(self, db: sqlite3.Connection, *, review: str, reopens: str | None = None,
                       conflict: str | None = None, **fields: Any) -> Answer:

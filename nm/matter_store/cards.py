@@ -454,7 +454,12 @@ H26 = Card(
     {"save_reply": _reply_task,
      "issue_checked": Task("Commit only the exactly assessed candidate.",
                            {**_reply_task.takes, "review": required(fingerprint(), "current candidate assessment receipt"),
-                            "projection": CHECKED_PROJECTION}, _reply_task.gives)},
+                            "projection": CHECKED_PROJECTION}, _reply_task.gives),
+     "earning_witness": Task("Read the original saved completed outcome for settlement, without its content.",
+                             {"account": _account, "turn": _turn},
+                             {"entry": optional(label("M"), "completed original reply, or nothing if uncertain")}),
+     "earning_origin": Task("Find the original entitlement across an explicit linked clarification, without content.",
+                            {"account": _account, "turn": _turn}, {"unit": _turn})},
     failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=4)
 
 H27 = Card(

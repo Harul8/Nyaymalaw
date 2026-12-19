@@ -20,7 +20,7 @@ from nm.front_door import server as front_door
 from nm.front_door import accounts as account_store
 from nm.front_door.door import Parts
 from nm.gateway import Gateway, RehearsalAccess
-from nm.installation import ADDRESS, KEY
+from nm.installation import ADDRESS, KEY, open_rehearsal_positions
 from nm.records import record_failure
 from nm.shared import locking
 from nm.shared.failures import Failure
@@ -54,6 +54,7 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
     """The last four are for the stand-ins. `anyone` lets in everyone who signs in."""
     folder, reached_at = (rehearsal.folder if rehearsal else folder_given(sys.argv)), address()
     claims = None
+    owned_positions = None
     if rehearsal:
         # The actual stand-in web module is separately checked before entry.
         if rehearsal.mode == "password-only":
@@ -61,11 +62,15 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
             anyone = False
         claims = web_page.Claims(scripted_model=True, joining_open=rehearsal.joining_open, sign_in_mode=rehearsal.mode)
     try:
+        if rehearsal and positions is None:
+            owned_positions = positions = open_rehearsal_positions(folder)
         key = locking.find(folder / KEY)
         account_store.upgrade(folder, key)
         store, accounts = matter_store.open_store(folder, key), account_store.Accounts.in_folder(
             folder, key, anyone=anyone, claims=(lambda: claims) if rehearsal else None, positions=positions)
     except Failure as error:
+        if owned_positions:
+            owned_positions.close()
         record_failure(error, part=NAME)
         # The run's own start is already recorded, and an accounts upgrade may have been applied.
         program.tell_recovery(error, NAME, before_writing=False)
@@ -85,6 +90,8 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
     _serve(app, stopping)
     store.close()
     accounts.close()
+    if owned_positions:
+        owned_positions.close()
 
 
 def closed(stopping: threading.Event) -> None:

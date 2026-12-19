@@ -22,6 +22,7 @@ from nm.records.journal import Journal, deadline
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
+from nm.shared.protected_position import Positions
 from nm.web_server import serving
 from standins.gateway import Scripted
 from standins.web_server import add_the_pretend_page, sign_in_page
@@ -42,7 +43,8 @@ M2 = "OCHRE-14. I act for the payee. Give me the documents we need for this cheq
 def disk(tmp_path):
     folder = tmp_path / "store"
     key = installation.make_store(folder)
-    account_files = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION)
+    positions = Positions.make(tmp_path / "positions.db", Key.new())
+    account_files = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION, positions=positions)
     kept = matter_store.open_store(folder, key)
     records.open_book("S2", folder)
     try:
@@ -50,6 +52,7 @@ def disk(tmp_path):
     finally:
         kept.close()
         account_files.close()
+        positions.close()
         records.close()
 
 
@@ -128,7 +131,7 @@ def test_ft2_account_interrupted_commit_preserves_identity(disk, monkeypatch, ph
         assert counts == 1 + (phase == "after")
         assert _rows(folder, "accounts.db", "SELECT count(*) FROM session")[0][0] == counts
         accounts.close()
-        reopened = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION)
+        reopened = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION, positions=accounts.positions)
         try:
             retry = reopened.enter("google", PROVIDER, EMAIL, confirmed=True, issuer=ISSUERS["google"])
             actual = reopened.who(retry)

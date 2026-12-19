@@ -128,13 +128,21 @@ class Security:
         return revision
 
     def _active(self, db, account, session):
-        from nm.front_door.accounts import LONGEST_WITHOUT_USE
+        from nm.front_door.accounts import LONGEST_WITHOUT_USE, restricted, suspended
         user = db.execute("SELECT * FROM session WHERE secret_fingerprint=? AND account=?", (session, account)).fetchone()
         now = clock.now()
         if not user or clock.read(user["ends"]) <= now or clock.read(user["last_used"]) + LONGEST_WITHOUT_USE <= now:
             raise Failure("access.not_signed_in")
         if db.execute("SELECT state FROM profile WHERE account=?", (account,)).fetchone()[0] != "active":
             raise Failure("access.not_yours")
+        if suspended(db, account) != restricted(db, session):
+            raise Failure("access.not_signed_in")
+
+    @staticmethod
+    def _allows(db, account, action):
+        from nm.front_door.accounts import suspended
+        if suspended(db, account) and action not in ("contact", "close_proof"):
+            raise Failure("access.suspended")
 
     def _display_id(self, session):
         return self._key.fingerprint("account device reference", session)
@@ -150,11 +158,16 @@ class Security:
         return methods
 
     def overview(self, account, secret):
+        from nm.front_door.accounts import suspended
         session = self._accounts._mark(secret)
         with self._db.reading() as db:
             self._active(db, account, session)
             kept = state(db, account)
             row = db.execute("SELECT email FROM account WHERE id=?", (account,)).fetchone()
+            if suspended(db, account):
+                return {"email": self._key.unlock(bytes(row["email"]), f"accounts/{account}/email"),
+                        "confirmed": bool(kept["contact_confirmed"]), "revision": kept["revision"],
+                        "restricted": True, "proof_methods": sorted({kind for _, kind in self._methods(db, account)})}
             return {
                 "email": self._key.unlock(bytes(row["email"]), f"accounts/{account}/email"),
                 "confirmed": bool(kept["contact_confirmed"]),
@@ -217,6 +230,7 @@ class Security:
 
         def inspect(db):
             self._active(db, account, session)
+            self._allows(db, account, action)
             done = self._receipt(db, account, session, operation, digest)
             if done:
                 return done, None, None, None
@@ -425,6 +439,7 @@ class Security:
     def _validate(self, db, account, session, operation, expected, digest, action, fields, available, *, accepted=False):
         if not accepted:
             self._active(db, account, session)
+        self._allows(db, account, action)
         done = self._receipt(db, account, session, operation, digest)
         if done:
             return done
@@ -574,6 +589,7 @@ class Security:
 
     @staticmethod
     def _revoke(db, target):
+        db.execute("DELETE FROM restricted_session WHERE session=?", (target,))
         db.execute("DELETE FROM opened_by WHERE session=?", (target,))
         db.execute("DELETE FROM security_challenge WHERE session=?", (target,))
         db.execute("DELETE FROM session WHERE secret_fingerprint=?", (target,))

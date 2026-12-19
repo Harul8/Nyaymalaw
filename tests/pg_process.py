@@ -16,7 +16,7 @@ from nm.front_door import accounts
 from nm.front_door.door import Parts
 from nm.front_door.server import build
 from nm.gateway.cards import PROVIDERS
-from nm.installation import KEY, REHEARSAL_SHAPES
+from nm.installation import KEY, REHEARSAL_SHAPES, open_rehearsal_positions
 from nm.records.book import Book
 from nm.records.journal import Journal
 from nm.shared import clock, locking, rehearsal
@@ -106,9 +106,10 @@ def run():
         store = matter_store.asked_by_card(kept)
         book = stack.enter_context(closing(Book.on_target(role, target("records"), root)))
         observe_recovery(book, role, configuration.get("busy_step"))
-        if role == "web server":
-            access = stack.enter_context(closing(accounts.Accounts.on_target(target("accounts"), key, anyone=True,
-                         claims=lambda: web_page.Claims(scripted_model=True, joining_open=True, sign_in_mode="scripted"))))
+        positions = stack.enter_context(closing(open_rehearsal_positions(root)))
+        access = stack.enter_context(closing(accounts.Accounts.on_target(target("accounts"), key, anyone=True,
+                         claims=lambda: web_page.Claims(scripted_model=True, joining_open=True, sign_in_mode="scripted"),
+                         positions=positions)))
 
         def open_book(_role, _root):
             records._book = book
@@ -119,7 +120,15 @@ def run():
             program.when_asked_to_stop(stopping, kept.stop_waiting)
             gateway = Scripted(takes=ONE_CALL_TAKES_SECONDS)
             if role == "worker":
-                engine = Engine(store, gateway, LibraryStandIn(store), Checks(store), GoOn(store))
+                def guard(account, turn, hold):
+                    if hold is None or store.renew(account=account, turn=turn, hold=hold, seconds=120)["held"] != "yes":
+                        raise Failure("access.not_yours", kind="WorkerChanged")
+                    access.allowance.guard(account, store.earning_origin(account=account, turn=turn)["unit"], hold)
+                def settle_checked(account, turn, entry):
+                    access.allowance.complete_checked(account, store.earning_origin(account=account, turn=turn)["unit"], entry)
+                access.allowance.reconcile_checked(store.earning_witness)
+                engine = Engine(store, gateway, LibraryStandIn(store), Checks(store), GoOn(store),
+                                before_model=guard, finish_work=settle_checked)
                 Loop(Runner(store, engine).next_work, say=lambda words: records.say(role, words)).run(stopping)
             else:
                 app = build(Parts(store=store, accounts=access, who_is=gateway.who_is,

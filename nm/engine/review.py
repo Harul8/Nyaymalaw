@@ -20,12 +20,14 @@ ASSESSMENT = {
 
 
 class IndependentReader:
-    def __init__(self, store, gateway, tools, setting):
+    def __init__(self, store, gateway, tools, setting, *, before_model=None, protected=False):
         self.store = store
         self.call = H29.uses("call_model", gateway.call_model)
         self.gateway = gateway
         self.tools = tools
         self.setting = setting
+        self.before_model = before_model
+        self.protected = protected
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
                projection=None):
@@ -82,8 +84,11 @@ class IndependentReader:
                     return None
                 with records.step(step, part="engine", agent="reviewer", bound=round(H29.bound), belongs_to=turn, **scope) as observed:
                     try:
+                        if self.before_model:
+                            self.before_model(account, turn, hold)
                         response = self.call(**vars(self.setting), version=self.setting.version, material=material, rounds=rounds,
-                                             tools=self.tools.review_offered, shape=json.dumps(schema_of(ASSESSMENT)), step=step, turn=turn, **scope)
+                                             tools=self.tools.review_offered, shape=json.dumps(schema_of(ASSESSMENT)), step=step, turn=turn, **scope,
+                                             **({"hold": hold} if self.protected else {}))
                     except Exception as error:
                         save(step, "failed", code=seen(error).code)
                         raise

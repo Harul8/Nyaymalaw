@@ -43,14 +43,17 @@ class Engine:
     and `go_on` says whether the next step may start."""
 
     def __init__(self, store: SimpleNamespace, gateway: Any, library: Any, checks: Any, go_on: Any,
-                 *, reviewer: Any = None, review_setting=REVIEWER, lead_setting=LEAD):
+                 *, reviewer: Any = None, review_setting=REVIEWER, lead_setting=LEAD,
+                 before_model=None, before_issue=None, finish_work=None):
         tools = Tools(library, Calculations(store), store)
         self._with = SimpleNamespace(
             store=store, tools=tools, call_model=H29.uses("call_model", gateway.call_model), check=H24.uses("check", checks.check),
             withhold=H24.uses("withhold", checks.withhold), may_i_go_on=H49.uses("may_i_go_on", go_on.may_i_go_on),
-            reader=IndependentReader(store, reviewer, tools, review_setting) if reviewer is not None else None,
+            reader=IndependentReader(store, reviewer, tools, review_setting, before_model=before_model,
+                                     protected=bool(before_model or before_issue)) if reviewer is not None else None,
             setting=lead_setting, validate_step=getattr(gateway, "validate_step", None),
-            synthetic=getattr(gateway, "synthetic", False))
+            synthetic=getattr(gateway, "synthetic", False), before_model=before_model,
+            before_issue=before_issue or before_model, finish_work=finish_work)
         self.run_turn = H15.provides("run_turn", lambda **turn: _Turn(self._with, **turn).run())
 
 
@@ -227,11 +230,13 @@ class _Turn:
             if started["saved"] != "saved" or not self._holds_turn():
                 return None
             try:
+                if self._using.before_model:
+                    self._using.before_model(self._about["account"], self._turn, self._hold)
                 answer = self._using.call_model(
                     **vars(self._using.setting), version=self._using.setting.version,
                     material=[*self._opening, *self._resumed, f"Today is {clock.today():%A, %d %B %Y}, in India."],
                     rounds=list(self._rounds), tools=self._using.tools.offered, shape=json.dumps(schema_of(HAND_IN), ensure_ascii=False),
-                    turn=self._turn, step=step, **self._whose)
+                    turn=self._turn, step=step, **self._whose, **({"hold": self._hold} if self._using.before_issue else {}))
             except Exception as error:
                 self._observe_step(step, state="failed", code=seen(error).code)
                 raise
@@ -305,6 +310,8 @@ class _Turn:
         common = dict(self._about, hold=self._hold, words=words, form=fields["form"], name=fields.get("name"),
                       instructions=sorted(self._versions | {self._using.setting.version}), models=sorted(self._models), request=identifiers.new("request"),
                       expected_revision=self._read_revision)
+        if self._using.before_issue:
+            self._using.before_issue(self._about["account"], self._turn, self._hold)
         if self._using.reader is not None:
             if self._using.validate_step is not None:
                 self._using.validate_step(**self._whose, turn=self._turn, step=self._step(number), job="lead")
@@ -327,6 +334,8 @@ class _Turn:
                 self._using.validate_step(**self._whose, turn=self._turn, step=self._step(number), job="lead")
             common["instructions"].append(reviewed["setting"])
             common["projection"] = projection
+            if self._using.before_issue:
+                self._using.before_issue(self._about["account"], self._turn, self._hold)
             if fields["form"] == "question":
                 saved = self._store.ask_question(**common, review=reviewed["receipt"], reopens=fields.get("reopens"), conflict=fields.get("conflict"))
                 if saved.get("repeat"):
@@ -341,6 +350,8 @@ class _Turn:
             saved = self._store.save_reply(**common)
         else:
             raise Failure("gateway.instructions_not_approved", kind="ReviewMissing")
+        if self._using.finish_work and saved["saved"] == "yes" and fields["form"] != "question":
+            self._using.finish_work(self._about["account"], self._turn, saved["entry"])
         return {"saved": saved["saved"], "entry": saved.get("entry"), **({"stale": "yes"} if saved.get("stale") else {})}
 
 

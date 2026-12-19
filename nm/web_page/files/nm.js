@@ -5,6 +5,7 @@ import { laidOut, quotedBefore, withMarked } from "/static/reply.js";
 import { papers, originalMedia, originalNotes, retireAudio } from "/static/papers.js";
 import { emailAccess } from "/static/email-access.js";
 import { account } from "/static/account.js";
+import { ownerPanel } from "/static/owner.js";
 
 const at = (id) => document.getElementById(id);
 const FIRST_TRY = 2000, SLOWEST_TRY = 30000, SEND_TRIES = 3;
@@ -16,6 +17,7 @@ const NOT_SIGNED_IN = {
 const DOING = { waiting: "NM at work", running: "NM at work", paused: "paused", stopped: "stopped" };
 
 const page = { value: null, matter: null, last: 0, revision: 0, stream: null, tries: 0, timer: null, sending: false, view: null, held: false };
+let balanceRequest, balanceAgain = false;
 const COMMAND_VERSION = 3;
 let serverView, viewTail = Promise.resolve(), navigation = 0;
 const pendingMessages = new Map();
@@ -38,6 +40,34 @@ async function ask(address, change, keepalive = false, signal, view = null) {
   const said = await answer.json().catch(() => ({}));
   if (answer.status === 401) signInAgain();
   throw new Refused(answer.status, said.told ?? "Something went wrong.");
+}
+
+function refreshAllowance() {
+  if (!page.value || page.restricted || !at("owner-panel").hidden || at("again").open) return;
+  const value = page.value;
+  if (balanceRequest) { balanceAgain = true; return balanceRequest; }
+  balanceRequest = (async () => {
+    try {
+      const balance = await ask("/api/allowance");
+      if (page.value !== value || page.restricted || at("again").open || !at("owner-panel").hidden) return;
+      const percent = balance.funded > 0 ? Math.floor(balance.available * 100 / balance.funded) : 0;
+      at("allowance-values").textContent = `Allowance: ${balance.available} available · ${balance.held} held · ${balance.settled} settled units (${percent}% remaining)`;
+      const reason = balance.available === 0
+        ? "New work waits for allowance. Ask the owner for more. Covered work can continue."
+        : percent <= 20 ? "Your available allowance is low. Ask the owner for more if needed." : "";
+      say("allowance-reason", reason);
+      at("allowance-panel").hidden = false;
+    } catch (error) {
+      if (page.value !== value || page.restricted || at("again").open) return;
+      at("allowance-values").textContent = "Allowance could not be confirmed. New charges wait.";
+      say("allowance-reason", "Retry when the account is recovered.");
+      at("allowance-panel").hidden = false;
+    } finally {
+      balanceRequest = null;
+      if (balanceAgain) { balanceAgain = false; refreshAllowance(); }
+    }
+  })();
+  return balanceRequest;
 }
 
 // A reply may arrive after another tab has changed its cookies and command view.
@@ -308,6 +338,7 @@ function showProgress(news) {
 }
 
 async function showMatters() {
+  if (page.restricted || !at("owner-panel").hidden) return false;
   const view = page.view, value = page.value, visit = navigation;
   const same = () => visit === navigation && page.view === view && page.value === value && !at("again").open;
   if (!value || !same()) return false;
@@ -349,6 +380,7 @@ function takeStatus(news) {
   page.revision = Math.max(page.revision ?? 0, news.revision);
   showProgress(news);
   page.papers?.ready();
+  refreshAllowance();
 }
 
 function take(news) {
@@ -369,6 +401,7 @@ function take(news) {
   showBoard(news.board);
   showProgress(news);
   page.papers?.ready();
+  refreshAllowance();
   at("send").disabled = page.sending || page.paperStaged || page.held;
   if (news.entries.length) at("conversation").lastElementChild.scrollIntoView({ block: "nearest" });
 }
@@ -594,6 +627,7 @@ async function open(matter) {
 }
 
 function openWhatTheAddressSays() {
+  if (page.restricted || !at("owner-panel").hidden) return;
   const matter = location.hash.slice(1);
   at("write").hidden = false;
   open(matter || null).then(() => at(matter ? "matter-name" : "start-title").focus({ preventScroll: true })).catch(() => {});
@@ -658,6 +692,7 @@ async function send(event) {
       return say("send-told", "NM cannot confirm receipt. Your message is still in the box. Retry it unchanged.");
     }
     pendingMessages.delete(from);
+    refreshAllowance();
     if (page.view === view) page.revision = Math.max(page.revision ?? 0, saved.number);
     say("send-told");
     drafts.delete(from);
@@ -686,6 +721,9 @@ async function send(event) {
 function signInAgain() {
   if (page.value && !at("again").open) {
     accountView.retire();
+    ownerView.hide();
+    at("allowance-values").textContent = "";
+    at("allowance-panel").hidden = true;
     stopFollowing();
     closeReading(false);
     page.papers?.clear();
@@ -721,6 +759,9 @@ function retirePrivate() {
   say("connection");
   document.title = "Nyaymalaw";
   at("work").hidden = at("places").hidden = true;
+  ownerView.hide();
+  at("allowance-values").textContent = "";
+  at("allowance-panel").hidden = true;
   signInAgain();
 }
 
@@ -729,7 +770,7 @@ async function verifySession(signal) {
   const value = page.value, me = await ask("/api/me", undefined, false, signal);
   if (value !== page.value) return false;
   if (!me.signed_in) { signInAgain(); return false; }
-  if (me.person !== page.person || (!at("again").open && me.page_value !== value)) {
+  if (me.person !== page.person || Boolean(me.restricted) !== Boolean(page.restricted) || (!at("again").open && me.page_value !== value)) {
     retirePrivate();
     location.replace(location.pathname);
     return false;
@@ -751,7 +792,7 @@ async function seeWhetherSignedInAgain() {
   const me = await ask("/api/me").catch(() => ({}));
   if (!me.signed_in) return;
   // Someone else has signed in: nothing of the first person's stays on the screen.
-  if (me.person !== page.person) {
+  if (me.person !== page.person || me.restricted) {
     retirePrivate();
     return location.replace(location.pathname);
   }
@@ -806,6 +847,13 @@ async function begin(changed = null) {
   at("sign-in").hidden = true;
   page.value = me.page_value;
   page.person = me.person;
+  page.restricted = Boolean(me.restricted);
+  at("open-owner").hidden = !me.owner || page.restricted;
+  if (page.restricted) {
+    at("places").hidden = at("work").hidden = at("recent").hidden = true;
+    return accountView.show(me.account, "restricted", accountExtras(me),
+      securityResult === "saved" ? "Change saved." : securityResult ? "The account change could not be confirmed." : "");
+  }
   // Registering reaches no matter and no workspace: only the registration screen and sign-out (S24).
   if (me.account?.state !== "active") {
     at("places").hidden = at("work").hidden = true;
@@ -822,6 +870,7 @@ async function begin(changed = null) {
   if (me.paper_evaluation) page.papers = papers(page, ask, newRequest, currentView);
   at("contact-status").hidden = !me.contact_unconfirmed;
   at("work").hidden = at("places").hidden = false;
+  refreshAllowance();
   if (changed) say("password-changed", `Your password was changed on ${when(changed)}.`);
   // In the workspace the name starts a matter: leaving for the public pages would lose what is being written.
   at("name").href = "#";
@@ -852,6 +901,7 @@ function showNoticeChanged(standing) {
 async function refreshAccount(how) {
   const me = await ask("/api/me");
   if (!me.signed_in) return location.replace(location.pathname);
+  if (me.restricted) return accountView.show(me.account, "restricted", accountExtras(me));
   if (me.account.state !== "active") return accountView.show(me.account, "register", accountExtras(me));
   showNoticeChanged(me.account);
   if (how === "profile") return accountView.show(me.account, "profile", accountExtras(me));
@@ -869,13 +919,28 @@ function signOutHere() {
 }
 
 const accountView = account({ ask, newRequest, Refused, reload: refreshAccount, signOut: signOutHere,
-                              back: () => { at("work").hidden = false; refreshAccount("work-banner").catch(() => {}); } });
+                              back: () => { at("work").hidden = at("places").hidden = false; refreshAccount("work-banner").catch(() => {}); refreshAllowance(); } });
+const ownerView = ownerPanel({ ask, newRequest, Refused });
+
+at("open-owner").addEventListener("click", () => {
+  if (page.restricted) return;
+  stopFollowing();
+  closeReading(false);
+  at("account").hidden = at("work").hidden = at("recent").hidden = true;
+  ownerView.show();
+});
+at("owner-back").addEventListener("click", () => {
+  ownerView.hide();
+  at("work").hidden = false;
+  openWhatTheAddressSays();
+});
 
 async function openProfile() {
   const me = await ask("/api/me");
   if (!me.signed_in) return;
+  ownerView.hide();
   at("work").hidden = true;
-  accountView.show(me.account, me.account.state === "active" ? "profile" : "register", accountExtras(me));
+  accountView.show(me.account, me.restricted ? "restricted" : me.account.state === "active" ? "profile" : "register", accountExtras(me));
 }
 
 at("open-profile").addEventListener("click", () => openProfile().catch(() => {}));
@@ -891,7 +956,7 @@ window.addEventListener("hashchange", openWhatTheAddressSays);
 window.addEventListener("focus", async () => {
   try {
     if (at("again").open) await seeWhetherSignedInAgain();
-    else if (await verifySession()) await showMatters();
+    else if (await verifySession() && !page.restricted && at("owner-panel").hidden) { await showMatters(); refreshAllowance(); }
   } catch { /* An offline tab cannot establish a new identity. */ }
 });
 begin();

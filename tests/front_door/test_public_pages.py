@@ -108,7 +108,8 @@ def _effects(nm):
         return {table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
                 for table in ("account", "session", "way_in", "password", "email_join", "email_code",
                               "identity", "profile", "acceptance", "activation", "operation", "sign_in_check", "opened_by", "owner",
-                              "account_security", "identity_address", "retired_identity", "security_challenge", "security_receipt", "security_pending")}
+                              "account_security", "identity_address", "retired_identity", "security_challenge", "security_receipt", "security_pending",
+                              "registration_pending", "trial_mark", "allowance", "allowance_work", "allowance_adjustment", "actual_expense")}
 
 
 def test_ft24_notice_index_is_current_public_and_has_immutable_earlier_text(whole):

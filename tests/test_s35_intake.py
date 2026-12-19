@@ -20,6 +20,8 @@ from standins.gateway import Scripted
 from nm.paper_reader import Clearance, Reader, PART
 from nm.shared import identifiers
 from nm.shared.failures import Failure
+from nm.shared.locking import Key
+from nm.shared.protected_position import Positions
 from tests.pg_rehearsal import import_synthetic, temporary_cluster
 from tests.test_s2_invariants import _served
 from tests.test_s3_invariants import _browser
@@ -70,13 +72,15 @@ def _request():
 def _exercise(tmp_path, documents=(NOTICE, TWIN), select=lambda text: text, *, target=None, **reader_settings):
     folder = tmp_path / "store"
     key = installation.make_store(folder)
+    positions = Positions.make(tmp_path / "positions.db", Key.new())
     if target:
         import_synthetic(target, folder)
         records._book = records.Book.on_target("S35", target.target("records"), tmp_path)
-        accounts = Accounts.on_target(target.target("accounts"), key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION)
+        accounts = Accounts.on_target(target.target("accounts"), key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION,
+                                      positions=positions)
     else:
         records.open_book("S35", folder)
-        accounts = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION)
+        accounts = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION, positions=positions)
     case = SimpleNamespace(folder=folder, accounts=accounts, outcome="clean", scanned=[], cited=[])
     secret = accounts.enter("google", "google-first-advocate", "first.advocate@example.com", confirmed=True, issuer=ISSUERS["google"])
     case.account = accounts.who(secret)
@@ -98,6 +102,7 @@ def _exercise(tmp_path, documents=(NOTICE, TWIN), select=lambda text: text, *, t
     finally:
         case.kept.close()
         accounts.close()
+        positions.close()
         records.close()
 
 

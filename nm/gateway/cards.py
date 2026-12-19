@@ -49,6 +49,7 @@ H29 = Card(
         "step": required(step_name(), "the step's stable name"),
         "account": required(identifier("user"), "the account"),
         "matter": required(identifier("matter"), "the matter"),
+        "hold": optional(whole_number(1), "current worker claim for the protected dispatch"),
     }, gives={
         "output": required(words(), "what the model wrote, as it came. Empty when it only asked for its tools"),
         "asks": required(many(group(asking=required(_asking, "its number, which the answer names"), tool=required(words(), "the tool"),

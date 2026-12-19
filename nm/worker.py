@@ -17,11 +17,13 @@ from nm import matter_store, program
 from nm.authority_sources import Library
 from nm.checks import Checks
 from nm.engine import Engine
+from nm.front_door.accounts import Accounts, upgrade
 from nm.gateway import Gateway
-from nm.installation import KEY
+from nm.installation import KEY, open_rehearsal_positions
+from nm.matter_store.cards import H26
 from nm.records import say
-from nm.shared import locking
-from nm.shared.failures import ROOT
+from nm.shared import clock, locking
+from nm.shared.failures import ROOT, Failure
 from nm.shared.place import folder_given
 from nm.shared.rehearsal import Rehearsal
 from nm.turn_runner import GoOn
@@ -36,17 +38,51 @@ def library_place() -> Path:
 
 
 def work(stopping: threading.Event, gateway: Any = None, library: Callable[[SimpleNamespace], Any] | None = None,
-         *, rehearsal: Rehearsal | None = None) -> None:
+         *, rehearsal: Rehearsal | None = None, positions=None) -> None:
     """`gateway`, and the `library` made with the store, are given where a stand-in takes the real one's place."""
     folder = rehearsal.folder if rehearsal else folder_given(sys.argv)
-    kept = matter_store.open_store(folder, locking.find(folder / KEY))
+    key = locking.find(folder / KEY)
+    own_positions = positions is None and rehearsal is not None
+    if own_positions:
+        positions = open_rehearsal_positions(folder)
+    upgrade(folder, key)
+    access = Accounts.in_folder(folder, key, positions=positions)
+    kept = matter_store.open_store(folder, key)
     store = matter_store.asked_by_card(kept)
     program.when_asked_to_stop(stopping, kept.stop_waiting)
-    chosen = gateway or Gateway(folder)
+    allowance = access.allowance
+    origin = H26.uses("earning_origin", store.earning_origin)
+
+    def guard(account, turn, hold):
+        if hold is None or store.renew(account=account, turn=turn, hold=hold, seconds=120)["held"] != "yes":
+            raise Failure("access.not_yours", kind="WorkerChanged")
+        allowance.guard(account, origin(account=account, turn=turn)["unit"], hold)
+
+    def settle_checked(account, turn, entry):
+        allowance.complete_checked(account, origin(account=account, turn=turn)["unit"], entry)
+
+    chosen = gateway or Gateway(folder, before_model=guard)
     engine = Engine(store, chosen, library(store) if library else Library(store, library_place()), Checks(store), GoOn(store),
-                    reviewer=chosen if isinstance(chosen, Gateway) else None)
-    Loop(Runner(store, engine).next_work, say=lambda words: say(NAME, words)).run(stopping)
-    kept.close()
+                    reviewer=chosen if isinstance(chosen, Gateway) else None,
+                    before_model=guard if gateway is not None else None,
+                    before_issue=guard, finish_work=settle_checked)
+    runner = Runner(store, engine)
+    earning = H26.uses("earning_witness", store.earning_witness)
+    next_reconciliation = 0.0
+
+    def next_work():
+        nonlocal next_reconciliation
+        if clock.running_seconds() >= next_reconciliation:
+            allowance.reconcile_checked(earning)
+            next_reconciliation = clock.running_seconds() + 60
+        return runner.next_work()
+    try:
+        Loop(next_work, say=lambda words: say(NAME, words)).run(stopping)
+    finally:
+        kept.close()
+        access.close()
+        if own_positions:
+            positions.close()
 
 
 if __name__ == "__main__":

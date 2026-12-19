@@ -15,7 +15,7 @@ _belongs_to = identifier("turn", "job", "request")
 _step = either(
     written_as("a numbered engine step", r"turn-[23456789abcdefghijkmnpqrstuvwxyz]{16}/(?:lead/[0-9]+|library/[0-9]+/[0-9]+|review/[0-9]+/[0-9]+|review-source/[0-9]+/[0-9]+/[0-9]+)"),
     one_of("run", "exception", "H1 start", "H1 return", "H1 session", "H1 sign_out", "H1 email_access", "H51 settle", "H56 request", "H56 overview",
-           "H56 return", "H75 notice", "H2 send", "H3 send",
+           "H56 return", "H52 balance", "H59 overview", "H59 adjust", "H59 settings", "H70 reconcile", "H2 send", "H3 send",
            "H2 view_current", "H2 view_open", "H3 view_current", "H3 view_open", "H3 view_close", "H3 send_in_view",
            "H2 control", "H6 control", "H48 control", "H48 control_in_view", "H23 save_calculation", "H23 calculation_current", "H50 calculate",
            "H2 paper_start", "H2 paper_part", "H2 paper_finalise", "H2 paper_cancel", "H2 paper_submit",
@@ -27,7 +27,8 @@ _step = either(
            "H5 follow", "H7 list", "H7 list_position", "H7 open", "H7 passage", "H7 check_read_view", "H7 status_in_view", "H7 open_in_view",
            "H7 passage_in_view", "H7 paper_pages_in_view", "H65 list", "H65 open", "H65 passage", "H15 run_turn", "H16 read_inbox",
            "H16 protected_text_revision", "H16 restore_text_revision", "H19 search",
-           "H23 give_out", "H23 name_dispute", "H23 resolve", "H23 shown", "H23 admit_supplied", "H23 supplied_current", "H23 supplied_context", "H26 save_reply", "H26 issue_checked", "H27 ask_question", "H68 assign_review", "H68 record_review",
+           "H23 give_out", "H23 name_dispute", "H23 resolve", "H23 shown", "H23 admit_supplied", "H23 supplied_current", "H23 supplied_context",
+           "H26 save_reply", "H26 issue_checked", "H26 earning_origin", "H26 earning_witness", "H27 ask_question", "H68 assign_review", "H68 record_review",
            "H28 find_step", "H28 save_step",
            "H33 who_is", "H34 write", "H44 conversation", "H44 disputes", "H48 waiting", "H48 running", "H48 claim",
            "H48 renew", "H48 set", "H48 stop", "H48 continue", "H55 mail_join", "H55 mail_device", "H55 mail_reset",

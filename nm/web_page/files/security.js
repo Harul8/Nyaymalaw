@@ -49,7 +49,7 @@ export function securityPanel({ ask, newRequest, reload, Refused }) {
     const wrap = document.createElement("label");
     const select = document.createElement("select");
     select.name = "proof_provider";
-    for (const provider of new Set(view.methods.map((method) => method.provider))) {
+    for (const provider of new Set(view.restricted ? view.proof_methods : view.methods.map((method) => method.provider))) {
       if (!view.providers.includes(provider)) continue;
       const option = document.createElement("option");
       option.value = provider;
@@ -82,7 +82,8 @@ export function securityPanel({ ask, newRequest, reload, Refused }) {
       paragraph("Choose 6 to 12 characters. Keep a sign-in method you can use.", form);
     }
     if (action !== "revoke") {
-      if (view.methods.some((method) => method.provider === "password")) field("Current password", "password", "password");
+      if (view.restricted ? view.proof_methods.includes("password") : view.methods.some((method) => method.provider === "password"))
+        field("Current password", "password", "password");
       else selectProof();
     }
     const confirm = document.createElement("button");
@@ -129,9 +130,11 @@ export function securityPanel({ ask, newRequest, reload, Refused }) {
 
   function draw(found) {
     view = found;
+    heading.textContent = view.restricted ? "Contact details" : "Sign-in and devices";
     body.replaceChildren();
     paragraph(`Contact email: ${view.email} (${view.confirmed ? "confirmed by its provider" : "unconfirmed"})`);
     button("Change contact email", () => edit("contact", {}, "If you use a password, this also changes its sign-in address."));
+    if (view.restricted) return;
     for (const method of view.methods) {
       const row = document.createElement("p");
       row.append(title[method.provider] + " ");

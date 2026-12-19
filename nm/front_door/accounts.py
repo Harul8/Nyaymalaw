@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from nm import web_page
-from nm.front_door import registration, security
+from nm.front_door import allowance, registration, security
+from nm import records
 from nm.shared import clock, identifiers
 from nm.shared.database import Database, Shape
 from nm.shared.failures import Failure
@@ -59,11 +60,16 @@ SECOND_SHAPE = Shape("accounts", 2, FIRST_SHAPE.tables + ";\n".join(_EMAIL_TABLE
 #: S24: identities by issuer and subject, profiles, notices and each acceptance, the day's activations, H51 operations, one-use sign-in
 #: checks, which identity opened a session, and the owner's designated identity.
 THIRD_SHAPE = Shape("accounts", 3, SECOND_SHAPE.tables + ";\n".join(registration.TABLES) + ";\n")
-SHAPE = Shape("accounts", 4, THIRD_SHAPE.tables + ";\n".join(security.TABLES) + ";\n")
+FOURTH_SHAPE = Shape("accounts", 4, THIRD_SHAPE.tables + ";\n".join(security.TABLES) + ";\n")
+_RESTRICTED_SESSIONS = """CREATE TABLE restricted_session (
+  session TEXT PRIMARY KEY REFERENCES session, made TEXT NOT NULL) STRICT"""
+_ALLOWANCE_TABLES = (*allowance.TABLES, _RESTRICTED_SESSIONS)
+SHAPE = Shape("accounts", 5, FOURTH_SHAPE.tables + ";\n".join(_ALLOWANCE_TABLES) + ";\n")
 
 #: Starting values, from part 2, section 5.
 LONGEST_SESSION = timedelta(hours=12)
 LONGEST_WITHOUT_USE = timedelta(hours=2)
+RESTRICTED_LIFE = timedelta(minutes=10)
 #: A session's last use is written at most this often, so that reading a page is not a write each time.
 USE_NOTED_EVERY = timedelta(minutes=1)
 
@@ -80,6 +86,10 @@ def write_account(db, key: Key, email: str, address: str, now: str, state: str =
     db.execute("INSERT INTO account VALUES (?, ?, ?, ?, ?, ?)", (account, locked, address, now, now, Stamp(format=1).text()))
     registration.make_profile(db, account, state, now)
     security.new_account(db, account, address)
+    if state == "active":
+        # A carried-in account is not a new eligible registration. A discretionary grant is available to the owner.
+        db.execute("INSERT INTO allowance(account,settled,revision,plan,plan_begins,plan_ends,suspended) VALUES (?,0,0,0,NULL,NULL,0)",
+                   (account,))
     return account
 
 
@@ -87,9 +97,22 @@ def open_session(db, key: Key, account: str, now) -> str:
     secret = new_secret()
     at = clock.written(now)
     db.execute("UPDATE account SET last_signed_in = ? WHERE id = ?", (at, account))
+    mark = key.fingerprint("session", secret)
+    limited = suspended(db, account)
     db.execute("INSERT INTO session VALUES (?, ?, ?, ?, ?)",
-               (key.fingerprint("session", secret), account, at, at, clock.written(now + LONGEST_SESSION)))
+               (mark, account, at, at, clock.written(now + (RESTRICTED_LIFE if limited else LONGEST_SESSION))))
+    if limited:
+        db.execute("INSERT INTO restricted_session VALUES (?,?)", (mark, at))
     return secret
+
+
+def suspended(db, account: str) -> bool:
+    row = db.execute("SELECT suspended FROM allowance WHERE account=?", (account,)).fetchone()
+    return bool(row and row[0])
+
+
+def restricted(db, mark: str) -> bool:
+    return db.execute("SELECT 1 FROM restricted_session WHERE session=?", (mark,)).fetchone() is not None
 
 
 def upgrade(folder: Path, key: Key) -> bool:
@@ -106,7 +129,13 @@ def upgrade(folder: Path, key: Key) -> bool:
     except Failure as later:
         if later.code != "store.version_unknown":
             raise
-    return Database.upgrade(folder / NAME, THIRD_SHAPE, SHAPE, security.UPGRADE, key=key) or changed
+    try:
+        changed = Database.upgrade(folder / NAME, THIRD_SHAPE, FOURTH_SHAPE, security.UPGRADE, key=key) or changed
+    except Failure as later:
+        if later.code != "store.version_unknown":
+            raise
+    settings_seed = f"INSERT INTO allowance_settings VALUES (1, {allowance.TRIAL}, {registration.JOINS_A_DAY}, 0)"
+    return Database.upgrade(folder / NAME, FOURTH_SHAPE, SHAPE, (*_ALLOWANCE_TABLES, settings_seed), key=key) or changed
 
 
 class Accounts:
@@ -118,10 +147,106 @@ class Accounts:
         self._database, self._key, self._anyone = database, key, anyone
         self.positions = positions
         self.public_claims = claims or (lambda: web_page.CLOSED)
-        self.registration = registration.Registration(database, key, grant)
+        self.registration = registration.Registration(
+            database, key, grant,
+            prepare_activation=self._prepare_activation if positions is not None and grant is None else None,
+            apply_activation=allowance.apply_activation if positions is not None and grant is None else None,
+            refresh_settings=lambda: self.allowance.settings() if positions is not None else None)
         self._database.write(lambda db: registration.seed_notices(db, clock.written(clock.now())))
         self._database.write(security.seed)
+        self._database.write(allowance.seed_settings)
         self.security = security.Security(self)
+        self.allowance = allowance.Allowance(database, key, positions)
+        self._allowance_held: set[str] = set()
+        self._registration_held: set[str] = set()
+        self._restore_registrations()
+        self._recover_accounts()
+
+    def _restore_registrations(self):
+        if self.positions is None:
+            return
+        with self._database.reading() as db:
+            candidates = db.execute("SELECT p.account,s.original_address FROM profile p JOIN account_security s ON s.account=p.account "
+                                    "LEFT JOIN registration_pending r ON r.account=p.account WHERE p.state='registering' AND r.account IS NULL").fetchall()
+        for row in candidates:
+            account, mark = row["account"], row["original_address"]
+            try:
+                protected = self.positions.read(f"trial/{mark}")
+                if protected is None or protected.payload.get("account") != account:
+                    protected = self.positions.read(f"activation/{account}")
+                if protected is None:
+                    continue
+                if protected.payload.get("account") != account or protected.payload.get("mark") != mark:
+                    raise Failure("access.keeping_failed", kind="RegistrationPosition")
+                self.registration.restore_pending(account, protected)
+            except Failure as error:
+                self._registration_held.add(account)
+                records.record_failure(error, part="front door", step="H51 settle", account=account)
+
+    def _grant_trial(self, db, account, now):
+        if self.positions is None:
+            raise Failure("access.keeping_failed", kind="AllowanceProtection")
+        return allowance.grant_trial(db, account, now, security.state(db, account)["original_address"], self.positions)
+
+    def _prepare_activation(self, account, operation, digest, made, trial, registration):
+        with self._database.reading() as db:
+            mark = security.state(db, account)["original_address"]
+        return allowance.prepare_activation(self.positions, account=account, mark=mark, operation=operation,
+                                            digest=digest, made=made, trial=trial, registration=registration)
+
+    def _recover_accounts(self):
+        with self._database.reading() as db:
+            accounts = db.execute("SELECT p.account, a.account AS existing, g.made AS activated FROM profile p "
+                                  "LEFT JOIN allowance a ON a.account=p.account LEFT JOIN activation g ON g.account=p.account "
+                                  "WHERE p.state='active' ORDER BY g.made,p.account").fetchall()
+        for row in accounts:
+            account = row["account"]
+            try:
+                if row["existing"] is None:
+                    if row["activated"]:
+                        if self.positions is None:
+                            # Existing S24 users retain reads while the original grant waits for protection.
+                            continue
+                        self._database.write(lambda db: self._grant_trial(db, account, clock.now()))
+                    else:
+                        self._database.write(lambda db: db.execute(
+                            "INSERT INTO allowance(account,settled,revision,plan,plan_begins,plan_ends,suspended) VALUES (?,0,0,0,NULL,NULL,0) "
+                            "ON CONFLICT DO NOTHING", (account,)))
+                self.recover_allowance(account)
+            except Failure as error:
+                self._allowance_held.add(account)
+                records.record_failure(error, part="front door", step="H52 balance", account=account)
+
+    def recover_allowance(self, account):
+        """Before fresh entry, reconcile any independently protected suspension or lift."""
+        if account in self._registration_held:
+            raise Failure("access.keeping_failed", kind="RegistrationPosition")
+        def recover(db):
+            row = db.execute("SELECT protected_sequence FROM allowance WHERE account=?", (account,)).fetchone()
+            if row:
+                if row[0] and self.positions is None:
+                    raise Failure("access.keeping_failed", kind="AllowanceProtection")
+                self.allowance.recover(db, account)
+        try:
+            self._database.write(recover)
+        except Failure:
+            self._allowance_held.add(account)
+            raise
+        self._allowance_held.discard(account)
+
+    def _current_allowance_authority(self, account):
+        """The offline witness is local and independent. A matching head is read-only."""
+        with self._database.reading() as db:
+            position = db.execute("SELECT protected_sequence FROM allowance WHERE account=?", (account,)).fetchone()
+        if position is None:
+            return
+        if self.positions is None:
+            if position[0]:
+                raise Failure("access.keeping_failed", kind="AllowanceProtection")
+            return
+        head = self.positions.read(f"allowance/{account}")
+        if position[0] != (head.sequence if head else 0) or account in self._allowance_held:
+            self.recover_allowance(account)
 
     @classmethod
     def in_folder(cls, folder: Path, key: Key, *, anyone: bool = False,
@@ -140,7 +265,7 @@ class Accounts:
     def email_access(self, send: Callable[[Delivery], None] | None = None) -> EmailAccess:
         from nm.front_door.email_access import EmailAccess
 
-        return EmailAccess(self._database, self._key, send, self.joining_open, self.security)
+        return EmailAccess(self._database, self._key, send, self.joining_open, self.security, self.recover_allowance)
 
     def joining_open(self) -> bool:
         return web_page.allows_joining(self.public_claims())
@@ -168,6 +293,8 @@ class Accounts:
             if known is None:
                 known = db.execute("SELECT account FROM way_in WHERE number_fingerprint=? AND provider=?", (legacy, provider)).fetchone()
         known_account = known[0] if known else None
+        if known_account:
+            self.recover_allowance(known_account)
         known_revision = self.security.authenticate(known_account) if known_account else 0
 
         def authenticate(db):
@@ -206,7 +333,7 @@ class Accounts:
                 if confirmed:
                     db.execute("INSERT INTO identity_address VALUES (?,?)", (identity, self._address(email)))
             current = security.state(db, account)
-            if self.security.held(db, account) or current["revision"] != known_revision or issued_sequence < current["changed_sequence"]:
+            if account in self._allowance_held or account in self._registration_held or self.security.held(db, account) or current["revision"] != known_revision or issued_sequence < current["changed_sequence"]:
                 raise Failure("access.signin_failed", kind="StaleAccount")
             session = open_session(db, self._key, account, now)
             db.execute("INSERT INTO opened_by VALUES (?, ?, ?)", (self._mark(session), identity, clock.written(now)))
@@ -276,24 +403,75 @@ class Accounts:
         self.owner_authority(mark)
         return mark
 
-    def owner_authority(self, proof: str) -> str:
+    def is_owner(self, secret: str) -> bool:
+        """Offer the console control only to a current designated provider session."""
+        if self.who(secret) is None:
+            return False
+        mark = self._mark(secret)
+        with self._database.reading() as db:
+            return not restricted(db, mark) and db.execute(
+                "SELECT 1 FROM opened_by b JOIN owner o ON o.identity=b.identity WHERE b.session=?", (mark,)).fetchone() is not None
+
+    def owner_authority(self, proof: str, *, fresh: bool = False) -> str:
         """Resolve a session-bound proof to the durable owner identity without exposing a session secret to another part."""
         with self._database.reading() as db:
-            row = db.execute("SELECT o.identity, s.last_used, s.ends, s.account FROM opened_by b JOIN owner o ON o.identity = b.identity "
-                             "JOIN session s ON s.secret_fingerprint = b.session WHERE b.session = ?", (proof,)).fetchone()
-            if row and self.security.held(db, row["account"]):
-                raise Failure("access.not_signed_in")
+            session = db.execute("SELECT account FROM session WHERE secret_fingerprint=?", (proof,)).fetchone()
+        if session:
+            self._current_allowance_authority(session[0])
+        with self._database.reading() as db:
+            return self.owner_authority_in(db, proof, fresh=fresh)
+
+    def owner_authority_in(self, db, proof: str, *, fresh: bool = False) -> str:
+        row = db.execute("SELECT o.identity, s.last_used, s.ends, s.began, s.account FROM opened_by b JOIN owner o ON o.identity = b.identity "
+                         "JOIN session s ON s.secret_fingerprint = b.session WHERE b.session = ?", (proof,)).fetchone()
+        if row and (row["account"] in self._allowance_held or row["account"] in self._registration_held or self.security.held(db, row["account"]) or suspended(db, row["account"]) or restricted(db, proof)):
+            raise Failure("access.not_signed_in")
         if row is None:
             raise Failure("access.not_yours", kind="NotOwner")
         now = clock.now()
         if clock.read(row["ends"]) <= now or clock.read(row["last_used"]) + LONGEST_WITHOUT_USE <= now:
             raise Failure("access.not_signed_in")
+        if fresh and clock.read(row["began"]) + RESTRICTED_LIFE <= now:
+            raise Failure("access.signin_failed", kind="FreshOwnerProof")
         return self._owner_proof_of(row["identity"])
 
     def designated_proof(self) -> str | None:
         with self._database.reading() as db:
             row = db.execute("SELECT identity FROM owner").fetchone()
         return self._owner_proof_of(row["identity"]) if row else None
+
+    def _owner_reference(self, account: str) -> str:
+        return self._key.fingerprint("owner account reference", account)
+
+    def owner_target(self, proof: str, reference: str) -> str:
+        with self._database.reading() as db:
+            self.owner_authority_in(db, proof, fresh=True)
+            for row in db.execute("SELECT account FROM allowance"):
+                if secrets.compare_digest(self._owner_reference(row["account"]), reference):
+                    return row["account"]
+        raise Failure("access.not_yours")
+
+    def owner_overview(self, proof: str) -> dict:
+        """Only account identification, balance, plan and cost totals. No matter selector."""
+        with self._database.reading() as db:
+            self.owner_authority_in(db, proof)
+            found = db.execute("SELECT a.id,a.email FROM account a JOIN allowance x ON x.account=a.id ORDER BY a.made,a.id").fetchall()
+        result = []
+        for row in found:
+            account = row["id"]
+            balance = self.allowance.balance(account)
+            with self._database.reading() as db:
+                self.owner_authority_in(db, proof)
+                plan = db.execute("SELECT plan,plan_begins,plan_ends FROM allowance WHERE account=?", (account,)).fetchone()
+                actual = self.allowance._expense_totals(db, account)
+                credits = [{"unit": unit["unit"], "earned": unit["earned"]} for unit in db.execute(
+                    "SELECT w.unit,w.earned FROM allowance_work w LEFT JOIN allowance_credit c ON c.unit=w.unit "
+                    "WHERE w.account=? AND w.state='earned' AND w.earned>0 AND c.unit IS NULL ORDER BY w.made,w.unit", (account,))]
+            email = self._key.unlock(bytes(row["email"]), f"accounts/{account}/email")
+            result.append({"reference": self._owner_reference(account), "email": email, "balance": balance,
+                           "plan": plan["plan"], "begins": plan["plan_begins"], "ends": plan["plan_ends"], "actual": actual,
+                           "credits": credits})
+        return {"accounts": result}
 
     def _owner_proof_of(self, identity: str) -> str:
         return self._key.fingerprint("owner proof", identity)
@@ -305,7 +483,18 @@ class Accounts:
         mark, now = self._mark(secret), clock.now()
         with self._database.reading() as db:
             row = db.execute("SELECT * FROM session WHERE secret_fingerprint = ?", (mark,)).fetchone()
-            if row and self.security.held(db, row["account"]):
+        if row is None:
+            return None
+        try:
+            self._current_allowance_authority(row["account"])
+        except Failure as error:
+            self._allowance_held.add(row["account"])
+            records.record_failure(error, part="front door", step="H52 balance", account=row["account"])
+            return None
+        with self._database.reading() as db:
+            row = db.execute("SELECT * FROM session WHERE secret_fingerprint = ?", (mark,)).fetchone()
+            if row and (row["account"] in self._allowance_held or row["account"] in self._registration_held or self.security.held(db, row["account"]) or
+                        suspended(db, row["account"]) != restricted(db, mark)):
                 return None
         if row is None:
             return None
@@ -319,6 +508,14 @@ class Accounts:
                 db.execute("UPDATE session SET last_used = ? WHERE secret_fingerprint = ?", (clock.written(now), mark))
             self._database.write(refresh)
         return row["account"]
+
+    def restricted(self, secret: str) -> bool:
+        with self._database.reading() as db:
+            return restricted(db, self._mark(secret))
+
+    def suspended(self, account: str) -> bool:
+        with self._database.reading() as db:
+            return suspended(db, account)
 
     def leave(self, secret: str) -> None:
 

@@ -12,10 +12,12 @@ from typing import Any
 
 from nm.front_door.accounts import Accounts
 from nm.front_door.cards import H1, H2, H5, H51, H53, H56, H65, PAPER_COMMANDS
+from nm.front_door.allowance_cards import H52
 from nm.front_door.email_access import EmailAccess
 from nm.front_door.registration import CAUTION
 from nm.front_door.words import told
 from nm.gateway.cards import H33
+from nm.owner_console import Console, H59
 from nm.matter_store.cards import H48
 from nm.turn_runner.cards import H6
 from nm.shared.cards import fingerprint
@@ -52,6 +54,10 @@ class Door:
         self.sign_out = H1.provides("sign_out", self._sign_out)
         self.register = H51.provides("settle", self._settle)
         self.security_request = H56.provides("request", self._security_request)
+        self._console = Console(parts.accounts)
+        self._owner_adjust = H59.uses("adjust", self._console.adjust)
+        self._owner_settings = H59.uses("settings", self._console.change_settings)
+        self._balance = H52.uses("balance", parts.accounts.allowance.read)
         self.send = H2.provides("send", self._send)
         self._control_turn = H6.uses("control", H6.provides("control", H48.uses("control_in_view", parts.store.control_in_view)))
         self.control = H2.provides("control", self._apply_control)
@@ -128,9 +134,39 @@ class Door:
     def for_the_page(self, session: str, account: str) -> dict[str, Any]:
         """The value the page sends with every change, a mark by which it sees that someone else has signed in, and where the account
         stands: registering, or active with the notices it has still to accept (S24)."""
-        return {"page_value": self._parts.accounts.page_value(session), "person": self._parts.accounts.person(account),
-                "contact_unconfirmed": self._parts.accounts.contact_unconfirmed(account),
-                "account": self._parts.accounts.registration.standing(account), "caution_text": CAUTION}
+        standing = self._parts.accounts.registration.standing(account)
+        result = {"page_value": self._parts.accounts.page_value(session), "person": self._parts.accounts.person(account),
+                  "contact_unconfirmed": self._parts.accounts.contact_unconfirmed(account), "account": standing, "caution_text": CAUTION}
+        if self._parts.accounts.restricted(session):
+            return result | {"restricted": True, "account": self.restricted_profile(standing)}
+        if self._parts.accounts.is_owner(session):
+            result["owner"] = True
+        return result
+
+    @staticmethod
+    def restricted_profile(standing: dict[str, Any]) -> dict[str, Any]:
+        return {**standing, "notices": [], "needs": []}
+
+    def restricted(self, session: str) -> bool:
+        return self._parts.accounts.restricted(session)
+
+    def balance(self, account: str) -> dict[str, Any]:
+        self.allows(account, "reading")
+        return self._balance(account=account)
+
+    def owner_overview(self, session: str) -> dict[str, Any]:
+        proof = self._parts.accounts.owner_proof(session)
+        return self._console.overview(proof)
+
+    def owner_adjust(self, session: str, account: str, fields: dict[str, Any]) -> dict[str, Any]:
+        with self.command(session, account):
+            proof = self._parts.accounts.owner_proof(session)
+            return self._owner_adjust(proof=proof, **fields)
+
+    def owner_settings(self, session: str, account: str, fields: dict[str, Any]) -> dict[str, Any]:
+        with self.command(session, account):
+            proof = self._parts.accounts.owner_proof(session)
+            return self._owner_settings(proof=proof, **fields)
 
     def allows(self, account: str, need: str) -> None:
         """Checked again on every request: what the account may do now, given where it stands."""
@@ -171,7 +207,11 @@ class Door:
                                                       issuer=person["issuer"], check=check, claimed=True)}
 
     def security_overview(self, account: str, session: str) -> dict[str, Any]:
-        return self._parts.accounts.security.overview(account, session) | {"providers": self.ways_in(), "password_available": self.email_access() is not None}
+        found = self._parts.accounts.security.overview(account, session)
+        if found.get("restricted"):
+            return found | {"providers": [way for way in self.ways_in() if way in found["proof_methods"]],
+                            "password_available": "password" in found["proof_methods"]}
+        return found | {"providers": self.ways_in(), "password_available": self.email_access() is not None}
 
     def _security_request(self, *, account: str, session: str, **given) -> dict[str, Any]:
         with self.command(session, account):
@@ -210,8 +250,10 @@ class Door:
     def _sign_out(self, *, session: str) -> dict[str, Any]:
         with self._commands:
             account = self.who(session)
+            restricted = self.restricted(session)
             self._parts.accounts.leave(session)
-            self._parts.store.view_close(account=account, browser=self._parts.accounts.page_value(session))
+            if not restricted:
+                self._parts.store.view_close(account=account, browser=self._parts.accounts.page_value(session))
         return {}
 
     # ----------------------------------------------------------------------------------------- H2, H5 and H7, work on a matter ---
@@ -239,6 +281,8 @@ class Door:
         return self.read_scope(session, account, matter, current["view"])
 
     def verify_read(self, session: str, scope: dict[str, Any]) -> None:
+        if self.restricted(session):
+            raise Failure("access.suspended")
         if self.who(session) != scope["account"]:
             raise Failure("access.not_signed_in")
         self._parts.store.check_read_view(**scope)

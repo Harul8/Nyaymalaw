@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 from datetime import timedelta
 from typing import Any
 
@@ -13,8 +14,9 @@ from nm.shared.failures import Failure
 
 
 class EvaluationLedger:
-    def __init__(self, book: Book):
+    def __init__(self, book: Book, apply_actual=None):
         self._book = book
+        self._apply_actual = apply_actual
 
     def _db(self):
         if (self._book._database is None or self._book._emergency is None or self._book.gap
@@ -258,7 +260,24 @@ class EvaluationLedger:
                 db.execute("UPDATE evaluation_attempt SET billing_state=? WHERE id=?", ("final" if final else "pending", attempt))
                 state = "accepted"
             return {"state": state, "used": self._used(db, trial)}
-        return self._write(apply)
+        result = self._write(apply)
+        if self._apply_actual:
+            self._apply_actual(**self.actual_position(trial, attempt))
+        return result
+
+    def actual_position(self, trial: str, attempt: str) -> dict[str, Any]:
+        """Read only the latest independently verified cumulative position, with the original occurrence clock."""
+        with self._db().reading() as db:
+            row = db.execute("""SELECT a.account,a.at,a.billing_state,c.revision,c.amount,c.receipt,c.units,c.final
+                             FROM evaluation_attempt a LEFT JOIN evaluation_charge c ON c.attempt=a.id AND
+                             c.revision=(SELECT max(revision) FROM evaluation_charge WHERE attempt=a.id)
+                             WHERE a.trial=? AND a.id=?""", (trial, attempt)).fetchone()
+            if not row or clock.written(clock.now()) >= deadline(row["at"]):
+                raise Failure("gateway.not_allowed")
+            digest = hashlib.sha256(json.dumps([attempt, row["revision"], row["receipt"], row["units"], row["amount"], row["final"]],
+                                                separators=(",", ":")).encode()).hexdigest()
+            return {"account": row["account"], "attempt": attempt, "revision": row["revision"] or 0, "amount": row["amount"] or 0,
+                    "finality": row["billing_state"], "fingerprint": digest, "at": row["at"]}
 
     def used(self, trial: str) -> int:
         with self._db().reading() as db:

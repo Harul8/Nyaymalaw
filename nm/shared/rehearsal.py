@@ -66,7 +66,11 @@ def settle(build: str, root: Path = ROOT) -> str:
 def compatible(shapes: dict[str, Shape], root: Path = ROOT) -> dict:
     """A different exact build is eligible only with the same code, data and card contracts."""
     cards = {}
-    for path in sorted((root / "nm").rglob("cards.py")):
+    package = root / "nm"
+    contracts = set(package.rglob("cards.py")) | set(package.rglob("*_cards.py"))
+    if (console := package / "owner_console.py").is_file():
+        contracts.add(console)
+    for path in sorted(contracts):
         cards[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
     return {"code": CODE_VERSION, "cards": cards,
             "stores": {name: [shape.holds, shape.version, shape.fingerprint] for name, shape in sorted(shapes.items())}}

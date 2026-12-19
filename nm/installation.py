@@ -35,9 +35,13 @@ from nm.records import shape as records
 from nm.shared import database, locking, rehearsal
 from nm.shared.failures import Failure
 from nm.shared.place import WrongPlace, check_place, folder_given
+from nm.shared.protected_position import Positions
 
 KEY = "store.key"
 FILES = "files"
+POSITION_FOLDER = "synthetic-recovery"
+POSITION_FILE = "positions.db"
+POSITION_KEY = "position.key"
 REHEARSAL_SHAPES = {matters.NAME: matters.SHAPE, accounts.NAME: accounts.SHAPE, records.NAME: records.SHAPE}
 REHEARSAL_FILES = (*REHEARSAL_SHAPES, KEY, FILES)
 REHEARSAL_PROTECTED = frozenset(REHEARSAL_SHAPES)
@@ -109,7 +113,25 @@ def make_rehearsal(folder: Path, mode: str, port: int, *, joining: bool = False)
     if mode not in rehearsal.MODES or type(port) is not int or not 0 < port < 65536 or folder.is_symlink() or folder.is_junction() or type(joining) is not bool:
         raise Failure("handover.refused")
     make_store(folder, rehearsal_key_check=True)
+    make_rehearsal_positions(folder)
     return rehearsal.seal_new(folder, mode, port, REHEARSAL_SHAPES, REHEARSAL_FILES, KEY, joining=joining)
+
+
+def make_rehearsal_positions(folder: Path) -> None:
+    """Provision an explicit, separate disposable witness for the synthetic rehearsal only."""
+    destination = folder / POSITION_FOLDER
+    destination.mkdir()
+    key = locking.Key.new()
+    locking.keep(key, destination / POSITION_KEY)
+    Positions.make(destination / POSITION_FILE, key).close()
+
+
+def open_rehearsal_positions(folder: Path) -> Positions:
+    destination = folder / POSITION_FOLDER
+    if destination.is_symlink() or destination.is_junction() or any((destination / name).is_symlink() for name in (POSITION_FILE, POSITION_KEY)):
+        raise Failure("store.version_mismatch", kind="SyntheticPosition")
+    key = locking.find(destination / POSITION_KEY)
+    return Positions(destination / POSITION_FILE, key)
 
 
 def take_key(folder: Path, service: str, file: Path | None) -> str:

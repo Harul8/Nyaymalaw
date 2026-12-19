@@ -45,7 +45,12 @@ class Whole:
             self.worker.start()
 
     def _work(self):
-        engine = Engine(self.store, self.model, LibraryStandIn(self.store), Checks(self.store), GoOn(self.store))
+        def guard(account, turn, hold):
+            self.accounts.allowance.guard(account, self.store.earning_origin(account=account, turn=turn)["unit"], hold)
+        def settle_checked(account, turn, entry):
+            self.accounts.allowance.complete_checked(account, self.store.earning_origin(account=account, turn=turn)["unit"], entry)
+        engine = Engine(self.store, self.model, LibraryStandIn(self.store), Checks(self.store), GoOn(self.store),
+                        before_model=guard, finish_work=settle_checked)
         Loop(Runner(self.store, engine).next_work, say=lambda _: None).run(self.stopping)
 
     def stop(self):

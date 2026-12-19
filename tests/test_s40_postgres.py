@@ -33,7 +33,7 @@ from tests.test_programs import a_free_port, gone
 from tests.test_rehearsal import _fresh, _healthy
 from tests.test_s2_invariants import M1, _served, _screenshot
 from tests.test_s3_invariants import _answer, _new, _send_to
-from tests.registered import register_if_new
+from tests.registered import register, register_if_new
 from standins.gateway import ISSUERS
 
 MARKER = "Private test matter quartz-indigo 294628"
@@ -56,15 +56,19 @@ def target(cluster, tmp_path, monkeypatch):
     cluster.database = "nm_test_" + secrets.token_hex(6)
     source = tmp_path / "source"
     key = installation.make_store(source)
-    with closing(Accounts.in_folder(source, key, anyone=True, claims=claims)) as accounts:
+    installation.make_rehearsal_positions(source)
+    with closing(installation.open_rehearsal_positions(source)) as positions, \
+            closing(Accounts.in_folder(source, key, anyone=True, claims=claims, positions=positions)) as accounts:
         session = accounts.enter("google", "synthetic-owner", EMAIL, confirmed=True, issuer=ISSUERS["google"])
         owner = accounts.who(session)
+        assert register(accounts, session)["state"] == "active"
         accounts.email_access().register("synthetic-other@example.test", "orchard27", "orchard27", "desk")
     body = _new(owner, MARKER)
     with closing(matter_store.open_store(source, key)) as store:
         receipt = store.send(**body)
     import_synthetic(cluster, source)
-    with closing(Accounts.on_target(cluster.target("accounts"), key, anyone=True, claims=claims)) as accounts, \
+    with closing(installation.open_rehearsal_positions(source)) as positions, \
+            closing(Accounts.on_target(cluster.target("accounts"), key, anyone=True, claims=claims, positions=positions)) as accounts, \
             closing(MatterStore.on_target(cluster.target("matters"), key)) as kept, \
             closing(Book.on_target("worker", cluster.target("records"), tmp_path)) as book:
         monkeypatch.setattr(records, "_book", book)
@@ -449,7 +453,7 @@ def test_checkpoint_retires_sessions_and_worker_claims_before_admission(target, 
     restored, inventory = restore(cluster, package, backup_key)
     assert inventory["accounts.session"][0] == 0
     assert inventory["matters.browser_view"][0] == 0
-    with closing(Accounts.on_target(restored.target("accounts"), key, anyone=True, claims=claims)) as access, \
+    with closing(Accounts.on_target(restored.target("accounts"), key, anyone=True, claims=claims, positions=accounts.positions)) as access, \
             closing(MatterStore.on_target(restored.target("matters"), key)) as recovered:
         assert access.who(session) is None
         assert access.who(access.enter("google", "synthetic-owner", EMAIL, confirmed=True, issuer=ISSUERS["google"])) == actor
@@ -550,7 +554,7 @@ def test_browser_s40_cutover_restore(target, tmp_path, monkeypatch):
         print("Verified restore", {table: rows[0] for table, rows in inventory.items()})
         assert inventory["matters.entry"][0] == inventory["matters.request"][0] == inventory["matters.turn"][0] == 3
         assert inventory["records.outgoing"][0] == 0
-        with closing(Accounts.on_target(restored.target("accounts"), key, anyone=True, claims=claims)) as access, \
+        with closing(Accounts.on_target(restored.target("accounts"), key, anyone=True, claims=claims, positions=accounts.positions)) as access, \
                 closing(MatterStore.on_target(restored.target("matters"), key)) as fresh, \
                 closing(Book.on_target("worker", restored.target("records"), tmp_path)) as book:
             monkeypatch.setattr(records, "_book", book)
@@ -590,6 +594,8 @@ def _target_builds(root):
 
 
 def _target_process(cluster, root, port, role, source, *, bad_build=False, busy_step=None):
+    if not (root / installation.POSITION_FOLDER).exists():
+        installation.make_rehearsal_positions(root)
     launcher = Path(__file__).with_name("pg_process.py")
     env = os.environ.copy()
     env["PYTHONPATH"] = os.pathsep.join((str(source / "local"), str(source)))
@@ -597,7 +603,7 @@ def _target_process(cluster, root, port, role, source, *, bad_build=False, busy_
     args = [sys.executable, "-B", "-c", f"import runpy; runpy.run_path({str(launcher)!r}, run_name='__main__')",
             "--data", str(root), "--port", str(port), "--stop-when-input-closes"]
     process = subprocess.Popen(args, cwd=source, env=env, stdin=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    areas = ("accounts", "matters", "records") if role == "web server" else ("matters", "records")
+    areas = ("accounts", "matters", "records")
     process.stdin.write(json.dumps(dict(role=role, root=str(root.resolve()), database=cluster.database, port=cluster.port,
         build="0" * 64 if bad_build else rehearsal.build_id(source), compatible=rehearsal.compatible(installation.REHEARSAL_SHAPES, source),
         busy_step=busy_step,

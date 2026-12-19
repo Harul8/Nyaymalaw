@@ -102,7 +102,8 @@ def test_position_exact_replay_cas_and_ciphertext_integrity(tmp_path):
 def test_sensitive_change_waits_when_protection_is_unavailable(tmp_path):
     key = Key.new()
     create(tmp_path / NAME, SHAPE, key)
-    accounts = fresh(tmp_path, key, None)
+    witness = Positions.make(tmp_path / "separate.db", Key.new())
+    accounts = fresh(tmp_path, key, witness)
     try:
         access = accounts.email_access()
         access.register(EMAIL, PASSWORD, PASSWORD, "loopback")
@@ -110,9 +111,12 @@ def test_sensitive_change_waits_when_protection_is_unavailable(tmp_path):
         account = accounts.who(secret)
         accounts.registration.settle(account, operation=identifiers.new("request"), action="register",
                                      fields={"name": "Invented Advocate", "declaration": "advocate", "accepted": dict.fromkeys(NOTICES, 1), "expected": 0})
+        accounts.close()
+        accounts = fresh(tmp_path, key, None)
         with pytest.raises(Failure, match="store.busy"):
             accounts.security.request(account, secret, operation=identifiers.new("request"), expected=0, action="contact",
                                       fields={"email": "different@example.test"}, password=PASSWORD, available=("password",))
         assert accounts.security.overview(account, secret)["email"] == EMAIL
     finally:
         accounts.close()
+        witness.close()
