@@ -235,6 +235,8 @@ def _fresh(browser, home):
 class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
     def __init__(self, home, *pages):
         self.reads = {}
+        self.registered_at = {}
+        self.revealed = []
         self.pages = pages
         super().__init__(home, *pages)
         for page in pages:
@@ -249,9 +251,22 @@ class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
 
     def observe_response(self, index, response):
         super().observe_response(index, response)
+        request = response.request
+        timing = request.timing
+        if response.status == 200 and request.method == "POST":
+            if response.url in (self.register, self.home + "/api/continuity/reveal"):
+                fields = request.post_data_json
+                if isinstance(fields, dict) and fields.get("document"):
+                    if response.url == self.register and timing["startTime"] > 0 and timing["responseStart"] >= 0:
+                        self.registered_at[(index, fields["document"])] = timing["startTime"] + timing["responseStart"]
+                    elif response.url != self.register:
+                        received_at = (timing["startTime"] + timing["responseStart"]
+                                       if timing["startTime"] > 0 and timing["responseStart"] >= 0 else None)
+                        self.revealed.append((index, fields["document"], received_at))
         read = self.reads.get(response.request)
         if read is not None:
             read["status"] = response.status
+            read["timing"] = dict(timing)
             read["neutral_headers"] = (response.headers.get("x-nm-private-hold") == "authority"
                                        and "x-nm-delivery" not in response.headers)
 
@@ -259,7 +274,7 @@ class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
         read = self.reads.get(request)
         if read is None:
             return
-        read["timing"] = request.timing
+        read.update(timing=dict(request.timing), terminal=True)
         # The body is downloaded at requestfinished. existing_response does
         # not wait for a response, unlike the retrospective response() call.
         response = request.existing_response
@@ -274,12 +289,11 @@ class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
                 read["closed"] = response.body() in (b"", b"event: closed\ndata: {}\n\n")
         except (Error, ValueError):
             pass
-        read["terminal"] = True
 
     def observe_failed(self, request):
         read = self.reads.get(request)
         if read is not None:
-            read.update(timing=request.timing, failure=request.failure, terminal=True)
+            read.update(timing=dict(request.timing), failure=request.failure, terminal=True)
 
     def verify_prior_reads(self, db, root):
         source, first = inspect.getsourcelines(PrivateAccess.member)
@@ -307,7 +321,20 @@ class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
                             receipt = accounts.execute("SELECT at FROM private_retirement WHERE context=? AND generation=? AND document=?",
                                                        (context, old["generation"], old["document"])).fetchone()
                             assert receipt is not None
-                            recovered[(index, hashes[old["document"]])] = clock.read(receipt[0]).timestamp() * 1000
+                            retired_at = clock.read(receipt[0]).timestamp() * 1000
+                            member = {"context": context, "document": old["document"], "generation": old["generation"]}
+                            issues = [issue for issue in positions.heads("private-issue/") if issue.payload.get("member") == member]
+                            no_new_issue = all(issue.payload.get("issued_at") and clock.read(issue.payload["issued_at"]).timestamp() * 1000 < retired_at
+                                               for issue in issues)
+                            local = accounts.execute("SELECT at FROM private_issue WHERE context=? AND generation=? AND document=?",
+                                                     (context, old["generation"], old["document"])).fetchall()
+                            no_new_issue &= all(clock.read(one[0]).timestamp() * 1000 < retired_at for one in local)
+                            original = (index, hashes[old["document"]])
+                            no_new_reveal = not any((page, document) == original and (received is None or received >= retired_at)
+                                                    for page, document, received in self.revealed)
+                            recovered[original] = {"retired_at": retired_at,
+                                                   "successor_at": self.registered_at.get((index, hashes[new["document"]])),
+                                                   "no_new_issue": no_new_issue, "no_new_reveal": no_new_reveal}
         for event, step, at in rows:
             point = clock.read(at).timestamp() * 1000
             matched = []
@@ -315,8 +342,8 @@ class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
                 if not read.get("terminal"):
                     continue
                 index, document, path = read["index"], read["document"], read["path"]
-                retired_at = recovered.get((index, document))
-                if retired_at is None or retired_at > point:
+                witness = recovered.get((index, document))
+                if witness is None or witness["retired_at"] > point:
                     continue
                 timing = read["timing"]
                 start, elapsed = timing["startTime"], timing["responseEnd"]
@@ -329,13 +356,28 @@ class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
                 aborted = read.get("failure") == "net::ERR_ABORTED" and (read.get("status") is None or stream)
                 if read.get("neutral") or aborted or closed:
                     matched.append((index, document, path))
+            if not matched and step == "H65 issue":
+                # An already-started old progress stream can contain earlier
+                # valid frames. The later durable member refusal closes the
+                # stream without a further frame, even if Playwright never
+                # reports a terminal event after navigation.
+                for read in self.reads.values():
+                    index, document, path = read["index"], read["document"], read["path"]
+                    witness = recovered.get((index, document))
+                    timing = read.get("timing", {})
+                    if (read.get("terminal") or read.get("status") != 200 or not path.split("?", 1)[0].endswith("/progress")
+                            or not witness or not witness["no_new_issue"] or not witness["no_new_reveal"]
+                            or witness["successor_at"] is None or not witness["retired_at"] <= point <= witness["successor_at"]
+                            or timing.get("startTime", 0) <= 0 or timing.get("responseStart", -1) < 0
+                            or timing["startTime"] + timing["responseStart"] > witness["retired_at"]):
+                        continue
+                    matched.append((index, document, path))
             if len({one[:2] for one in matched}) != 1:
-                terminal_reads = [{"page": read["index"], "path": read["path"], "status": read.get("status"),
-                                   "failure": read.get("failure"), "timing": read["timing"],
-                                   "retired": (read["index"], read["document"]) in recovered,
-                                   "retired_at_ms": recovered.get((read["index"], read["document"]))}
-                                  for read in self.reads.values() if read.get("terminal")]
-                raise AssertionError((event, step, place, at, "No unique observed retired document and successor", terminal_reads))
+                observed_reads = [{"page": read["index"], "path": read["path"], "status": read.get("status"),
+                                   "failure": read.get("failure"), "timing": read.get("timing"), "terminal": bool(read.get("terminal")),
+                                   "retirement_witness": recovered.get((read["index"], read["document"]))}
+                                  for read in self.reads.values()]
+                raise AssertionError((event, step, place, at, "No unique observed retired document and successor", observed_reads))
             print("Checked prior-document denial", event, step, [(index, path) for index, _, path in matched])
 
 
