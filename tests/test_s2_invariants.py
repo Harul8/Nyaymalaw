@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 from nm import installation, matter_store, records, web_page
 from nm.front_door.accounts import Accounts
@@ -333,6 +333,54 @@ def _screenshot(page, label):
         folder = Path(evidence).resolve(strict=True)
         assert folder.is_dir() and folder.is_relative_to(ROOT.resolve())
         page.screenshot(path=folder / (label + ".png"))
+
+
+@pytest.mark.browser
+def test_workspace_recovers_an_unanswered_initial_session_read(disk):
+    folder, _, accounts, kept, store, _ = disk
+    with _served(accounts, kept, store) as address, sync_playwright() as play, play.chromium.launch() as browser:
+        context = browser.new_context(viewport={"width": 390, "height": 844})
+        errors, asked, reads, failed, held = [], [], [], [], []
+        context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(address + "/") else route.abort())
+        context.on("request", lambda request: asked.append(request.url))
+        page = context.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("requestfailed", lambda request: failed.append(request.url) if request.url == address + "/api/me" else None)
+        def lose_first_read(route):
+            response = route.fetch()
+            reads.append(response.status)
+            if len(reads) == 1:
+                held.append(route)
+                return
+            return route.fulfill(response=response)
+        page.route("**/api/me", lose_first_read)
+        page.goto(address + "/app")
+        expect(page.get_by_role("heading", name="Connecting to NM")).to_be_visible()
+        expect(page.get_by_role("link", name="Retry connection")).to_be_visible()
+        expect(page.get_by_role("link", name="Continue with Google")).to_be_hidden()
+        expect(page.locator("#work")).to_be_hidden()
+        expect(page.locator("#starting-status")).to_contain_text("Trying again", timeout=7000)
+        assert held and failed == [address + "/api/me"]
+        _screenshot(page, "S2-session-read-unconfirmed")
+        expect(page.get_by_role("link", name="Continue with Google")).to_be_visible(timeout=12_000)
+        assert reads == [200, 200]
+        expect(page.locator("#starting")).to_be_hidden()
+        expect(page.locator("#work")).to_be_hidden()
+        # The first successful server response was withheld and the browser
+        # itself cancelled the unconfirmed read; only fresh authority is used.
+        try:
+            held[0].abort()
+        except Error:
+            assert failed == [address + "/api/me"]
+        page.unroute("**/api/me")
+        page.get_by_role("link", name="Continue with Google").click()
+        page.get_by_role("link", name="first.advocate@example.com").click()
+        expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+        expect(page.get_by_role("button", name="Send")).to_be_enabled()
+        assert _rows(folder, "matters.db", "SELECT count(*) FROM matter") == [(0,)]
+        assert _outgoing(folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
+        _screenshot(page, "S2-session-read-recovered")
+        context.close()
 
 
 @pytest.mark.browser

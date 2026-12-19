@@ -7,7 +7,7 @@ from contextlib import closing
 from functools import wraps
 
 import pytest
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError, expect, sync_playwright
 
 from nm.checks import Checks
 from nm.engine import Engine
@@ -195,10 +195,20 @@ def _browser(browser, address):
     context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(address + "/") else route.abort())
     page = context.new_page()
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.goto(address + "/app")
-    page.get_by_role("link", name="Continue with Google").click()
-    page.get_by_role("link", name="first.advocate@example.com").click()
-    expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+    started = []
+    def observe(response):
+        if response.url.startswith(address + "/"):
+            path = response.url[len(address):].split("?", 1)[0]
+            if path == "/app" or path == "/api/me" or path.startswith("/static/"):
+                started.append((path, response.status))
+    page.on("response", observe)
+    try:
+        page.goto(address + "/app")
+        page.get_by_role("link", name="Continue with Google").click()
+        page.get_by_role("link", name="first.advocate@example.com").click()
+        expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+    except TimeoutError as error:
+        raise AssertionError(f"Workspace startup timed out: {started}, page errors={len(errors)}") from error
     return context, page, asked, errors
 
 

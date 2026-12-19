@@ -503,9 +503,24 @@ async function seeWhetherSignedInAgain() {
 async function begin(changed = null) {
   let me;
   for (let tries = 0; !me; tries++) {
-    me = await ask("/api/me").catch(() => null);
-    if (!me) await wait(nextTry(tries));
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 3000);
+    try {
+      const candidate = await ask("/api/me", undefined, false, controller.signal);
+      if (candidate?.signed_in === true && /^[0-9a-f]{64}$/.test(candidate.page_value) && /^[0-9a-f]{64}$/.test(candidate.person)) {
+        me = candidate;
+      } else if (candidate?.signed_in === false && Array.isArray(candidate.ways_in) &&
+                 candidate.ways_in.every(way => ["google", "microsoft"].includes(way))) {
+        me = candidate;
+      }
+    } catch { /* A missing reply cannot establish whether someone is signed in. */ }
+    finally { clearTimeout(deadline); }
+    if (!me) {
+      at("starting-status").textContent = "NM has not confirmed your sign-in. Trying again…";
+      await wait(nextTry(tries));
+    }
   }
+  at("starting").hidden = true;
   const why = NOT_SIGNED_IN[new URLSearchParams(location.search).get("sign-in")];
   if (location.search) history.replaceState(null, "", location.pathname + location.hash);
   if (!me.signed_in) {
