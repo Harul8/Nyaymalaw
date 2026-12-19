@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from nm.records.cards import H34, H35
 from nm.records.journal import Gap, Journal, deadline
+from nm.records.operations import Operations
 from nm.records.shape import NAME, SHAPE
 from nm.shared import clock, failures, identifiers
 from nm.shared.database import Connection, Database
@@ -89,6 +90,7 @@ class Book:
         self._diagnostic = H34.provides("write", self._event)
         self.outgoing = H35.provides("write", self._outgoing)
         self.finish_outgoing = H35.provides("finish", self._finish_outgoing)
+        self.operations = Operations(self)
 
     @classmethod
     def in_folder(cls, program: str, folder: Path) -> Book:

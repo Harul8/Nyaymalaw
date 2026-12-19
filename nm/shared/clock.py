@@ -50,6 +50,18 @@ def read(text: str) -> datetime:
     return moment.astimezone(INDIA)
 
 
+def year_deadline(at: str) -> str:
+    """The original anniversary in IST, including the February 29 policy."""
+    start = read(at)
+    try:
+        end = start.replace(year=start.year + 1)
+    except ValueError:
+        if (start.month, start.day) != (2, 29):
+            raise
+        end = start.replace(year=start.year + 1, day=28)
+    return written(end)
+
+
 @contextmanager
 def set_to(moment: datetime) -> Iterator[None]:
     """For tests only: every clock reading inside the block gives this moment."""

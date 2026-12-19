@@ -6,6 +6,7 @@ import hashlib
 from datetime import timedelta
 from typing import Any
 
+from nm.front_door import H72
 from nm.shared.rehearsal import release
 from nm.records.book import Book
 from nm.records.journal import Gap, deadline
@@ -43,6 +44,8 @@ class EvaluationLedger:
 
     @staticmethod
     def _setting(db, trial, role):
+        if db.execute("SELECT 1 FROM evaluation_retired WHERE trial=?", (trial,)).fetchone():
+            raise Failure("gateway.not_allowed", kind="RetiredTrial")
         row = db.execute("SELECT * FROM evaluation_setting WHERE trial=? AND role=? ORDER BY revision DESC LIMIT 1",
                          (trial, role)).fetchone()
         if row and clock.written(clock.now()) >= deadline(row["at"]):
@@ -77,17 +80,21 @@ class EvaluationLedger:
     def _used(db, trial: str) -> int:
         # PostgreSQL's SUM(bigint) is numeric. Every input is an exact
         # non-negative integer amount, so returning an integer loses no precision.
-        return int(db.execute("""SELECT coalesce(sum(CASE WHEN c.final=1 AND a.billing_state<>'disputed'
+        live = db.execute("""SELECT coalesce(sum(CASE WHEN c.final=1 AND a.billing_state<>'disputed'
                                     THEN c.amount ELSE a.maximum END),0)
                            FROM evaluation_attempt a LEFT JOIN evaluation_charge c
                              ON c.attempt=a.id AND c.revision=(SELECT max(revision) FROM evaluation_charge WHERE attempt=a.id)
-                           WHERE a.trial=?""", (trial,)).fetchone()[0])
+                           WHERE a.trial=?""", (trial,)).fetchone()[0]
+        historical = db.execute("SELECT exposure FROM evaluation_retired WHERE trial=?", (trial,)).fetchone()
+        return int(live) + (int(historical[0]) if historical else 0)
 
     def reserve(self, *, trial: str, role: str, revision: int, digest: str, attempt: str,
                 account: str, matter: str, turn: str, step: str, fingerprint: str,
                 input_fingerprint: str, processor: str) -> None:
         """Persist an H35 intent and its entire maximum exposure in one P12 write."""
         def start(db):
+            if db.execute("SELECT 1 FROM actual_reconciliation_hold").fetchone():
+                raise Failure("gateway.not_allowed", kind="ActualReconciliationHeld")
             current = self._setting(db, trial, role)
             if not current or current["state"] != "approved" or current["revision"] != revision or current["digest"] != digest:
                 raise Failure("gateway.not_allowed")
@@ -147,6 +154,8 @@ class EvaluationLedger:
     def start(self, trial: str, attempt: str) -> None:
         """Linearize the physical start against a current approved setting."""
         def allow(db):
+            if db.execute("SELECT 1 FROM actual_reconciliation_hold").fetchone():
+                raise Failure("gateway.not_allowed", kind="ActualReconciliationHeld")
             row = db.execute("SELECT * FROM evaluation_attempt WHERE trial=? AND id=?", (trial, attempt)).fetchone()
             if row is None or row["dispatch_state"] != "reserved" or row["final_by"] <= clock.written(clock.now()):
                 raise Failure("gateway.not_allowed")
@@ -162,11 +171,13 @@ class EvaluationLedger:
             row = db.execute("SELECT * FROM evaluation_attempt WHERE trial=? AND id=?", (trial, attempt)).fetchone()
             if row is None or row["dispatch_state"] != "reserved":
                 raise Failure("gateway.not_allowed")
-            db.execute("UPDATE evaluation_attempt SET dispatch_state='prevented',billing_state='final' WHERE id=?", (attempt,))
+            db.execute("UPDATE evaluation_attempt SET dispatch_state='prevented',billing_state='final',projected=0 WHERE id=?", (attempt,))
             db.execute("UPDATE outgoing SET outcome='refused',code='gateway.not_allowed' WHERE number=?", (attempt,))
             db.execute("INSERT INTO evaluation_charge VALUES (?,1,?,0,0,1,?)",
                        (attempt, "prevented-" + attempt, clock.written(clock.now())))
         self._write(close)
+        if self._apply_actual:
+            self._project(trial, attempt)
 
     def attempt(self, trial: str, attempt: str) -> dict[str, Any]:
         with self._db().reading() as db:
@@ -178,6 +189,8 @@ class EvaluationLedger:
     def completed_position(self, *, trial: str, account: str, matter: str, turn: str, step: str, role: str) -> dict[str, Any]:
         """Return only current authority for one completed model operation."""
         with self._db().reading() as db:
+            if db.execute("SELECT 1 FROM evaluation_retired WHERE trial=?", (trial,)).fetchone():
+                raise Failure("gateway.not_allowed", kind="RetiredTrial")
             row = db.execute("""SELECT a.at,a.final_by,a.billing_state,s.at AS approved_at,s.digest,s.proof,s.manifest
                                 FROM evaluation_attempt a JOIN evaluation_setting s
                                   ON (s.trial,s.role,s.revision,s.digest)=(a.trial,a.role,a.revision,a.digest)
@@ -207,7 +220,8 @@ class EvaluationLedger:
                 raise Failure("records.unwritable")
             current = db.execute("""SELECT * FROM evaluation_setting WHERE trial=? AND role=?
                                     ORDER BY revision DESC LIMIT 1""", (trial, row["role"])).fetchone()
-            accepted = bool(current and current["state"] == "approved"
+            retired = db.execute("SELECT 1 FROM evaluation_retired WHERE trial=?", (trial,)).fetchone()
+            accepted = bool(not retired and current and current["state"] == "approved"
                             and current["at"] <= now < deadline(current["at"])
                             and (current["revision"], current["digest"]) == (row["revision"], row["digest"])
                             and row["billing_state"] != "disputed"
@@ -246,7 +260,7 @@ class EvaluationLedger:
                     receipt=receipt, units=units if type(units) is int else None,
                     amount=amount if type(amount) is int else None, final=final if type(final) is bool else None,
                     reason="reopened-final" if reopening else "invalid-or-late"))
-                db.execute("UPDATE evaluation_attempt SET billing_state=?,conflict=coalesce(conflict,?) WHERE id=?",
+                db.execute("UPDATE evaluation_attempt SET billing_state=?,conflict=coalesce(conflict,?),projected=0 WHERE id=?",
                            (state, conflict, attempt))
             elif current["billing_state"] == "disputed":
                 state = "disputed"
@@ -257,27 +271,62 @@ class EvaluationLedger:
             else:
                 db.execute("INSERT INTO evaluation_charge VALUES (?,?,?,?,?,?,?)",
                            (attempt, revision, receipt, units, amount, int(final), clock.written(clock.now())))
-                db.execute("UPDATE evaluation_attempt SET billing_state=? WHERE id=?", ("final" if final else "pending", attempt))
+                db.execute("UPDATE evaluation_attempt SET billing_state=?,projected=0 WHERE id=?", ("final" if final else "pending", attempt))
                 state = "accepted"
             return {"state": state, "used": self._used(db, trial)}
         result = self._write(apply)
         if self._apply_actual:
-            self._apply_actual(**self.actual_position(trial, attempt))
+            self._project(trial, attempt)
         return result
+
+    @staticmethod
+    def _position(db, trial: str, attempt: str) -> dict[str, Any]:
+        row = db.execute("""SELECT a.account,a.at,a.billing_state,c.revision,c.amount,c.receipt,c.units,c.final
+                         FROM evaluation_attempt a LEFT JOIN evaluation_charge c ON c.attempt=a.id AND
+                         c.revision=(SELECT max(revision) FROM evaluation_charge WHERE attempt=a.id)
+                         WHERE a.trial=? AND a.id=?""", (trial, attempt)).fetchone()
+        if not row or not row["at"] <= clock.written(clock.now()) < deadline(row["at"]):
+            raise Failure("gateway.not_allowed")
+        digest = hashlib.sha256(json.dumps([attempt, row["revision"], row["receipt"], row["units"], row["amount"], row["final"]],
+                                            separators=(",", ":")).encode()).hexdigest()
+        return {"account": row["account"], "attempt": attempt, "revision": row["revision"] or 0, "amount": row["amount"] or 0,
+                "finality": row["billing_state"], "fingerprint": digest, "at": row["at"]}
 
     def actual_position(self, trial: str, attempt: str) -> dict[str, Any]:
         """Read only the latest independently verified cumulative position, with the original occurrence clock."""
         with self._db().reading() as db:
-            row = db.execute("""SELECT a.account,a.at,a.billing_state,c.revision,c.amount,c.receipt,c.units,c.final
-                             FROM evaluation_attempt a LEFT JOIN evaluation_charge c ON c.attempt=a.id AND
-                             c.revision=(SELECT max(revision) FROM evaluation_charge WHERE attempt=a.id)
-                             WHERE a.trial=? AND a.id=?""", (trial, attempt)).fetchone()
-            if not row or clock.written(clock.now()) >= deadline(row["at"]):
-                raise Failure("gateway.not_allowed")
-            digest = hashlib.sha256(json.dumps([attempt, row["revision"], row["receipt"], row["units"], row["amount"], row["final"]],
-                                                separators=(",", ":")).encode()).hexdigest()
-            return {"account": row["account"], "attempt": attempt, "revision": row["revision"] or 0, "amount": row["amount"] or 0,
-                    "finality": row["billing_state"], "fingerprint": digest, "at": row["at"]}
+            return self._position(db, trial, attempt)
+
+    def _project(self, trial: str, attempt: str) -> None:
+        position = self.actual_position(trial, attempt)
+        receipt = H72.uses("apply", self._apply_actual)(**position)
+        if receipt["applied"] != position:
+            raise Failure("records.balance_differs", kind="ActualProjection")
+        # A concurrent later revision must remain pending. No transaction spans P2.
+        def confirm(db):
+            if self._position(db, trial, attempt) == position:
+                db.execute("UPDATE evaluation_attempt SET projected=1 WHERE id=?", (attempt,))
+        self._write(confirm)
+
+    def project_pending(self) -> None:
+        """Repair an interrupted H72 receipt before the original expiry, without new dispatch."""
+        if self._apply_actual is None:
+            return
+        now = clock.written(clock.now())
+        with self._db().reading() as db:
+            overdue = db.execute("SELECT 1 FROM evaluation_attempt WHERE billing_state='pending' AND final_by<=? LIMIT 1",
+                                 (now,)).fetchone()
+        if overdue:
+            self._write(lambda db: db.execute("""UPDATE evaluation_attempt SET billing_state='disputed',projected=0
+                                              WHERE billing_state='pending' AND final_by<=?""", (now,)))
+        with self._db().reading() as db:
+            pending = [dict(row) for row in db.execute("SELECT trial,id,at FROM evaluation_attempt WHERE projected=0 ORDER BY at")
+                       if row["at"] <= now < deadline(row["at"])]
+        for row in pending:
+            try:
+                self._project(row["trial"], row["id"])
+            except Failure as error:
+                self._book.record_failure(error, part="records", step="H72 apply")
 
     def used(self, trial: str) -> int:
         with self._db().reading() as db:
@@ -292,6 +341,6 @@ class EvaluationLedger:
             if row["billing_state"] == "disputed" or (
                     row["billing_state"] == "pending" and clock.written(clock.now()) >= row["final_by"]):
                 state = "disputed"
-                db.execute("UPDATE evaluation_attempt SET billing_state=? WHERE id=?", (state, attempt))
+                db.execute("UPDATE evaluation_attempt SET billing_state=?,projected=0 WHERE id=? AND billing_state<>'disputed'", (state, attempt))
             return {"state": state, "used": self._used(db, trial)}
         return self._write(inspect)

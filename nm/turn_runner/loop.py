@@ -6,7 +6,8 @@ import threading
 from collections.abc import Callable
 from typing import NamedTuple
 
-from nm.records import record_failure
+from nm.records import WATCH_SECONDS, record_failure
+from nm.shared import clock
 from nm.turn_runner.work_in_hand import WorkInHand, in_words
 
 #: Starting values, from part 6, section 6.
@@ -25,17 +26,26 @@ class Loop:
     """`next_work` gives the next piece of work, already claimed so that no other worker takes it, or None."""
 
     def __init__(self, next_work: Callable[[], Work | None], *, say: Callable[[str], None], places: int = TURNS_AT_ONCE,
-                 look_every: float = LOOK_EVERY_SECONDS, wait_for_calls: float = WAIT_FOR_CALLS_SECONDS):
+                 look_every: float = LOOK_EVERY_SECONDS, wait_for_calls: float = WAIT_FOR_CALLS_SECONDS,
+                 watch: Callable[[], None] | None = None):
         self._next_work, self._say = next_work, say
         self._look_every, self._wait_for_calls = look_every, wait_for_calls
         self._places = threading.Semaphore(places)
         self.in_hand = WorkInHand()
         #: Set when a place comes free, so that waiting work starts at once.
         self._look_again = threading.Event()
+        self._watch = watch
 
     def run(self, stopping: threading.Event) -> dict[str, int]:
         """Works until it is asked to stop. Gives what had to be left: nothing, for a clean stop."""
+        next_watch = clock.running_seconds()
         while not stopping.is_set():
+            if self._watch is not None and clock.running_seconds() >= next_watch:
+                try:
+                    self._watch()
+                except Exception as error:
+                    record_failure(error, part="turn runner")
+                next_watch = clock.running_seconds() + WATCH_SECONDS
             self._look_again.clear()
             if not self._start_one(stopping):
                 self._look_again.wait(self._look_every)

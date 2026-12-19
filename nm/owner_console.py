@@ -1,7 +1,9 @@
 """P3's narrow S26 account administration. Matter content has no route here."""
 from __future__ import annotations
 
+from nm import records
 from nm.front_door import H11
+from nm.records.cards import H54, H74
 from nm.shared.cards import Card, Task, fingerprint, required
 from nm.shared.failures import Failure
 
@@ -29,7 +31,17 @@ class Console:
 
     def overview(self, proof):
         self._accounts.owner_authority(proof)
-        return self._accounts.owner_overview(proof) | {"settings": self._accounts.allowance.settings()}
+        overview = self._accounts.owner_overview(proof)
+        actual = H54.uses("status", records.actual_totals_status)()
+        self._accounts.owner_authority(proof)
+        return overview | {"settings": self._accounts.allowance.settings(), "actual_reconciled": actual["reconciled"]}
+
+    def operations(self, proof):
+        # Read current owner authorisation on both sides of the sensitive P12 read.
+        self._accounts.owner_authority(proof, fresh=True)
+        observed = H74.uses("inspect", records.operational_snapshot)()
+        self._accounts.owner_authority(proof, fresh=True)
+        return observed
 
     def _reviewed_adjustment(self, *, proof, target, **fields):
         self._accounts.owner_authority(proof, fresh=True)

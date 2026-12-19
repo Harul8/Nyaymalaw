@@ -21,8 +21,8 @@ from nm.front_door.accounts import Accounts, upgrade
 from nm.gateway import Gateway
 from nm.installation import KEY, open_rehearsal_positions
 from nm.matter_store.cards import H26
-from nm.records import say
-from nm.shared import clock, locking
+from nm.records import say, watch, reconcile_actual, record_failure
+from nm.shared import locking
 from nm.shared.failures import ROOT, Failure
 from nm.shared.place import folder_given
 from nm.shared.rehearsal import Rehearsal
@@ -68,16 +68,22 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
                     before_issue=guard, finish_work=settle_checked)
     runner = Runner(store, engine)
     earning = H26.uses("earning_witness", store.earning_witness)
-    next_reconciliation = 0.0
-
-    def next_work():
-        nonlocal next_reconciliation
-        if clock.running_seconds() >= next_reconciliation:
+    def maintenance():
+        try:
+            reconcile_actual(allowance.apply_actual)
+        except Failure as error:
+            record_failure(error, part="worker")
+        watch()
+        try:
+            allowance.retire_actual()
+        except Failure as error:
+            record_failure(error, part="worker")
+        try:
             allowance.reconcile_checked(earning)
-            next_reconciliation = clock.running_seconds() + 60
-        return runner.next_work()
+        except Exception as error:
+            record_failure(error, part="worker")
     try:
-        Loop(next_work, say=lambda words: say(NAME, words)).run(stopping)
+        Loop(runner.next_work, say=lambda words: say(NAME, words), watch=maintenance).run(stopping)
     finally:
         kept.close()
         access.close()

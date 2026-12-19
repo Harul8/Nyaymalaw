@@ -56,17 +56,20 @@ H11 = Card("H11", "Owner allowance change", "front door", "owner's console",
            failures=("access.not_yours", "access.not_signed_in", "records.balance_differs", "handover.refused"),
            side_effects="Record owner identity, reason and applied revision", bound=10)
 
-H72 = Card("H72", "Apply actual expense totals", "front door", "records",
-           "Apply the independently verified latest cumulative provider position with no user debit.",
-           {"apply": Task("Apply an expense revision once.", takes={"account": _account,
+_actual_position = {"account": _account,
                     "attempt": required(identifier("sending"), "original outgoing attempt"),
                     "revision": required(whole_number(0), "verified receipt revision, or zero while awaiting first evidence"),
                     "amount": required(whole_number(), "cumulative actual cost in millionths of USD"),
                     "finality": required(one_of("pending", "final", "disputed"), "current billing state"),
                     "fingerprint": required(fingerprint(), "verified cost receipt identity"),
-                    "at": required(words(), "original occurrence time")},
+                    "at": required(words(), "original occurrence time")}
+
+H72 = Card("H72", "Apply actual expense totals", "front door", "records",
+           "Apply the independently verified latest cumulative provider position with no user debit.",
+           {"apply": Task("Apply an expense revision once.", takes=_actual_position,
                     gives={"known": required(whole_number(), "confirmed subtotal"),
                            "pending": required(whole_number(), "pending attempts"),
                            "disputed": required(whole_number(), "disputed attempts"),
-                           "state": required(one_of("accepted", "unchanged", "older", "disputed"), "projection result")})},
-           failures=("records.balance_differs", "access.not_yours"), side_effects="Actual expense projection only", bound=10)
+                           "state": required(one_of("accepted", "unchanged", "older", "disputed"), "projection result"),
+                           "applied": required(group(**_actual_position), "the actual stored position, not an assumed acknowledgement")})},
+           failures=("records.balance_differs", "access.not_yours"), side_effects="Actual expense projection only", bound=10, version=2)

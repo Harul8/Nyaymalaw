@@ -64,7 +64,9 @@ FOURTH_SHAPE = Shape("accounts", 4, THIRD_SHAPE.tables + ";\n".join(security.TAB
 _RESTRICTED_SESSIONS = """CREATE TABLE restricted_session (
   session TEXT PRIMARY KEY REFERENCES session, made TEXT NOT NULL) STRICT"""
 _ALLOWANCE_TABLES = (*allowance.TABLES, _RESTRICTED_SESSIONS)
-SHAPE = Shape("accounts", 5, FOURTH_SHAPE.tables + ";\n".join(_ALLOWANCE_TABLES) + ";\n")
+FIFTH_SHAPE = Shape("accounts", 5, FOURTH_SHAPE.tables + ";\n".join(_ALLOWANCE_TABLES) + ";\n")
+_ACTUAL_UPGRADE = (allowance.ACTUAL_TOTAL_TABLE, allowance.ACTUAL_EXPIRY_INDEX)
+SHAPE = Shape("accounts", 6, FIFTH_SHAPE.tables + ";\n".join(_ACTUAL_UPGRADE) + ";\n")
 
 #: Starting values, from part 2, section 5.
 LONGEST_SESSION = timedelta(hours=12)
@@ -135,7 +137,12 @@ def upgrade(folder: Path, key: Key) -> bool:
         if later.code != "store.version_unknown":
             raise
     settings_seed = f"INSERT INTO allowance_settings VALUES (1, {allowance.TRIAL}, {registration.JOINS_A_DAY}, 0)"
-    return Database.upgrade(folder / NAME, FOURTH_SHAPE, SHAPE, (*_ALLOWANCE_TABLES, settings_seed), key=key) or changed
+    try:
+        changed = Database.upgrade(folder / NAME, FOURTH_SHAPE, FIFTH_SHAPE, (*_ALLOWANCE_TABLES, settings_seed), key=key) or changed
+    except Failure as later:
+        if later.code != "store.version_unknown":
+            raise
+    return Database.upgrade(folder / NAME, FIFTH_SHAPE, SHAPE, _ACTUAL_UPGRADE, key=key) or changed
 
 
 class Accounts:

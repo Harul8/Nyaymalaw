@@ -2,7 +2,7 @@
 const at = (id) => document.getElementById(id);
 
 export function ownerPanel({ ask, newRequest, Refused }) {
-  let generation = 0, busy = false;
+  let generation = 0, busy = false, operationsGeneration = 0;
 
   function paragraph(parent, words) {
     const node = document.createElement("p");
@@ -87,7 +87,7 @@ export function ownerPanel({ ask, newRequest, Refused }) {
     const title = document.createElement("h2");
     title.textContent = "Registration settings";
     settings.append(title);
-    paragraph(settings, `Trial allowance: ${found.settings.trial} units · Daily joining limit: ${found.settings.daily}`);
+    paragraph(settings, `Trial allowance: ${found.settings.trial} units \u00b7 Daily joining limit: ${found.settings.daily}`);
     const form = document.createElement("form");
     button(settings, "Set trial allowance", () => changeSetting(form, found.settings, "trial"));
     button(settings, "Set daily joining limit", () => changeSetting(form, found.settings, "daily"));
@@ -100,11 +100,12 @@ export function ownerPanel({ ask, newRequest, Refused }) {
       heading.textContent = account.email;
       section.append(heading);
       const balance = account.balance;
-      paragraph(section, `Settled ${balance.settled} · Held ${balance.held} · Available ${balance.available} units`);
+      paragraph(section, `Settled ${balance.settled} \u00b7 Held ${balance.held} \u00b7 Available ${balance.available} units`);
       paragraph(section, balance.suspended ? "Suspended" : "Active");
-      if (account.begins) paragraph(section, `Monthly plan ${account.plan} · ${account.begins} to ${account.ends}`);
+      if (account.begins) paragraph(section, `Monthly plan ${account.plan} \u00b7 ${account.begins} to ${account.ends}`);
       const total = account.actual.known;
-      paragraph(section, `Actual confirmed expense USD ${Math.floor(total / 1000000)}.${String(total % 1000000).padStart(6, "0")} · pending ${account.actual.pending} · disputed ${account.actual.disputed}`);
+      const qualification = found.actual_reconciled ? "Recorded confirmed expense" : "Last recorded confirmed expense (reconciliation incomplete)";
+      paragraph(section, `${qualification} USD ${Math.floor(total / 1000000)}.${String(total % 1000000).padStart(6, "0")} \u00b7 pending ${account.actual.pending} \u00b7 disputed ${account.actual.disputed}`);
       const form = document.createElement("form");
       button(section, "Give allowance", () => edit(form, account, "grant"));
       button(section, "Set individual plan", () => edit(form, account, "plan"));
@@ -155,6 +156,54 @@ export function ownerPanel({ ask, newRequest, Refused }) {
     };
   }
 
+  const workerStates = {
+    unconfigured: "Schedule not configured",
+    missing: "No worker observation",
+    stale: "Worker observation overdue",
+    build_mismatch: "Worker build differs from the running release",
+    failed: "Worker reported a problem",
+    current: "Current worker observation"
+  };
+
+  async function showOperations() {
+    const current = generation, request = ++operationsGeneration;
+    at("owner-incidents").replaceChildren();
+    at("owner-operations-status").textContent = "Checking operational status.";
+    try {
+      const found = await ask("/api/owner/operations");
+      if (current !== generation || request !== operationsGeneration) return;
+      const health = found.health;
+      at("owner-operations-status").textContent = health.records_problem ? "Operational attention needed"
+        : health.working && health.worker !== "unconfigured" ? "Available"
+        : health.worker === "unconfigured" ? "Awaiting schedule configuration" : "Operational attention needed";
+      const parent = at("owner-incidents");
+      paragraph(parent, workerStates[health.worker]);
+      if (health.worker_at) paragraph(parent, "Last worker probe: " + health.worker_at);
+      if (health.worker_build) paragraph(parent, "Worker build: " + health.worker_build);
+      if (health.records_problem) paragraph(parent, "Records have an unresolved problem.");
+      if (!found.incidents.length) paragraph(parent, "No missed work within the records window.");
+      for (const incident of found.incidents) {
+        const section = document.createElement("section");
+        const heading = document.createElement("h3");
+        heading.textContent = incident.job === "checkpoint" ? "Missed checkpoint" : "Missed scheduled work";
+        section.append(heading);
+        paragraph(section, "Due: " + incident.due);
+        paragraph(section, "Deadline: " + incident.deadline);
+        paragraph(section, "Reason: " + incident.reason);
+        paragraph(section, incident.began ? "Started: " + incident.began : "Never started");
+        paragraph(section, incident.finished ? "Verified completion: " + incident.finished : "Unresolved");
+        if (incident.detected) paragraph(section, "First detected: " + incident.detected);
+        paragraph(section, "Alert: " + incident.alert);
+        parent.append(section);
+      }
+    } catch (error) {
+      if (current !== generation || request !== operationsGeneration) return;
+      at("owner-operations-status").textContent = error.told ?? "Could not read operational status. Try refreshing.";
+    }
+  }
+
+  at("owner-operations-refresh").addEventListener("click", showOperations);
+
   async function show(message = "") {
     const current = ++generation;
     at("owner-panel").hidden = false;
@@ -162,6 +211,8 @@ export function ownerPanel({ ask, newRequest, Refused }) {
       const found = await ask("/api/owner/accounts");
       if (current !== generation) return;
       draw(found);
+      if (!at("owner-operations-status").textContent)
+        at("owner-operations-status").textContent = "Select Refresh operations to inspect current status.";
       at("owner-status").textContent = message;
       if (message) at("owner-status").scrollIntoView({ block: "center" });
       else at("owner-title").focus();
@@ -174,6 +225,9 @@ export function ownerPanel({ ask, newRequest, Refused }) {
 
   return { show, hide() {
     generation++;
+    operationsGeneration++;
+    at("owner-incidents").replaceChildren();
+    at("owner-operations-status").textContent = "";
     at("owner-accounts").replaceChildren();
     at("owner-status").textContent = "";
     at("owner-panel").hidden = true;

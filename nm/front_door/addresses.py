@@ -18,6 +18,7 @@ from nm.front_door.accounts import LONGEST_SESSION, new_secret
 from nm.front_door.cards import H1, H2, H5, H51, H56, H65
 from nm.front_door.allowance_cards import H52
 from nm.owner_console import H59
+from nm.records.cards import H74
 from nm.front_door.door import Door
 from nm.front_door.email_access import SignedIn
 from nm.front_door.words import told
@@ -69,6 +70,8 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 return done if isinstance(done, Response) else JSONResponse(_plain(done))
             except Exception as error:
                 code = one.fails(error).code
+                if name == "H74 inspect" and isinstance(error, Failure) and error.kind == "FreshOwnerProof":
+                    return JSONResponse({"told": "Sign in again through the designated provider to inspect operations."}, status_code=403)
                 if name in ("H59 adjust", "H59 settings") and isinstance(error, Failure) and error.kind == "FreshOwnerProof":
                     return JSONResponse({"told": "Sign in again through the designated provider before changing an account."}, status_code=403)
                 if name == "H2 send" and isinstance(error, Failure) and error.code == "handover.refused":
@@ -184,6 +187,10 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
     @router.get("/api/owner/accounts")
     def owner_accounts(request: Request) -> Response:
         return answer(request, "H59 overview", H59.bound, lambda _: door.owner_overview(request.cookies[SESSION]))
+
+    @router.get("/api/owner/operations")
+    def owner_operations(request: Request) -> Response:
+        return answer(request, "H74 inspect", H74.bound, lambda _: door.owner_operations(request.cookies[SESSION]))
 
     @router.post("/api/owner/accounts")
     async def owner_adjust(request: Request) -> Response:

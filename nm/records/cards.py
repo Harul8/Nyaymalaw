@@ -1,7 +1,7 @@
 """The cards records provides (docs/03_design/part-12-records.md, section 2). No field has room for words of a matter."""
 from __future__ import annotations
 
-from nm.shared.cards import (Card, Task, either, failure_code, fingerprint, identifier, label, many, one_of, optional, required,
+from nm.shared.cards import (Card, Task, either, failure_code, fingerprint, group, identifier, label, many, one_of, optional, required, yes_or_no,
                              whole_number, written_as)
 from nm.shared.labels import KINDS
 
@@ -15,7 +15,7 @@ _belongs_to = identifier("turn", "job", "request")
 _step = either(
     written_as("a numbered engine step", r"turn-[23456789abcdefghijkmnpqrstuvwxyz]{16}/(?:lead/[0-9]+|library/[0-9]+/[0-9]+|review/[0-9]+/[0-9]+|review-source/[0-9]+/[0-9]+/[0-9]+)"),
     one_of("run", "exception", "H1 start", "H1 return", "H1 session", "H1 sign_out", "H1 email_access", "H51 settle", "H56 request", "H56 overview",
-           "H56 return", "H52 balance", "H59 overview", "H59 adjust", "H59 settings", "H70 reconcile", "H2 send", "H3 send",
+           "H56 return", "H52 balance", "H59 overview", "H59 adjust", "H59 settings", "H70 reconcile", "H72 apply", "H2 send", "H3 send",
            "H2 view_current", "H2 view_open", "H3 view_current", "H3 view_open", "H3 view_close", "H3 send_in_view",
            "H2 control", "H6 control", "H48 control", "H48 control_in_view", "H23 save_calculation", "H23 calculation_current", "H50 calculate",
            "H2 paper_start", "H2 paper_part", "H2 paper_finalise", "H2 paper_cancel", "H2 paper_submit",
@@ -32,7 +32,7 @@ _step = either(
            "H28 find_step", "H28 save_step",
            "H33 who_is", "H34 write", "H44 conversation", "H44 disputes", "H48 waiting", "H48 running", "H48 claim", "H48 claim_next",
            "H48 renew", "H48 set", "H48 stop", "H48 continue", "H55 mail_join", "H55 mail_device", "H55 mail_reset",
-           "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index"))
+           "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index", "H74 alert", "H74 inspect"))
 
 H34 = Card(
     "H34", "An event", "records", "every part, in either program",
@@ -91,3 +91,42 @@ H35 = Card(
         "code": optional(failure_code(), "the safe reason"),
      }, gives={})},
     failures=("records.unwritable",), side_effects="Durable intent and outcome in the records file", bound=1, version=2)
+
+# Operational projections contain only controlled state and original occurrence clocks.
+_clock = written_as("an original IST clock", r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}\+05:30")
+_build = written_as("a code release", r"[0-9]+\.[0-9]+\.[0-9]+\+[0-9a-f]{16}")
+_health = {
+    "working": required(yes_or_no(), "overall operational availability"),
+    "worker": required(one_of("unconfigured", "missing", "stale", "build_mismatch", "failed", "current"), "last worker observation"),
+    "worker_at": optional(_clock, "last durable worker probe"),
+    "worker_build": optional(_build, "build recorded by that worker"),
+    "records_problem": required(yes_or_no(), "the records path has an unresolved problem"),
+}
+
+H36 = Card("H36", "Observed component health", "records", "records and owner console",
+           "Read the local worker observation and records health with no matter data.",
+           {"observe": Task("Read the local observation.", takes={}, gives=_health)},
+           failures=("records.unwritable", "store.version_unknown"), side_effects="None", bound=5)
+
+H74 = Card("H74", "Scheduled work observation", "records", "owner console",
+           "Inspect outstanding and historically missed work without grant of repair authority.",
+           {"inspect": Task("Read current schedule and incidents from the same observation.",
+                            takes={}, gives={"health": required(group(**_health), "H36 health"),
+                                "incidents": required(many(group(
+                                    job=required(one_of("checkpoint"), "scheduled work kind"),
+                                    due=required(_clock, "original due time"),
+                                    deadline=required(_clock, "original deadline"),
+                                    reason=required(failure_code(), "coded incident"),
+                                    began=optional(_clock, "actual start"),
+                                    finished=optional(_clock, "actual verified completion"),
+                                    detected=optional(_clock, "first detection"),
+                                    alert=required(one_of("pending", "attempting", "delivered", "failed"), "alert lifecycle")
+                                )), "live-year missed work and resolution")})},
+           failures=("records.unwritable", "store.version_unknown"), side_effects="None", bound=5)
+
+
+H54 = Card("H54", "Actual cost reconciliation status", "records", "owner console",
+           "Qualify the recorded actual expense totals without carrying account or attempt details.",
+           {"status": Task("Check for unresolved cross-part positions.", takes={},
+                           gives={"reconciled": required(yes_or_no(), "all observed actual positions have matching receipts")})},
+           failures=("records.unwritable",), side_effects="None", bound=5)

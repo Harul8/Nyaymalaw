@@ -154,7 +154,13 @@ def test_upgrade_preserves_saved_sessions_and_refuses_a_wrong_key(tmp_path):
         db.execute("INSERT INTO account VALUES (?, ?, ?, ?, ?, ?)", (who, key.lock(EMAIL, f"accounts/{who}/email"),
                    key.fingerprint("email", EMAIL), now, now, Stamp(format=1).text()))
         db.execute("INSERT INTO way_in VALUES (?, ?, ?)", (key.fingerprint("way in", "google", "invented-id"), who, "google"))
-        return accounts.open_session(db, key, who, clock.now())
+        # Use the actual v1 session row. Current session opening consults allowance
+        # and restricted-session tables that did not exist in this old store.
+        session = accounts.new_secret()
+        db.execute("INSERT INTO session VALUES (?, ?, ?, ?, ?)",
+                   (key.fingerprint("session", session), who, now, now,
+                    clock.written(clock.read(now) + timedelta(hours=12))))
+        return session
     session = old.write(version_one)
     old.close()
     with pytest.raises(Failure, match="store.key_missing"):

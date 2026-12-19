@@ -79,13 +79,15 @@ def run(name: str, work: Callable[..., object], *, closed: Callable[[threading.E
         # original journal and use the no-store failure logger.
         records.close()
         record_failure(error, part=name)
+        say(name, "Keep the original emergency records. Restore primary access and reconcile any missing event before restarting.")
         return 1
     if not started:
         records.close()
         if stopping.is_set():
             say(name, "ended")
             return 0
-        say(name, "startup held: records are not confirmed; nothing was taken. Start NM again once the records store answers")
+        say(name, "startup held: records are not confirmed; nothing was taken. Preserve any emergency records and reconcile their original "
+                  "receipts before starting NM again.")
         return 1
     try:
         if stopping.is_set():

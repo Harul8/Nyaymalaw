@@ -13,14 +13,7 @@ LIMIT = 4 * 1024 * 1024
 
 
 def deadline(at: str) -> str:
-    start = clock.read(at)
-    try:
-        end = start.replace(year=start.year + 1)
-    except ValueError:
-        if (start.month, start.day) != (2, 29):
-            raise
-        end = start.replace(year=start.year + 1, day=28)
-    return clock.written(end)
+    return clock.year_deadline(at)
 
 
 class Gap(Exception):

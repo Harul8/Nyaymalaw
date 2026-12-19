@@ -81,6 +81,9 @@ class Tools:
 
     def use(self, name: str, given: str, **whose: str) -> Answer:
         """What the tool answers. An asking that does not fit, and a library that cannot be read, are answers too: the lead is told, and goes on."""
+        diagnostic = {key: whose[key] for key in ("account", "matter", "step") if key in whose}
+        if "turn" in whose:
+            diagnostic["belongs_to"] = whose["turn"]
         try:
             if name not in self._all:
                 raise Failure("handover.refused", problem="there is no tool of that name", remedy=f"The tools are: {', '.join(self._all)}.")
@@ -89,15 +92,15 @@ class Tools:
             answer = one.do(**scope, **asked)
         except Failure as failure:
             if failure.code == "handover.refused":
-                records.record_failure(failure, part="engine")
+                records.record_failure(failure, part="engine", **diagnostic)
                 return Answer(" ".join(part for part in ("This could not be done.", failure.field and f"{failure.field}:", f"{failure.problem}.",
                                                          failure.remedy) if part), status="refused",
                               gaps=(failure.problem or "request refused",))
             if failure.code == "library.unavailable":
-                records.record_failure(failure, part="engine")
+                records.record_failure(failure, part="engine", **diagnostic)
                 return Answer("The library could not be read just now, so this was not looked up. That does not mean that the library holds nothing on it.")
             if name == "reread_translation" and failure.code in ("paper.unreadable_now", "upload.unchecked", "upload.malware", "paper.kind_not_read"):
-                records.record_failure(failure, part="engine")
+                records.record_failure(failure, part="engine", **diagnostic)
                 return Answer("This original could not be re-read using a qualified route. Keep the previous rendering and unresolved points.",
                               status="unresolved", gaps=("translation rereading unavailable",))
             raise

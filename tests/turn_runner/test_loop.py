@@ -71,6 +71,26 @@ def test_no_more_run_at_once_than_there_are_places():
     assert most == 3
 
 
+def test_maintenance_runs_while_every_ordinary_slot_remains_busy(monkeypatch):
+    from nm.turn_runner import loop
+    monkeypatch.setattr(loop, "WATCH_SECONDS", 0.01)
+    started, release, observed = threading.Event(), threading.Event(), threading.Event()
+    def work():
+        started.set()
+        assert release.wait(5)
+    def watch():
+        if started.is_set():
+            observed.set()
+    running = Running([Work("turn", work)], places=1, watch=watch)
+    try:
+        assert started.wait(5)
+        assert observed.wait(5)
+        assert running.loop.in_hand.counts() == {"turn": 1}
+    finally:
+        release.set()
+        assert running.stop() == {}
+
+
 def test_work_that_fails_is_recorded_without_its_words_and_gives_its_place_back(capsys):
     def fails():
         raise ValueError("the sale deed of Plot 14")

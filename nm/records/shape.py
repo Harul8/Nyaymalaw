@@ -1,9 +1,13 @@
 """The records file (docs/03_design/data.md, section 5.3). It is not locked: it holds no matter content, and has nowhere to put any."""
-from nm.shared.database import Shape
+from pathlib import Path
+
+from nm.shared.database import Database, Shape
+from nm.shared.locking import Key
+from nm.shared.failures import Failure
 
 NAME = "records.db"
 
-SHAPE = Shape("records", 3, """
+PREVIOUS_SHAPE = Shape("records", 3, """
 CREATE TABLE event (
   event TEXT NOT NULL, edge TEXT NOT NULL CHECK (edge IN ('start', 'end')), at TEXT NOT NULL,
   belongs_to TEXT NOT NULL, step TEXT NOT NULL, part TEXT NOT NULL, agent TEXT, model TEXT, instructions TEXT,
@@ -39,3 +43,45 @@ CREATE TABLE evaluation_retry (
   previous TEXT NOT NULL REFERENCES evaluation_attempt(id), revision INTEGER NOT NULL, at TEXT NOT NULL,
   PRIMARY KEY (previous,revision)) STRICT;
 """)
+
+OPERATING_TABLES = (
+    """CREATE TABLE schedule (
+         job TEXT PRIMARY KEY, first_due TEXT NOT NULL, interval_seconds INTEGER NOT NULL, grace_seconds INTEGER NOT NULL) STRICT""",
+    """CREATE TABLE scheduled_work (
+         job TEXT NOT NULL REFERENCES schedule(job), due TEXT NOT NULL, deadline TEXT NOT NULL,
+         started TEXT, finished TEXT, receipt TEXT, detected TEXT, reason TEXT,
+         alert_state TEXT NOT NULL DEFAULT 'pending' CHECK (alert_state IN ('pending','attempting','delivered','failed')),
+         alert_at TEXT, PRIMARY KEY (job,due)) STRICT""",
+    """CREATE TABLE worker_probe (
+         worker TEXT PRIMARY KEY, at TEXT NOT NULL, build TEXT NOT NULL, working INTEGER NOT NULL CHECK (working IN (0,1))) STRICT""",
+)
+FOURTH_SHAPE = Shape("records", 4, PREVIOUS_SHAPE.tables + ";\n".join(OPERATING_TABLES) + ";\n")
+
+# A surviving retry can lose its expired predecessor without reviving an original dispatch.
+# Its trial's aggregate exposure keeps all future dispatch held.
+COST_UPGRADE = (
+    "ALTER TABLE evaluation_attempt ADD COLUMN previous_expired INTEGER NOT NULL DEFAULT 0 CHECK (previous_expired IN (0,1))",
+    "ALTER TABLE evaluation_attempt ADD COLUMN projected INTEGER NOT NULL DEFAULT 0 CHECK (projected IN (0,1))",
+    "DROP INDEX evaluation_first",
+    "CREATE UNIQUE INDEX evaluation_first ON evaluation_attempt (trial,turn,step) WHERE previous IS NULL AND previous_expired=0",
+    "CREATE INDEX evaluation_pending_projection ON evaluation_attempt (projected,at)",
+    "CREATE INDEX evaluation_expiry ON evaluation_attempt (at)",
+    "CREATE INDEX outgoing_expiry ON outgoing (at)",
+    """CREATE TABLE evaluation_retired (
+         trial TEXT PRIMARY KEY, exposure INTEGER NOT NULL CHECK (exposure>=0),
+         unresolved INTEGER NOT NULL CHECK (unresolved>=0)) STRICT""",
+    """CREATE TABLE actual_reconciliation_hold (
+         singleton INTEGER PRIMARY KEY CHECK (singleton=1)) STRICT""",
+)
+SHAPE = Shape("records", 5, FOURTH_SHAPE.tables + ";\n".join(COST_UPGRADE) + ";\n")
+
+
+def upgrade(folder: Path, key: Key | None = None) -> bool:
+    """Explicit records-only conversion. Original occurrences and clocks are left intact."""
+    changed = False
+    try:
+        changed = Database.upgrade(folder / NAME, PREVIOUS_SHAPE, FOURTH_SHAPE, OPERATING_TABLES, key=key)
+    except Failure as later:
+        if later.code != "store.version_unknown":
+            raise
+    return Database.upgrade(folder / NAME, FOURTH_SHAPE, SHAPE, COST_UPGRADE, key=key) or changed

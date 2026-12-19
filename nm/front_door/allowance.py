@@ -6,7 +6,7 @@ belongs to the separate records ledger and cannot determine the amount earned he
 from __future__ import annotations
 
 from calendar import monthrange
-from datetime import date
+from datetime import date, timedelta
 import json
 from typing import Any
 
@@ -59,6 +59,13 @@ TABLES = (
        amount INTEGER NOT NULL CHECK (amount >= 0), finality TEXT NOT NULL CHECK (finality IN ('pending','final','disputed')),
        fingerprint TEXT NOT NULL, at TEXT NOT NULL) STRICT""",
 )
+
+
+ACTUAL_TOTAL_TABLE = """CREATE TABLE actual_expense_total (
+    account TEXT PRIMARY KEY REFERENCES account, known INTEGER NOT NULL CHECK (known>=0),
+    unresolved INTEGER NOT NULL CHECK (unresolved>=0)) STRICT"""
+
+ACTUAL_EXPIRY_INDEX = "CREATE INDEX actual_expense_expiry ON actual_expense (at)"
 
 
 def _amount(value: int) -> None:
@@ -254,11 +261,18 @@ class Allowance:
         if type(revision) is not int or revision < 0 or finality not in ("pending", "final", "disputed"):
             raise Failure("handover.refused", kind="ActualCost")
         try:
-            clock.read(at)
-        except (TypeError, ValueError):
+            if clock.written(clock.read(at)) != at:
+                raise ValueError
+            cutoff = clock.year_deadline(at)
+        except (TypeError, ValueError, OverflowError):
             raise Failure("handover.refused", kind="OriginalCostClock") from None
 
         def apply(db):
+            now = clock.written(clock.now())
+            if not at <= now < cutoff:
+                raise Failure("handover.refused", kind="OriginalCostClock")
+            if db.execute("SELECT 1 FROM account WHERE id=?", (account,)).fetchone() is None:
+                raise Failure("access.not_yours")
             previous = db.execute("SELECT * FROM actual_expense WHERE attempt=?", (attempt,)).fetchone()
             if previous and (previous["account"], previous["at"]) != (account, at):
                 raise Failure("records.balance_differs")
@@ -275,8 +289,36 @@ class Allowance:
                            revision=excluded.revision, amount=excluded.amount, finality=excluded.finality, fingerprint=excluded.fingerprint""",
                            (attempt, account, revision, amount, finality, fingerprint, at))
                 state = "accepted"
-            return self._expense_totals(db, account) | {"state": state}
+            applied = db.execute("SELECT attempt,account,revision,amount,finality,fingerprint,at FROM actual_expense WHERE attempt=?",
+                                 (attempt,)).fetchone()
+            return self._expense_totals(db, account) | {"state": state, "applied": dict(applied)}
         return self._database.write(apply)
+
+    def retire_actual(self) -> int:
+        """Retain only open-account cumulative totals after each detailed position's original year."""
+        now = clock.now()
+        written = clock.written(now)
+        candidate = clock.written(now - timedelta(days=365))
+        with self._database.reading() as db:
+            possible = db.execute("SELECT at FROM actual_expense WHERE at<=?", (candidate,)).fetchall()
+            if not any(written >= clock.year_deadline(row["at"]) for row in possible):
+                return 0
+
+        def retire(db):
+            rows = [row for row in db.execute("SELECT attempt,account,amount,finality,at FROM actual_expense WHERE at<=?", (candidate,))
+                    if written >= clock.year_deadline(row["at"])]
+            totals = {}
+            for row in rows:
+                known, unresolved = totals.get(row["account"], (0, 0))
+                final = row["finality"] == "final"
+                totals[row["account"]] = known + (row["amount"] if final else 0), unresolved + int(not final)
+            db.executemany("""INSERT INTO actual_expense_total VALUES (?,?,?) ON CONFLICT(account) DO UPDATE SET
+                            known=actual_expense_total.known+excluded.known,
+                            unresolved=actual_expense_total.unresolved+excluded.unresolved""",
+                           [(account, known, unresolved) for account, (known, unresolved) in totals.items()])
+            db.executemany("DELETE FROM actual_expense WHERE attempt=?", [(row["attempt"],) for row in rows])
+            return len(rows)
+        return self._database.write(retire)
 
     @staticmethod
     def _expense_totals(db, account):
@@ -284,7 +326,12 @@ class Allowance:
                           coalesce(sum(CASE WHEN finality='pending' THEN 1 ELSE 0 END),0) AS pending,
                           coalesce(sum(CASE WHEN finality='disputed' THEN 1 ELSE 0 END),0) AS disputed
                           FROM actual_expense WHERE account=?""", (account,)).fetchone()
-        return {name: int(row[name]) for name in ("known", "pending", "disputed")}
+        totals = {name: int(row[name]) for name in ("known", "pending", "disputed")}
+        historical = db.execute("SELECT known,unresolved FROM actual_expense_total WHERE account=?", (account,)).fetchone()
+        if historical:
+            totals["known"] += int(historical["known"])
+            totals["disputed"] += int(historical["unresolved"])
+        return totals
 
     def _scope(self, account):
         return f"allowance/{account}"

@@ -158,6 +158,9 @@ class Door:
         proof = self._parts.accounts.owner_proof(session)
         return self._console.overview(proof)
 
+    def owner_operations(self, session: str) -> dict[str, Any]:
+        return self._console.operations(self._parts.accounts.owner_proof(session))
+
     def owner_adjust(self, session: str, account: str, fields: dict[str, Any]) -> dict[str, Any]:
         with self.command(session, account):
             proof = self._parts.accounts.owner_proof(session)
