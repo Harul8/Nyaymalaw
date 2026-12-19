@@ -39,7 +39,8 @@ class _Sent:
 
 
 def routes(pages: Mapping[str, str] = web_page.PAGES, files: Mapping[str, Path] = web_page.FILES,
-           public_claims: Callable[[], web_page.Claims | None] = lambda: web_page.CLOSED) -> APIRouter:
+           public_claims: Callable[[], web_page.Claims | None] = lambda: web_page.CLOSED,
+           notice_versions: Callable[[], list[tuple[str, str, int, str]]] | None = None) -> APIRouter:
     kept = {name: _Sent(path) for name, path in files.items()}
     router = APIRouter()
 
@@ -51,7 +52,7 @@ def routes(pages: Mapping[str, str] = web_page.PAGES, files: Mapping[str, Path] 
         if name in web_page.PUBLIC_NAMES or (name == web_page.PAGES[web_page.WORKSPACE] and banner):
             # Public and rehearsal status are rendered fresh, including old static-file aliases.
             if name in web_page.PUBLIC_NAMES:
-                plain = web_page.render(name, claims)
+                plain = web_page.render(name, claims, notice_versions)
             else:
                 message = b'<p class="told waiting">' + banner.encode("ascii") + b"</p>"
                 plain = kept[name].now().plain.replace(b"<!-- rehearsal-status -->", message)

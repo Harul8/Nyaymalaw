@@ -32,6 +32,7 @@ from tests.test_programs import a_free_port, gone
 from tests.test_rehearsal import (ROOT, _command, _compatible_copy, _effects, _fresh, _healthy, _inventory, _manifest, _pair,
                                   _refused, _screenshot, _snapshot)
 from tests.test_s40_postgres import _attach, _target_builds, _target_process, cluster, target  # noqa: F401  (fixtures)
+from tests.registered import register_if_new
 
 M3 = "KITE-44. I advise the designer as of 12 June 2024. We repaid everything. Can I tell the client that the case is over?"
 M4 = "INDIGO-27. I act for the supplier. Four units were delivered on 30 April and six on 2 May 2026. Compare the versions and price the deliveries."
@@ -332,6 +333,7 @@ def test_st17b_browser_unreadable_google_key_keeps_password_sign_in(tmp_path):
             page.get_by_label("Email address").fill(OWNER)
             page.get_by_label("Password", exact=True).fill(OWNER_PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
+            register_if_new(page)
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             _screenshot(page, "S17-ST17b-route-withheld-password-works")
         finally:
@@ -401,6 +403,7 @@ def _sign_in(page, home, who):
     page.goto(home + "/app")
     page.get_by_role("link", name="Continue with Google").click(timeout=15000)
     page.get_by_role("link", name=f"{who}.advocate@example.com").click()
+    register_if_new(page)
     # A just-started target answers its first sign-in check more slowly under load; the page itself retries.
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible(timeout=15000)
 

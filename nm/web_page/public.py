@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
+from html import escape
 
 from nm import records, web_page
+from nm.shared.failures import Failure
 
 NAMES = frozenset(name for address, name in web_page.PAGES.items() if address != web_page.WORKSPACE)
 VERSION = "S38-1"
@@ -68,7 +71,25 @@ def rehearsal_banner(claims: Claims | None) -> str:
     return ""
 
 
-def render(name: str, claims: Claims | None) -> bytes:
+def _notice_index(page: bytes, versions: list[tuple[str, str, int, str]]) -> bytes:
+    lines = ['<section id="notice-versions" class="opening"><h2>Published draft notice versions</h2>',
+             '<p>Read the current dated texts and earlier versions. The original drafts follow below.</p><ul>']
+    current = set()
+    for name, title, revision, published in versions:
+        status = "Current" if name not in current else "Previous"
+        current.add(name)
+        lines.append(f'<li><a href="/legal/notices/{escape(name)}/{revision}">{escape(title)}'
+                     f' · {status} revision {revision}, published {escape(published)}</a></li>')
+    lines.append("</ul></section>")
+    page = page.replace(b'<div class="texts">', "\n".join(lines).encode("utf-8") + b'<div class="texts">', 1)
+    label = b'<p class="quiet">Original draft. <a href="#notice-versions">Read the published dated versions.</a></p>'
+    for name in current:
+        article = f'<article id="{escape(name)}">'.encode("utf-8")
+        page = page.replace(article, article + label, 1)
+    return page
+
+
+def render(name: str, claims: Claims | None, notice_versions: Callable[[], list[tuple[str, str, int, str]]] | None = None) -> bytes:
     pages = read_pages()
     if not verified(claims, pages):
         return _UNAVAILABLE
@@ -81,4 +102,10 @@ def render(name: str, claims: Claims | None) -> bytes:
     banner = rehearsal_banner(claims)
     if banner:
         page = page.replace(b"Capability status,", banner.encode("ascii") + b" Capability status,")
+    if name == "legal.html" and notice_versions is not None:
+        try:
+            page = _notice_index(page, notice_versions())
+        except Failure as error:
+            records.record_failure(error, part="front door", step="H75 notice index")
+            return _UNAVAILABLE
     return page

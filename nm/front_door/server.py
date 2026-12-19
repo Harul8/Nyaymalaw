@@ -18,7 +18,8 @@ from nm.front_door.words import told
 
 def build(parts: Parts, stopping: threading.Event) -> FastAPI:
     app = _bare()
-    app.include_router(files.routes(public_claims=parts.accounts.public_claims))
+    app.include_router(files.routes(public_claims=parts.accounts.public_claims,
+                                    notice_versions=parts.accounts.registration.notice_index))
     app.include_router(addresses.routes(Door(parts), stopping))
 
     @app.get("/are-you-there")

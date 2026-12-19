@@ -17,6 +17,7 @@ from tests.test_s2_invariants import _served, _screenshot
 from tests.test_s3_invariants import _browser
 from tests.test_s35_intake import _pdf, _exercise, _digest, _request, _query, _drop_ack, _counts
 from tests.test_s6_intake import scope, stage
+from tests.registered import register_if_new
 
 
 def _image(words, scale):
@@ -254,6 +255,7 @@ def test_s7_late_dictation_cannot_cross_browser_account(tmp_path):
             expect(second.get_by_role("heading", name="Sign in")).to_be_visible()
             second.get_by_role("link", name="Continue with Google").click()
             second.get_by_role("link", name="second.advocate@example.com").click()
+            register_if_new(second)
             expect(second.get_by_role("heading", name="Start a matter")).to_be_visible()
             second_id = second.evaluate("fetch('/api/me').then(r => r.json()).then(row => row.person)")
             assert second_id != first_id

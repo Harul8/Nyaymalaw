@@ -14,7 +14,7 @@ _belongs_to = identifier("turn", "job", "request")
 #: A step of a turn or job by its stable name; a call to a card by its number and task; a program's own work by one word.
 _step = either(
     written_as("a numbered engine step", r"turn-[23456789abcdefghijkmnpqrstuvwxyz]{16}/(?:lead/[0-9]+|library/[0-9]+/[0-9]+|review/[0-9]+/[0-9]+|review-source/[0-9]+/[0-9]+/[0-9]+)"),
-    one_of("run", "exception", "H1 start", "H1 return", "H1 session", "H1 sign_out", "H1 email_access", "H2 send", "H3 send",
+    one_of("run", "exception", "H1 start", "H1 return", "H1 session", "H1 sign_out", "H1 email_access", "H51 settle", "H2 send", "H3 send",
            "H2 view_current", "H2 view_open", "H3 view_current", "H3 view_open", "H3 view_close", "H3 send_in_view",
            "H2 control", "H6 control", "H48 control", "H48 control_in_view", "H23 save_calculation", "H23 calculation_current", "H50 calculate",
            "H2 paper_start", "H2 paper_part", "H2 paper_finalise", "H2 paper_cancel", "H2 paper_submit",
@@ -30,7 +30,7 @@ _step = either(
            "H28 find_step", "H28 save_step",
            "H33 who_is", "H34 write", "H44 conversation", "H44 disputes", "H48 waiting", "H48 running", "H48 claim",
            "H48 renew", "H48 set", "H48 stop", "H48 continue", "H55 mail_join", "H55 mail_device", "H55 mail_reset",
-           "H55 mail_existing", "H55 mail_changed", "H55 send_mail"))
+           "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index"))
 
 H34 = Card(
     "H34", "An event", "records", "every part, in either program",

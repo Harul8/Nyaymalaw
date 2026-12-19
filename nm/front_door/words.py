@@ -14,6 +14,7 @@ TOLD = {
     "access.not_yours": "This could not be found.",
     "access.other_site": "Please reload this page, and try again.",
     "access.joining_full": "NM is not taking new accounts at present.",
+    "access.terms_changed": "Finish registering, or accept the changed notice, before giving NM anything new. Anything already saved stays open to read.",
     "access.signin_failed": "Signing in did not finish. Please try again.",
     "access.code_refused": "The code did not match or has expired. You can ask for a new one.",
     "access.codes_limit": "Too many codes were requested. Try again in a minute. If the daily limit was reached, try tomorrow.",

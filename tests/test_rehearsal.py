@@ -20,6 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 from nm.installation import KEY, REHEARSAL_SHAPES, make_rehearsal
 from nm.shared import rehearsal
 from tests.test_programs import a_free_port, gone
+from tests.registered import register_if_new
 
 ROOT = Path(__file__).resolve().parents[1]
 M1 = "AMBER-41. I act for the receiving desk. On 16 April 2026, when was our contractual reply due?"
@@ -251,6 +252,7 @@ def test_ft37_scripted_browser_restart_and_stale_provider_callback(tmp_path):
             page.get_by_role("link", name="Sign in", exact=True).click()
             page.get_by_role("link", name="Continue with Google").click()
             page.get_by_role("link", name="first.advocate@example.com").click()
+            register_if_new(page)
             _worked(page, M1)
             _screenshot(page, "S37-A-saved")
             stale.goto(home + "/app")
@@ -263,6 +265,7 @@ def test_ft37_scripted_browser_restart_and_stale_provider_callback(tmp_path):
             _screenshot(stale, "S37-A-stale-provider-refused")
             stale.get_by_role("link", name="Continue with Google").click()
             stale.get_by_role("link", name="first.advocate@example.com").click()
+            register_if_new(stale)
             expect(stale.get_by_role("heading", name="Start a matter")).to_be_visible()
             page.reload()
             expect(page.locator(".yours .words")).to_have_text([M1])
@@ -319,6 +322,7 @@ def test_it37_password_pair_compatible_reversal_and_stale_form(tmp_path):
             expect(page.get_by_role("status")).to_contain_text("Your account is ready")
             page.get_by_label("Password", exact=True).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
+            register_if_new(page)
             _worked(page, M3)
             _screenshot(page, "S37-B-saved")
             stale.goto(home + "/app")
@@ -339,6 +343,7 @@ def test_it37_password_pair_compatible_reversal_and_stale_form(tmp_path):
             stale.get_by_label("Email address").fill(STUDIO)
             stale.get_by_label("Password", exact=True).fill(PASSWORD)
             stale.get_by_role("button", name="Sign in", exact=True).click()
+            register_if_new(stale)
             expect(stale.get_by_role("heading", name="Start a matter")).to_be_visible()
             page.reload()
             expect(page.locator(".yours .words")).to_have_text([M3])

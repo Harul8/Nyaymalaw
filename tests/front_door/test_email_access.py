@@ -13,7 +13,9 @@ from nm.installation import import_owner, make_store
 from nm.shared import clock, database
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
+from nm.shared.stamps import Stamp
 from nm.web_page import public
+from standins.gateway import ISSUERS
 
 HOME = "https://testserver"
 EMAIL = "learned.advocate@example.test"
@@ -143,9 +145,17 @@ def test_upgrade_preserves_saved_sessions_and_refuses_a_wrong_key(tmp_path):
     key = Key.new()
     path = tmp_path / accounts.NAME
     database.create(path, accounts.FIRST_SHAPE, key)
-    old = accounts.Accounts(database.Database(path, accounts.FIRST_SHAPE, key=key), key, anyone=True, claims=lambda: public.INVENTED_DEMONSTRATION)
-    session = old.enter("google", "invented-id", EMAIL, confirmed=True)
-    who = old.who(session)
+    old = database.Database(path, accounts.FIRST_SHAPE, key=key)
+    who = "user-23456789abcdefghjkmnpq"
+
+    def version_one(db):
+        # The rows as version 1 wrote them: an account found by provider and number, and a live session.
+        now = clock.written(clock.now())
+        db.execute("INSERT INTO account VALUES (?, ?, ?, ?, ?, ?)", (who, key.lock(EMAIL, f"accounts/{who}/email"),
+                   key.fingerprint("email", EMAIL), now, now, Stamp(format=1).text()))
+        db.execute("INSERT INTO way_in VALUES (?, ?, ?)", (key.fingerprint("way in", "google", "invented-id"), who, "google"))
+        return accounts.open_session(db, key, who, clock.now())
+    session = old.write(version_one)
     old.close()
     with pytest.raises(Failure, match="store.key_missing"):
         accounts.upgrade(tmp_path, Key.new())
@@ -153,6 +163,15 @@ def test_upgrade_preserves_saved_sessions_and_refuses_a_wrong_key(tmp_path):
     assert not accounts.upgrade(tmp_path, key)
     upgraded = accounts.Accounts.in_folder(tmp_path, key)
     assert upgraded.who(session) == who
+    # S24: an existing account stays usable for reading, active with nothing accepted or declared, and signs in to the same account,
+    # found once by its old provider and number and from then on by issuer.
+    standing = upgraded.registration.standing(who)
+    assert (standing["state"], standing["needs"], standing["complete"]) == ("active", ["terms", "privacy", "sharing"], False)
+    upgraded.registration.allows(who, "reading")
+    with pytest.raises(Failure, match="access.terms_changed"):
+        upgraded.registration.allows(who, "new")
+    for _ in range(2):
+        assert upgraded.who(upgraded.enter("google", "invented-id", EMAIL, confirmed=True, issuer=ISSUERS["google"])) == who
     upgraded.close()
 
 

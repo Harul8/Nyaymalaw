@@ -18,6 +18,7 @@ from nm.turn_runner import GoOn
 from standins.gateway import Scripted, hand_in, in_order
 from standins.library import LibraryStandIn
 from tests.test_s2_invariants import disk, _entries, _outgoing, _request_receipt, _rows, _screenshot, _served
+from tests.registered import register_if_new
 
 A = "AMBER-41 arrived on 5 April."
 B = "OCHRE-14 was for 24,000."
@@ -206,6 +207,7 @@ def _browser(browser, address):
         page.goto(address + "/app")
         page.get_by_role("link", name="Continue with Google").click()
         page.get_by_role("link", name="first.advocate@example.com").click()
+        register_if_new(page)
         expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
     except TimeoutError as error:
         raise AssertionError(f"Workspace startup timed out: {started}, page errors={len(errors)}") from error

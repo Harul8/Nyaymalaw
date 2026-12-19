@@ -23,6 +23,8 @@ from nm.shared.failures import Failure
 from tests.pg_rehearsal import import_synthetic, temporary_cluster
 from tests.test_s2_invariants import _served
 from tests.test_s3_invariants import _browser
+from tests.registered import register_if_new
+from standins.gateway import ISSUERS
 
 
 def _pdf(first, second, *more, covered=False):
@@ -76,7 +78,7 @@ def _exercise(tmp_path, documents=(NOTICE, TWIN), select=lambda text: text, *, t
         records.open_book("S35", folder)
         accounts = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION)
     case = SimpleNamespace(folder=folder, accounts=accounts, outcome="clean", scanned=[], cited=[])
-    secret = accounts.enter("google", "google-first-advocate", "first.advocate@example.com", confirmed=True)
+    secret = accounts.enter("google", "google-first-advocate", "first.advocate@example.com", confirmed=True, issuer=ISSUERS["google"])
     case.account = accounts.who(secret)
 
     def scan(data):
@@ -372,6 +374,7 @@ def _walk(case, paper, page_number, fact, *, shots=lambda label, page: None):
             page.get_by_role("button", name="Sign out").click()
             page.get_by_role("link", name="Continue with Google").click()
             page.get_by_role("link", name="second.advocate@example.com").click()
+            register_if_new(page)
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             page.goto(old_address)
             expect(page.locator("#matter-name")).to_contain_text("could not be found")
@@ -419,7 +422,7 @@ def test_actual_front_door_binds_view_matter_and_account_before_going_to_store(e
     app = build(Parts(case.store, case.accounts, Scripted().who_is, lambda: {}, frozenset({address}),
                       paper_evaluator=allowed.__contains__), threading.Event())
     with TestClient(app, base_url=address) as web:
-        secret = case.accounts.enter("google", "google-first-advocate", "first.advocate@example.com", confirmed=True)
+        secret = case.accounts.enter("google", "google-first-advocate", "first.advocate@example.com", confirmed=True, issuer=ISSUERS["google"])
         web.cookies.set(SESSION, secret)
         me = web.get("/api/me").json()
         assert "paper_evaluation" not in me
@@ -453,7 +456,7 @@ def test_actual_front_door_binds_view_matter_and_account_before_going_to_store(e
             assert act("submit", submit | change).status_code == 404
         assert not case.cited and not case.calls
         _counts(case, 1)
-        who = case.accounts.enter("google", "google-second-advocate", "second.advocate@example.com", confirmed=True)
+        who = case.accounts.enter("google", "google-second-advocate", "second.advocate@example.com", confirmed=True, issuer=ISSUERS["google"])
         web.cookies.set(SESSION, who)
         allowed.add(case.accounts.who(who))
         headers["x-nm-page"] = web.get("/api/me").json()["page_value"]

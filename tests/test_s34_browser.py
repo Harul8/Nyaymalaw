@@ -9,6 +9,7 @@ from nm.turn_runner.runner import Runner
 from standins import library
 from standins.gateway import Scripted, asks, hand_in, in_order
 from tests.test_s2_invariants import _outgoing, _screenshot, _served, disk  # noqa: F401
+from tests.registered import register_if_new
 
 PASSAGES = (
     {"kind": "P", "document": "AMBER_41", "points_to": "Invented AMBER-41, exercise edition 1",
@@ -33,6 +34,7 @@ def exercise(address, browser):
     page.goto(address + "/app")
     page.get_by_role("link", name="Continue with Google").click()
     page.get_by_role("link", name="first.advocate@example.com").click()
+    register_if_new(page)
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
     return context, page, outside, errors
 

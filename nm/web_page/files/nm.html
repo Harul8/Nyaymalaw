@@ -13,6 +13,7 @@
     <a id="name" class="name" href="/"><span class="mark" aria-hidden="true">NM</span> Nyaymalaw</a>
     <nav id="places" aria-label="Workspace" hidden>
       <a id="new-matter" href="#">+ New matter</a>
+      <button id="open-profile" type="button">Profile</button>
       <button id="sign-out" type="button">Sign out</button>
     </nav>
   </header>
@@ -61,8 +62,45 @@
     <p><a href="/about#responsible">Support and grievance contact</a></p>
   </main>
 
+  <main id="account" class="middle" hidden aria-labelledby="account-title">
+    <h1 id="account-title" tabindex="-1">Register</h1>
+    <p id="account-separate" class="quiet" hidden>This way of signing in has its own account. NM never joins it to another account because
+      the email address matches. Once you are registered, other ways to sign in are linked from your profile.</p>
+    <p id="account-contact" class="quiet" hidden>Your email address has not been confirmed by its provider, and NM does not treat it as confirmed.</p>
+    <p id="account-told" class="told" role="alert" hidden></p>
+    <p id="account-status" class="told waiting" role="status" hidden></p>
+    <form id="account-form" novalidate>
+      <label for="account-name">Your name</label>
+      <input id="account-name" name="name" maxlength="120" autocomplete="name" required>
+      <fieldset id="account-declaration">
+        <legend>About you</legend>
+        <label><input type="radio" name="declaration" value="advocate"> I am enrolled as an advocate</label>
+        <label><input type="radio" name="declaration" value="other"> I am not an advocate, and hold another legal qualification</label>
+        <label><input type="radio" name="declaration" value="none"> I am not an advocate and hold no legal qualification</label>
+      </fieldset>
+      <div id="account-qualification-field" hidden>
+        <label for="account-qualification">Your legal qualification</label>
+        <input id="account-qualification" name="qualification" maxlength="200">
+      </div>
+      <p id="account-caution" class="told waiting" hidden></p>
+      <button id="account-save" class="button" type="submit">Save details</button>
+    </form>
+    <section id="account-notices" aria-labelledby="account-notices-title">
+      <h2 id="account-notices-title">Notices: read and accept each one</h2>
+      <div id="account-notice-list"></div>
+      <button id="account-accept" class="button" type="button">Accept the notices ticked</button>
+    </section>
+    <p><button id="account-register" class="button wide" type="button" hidden>Register</button></p>
+    <p><button id="account-back" class="text-button" type="button" hidden>Back to your work</button>
+       <button id="account-sign-out" class="text-button" type="button">Sign out</button></p>
+  </main>
+
   <main id="work" hidden>
     <!-- rehearsal-status -->
+    <section id="notice-changed" class="told waiting" role="status" hidden>
+      <p id="notice-changed-words"></p>
+      <button id="notice-review" class="text-button" type="button">Review and accept</button>
+    </section>
     <p id="password-changed" class="told waiting" role="status" hidden></p>
     <p id="contact-status" class="quiet" hidden>Your email address has not been verified. Version 1 has no password reset by email. Keep your sign-in details safe.</p>
     <div id="start">

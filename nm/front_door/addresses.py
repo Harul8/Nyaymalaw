@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response, Streamin
 
 from nm import records
 from nm.front_door.accounts import LONGEST_SESSION, new_secret
-from nm.front_door.cards import H1, H2, H5, H65
+from nm.front_door.cards import H1, H2, H5, H51, H65
 from nm.front_door.door import Door
 from nm.front_door.email_access import SignedIn
 from nm.front_door.words import told
@@ -38,7 +38,7 @@ STREAMS_AT_ONCE = 200
 _STATUS = {"access.not_signed_in": 401, "access.not_yours": 404, "access.other_site": 403, "access.signin_failed": 403, "handover.refused": 400,
            "upload.unchecked": 423, "upload.malware": 422, "paper.kind_not_read": 422, "paper.unreadable_now": 422,
            "store.busy": 503, "access.code_refused": 400, "access.password_weak": 400, "access.too_many_tries": 429,
-           "access.codes_limit": 429, "access.joining_full": 429, "records.unwritable": 503}
+           "access.codes_limit": 429, "access.joining_full": 429, "records.unwritable": 503, "access.terms_changed": 403}
 
 
 def routes(door: Door, stopping: threading.Event) -> APIRouter:
@@ -46,7 +46,7 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
     streams = anyio.CapacityLimiter(STREAMS_AT_ONCE)
 
     def answer(request: Request, name: str, bound: float, work: Callable[..., Any], *, signed_in: bool = True, change: bool = False,
-               otherwise: Callable[[str], Response] | None = None) -> Response:
+               otherwise: Callable[[str], Response] | None = None, need: str | None = "reading") -> Response:
         """Does one thing for the page: records its start and its end, looks at who is asking, and turns a failure into plain words."""
         with records.step(name, part="front door", bound=round(bound), belongs_to=identifiers.new("request")) as one:
             try:
@@ -57,6 +57,10 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                     one.ends(account=account)
                     if change:
                         door.from_our_page(session, request.headers.get("origin"), request.headers.get(PAGE_VALUE))
+                    # Where the account stands, checked again on every request (S24): registering reaches nothing of a matter, and a
+                    # changed notice stops new material and continuation but never reading.
+                    if need:
+                        door.allows(account, need)
                     given = (account,)
                 done = work(*given)
                 return done if isinstance(done, Response) else JSONResponse(_plain(done))
@@ -100,7 +104,36 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
         def leave(_: str) -> Response:
             door.sign_out(session=request.cookies[SESSION])
             return _without(JSONResponse({}), SESSION)
-        return answer(request, "H1 sign_out", H1.bound, leave, change=True)
+        return answer(request, "H1 sign_out", H1.bound, leave, change=True, need=None)
+
+    @router.get("/legal/notices/{name}/{revision}")
+    def notice(request: Request, name: str, revision: int) -> Response:
+        def read() -> Response:
+            return Response(door.notice(name, revision), media_type="text/plain")
+        return answer(request, "H75 notice", H1.bound, read, signed_in=False)
+
+    @router.post("/api/registration/{action}")
+    async def registration(request: Request, action: str) -> Response:
+        if request.headers.get("content-type", "").split(";")[0] != "application/json":
+            return Response(status_code=415)
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 8192:
+                return Response(status_code=413)
+            raw.extend(chunk)
+
+        def settle(account: str) -> dict[str, Any]:
+            try:
+                given = json.loads(raw, object_pairs_hook=_unique_fields)
+                if not isinstance(given, dict) or set(given) != {"operation", "fields"}:
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise Failure("handover.refused") from None
+            with door.command(request.cookies[SESSION], account):
+                return door.register(account=account, action=action, **given)
+        if action not in ("register", "accept", "edit"):
+            return Response(status_code=404)
+        return await run_sync(lambda: answer(request, "H51 settle", H51.bound, settle, change=True, need=None))
 
     @router.get("/api/me")
     def me(request: Request) -> Response:
@@ -207,6 +240,7 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             fields = door.view_fields(session, fields)
             fields["binding"] = fields["view"]
             with door.command(session, account):
+                door.allows(account, need)
                 door.check_view(account, fields)
                 saved = door.paper("paper_" + action, account, fields)
                 if door.who(session) != account or not door.paper_evaluator(account):
@@ -216,7 +250,9 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
         if action not in {"start", "part", "finalise", "cancel", "submit", "set_start", "set_cancel", "set_submit", "dictate"}:
             return Response(status_code=404)
         step = "H53 paper_dictate" if action == "dictate" else "H2 paper_" + action
-        return await run_sync(lambda: answer(request, step, H2.bound, act, change=True))
+        # New material: a changed notice holds it. Cancelling what was staged takes nothing in.
+        need = "reading" if action in ("cancel", "set_cancel") else "new"
+        return await run_sync(lambda: answer(request, step, H2.bound, act, change=True, need=need))
 
     @router.get("/api/papers/{matter}")
     def paper_evidence(request: Request, matter: str) -> Response:
@@ -247,13 +283,14 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             session = request.cookies[SESSION]
             given = door.view_fields(session, given)
             with door.command(session, account):
+                door.allows(account, "new")
                 saved = door.send(**{**given, "account": account})
                 # A receipt never grants a session that has been withdrawn meanwhile.
                 if door.who(session) != account:
                     raise Failure("access.not_signed_in")
                 return saved
 
-        return await run_sync(lambda: answer(request, "H2 send", H2.bound, submit, change=True))
+        return await run_sync(lambda: answer(request, "H2 send", H2.bound, submit, change=True, need="new"))
 
     @router.post("/api/control")
     async def control(request: Request) -> Response:
@@ -268,7 +305,10 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 raise Failure("handover.refused") from None
             session = request.cookies[SESSION]
             fields = door.view_fields(session, fields)
+            # Stop is always allowed; continuing paused work waits for the current notices (FR-70.3).
             with door.command(session, account):
+                if fields.get("action") != "stop":
+                    door.allows(account, "new")
                 door.check_view(account, fields)
                 return door.control(account=account, **fields)
 

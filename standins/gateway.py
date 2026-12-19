@@ -16,6 +16,8 @@ from nm.shared.failures import Failure
 
 #: What the provider gives the browser, and who each person is.
 PEOPLE = {"first-advocate": "first.advocate@example.com", "second-advocate": "second.advocate@example.com"}
+#: Invented issuers, one for each pretend provider: never a real provider's.
+ISSUERS = {"google": "https://pretend-google.example.test", "microsoft": "https://pretend-microsoft.example.test/tenant-417/v2.0"}
 #: What the model is given, and what it gives: the words it hands in, or what it asks of its tools.
 Script = Callable[[dict[str, Any]], "str | list[dict[str, str]]"]
 
@@ -78,4 +80,4 @@ class Scripted:
     def _who_is(*, provider: str, code: str, check: str, request: str) -> dict[str, Any]:
         if code not in PEOPLE:
             raise Failure("gateway.provider_refused")
-        return {"number": f"{provider}-{code}", "email": PEOPLE[code], "confirmed": True}
+        return {"issuer": ISSUERS[provider], "number": f"{provider}-{code}", "email": PEOPLE[code], "confirmed": True}

@@ -1,6 +1,7 @@
 """Signing in with Google (docs/03_design/part-11-gateway.md, H33), with a pretend Google on this computer."""
 import base64
 import hashlib
+import hmac
 import json
 from urllib.parse import parse_qs, urlsplit
 
@@ -12,6 +13,8 @@ from nm.shared.failures import Failure
 from tests.gateway.conftest import ADDRESS
 
 CLIENT, SECRET, CHECK = "1234.apps.example.com", "made-up-secret-0123456789", "c" * 43
+#: What this sign-in asked Google to put back inside its statement (S24): worked out here from the secret and the check value.
+NONCE = base64.urlsafe_b64encode(hmac.digest(SECRET.encode(), b"nonce " + CHECK.encode(), "sha256")).rstrip(b"=").decode()
 
 
 @pytest.fixture
@@ -23,7 +26,7 @@ def registered(outside):
 def said(**over):
     """What Google answers: a statement in three parts, of which the middle one says who the person is."""
     claims = {"iss": "https://accounts.google.com", "aud": CLIENT, "sub": "110169484474386276334", "email": "first.advocate@example.com", "email_verified": True,
-              "exp": int(clock.now().timestamp()) + 3600} | over
+              "exp": int(clock.now().timestamp()) + 3600, "nonce": NONCE} | over
     middle = base64.urlsafe_b64encode(json.dumps(claims).encode()).rstrip(b"=").decode()
     return 200, {}, {"access_token": "not used", "id_token": f"e30.{middle}.c2lnbmVk"}
 
@@ -42,14 +45,17 @@ def test_a_person_is_sent_to_google_and_google_says_who_they_are(registered):
     asked = fields(page.query)
     assert (page.scheme, page.netloc) == ("https", "accounts.google.com")
     assert (asked["client_id"], asked["redirect_uri"], asked["scope"], asked["state"]) == (CLIENT, f"{ADDRESS}/sign-in/return", "openid email", CHECK)
+    assert asked["nonce"] == NONCE
     assert SECRET not in page.query
-    assert who(registered, said()) == {"number": "110169484474386276334", "email": "first.advocate@example.com", "confirmed": True}
+    assert who(registered, said()) == {"issuer": "https://accounts.google.com", "number": "110169484474386276334",
+                                       "email": "first.advocate@example.com", "confirmed": True}
     [(path, body)] = registered.provider.asked
     sent = fields(body.decode())
     assert path == "/token" and (sent["code"], sent["client_id"], sent["client_secret"], sent["redirect_uri"]) == (
         "4/the-code", CLIENT, SECRET, f"{ADDRESS}/sign-in/return")
     proof = base64.urlsafe_b64encode(hashlib.sha256(sent["code_verifier"].encode()).digest()).rstrip(b"=").decode()
     assert proof == asked["code_challenge"] and sent["code_verifier"] not in page.query, "a code caught on its way is of no use to anyone else"
+    assert who(registered, said(iss="accounts.google.com"))["issuer"] == "https://accounts.google.com", "Google's two names are one issuer"
 
 
 @pytest.mark.parametrize("answer, code", [
@@ -61,6 +67,8 @@ def test_a_person_is_sent_to_google_and_google_says_who_they_are(registered):
     (said(aud="another-site.example.com"), "gateway.provider_refused"),
     (said(iss="https://example.com"), "gateway.provider_refused"),
     (said(exp=1), "gateway.provider_refused"),
+    (said(nonce="a-statement-made-for-another-sign-in"), "gateway.provider_refused"),
+    (said(nonce=None), "gateway.provider_refused"),
     (said(sub=None), "handover.refused")])
 def test_anything_but_google_s_own_word_about_this_person_to_nm_is_refused(registered, answer, code):
     with pytest.raises(Failure) as caught:

@@ -6,6 +6,7 @@ import hmac
 import json
 import re
 import secrets
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from threading import RLock
 from typing import Any, Protocol
@@ -103,21 +104,31 @@ class Setting:
 class Evaluation:
     """The designated synthetic owner controls one durable trial, not ordinary user access."""
     def __init__(self, *, trial: str, owner_proof: str, maximum: int, ledger: EvaluationLedger,
-                 adapters: dict[str, OfflineAdapter], settings: tuple[Setting, ...]):
+                 adapters: dict[str, OfflineAdapter], settings: tuple[Setting, ...],
+                 owner_authority: Callable[[str], str] | None = None):
         if (not identifiers.is_identifier(trial, "job") or not re.fullmatch(r"[A-Za-z0-9_-]{32,120}", owner_proof)
                 or type(maximum) is not int or not 0 < maximum <= 8_000_000):
             raise Failure("gateway.not_allowed")
         self._trial, self._owner, self._maximum, self._ledger = trial, owner_proof, maximum, ledger
+        self._owner_authority = owner_authority
         self._adapters, self._settings = dict(adapters), {setting.digest: setting for setting in settings}
         self._lock = RLock()
         self.manage = H12.provides("manage", self._manage)
         self.retry = H12.provides("retry", self._retry)
         self.resolve = H77.provides("resolve", self._resolve)
 
-    def _manage(self, *, action: str, role: str, proof: str, expected: int, digest: str) -> dict[str, Any]:
-        if not secrets.compare_digest(proof, self._owner):
+    def _check_owner(self, proof: str) -> str:
+        try:
+            identity = self._owner_authority(proof) if self._owner_authority else proof
+        except Failure:
+            raise Failure("gateway.not_allowed") from None
+        if not secrets.compare_digest(identity, self._owner):
             raise Failure("gateway.not_allowed")
+        return hashlib.sha256(identity.encode()).hexdigest()
+
+    def _manage(self, *, action: str, role: str, proof: str, expected: int, digest: str) -> dict[str, Any]:
         with self._lock:
+            owner_mark = self._check_owner(proof)
             setting = self._settings.get(digest)
             if setting is None or setting.role != role:
                 raise Failure("gateway.not_allowed")
@@ -125,7 +136,7 @@ class Evaluation:
                 # The exact candidate can be inspected before approval. Report
                 # authority only when the durable decision names that candidate.
                 row = self._ledger.setting(self._trial, role)
-                if row and not secrets.compare_digest(row["proof"], hashlib.sha256(proof.encode()).hexdigest()):
+                if row and not secrets.compare_digest(row["proof"], owner_mark):
                     raise Failure("gateway.not_allowed")
                 return {"revision": row["revision"] if row else 0,
                         "state": row["state"] if row and row["digest"] == digest else "unavailable",
@@ -134,19 +145,18 @@ class Evaluation:
                 self._validate_setting(setting)
             row = self._ledger.decide(trial=self._trial, role=role, expected=expected, digest=digest,
                                        manifest=setting.manifest(), action=action,
-                                       owner_proof=hashlib.sha256(proof.encode()).hexdigest())
+                                       owner_proof=owner_mark)
             return {field: row[field] for field in ("revision", "state", "digest", "manifest")}
 
     def _retry(self, *, attempt: str, proof: str, expected: int, digest: str) -> dict[str, str]:
-        if not secrets.compare_digest(proof, self._owner):
-            raise Failure("gateway.not_allowed")
         with self._lock:
+            owner_mark = self._check_owner(proof)
             setting = self._settings.get(digest)
             if setting is None:
                 raise Failure("gateway.not_allowed")
             self._validate_setting(setting)
             self._ledger.allow_retry(trial=self._trial, attempt=attempt, revision=expected, digest=digest,
-                                     owner_proof=hashlib.sha256(proof.encode()).hexdigest())
+                                     owner_proof=owner_mark)
             return {"state": "allowed"}
 
     def _validate_setting(self, setting: Setting) -> OfflineAdapter:

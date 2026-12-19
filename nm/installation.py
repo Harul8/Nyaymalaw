@@ -27,7 +27,7 @@ from getpass import getpass
 from pathlib import Path
 
 from nm import CODE_VERSION, gateway
-from nm.front_door import accounts
+from nm.front_door import accounts, registration
 from nm.front_door.email_access import address_of
 from nm.front_door.passwords import legacy
 from nm.matter_store import shape as matters
@@ -217,6 +217,38 @@ def let_in(folder: Path, email: str) -> str:
     return "Whoever Google says has that address can now sign in"
 
 
+def _value_after(words: list[str], flag: str, says: str) -> str:
+    given = (words[words.index(flag) + 1:] or [""])[0]
+    if not given or given.startswith("--"):
+        raise WrongPlace(f"{flag} needs {says} after it")
+    return given
+
+
+def designate_owner(folder: Path, email: str, provider: str) -> str:
+    """The owner is this designation and a sign-in through that Google or Microsoft identity, checked on every console operation (4B P2).
+    The identity must already have signed in once, with an address its provider confirmed."""
+    if provider not in ("google", "microsoft"):
+        raise WrongPlace("--provider is google or microsoft")
+    known = accounts.Accounts.in_folder(folder, locking.find(folder / KEY))
+    try:
+        known.designate_owner(email, provider)
+    finally:
+        known.close()
+    return "That identity is now the owner's. A console operation needs a live session it opened"
+
+
+def publish_notice(folder: Path, name: str, summary: str, body: str) -> str:
+    """A new revision, its full text and what changed. Every account then accepts it before giving NM anything new (FR-70)."""
+    if name not in registration.NOTICES:
+        raise WrongPlace("--publish-notice is one of: " + ", ".join(registration.NOTICES))
+    known = accounts.Accounts.in_folder(folder, locking.find(folder / KEY))
+    try:
+        revision = known.registration.publish(name, summary, body)
+    finally:
+        known.close()
+    return f"{registration.NOTICES[name]} revision {revision} is published. Each account accepts it before giving NM anything new"
+
+
 def _key_in(file: Path, called: str) -> str:
     for line in _words_of(file).splitlines():
         name, _, value = line.partition("=")
@@ -404,7 +436,7 @@ def work(words: list[str]) -> str:
         return json.dumps(qualify(folder, given), indent=2)
     if "--admit-build" in words:
         return admit_build(folder)
-    if {"--key", "--allow-norton", "--let-in", "--upgrade-accounts", "--import-owner"} & set(words):
+    if {"--key", "--allow-norton", "--let-in", "--upgrade-accounts", "--import-owner", "--designate-owner", "--publish-notice"} & set(words):
         if not (folder / KEY).exists():
             raise WrongPlace(f"there is no store of NM's in {folder}")
     if "--key" in words:
@@ -413,6 +445,15 @@ def work(words: list[str]) -> str:
         return let_in(folder, words[words.index("--let-in") + 1])
     if "--import-owner" in words:
         return import_owner(folder, Path(words[words.index("--import-owner") + 1]))
+    if "--designate-owner" in words:
+        return designate_owner(folder, _value_after(words, "--designate-owner", "the owner's email address"),
+                               _value_after(words, "--provider", "google or microsoft") if "--provider" in words else "")
+    if "--publish-notice" in words:
+        if "--summary" not in words or "--text" not in words:
+            raise WrongPlace("give the full revised notice with --text TEXT and say what changed with --summary TEXT")
+        return publish_notice(folder, _value_after(words, "--publish-notice", "the notice's name"),
+                              _value_after(words, "--summary", "what changed"),
+                              _value_after(words, "--text", "the full revised notice"))
     if "--upgrade-accounts" in words:
         changed = accounts.upgrade(folder, locking.find(folder / KEY))
         return "The accounts file was updated" if changed else "The accounts file is already current"

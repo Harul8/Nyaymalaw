@@ -12,6 +12,8 @@ from nm.shared import clock, identifiers
 from nm.shared.failures import CODES, Failure
 from nm.web_page import WORKSPACE
 from standins.gateway import asks, hand_in, in_order
+from standins.gateway import ISSUERS
+from tests.registered import register_by_page
 
 HOME = "https://testserver"
 
@@ -22,10 +24,14 @@ class Person:
     def __init__(self, nm):
         self.web = TestClient(nm.app, base_url=HOME)
 
-    def sign_in(self, code="first-advocate", provider="google"):
+    def sign_in(self, code="first-advocate", provider="google", register=True):
+        """Signs in, and (S24) registers a new person as the page would, unless `register` is False."""
         there = self.web.get(f"/sign-in/{provider}", follow_redirects=False)
         check = there.headers["location"].partition("check=")[2]
-        return self.web.get("/sign-in/return", params={"check": check, "code": code}, follow_redirects=False)
+        back = self.web.get("/sign-in/return", params={"check": check, "code": code}, follow_redirects=False)
+        if register and back.headers.get("location") == WORKSPACE:
+            register_by_page(self.web, HOME)
+        return back
 
     def me(self):
         return self.web.get("/api/me").json()
@@ -99,8 +105,9 @@ def test_the_store_holds_no_secret_and_no_address_in_the_clear(nm):
     one = Person(nm)
     one.sign_in()
     with nm.accounts._database.reading() as db:
-        kept = json.dumps([[str(value) for value in row] for table in ("account", "way_in", "session") for row in db.execute(f"SELECT * FROM {table}")])
-    assert one.web.cookies[SESSION] not in kept and "example.com" not in kept and "first-advocate" not in kept
+        kept = json.dumps([[str(value) for value in row] for table in ("account", "way_in", "session", "identity", "profile", "acceptance",
+                                                                        "opened_by", "sign_in_check") for row in db.execute(f"SELECT * FROM {table}")])
+    assert one.web.cookies[SESSION] not in kept and "example.com" not in kept and "first-advocate" not in kept and "Asha Rao" not in kept, "the name given at registration is kept locked"
 
 
 @pytest.mark.parametrize("what", ["cancelled", "another check value", "no check value", "a provider NM does not use"])
@@ -128,9 +135,9 @@ def test_until_joining_is_built_only_someone_named_on_the_computer_gets_an_accou
     assert one.sign_in().headers["location"] == WORKSPACE and one.me()["signed_in"]
     assert Person(nm).sign_in("second-advocate").headers["location"] == WORKSPACE + "?sign-in=not-open"
     with pytest.raises(Failure) as caught:
-        nm.accounts.enter("google", "another-number", "first.advocate@example.com", confirmed=False)
+        nm.accounts.enter("google", "another-number", "first.advocate@example.com", confirmed=False, issuer=ISSUERS["google"])
     assert caught.value.code == "access.joining_full", "an address that the provider has not confirmed lets nobody in"
-    nm.accounts.enter("google", "google-first-advocate", "a.new.address@example.com", confirmed=True)
+    nm.accounts.enter("google", "google-first-advocate", "a.new.address@example.com", confirmed=True, issuer=ISSUERS["google"])
     with nm.accounts._database.reading() as db:
         assert db.execute("SELECT count(*) FROM account").fetchone()[0] == 1, "someone with an account is found by their number, whatever their address is now"
 

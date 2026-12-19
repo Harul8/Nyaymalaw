@@ -11,6 +11,7 @@ from nm.front_door.server import closed
 from nm.shared.failures import Failure
 from nm.web_page import PAGES, WORKSPACE
 from standins.gateway import asks, hand_in, in_order
+from tests.registered import register_if_new
 
 pytestmark = pytest.mark.browser
 
@@ -41,6 +42,7 @@ def person(request, browser):
         if code:
             page.get_by_role("link", name="Continue with Google").click()
             page.get_by_role("link", name=code.replace("-", ".") + "@example.com").click()
+            register_if_new(page)
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
         return page
     arrive.said = lambda page: next(said for _, one, _, said, _ in opened if one is page)
@@ -87,6 +89,7 @@ def test_from_home_to_the_workspace_and_back(served, person):
     page.get_by_role("link", name="Try the invented demonstration").first.click()
     page.get_by_role("link", name="Continue with Google").click()
     page.get_by_role("link", name="first.advocate@example.com").click()
+    register_if_new(page)
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
     page.get_by_role("link", name="Nyaymalaw").click()
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
@@ -111,6 +114,7 @@ def test_email_joining_from_home(served, person):
     expect(page.get_by_role("button", name="Forgot your password?")).to_have_count(0)
     page.get_by_label("Password", exact=True).fill("riverfoot42")
     page.get_by_role("button", name="Sign in", exact=True).click()
+    register_if_new(page)
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
     expect(page.locator("#contact-status")).to_contain_text("has not been verified")
     assert not mail
@@ -130,6 +134,7 @@ def test_signing_in(served, person):
     person.check(page)
     page.get_by_role("link", name="Continue with Google").click()
     page.get_by_role("link", name="first.advocate@example.com").click()
+    register_if_new(page)
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
     person.check(page)
     page.get_by_role("button", name="Sign out").click()

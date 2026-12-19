@@ -11,6 +11,7 @@ from nm.front_door.accounts import Accounts
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from tests.test_s2_invariants import _screenshot, _served
+from tests.registered import register_if_new
 
 C = datetime(2026, 12, 18, 9, tzinfo=clock.INDIA)
 FREEZE = C + timedelta(hours=1)
@@ -67,6 +68,7 @@ def _workspace(folder, key, browser):
                 page.goto(address + "/app")
                 page.get_by_role("link", name="Continue with Google").click()
                 page.get_by_role("link", name="first.advocate@example.com").click()
+                register_if_new(page)
                 expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
                 yield page, address
                 assert not errors and not outside

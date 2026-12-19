@@ -33,6 +33,8 @@ from tests.test_programs import a_free_port, gone
 from tests.test_rehearsal import _fresh, _healthy
 from tests.test_s2_invariants import M1, _served, _screenshot
 from tests.test_s3_invariants import _answer, _new, _send_to
+from tests.registered import register_if_new
+from standins.gateway import ISSUERS
 
 MARKER = "Private test matter quartz-indigo 294628"
 EMAIL = "amber-invented-294628@example.test"
@@ -55,7 +57,7 @@ def target(cluster, tmp_path, monkeypatch):
     source = tmp_path / "source"
     key = installation.make_store(source)
     with closing(Accounts.in_folder(source, key, anyone=True, claims=claims)) as accounts:
-        session = accounts.enter("google", "synthetic-owner", EMAIL, confirmed=True)
+        session = accounts.enter("google", "synthetic-owner", EMAIL, confirmed=True, issuer=ISSUERS["google"])
         owner = accounts.who(session)
         accounts.email_access().register("synthetic-other@example.test", "orchard27", "orchard27", "desk")
     body = _new(owner, MARKER)
@@ -139,7 +141,7 @@ def test_concurrent_cards(target):
     created = _race(lambda n: store.send(**_new(actor, f"Additional {n}")))
     assert len({r["turn"] for r in created}) == 2
     assert len(store.waiting()["turns"]) == 2
-    tokens = _race(lambda _: accounts.enter("google", "synthetic-owner", EMAIL, confirmed=True))
+    tokens = _race(lambda _: accounts.enter("google", "synthetic-owner", EMAIL, confirmed=True, issuer=ISSUERS["google"]))
     assert all(accounts.who(secret) == actor for secret in tokens)
     print("Observed concurrent retry SQLSTATEs", kept._database.retries)
 
@@ -381,7 +383,7 @@ def test_checkpoint_requires_submitted_paper_parent_and_original_key(tmp_path):
         saved = case.store.paper_set_submit(**base, root=root["root"], papers=root["papers"],
                                              words="Invented document", request=_request())
         key = case.kept._key
-        other_secret = case.accounts.enter("google", "other-invented", "other.invented@example.test", confirmed=True)
+        other_secret = case.accounts.enter("google", "other-invented", "other.invented@example.test", confirmed=True, issuer=ISSUERS["google"])
         other = case.accounts.who(other_secret)
         foreign = case.store.send(**_new(other, "Other invented matter"))
         sibling = case.store.send(**_new(case.account, "Same owner, different matter"))
@@ -450,7 +452,7 @@ def test_checkpoint_retires_sessions_and_worker_claims_before_admission(target, 
     with closing(Accounts.on_target(restored.target("accounts"), key, anyone=True, claims=claims)) as access, \
             closing(MatterStore.on_target(restored.target("matters"), key)) as recovered:
         assert access.who(session) is None
-        assert access.who(access.enter("google", "synthetic-owner", EMAIL, confirmed=True)) == actor
+        assert access.who(access.enter("google", "synthetic-owner", EMAIL, confirmed=True, issuer=ISSUERS["google"])) == actor
         assert recovered.view_current(account=actor, browser=binding)["view"] is None
         assert recovered.waiting()["turns"] == []
         assert recovered.renew(account=actor, turn=turn, hold=hold, seconds=60)["held"] == "no"
@@ -474,6 +476,7 @@ def _user(browser, address, who):
         page.goto(address + "/app")
         page.get_by_role("link", name="Continue with Google").click()
         page.get_by_role("link", name=who + ".advocate@example.com").click()
+        register_if_new(page)
         expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
         yield page
         assert not errors and all(url.startswith(address + "/") for url in asked)
@@ -552,7 +555,7 @@ def test_browser_s40_cutover_restore(target, tmp_path, monkeypatch):
                 closing(Book.on_target("worker", restored.target("records"), tmp_path)) as book:
             monkeypatch.setattr(records, "_book", book)
             assert access.who(session) is None
-            assert access.who(access.enter("google", "synthetic-owner", EMAIL, confirmed=True)) == body["account"]
+            assert access.who(access.enter("google", "synthetic-owner", EMAIL, confirmed=True, issuer=ISSUERS["google"])) == body["account"]
             assert fresh.send(**body) == receipt
             with _served(access, fresh, matter_store.asked_by_card(fresh)) as address:
                 with _user(browser, address, "second") as page:
@@ -701,6 +704,7 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
                 page.goto(home + "/app")
                 page.get_by_role("link", name="Continue with Google").click()
                 page.get_by_role("link", name=person + ".advocate@example.com").click()
+                register_if_new(page)
                 expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             second.get_by_label("Write to NM").fill(M3)
             second.get_by_role("button", name="Send").click()
@@ -880,7 +884,7 @@ def test_aborted_before_admission_starts_from_intact_source(cluster, tmp_path, m
     source = tmp_path / "closed"
     key = installation.make_store(source)
     with closing(Accounts.in_folder(source, key, anyone=True, claims=claims)) as accounts:
-        secret = accounts.enter("google", "rollback-owner", EMAIL, confirmed=True)
+        secret = accounts.enter("google", "rollback-owner", EMAIL, confirmed=True, issuer=ISSUERS["google"])
         actor = accounts.who(secret)
     body = _new(actor, "Before the move")
     with closing(matter_store.open_store(source, key)) as kept:

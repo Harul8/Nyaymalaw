@@ -12,6 +12,8 @@ from nm.shared.locking import find
 from nm.web_page import public
 
 from tests.test_programs import a_free_port, answers, folder, started  # noqa: F401 - `folder` is a fixture
+from tests.registered import register_if_new
+from standins.gateway import ISSUERS
 
 WORDS = "My client paid for a plot at Kondapur and the seller will not register it."
 
@@ -20,7 +22,7 @@ WORDS = "My client paid for a plot at Kondapur and the seller will not register 
 def test_sign_in_write_watch_and_read_the_reply(folder):  # noqa: F811
     port = a_free_port()
     accounts = Accounts.in_folder(folder, find(folder / KEY), anyone=True, claims=lambda: public.INVENTED_DEMONSTRATION)
-    accounts.enter("google", "google-first-advocate", "first.advocate@example.com", confirmed=True)
+    accounts.enter("google", "google-first-advocate", "first.advocate@example.com", confirmed=True, issuer=ISSUERS["google"])
     accounts.close()
     nm = started("standins.start", folder, "--stop-when-input-closes", "--port", str(port))
     try:
@@ -31,6 +33,7 @@ def test_sign_in_write_watch_and_read_the_reply(folder):  # noqa: F811
             page.get_by_role("link", name="Sign in").click()
             page.get_by_role("link", name="Continue with Google").click()
             page.get_by_role("link", name="first.advocate@example.com").click()
+            register_if_new(page)
             page.get_by_label("Write to NM").fill(WORDS)
             page.get_by_role("button", name="Send").click()
             expect(page.locator(".yours .words")).to_have_text([WORDS])
@@ -72,6 +75,7 @@ def test_the_closed_pilot_signs_in_on_a_fresh_browser(folder):  # noqa: F811
                 expect(page.get_by_label("Six-digit code")).to_be_hidden()
                 page.get_by_label("Password", exact=True).fill(password)
                 page.get_by_role("button", name="Sign in", exact=True).click()
+                register_if_new(page)
                 expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
                 page.close()
     finally:

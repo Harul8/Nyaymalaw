@@ -78,8 +78,10 @@ class EmailAccess:
 
         def create(db):
             # Check under the same writer lock as insertion. The advertised private sign-in
-            # address can never take over an account or consume a reserved address.
-            if self._has_account(db, address) or db.execute("SELECT 1 FROM let_in WHERE email_fingerprint = ?", (address,)).fetchone():
+            # address can never take over an account or consume a reserved address. An account
+            # another way in made with the same address is a separate account (S24): it is
+            # neither refused nor joined, and its holder is told so before registering.
+            if self._password(db, address) or db.execute("SELECT 1 FROM let_in WHERE email_fingerprint = ?", (address,)).fetchone():
                 raise Failure("access.signin_failed", kind="RegistrationUnavailable")
             account = self._join(db, email, address, kept, now)
             self._mark_way(db, account, _UNVERIFIED)
@@ -118,10 +120,9 @@ class EmailAccess:
         raise Failure("access.not_yours")
 
     def _join(self, db, email: str, address: str, credential: str, now) -> str:
+        # The day's allowance is one count across every way in, taken when an account becomes active (S24). A password account is
+        # made registering, and counts only then. The per-address and per-network limits on attempts still apply.
         self._require_joining()
-        count = db.execute("SELECT count(*) FROM email_join WHERE made >= ?", (now.date().isoformat(),)).fetchone()[0]
-        if count >= 20:
-            raise Failure("access.joining_full")
         account = self._add_password(db, email, address, now, credential)
         db.execute("INSERT INTO email_join VALUES (?, ?)", (account, clock.written(now)))
         return account
@@ -147,13 +148,14 @@ class EmailAccess:
                     return False
             if self._has_account(db, address):
                 raise Failure("access.signin_failed", kind="ImportConflict")
-            account = self._add_password(db, email, address, clock.now(), credential, name)
+            # An existing account carried over is active, with nothing accepted or declared: it reads, and gives nothing new until then.
+            account = self._add_password(db, email, address, clock.now(), credential, name, state="active")
             self._mark_way(db, account, _IMPORTED)
             return True
         return self._db.write(carry_over)
 
-    def _add_password(self, db, email: str, address: str, now, credential: str, name: str = "") -> str:
-        account = write_account(db, self._key, email, address, clock.written(now))
+    def _add_password(self, db, email: str, address: str, now, credential: str, name: str = "", state: str = "registering") -> str:
+        account = write_account(db, self._key, email, address, clock.written(now), state)
         db.execute("INSERT INTO password (address, account, credential, name) VALUES (?, ?, ?, ?)", (
             address, account, self._key.lock(credential, f"accounts/{account}/password"),
             self._key.lock(name, f"accounts/{account}/name") if name else None))

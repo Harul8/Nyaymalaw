@@ -4,6 +4,7 @@
 import { laidOut, quotedBefore, withMarked } from "/static/reply.js";
 import { papers, originalMedia, originalNotes, retireAudio } from "/static/papers.js";
 import { emailAccess } from "/static/email-access.js";
+import { account } from "/static/account.js";
 
 const at = (id) => document.getElementById(id);
 const FIRST_TRY = 2000, SLOWEST_TRY = 30000, SEND_TRIES = 3;
@@ -14,7 +15,7 @@ const NOT_SIGNED_IN = {
 };
 const DOING = { waiting: "NM at work", running: "NM at work", paused: "paused", stopped: "stopped" };
 
-const page = { value: null, matter: null, last: 0, revision: 0, stream: null, tries: 0, timer: null, sending: false, view: null };
+const page = { value: null, matter: null, last: 0, revision: 0, stream: null, tries: 0, timer: null, sending: false, view: null, held: false };
 const COMMAND_VERSION = 3;
 let serverView, viewTail = Promise.resolve(), navigation = 0;
 const pendingMessages = new Map();
@@ -296,7 +297,8 @@ function showProgress(news) {
   button.hidden = !doing && !control;
   button.textContent = control ? "Retry " + (control.action === "stop" ? "Stop" : "Continue")
     : ["paused", "stopped"].includes(news.state) ? "Continue" : "Stop";
-  button.disabled = !!page.controlling || !page.view;
+  // Continuing paused work waits for the current notices (FR-70.3); Stop never does.
+  button.disabled = !!page.controlling || !page.view || (page.held && button.textContent.endsWith("Continue"));
   at("progress").hidden = !doing && !control;
   at("progress").dataset.state = news.state;
   if (!doing) return;
@@ -367,7 +369,7 @@ function take(news) {
   showBoard(news.board);
   showProgress(news);
   page.papers?.ready();
-  at("send").disabled = page.sending || page.paperStaged;
+  at("send").disabled = page.sending || page.paperStaged || page.held;
   if (news.entries.length) at("conversation").lastElementChild.scrollIntoView({ block: "nearest" });
 }
 
@@ -567,7 +569,7 @@ async function open(matter) {
     return;
   }
   if (visit !== navigation) return;
-  at("send").disabled = !!matter || page.sending;
+  at("send").disabled = !!matter || page.sending || page.held;
   if (!matter) {
     page.papers?.(matter);
     page.papers?.ready();
@@ -675,7 +677,7 @@ async function send(event) {
     if (active() && refused.status !== 401) say("send-told", `${refused.told} Your message is still in the box.`);
   } finally {
     page.sending = false;
-    at("send").disabled = !page.view || page.masked || at("again").open || !Number.isInteger(page.revision) || !!page.paperStaged;
+    at("send").disabled = !page.view || page.masked || at("again").open || !Number.isInteger(page.revision) || !!page.paperStaged || page.held;
   }
 }
 
@@ -801,6 +803,13 @@ async function begin(changed = null) {
   at("sign-in").hidden = true;
   page.value = me.page_value;
   page.person = me.person;
+  // Registering reaches no matter and no workspace: only the registration screen and sign-out (S24).
+  if (me.account?.state !== "active") {
+    at("places").hidden = at("work").hidden = true;
+    return accountView.show(me.account, "register", accountExtras(me));
+  }
+  at("account").hidden = true;
+  showNoticeChanged(me.account);
   page.emailSignIn = me.email_enabled;
   if (me.paper_evaluation) page.papers = papers(page, ask, newRequest, currentView);
   at("contact-status").hidden = !me.contact_unconfirmed;
@@ -811,15 +820,63 @@ async function begin(changed = null) {
   openWhatTheAddressSays();
 }
 
+function accountExtras(me) {
+  return { caution_text: me.caution_text, contact_unconfirmed: me.contact_unconfirmed };
+}
+
+// A changed notice, or details not yet given, holds anything new; the matters stay open to read (FR-70.3).
+function showNoticeChanged(standing) {
+  const changed = standing.notices.filter((notice) => standing.needs.includes(notice.name)).map((notice) => notice.title);
+  const words = changed.length
+    ? `${changed.join(", ")} ${changed.length === 1 ? "has" : "have"} changed or not yet been accepted. Review and accept before sending anything new or continuing paused work. Your matters stay open to read.`
+    : standing.complete ? "" : "Give your name and say which statement describes you before sending anything new. Your matters stay open to read.";
+  at("notice-changed-words").textContent = words;
+  at("notice-changed").hidden = !words;
+  const was = page.held;
+  page.held = Boolean(words);
+  if (page.held) at("send").disabled = true;
+  // Once accepted, the matter on screen is opened again by its usual path, so Send and Continue come back as they would be.
+  else if (was && !at("work").hidden) openWhatTheAddressSays();
+  const button = at("turn-control");
+  if (page.held && button.textContent.endsWith("Continue")) button.disabled = true;
+}
+
+async function refreshAccount(how) {
+  const me = await ask("/api/me");
+  if (!me.signed_in) return location.replace(location.pathname);
+  if (me.account.state !== "active") return accountView.show(me.account, "register", accountExtras(me));
+  showNoticeChanged(me.account);
+  if (how === "profile") return accountView.show(me.account, "profile", accountExtras(me));
+  if (how === "work-banner") return;
+  at("account").hidden = true;
+  return begin();
+}
+
+function signOutHere() {
+  return ask("/api/sign-out", {}).then(() => {
+    authSignals?.postMessage("signed-out");
+    retirePrivate();
+    location.replace(location.pathname);
+  }).catch(() => {});
+}
+
+const accountView = account({ ask, newRequest, Refused, reload: refreshAccount, signOut: signOutHere,
+                              back: () => { at("work").hidden = false; refreshAccount("work-banner").catch(() => {}); } });
+
+async function openProfile() {
+  const me = await ask("/api/me");
+  if (!me.signed_in) return;
+  at("work").hidden = true;
+  accountView.show(me.account, me.account.state === "active" ? "profile" : "register", accountExtras(me));
+}
+
+at("open-profile").addEventListener("click", () => openProfile().catch(() => {}));
+at("notice-review").addEventListener("click", () => openProfile().catch(() => {}));
 at("write").addEventListener("submit", send);
 at("turn-control").addEventListener("click", () => controlTurn().catch(() => {}));
 at("reading-close").addEventListener("click", () => closeReading());
 document.addEventListener("keydown", (event) => { if (event.key === "Escape" && page.reading && !at("again").open) closeReading(); });
-at("sign-out").addEventListener("click", () => ask("/api/sign-out", {}).then(() => {
-  authSignals?.postMessage("signed-out");
-  retirePrivate();
-  location.replace(location.pathname);
-}).catch(() => {}));
+at("sign-out").addEventListener("click", signOutHere);
 at("again-open").addEventListener("click", () => window.open(page.emailSignIn ? "/app" : "/sign-in/google", "nm-sign-in", "width=520,height=640"));
 at("again").addEventListener("cancel", (event) => event.preventDefault());
 window.addEventListener("hashchange", openWhatTheAddressSays);

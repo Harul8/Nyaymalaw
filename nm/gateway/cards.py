@@ -102,6 +102,7 @@ H33 = Card(
         "check": required(written_as("the value NM set when the sign-in began", r"[A-Za-z0-9_-]{20,200}"), "the check value"),
         "request": required(identifier("request"), "the number of this sign-in"),
     }, gives={
+        "issuer": required(written_as("who vouches for the person", r"https://[\x21-\x7e]{1,250}"), "the provider's issuer, as it signed"),
         "number": required(written_as("the provider's own number for the account", r"[\x21-\x7e]{1,255}"), "it never changes"),
         "email": required(words(), "the email address"),
         "confirmed": required(yes_or_no(), "whether the provider has itself confirmed the address"),

@@ -10,9 +10,10 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
-from nm.front_door.accounts import Accounts, new_secret
-from nm.front_door.cards import H1, H2, H5, H53, H65, PAPER_COMMANDS
+from nm.front_door.accounts import Accounts
+from nm.front_door.cards import H1, H2, H5, H51, H53, H65, PAPER_COMMANDS
 from nm.front_door.email_access import EmailAccess
+from nm.front_door.registration import CAUTION
 from nm.front_door.words import told
 from nm.gateway.cards import H33
 from nm.matter_store.cards import H48
@@ -47,6 +48,7 @@ class Door:
         self.start = H1.provides("start", self._start)
         self.return_ = H1.provides("return", self._return)
         self.sign_out = H1.provides("sign_out", self._sign_out)
+        self.register = H51.provides("settle", self._settle)
         self.send = H2.provides("send", self._send)
         self._control_turn = H6.uses("control", H6.provides("control", H48.uses("control_in_view", parts.store.control_in_view)))
         self.control = H2.provides("control", self._apply_control)
@@ -120,10 +122,20 @@ class Door:
             raise Failure("access.not_signed_in")
         return account
 
-    def for_the_page(self, session: str, account: str) -> dict[str, str | bool]:
-        """The value the page sends with every change, and a mark by which it sees that someone else has signed in."""
+    def for_the_page(self, session: str, account: str) -> dict[str, Any]:
+        """The value the page sends with every change, a mark by which it sees that someone else has signed in, and where the account
+        stands: registering, or active with the notices it has still to accept (S24)."""
         return {"page_value": self._parts.accounts.page_value(session), "person": self._parts.accounts.person(account),
-                "contact_unconfirmed": self._parts.accounts.contact_unconfirmed(account)}
+                "contact_unconfirmed": self._parts.accounts.contact_unconfirmed(account),
+                "account": self._parts.accounts.registration.standing(account), "caution_text": CAUTION}
+
+    def allows(self, account: str, need: str) -> None:
+        """Checked again on every request: what the account may do now, given where it stands."""
+        self._parts.accounts.registration.allows(account, need)
+
+    def notice(self, name: str, revision: int) -> str:
+        """Public dated notice text is independent of the visitor's account."""
+        return self._parts.accounts.registration.notice(name, revision)
 
     def from_our_page(self, session: str, origin: str | None, value: str | None) -> None:
         """A change is taken only from NM's own page. The browser says where a change comes from, and the page sends a value that only it
@@ -139,19 +151,24 @@ class Door:
         pages = self._parts.sign_in_pages()
         if provider not in pages:
             raise Failure("access.signin_failed", kind="NotSetUp")
-        check = new_secret()
+        check = self._parts.accounts.new_check()
         return {"check": check, "page": pages[provider](check)}
 
     def _return(self, *, provider: str, code: str, check: str, kept: str) -> dict[str, Any]:
-        if not secrets.compare_digest(check, kept):
+        if not kept or not secrets.compare_digest(check.encode(), kept.encode()):
             raise Failure("access.signin_failed", kind="CheckValue")
+        self._parts.accounts.claim_check(check)
         try:
             person = self._who_is(provider=provider, code=code, check=check, request=identifiers.new("request"))
         except Failure as refused:
             if refused.code == "gateway.provider_refused":
                 raise Failure("access.signin_failed", kind="ProviderRefused") from refused
             raise
-        return {"session": self._parts.accounts.enter(provider, person["number"], person["email"], confirmed=person["confirmed"])}
+        return {"session": self._parts.accounts.enter(provider, person["number"], person["email"], confirmed=person["confirmed"],
+                                                      issuer=person["issuer"])}
+
+    def _settle(self, *, account: str, operation: str, action: str, fields: dict[str, Any]) -> dict[str, Any]:
+        return self._parts.accounts.registration.settle(account, operation=operation, action=action, fields=fields)
 
     def _sign_out(self, *, session: str) -> dict[str, Any]:
         with self._commands:

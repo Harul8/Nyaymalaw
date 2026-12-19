@@ -50,6 +50,16 @@ button:disabled { opacity: .6; cursor: default; }
   border: 1px solid #8D8670; border-radius: 8px; }
 #email-password-hint { margin: 0; }
 #email-status { margin-bottom: .85rem; }
+#account-form { display: grid; gap: .6rem; max-width: 30rem; margin-block: 1rem; }
+#account-form input:not([type]), #account-form input[name="qualification"] { font: inherit; width: 100%; min-height: 44px; padding: .45rem .7rem;
+  border: 1px solid #8D8670; border-radius: 8px; }
+#account fieldset { border: 1px solid #D9D3C1; border-radius: 8px; padding: .6rem .9rem; display: grid; gap: .5rem; }
+#account fieldset label, .notice label { display: flex; gap: .55rem; align-items: flex-start; min-height: 44px; }
+#account input[type="radio"], #account input[type="checkbox"] { width: 1.2rem; height: 1.2rem; margin-top: .15rem; flex: none; }
+.notice { border-top: 1px solid #E5E0D2; padding-block: .6rem; }
+.notice p { margin: .25rem 0; overflow-wrap: anywhere; }
+#notice-changed { margin-bottom: 1rem; }
+#notice-changed p { margin: 0 0 .35rem; }
 .email-links { display: flex; flex-wrap: wrap; column-gap: .9rem; }
 .text-button { padding: .35rem 0; border: 0; border-radius: 0; background: transparent; color: var(--blue); text-decoration: underline; }
 

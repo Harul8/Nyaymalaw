@@ -5,10 +5,12 @@ Who is asking comes from the signed-in session, never from the request. So `acco
 """
 from __future__ import annotations
 
+from nm.front_door.registration import DECLARATIONS, NOTICES
 from nm.gateway.cards import PROVIDERS
 from nm.matter_store.cards import (H7, PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS,
                                   TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_PROGRESS, BOARD)
-from nm.shared.cards import Card, Task, either, fingerprint, group, identifier, many, moment, one_of, optional, required, whole_number, words, written_as
+from nm.shared.cards import (Card, Task, either, fingerprint, group, identifier, many, moment, one_of, optional, required, whole_number, words,
+                             written_as, yes_or_no)
 
 _account = required(identifier("user"), "the account, from the session")
 _matter = required(identifier("matter"), "the matter")
@@ -31,6 +33,42 @@ H1 = Card(
      }, gives={"session": required(_secret, "the session's secret, for a cookie the page's scripts cannot read")}),
      "sign_out": Task("Ends this session.", takes={"session": required(_secret, "the session's secret")}, gives={})},
     failures=("access.signin_failed", "access.joining_full", "store.busy", "store.write_failed"), side_effects="An account and a session saved", bound=30)
+
+_notice = group(name=required(one_of(*NOTICES), "which notice"), title=required(words(), "its title"),
+                revision=required(whole_number(1), "its current revision"), published=required(words(), "when that revision was published"),
+                summary=required(words(), "what changed, when it has changed"),
+                previous=required(many(group(revision=required(whole_number(1), "an earlier revision"),
+                                             published=required(words(), "when it was published"))), "earlier published revisions"),
+                accepted=required(words(), "when this person accepted that revision, or nothing"),
+                changed=required(yes_or_no(), "whether they accepted an earlier revision"))
+#: Where an account stands (S24): every request is checked against it again.
+STANDING = group(
+    state=required(one_of("registering", "active"), "registering until registration is complete"),
+    revision=required(whole_number(0), "the profile's revision, for the next edit"),
+    name=required(words(), "the name the person gave"), declaration=required(either(one_of(*DECLARATIONS), one_of("")), "what they stated"),
+    qualification=required(words(), "another legal qualification they stated, or nothing"),
+    notices=required(many(_notice), "each of the three notices"),
+    needs=required(many(one_of(*NOTICES)), "the notices whose current revision is not yet accepted"),
+    complete=required(yes_or_no(), "whether name and statement are given"),
+    caution=required(words(), "the caution for someone who has not declared enrolment, or nothing"))
+
+H51 = Card(
+    "H51", "Register, accept or edit", "front door", "web page",
+    "Record a person's own details and their own acceptance of each notice, once for each operation.",
+    {"settle": Task("Registers, accepts the current revision of a notice, or edits the profile. Editing never accepts a notice.", takes={
+        "account": _account,
+        "operation": required(identifier("request"), "this operation's own number: the same again gives the same result"),
+        "action": required(one_of("register", "accept", "edit"), "what to do"),
+        "fields": required(group(
+            name=optional(words(), "the name to use"),
+            declaration=optional(one_of(*DECLARATIONS), "what the person states of themselves"),
+            qualification=optional(words(), "another legal qualification, if they state one"),
+            accepted=optional(group(**{name: optional(whole_number(1), f"the revision of the {title} accepted")
+                                       for name, title in NOTICES.items()}), "each notice accepted, by its revision"),
+            expected=optional(whole_number(0), "the profile revision the page last saw")), "what the person gave")},
+        gives={"standing": required(STANDING, "where the account now stands")})},
+    failures=("access.terms_changed", "access.joining_full", "store.busy", "store.write_failed"),
+    side_effects="A profile, acceptances and an activation saved", bound=30)
 
 H2 = Card(
     "H2", "Send a message", "front door", "web page",

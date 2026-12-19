@@ -42,7 +42,15 @@ def test_home_is_the_first_page_and_each_page_is_served(whole):
     with TestClient(whole("http://testserver", working=False, claims=lambda: public.CLOSED).app) as web:
         for address in PUBLIC:
             answer = web.get(address)
-            assert answer.status_code == 200 and answer.text == TEXT[address] and not answer.headers.get("set-cookie")
+            assert answer.status_code == 200 and not answer.headers.get("set-cookie")
+            text = answer.text
+            if address == "/legal":
+                index = part(text, '<section id="notice-versions"', "</section>") + "</section>"
+                assert "Current revision 1" in index and index.count("Current revision 1") == 3
+                label = '<p class="quiet">Original draft. <a href="#notice-versions">Read the published dated versions.</a></p>'
+                assert text.count(label) == 3
+                text = text.replace(index, "", 1).replace(label, "")
+            assert text == TEXT[address]
         assert "<h1>Research, advice and drafts" in web.get("/").text and "Continue with Google" in web.get(WORKSPACE).text
 
 
@@ -97,7 +105,34 @@ def test_no_detail_is_left_as_a_blank_to_fill():
 def _effects(nm):
     with nm.accounts._database.reading() as db:
         return {table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-                for table in ("account", "session", "way_in", "password", "email_join", "email_code")}
+                for table in ("account", "session", "way_in", "password", "email_join", "email_code",
+                              "identity", "profile", "acceptance", "activation", "operation", "sign_in_check", "opened_by", "owner")}
+
+
+def test_ft24_notice_index_is_current_public_and_has_immutable_earlier_text(whole):
+    nm = whole("https://testserver", working=False, password_only=True, claims=lambda: public.CLOSED)
+    before = _effects(nm)
+    with TestClient(nm.app, base_url="https://testserver") as anonymous:
+        initial = anonymous.get("/legal")
+        old = anonymous.get("/legal/notices/privacy/1")
+        assert initial.status_code == old.status_code == 200
+        assert not initial.headers.get("set-cookie") and not old.headers.get("set-cookie")
+        assert "/legal/notices/privacy/1" in Read(initial.text).links and "What NM keeps about you" in old.text
+        nm.accounts.registration.publish("privacy", "A revised practice arrangement.", "New invented privacy arrangements.")
+        revised = anonymous.get("/legal")
+        index = part(revised.text, '<section id="notice-versions"', "</section>")
+        assert revised.status_code == 200 and revised.headers["cache-control"] == "no-store"
+        assert "Privacy notice · Current revision 2" in index
+        assert "Privacy notice · Previous revision 1" in index
+        assert "/legal/notices/privacy/2" in Read(revised.text).links
+        assert "New invented privacy arrangements." in anonymous.get("/legal/notices/privacy/2").text
+        assert anonymous.get("/legal/notices/privacy/1").text == old.text
+        assert anonymous.get("/static/legal.html").text == revised.text
+        assert not revised.headers.get("set-cookie") and _effects(nm) == before
+        nm.accounts._database.write(lambda db: db.execute("DELETE FROM notice WHERE name = ?", ("privacy",)))
+        unavailable = anonymous.get("/legal")
+        assert "Public information unavailable" in unavailable.text
+        assert "Published draft notice versions" not in unavailable.text
 
 
 @pytest.mark.parametrize("scripted", [False, True])

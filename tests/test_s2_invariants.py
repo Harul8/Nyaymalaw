@@ -25,6 +25,8 @@ from nm.shared.locking import Key
 from nm.web_server import serving
 from standins.gateway import Scripted
 from standins.web_server import add_the_pretend_page, sign_in_page
+from tests.registered import register_if_new
+from standins.gateway import ISSUERS
 
 ROOT = Path(__file__).resolve().parents[1]
 WHEN = datetime(2026, 12, 18, 11, 0, tzinfo=clock.INDIA)
@@ -112,14 +114,15 @@ def _private_absent(folder, *markers):
 def test_ft2_account_interrupted_commit_preserves_identity(disk, monkeypatch, phase):
     folder, key, accounts, _, _, _ = disk
     with clock.set_to(WHEN):
-        control = accounts.enter("google", "unaffected-control", "control@example.test", confirmed=True)
+        control = accounts.enter("google", "unaffected-control", "control@example.test", confirmed=True, issuer=ISSUERS["google"])
         control_id = accounts.who(control)
-        way = key.fingerprint("way in", "google", PROVIDER)
+        # S24: an identity is kept by the issuer that vouches for it and its own number there.
+        way = key.fingerprint("identity", ISSUERS["google"], PROVIDER)
         with monkeypatch.context() as fault:
             fault.setattr(accounts._database, "writing", _interrupted(accounts._database.writing, phase))
             with pytest.raises(Failure, match="store.write_failed"):
-                accounts.enter("google", PROVIDER, EMAIL, confirmed=True)
-        saved = _rows(folder, "accounts.db", "SELECT account FROM way_in WHERE number_fingerprint=?", (way,))
+                accounts.enter("google", PROVIDER, EMAIL, confirmed=True, issuer=ISSUERS["google"])
+        saved = _rows(folder, "accounts.db", "SELECT account FROM identity WHERE fingerprint=?", (way,))
         assert len(saved) == (phase == "after")
         counts = _rows(folder, "accounts.db", "SELECT count(*) FROM account")[0][0]
         assert counts == 1 + (phase == "after")
@@ -127,12 +130,12 @@ def test_ft2_account_interrupted_commit_preserves_identity(disk, monkeypatch, ph
         accounts.close()
         reopened = Accounts.in_folder(folder, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION)
         try:
-            retry = reopened.enter("google", PROVIDER, EMAIL, confirmed=True)
+            retry = reopened.enter("google", PROVIDER, EMAIL, confirmed=True, issuer=ISSUERS["google"])
             actual = reopened.who(retry)
             assert actual and actual != control_id and reopened.who(control) == control_id
             if saved:
                 assert actual == saved[0][0]
-            assert _rows(folder, "accounts.db", "SELECT account FROM way_in WHERE number_fingerprint=?", (way,)) == [(actual,)]
+            assert _rows(folder, "accounts.db", "SELECT account FROM identity WHERE fingerprint=?", (way,)) == [(actual,)]
             assert _rows(folder, "accounts.db", "SELECT count(*) FROM account")[0][0] == 2
             # This exercise has no durable authentication-operation receipt yet.
             # A fresh entry makes a distinct session. The unknown first secret was never returned.
@@ -274,7 +277,7 @@ def test_it2_dual_failure_holds_then_reconciles_zero_or_one_commit(disk, monkeyp
 def test_st2_private_credentials_and_matter_marker_stay_out_of_records_and_journal(disk, monkeypatch):
     folder, _, accounts, _, store, book = disk
     with clock.set_to(WHEN):
-        secret = accounts.enter("google", PROVIDER, EMAIL, confirmed=True)
+        secret = accounts.enter("google", PROVIDER, EMAIL, confirmed=True, issuer=ISSUERS["google"])
         account = accounts.who(secret)
         access = accounts.email_access()
         access.register("second.private.619@example.test", PASSWORD, PASSWORD, "fixture")
@@ -375,6 +378,7 @@ def test_workspace_recovers_an_unanswered_initial_session_read(disk):
         page.unroute("**/api/me")
         page.get_by_role("link", name="Continue with Google").click()
         page.get_by_role("link", name="first.advocate@example.com").click()
+        register_if_new(page)
         expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
         expect(page.get_by_role("button", name="Send")).to_be_enabled()
         assert _rows(folder, "matters.db", "SELECT count(*) FROM matter") == [(0,)]
@@ -396,6 +400,7 @@ def test_s2_browser_unanswered_accepted_receipt_retries_same_command(disk):
         page.goto(address + "/app")
         page.get_by_role("link", name="Continue with Google").click()
         page.get_by_role("link", name="first.advocate@example.com").click()
+        register_if_new(page)
         expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
 
         def unanswered(route):
@@ -436,6 +441,7 @@ def test_s2_browser_m1_lost_ack_m2_precommit_recovery(disk, monkeypatch):
         page.goto(address + "/app")
         page.get_by_role("link", name="Continue with Google").click()
         page.get_by_role("link", name="first.advocate@example.com").click()
+        register_if_new(page)
         expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
 
         def lose_first_ack(route):

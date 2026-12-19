@@ -289,7 +289,13 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             # Scope-specific non-content identity and recent-matter fields.
             # Compare keys only; session and person proofs never enter logs.
             profile = page.evaluate("fetch('/api/me').then(response => response.json())")
-            assert set(profile) <= {"signed_in", "page_value", "person", "contact_unconfirmed", "paper_evaluation", "email_enabled"}
+            assert set(profile) <= {"signed_in", "page_value", "person", "contact_unconfirmed", "paper_evaluation", "email_enabled",
+                                    "account", "caution_text"}
+            assert set(profile["account"]) == {"state", "revision", "name", "declaration", "qualification", "notices", "needs",
+                                               "complete", "caution"}
+            for notice in profile["account"]["notices"]:
+                assert set(notice) == {"name", "title", "revision", "published", "summary", "accepted", "changed", "previous"}
+                assert all(set(version) == {"revision", "published"} for version in notice["previous"])
             assert profile["signed_in"] is True
             listed = page.evaluate("fetch('/api/matters').then(response => response.json())")
             assert set(listed) == {"matters", "position"} and len(listed["position"]) == 64

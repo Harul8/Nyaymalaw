@@ -170,7 +170,7 @@ class Gateway:
             intent = records.begin_outgoing(**sending)
             ended: dict[str, Any] = {"outcome": "done"}
             try:
-                return google.read(self._connection.ask(self._google_at, google.PATH, body, google.HEADERS, seconds=seconds), registered)
+                return google.read(self._connection.ask(self._google_at, google.PATH, body, google.HEADERS, seconds=seconds), registered, check)
             except Exception as error:
                 ended = {"outcome": "failed", "code": seen(error).code}
                 raise
