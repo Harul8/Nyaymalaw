@@ -12,6 +12,7 @@ import anyio
 from anyio.to_thread import run_sync
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
+from starlette.requests import ClientDisconnect
 
 from nm import records
 from nm.front_door.accounts import LONGEST_SESSION, new_secret
@@ -45,6 +46,13 @@ _STATUS = {"access.not_signed_in": 401, "access.not_yours": 404, "access.other_s
            "store.busy": 503, "access.code_refused": 400, "access.password_weak": 400, "access.too_many_tries": 429,
            "access.codes_limit": 429, "access.joining_full": 429, "records.unwritable": 503, "access.terms_changed": 403,
            "access.suspended": 403, "access.allowance_used": 403, "access.keeping_failed": 503}
+
+
+class DisconnectedResponse(Response):
+    """The input transport ended before the command. There is no client to answer."""
+
+    async def __call__(self, scope, receive, send):
+        return
 
 
 def routes(door: Door, stopping: threading.Event) -> APIRouter:
@@ -413,6 +421,9 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                     return JSONResponse({"told": "Your account is ready. Sign in with your email address and password."}, status_code=201)
                 done = await run_sync(access.sign_in, address, password, "", network, browser)
                 return _email_signed_in(done)
+            except ClientDisconnect:
+                one.fails(Failure("handover.refused"))
+                return DisconnectedResponse()
             except Exception as error:
                 failure = one.fails(error)
                 words = told(failure.code)

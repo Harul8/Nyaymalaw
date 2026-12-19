@@ -2,6 +2,7 @@
 import json
 import re
 import threading
+from http.cookies import SimpleCookie
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
@@ -9,10 +10,11 @@ from playwright.sync_api import Error, TimeoutError, expect, sync_playwright
 
 from nm.front_door.server import closed
 from nm.front_door.words import told
+from nm.shared import identifiers
 from nm.shared.failures import Failure
 from nm.web_page import PAGES, WORKSPACE
 from standins.gateway import asks, hand_in, in_order
-from tests.registered import observe_private_document, register_if_new
+from tests.registered import browser_private_headers, observe_private_document, register_if_new
 
 pytestmark = pytest.mark.browser
 
@@ -220,8 +222,56 @@ def test_signing_in(served, person):
     register_if_new(page)
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
     person.check(page)
+    document = browser_private_headers(page)["x-nm-document"]
+    cookies = {item["name"]: item["value"] for item in page.context.cookies()}
+    member = nm.nm.accounts.private.member(cookies["__Host-nm-private"], document, cookies["__Host-nm"])
+    page_value = nm.nm.accounts.page_value(cookies["__Host-nm"])
+    denied = []
+
+    def after_revoke(request):
+        response = request.response()
+        if response.status in (401, 503):
+            headers = request.all_headers()
+            sent = SimpleCookie(headers.get("cookie", "")).get("__Host-nm")
+            denied.append({"status": response.status, "method": request.method, "url": response.url,
+                           "document": headers.get("x-nm-document"), "page": headers.get("x-nm-page"),
+                           "old_session": sent is not None and sent.value == cookies["__Host-nm"],
+                           "command": request.post_data_json, "body": response.json(),
+                           "delivery": "x-nm-delivery" in response.headers})
+
+    page.on("requestfinished", after_revoke)
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
+    assert nm.nm.accounts.who(cookies["__Host-nm"]) is None
+    with nm.nm.accounts._database.reading() as db:
+        row = db.execute("SELECT context,generation FROM private_retirement WHERE document=?", (member.document,)).fetchone()
+    assert row is not None and tuple(row) == (member.context, member.generation)
+    receipt = nm.nm.positions.replay(f"retire/{member.context}/{member.generation}/{member.document}")
+    assert receipt is not None and receipt.payload == {"state": "retired", "document": member.document, "generation": member.generation}
+    page.wait_for_timeout(100)
+    page.remove_listener("requestfinished", after_revoke)
+    for refusal in denied:
+        assert refusal["document"] == document and refusal["old_session"] and not refusal["delivery"]
+        if refusal["method"] == "POST":
+            assert refusal["url"] == nm.address + "/api/view" and refusal["page"] == page_value
+            given = refusal["command"]
+            assert set(given) == {"version", "matter", "previous", "operation"}
+            assert given["version"] == 3 and given["matter"] == "new" and identifiers.is_identifier(given["operation"], "request")
+            assert given["previous"] is None or re.fullmatch(r"[0-9a-f]{64}", given["previous"])
+        else:
+            assert refusal["method"] == "GET" and refusal["url"] == nm.address + "/api/view?position=1"
+        if refusal["status"] == 401:
+            assert refusal["body"] == {"told": told("access.not_signed_in")}
+        else:
+            assert refusal["status"] == 503 and refusal["method"] == "POST"
+            assert refusal["body"] == {"told": "NM could not confirm the result. Reopen the page and check your saved work before sending again.",
+                                       "retry": "same", "clear": True}
+    for status, message in ((401, "Unauthorized"), (503, "Service Unavailable")):
+        console = f"Failed to load resource: the server responded with a status of {status} ({message})"
+        found = sum(one["status"] == status for one in denied)
+        assert person.said(page).count(console) == found
+        for _ in range(found):
+            person.said(page).remove(console)
 
 
 def test_a_message_its_progress_and_its_reply(served, person):

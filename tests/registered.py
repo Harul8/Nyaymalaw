@@ -2,11 +2,15 @@
 page or through the front door, with invented details, so a test about something else starts from an active account."""
 from __future__ import annotations
 
+import inspect
 import secrets
+from contextlib import closing
 
 from playwright.sync_api import expect
 
-from nm.shared import identifiers
+from nm import installation
+from nm.front_door.private_access import PrivateAccess
+from nm.shared import identifiers, locking
 
 
 def observe_private_document(page):
@@ -115,3 +119,75 @@ def register(accounts, secret: str, name: str = "Asha Rao", declaration: str = "
                                         fields={"name": name, "declaration": declaration, "accepted": accepted,
                                                 "expected": standing["revision"]})
     return done["standing"]
+
+
+class PrivateRegistrationEvidence:
+    """Allow only a witnessed prior-view hold during the real browser transition."""
+
+    def __init__(self, home, *pages):
+        self.register = home + "/api/continuity/register"
+        self.home = home
+        self.registered = {}
+        self.private_requests = set()
+        self.seen = set()
+        self.pending_transition = False
+        for index, page in enumerate(pages):
+            page.on("request", lambda request, index=index: self.observe_request(index, request))
+            page.on("response", lambda response, index=index: self.observe_response(index, response))
+
+    def observe_request(self, index, request):
+        document = request.headers.get("x-nm-document")
+        if document and request.url.startswith(self.home + "/api/"):
+            self.private_requests.add((index, document))
+
+    def observe_response(self, index, response):
+        if response.url == self.register and response.request.method == "POST" and response.status == 200:
+            document = response.request.post_data_json["document"]
+            self.registered.setdefault(index, set()).add(document)
+
+    def recovered_transition(self, root):
+        # The old document may abort its request while navigating, before
+        # Playwright can observe a 423 or an empty SSE terminal body. Check
+        # the actual browser-issued requests and the independent retirement
+        # and successor positions, not a timing-dependent HTTP status.
+        key = locking.find(root / installation.KEY)
+        with closing(installation.open_rehearsal_positions(root)) as positions:
+            for head in positions.heads("private-membership/"):
+                history = positions.history(head.scope)
+                for retired, successor in zip(history, history[1:]):
+                    old, new = retired.payload, successor.payload
+                    if (old["state"], new["state"], new["generation"]) != ("retired", "active", old["generation"] + 1):
+                        continue
+                    for index, documents in self.registered.items():
+                        hashes = {key.fingerprint("private document", document): document for document in documents}
+                        previous = hashes.get(old["document"])
+                        if previous and new["document"] in hashes and (index, previous) in self.private_requests:
+                            return True
+        return False
+
+    def checked_log(self, log, db, table, root, *, defer_transition=False):
+        source, first = inspect.getsourcelines(PrivateAccess.member)
+        line = next(first + index for index, words in enumerate(source) if 'kind="PriorPrivateView"' in words)
+        place = f"nm/front_door/private_access.py:{line} in member"
+        rows = [event for event, where in db.execute(f"""SELECT event,place FROM {table}
+                WHERE step IN ('H62 register','H65 issue') AND edge='end' AND outcome='failed'
+                AND code='store.busy' AND part='front door' AND error='Failure'""")
+                if where == place and event not in self.seen]
+        expected = f"web server: FAILED store.busy (Failure at {place})"
+        matched, rest = [], []
+        for line in log.splitlines():
+            portion = line.partition("  ")[2]
+            if portion == expected:
+                matched.append(portion)
+            else:
+                rest.append(line)
+        assert len(matched) == len(rows), (log, rows)
+        self.pending_transition = self.pending_transition or bool(matched)
+        # During controlled source shutdown the old document is retired, but
+        # the successor cannot register until the restored target starts.
+        # Every matched failure still requires its exact durable event now.
+        if self.pending_transition and not defer_transition:
+            assert self.recovered_transition(root), "The prior private document's retirement and successor were not witnessed."
+            self.pending_transition = False
+        self.seen.update(rows)
+        return "\n".join(rest)

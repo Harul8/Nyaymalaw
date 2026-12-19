@@ -23,7 +23,7 @@ from nm.front_door.accounts import Accounts
 from nm.matter_store.store import MatterStore
 from nm.records.book import Book
 from nm.records.journal import Journal, deadline
-from nm.shared import clock, identifiers, rehearsal
+from nm.shared import clock, identifiers, locking, rehearsal
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
 from nm.shared.postgres import AREAS
@@ -33,7 +33,7 @@ from tests.test_programs import a_free_port, gone
 from tests.test_rehearsal import _fresh, _healthy
 from tests.test_s2_invariants import M1, _served, _screenshot
 from tests.test_s3_invariants import _answer, _new, _send_to
-from tests.registered import register, register_if_new
+from tests.registered import PrivateRegistrationEvidence, register, register_if_new
 from standins.gateway import ISSUERS
 
 MARKER = "Private test matter quartz-indigo 294628"
@@ -633,7 +633,7 @@ def _recovered_witnesses(log):
 
 
 @contextmanager
-def _target_pair(cluster, root, port, source, *, busy_step=None):
+def _target_pair(cluster, root, port, source, *, private, busy_step=None, defer_transition=False):
     processes, failures, logs, actual_pids = [], [], [], set()
     startup_witness = None
     try:
@@ -670,6 +670,10 @@ def _target_pair(cluster, root, port, source, *, busy_step=None):
         assert gone(port)
         assert not failures, "\n".join(failures)
         assert len(actual_pids) == len(processes) == 2
+        # Only the web process has browser private-document guards. Every
+        # other worker or web failure is still subject to the exact H34 parser.
+        with cluster.admin(cluster.database) as db:
+            logs[1] = private.checked_log(logs[1], db, "records.event", root, defer_transition=defer_transition)
         recovered = [witness for log in logs for witness in _recovered_witnesses(log)]
         assert not list(root.glob("records-emergency-*.jsonl"))
         if busy_step:
@@ -705,17 +709,48 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
     with sync_playwright() as play, play.chromium.launch() as browser:
         first_context, first, first_urls, first_errors = _fresh(browser, home)
         second_context, second, second_urls, second_errors = _fresh(browser, home)
-        with _target_pair(cluster, root, port, alternate, busy_step="run" if force_busy else None):
+        private = PrivateRegistrationEvidence(home, first, second)
+        with _target_pair(cluster, root, port, alternate, private=private, busy_step="run" if force_busy else None,
+                          defer_transition=True):
             for page, person in ((first, "first"), (second, "second")):
                 page.goto(home + "/app")
                 page.get_by_role("link", name="Continue with Google").click()
                 page.get_by_role("link", name=person + ".advocate@example.com").click()
                 register_if_new(page)
                 expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+            control_attempts = []
+
+            def submitted(request):
+                if request.url == home + "/api/messages" and request.method == "POST":
+                    control_attempts.append(request.post_data_json)
+
+            second.on("request", submitted)
             second.get_by_label("Write to NM").fill(M3)
             second.get_by_role("button", name="Send").click()
-            expect(second.locator(".yours .words")).to_have_text([M3])
+            accepted = second.locator(".yours .words")
+            retry = second.locator("#send-told").filter(has_text="NM cannot confirm receipt. Your message is still in the box. Retry it unchanged.")
+            expect(accepted.or_(retry).first).to_be_visible(timeout=20000)
+            if not accepted.is_visible():
+                expect(second.get_by_label("Write to NM")).to_have_value(M3)
+                _screenshot(second, "S37-target-B-retry-required" + suffix)
+                second.get_by_role("button", name="Send").click()
+            expect(accepted).to_have_text([M3], timeout=20000)
             expect(second.locator(".nms .reply")).to_have_count(1, timeout=20000)
+            second.remove_listener("request", submitted)
+            assert control_attempts and control_attempts == [control_attempts[0]] * len(control_attempts)
+            original = control_attempts[0]
+            assert (original["words"], original["matter"], original["expected_revision"]) == (M3, "new", 0)
+            control_matter = second.url.rsplit("#", 1)[1]
+            with cluster.admin(cluster.database) as db:
+                receipts = db.execute("""SELECT r.number,r.answer FROM matters.request r JOIN matters.request_scope s
+                    ON r.account=s.account AND r.number=s.number WHERE s.matter=%s AND r.card='H3 send'""", (control_matter,)).fetchall()
+                assert len(receipts) == 1 and receipts[0][0] == original["request"]
+                saved = json.loads(receipts[0][1])["result"]
+                assert (saved["matter"], saved["entry"]) == (control_matter, "M1")
+                assert db.execute("SELECT number,whose,turn FROM matters.entry WHERE matter=%s ORDER BY number",
+                                  (control_matter,)).fetchall() == [(1, "message", saved["turn"]), (2, "reply", saved["turn"])]
+                assert db.execute("SELECT number FROM matters.reply WHERE matter=%s", (control_matter,)).fetchall() == [(2,)]
+                assert db.execute("SELECT state FROM matters.turn WHERE id=%s", (saved["turn"],)).fetchone() == ("done",)
             _screenshot(second, "S37-target-B-control" + suffix)
             attempts, held = [], []
             permit_retry = False
@@ -749,7 +784,7 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
         assert refused.returncode == 1 and "store.version_mismatch" in log and gone(port)
         with cluster.admin(cluster.database) as db:
             assert _inventory(db) == before
-        with _target_pair(cluster, root, port, current, busy_step="H2 send" if force_busy else None):
+        with _target_pair(cluster, root, port, current, private=private, busy_step="H2 send" if force_busy else None):
             # Reversal can outlast the browser's bounded confirmation window.
             # Keep each automatic retry's reply unavailable until its actual
             # deadline, then allow the advocate to retry the retained draft.
@@ -774,18 +809,52 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
             expect(first.locator(".yours .words")).to_have_text([M1], timeout=20000)
             expect(first.locator(".nms .reply")).to_have_count(1, timeout=20000)
             assert len(attempts) == automatic + 1 and attempts == [attempts[0]] * (automatic + 1)
-            first.reload()
-            expect(first.locator(".yours .words")).to_have_text([M1])
+            def reopen(page, index, matter):
+                # Revisit the same real matter via public home while the
+                # accepting web process is available. Do not discard an
+                # unreconciled private document or wait on a full load event.
+                address = page.url
+                document_key = locking.find(root / installation.KEY)
+                documents = {document_key.fingerprint("private document", document)
+                             for document in private.registered[index]}
+                with closing(installation.open_rehearsal_positions(root)) as positions, cluster.admin(cluster.database) as db:
+                    old, = [head for head in positions.heads("private-membership/")
+                            if head.payload["state"] == "active" and head.payload["document"] in documents]
+                    scope = (old.scope.removeprefix("private-membership/"), old.payload["generation"], old.payload["document"])
+                    assert page.goto(home + "/", wait_until="domcontentloaded").ok
+                    expect(page.get_by_role("heading", level=1, name="Research, advice and drafts for advocates.")).to_be_visible()
+                    expect(page.locator("body")).not_to_contain_text(matter)
+                    until = time.monotonic() + 10
+                    committed = None
+                    while committed is None and time.monotonic() < until:
+                        committed = db.execute("SELECT 1 FROM accounts.private_retirement WHERE context=%s AND generation=%s AND document=%s", scope).fetchone()
+                        if committed is None:
+                            page.wait_for_timeout(100)
+                    assert committed == (1,), "The real prior private document did not retire."
+                    retired = positions.read(old.scope)
+                    assert retired.sequence == old.sequence + 1
+                    assert retired.payload == {"state": "retired", "document": old.payload["document"],
+                                               "generation": old.payload["generation"]}
+                    assert page.goto(address, wait_until="domcontentloaded").ok
+                    expect(page.locator(".yours .words")).to_have_text([matter])
+                    successor = positions.read(old.scope)
+                    assert successor.sequence == retired.sequence + 1
+                    assert successor.payload["state"] == "active" and successor.payload["generation"] == old.payload["generation"] + 1
+                    assert successor.payload["document"] != old.payload["document"]
+                    assert successor.payload["document"] in {document_key.fingerprint("private document", document)
+                                                            for document in private.registered[index]}
+
+            reopen(first, 0, M1)
             expect(first.locator(".nms .reply")).to_have_count(1)
             expect(first.get_by_role("link", name=M3[:7])).to_have_count(0)
             expect(first.locator("body")).not_to_contain_text(M3)
             _screenshot(first, "S37-target-A-recovered" + suffix)
-            second.reload()
-            expect(second.locator(".yours .words")).to_have_text([M3])
+            reopen(second, 1, M3)
             expect(second.locator(".nms .reply")).to_have_count(1)
             expect(second.get_by_role("link", name=M1[:8])).to_have_count(0)
             expect(second.locator("body")).not_to_contain_text(M1)
             _screenshot(second, "S37-target-B-reopened" + suffix)
+        assert not private.pending_transition
         first_context.close()
         second_context.close()
         assert not first_errors and not second_errors

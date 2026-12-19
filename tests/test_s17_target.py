@@ -4,7 +4,6 @@ work, and recovery after a missing key or a mismatched worker. Synthetic stores,
 from __future__ import annotations
 
 import http.client
-import inspect
 import json
 import os
 import platform
@@ -24,7 +23,6 @@ from nm import installation, records, web_page
 from nm.front_door.accounts import Accounts
 from nm.front_door.addresses import SESSION
 from nm.front_door.passwords import make as password_hash
-from nm.front_door.private_access import PrivateAccess
 from nm.gateway import Gateway, keys
 from nm.installation import KEY, REHEARSAL_SHAPES, make_rehearsal
 from nm.shared import locking, rehearsal
@@ -37,7 +35,7 @@ from tests.test_programs import a_free_port, gone
 from tests.test_rehearsal import (ROOT, _command, _compatible_copy, _effects, _fresh, _healthy, _inventory, _manifest, _pair,
                                   _refused, _screenshot, _snapshot)
 from tests.test_s40_postgres import _attach, _recovered_witnesses, _target_builds, _target_process, cluster, target  # noqa: F401  (fixtures)
-from tests.registered import register_if_new
+from tests.registered import PrivateRegistrationEvidence, register_if_new
 
 M3 = "KITE-44. I advise the designer as of 12 June 2024. We repaid everything. Can I tell the client that the case is over?"
 M4 = "INDIGO-27. I act for the supplier. Four units were delivered on 30 April and six on 2 May 2026. Compare the versions and price the deliveries."
@@ -439,78 +437,6 @@ def _sign_in(page, home, who):
     page.remove_listener("response", see)
 
 
-class _PrivateRegistrationEvidence:
-    """Allow only a witnessed prior-view hold during the real browser transition."""
-
-    def __init__(self, home, *pages):
-        self.register = home + "/api/continuity/register"
-        self.home = home
-        self.registered = {}
-        self.private_requests = set()
-        self.seen = set()
-        self.pending_transition = False
-        for index, page in enumerate(pages):
-            page.on("request", lambda request, index=index: self.observe_request(index, request))
-            page.on("response", lambda response, index=index: self.observe_response(index, response))
-
-    def observe_request(self, index, request):
-        document = request.headers.get("x-nm-document")
-        if document and request.url.startswith(self.home + "/api/"):
-            self.private_requests.add((index, document))
-
-    def observe_response(self, index, response):
-        if response.url == self.register and response.request.method == "POST" and response.status == 200:
-            document = response.request.post_data_json["document"]
-            self.registered.setdefault(index, set()).add(document)
-
-    def recovered_transition(self, root):
-        # The old document may abort its request while navigating, before
-        # Playwright can observe a 423 or an empty SSE terminal body. Check
-        # the actual browser-issued requests and the independent retirement
-        # and successor positions, not a timing-dependent HTTP status.
-        key = locking.find(root / KEY)
-        with closing(installation.open_rehearsal_positions(root)) as positions:
-            for head in positions.heads("private-membership/"):
-                history = positions.history(head.scope)
-                for retired, successor in zip(history, history[1:]):
-                    old, new = retired.payload, successor.payload
-                    if (old["state"], new["state"], new["generation"]) != ("retired", "active", old["generation"] + 1):
-                        continue
-                    for index, documents in self.registered.items():
-                        hashes = {key.fingerprint("private document", document): document for document in documents}
-                        previous = hashes.get(old["document"])
-                        if previous and new["document"] in hashes and (index, previous) in self.private_requests:
-                            return True
-        return False
-
-    def checked_log(self, log, db, table, root, *, defer_transition=False):
-        source, first = inspect.getsourcelines(PrivateAccess.member)
-        line = next(first + index for index, words in enumerate(source) if 'kind="PriorPrivateView"' in words)
-        place = f"nm/front_door/private_access.py:{line} in member"
-        rows = [event for event, where in db.execute(f"""SELECT event,place FROM {table}
-                WHERE step IN ('H62 register','H65 issue') AND edge='end' AND outcome='failed'
-                AND code='store.busy' AND part='front door' AND error='Failure'""")
-                if where == place and event not in self.seen]
-        expected = f"web server: FAILED store.busy (Failure at {place})"
-        matched, rest = [], []
-        for line in log.splitlines():
-            portion = line.partition("  ")[2]
-            if portion == expected:
-                matched.append(portion)
-            else:
-                rest.append(line)
-        assert len(matched) == len(rows), (log, rows)
-        self.pending_transition = self.pending_transition or bool(matched)
-        # During controlled source shutdown the old document is retired, but
-        # the successor cannot register until the restored target starts.
-        # Every matched failure still requires its exact durable event now.
-        if self.pending_transition and not defer_transition:
-            assert self.recovered_transition(root), "The prior private document's retirement and successor were not witnessed."
-            self.pending_transition = False
-        self.seen.update(rows)
-        return "\n".join(rest)
-
-
 @pytest.mark.browser
 def test_ft17_s17a_queued_agreement_request_survives_a_compatible_upgrade_once(tmp_path):
     root, port = tmp_path / "a", a_free_port()
@@ -521,7 +447,7 @@ def test_ft17_s17a_queued_agreement_request_survives_a_compatible_upgrade_once(t
         print("Chromium", browser.version)
         supplier_context, supplier, supplier_asked, supplier_errors = _fresh(browser, home)
         other_context, other, other_asked, other_errors = _fresh(browser, home)
-        private = _PrivateRegistrationEvidence(home, supplier, other)
+        private = PrivateRegistrationEvidence(home, supplier, other)
         web = _web_only(root, port, manifest)
         try:
             assert _healthy(port)
@@ -601,7 +527,7 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
         print("Chromium", browser.version, "PostgreSQL", server)
         studio_context, studio, studio_asked, studio_errors = _fresh(browser, home)
         other_context, other, other_asked, other_errors = _fresh(browser, home)
-        private = _PrivateRegistrationEvidence(home, studio, other)
+        private = PrivateRegistrationEvidence(home, studio, other)
         web = _target_process(cluster, root, port, "web server", current)
         try:
             assert _healthy(port)

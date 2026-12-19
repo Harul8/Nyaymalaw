@@ -1,4 +1,6 @@
 """Real Chromium walkthroughs S25-A (M9) and S25-B (M3), using invented identities."""
+import json
+
 import pytest
 from playwright.sync_api import expect
 
@@ -27,6 +29,39 @@ def send(page, words):
     page.get_by_label("Write to NM").fill(words)
     page.get_by_role("button", name="Send").click()
     expect(page.locator(".yours .words")).to_have_text([words])
+
+
+def send_accepted(nm, page, words):
+    """Observe the original accepted request through the real receipt recovery."""
+    attempts = []
+
+    def submitted(request):
+        if request.url == nm.address + "/api/messages" and request.method == "POST":
+            attempts.append(request.post_data_json)
+
+    page.on("request", submitted)
+    page.get_by_label("Write to NM").fill(words)
+    page.get_by_role("button", name="Send").click()
+    accepted = page.locator(".yours .words")
+    retry = page.locator("#send-told").filter(has_text="NM cannot confirm receipt. Your message is still in the box. Retry it unchanged.")
+    expect(accepted.or_(retry).first).to_be_visible(timeout=20_000)
+    if not accepted.is_visible():
+        expect(page.locator("#words")).to_have_value(words)
+        page.get_by_role("button", name="Send").click()
+    expect(accepted).to_have_text([words], timeout=20_000)
+    page.remove_listener("request", submitted)
+    assert attempts and len({one["request"] for one in attempts}) == 1
+    assert all(one["words"] == words and one["matter"] == "new" and one["expected_revision"] == 0 for one in attempts)
+    matter = page.url.rsplit("#", 1)[1]
+    with nm.nm.kept._database.reading() as db:
+        receipts = db.execute("SELECT request.number,request.answer FROM request JOIN request_scope "
+                              "ON request.account=request_scope.account AND request.number=request_scope.number "
+                              "WHERE request_scope.matter=? AND request.card='H3 send'", (matter,)).fetchall()
+        entries = db.execute("SELECT number,whose,turn FROM entry WHERE matter=? ORDER BY number", (matter,)).fetchall()
+    assert len(receipts) == 1 and receipts[0]["number"] == attempts[0]["request"]
+    saved = json.loads(receipts[0]["answer"])["result"]
+    assert saved["entry"] == "M1" and saved["matter"] == matter
+    assert [tuple(one) for one in entries] == [(1, "message", saved["turn"])]
 
 
 def test_s25_a_m9_contact_link_and_last_usable_method(served, person):
@@ -73,12 +108,12 @@ def test_s25_b_m3_targeted_session_revocation_and_fresh_reentry(served, person):
     owner = person(nm)
     studio = person(nm)
     outsider = person(nm, code="second-advocate")
-    send(studio, M3)
+    send_accepted(nm, studio, M3)
     matter_url = studio.url
     denied = []
     studio.on("response", lambda response: denied.append(response.url) if response.status == 401 else None)
     before = len(person.said(studio))
-    send(outsider, "An unrelated invented account.")
+    send_accepted(nm, outsider, "An unrelated invented account.")
     profile(owner)
     other = owner.get_by_role("button", name="Revoke other session", exact=False)
     expect(other).to_have_count(1)

@@ -1,4 +1,6 @@
 """S43 independent synthetic private issue and actual browser presentation."""
+import asyncio
+import json
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +23,83 @@ from tests.test_s2_invariants import _screenshot
 M1 = "I act for the receiving desk. On 16 April 2026, when was our contractual reply due? Show me the basis and what to do first."
 M3 = "I advise the designer as of 12 June 2024. We repaid everything. Can I tell the client that the case is over? Give the strongest contrary point."
 SECRET_MARK = "AMBER-41 invented private issue"
+
+
+def disconnect_body(app, client, path, fields, headers):
+    """Deliver a valid JSON prefix, but never the terminating input frame."""
+    request = client.build_request("POST", path, json=fields, headers=headers)
+    messages = [
+        {"type": "http.request", "body": request.content, "more_body": True},
+        {"type": "http.disconnect"},
+    ]
+    scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"}, "http_version": "1.1",
+             "method": "POST", "scheme": "https", "path": path, "raw_path": path.encode("ascii"),
+             "query_string": b"", "root_path": "", "headers": [(name.lower(), value) for name, value in request.headers.raw],
+             "client": ("127.0.0.1", 12345), "server": ("testserver", 443)}
+
+    async def receive():
+        return messages.pop(0)
+
+    async def send(_):
+        # A disconnected ASGI transport is permitted to reject further sends.
+        assert not messages, "the command did not reach its body reader"
+        raise OSError("invented disconnected transport")
+
+    asyncio.run(app(scope, receive, send))
+    assert not messages
+
+
+@pytest.mark.parametrize("action", ("prepare", "pending", "message"))
+def test_st43_interrupted_request_body_has_no_effect_and_retry_works(whole, capfd, action):
+    nm = whole(HOME, working=False)
+    user = Person(nm)
+    user.sign_in()
+    sent = user.send(SECRET_MARK)
+    assert sent.status_code == 200
+    matter = sent.json()["matter"]
+    operation = identifiers.new("request")
+    if action == "message":
+        path = "/api/messages"
+        fields = {"version": 3, "view": user.view().json()["view"], "matter": "new",
+                  "words": "Invented new submission", "request": operation, "expected_revision": 0}
+    else:
+        path = "/api/deletion/" + action
+        view = user.read_headers(matter)["x-nm-view"]
+        fields = {"matter": matter, "view": view, "revision": 1, "operation": operation} if action == "prepare" else {}
+    headers = {"origin": HOME, "x-nm-page": user.me()["page_value"]}
+    disconnect_body(nm.app, user.web, path, fields, headers)
+    with nm.kept._database.reading() as db:
+        assert db.execute("SELECT state FROM matter WHERE id=?", (matter,)).fetchone()[0] == "current"
+        assert db.execute("SELECT count(*) FROM entry").fetchone()[0] == 1
+        assert db.execute("SELECT count(*) FROM deletion_intent").fetchone()[0] == 0
+    with nm.accounts._database.reading() as db:
+        assert db.execute("SELECT count(*) FROM deletion_selection").fetchone()[0] == 0
+    assert nm.positions.replay(operation) is None
+    assert "FAILED" not in capfd.readouterr().err
+    retry = user.web.post(path, json=fields, headers=headers)
+    assert retry.status_code == 200
+    if action == "prepare":
+        assert retry.json()["phase"] == "prepared"
+    elif action == "pending":
+        assert retry.json() == {"receipts": []}
+    else:
+        assert retry.json()["matter"] != matter and retry.json()["number"] == 1
+
+
+def test_st43_interrupted_password_body_does_not_create_an_account(whole, capfd):
+    from tests.front_door.test_email_access import Browser, EMAIL, PASSWORD
+
+    nm = whole(HOME, working=False, password_only=True)
+    browser = Browser(nm.app)
+    path = "/api/email-access/register"
+    fields = {"email": EMAIL, "password": PASSWORD, "password_again": PASSWORD}
+    headers = {"origin": HOME, "x-nm-page": browser.token}
+    disconnect_body(nm.app, browser.client, path, fields, headers)
+    with nm.accounts._database.reading() as db:
+        assert db.execute("SELECT count(*) FROM account").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM access_attempt").fetchone()[0] == 0
+    assert "FAILED" not in capfd.readouterr().err
+    assert browser.post("register", password=PASSWORD, password_again=PASSWORD).status_code == 201
 
 
 def test_st43_server_holds_a_second_document_until_exact_retirement_and_replay_cannot_clear_successor(whole):
@@ -375,8 +454,34 @@ def test_s43_a_m1_both_declaration_directions_apply_current_caution_to_repeat(se
     nm = served(in_order(hand_in("Invented checked reply. Please verify the original private notice.")))
     page = person(nm)
     refusals, stop_refusals = capture_refusals(page, nm)
+    attempts = []
+
+    def submitted(request):
+        if request.url == nm.address + "/api/messages" and request.method == "POST":
+            attempts.append(request.post_data_json)
+
+    page.on("request", submitted)
     write(page, M1)
-    expect(page.locator(".nms .reply")).to_contain_text("Invented checked reply")
+    accepted = page.locator(".yours .words")
+    retry = page.locator("#send-told").filter(has_text="NM cannot confirm receipt. Your message is still in the box. Retry it unchanged.")
+    expect(accepted.or_(retry).first).to_be_visible(timeout=20_000)
+    if not accepted.is_visible():
+        expect(page.locator("#words")).to_have_value(M1)
+        page.get_by_role("button", name="Send").click()
+    expect(accepted).to_have_text([M1], timeout=20_000)
+    expect(page.locator(".nms .reply")).to_contain_text("Invented checked reply", timeout=20_000)
+    expect(page.locator(".nms .reply")).to_have_count(1)
+    page.remove_listener("request", submitted)
+    assert attempts and len({one["request"] for one in attempts}) == 1
+    assert all(one["words"] == M1 and one["matter"] == "new" and one["expected_revision"] == 0 for one in attempts)
+    matter = page.url.rsplit("#", 1)[1]
+    with nm.nm.kept._database.reading() as db:
+        receipts = db.execute("SELECT number,answer FROM request WHERE card='H3 send'").fetchall()
+        entries = db.execute("SELECT number,whose,turn FROM entry WHERE matter=? ORDER BY number", (matter,)).fetchall()
+    assert len(receipts) == 1 and receipts[0]["number"] == attempts[0]["request"]
+    saved = json.loads(receipts[0]["answer"])["result"]
+    assert saved["entry"] == "M1" and saved["matter"] == matter
+    assert [tuple(one) for one in entries] == [(1, "message", saved["turn"]), (2, "reply", saved["turn"])]
     expect(page.locator(".issue-caution")).to_have_count(0)
     device = "phone" if page.viewport_size["width"] < 500 else "desktop"
     _screenshot(page, f"S43-A-M1-{device}-advocate")
@@ -386,7 +491,7 @@ def test_s43_a_m1_both_declaration_directions_apply_current_caution_to_repeat(se
     page.get_by_role("button", name="Save details").click()
     expect(page.locator("#account-status")).to_contain_text("Saved")
     page.get_by_role("button", name="Back to your work").click()
-    expect(page.locator(".nms .reply")).to_contain_text("Invented checked reply")
+    expect(page.locator(".nms .reply")).to_contain_text("Invented checked reply", timeout=20_000)
     expect(page.locator(".issue-caution")).to_have_text(CAUTION)
     _screenshot(page, f"S43-A-M1-{device}-undeclared-repeat")
     page.get_by_role("button", name="Profile").click()
@@ -394,7 +499,7 @@ def test_s43_a_m1_both_declaration_directions_apply_current_caution_to_repeat(se
     page.get_by_role("button", name="Save details").click()
     expect(page.locator("#account-status")).to_contain_text("Saved")
     page.get_by_role("button", name="Back to your work").click()
-    expect(page.locator(".nms .reply")).to_contain_text("Invented checked reply")
+    expect(page.locator(".nms .reply")).to_contain_text("Invented checked reply", timeout=20_000)
     expect(page.locator(".issue-caution")).to_have_count(0)
     _screenshot(page, f"S43-A-M1-{device}-advocate-repeat")
     with nm.nm.kept._database.reading() as db:
@@ -409,7 +514,7 @@ def capture_refusals(page, nm):
         response = request.response()
         if response.status >= 400:
             item = {"url": response.url, "status": response.status, "body": response.json(),
-                    "headers": response.headers, "request": request.post_data_json,
+                    "headers": response.headers, "request": request.post_data_json, "method": request.method,
                     "document": request.headers.get("x-nm-document")}
             if response.url == nm.address + "/api/continuity/reveal":
                 delivery = item["request"]["delivery"]
@@ -433,7 +538,11 @@ def checked_refusals(nm, page, person, refusals, fault=()):
         assert "x-nm-delivery" not in refusal["headers"]
         if status == 409:
             assert refusal["body"] == {"told": "The projection changed. Read its current position again.", "retry": "fresh"}
-            assert address.startswith((nm.address + "/api/view", nm.address + "/api/matters", nm.address + "/api/messages"))
+            assert "x-nm-private-hold" not in refusal["headers"]
+            if address in (nm.address + "/api/allowance", nm.address + "/api/account-security"):
+                assert refusal["method"] == "GET" and re.fullmatch(r"[0-9a-f]{64}", refusal["document"] or "")
+            else:
+                assert address.startswith((nm.address + "/api/view", nm.address + "/api/matters", nm.address + "/api/messages"))
         else:
             assert set(refusal["body"]) == {"told"}
         if status == 409:

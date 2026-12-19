@@ -7,6 +7,7 @@ import threading
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from starlette.requests import ClientDisconnect
 
 from nm import records, web_page
 from nm.shared.failures import Failure
@@ -43,6 +44,14 @@ def build(parts: Parts, stopping: threading.Event) -> FastAPI:
     def not_understood(_: Request, __: RequestValidationError) -> Response:
         # The framework's own answer would repeat what was sent.
         return JSONResponse({"told": told("access.other_site")}, status_code=400)
+
+    @app.exception_handler(ClientDisconnect)
+    def incomplete_body(_: Request, __: ClientDisconnect) -> Response:
+        # Body readers run before any command. Record a neutral refusal
+        # and leave the already closed transport untouched.
+        with records.look("exception", part="front door") as one:
+            one.fails(Failure("handover.refused"))
+        return addresses.DisconnectedResponse()
 
     return app
 
