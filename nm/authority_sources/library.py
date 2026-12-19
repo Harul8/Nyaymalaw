@@ -10,11 +10,12 @@ from types import SimpleNamespace
 from typing import Any
 
 from nm import records
-from nm.authority_sources.cards import ACTS, H19, H20, H22, JUDGMENTS
+from nm.authority_sources.cards import ACTS, H19, H20, H21, H22, JUDGMENTS
 from nm.authority_sources.meaning import Meaning
 from nm.authority_sources.names import NEAR, find_act, find_provision, provision_for_a_reader
 from nm.authority_sources.stores import Acts, Judgments, Passage, Source, Store, publication, unavailable
 from nm.shared.failures import Failure
+from nm.shared.web_discovery import refuse
 
 #: Passages a search returns, of each kind (part-10, section 6).
 RETURNS = 10
@@ -49,6 +50,7 @@ class Library:
         self._stores: dict[str, Store] = {}
         self.search = H19.provides("search", self._search)
         self.read = H20.provides("read", self._read)
+        self.web = H21.provides("web", refuse)
         self.admit = H22.provides("admit", self._store.admit_supplied)
 
     def current_edition(self) -> str | None:

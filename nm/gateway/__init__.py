@@ -14,13 +14,14 @@ from typing import Any
 from nm import records
 from nm.gateway import google, keys, mail, openai
 from nm.gateway.approved import MATTER_TEXT, check_processor, check_version
-from nm.gateway.cards import H29, H33, H55, version_fingerprint
+from nm.gateway.cards import H29, H30, H33, H55, version_fingerprint
 from nm.gateway.connection import Connection, Service, allow_norton
 from nm.gateway.evaluation import Evaluation
 from nm.gateway.models import MODELS, Model
 from nm.gateway.tries import Tries
 from nm.shared import identifiers
 from nm.shared.failures import Failure, seen
+from nm.shared.web_discovery import refuse
 
 __all__ = ["Gateway", "RehearsalAccess", "allow_norton", "keys"]
 
@@ -32,6 +33,7 @@ class RehearsalAccess:
     """The password-only rehearsal uses no external identity or mail processor."""
 
     def __init__(self):
+        self.fetch_web = H30.provides("fetch", refuse)
         self.who_is = H33.provides("who_is", self._refuse)
 
     def sign_in_pages(self) -> dict:
@@ -73,6 +75,7 @@ class Gateway:
             # The owner's exception (DR-026). It is recorded each time NM starts, so that nobody has to remember that it is there.
             records.event(event=identifiers.new("event"), edge="end", outcome="done", belongs_to=records.run(), step="exception", part="gateway")
         self.call_model = H29.provides("call_model", self._call_model)
+        self.fetch_web = H30.provides("fetch", refuse)
         self.who_is = H33.provides("who_is", self._who_is)
         self.send_access_mail = H55.provides("send_mail", self._send_access_mail)
 

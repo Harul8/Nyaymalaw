@@ -9,6 +9,7 @@ from nm.gateway.cards import H29
 from nm.shared import identifiers
 from nm.shared.cards import first_problem, label, many, one_of, optional, required, schema_of, words
 from nm.shared.failures import Failure, seen
+from nm.shared.web_discovery import MODEL_CONTEXT
 
 
 ASSESSMENT = {
@@ -64,6 +65,7 @@ class IndependentReader:
                             json.dumps(folder["items"], ensure_ascii=False))
         if research_limits:
             material.append("The lead's actual unqualified inquiries, to reconsider during your own inspection:\n" + "\n".join(research_limits))
+        material.append(MODEL_CONTEXT)
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
         if projection and projection.get("comparison"):
             material.append("Independently compare the actual held publication for these earlier issues, including new uncited law. "

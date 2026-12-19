@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from nm import web_page
+from nm.shared.web_discovery import LIMITATION
 
 _TEXT = frozenset({".html", ".css", ".js", ".svg"})
 #: A smaller file gains nothing worth a second copy in memory.
@@ -49,13 +50,13 @@ def routes(pages: Mapping[str, str] = web_page.PAGES, files: Mapping[str, Path] 
             raise HTTPException(status_code=404)
         claims = public_claims() if name in web_page.PUBLIC_NAMES or name == web_page.PAGES[web_page.WORKSPACE] else None
         banner = web_page.rehearsal_banner(claims)
-        if name in web_page.PUBLIC_NAMES or (name == web_page.PAGES[web_page.WORKSPACE] and banner):
+        if name in web_page.PUBLIC_NAMES or name == web_page.PAGES[web_page.WORKSPACE]:
             # Public and rehearsal status are rendered fresh, including old static-file aliases.
             if name in web_page.PUBLIC_NAMES:
                 plain = web_page.render(name, claims, notice_versions)
             else:
-                message = b'<p class="told waiting">' + banner.encode("ascii") + b"</p>"
-                plain = kept[name].now().plain.replace(b"<!-- rehearsal-status -->", message)
+                message = b'<p class="told waiting">' + banner.encode("ascii") + b"</p>" if banner else b""
+                plain = kept[name].now().plain.replace(b"<!-- rehearsal-status -->", message).replace(b"<!-- web-discovery-status -->", LIMITATION.encode("utf-8"))
             packed = len(plain) >= _SMALLEST_COMPRESSED and "gzip" in request.headers.get("accept-encoding", "")
             tag = hashlib.sha256(plain).hexdigest()[:32]
             headers = {"cache-control": "no-store", "vary": "Accept-Encoding", "etag": f'"{tag}{"-gzip" if packed else ""}"'}

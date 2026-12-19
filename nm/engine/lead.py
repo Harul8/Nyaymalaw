@@ -24,6 +24,7 @@ from nm.gateway.cards import H29
 from nm.shared import clock, identifiers, labels
 from nm.shared.cards import first_problem, schema_of
 from nm.shared.failures import Failure, seen
+from nm.shared.web_discovery import MODEL_CONTEXT
 from nm.shared.projection import draft_preview, folder_use_text, projection_text
 from nm.shared.outward import OMISSION_MARK
 from nm.turn_runner.cards import H49
@@ -100,7 +101,7 @@ class _Turn:
                            "Hand in a short answer and projection.comparison: changed, actually checked unchanged, or unexamined, reasons and urgency for each earlier work.",
                            *[_as_read("Earlier work" if item["whose"]!="message" else "Actual advocate input",item)
                              for item in conversation["entries"] if item["whose"]=="message" or item["label"] in selected],
-                           *self._originals,*context["material"]]
+                           *self._originals,*context["material"],MODEL_CONTEXT]
         else:
             new = self._inbox(1)
             self._opening = self._view(new)
@@ -363,7 +364,7 @@ class _Turn:
         self._prior_title = self._store.prior_title(**self._whose)["name"] if hasattr(self._store, "prior_title") else None
         title = [f"Earlier checked matter title for current reconsideration: {self._prior_title}"] if self._prior_title else []
         return [*before, *(_as_read("The advocate", entry) for entry in new), *self._originals, *title,
-                *standing(self._store, self._whose, conversation)]
+                *standing(self._store, self._whose, conversation), MODEL_CONTEXT]
 
     @contextmanager
     def _issuing(self):

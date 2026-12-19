@@ -16,6 +16,7 @@ from nm.checks.cards import H50
 from nm.matter_store.cards import H45
 from nm.shared.cards import Card, schema_of
 from nm.shared.failures import Failure
+from nm.shared.web_discovery import LIMITATION
 
 #: What code puts in itself, and tells no model.
 _OURS = ("account", "matter", "turn", "hold", "step", "expected_revision")
@@ -84,6 +85,9 @@ class Tools:
         diagnostic = {key: whose[key] for key in ("account", "matter", "step") if key in whose}
         if "turn" in whose:
             diagnostic["belongs_to"] = whose["turn"]
+        if name == "search_the_web":
+            records.record_failure(Failure("gateway.not_allowed", kind="WebDiscoveryDisabled"), part="engine", **diagnostic)
+            return Answer(LIMITATION, status="refused", gaps=("external discovery unavailable",))
         try:
             if name not in self._all:
                 raise Failure("handover.refused", problem="there is no tool of that name", remedy=f"The tools are: {', '.join(self._all)}.")

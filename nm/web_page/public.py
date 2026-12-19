@@ -8,6 +8,7 @@ from html import escape
 
 from nm import records, web_page
 from nm.shared.failures import Failure
+from nm.shared.web_discovery import LIMITATION
 
 NAMES = frozenset(name for address, name in web_page.PAGES.items() if address != web_page.WORKSPACE)
 VERSION = "S38-1"
@@ -94,6 +95,7 @@ def render(name: str, claims: Claims | None, notice_versions: Callable[[], list[
     if not verified(claims, pages):
         return _UNAVAILABLE
     page = pages[name]
+    page = page.replace(b'<span id="joining-status">',b'<span id="web-discovery-status">' + LIMITATION.encode("utf-8") + b'</span> <span id="joining-status">', 1)
     if claims.scripted_model:
         page = page.replace(b"Legal and model work is unavailable.", b"Scripted model demonstration only; real legal work and independent review are unavailable.")
     if claims.joining_open:

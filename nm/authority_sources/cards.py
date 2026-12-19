@@ -53,6 +53,14 @@ H22 = Card(
     failures=("access.not_yours", "store.busy", "store.write_failed", "store.file_damaged", "paper.unreadable_now", "upload.unchecked"),
     side_effects="Records the exact supplied version and limited admission basis through H23", bound=3, version=1)
 
+H21 = Card("H21", "Web discovery", "authority sources", "engine",
+           "External discovery is disabled. A current message does not grant a route.",
+           {"web": Task("Refuse the unavailable service without processing a destination.",
+                        {"account": _account, "matter": _matter, "turn": required(identifier("turn"), "current turn"),
+                         "message": required(label("M"), "requesting input"),
+                         "query": optional(words(), "proposed query"), "url": optional(words(), "proposed destination")}, {})},
+           failures=("gateway.not_allowed",), side_effects="None", bound=1)
+
 H19 = Card(
     "H19", "Search the library", "authority sources", "the engine, as a tool",
     "Find passages in the held library: Acts and rules, and judgments of the Supreme Court and of the High Court of Andhra Pradesh. Ask in "

@@ -6,8 +6,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from nm.authority_sources.cards import ACTS, H19, H20, JUDGMENTS
+from nm.authority_sources.cards import ACTS, H19, H20, H21, JUDGMENTS
 from nm.shared.failures import Failure
+from nm.shared.web_discovery import refuse
 
 VERSION = "library-stand-in"
 PASSAGES = (
@@ -30,6 +31,7 @@ class LibraryStandIn:
         self._passages = PASSAGES if passages is None else passages
         self.asked: list[dict[str, Any]] = []
         self.search, self.read = H19.provides("search", self._search), H20.provides("read", self._read)
+        self.web = H21.provides("web", refuse)
 
     def current_edition(self):
         return self.edition

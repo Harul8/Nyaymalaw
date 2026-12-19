@@ -25,6 +25,14 @@ def version_fingerprint(*, job: str, model: str, effort: str, instructions: str)
     return hashlib.sha256(json.dumps([job, model, effort, instructions], ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
+H30 = Card("H30", "Fetch external web material", "gateway", "authority sources",
+           "No external web discovery service is approved for this branch.",
+           {"fetch":Task("Refuse before transport even if a service or authority is claimed.",
+                        {"service":required(words(),"proposed service"),"authority":optional(fingerprint(),"claimed request authority"),
+                         "query":optional(words(),"proposed query"),"url":optional(words(),"proposed destination"),
+                         "seconds":optional(whole_number(1),"requested time bound"),"bytes":optional(whole_number(1),"requested size bound")},{})},
+           failures=("gateway.not_allowed",),side_effects="None",bound=1)
+
 H29 = Card(
     "H29", "A model call", "gateway", "the engine and the paper reader",
     "Every call to a model.",
