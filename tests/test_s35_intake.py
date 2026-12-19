@@ -23,7 +23,7 @@ from nm.shared.failures import Failure
 from tests.pg_rehearsal import import_synthetic, temporary_cluster
 from tests.test_s2_invariants import _served
 from tests.test_s3_invariants import _browser
-from tests.registered import register_if_new
+from tests.registered import register_by_page, register_if_new
 from standins.gateway import ISSUERS
 
 
@@ -424,6 +424,7 @@ def test_actual_front_door_binds_view_matter_and_account_before_going_to_store(e
     with TestClient(app, base_url=address) as web:
         secret = case.accounts.enter("google", "google-first-advocate", "first.advocate@example.com", confirmed=True, issuer=ISSUERS["google"])
         web.cookies.set(SESSION, secret)
+        assert register_by_page(web, address).status_code == 200
         me = web.get("/api/me").json()
         assert "paper_evaluation" not in me
         headers = {"origin": address, "x-nm-page": me["page_value"]}
@@ -458,6 +459,7 @@ def test_actual_front_door_binds_view_matter_and_account_before_going_to_store(e
         _counts(case, 1)
         who = case.accounts.enter("google", "google-second-advocate", "second.advocate@example.com", confirmed=True, issuer=ISSUERS["google"])
         web.cookies.set(SESSION, who)
+        assert register_by_page(web, address).status_code == 200
         allowed.add(case.accounts.who(who))
         headers["x-nm-page"] = web.get("/api/me").json()["page_value"]
         assert act("submit", submit).status_code == 404
