@@ -30,7 +30,7 @@ class Whole:
     """`model` answers the lead. Without `working`, no worker runs, and a turn stays in line."""
 
     def __init__(self, pg_stores, address: str, script=pretend, *, working=True, mail=None, password_only=False,
-                 claims=lambda: public.INVENTED_DEMONSTRATION, anyone=True, protected_private=True):
+                 claims=lambda: public.INVENTED_DEMONSTRATION, anyone=True, protected_private=True, standing_edition=None):
         self.stopping = threading.Event()
         key = Key.new()
         self._protected_folder = tempfile.TemporaryDirectory(prefix="nm-protected-")
@@ -42,7 +42,8 @@ class Whole:
         email_access = self.accounts.email_access(mail) if mail is not None or password_only else None
         self.app = build(Parts(store=self.store, accounts=self.accounts, who_is=self.model.who_is,
                                sign_in_pages=lambda: dict.fromkeys(("google", "microsoft"), sign_in_page), own_addresses=frozenset({address}),
-                               email_access=lambda: email_access, protected_private=protected_private), self.stopping)
+                               email_access=lambda: email_access, protected_private=protected_private, standing_edition=standing_edition,
+                               public_processor=lambda:self.model.identity), self.stopping)
         add_the_pretend_page(self.app)
         self.worker = threading.Thread(target=self._work, daemon=True)
         if working:

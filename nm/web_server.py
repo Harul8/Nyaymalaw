@@ -92,7 +92,8 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
     app = front_door.build(Parts(store=matter_store.asked_by_card(store), accounts=accounts, who_is=gateway.who_is,
                                  sign_in_pages=sign_in_pages or gateway.sign_in_pages,
                                  own_addresses=frozenset({reached_at} if reached_at else here), email_access=email_access,
-                                 standing_edition=standing_edition if rehearsal and rehearsal.mode=="scripted" else None), stopping)
+                                 standing_edition=standing_edition if rehearsal and rehearsal.mode=="scripted" else None,
+                                 public_processor=(lambda:"stand-in") if rehearsal else None), stopping)
     add(app)
     program.when_asked_to_stop(stopping, store.stop_waiting)
     _serve(app, stopping)

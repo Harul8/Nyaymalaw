@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -48,16 +49,17 @@ def address_of(value: str) -> str:
 
 class EmailAccess:
     def __init__(self, db: Database | Postgres, key: Key, send: Callable[[Delivery], None] | None,
-                 joining_open: Callable[[], bool], account_security: security.Security | None = None,
-                 recover_allowance: Callable[[str], None] | None = None):
+                 joining_open: Callable[..., bool], account_security: security.Security | None = None,
+                 recover_allowance: Callable[[str], None] | None = None, admission_exclusion=nullcontext):
         self._db, self._key = db, key
         self._security = account_security
         self._recover_allowance = recover_allowance
         self.joining_open = joining_open
+        self._admission_exclusion=admission_exclusion
         # The optional historical mail callback is never retained or invoked in v1.
 
-    def _require_joining(self) -> None:
-        if not self.joining_open():
+    def _require_joining(self, db=None) -> None:
+        if not self.joining_open(db):
             raise Failure("access.joining_full")
 
     @property
@@ -74,7 +76,7 @@ class EmailAccess:
         passwords.check(password, email)
 
         def reserve(db):
-            self._require_joining()
+            self._require_joining(db)
             self._reserve_password(db, "registration", address, self._network(network), now)
         self._db.write(reserve)
         kept = passwords.make(password)
@@ -88,7 +90,8 @@ class EmailAccess:
                 raise Failure("access.signin_failed", kind="RegistrationUnavailable")
             account = self._join(db, email, address, kept, now)
             self._mark_way(db, account, _UNVERIFIED)
-        self._db.write(create)
+        with self._admission_exclusion():
+            self._db.write(create)
 
     def request_code(self, purpose: str, value: str, network: str) -> Delivery | None:
         """Refuse an old caller without reading an identity or creating a code."""
@@ -130,7 +133,7 @@ class EmailAccess:
     def _join(self, db, email: str, address: str, credential: str, now) -> str:
         # The day's allowance is one count across every way in, taken when an account becomes active (S24). A password account is
         # made registering, and counts only then. The per-address and per-network limits on attempts still apply.
-        self._require_joining()
+        self._require_joining(db)
         account = self._add_password(db, email, address, now, credential)
         db.execute("INSERT INTO email_join VALUES (?, ?)", (account, clock.written(now)))
         return account

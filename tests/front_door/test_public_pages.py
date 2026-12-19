@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nm import web_page
+from nm.shared import clock
 from nm.front_door import passwords
 from nm.front_door.addresses import CHECK
 from nm.web_page import public
@@ -40,7 +41,10 @@ def part(text: str, start: str, end: str) -> str:
 
 
 def test_home_is_the_first_page_and_each_page_is_served(whole):
-    with TestClient(whole("http://testserver", working=False, claims=lambda: public.CLOSED).app) as web:
+    nm=whole("http://testserver", working=False, claims=lambda: public.CLOSED)
+    snapshot=nm.accounts.public_claims()
+    assert snapshot["verified"] and not snapshot["joining_open"]
+    with TestClient(nm.app) as web:
         for address in PUBLIC:
             answer = web.get(address)
             assert answer.status_code == 200 and not answer.headers.get("set-cookie")
@@ -51,6 +55,20 @@ def test_home_is_the_first_page_and_each_page_is_served(whole):
                 label = '<p class="quiet">Original draft. <a href="#notice-versions">Read the published dated versions.</a></p>'
                 assert text.count(label) == 3
                 text = text.replace(index, "", 1).replace(label, "")
+            # Only the named H75 values may differ from the approved template;
+            # all other static text and ordering remain an exact check.
+            for field,tag,identity in (("web","span","web-discovery-status"),("evidence","span","evidence-status"),
+                                       ("trial","p","trial-status"),("allowance","p","allowance-status"),("holdings","p","holdings-status")):
+                marker=f'<!-- h75:{field} -->'
+                if marker in TEXT[address]:
+                    start=f'<{tag} id="{identity}">'
+                    actual=part(text,start,f"</{tag}>")
+                    assert marker not in actual and actual!=start
+                    if field=="trial":
+                        assert f'{snapshot["trial"]} units' in actual
+                    if field=="allowance":
+                        assert f'{snapshot["cap"]} test units' in actual and f'{snapshot["earning"]} units' in actual
+                    text=text.replace(actual,start+marker,1)
             assert text == TEXT[address]
         assert "<h1>Research, advice and drafts" in web.get("/").text and "Continue with Google" in web.get(WORKSPACE).text
 
@@ -149,8 +167,8 @@ def test_ft38_public_claims_are_independent_and_static_aliases_agree(whole, scri
             alias = web.get("/static/" + PAGES[address])
             assert answer.text == alias.text and answer.headers["cache-control"] == alias.headers["cache-control"] == "no-store"
             assert "Scripted model demonstration only" in answer.text if scripted else "Legal and model work is unavailable" in answer.text
-            assert "Joining is open for invented test accounts only" in answer.text if joining else "New accounts are closed" in answer.text
-            assert "Capability status, 18 December 2026." in answer.text
+            assert "Joining is open for invented test accounts only" in answer.text if joining and scripted else "New accounts are closed" in answer.text
+            assert f"Capability status, {clock.now():%d %B %Y}." in answer.text
             assert "site.js" not in answer.text and not answer.headers.get("set-cookie")
         old = web.get("/", headers={"accept-encoding": "gzip"})
         assert old.headers["content-encoding"] == "gzip"
@@ -158,7 +176,7 @@ def test_ft38_public_claims_are_independent_and_static_aliases_agree(whole, scri
         # A proxy or old browser may still send a validator from the former HTML.
         changed = web.get("/static/home.html", headers={"if-none-match": old.headers["etag"], "accept-encoding": "gzip"})
         assert changed.status_code == 200 and changed.text != old.text
-        assert "Joining is open for invented test accounts only" in changed.text if not joining else "New accounts are closed" in changed.text
+        assert "Joining is open for invented test accounts only" in changed.text if not joining and not scripted else "New accounts are closed" in changed.text
 
 
 @pytest.mark.parametrize("state", [None, public.Claims(version="stale"), public.Claims(bundle="wrong"),
@@ -176,6 +194,9 @@ def test_ft38_an_unapproved_page_invalidates_the_bundle(whole, monkeypatch):
     pages = public.read_pages()
     pages["home.html"] += b"Unapproved public statement"
     monkeypatch.setattr(public, "read_pages", lambda: pages)
+    # Simulate the same changed physical template at both receiving boundaries.
+    from nm import web_page
+    monkeypatch.setattr(web_page, "read_pages", lambda: pages)
     nm = whole("https://testserver", working=False, password_only=True)
     with TestClient(nm.app, base_url="https://testserver") as web:
         assert "Unapproved public statement" not in web.get("/").text

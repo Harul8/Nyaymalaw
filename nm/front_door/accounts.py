@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from nm import web_page
-from nm.front_door import allowance, closure, registration, security, private_access
+from nm.front_door import allowance, closure, registration, security, private_access, public_state
 from nm import records
 from nm.shared import clock, identifiers
 from nm.shared.database import Database, Shape
@@ -167,7 +167,10 @@ class Accounts:
                  positions: Positions | None = None):
         self._database, self._key, self._anyone = database, key, anyone
         self.positions = positions
-        self.public_claims = claims or (lambda: web_page.CLOSED)
+        self._claims = claims or (lambda: web_page.CLOSED)
+        self.public_edition = None
+        self.public_processor = None
+        self.public_claims = public_state.H75.provides("read", self._public_claims)
         self.registration = registration.Registration(
             database, key, grant,
             prepare_activation=self._prepare_activation if positions is not None and grant is None else None,
@@ -292,10 +295,29 @@ class Accounts:
     def email_access(self, send: Callable[[Delivery], None] | None = None) -> EmailAccess:
         from nm.front_door.email_access import EmailAccess
 
-        return EmailAccess(self._database, self._key, send, self.joining_open, self.security, self.recover_allowance)
+        return EmailAccess(self._database, self._key, send, self.joining_open, self.security, self.recover_allowance,
+                           admission_exclusion=self.private.faults.exclusion)
 
-    def joining_open(self) -> bool:
-        return web_page.allows_joining(self.public_claims())
+    def _public_state(self, db):
+        now=clock.now()
+        try:
+            return public_state.observe(db,claims=self._claims(),positions=self.positions,edition=self.public_edition,processor=self.public_processor,
+                                        activation_available=self.registration._eligible,now=now)
+        except (Failure,OSError,ValueError,TypeError) as error:
+            records.record_failure(error,part="front door",step="H75 state")
+            return public_state.fallback(now)
+
+    def _public_claims(self):
+        try:
+            with self._database.reading() as db:
+                return self._public_state(db)
+        except Failure as error:
+            records.record_failure(error,part="front door",step="H75 state")
+            return public_state.fallback(clock.now())
+
+    def joining_open(self, db=None) -> bool:
+        state=self._public_state(db) if db is not None else self.public_claims()
+        return web_page.allows_joining(state)
 
     def let_in(self, email: str) -> None:
         """From now on, whoever the provider confirms has this address may start an account. Only its keyed fingerprint is kept."""
@@ -353,7 +375,7 @@ class Accounts:
                     db.execute("DELETE FROM way_in WHERE number_fingerprint = ? AND provider = ?", (legacy, provider))
                 else:
                     named = confirmed and db.execute("SELECT 1 FROM let_in WHERE email_fingerprint = ?", (self._address(email),)).fetchone()
-                    if not self.joining_open() or (not named and not self._anyone):
+                    if not self.joining_open(db) or (not named and not self._anyone):
                         raise Failure("access.joining_full", kind="NotLetIn")
                     account = write_account(db, self._key, email, self._address(email), clock.written(now))
                     db.execute("UPDATE account_security SET contact_confirmed=? WHERE account=?", (int(confirmed), account))
@@ -367,7 +389,8 @@ class Accounts:
             session = open_session(db, self._key, account, now)
             db.execute("INSERT INTO opened_by VALUES (?, ?, ?)", (self._mark(session), identity, clock.written(now)))
             return session
-        return self._database.write(authenticate)
+        with self.private.faults.exclusion():
+            return self._database.write(authenticate)
 
     # ------------------------------------------------------------------------------------------------------ one-use sign-in checks ---
 

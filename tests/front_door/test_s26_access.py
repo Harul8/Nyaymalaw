@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import pytest
+from anyio.from_thread import start_blocking_portal
 
 from nm.front_door.accounts import Accounts, NAME, SHAPE
 from nm.front_door.addresses import SESSION
@@ -63,15 +64,25 @@ def test_ft26_protected_registration_race_shared_trial_across_all_methods(nm):
     google.sign_in(register=False)
     microsoft.sign_in(provider="microsoft", register=False)
     password = Password(nm, "first.advocate@example.com").join()
-    with ThreadPoolExecutor(max_workers=3) as threads:
-        results = [threads.submit(register, person) for person in (google, microsoft, password)]
-        answers = [future.result() for future in results]
-    for person, answer in zip((google, microsoft, password), answers):
-        if answer.status_code != 200:
-            assert answer.status_code in (400, 409, 503)
-            assert register(person).status_code == 200
-    assert len({person.me()["person"] for person in (google, microsoft, password)}) == 3
-    assert sorted(balance(person)["available"] for person in (google, microsoft, password)) == [0, 0, 100]
+    participants=(google,microsoft,password)
+    # Independent cookie clients share the actual server's single event loop.
+    # Separate ephemeral TestClient portals cannot share an asyncio write lock.
+    with start_blocking_portal() as portal:
+        try:
+            for person in participants:
+                person.web.portal=portal
+            with ThreadPoolExecutor(max_workers=3) as threads:
+                results = [threads.submit(register, person) for person in participants]
+                answers = [future.result() for future in results]
+            for person, answer in zip(participants,answers):
+                if answer.status_code != 200:
+                    assert answer.status_code in (400, 409, 503)
+                    assert register(person).status_code == 200
+            assert len({person.me()["person"] for person in participants}) == 3
+            assert sorted(balance(person)["available"] for person in participants) == [0, 0, 100]
+        finally:
+            for person in participants:
+                person.web.portal=None
     assert rows(nm, "SELECT count(*) FROM trial_mark") == [(1,)]
     assert rows(nm, "SELECT count(*) FROM activation") == [(3,)]
 

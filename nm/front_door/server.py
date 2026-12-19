@@ -15,6 +15,7 @@ from nm.front_door import addresses, files
 from nm.front_door.door import Door, Parts
 from nm.front_door.headers import Headers
 from nm.front_door.presentation import PrivateBoundary
+from nm.front_door.public_state import H75
 from nm.front_door.words import told
 
 
@@ -23,8 +24,9 @@ def build(parts: Parts, stopping: threading.Event) -> FastAPI:
     door = Door(parts)
     app.add_middleware(PrivateBoundary, door=door)
     app.add_middleware(Headers)
-    app.include_router(files.routes(public_claims=parts.accounts.public_claims,
-                                    notice_versions=parts.accounts.registration.notice_index))
+    parts.accounts.public_edition=parts.standing_edition
+    parts.accounts.public_processor=parts.public_processor
+    app.include_router(files.routes(public_claims=H75.uses("read",parts.accounts.public_claims)))
     app.include_router(addresses.routes(door, stopping))
 
     @app.get("/are-you-there")

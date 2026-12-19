@@ -54,6 +54,7 @@ class Parts:
     export_converter: str | None = None
     export_temp: str | None = None
     standing_edition: Callable[[], str | None] | None = None
+    public_processor: Callable[[], str | None] | None = None
 
 
 class Door:
