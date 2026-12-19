@@ -134,7 +134,8 @@ H2 = Card(
         {"rendition": required(identifier("file"), "sealed file"), "projection": required(fingerprint(), "exact originating work"),
          "digest": required(fingerprint(), "exact file bytes"), "data": required(words(), "base64 file bytes"),
          "format": required(one_of("word","pdf"), "file form"), "caution": required(words(), "effective caution"),
-         "entry": required(whole_number(1), "saved work")}),
+         "entry": required(whole_number(1), "saved work"),
+         "omission_notice": optional(words(), "private incomplete draft notice beside the file")}),
      "control": Task("Apply the observed Stop or Continue.",
           {**{name: field for name, field in TURN_COMMAND.items() if name != "turn"}, **BOUND_VIEW_FIELDS,
            "control": required(fingerprint(), "the opaque current control reference")},
@@ -162,7 +163,9 @@ _entry = {
     "sources": required(many(words()), "what it cites, each as it is named to a reader"),
     "at": required(moment(), "when"),
     "answers": optional(whole_number(1), "the place of the question it answers"),
-    "draft": optional(group(previous=optional(whole_number(1), "previous checked draft")), "checked draft history"),
+    "draft": optional(group(previous=optional(whole_number(1), "previous checked draft"),
+                            incomplete=optional(yes_or_no(), "incomplete checked draft")), "checked draft history"),
+    "export_state": optional(one_of("ready", "separate", "held"), "ordinary reply outward projection"),
 }
 
 _status = {

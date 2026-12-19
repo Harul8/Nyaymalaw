@@ -570,8 +570,10 @@ class Door:
             "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _without_labels(one["words"], one["cites"]), "at": one["at"],
                          "sources": [_to_its_reader(source["called"]) for source in one["cites"]],
                          "answers": _place(one["answers"]) if one.get("answers") else None,
-                         **({"draft": {"previous": _place(one["draft"]["previous"]) if one["draft"].get("previous") else None}}
-                            if one.get("draft") else {})} for one in found["entries"]],
+                         **({"draft": {"previous": _place(one["draft"]["previous"]) if one["draft"].get("previous") else None,
+                                       **({"incomplete": True} if one["draft"].get("incomplete") else {})}}
+                            if one.get("draft") else {}),
+                         **({"export_state": one["export_state"]} if one.get("export_state") else {})} for one in found["entries"]],
         }
 
     def _passage(self, *, account: str, matter: str, browser: str, view: str, number: int, source: int) -> dict[str, Any]:

@@ -13,10 +13,7 @@ from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
 from nm.shared.labels import read as label_of
 from nm.shared.projection import candidate_fingerprint, draft_matches
-
-#: How much of a first message stands in for a matter's name until it has one.
-OPENING_WORDS = 80
-
+from nm.shared.outward import clear_projection, omission_note, safe_title
 
 class Reading(Labels):
     def __init__(self, database, key):
@@ -25,6 +22,8 @@ class Reading(Labels):
         self.draft_position = self._reads(H44, "draft_position", self._draft_position)
         self.draft_for_render = self._reads(H44, "draft_for_render", self._draft_for_render)
         self.export_source = self._reads(H44, "export_source", self._export_source)
+        self.proposed_outward = self._reads(H44, "proposed_outward", self._proposed_outward)
+        self.prior_title = self._reads(H44, "prior_title", self._prior_title)
         self.disputes = self._reads(H44, "disputes", self._disputes)
         self.list = self._reads(H7, "list", self._list)
         self.list_position = self._reads(H7, "list_position", self._list_position)
@@ -84,7 +83,12 @@ class Reading(Labels):
                 or revision != self._inbox_revision(db, matter)):
             raise Failure("handover.refused", kind="DraftStale")
         styles = self._validate_folder_use(db, account, words, projection, current_snapshot=False)
-        return {"instrument": draft["instrument"], **({"styles": styles} if styles else {})}
+        protection = projection.get("protection") or []
+        if not clear_projection(protection, projection.get("title"), draft["document"], draft["audience"], draft["instrument"]):
+            raise Failure("handover.refused", kind="ProtectionChanged")
+        note = omission_note(draft)
+        return {"instrument": draft["instrument"], **({"styles": styles} if styles else {}),
+                **({"protection": protection} if protection else {}), **({"omission_notice": note} if note else {})}
 
     def _export_source(self, db, *, account, matter, entry):
         self._owned(db, account, matter)
@@ -99,7 +103,7 @@ class Reading(Labels):
             styles = source.get("styles", [])
             key = self._key.fingerprint("export draft", position["key"], json.dumps(styles, sort_keys=True, ensure_ascii=False))
             return {"key": key, "text": source["instrument"], "draft": True,
-                    "review": proof, **({"styles": styles} if styles else {})}
+                    "review": proof, **({field: source[field] for field in ("styles", "protection", "omission_notice") if source.get(field)})}
         projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection")) if row["projection"] else None
         original = self._unlock(row["words"], matter, "entry", number, "words")
         revision = db.execute("SELECT max(number) FROM entry WHERE matter=? AND number<? AND whose='message'", (matter,number)).fetchone()[0]
@@ -109,16 +113,38 @@ class Reading(Labels):
         if not proof or self._key.fingerprint("review", candidate, proof["reader"], proof["setting"],
                                              self._unlock(proof["evidence"], matter, row["turn"], proof["receipt"])) != proof["receipt"]:
             raise Failure("handover.refused", kind="ReviewMissing")
-        shown = self._as_shown(db, matter, row)
-        text = shown["words"]
-        cites = shown["cites"]
+        outward = (projection or {}).get("outward")
+        if not outward or outward["mode"] == "held" or revision != self._inbox_revision(db, matter):
+            raise Failure("handover.refused", kind="ExportChanged")
+        words = original if outward["mode"] == "same" else outward["words"]
+        text = self._outward_text(db, matter, words, outward.get("source_names"))
+        protection = projection.get("protection") or []
+        if text != outward["rendered"] or not clear_projection(protection, projection.get("title"), text):
+            raise Failure("handover.refused", kind="ProtectionChanged")
+        key = self._key.fingerprint("export reply", candidate, text)
+        return {"key": key, "text": text, "draft": False, "review": proof["receipt"],
+                **({"protection": protection} if protection else {})}
+
+    def _proposed_outward(self, db, *, account, matter, words, source_names=None):
+        self._owned(db, account, matter)
+        return {"text": self._outward_text(db, matter, words, source_names)}
+
+    def _outward_text(self, db, matter, words, source_names):
+        cites = self._display_cites(db, matter, "reply", words)
+        names = {one["source"]: one["name"] for one in source_names or []}
         places = {cite["label"]: str(index) for index, cite in enumerate(cites, 1)}
-        for one in reversed(list(cited_in(text))):
-            text = text[:one.start] + " ".join(f"[{places[label]}]" for label in one.cites if label in places) + text[one.end:]
+        if len(names) != len(source_names or []) or not set(names) <= places.keys():
+            raise Failure("handover.refused", kind="ProjectionInvalid")
+        if any("[withheld: protected identity]" not in name for name in names.values()):
+            raise Failure("handover.refused", kind="ProjectionInvalid")
+        text = words
+        for one in reversed(list(cited_in(words))):
+            if one.misread or any(label not in places for label in one.cites):
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+            text = text[:one.start] + " ".join(f"[{places[label]}]" for label in one.cites) + text[one.end:]
         if cites:
-            text += "\n\nSources\n" + "\n".join(f"[{index}] {cite['called']}" for index, cite in enumerate(cites, 1))
-        key = self._key.fingerprint("export reply", row["id"], row["stamp"], text)
-        return {"key": key, "text": text, "draft": False, "review": proof["receipt"]}
+            text += "\n\nSources\n" + "\n".join(f"[{index}] {names.get(cite['label'], cite['called'])}" for index, cite in enumerate(cites, 1))
+        return text
 
     def _disputes(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
         self._owned(db, account, matter)
@@ -153,7 +179,8 @@ class Reading(Labels):
     def _list_mark(self, account, rows):
         # Bind just the authorised membership and naming/order position.
         # Transient progress and queue changes cannot invalidate it.
-        scope = sorted((row["id"], row["state"], row["last_message"], bool(row["title"])) for row in rows)
+        scope = sorted((row["id"], row["state"], row["last_message"], self._key.fingerprint(bytes(row["title"]).hex()) if row["title"] else None)
+                       for row in rows)
         return self._key.fingerprint("matter list scope", account, json.dumps(scope))
 
     def _list_position(self, db, *, account):
@@ -163,11 +190,46 @@ class Reading(Labels):
         return {"position": self._list_mark(account, rows)}
 
     def _name(self, db: sqlite3.Connection, matter: sqlite3.Row) -> str:
-        if matter["title"]:
-            return self._unlock(matter["title"], matter["id"], "title")
-        first = db.execute("SELECT words FROM entry WHERE matter = ? AND number = 1", (matter["id"],)).fetchone()
-        words = " ".join(self._unlock(first["words"], matter["id"], "entry", 1, "words").split())
-        return words if len(words) <= OPENING_WORDS else words[:OPENING_WORDS].rsplit(" ", 1)[0].rstrip(".,;:") + "\u2026"
+        title = self._title_record(db, matter)
+        if title and not self._missing_revision(db, matter["id"]) and title["revision"] == self._inbox_revision(db, matter["id"]):
+            return title["name"]
+        # A user's initial words and a legacy title may contain protected people;
+        # only the ordinary independent reader can approve their presentation.
+        return f"Matter {matter['id'][-6:]} · {clock.read(matter['began']):%d %b %Y}"
+
+    def _title_record(self, db, matter):
+        if not matter["title"]:
+            return None
+        plain = self._unlock(matter["title"], matter["id"], "title")
+        if not plain.startswith('{"name": '):
+            return None
+        try:
+            title = json.loads(plain)
+            if not isinstance(title, dict) or set(title) != {"name", "revision", "entry", "review", "proof"} or not safe_title(title["name"]):
+                return None
+            expected = self._key.fingerprint("checked title", matter["id"], title["name"], str(title["revision"]), str(title["entry"]), title["review"])
+            if expected != title["proof"]:
+                return None
+            owned = db.execute("SELECT e.words,e.turn,r.form,r.projection,p.candidate,p.reader,p.setting,p.evidence FROM entry e "
+                               "JOIN reply r ON r.matter=e.matter AND r.number=e.number JOIN review_assessment p ON p.matter=e.matter AND p.turn=e.turn "
+                               "WHERE e.matter=? AND e.number=? AND p.receipt=? AND p.revision=?",
+                               (matter["id"],title["entry"],title["review"],title["revision"])).fetchone()
+            if not owned or not owned["projection"]:
+                return None
+            projection = json.loads(self._unlock(owned["projection"], matter["id"], "reply", title["entry"], "projection"))
+            words = self._unlock(owned["words"], matter["id"], "entry", title["entry"], "words")
+            candidate = candidate_fingerprint(self._key,matter["id"],owned["turn"],title["revision"],owned["form"],words,projection)
+            evidence = self._unlock(owned["evidence"],matter["id"],owned["turn"],title["review"])
+            if (projection.get("title") != title["name"] or candidate != owned["candidate"]
+                    or self._key.fingerprint("review",candidate,owned["reader"],owned["setting"],evidence) != title["review"]):
+                return None
+            return title
+        except (ValueError, TypeError):
+            raise Failure("store.file_damaged") from None
+
+    def _prior_title(self, db, *, account, matter):
+        title = self._title_record(db, self._owned(db, account, matter))
+        return {"name": title["name"] if title else None}
 
     @staticmethod
     def _any_change(found: Answer, *, after: int = 0, **_: object) -> bool:
@@ -296,20 +358,26 @@ class Reading(Labels):
 
     def _as_shown(self, db: sqlite3.Connection, matter: str, one: sqlite3.Row) -> Answer:
         words = self._unlock(one["words"], matter, "entry", one["number"], "words")
-        row = db.execute("SELECT projection FROM reply WHERE matter=? AND number=? AND form='draft'",
+        row = db.execute("SELECT form,projection FROM reply WHERE matter=? AND number=?",
                          (matter, one["number"])).fetchone() if one["whose"] == "reply" else None
-        draft = (json.loads(self._unlock(row["projection"], matter, "reply", one["number"], "projection")).get("draft")
-                 if row and row["projection"] else None)
+        projection = (json.loads(self._unlock(row["projection"], matter, "reply", one["number"], "projection"))
+                      if row and row["projection"] else {})
+        draft, outward = projection.get("draft"), projection.get("outward")
+        cites = self._display_cites(db, matter, one["whose"], words)
+        return {"label": f"M{one['number']}", "whose": one["whose"], "at": clock.read(one["at"]), "words": words,
+                "answers": f"M{one['answers']}" if one["answers"] else None,
+                "cites": cites, **({"draft": {"previous": draft.get("previous"), **({"incomplete": True} if draft.get("omissions") else {})}} if draft else {}),
+                **({"export_state": "ready" if outward["mode"] == "same" else outward["mode"]} if outward else {})}
+
+    def _display_cites(self, db, matter, whose, words):
         cites = []
-        for label, found in self._cited(db, matter, one["whose"], words):
+        for label, found in self._cited(db, matter, whose, words):
             called = found["points_to"]
             if label.startswith("S") and found.get("instrument") and found.get("original_anchor"):
                 status = "earlier supplied" if found.get("historical") else "supplied"
                 called = f"{found['instrument']} ({status}, {found['original_anchor']})"
             cites.append({"label": label, "called": called})
-        return {"label": f"M{one['number']}", "whose": one["whose"], "at": clock.read(one["at"]), "words": words,
-                "answers": f"M{one['answers']}" if one["answers"] else None,
-                "cites": cites, **({"draft": {"previous": draft.get("previous")}} if draft else {})}
+        return cites
 
     def _cited(self, db: sqlite3.Connection, matter: str, whose: str, words: str) -> list[tuple[str, Answer]]:
         """The sources that NM's words cite, each once, in the order it first cites them. What the advocate types is theirs, even where it looks

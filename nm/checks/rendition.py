@@ -19,6 +19,7 @@ from nm.checks.folder import H76_FOLDER
 from nm.checks.reply import _SECRET_REQUEST, _MARKS, _WITHHELD, _SET_APART, _blank, _in_marks
 from nm.shared.failures import Failure
 from nm.shared.rendering import visible_text
+from nm.shared.outward import clear_projection
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _FORBIDDEN = {"hyperlink","fldSimple","fldChar","instrText","ins","del","vanish","object","drawing","commentRangeStart","commentRangeEnd","commentReference"}
@@ -35,8 +36,11 @@ def _normal(text):
 
 def _word(data, expected, styles=()):
     baseline = io.BytesIO()
-    Document().save(baseline)
-    changed = {"word/document.xml","word/styles.xml","docProps/core.xml"}
+    approved = Document()
+    for field in ("author","last_modified_by","title","subject","category","comments","keywords","identifier","language","version","content_status"):
+        setattr(approved.core_properties,field,"")
+    approved.save(baseline)
+    changed = {"word/document.xml","word/styles.xml"}
     with zipfile.ZipFile(io.BytesIO(data)) as package, zipfile.ZipFile(baseline) as blank:
         if set(package.namelist()) != set(blank.namelist()) or len(package.namelist()) != len(blank.namelist()):
             raise ValueError("unexpected content part")
@@ -80,12 +84,6 @@ def _word(data, expected, styles=()):
                         normal.remove(group)
         if ElementTree.tostring(style_trees[0]) != ElementTree.tostring(style_trees[1]):
             raise ValueError("unexpected style")
-        core = [ElementTree.fromstring(one.read("docProps/core.xml")) for one in (package,blank)]
-        if {child.tag for child in core[0]} != {child.tag for child in core[1]}:
-            # python-docx adds explicitly blank fields; no foreign namespace.
-            known = {tag.rsplit("}",1)[-1] for tag in ("author","lastModifiedBy","title","subject","category","description","keywords","identifier","language","version","contentStatus","creator","created","modified","revision")}
-            if any(child.tag.rsplit("}",1)[-1] not in known for child in core[0]):
-                raise ValueError("unexpected metadata")
     document = Document(io.BytesIO(data))
     if any(getattr(document.core_properties, field) for field in ("author","last_modified_by","title","subject","category","comments","keywords","identifier","language","version","content_status")):
         raise ValueError("metadata")
@@ -130,6 +128,48 @@ def _pdf(data, expected):
     with closing(pdf.PdfDocument(data)) as document:
         if not len(document):
             raise ValueError("no pages")
+        metadata = document.get_metadata_dict()
+        if (any(metadata.get(field) for field in ("Title", "Author", "Subject", "Keywords"))
+                or metadata.get("Creator") != "Writer" or metadata.get("Producer") != "LibreOffice 26.8.3.1 (X86_64)"
+                or not re.fullmatch(r"D:\d{14}(?:Z|[+-]\d\d'\d\d')",metadata.get("CreationDate") or "")
+                or metadata.get("ModDate")
+                or document.count_attachments()):
+            raise ValueError("unexpected PDF metadata")
+        # The pinned renderer writes one uncompressed XMP packet. Reject
+        # custom properties even when the visible page and Info fields match.
+        packets = re.findall(rb"<x:xmpmeta\b[^>]*>.*?</x:xmpmeta>", data, re.S)
+        if len(packets) != 1 or data.count(b"/Metadata") != 2:
+            raise ValueError("unexpected PDF metadata packet")
+        if any(mark in packets[0] for mark in (b"<!--", b"<?", b"<!")):
+            raise ValueError("unapproved metadata markup")
+        namespaces = {value for _,value in ElementTree.iterparse(io.BytesIO(packets[0]),events=("start-ns",))}
+        if namespaces != {("x","adobe:ns:meta/"),("rdf","http://www.w3.org/1999/02/22-rdf-syntax-ns#"),
+                          ("pdf","http://ns.adobe.com/pdf/1.3/"),("xmp","http://ns.adobe.com/xap/1.0/")}:
+            raise ValueError("unexpected PDF namespaces")
+        meta = ElementTree.fromstring(packets[0])
+        allowed = {
+            "{http://ns.adobe.com/pdf/1.3/}Producer": metadata["Producer"],
+            "{http://ns.adobe.com/pdf/1.3/}PDFVersion": "1.7",
+            "{http://ns.adobe.com/xap/1.0/}CreatorTool": "Writer",
+            "{http://ns.adobe.com/xap/1.0/}CreateDate": None,
+            "{http://ns.adobe.com/xap/1.0/}ModifyDate": None,
+            "{http://ns.adobe.com/xap/1.0/}MetadataDate": None,
+        }
+        containers = {"{adobe:ns:meta/}xmpmeta", "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}RDF",
+                      "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}Description"}
+        for node in meta.iter():
+            if node.tail and node.tail.strip():
+                raise ValueError("unexpected PDF metadata tail")
+            if node.tag in containers:
+                if node.text and node.text.strip() or any(key != "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}about" or value
+                                                         for key,value in node.attrib.items()):
+                    raise ValueError("unexpected PDF metadata properties")
+                continue
+            value = node.text or ""
+            if (node.tag not in allowed or node.attrib or list(node) or
+                    (value != allowed[node.tag] if allowed[node.tag] is not None else
+                     not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:[+-]\d\d:\d\d|Z)",value))):
+                raise ValueError("unexpected PDF metadata values")
         for index in range(len(document)):
             with closing(document[index]) as page:
                 width,height = page.get_size()
@@ -184,13 +224,14 @@ class RenditionCheck:
     def __init__(self):
         self.inspect_rendition = H76_FOLDER.provides("inspect_rendition",self._inspect)
 
-    def _inspect(self, *, text,caution,format,data,review,style):
+    def _inspect(self, *, text,caution,format,data,review,style,protection=None):
         expected = (caution+"\n" if caution else "")+visible_text(text)
         try:
             ordinary = _SET_APART.sub(_blank, _WITHHELD.sub(_blank, text.translate(_MARKS)))
             for quote in _in_marks(ordinary):
                 ordinary = ordinary[:quote.start] + _blank(ordinary[quote.start:quote.end]) + ordinary[quote.end:]
-            if not review or _SECRET_REQUEST.search(ordinary) or _EXTERNAL.search(text):
+            if not review or _SECRET_REQUEST.search(ordinary) or _EXTERNAL.search(text) or not clear_projection(
+                    json.loads(protection) if protection else [], expected, "draft.docx" if format == "word" else "reply.pdf"):
                 raise ValueError("unsafe projection")
             raw = base64.b64decode(data,validate=True)
             if format == "word":
@@ -199,5 +240,8 @@ class RenditionCheck:
                 _pdf(raw,expected)
         except (ValueError, TypeError, KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError, pdf.PdfiumError):
             raise Failure("export.failed" if format=="word" else "export.pdf_failed") from None
-        evidence = json.dumps(["H76 readback 1",format,review,hashlib.sha256(raw).hexdigest(),expected,style],ensure_ascii=False,separators=(",",":"))
+        evidence = ["H76 readback 1",format,review,hashlib.sha256(raw).hexdigest(),expected,style]
+        if protection:
+            evidence.append(protection)
+        evidence = json.dumps(evidence,ensure_ascii=False,separators=(",",":"))
         return {"inspection":hashlib.sha256(evidence.encode("utf-8")).hexdigest()}

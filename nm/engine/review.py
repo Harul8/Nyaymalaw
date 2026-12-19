@@ -65,8 +65,11 @@ class IndependentReader:
             material.append("The lead's actual unqualified inquiries, to reconsider during your own inspection:\n" + "\n".join(research_limits))
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
         if projection:
-            material.append("Proposed checked matter board changes and actual question links, with any exact draft, for assessment with the response:\n" +
-                            json.dumps(projection, sort_keys=True, ensure_ascii=False))
+            examined = projection
+            if (outward := projection.get("outward")) and outward.get("rendered") == candidate:
+                examined = projection | {"outward": {**outward, "rendered": "Identical to the exact proposed response above."}}
+            material.append("Proposed checked matter board, title, exact outward copy and other changes, for independent assessment with the response:\n" +
+                            json.dumps(examined, sort_keys=True, ensure_ascii=False))
         rounds, inspections = [], []
 
         def save(step, state, **fields):

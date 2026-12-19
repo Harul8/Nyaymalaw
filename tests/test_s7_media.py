@@ -147,7 +147,7 @@ def test_s7_m6_original_audio_m5_uncertain_image_and_discarded_dictation(tmp_pat
             expect(page.locator("#paper-pages")).to_contain_text("D1.3")
             # Wait for the authorized conversation and recent list as a real
             # user sees them, then interrupt the first original-access check.
-            expect(page.get_by_role("link", name="M6. Check the recorded fifth and seventh.", exact=False)).to_be_visible()
+            expect(page.locator("#matters a")).to_have_count(1)
             confirmed = []
             def lose_first_check(route):
                 if route.request.method == "GET":

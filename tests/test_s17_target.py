@@ -535,6 +535,7 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
             studio.get_by_label("Write to NM").fill(M3)
             studio.get_by_role("button", name="Send").click()
             expect(studio.locator(".yours .words")).to_have_text([M3])
+            studio_matter = studio.url.partition("#")[2]
             expect(studio.locator(".nms .reply")).to_have_count(0)
             _screenshot(studio, "S17-B-queued-before-backup")
             # This is a controlled backup/restore, so close the actual private
@@ -612,7 +613,7 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
             expect(studio.get_by_role("link", name="Continue with Google")).to_be_visible()
             expect(studio.locator(".yours .words")).to_have_count(0)
             _sign_in(studio, home, "second")
-            studio.get_by_role("link", name=M3[:7]).click()
+            studio.locator(f'#matters a[href="#{studio_matter}"]').click()
             expect(studio.locator(".yours .words")).to_have_text([M3])
             expect(studio.get_by_role("button", name="Continue", exact=True)).to_be_enabled()
             (root / KEY).rename(tmp_path / "custody")
@@ -627,7 +628,7 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
                 assert db.execute("SELECT count(*) FROM matters.turn WHERE worker IS NOT NULL").fetchone() == (0,)
                 assert _pg_inventory(db)["matters.entry"] == before["matters.entry"]
             _sign_in(other, home, "first")
-            expect(other.get_by_role("link", name=M3[:7])).to_have_count(0)
+            expect(other.locator(f'#matters a[href="#{studio_matter}"]')).to_have_count(0)
             expect(other.locator("body")).not_to_contain_text(M3)
             (tmp_path / "custody").rename(root / KEY)
             repaired = time.monotonic()

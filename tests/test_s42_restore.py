@@ -131,7 +131,7 @@ def test_s42_browser_old_copy_denies_m2_and_preserves_m3(tmp_path):
             # The mandatory command view now refuses the deleted scope before
             # any matter-body read. The same owner can still use the recent list.
             assert denied_views == [404] and observed == []
-            survivor = page.get_by_role("link", name="KITE-44", exact=False)
+            survivor = page.locator(f'#matters a[href="#{control}"]')
             expect(survivor).to_be_visible()
             expect(page.locator("body")).not_to_contain_text("OCHRE-14")
             _screenshot(page, "S42-A-denied")

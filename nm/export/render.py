@@ -21,7 +21,7 @@ from docx.shared import Pt
 
 from nm.checks import H76_FOLDER, RenditionCheck
 from nm.matter_store.cards import H44, H47
-from nm.shared.cards import Card, Task, fingerprint, identifier, label, one_of, required, words
+from nm.shared.cards import Card, Task, fingerprint, identifier, label, one_of, optional, required, words
 from nm.shared.failures import Failure
 from nm.shared import identifiers
 from nm.shared.rendering import paragraphs
@@ -38,7 +38,8 @@ H9 = Card("H9", "Render a checked file", "export", "front door",
              "projection": required(fingerprint(), "exact originating work"),
              "digest": required(fingerprint(), "file byte digest"),
              "data": required(words(), "actual file bytes in base64"),
-             "format": required(one_of("word","pdf"), "file format")})},
+             "format": required(one_of("word","pdf"), "file format"),
+             "omission_notice": optional(words(), "private incomplete draft notice beside the file")})},
           failures=("export.failed","export.pdf_failed","handover.refused","access.not_yours","store.busy","store.write_failed"),
           side_effects="A private inspected rendition only", bound=60)
 
@@ -183,6 +184,7 @@ class Export:
     def _render(self, *, account, matter, entry, format, caution):
         source = self.source(account=account,matter=matter,entry=entry)
         text, styles = source["text"], source.get("styles",[])
+        protection = json.dumps(source["protection"],sort_keys=True,ensure_ascii=False,separators=(",",":")) if source.get("protection") else None
         try:
             word = word_bytes(text, caution, styles)
         except (OSError, ValueError, TypeError):
@@ -191,7 +193,9 @@ class Export:
             if not data or len(data) > _LIMIT:
                 raise Failure("export.failed" if kind=="word" else "export.pdf_failed")
             encoded = base64.b64encode(data).decode("ascii")
-            return encoded, self.inspect(text=text,caution=caution,format=kind,data=encoded,review=source["review"],style=json.dumps(styles,sort_keys=True,ensure_ascii=False,separators=(",",":")))["inspection"]
+            return encoded, self.inspect(text=text,caution=caution,format=kind,data=encoded,review=source["review"],
+                                         style=json.dumps(styles,sort_keys=True,ensure_ascii=False,separators=(",",":")),
+                                         protection=protection)["inspection"]
         encoded, inspection = checked(word,"word")
         renderer = "python-docx 1.2.0 / H76 readback 1"
         if format == "pdf":
@@ -200,4 +204,5 @@ class Export:
         digest = hashlib.sha256(base64.b64decode(encoded)).hexdigest()
         rendition = self.seal(account=account,matter=matter,entry=entry,projection=source["key"],format=format,
                               caution=caution,digest=digest,inspection=inspection,renderer=renderer,data=encoded)
-        return rendition | {"projection":source["key"],"digest":digest,"data":encoded,"format":format}
+        return rendition | {"projection":source["key"],"digest":digest,"data":encoded,"format":format,
+                            **({"omission_notice": source["omission_notice"]} if source.get("omission_notice") else {})}

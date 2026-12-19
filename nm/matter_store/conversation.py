@@ -13,6 +13,7 @@ from nm.matter_store.turns import Turns
 from nm.shared import clock, identifiers, labels
 from nm.shared.failures import Failure
 from nm.shared.projection import candidate_fingerprint, draft_matches, projection_text
+from nm.shared.outward import OMISSION_MARK, clear_projection, safe_title
 
 
 class Conversation(Turns):
@@ -313,6 +314,7 @@ class Conversation(Turns):
             raise Failure("handover.refused", kind="ProjectionInvalid")
         if draft:
             self._validate_draft(db, matter, revision, words, draft)
+        self._validate_outward(db, matter, words, form, projection)
         supplied = {label for point in labels.cited_in(words) for label in point.cites if label.startswith("S")}
         if supplied:
             answers = self._answer_links(db, matter)
@@ -359,6 +361,20 @@ class Conversation(Turns):
                 raise Failure("handover.refused", kind="ProjectionInvalid") from failure
         elif draft.get("changes") or draft.get("checks"):
             raise Failure("handover.refused", kind="ProjectionInvalid")
+        if draft.get("omissions") and not draft["instrument"].startswith(OMISSION_MARK + "\n"):
+            raise Failure("handover.refused", kind="ProjectionInvalid")
+        for omission in draft.get("omissions") or []:
+            instruction = labels.read(omission["instruction"]).number
+            source = labels.read(omission["source"])
+            prior = self._stands_for(db, matter, omission["source"])
+            message = self._stands_for(db, matter, omission["instruction"])
+            if (not omission["item"].strip() or not omission["risk"].strip() or not prior or not message
+                    or prior.get("unavailable") or prior.get("historical")
+                    or (source.kind == "M" and prior["points_to"] != "the advocate's message")
+                    or message["points_to"] != "the advocate's message" or instruction > revision
+                    or (source.kind == "M" and instruction < source.number)
+                    or (source.kind == "D" and instruction < prior.get("submitted_revision",instruction))):
+                raise Failure("handover.refused", kind="ProjectionInvalid")
         for conflict in draft.get("sworn_conflicts") or []:
             fact, wording = conflict["fact"].strip(), conflict["wording"].strip()
             prior = self._stands_for(db, matter, conflict["prior"])
@@ -377,6 +393,40 @@ class Conversation(Turns):
                     raise Failure("handover.refused", kind="ProjectionInvalid")
             elif not (wording.startswith("[") and wording.endswith("]")):
                 raise Failure("handover.refused", kind="ProjectionInvalid")
+
+    def _validate_outward(self, db, matter, words, form, projection):
+        projection = projection or {}
+        title, draft, outward = (projection.get(field) for field in ("title", "draft", "outward"))
+        protection = projection.get("protection") or []
+        if title is not None and not safe_title(title):
+            raise Failure("handover.refused", kind="ProjectionInvalid")
+        for one in protection:
+            original = self._stands_for(db, matter, one["source"])
+            if (not one["reason"].strip() or not original or original.get("unavailable") or original.get("historical")
+                    or original["points_to"] in ("NM's question", "NM's reply")
+                    or not one["hints"] or any(not hint.strip() for hint in one["hints"])):
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+        if form in ("draft", "question") and outward:
+            raise Failure("handover.refused", kind="ProjectionInvalid")
+        if draft:
+            visible = [title, draft["document"], draft["audience"], draft["instrument"]]
+        elif outward and outward["mode"] != "held":
+            copy = outward.get("words")
+            if (outward["mode"] == "same") != (copy is None):
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+            text = words if copy is None else copy
+            private = {label for point in labels.cited_in(words) for label in point.cites}
+            if not {label for point in labels.cited_in(text) for label in point.cites} <= private:
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+            if self._outward_text(db, matter, text, outward.get("source_names")) != outward.get("rendered"):
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+            visible = [title, outward["rendered"]]
+        else:
+            if outward and any(outward.get(field) for field in ("words", "rendered", "source_names")):
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+            visible = [title]
+        if not clear_projection(protection, *visible):
+            raise Failure("handover.refused", kind="ProjectionInvalid")
 
     def _commit_projection(self, db: sqlite3.Connection, account: str, matter: str, number: int, projection: dict) -> None:
         for issue, row in self._projection_issues(db, matter, projection):
@@ -500,7 +550,7 @@ class Conversation(Turns):
                 raise ValueError
             if mode == "full" and not {"search_the_library", "read_exactly"} <= kinds:
                 raise ValueError
-            if mode == "neutral" and (form in ("full advice", "chronology", "draft") or "[C" in all_words):
+            if mode == "neutral" and (form in ("full advice", "chronology", "draft", "brief", "hearing note", "draft examination") or "[C" in all_words):
                 raise ValueError
         except (ValueError, TypeError, KeyError, IndexError):
             raise Failure("handover.refused", kind="ReviewMissing") from None
@@ -539,7 +589,9 @@ class Conversation(Turns):
                 or any((found := self._stands_for(db, row["matter"], label)) is None or found["historical"] for label in cited_supplied)):
             raise Failure("handover.refused", kind="ReviewMissing")
         self._validate_projection(db, row["matter"], fields["expected_revision"], fields["words"], fields["form"], projection)
-        saved = self._save_reply(db, question=question, checked_supplied=True, projection=projection,
+        if (fields.get("name") or None) != ((projection or {}).get("title") or None):
+            raise Failure("handover.refused", kind="ProjectionInvalid")
+        saved = self._save_reply(db, question=question, checked_supplied=True, projection=projection, title_receipt=review,
                                  **{**fields, "models": sorted({*fields["models"], proof["reader"]})})
         if saved["saved"] == "yes":
             for label in cited_supplied:
@@ -607,7 +659,7 @@ class Conversation(Turns):
 
     def _save_reply(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int, words: str, form: str, instructions: list[str],
                     models: list[str], library: str | None = None, name: str | None = None, question: bool = False,
-                    checked_supplied: bool = False, projection: dict | None = None) -> Answer:
+                    checked_supplied: bool = False, projection: dict | None = None, title_receipt: str | None = None) -> Answer:
         if (form == "question") != question:
             raise Failure("handover.refused", kind="QuestionReceiptMissing")
         if not checked_supplied and (form == "draft" or any(label.startswith("S") for point in labels.cited_in(words) for label in point.cites)):
@@ -631,7 +683,9 @@ class Conversation(Turns):
                    (matter, number, form, json.dumps(instructions), json.dumps(models), library, stamp(library=library), kept))
         if projection:
             self._commit_projection(db, account, matter, number, projection)
-        if name and name.strip():
-            db.execute("UPDATE matter SET title = ? WHERE id = ? AND title IS NULL", (self._lock(name.strip(), matter, "title"), matter))
+        if title_receipt and name:
+            title = {"name": name, "revision": expected_revision, "entry": number, "review": title_receipt,
+                     "proof": self._key.fingerprint("checked title", matter, name, str(expected_revision), str(number), title_receipt)}
+            db.execute("UPDATE matter SET title = ? WHERE id = ?", (self._lock(json.dumps(title), matter, "title"), matter))
         self._change_turn(db, row, state="done", code=None, held_until=None, worker=None, ended=moment_now())
         return {"saved": "yes", "state": "done", "entry": f"M{number}"}

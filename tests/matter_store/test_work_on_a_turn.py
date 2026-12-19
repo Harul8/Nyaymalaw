@@ -102,16 +102,16 @@ def test_a_message_that_comes_after_a_step_is_done_is_kept_for_the_next_one(stor
 
 # ------------------------------------------------------------------------------------------------------------- H26, the reply ---
 
-def test_the_reply_ends_the_turn_and_names_the_matter(store, advocate, turn):
+def test_the_unreviewed_reply_ends_the_turn_without_naming(store, advocate, turn):
     store.read_inbox(**turn.about, hold=turn.hold, step=turn.step())
     assert turn.reply(name="Kondapur tenancy") == {"saved": "yes", "state": "done", "entry": "M2"}
     page = turn.page()
     assert [(one["label"], one["whose"], one["words"]) for one in page["entries"]][1:] == [("M2", "reply", "Yes, until 4 May 2027.")]
-    assert (page["turn"], page["name"]) == ("done", "Kondapur tenancy")
+    assert page["turn"] == "done" and page["name"].startswith("Matter " + turn.matter[-6:])
     later = ATurn(store, advocate, "And the costs?", turn.matter)
     store.read_inbox(**later.about, hold=later.hold, step=later.step())
     later.reply("They follow the event.", name="Another name")
-    assert later.page()["name"] == "Kondapur tenancy", "only the first reply names it"
+    assert later.page()["name"] == page["name"], "unreviewed text never names the matter"
 
 
 def test_the_same_reply_saved_twice_is_one_reply(store, turn):
@@ -168,7 +168,7 @@ def test_the_list_shows_the_latest_first_and_what_waits_in_each(store, advocate,
     other = advocate.send("My client bought a plot in 2011 and the seller's son now says that the sale deed was never signed by his father.")
     listed = store.list(account=advocate.account)["matters"]
     assert [(one["matter"], one["doing"], one["new_reply"]) for one in listed] == [(other["matter"], "waiting", False), (turn.matter, "running", False)]
-    assert listed[0]["name"] == "My client bought a plot in 2011 and the seller's son now says that the sale…"
+    assert listed[0]["name"].startswith("Matter " + other["matter"][-6:])
     store.read_inbox(**turn.about, hold=turn.hold, step=turn.step())
     turn.page()
     turn.reply()

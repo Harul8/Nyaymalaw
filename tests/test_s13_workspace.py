@@ -154,9 +154,9 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             _type(page, "S13-PRIVATE-SIBLING. Invented sibling title.")
             expect(page.locator(".yours .words")).to_have_count(1)
             sibling = page.url.partition("#")[2]
-            page.get_by_role("link", name="REED-26", exact=False).click()
+            page.locator(f'#matters a[href="#{control}"]').click()
             expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."])
-            expect(page.get_by_role("link", name="S13-PRIVATE-SIBLING", exact=False)).to_be_visible()
+            expect(page.locator(f'#matters a[href="#{sibling}"]')).to_be_visible()
             # Freeze a different list parent while the authorised REED view
             # remains current. A delayed response contains its real title.
             stale_lists = []
@@ -180,12 +180,13 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             stale_lists[0][0].fulfill(response=stale_lists[0][1])
             page.unroute("**/api/matters")
             expect(page.locator("#matters")).not_to_contain_text("S13-PRIVATE-SIBLING")
-            expect(page.get_by_role("link", name="REED-26", exact=False)).to_be_visible()
+            expect(page.locator(f'#matters a[href="#{sibling}"]')).to_have_count(0)
+            expect(page.locator(f'#matters a[href="#{control}"]')).to_be_visible()
             expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."])
             assert page.url.endswith("#"+control)
             assert page.evaluate("headers => fetch('/api/view?position=1', {headers}).then(response => response.json())", browser_private_headers(page))["position"] != stale_position
             _screenshot(page, "S13-B-stale-sibling-refused")
-            page.get_by_role("link", name="OCHRE-14", exact=False).click()
+            page.locator(f'#matters a[href="#{matter}"]').click()
             expect(page.locator(".yours .words")).to_have_text([prompt])
             # Observe actual protected fetch/SSE bytes. The network fixture
             # can break a reader and attempt an old queued frame, without
@@ -351,7 +352,7 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             expect(page.locator("#write")).to_be_hidden()
             assert page.title()=="Nyaymalaw"
             _screenshot(page,"S13-B-frozen-late-content-refused")
-            page.get_by_role("link",name="REED-26",exact=False).click()
+            page.locator(f'#matters a[href="#{control}"]').click()
             expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."])
             assert page.url.endswith("#"+control)
             _screenshot(page,"S13-B-unaffected")
@@ -380,7 +381,7 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             archived = _saved_state(case, control)
             page.reload()
             expect(page.locator("#board")).to_contain_text("Archived matter")
-            expect(page.get_by_role("link", name="REED-26", exact=False)).to_contain_text("Archived")
+            expect(page.locator(f'#matters a[href="#{control}"]')).to_contain_text("Archived")
             assert _saved_state(case, control) == archived
             _screenshot(page, "S13-B-archived-open")
             _type(page, "Please continue with this permitted enquiry.")

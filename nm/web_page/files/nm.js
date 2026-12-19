@@ -175,10 +175,13 @@ function showEntry(entry) {
     }
     reply.append(laidOut(entry.words, entry.sources, (source, button) => read(entry.number, source, button)));
     one.append(whose, reply);
-    if (entry.whose === "reply") {
+    if (entry.whose === "reply" && (entry.draft || ["ready", "separate"].includes(entry.export_state))) {
       const controls = made("div", undefined, "export-controls");
       if (entry.draft) {
         controls.append(made("p", "Check every fact and authority before you use this. A court may require you to declare that AI was used.", "told"));
+        if (entry.draft.incomplete) controls.append(made("p", "Incomplete draft. Review the separate omission note before use.", "told"));
+      } else if (entry.export_state === "separate") {
+        controls.append(made("p", "The downloads contain a reviewed outward copy. Private context stays in this matter.", "told"));
       }
       const status = made("p", "", "told");
       status.setAttribute("role", "status");
@@ -194,7 +197,7 @@ function showEntry(entry) {
             return;
           }
           await privacy.download(file, (entry.draft ? "draft" : "reply") + (format === "word" ? ".docx" : ".pdf"));
-          status.textContent = "The inspected file was given to your browser.";
+          status.textContent = "The inspected file was given to your browser." + (file.omission_notice ? " " + file.omission_notice : "");
         } catch (error) {
           status.textContent = error.told || error.message || "The file could not be checked. Retry.";
         } finally { button.disabled = false; }
@@ -207,6 +210,8 @@ function showEntry(entry) {
       }
       controls.append(status);
       one.append(controls);
+    } else if (entry.whose === "reply" && entry.export_state === "held") {
+      one.append(made("p", "The private response is available. Ask NM to check a safe outward copy before downloading.", "told"));
     }
   }
   at("conversation").append(one);

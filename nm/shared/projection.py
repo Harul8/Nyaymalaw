@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from nm.shared.outward import omission_note
 
 
 def folder_use_text(uses: list[dict] | None) -> str:
@@ -12,9 +13,11 @@ def folder_use_text(uses: list[dict] | None) -> str:
 
 
 def _draft_parts(draft: dict) -> tuple[str, str]:
-    before = [f"## Reviewed draft: {draft['document']}", f"Intended audience: {draft['audience']}",
+    before = [f"## {'Incomplete reviewed draft' if draft.get('omissions') else 'Reviewed draft'}: {draft['document']}", f"Intended audience: {draft['audience']}",
               draft["instrument"], "## Private notes for the advocate"]
     after = [f"**Open instructions:** {draft['blanks']}", f"**Prior positions:** {draft['conflicts']}"]
+    if draft.get("omissions"):
+        after.append("**Incomplete draft — required disclosure and risk**\n\n" + omission_note(draft))
     for conflict in draft.get("sworn_conflicts") or []:
         resolution = (f"Confirmation [{conflict['confirmation']}]" if conflict.get("confirmation") else "Awaiting confirmation")
         after.append(f"Sworn fact: {conflict['fact']} [{conflict['prior']}]. {resolution}.")

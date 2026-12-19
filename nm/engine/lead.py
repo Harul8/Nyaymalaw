@@ -25,6 +25,7 @@ from nm.shared import clock, identifiers, labels
 from nm.shared.cards import first_problem, schema_of
 from nm.shared.failures import Failure, seen
 from nm.shared.projection import draft_preview, folder_use_text, projection_text
+from nm.shared.outward import OMISSION_MARK
 from nm.turn_runner.cards import H49
 
 #: What the advocate sees as a round begins that has something new of theirs to read.
@@ -75,6 +76,7 @@ class _Turn:
         self._inquiry = Inquiry()
         self._originals: list[str] = []
         self._folder = None
+        self._prior_title = None
 
     def run(self) -> dict[str, Any]:
         new = self._inbox(1)
@@ -149,6 +151,8 @@ class _Turn:
                         fields["reply"] += "\n\n" + folder_use_text(uses)
                     draft = (fields.get("projection") or {}).get("draft")
                     if draft:
+                        if draft.get("omissions") and not draft["instrument"].startswith(OMISSION_MARK + "\n"):
+                            draft["instrument"] = OMISSION_MARK + "\n\n" + draft["instrument"]
                         fields["reply"] = draft_preview(draft, fields["reply"])
                     faults = self._using.check(**self._whose, turn=self._turn, revision=self._read_revision, words=fields["reply"])["faults"] if not new else []
                     if not new and fields.get("projection"):
@@ -326,7 +330,9 @@ class _Turn:
         answered.update({link["question"]: link["answer"] for link in conversation.get("resolved", [])})
         before = [_as_read(_historical(entry, answered), entry) for entry in prior]
         self._originals = originals(self._store, self._whose)
-        return [*before, *(_as_read("The advocate", entry) for entry in new), *self._originals,
+        self._prior_title = self._store.prior_title(**self._whose)["name"] if hasattr(self._store, "prior_title") else None
+        title = [f"Earlier checked matter title for current reconsideration: {self._prior_title}"] if self._prior_title else []
+        return [*before, *(_as_read("The advocate", entry) for entry in new), *self._originals, *title,
                 *standing(self._store, self._whose, conversation)]
 
     @contextmanager
@@ -342,6 +348,8 @@ class _Turn:
             return {"saved": "no", "review_hold": "The draft has unresolved checks. Correct the instrument and private notes before a preview can be released."}
         words = self._using.withhold(**self._whose, turn=self._turn, revision=self._read_revision, words=fields["reply"])["words"] if withhold else fields["reply"]
         projection = fields.get("projection")
+        if withhold and projection and (projection.get("protection") or projection.get("outward")):
+            return {"saved": "no", "review_hold": "Resolve the outward protection and source checks before release."}
         if withhold and projection:
             board_words = projection_text(projection)
             reply_cites = {label for point in labels.cited_in(words) for label in point.cites}
@@ -355,6 +363,32 @@ class _Turn:
                       instructions=sorted(self._versions | {self._using.setting.version}), models=sorted(self._models), request=identifiers.new("request"),
                       expected_revision=self._read_revision)
         if self._using.reader is not None:
+            try:
+                projection = dict(projection or {})
+                chosen = fields.get("name")
+                if chosen is None:
+                    chosen = self._prior_title
+                common["name"] = chosen.strip() if chosen else None
+                if common["name"]:
+                    projection["title"] = common["name"]
+                else:
+                    projection.pop("title", None)
+                if fields["form"] not in ("draft", "question"):
+                    outward = dict(projection.get("outward") or {"mode": "same"})
+                    outward.pop("rendered", None)
+                    if outward["mode"] != "held":
+                        text = words if outward["mode"] == "same" else outward.get("words")
+                        if not text or (outward["mode"] == "separate" and self._using.check(
+                                **self._whose, turn=self._turn, revision=self._read_revision, words=text)["faults"]):
+                            return {"saved": "no", "review_hold": "The separate outward copy needs checked facts and sources. Put it right or hold the outward rendition."}
+                        outward["rendered"] = self._store.proposed_outward(**self._whose, words=text,
+                                                                          source_names=outward.get("source_names"))["text"]
+                    projection["outward"] = outward
+                projection = projection or None
+            except Failure as failure:
+                if failure.kind != "ProjectionInvalid":
+                    raise
+                return {"saved": "no", "review_hold": "The outward source names or protection are invalid. Correct the exact projection."}
             if self._using.before_issue:
                 self._using.before_issue(self._about["account"], self._turn, self._hold)
             if self._using.validate_step is not None:
@@ -367,7 +401,7 @@ class _Turn:
             except Failure as failure:
                 if failure.kind != "ProjectionInvalid":
                     raise
-                return {"saved": "no", "review_hold": "The proposed matter standing, draft or question link is invalid. Use existing identities, real sources, and an actual later answer to an unresolved question."}
+                return {"saved": "no", "review_hold": "The proposed matter standing, draft, matter name, outward copy or question link failed its checks. Correct the affected projection using real sources, protect identifying clues, and use an actual later answer for a resolved question."}
             if reviewed is None:
                 return ENDED_EARLY
             if reviewed.get("stale"):

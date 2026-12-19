@@ -283,16 +283,17 @@ def test_a_message_its_progress_and_its_reply(served, person):
         return hand_in("Yes, until 4 May 2027.\n\nThree years run from the refusal.", name="Kondapur tenancy")
     page = person(served(script))
     write(page, "Can my client still sue?\n\nThe notice was refused on 4 May 2024.")
-    expect(page.get_by_role("heading", level=1)).to_have_text("Can my client still sue? The notice was refused on 4 May 2024.")
+    expect(page.get_by_role("heading", level=1)).to_have_text(re.compile(r"^Matter .*"))
+    expect(page.locator(".yours .words")).to_have_text(["Can my client still sue?", "The notice was refused on 4 May 2024."])
     expect(page.locator("#doing")).to_have_text("Reading what you wrote")
     expect(page.locator("#matters .mark-of-work")).to_have_text("NM at work")
     assert page.evaluate("""() => { const of = (one) => document.querySelector(one).getBoundingClientRect();
-        return of("#matters .mark-of-work").right <= of("#matters a").right }"""), "a long name leaves room for the mark"
+        return of("#matters .mark-of-work").right <= of("#matters a").right }"""), "the neutral name leaves room for the mark"
     expect(page.get_by_label("Write to NM")).to_have_value("")
     person.check(page)
     answer_now.set()
     expect(page.locator(".nms .reply p")).to_have_text(["Yes, until 4 May 2027.", "Three years run from the refusal."])
-    expect(page.get_by_role("heading", level=1)).to_have_text("Kondapur tenancy")
+    expect(page.get_by_role("heading", level=1)).to_have_text(re.compile(r"^Matter .*"))
     expect(page.locator("#progress")).to_be_hidden()
     person.check(page)
     page.reload()
@@ -441,7 +442,8 @@ def test_what_nm_is_sent_is_shown_as_words_and_never_run(served, person):
     write(page, words)
     expect(page.locator(".nms .reply p")).to_have_text([words])
     assert page.locator("#work img, #work script").count() == 0
-    expect(page.get_by_role("heading", level=1)).to_have_text(words)
+    expect(page.get_by_role("heading", level=1)).to_have_text(re.compile(r"^Matter .*"))
+    expect(page.locator(".yours .words")).to_have_text([words])
 
 
 SEARCH = ("search_the_library", {"looking_for": "a notice ending a lease, sent by email"})

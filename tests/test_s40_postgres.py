@@ -487,8 +487,8 @@ def _user(browser, address, who):
 
 
 def _reopen(page, words, other, label):
-    expect(page.get_by_role("link", name=other[:7])).to_have_count(0)
-    page.get_by_role("link", name=words[:7]).click()
+    expect(page.locator("#matters a")).to_have_count(1)
+    page.locator("#matters a").click()
     expect(page.locator(".yours .words")).to_have_text([words])
     _screenshot(page, label)
 
@@ -846,12 +846,12 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
 
             reopen(first, 0, M1)
             expect(first.locator(".nms .reply")).to_have_count(1)
-            expect(first.get_by_role("link", name=M3[:7])).to_have_count(0)
+            expect(first.locator("#matters a")).to_have_count(1)
             expect(first.locator("body")).not_to_contain_text(M3)
             _screenshot(first, "S37-target-A-recovered" + suffix)
             reopen(second, 1, M3)
             expect(second.locator(".nms .reply")).to_have_count(1)
-            expect(second.get_by_role("link", name=M1[:8])).to_have_count(0)
+            expect(second.locator("#matters a")).to_have_count(1)
             expect(second.locator("body")).not_to_contain_text(M1)
             _screenshot(second, "S37-target-B-reopened" + suffix)
         assert not private.pending_transition

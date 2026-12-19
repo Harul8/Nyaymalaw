@@ -68,7 +68,8 @@ def test_a_message_gets_one_reply_from_one_call():
     assert turn.run() == {"saved": "yes", "entry": "M2"}
     page = turn.page()
     assert [(one["whose"], one["words"]) for one in page["entries"]] == [("message", "Can my client still sue?"), ("reply", "Yes, until 4 May 2027.")]
-    assert (page["name"], page["turn"], page["progress"]) == ("Kondapur tenancy", "done", ["Reading what you wrote"])
+    assert page["name"].startswith("Matter " + turn.matter[-6:])
+    assert (page["turn"], page["progress"]) == ("done", ["Reading what you wrote"])
     assert list(turn.model.calls.values()) == [1]
     assert "The advocate [M1]:\nCan my client still sue?" in read(turn.model.given[0]) and ", in India." in read(turn.model.given[0])
 

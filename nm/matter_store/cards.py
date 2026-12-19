@@ -287,12 +287,25 @@ H43 = Card("H43", "Folder presentation for matter", "matter store", "engine and 
               {"projection": required(FOLDER_STYLE, "exact approved presentation")})},
            failures=ALWAYS, side_effects="None", bound=1)
 
+PROTECTED = group(hints=required(many(words()), "actual protected identity or combination of identifying hints in any script"),
+                  source=required(label("M", "D", "P", "J", "S"), "private original basis"),
+                  reason=required(words(), "private reason and omitted outward identity"))
+SOURCE_NAMES = many(group(source=required(label("M", "D", "P", "J", "S", "C", "X"), "actual cited label"),
+                          name=required(words(), "source title with a marked protected omission")))
+OUTWARD = group(mode=required(one_of("same", "separate", "held"), "whether the private reply is safe to render, has a separate copy or must wait"),
+                words=optional(words(), "exact redacted permitted copy for separate mode"),
+                source_names=optional(SOURCE_NAMES, "protected marked source title overrides"),
+                rendered=optional(words(), "NM-owned exact outward text with source names; assigned before review"))
 DRAFT = group(
     document=required(words(), "kind of instrument, including its form"),
     audience=required(words(), "intended recipient and use"),
     instrument=required(words(), "exact outward draft; mark missing fields visibly inside it"),
     blanks=required(words(), "unresolved instructions, or explicit absence"),
     conflicts=required(words(), "prior client positions, conflicts and needed explanations, or explicit absence"),
+    omissions=optional(many(group(item=required(words(), "specific mandatory disclosure deliberately omitted"),
+                  source=required(label("M", "D", "P", "J", "S"), "original source that establishes the requirement or fact"),
+                  instruction=required(label("M"), "actual advocate message expressly requesting this omission"),
+                  risk=required(words(), "consequence of leaving it out"))), "deliberate omissions only, reviewed and marked incomplete"),
     sworn_conflicts=optional(many(group(
         fact=required(words(), "exact contradicted fact proposed for a sworn instrument"),
         prior=required(label("M", "D"), "prior contradictory statement or original evidence"),
@@ -330,12 +343,22 @@ H44 = Card(
                                "revision": required(whole_number(1), "reviewed input revision"),
                                "audience": required(words(), "intended audience"), "document": required(words(), "intended form")},
                               {"instrument": required(words(), "checked outward words only"),
-                               "styles": optional(many(FOLDER_STYLE), "approved and checked applied style fields")}),
+                               "styles": optional(many(FOLDER_STYLE), "approved and checked applied style fields"),
+                               "protection": optional(many(PROTECTED), "private reviewed protection controls"),
+                               "omission_notice": optional(words(), "private notice beside incomplete work")}),
+     "proposed_outward": Task("Prepare exact output text and source names for the ordinary independent review.",
+                {"account": _account, "matter": _matter, "words": required(words(), "proposed outward words"),
+                 "source_names": optional(SOURCE_NAMES, "marked source-name substitutions")},
+                {"text": required(words(), "exact outward copy")}),
+     "prior_title": Task("Read the previous authenticated title for current independent reassessment.",
+                {"account": _account, "matter": _matter}, {"name": optional(words(), "previous checked title")}),
      "export_source": Task("Read the exact checked current projection or immutable reply for download.",
                          {"account": _account, "matter": _matter, "entry": required(label("M"), "saved reply or checked draft")},
                          {"key": required(fingerprint(), "exact selected work and style"), "text": required(words(), "permitted visible words"),
                           "draft": required(yes_or_no(), "checked outward instrument"), "review": required(words(), "independent proof or retained reply identity"),
-                          "styles": optional(many(FOLDER_STYLE), "approved applied style fields")}),
+                          "styles": optional(many(FOLDER_STYLE), "approved applied style fields"),
+                          "protection": optional(many(PROTECTED), "private reviewed protection controls"),
+                          "omission_notice": optional(words(), "private incomplete-draft notice")}),
      "disputes": Task("Every dispute as it now is. One that no saved reply has added yet is marked proposed.",
                       takes={"account": _account, "matter": _matter}, gives={
          "disputes": required(many(group(
@@ -344,7 +367,7 @@ H44 = Card(
              standing=optional(words(), "where it now stands"),
              priority=optional(whole_number(1), "checked priority"),
              reply=optional(label("M"), "the reply that said so"))), "the disputes")})},
-    failures=ALWAYS, side_effects="None", bound=1, version=4)
+    failures=ALWAYS, side_effects="None", bound=1, version=5)
 
 _STATES = ("waiting", "running", "paused", "stopped", "done")
 _a_turn = {
@@ -420,7 +443,9 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
              label=required(label("M"), "its label"), whose=required(one_of("message", "reply", "question"), "whose it is"),
              words=required(words(), "its words"), at=required(moment(), "when"),
              answers=optional(label("M"), "the question it answers"),
-             draft=optional(group(previous=optional(label("M"), "earlier reviewed draft")), "this checked draft's history"),
+             draft=optional(group(previous=optional(label("M"), "earlier reviewed draft"),
+                                  incomplete=optional(yes_or_no(), "deliberate omission of a required item")), "this checked draft's history"),
+             export_state=optional(one_of("ready", "separate", "held"), "ordinary reply outward projection"),
              cites=required(many(group(label=required(label("M", "P", "J", "X", "C", "D", "S"), "the label"),
                                        called=required(words(), "where it points, as it is named to a reader"))),
                             "what a reply of NM's cites, each once"))), "the entries, in order"),
@@ -479,7 +504,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=9)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=10)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),
@@ -506,10 +531,13 @@ H16 = Card(
                                      gives={"state": required(one_of("current", "missing"), "current position or resupply required")})},
     failures=ALWAYS, side_effects="Read only for its current worker; a missing verified input blocks renewed work", bound=1, version=3)
 
-FORMS = ("read-back", "short answer", "full advice", "chronology", "draft", "question")
+FORMS = ("read-back", "short answer", "full advice", "chronology", "draft", "brief", "hearing note", "draft examination", "question")
 
 CHECKED_PROJECTION = optional(group(
     draft=optional(DRAFT, "exact outward draft and private review material, assessed with the response"),
+    title=optional(words(), "safe proposed matter name reviewed with the exact outward projection"),
+    protection=optional(many(PROTECTED), "private declared protected individual or combined identifiers"),
+    outward=optional(OUTWARD, "exact outward rendition or hold for an ordinary private reply"),
     folder_position=optional(fingerprint(), "exact independently checked folder version set"),
     folder_uses=optional(many(FOLDER_USE), "presentation items actually applied or considered and departures"),
     issues=optional(many(group(
@@ -555,7 +583,7 @@ H26 = Card(
                              {"entry": optional(label("M"), "completed original reply, or nothing if uncertain")}),
      "earning_origin": Task("Find the original entitlement across an explicit linked clarification, without content.",
                             {"account": _account, "turn": _turn}, {"unit": _turn})},
-    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=6)
+    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=7)
 
 H27 = Card(
     "H27", "Ask a checked question", "matter store", "engine",
@@ -598,7 +626,7 @@ H68 = Card(
         "supplied": optional(many(label("S")), "each cited supplied range independently established as eligible authority"),
         "projection": CHECKED_PROJECTION,
     }, gives={"receipt": required(fingerprint(), "scoped assessment receipt")})},
-    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=5)
+    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=6)
 
 H28 = Card(
     "H28", "Save a step", "matter store", "the engine and the turn runner",
