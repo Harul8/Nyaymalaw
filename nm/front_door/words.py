@@ -10,6 +10,8 @@ TOLD = {
     "upload.malware": "The safety scan refused this file. Cancel it and choose a safe source.",
     "paper.kind_not_read": "Only approved exercise papers can be read here. Cancel this upload.",
     "paper.unreadable_now": "The visible pages could not be confirmed. Keep the original and check the file.",
+    "export.failed": "The selected file could not be inspected or is no longer current. Return to the matter and retry.",
+    "export.pdf_failed": "The PDF could not be checked. You can request Word separately if the work is still eligible.",
     "access.not_signed_in": "Please sign in.",
     "access.not_yours": "This could not be found.",
     "access.other_site": "Please reload this page, and try again.",

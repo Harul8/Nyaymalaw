@@ -201,6 +201,21 @@ export function privateAccess({ clear, waiting }) {
       }
       return value;
     },
+    async download(value, name) {
+      const delivery = presentations.get(value);
+      if (!delivery || !active || !held || !unlock || document.hidden || delivery.epoch !== epoch) throw new Error(HOLD);
+      const raw = Uint8Array.from(atob(value.data), char => char.charCodeAt(0));
+      const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)), b => b.toString(16).padStart(2,"0")).join("");
+      if (digest !== value.digest || !await worker("check") || !active || delivery.epoch !== epoch || document.hidden) throw new Error(HOLD);
+      const type = value.format === "word" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf";
+      const url = URL.createObjectURL(new Blob([raw], {type}));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      confirm(value);
+    },
     confirm,
     WAIT,
   };

@@ -24,6 +24,7 @@ class Reading(Labels):
         self.conversation = self._reads(H44, "conversation", self._conversation)
         self.draft_position = self._reads(H44, "draft_position", self._draft_position)
         self.draft_for_render = self._reads(H44, "draft_for_render", self._draft_for_render)
+        self.export_source = self._reads(H44, "export_source", self._export_source)
         self.disputes = self._reads(H44, "disputes", self._disputes)
         self.list = self._reads(H7, "list", self._list)
         self.list_position = self._reads(H7, "list_position", self._list_position)
@@ -69,21 +70,55 @@ class Reading(Labels):
         evidence = self._unlock(proof["evidence"], matter, row["turn"], proof["receipt"])
         if self._key.fingerprint("review", key, proof["reader"], proof["setting"], evidence) != proof["receipt"]:
             raise Failure("handover.refused", kind="ReviewMissing")
-        return {"key": key, "revision": revision, "audience": draft["audience"], "document": draft["document"]}, draft, projection, words
+        return {"key": key, "revision": revision, "audience": draft["audience"], "document": draft["document"]}, draft, projection, words, proof["receipt"]
 
     def _draft_position(self, db, *, account, matter, entry):
         self._owned(db, account, matter)
-        position, _, _, _ = self._draft_record(db, matter, label_of(entry).number)
+        position, _, _, _, _ = self._draft_record(db, matter, label_of(entry).number)
         return position
 
     def _draft_for_render(self, db, *, account, matter, entry, key, revision, audience, document):
         self._owned(db, account, matter)
-        position, draft, projection, words = self._draft_record(db, matter, label_of(entry).number)
+        position, draft, projection, words, _ = self._draft_record(db, matter, label_of(entry).number)
         if (self._missing_revision(db, matter) or position != dict(key=key, revision=revision, audience=audience, document=document)
                 or revision != self._inbox_revision(db, matter)):
             raise Failure("handover.refused", kind="DraftStale")
         styles = self._validate_folder_use(db, account, words, projection, current_snapshot=False)
         return {"instrument": draft["instrument"], **({"styles": styles} if styles else {})}
+
+    def _export_source(self, db, *, account, matter, entry):
+        self._owned(db, account, matter)
+        number = label_of(entry).number
+        row = db.execute("SELECT e.*,r.form,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number "
+                         "WHERE e.matter=? AND e.number=? AND e.whose='reply'", (matter, number)).fetchone()
+        if row is None or self._missing_revision(db, matter):
+            raise Failure("handover.refused", kind="ExportChanged")
+        if row["form"] == "draft":
+            position, _, _, _, proof = self._draft_record(db, matter, number)
+            source = self._draft_for_render(db, account=account, matter=matter, entry=entry, **position)
+            styles = source.get("styles", [])
+            key = self._key.fingerprint("export draft", position["key"], json.dumps(styles, sort_keys=True, ensure_ascii=False))
+            return {"key": key, "text": source["instrument"], "draft": True,
+                    "review": proof, **({"styles": styles} if styles else {})}
+        projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection")) if row["projection"] else None
+        original = self._unlock(row["words"], matter, "entry", number, "words")
+        revision = db.execute("SELECT max(number) FROM entry WHERE matter=? AND number<? AND whose='message'", (matter,number)).fetchone()[0]
+        candidate = candidate_fingerprint(self._key, matter, row["turn"], revision, row["form"], original, projection)
+        proof = db.execute("SELECT receipt,reader,setting,evidence FROM review_assessment WHERE matter=? AND turn=? AND revision=? AND candidate=? "
+                           "ORDER BY at DESC LIMIT 1", (matter,row["turn"],revision,candidate)).fetchone()
+        if not proof or self._key.fingerprint("review", candidate, proof["reader"], proof["setting"],
+                                             self._unlock(proof["evidence"], matter, row["turn"], proof["receipt"])) != proof["receipt"]:
+            raise Failure("handover.refused", kind="ReviewMissing")
+        shown = self._as_shown(db, matter, row)
+        text = shown["words"]
+        cites = shown["cites"]
+        places = {cite["label"]: str(index) for index, cite in enumerate(cites, 1)}
+        for one in reversed(list(cited_in(text))):
+            text = text[:one.start] + " ".join(f"[{places[label]}]" for label in one.cites if label in places) + text[one.end:]
+        if cites:
+            text += "\n\nSources\n" + "\n".join(f"[{index}] {cite['called']}" for index, cite in enumerate(cites, 1))
+        key = self._key.fingerprint("export reply", row["id"], row["stamp"], text)
+        return {"key": key, "text": text, "draft": False, "review": proof["receipt"]}
 
     def _disputes(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
         self._owned(db, account, matter)

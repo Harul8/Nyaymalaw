@@ -627,6 +627,34 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             return found
         return answer(request, "H65 open", H65.bound, read)
 
+    @router.post("/api/matters/{matter}/export")
+    async def render_file(request: Request, matter: str) -> Response:
+        if request.headers.get("content-type", "").split(";",1)[0] != "application/json":
+            return Response(status_code=415)
+        data = bytearray()
+        async for part in request.stream():
+            if len(data)+len(part)>4096:
+                return Response(status_code=413)
+            data.extend(part)
+        def render(account):
+            try:
+                given = json.loads(data,object_pairs_hook=_unique_fields)
+                if not isinstance(given,dict) or set(given)!={"version","view","number","format"}:
+                    raise ValueError
+            except (ValueError,RecursionError):
+                raise Failure("handover.refused") from None
+            session = request.cookies[SESSION]
+            selected = door.view_fields(session,given)
+            scope = door.read_scope(session,account,matter,selected["view"])
+            guard = door.private_guard(request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,""),session,True,matter,True,
+                                       export_issue=True)
+            if guard.view != scope["view"]:
+                raise Failure("access.not_yours")
+            result = door.export_file(account=account,matter=matter,**selected,caution=guard.caution)
+            door.verify_read(session,scope)
+            return result
+        return await run_sync(lambda: answer(request,"H2 export",60,render,change=True,need="reading"))
+
     @router.get("/api/matters/{matter}/entries/{number}/sources/{source}")
     def passage(request: Request, matter: str, number: int, source: int) -> Response:
         def read(account):

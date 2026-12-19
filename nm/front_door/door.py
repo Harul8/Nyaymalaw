@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import secrets
 import threading
 from collections.abc import Callable, Mapping
@@ -19,6 +20,7 @@ from nm.front_door.email_access import EmailAccess
 from nm.front_door.registration import CAUTION
 from nm.front_door.private_access import Guard
 from nm.front_door.words import told
+from nm.export import Export, H9
 from nm.gateway.cards import H33
 from nm.owner_console import Console, H59
 from nm.matter_store.cards import H48
@@ -48,6 +50,9 @@ class Parts:
     # Only a named, older unit-level synthetic fixture may explicitly disable
     # the new presentation gate. Normal application entry is protected.
     protected_private: bool = True
+    # Set only by an explicitly qualified local installation or isolated test.
+    export_converter: str | None = None
+    export_temp: str | None = None
 
 
 class Door:
@@ -78,6 +83,7 @@ class Door:
         self.delete_status = H85.provides("status", self._delete_status)
         self.delete_pending = H85.provides("pending", self._delete_pending)
         self.send = H2.provides("send", self._send)
+        self.export_file = H2.provides("export", self._export_file)
         self._control_turn = H6.uses("control", H6.provides("control", H48.uses("control_in_view", parts.store.control_in_view)))
         self.control = H2.provides("control", self._apply_control)
         self.follow = H5.provides("follow", self._follow)
@@ -404,7 +410,7 @@ class Door:
 
     def private_guard(self, context: str, document: str, session: str, matter_issue: bool,
                       matter: str | None = None, declaration_required: bool = False, owner_kind: str | None = None,
-                      folder_issue: bool = False) -> Guard:
+                      folder_issue: bool = False, export_issue: bool = False) -> Guard:
         member = self.private.member(context, document, session)
         view = position = owner_authority = None
         if owner_kind:
@@ -432,6 +438,9 @@ class Door:
                             raise Failure("access.not_yours")
                         self.verify_read(session, {"account": member.account, "matter": matter, "browser": browser, "view": view})
                     position = self._parts.store.list_position(account=member.account)["position"]
+                    if export_issue:
+                        folder = self._parts.store.folder_position(account=member.account)["position"]
+                        position = hashlib.sha256(f"{position}/{folder}".encode("ascii")).hexdigest()
             except Failure as error:
                 if error.code == "access.not_yours":
                     raise Failure(error.code, kind="PrivateScopeNotFound") from error
@@ -440,7 +449,7 @@ class Door:
                 raise
         return self.private.guard(context, document, session, matter=matter, view=view, position=position,
                                   matter_issue=matter_issue, declaration_required=declaration_required, owner_kind=owner_kind,
-                                  owner_authority=owner_authority, folder_issue=folder_issue)
+                                  owner_authority=owner_authority, folder_issue=folder_issue, export_issue=export_issue)
 
     def _issue_scope(self, delivery: str, guard: Guard, session: str) -> dict[str, Any]:
         return {"delivery": delivery, "account": guard.member.account, "guard": guard.digest, "matter": guard.matter,
@@ -481,7 +490,7 @@ class Door:
                                                     browser=self._parts.accounts.page_value(session) if protected["matter"] else None)
                 return {"confirmed": True}
             guard = self.private_guard(context, document, session, bool(row["matter_issue"]), protected["matter"], protected["requires_declaration"],
-                                       protected.get("owner_kind"), protected.get("folder_issue", False))
+                                       protected.get("owner_kind"), protected.get("folder_issue", False), protected.get("export_issue", False))
             return {"digest": self.private.reveal(delivery, guard)}
 
     def _sign_out(self, *, session: str) -> dict[str, Any]:
@@ -494,6 +503,14 @@ class Door:
         return {}
 
     # ----------------------------------------------------------------------------------------- H2, H5 and H7, work on a matter ---
+
+    def _export_file(self, *, account, matter, browser, view, number, format, caution):
+        scope = dict(account=account, matter=matter, browser=browser, view=view)
+        self._parts.store.check_read_view(**scope)
+        render = H9.uses("render", Export(self._parts.store, converter=self._parts.export_converter, temporary_root=self._parts.export_temp).render)
+        sealed = render(account=account,matter=matter,entry=f"M{number}",format=format,caution=caution)
+        self._parts.store.check_read_view(**scope)
+        return sealed | {"caution":caution,"entry":number}
 
     def _send(self, *, account: str, matter: str, words: str, request: str, expected_revision: int,
               answers: int | None = None, browser: str | None = None, view: str | None = None) -> dict[str, Any]:

@@ -191,3 +191,7 @@ button:disabled { opacity: .6; cursor: default; }
   #work h1 { font-size: 1.45rem; }
   #recent { flex-direction: column; align-items: stretch; gap: .25rem; }
 }
+
+.export-controls { margin-block: 0.75rem; }
+.export-controls > button { margin-inline-end: 1rem; min-height: 2rem; }
+.export-controls [role=status]:empty { display: none; }

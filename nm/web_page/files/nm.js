@@ -175,6 +175,39 @@ function showEntry(entry) {
     }
     reply.append(laidOut(entry.words, entry.sources, (source, button) => read(entry.number, source, button)));
     one.append(whose, reply);
+    if (entry.whose === "reply") {
+      const controls = made("div", undefined, "export-controls");
+      if (entry.draft) {
+        controls.append(made("p", "Check every fact and authority before you use this. A court may require you to declare that AI was used.", "told"));
+      }
+      const status = made("p", "", "told");
+      status.setAttribute("role", "status");
+      const download = async (format, button) => {
+        const view = page.view, matter = page.matter;
+        button.disabled = true;
+        status.textContent = "Preparing and checking the file…";
+        try {
+          const file = await ask(`/api/matters/${matter}/export`, {version:COMMAND_VERSION, view, number:entry.number, format});
+          if (page.view !== view || page.matter !== matter || !one.isConnected) return;
+          if (file.caution !== (page.issueCaution || "")) {
+            status.textContent = "Your lawyer declaration has changed. Return to the matter and check the current caution before downloading.";
+            return;
+          }
+          await privacy.download(file, (entry.draft ? "draft" : "reply") + (format === "word" ? ".docx" : ".pdf"));
+          status.textContent = "The inspected file was given to your browser.";
+        } catch (error) {
+          status.textContent = error.told || error.message || "The file could not be checked. Retry.";
+        } finally { button.disabled = false; }
+      };
+      for (const [format, title] of [["word","Download Word"],["pdf","Download PDF"]]) {
+        const button = made("button", title, "text-button");
+        button.type = "button";
+        button.onclick = () => download(format,button);
+        controls.append(button);
+      }
+      controls.append(status);
+      one.append(controls);
+    }
   }
   at("conversation").append(one);
 }
@@ -440,11 +473,13 @@ function take(news) {
   at("matter-name").textContent = news.name;
   at("delete-matter").hidden = !page.deletionEnabled;
   document.title = "Nyaymalaw";
+  page.issueCaution = news.issue_caution || "";
   news.entries.forEach(showEntry);
   for (const earlier of at("conversation").querySelectorAll(".issue-caution")) earlier.remove();
   if (news.issue_caution) {
     for (const reply of at("conversation").querySelectorAll(".nms")) {
-      reply.append(made("p", news.issue_caution, "issue-caution told"));
+      const caution = made("p", news.issue_caution, "issue-caution told");
+      reply.insertBefore(caution, reply.querySelector(".export-controls"));
     }
   }
   showBoard(news.board);

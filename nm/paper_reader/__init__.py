@@ -106,7 +106,7 @@ class Reader:
         self.media, self.media_revision = media, media_revision
         self.segment_seconds, self.overlap_ms = segment_seconds, overlap_ms
 
-    def check(self, data: bytes, digest: str) -> dict[str, str]:
+    def _clearance(self, data: bytes, digest: str) -> Clearance:
         if not 0 < len(data) <= LIMIT or hashlib.sha256(data).hexdigest() != digest:
             raise Failure("handover.refused")
         try:
@@ -120,12 +120,29 @@ class Reader:
             raise Failure("upload.malware")
         if proof.verdict != "clean":
             raise Failure("upload.unchecked")
+        return proof
+
+    def check(self, data: bytes, digest: str) -> dict[str, str]:
+        proof = self._clearance(data,digest)
         pdf = data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")
         media = self.media is not None and (data.startswith(b"\x89PNG\r\n\x1a\n") or data[:4] == b"RIFF" and data[8:12] == b"WAVE")
         if digest not in self.approved or not (pdf or media):
             raise Failure("paper.kind_not_read")
         reading = "visible-text-2" if self.media is None else f"visible-media-1/{self.media_revision}/{self.segment_seconds}/{self.overlap_ms}"
         return {"digest": digest, "scanner": proof.scanner, "policy": proof.policy, "reading": reading}
+
+    def check_folder_word(self, data: bytes, digest: str) -> dict[str, str]:
+        proof = self._clearance(data,digest)
+        if digest not in self.approved or not data.startswith(b"PK\x03\x04"):
+            raise Failure("paper.kind_not_read")
+        return {"digest":digest,"scanner":proof.scanner,"policy":proof.policy,"reading":"folder-word-text-1"}
+
+    def read_folder_word(self, data: bytes, proof: dict[str, str]) -> str:
+        from nm.paper_reader.folder_word import read_plain_word
+        with _RENDER:
+            if self.check_folder_word(data,proof["digest"]) != proof:
+                raise Failure("upload.unchecked")
+            return read_plain_word(data)
 
     def read(self, data: bytes, proof: dict[str, str]) -> list[dict[str, Any]]:
         # Check again at handoff, not just while finishing the upload.

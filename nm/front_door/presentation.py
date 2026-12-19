@@ -39,7 +39,7 @@ def rendition(path: str, body: bytes, stream: bool = False) -> dict:
     if not isinstance(payload, dict):
         raise Failure("handover.refused")
     found = {"channel": path}
-    for field in ("last", "revision", "entry_last", "matter", "number", "edition", "request", "paper", "entry", "turn", "root"):
+    for field in ("last", "revision", "entry_last", "matter", "number", "edition", "request", "paper", "entry", "turn", "root", "rendition", "projection", "digest", "format"):
         if field in payload:
             found[field] = payload[field]
     if "entries" in payload:
@@ -84,13 +84,14 @@ class PrivateBoundary:
         context, document = request.cookies.get(CONTEXT, ""), request.headers.get(DOCUMENT, "")
         matter_issue = path.startswith(_MATTER_ENDPOINTS)
         folder_issue = path.startswith("/api/folder")
+        export_issue = path.endswith("/export") and path.startswith("/api/matters/")
         selected = _MATTER_PATH.match(path)
         matter = selected[1] if selected else None
         declaration_required = bool(matter and not path.endswith("/progress"))
         owner_kind = ("fresh" if path == "/api/owner/operations" or scope["method"] == "POST" else "current") if path.startswith("/api/owner/") else None
 
         def current():
-            return self.door.private_guard(context, document, session, matter_issue, matter, declaration_required, owner_kind, folder_issue)
+            return self.door.private_guard(context, document, session, matter_issue, matter, declaration_required, owner_kind, folder_issue, export_issue)
 
         def retry_projection(earlier, later):
             # A stale metadata GET during a same-document mode switch has
@@ -201,7 +202,7 @@ class PrivateBoundary:
             prepared = False
             try:
                 guard = await anyio.to_thread.run_sync(current)
-                if scope["method"] == "GET" and not is_stream and admitted.digest != guard.digest:
+                if (scope["method"] == "GET" or export_issue) and not is_stream and admitted.digest != guard.digest:
                     return await hold(retry=retry_projection(admitted, guard))
                 if is_stream:
                     line, data = body.decode("utf-8").split("\n", 1)
@@ -213,6 +214,8 @@ class PrivateBoundary:
                     # Preserve issued reply words; the current caution is its
                     # own presentation field, outside the immutable conversation.
                     payload = json.loads(body)
+                    if export_issue and (not isinstance(payload, dict) or payload.get("caution") != guard.caution):
+                        return await hold()
                     if isinstance(payload, dict) and "entries" in payload:
                         payload["issue_caution"] = guard.caution
                         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

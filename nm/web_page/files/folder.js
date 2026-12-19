@@ -42,10 +42,10 @@ export function folderPanel({ask, newRequest, epoch}) {
   async function originalInput() {
     const file = at("folder-file").files[0];
     if (!file) {
-      if (!at("folder-source").value.trim()) throw new Error("Paste template text or select a cleared PDF.");
+      if (!at("folder-source").value.trim()) throw new Error("Paste template text or select a cleared PDF or simple Word document.");
       return {source: at("folder-source").value};
     }
-    if (file.size > 65536 || file.size < 1) throw new Error("Use an approved PDF up to 64 KiB.");
+    if (file.size > 65536 || file.size < 1) throw new Error("Use an approved template up to 64 KiB.");
     const bytes = new Uint8Array(await file.arrayBuffer());
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), one => one.toString(16).padStart(2, "0")).join("");
     return {file: {name: file.name, digest, data: btoa(Array.from(bytes, one => String.fromCharCode(one)).join(""))}};
@@ -79,7 +79,7 @@ export function folderPanel({ask, newRequest, epoch}) {
             at("folder-source").value = original.source;
             at("folder-purpose").value = original.purpose;
             at("folder-file").value = "";
-            at("folder-original").textContent = original.file_name ? `Retained PDF: ${original.file_name}. Edit the text as a new text version or select a replacement PDF.` : "";
+            at("folder-original").textContent = original.file_name ? `Retained template: ${original.file_name}. Edit the text as a new text version or select a replacement cleared template.` : "";
             at("folder-original").hidden = !original.file_name;
             at("folder-new").hidden = false;
             at("folder-name").focus();

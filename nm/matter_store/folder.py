@@ -79,7 +79,11 @@ class Folder(Shared):
         plain = json.loads(self._unlock(row["projection"], account, item, expected, "folder projection"))
         file = packet.get("file")
         if file:
-            if self._reader is None or self._reader.check(base64.b64decode(file["data"], validate=True), file["digest"]) != plain["clearance"]:
+            if self._reader is None:
+                raise Failure("upload.unchecked")
+            data = base64.b64decode(file["data"], validate=True)
+            check = self._reader.check_folder_word if plain["clearance"]["reading"] == "folder-word-text-1" else self._reader.check
+            if check(data,file["digest"]) != plain["clearance"]:
                 raise Failure("upload.unchecked")
         digest = self._key.fingerprint("folder original file", file["digest"]) if file else self._key.fingerprint("folder original", source)
         if plain["source_digest"] != digest:
@@ -161,13 +165,17 @@ class Folder(Shared):
                 data = base64.b64decode(file["data"], validate=True)
             except ValueError:
                 raise Failure("handover.refused", kind="FolderInput") from None
-            if not data.startswith(b"%PDF-"):
+            if data.startswith(b"%PDF-"):
+                clearance = self._reader.check(data, file["digest"])
+                pages = self._reader.read(data, clearance)
+                if any(page["status"] != "read" for page in pages):
+                    raise Failure("paper.unreadable_now")
+                source = "\n\n".join(page["text"] for page in pages)
+            elif data.startswith(b"PK\x03\x04"):
+                clearance = self._reader.check_folder_word(data,file["digest"])
+                source = self._reader.read_folder_word(data,clearance)
+            else:
                 raise Failure("paper.kind_not_read")
-            clearance = self._reader.check(data, file["digest"])
-            pages = self._reader.read(data, clearance)
-            if any(page["status"] != "read" for page in pages):
-                raise Failure("paper.unreadable_now")
-            source = "\n\n".join(page["text"] for page in pages)
             if not 1 <= len(source.strip()) <= 16000:
                 raise Failure("paper.unreadable_now")
         source_digest = self._key.fingerprint("folder original file", file["digest"]) if file else self._key.fingerprint("folder original", source)

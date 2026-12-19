@@ -2,5 +2,6 @@
 from nm.checks.reply import Checks
 from nm.checks.calculation import Calculations
 from nm.checks.folder import FolderCheck, H76_FOLDER
+from nm.checks.rendition import RenditionCheck
 
-__all__ = ["Checks", "Calculations", "FolderCheck", "H76_FOLDER"]
+__all__ = ["Checks", "Calculations", "FolderCheck", "H76_FOLDER", "RenditionCheck"]

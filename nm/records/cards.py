@@ -25,14 +25,14 @@ _step = either(
            "H53 paper_dictate", "H3 paper_dictate",
            "H7 paper_pages", "H65 paper_pages",
            "H5 follow", "H7 list", "H7 list_position", "H7 open", "H7 passage", "H7 check_read_view", "H7 status_in_view", "H7 open_in_view",
-           "H5 folder_list", "H5 folder_read", "H2 folder_save", "H2 folder_remove",
+           "H5 folder_list", "H5 folder_read", "H2 folder_save", "H2 folder_remove", "H2 export",
            "H42 folder_list", "H42 folder_position", "H42 folder_read", "H42 folder_save", "H42 folder_remove", "H43 folder_snapshot", "H43 folder_projection",
            "H7 passage_in_view", "H7 paper_pages_in_view", "H65 list", "H65 open", "H65 passage", "H15 run_turn", "H16 read_inbox",
            "H16 protected_text_revision", "H16 restore_text_revision", "H19 search",
            "H23 give_out", "H23 name_dispute", "H23 resolve", "H23 shown", "H23 admit_supplied", "H23 supplied_current", "H23 supplied_context",
            "H26 save_reply", "H26 issue_checked", "H26 earning_origin", "H26 earning_witness", "H27 ask_question", "H68 assign_review", "H68 record_review",
            "H28 find_step", "H28 save_step",
-           "H33 who_is", "H34 write", "H44 conversation", "H44 draft_position", "H44 draft_for_render", "H44 disputes", "H48 waiting", "H48 running", "H48 claim", "H48 claim_next",
+           "H33 who_is", "H34 write", "H44 conversation", "H44 draft_position", "H44 draft_for_render", "H44 export_source", "H44 disputes", "H47 seal", "H9 render", "H76 inspect_rendition", "H48 waiting", "H48 running", "H48 claim", "H48 claim_next",
            "H48 renew", "H48 set", "H48 stop", "H48 continue", "H55 mail_join", "H55 mail_device", "H55 mail_reset",
            "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index", "H74 alert", "H74 inspect", "H86 prepare", "H86 confirm", "H86 cancel", "H86 status", "H86 pending", "H86 freeze_account", "H86 accept_account", "H86 account_status", "H38 archive_due", "H38 maintain_deletions", "H85 prepare", "H85 confirm", "H85 cancel", "H85 status", "H85 pending", "H41 prepare", "H41 cancel", "H41 confirm", "H41 status", "H62 register", "H62 retire", "H62 reconcile", "H62 drain", "H62 mode", "H62 reveal", "H62 confirm", "H63 issue_prepare", "H64 issue_consume", "H64 issue_unsent", "H64 issue_confirm", "H65 issue"))
 

@@ -1,7 +1,7 @@
 """H76 independent approval of an account-only potential folder projection."""
 import copy
 
-from nm.shared.cards import Card, Task, identifier, one_of, required, words
+from nm.shared.cards import Card, Task, fingerprint, identifier, one_of, required, words
 from nm.shared.failures import Failure
 from nm.shared.folder_style import PURPOSES, STYLE, safe_style
 
@@ -12,8 +12,14 @@ H76_FOLDER = Card("H76", "Inspect folder projection", "checks", "engine",
                      "purpose": required(one_of(*PURPOSES), "selected use"),
                      "style": required(STYLE, "proposed style only"),
                      "proposer": required(words(), "actual proposing model identity")},
-                    {"reviewer": required(words(), "actual independent model identity")})},
-                  failures=("handover.refused",), side_effects="None", bound=30)
+                    {"reviewer": required(words(), "actual independent model identity")}),
+                   "inspect_rendition": Task("Check actual local file bytes against the already assessed projection.",
+                     {"text": required(words(), "approved visible text"), "caution": required(words(), "effective caution or absence"),
+                      "format": required(one_of("word","pdf"), "file form"), "data": required(words(), "exact base64 bytes"),
+                      "review": required(words(), "retained checked work reference"),
+                      "style": required(words(), "canonical approved applied styles")},
+                     {"inspection": required(fingerprint(), "read-back bind to byte digest and projection")})},
+                  failures=("handover.refused","export.failed","export.pdf_failed"), side_effects="None", bound=30)
 
 
 class FolderCheck:

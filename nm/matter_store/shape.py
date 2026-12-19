@@ -150,4 +150,13 @@ FOLDER_TABLES = (
        purpose TEXT, request TEXT NOT NULL, UNIQUE(account,request)) STRICT""",
     "CREATE INDEX folder_owner ON folder_item(account,state)",
 )
-SHAPE = Shape("matters", 10, PRESENTATION_SHAPE.tables + ";\n".join(FOLDER_TABLES) + ";\n")
+FOLDER_SHAPE = Shape("matters", 10, PRESENTATION_SHAPE.tables + ";\n".join(FOLDER_TABLES) + ";\n")
+RENDITION_TABLES = (
+    """CREATE TABLE rendition (
+       id TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, matter TEXT NOT NULL, entry TEXT NOT NULL,
+       projection TEXT NOT NULL, format TEXT NOT NULL CHECK(format IN ('word','pdf')),
+       caution TEXT NOT NULL, digest TEXT NOT NULL, inspection TEXT NOT NULL, renderer TEXT NOT NULL,
+       data BLOB NOT NULL, made TEXT NOT NULL) STRICT""",
+    "CREATE INDEX rendition_scope ON rendition(account,matter)",
+)
+SHAPE = Shape("matters", 11, FOLDER_SHAPE.tables + ";\n".join(RENDITION_TABLES) + ";\n")

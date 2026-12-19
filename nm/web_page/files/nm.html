@@ -143,10 +143,10 @@
         </select>
         <label for="folder-source">Template text or standing instructions</label>
         <textarea id="folder-source" maxlength="16000" rows="5"></textarea>
-        <label for="folder-file">Or select a cleared PDF template</label>
-        <input id="folder-file" type="file" accept="application/pdf,.pdf">
+        <label for="folder-file">Or select a cleared PDF template or simple Word document</label>
+        <input id="folder-file" type="file" accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx">
         <p id="folder-original" class="quiet" hidden></p>
-        <p class="quiet">Only text or a separately cleared PDF is accepted here. Word templates need later qualification.</p>
+        <p class="quiet">Paste text or select a separately cleared PDF or simple Word document. Complex or active Word packages are held.</p>
         <button id="folder-save" type="submit">Assess and save</button>
         <button id="folder-new" type="button" hidden>New folder item</button>
       </form>

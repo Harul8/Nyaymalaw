@@ -68,6 +68,7 @@ class Guard:
     owner_kind: str | None = None
     owner_authority: str | None = None
     folder_issue: bool = False
+    export_issue: bool = False
     def same_authority(self, other: Guard) -> bool:
         return replace(self, position=None, view=None if self.matter is None else self.view) == replace(other, position=None, view=None if other.matter is None else other.view)
 
@@ -86,6 +87,8 @@ class Guard:
                            self.declaration, self.revision, self.fault, self.matter, self.view, self.position, self.declaration_required, self.owner_kind, self.owner_authority]
         if self.folder_issue:
             fields.append(True)
+        if self.export_issue:
+            fields.append('export')
         text = json.dumps(fields, ensure_ascii=True, separators=(",", ":"))
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -456,7 +459,7 @@ class PrivateAccess:
     def guard(self, context: str, document: str, session: str, *, matter: str | None = None,
               view: str | None = None, position: str | None = None, matter_issue: bool = False,
               declaration_required: bool = False, owner_kind: str | None = None, owner_authority: str | None = None,
-              folder_issue: bool = False) -> Guard:
+              folder_issue: bool = False, export_issue: bool = False) -> Guard:
         member = self.member(context, document, session)
         standing = self.accounts.registration.standing(member.account)
         declaration = standing["declaration"]
@@ -479,7 +482,7 @@ class PrivateAccess:
                         or standing["revision"] <= position_of_declaration.payload["expected"]):
                     raise Failure("store.busy", kind="DeclarationUnavailable")
             fault = self.faults.assess()
-        return Guard(member, declaration, standing["revision"], fault, matter, view, position, declaration_required, owner_kind, owner_authority, folder_issue)
+        return Guard(member, declaration, standing["revision"], fault, matter, view, position, declaration_required, owner_kind, owner_authority, folder_issue, export_issue)
 
     def prepare_declaration(self, account: str, operation: str, fields: dict[str, Any]) -> None:
         """An edit cannot cross an outstanding workspace view; other devices must retire first."""
@@ -543,6 +546,8 @@ class PrivateAccess:
                     "member": {"context": guard.member.context, "document": guard.member.document, "generation": guard.member.generation}}
         if guard.folder_issue:
             evidence["folder_issue"] = True
+        if guard.export_issue:
+            evidence["export_issue"] = True
         receipt = self.positions.commit("private-issue/" + delivery, 0, "issue/" + delivery, evidence)
         if receipt.payload != evidence:
             raise Failure("store.busy")

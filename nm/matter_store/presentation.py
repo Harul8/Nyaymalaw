@@ -1,18 +1,45 @@
 """P5's immutable possible issue and conditional consumption (S43)."""
 from __future__ import annotations
 
-from nm.matter_store.cards import H63, H64
+from nm.matter_store.cards import H47, H63, H64
+import base64
+import hashlib
+import json
+from nm.shared import identifiers
 from nm.matter_store.shared import moment_now
 from nm.shared.failures import Failure
+from nm.shared.rendering import visible_text
 
 
 class Presentation:
     def __init__(self, database, key):
         super().__init__(database, key)
+        self.seal_rendition = self._writes(H47, "seal", self._seal_rendition)
         self.issue_prepare = self._writes(H63, "issue_prepare", self._issue_prepare)
         self.issue_consume = self._writes(H64, "issue_consume", self._issue_consume)
         self.issue_unsent = self._writes(H64, "issue_unsent", self._issue_unsent)
         self.issue_confirm = self._writes(H64, "issue_confirm", self._issue_confirm)
+
+    def _seal_rendition(self, db, *, account, matter, entry, projection, format, caution, digest, inspection, renderer, data):
+        source = self._export_source(db, account=account, matter=matter, entry=entry)
+        if source["key"] != projection:
+            raise Failure("export.failed", kind="ExportChanged")
+        try:
+            raw = base64.b64decode(data, validate=True)
+        except ValueError:
+            raise Failure("export.failed") from None
+        if not raw or hashlib.sha256(raw).hexdigest() != digest or len(raw) > 8 * 1024 * 1024:
+            raise Failure("export.failed")
+        text = (caution+"\n" if caution else "")+visible_text(source["text"])
+        style = json.dumps(source.get("styles",[]),sort_keys=True,ensure_ascii=False,separators=(",",":"))
+        expected = json.dumps(["H76 readback 1",format,source["review"],digest,text,style],ensure_ascii=False,separators=(",",":"))
+        if hashlib.sha256(expected.encode("utf-8")).hexdigest() != inspection:
+            raise Failure("export.failed")
+        rendition = identifiers.new("file")
+        db.execute("INSERT INTO rendition VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (rendition, account, matter, entry, projection, format, caution, digest, inspection, renderer,
+                    self._key.lock(data, f"rendition/{rendition}/bytes"), moment_now()))
+        return {"rendition": rendition}
 
     def _scope_issue(self, db, account, matter, browser, view):
         self._check_scope(db, {"account": account, "matter": matter})

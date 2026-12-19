@@ -253,8 +253,8 @@ FOLDER_SAVE = {"item": optional(identifier("folder"), "existing item, absent for
                "expected": required(whole_number(), "observed item revision, zero for creation"),
                "request": _request, "name": required(words(), "private folder display name"),
                "source": optional(words(), "account-only original template or guidance text"),
-               "file": optional(group(name=required(words(), "private PDF filename"),
-                                      data=required(words(), "exact encoded PDF bytes"), digest=required(fingerprint(), "SHA-256 of bytes")),
+               "file": optional(group(name=required(words(), "private cleared template filename"),
+                                      data=required(words(), "exact encoded template bytes"), digest=required(fingerprint(), "SHA-256 of bytes")),
                                 "one independently cleared template file instead of pasted text"),
                "purpose": required(one_of(*PURPOSES), "applicable work")}
 FOLDER_REMOVE = {"item": FOLDER_ITEM, "expected": FOLDER_VERSION, "request": _request}
@@ -266,7 +266,7 @@ FOLDER_LIST = {"items": required(many(group(item=FOLDER_ITEM, revision=FOLDER_VE
                      style=required(STYLE, "approved safe presentation"))), "active account folder")}
 FOLDER_READ = FOLDER_RESULT | {"name": required(words(), "account-only display name"),
                                "source": required(words(), "account-only original"),
-                               "file_name": optional(words(), "original retained PDF filename"),
+                               "file_name": optional(words(), "original retained template filename"),
                                "purpose": required(one_of(*PURPOSES), "applicable work"),
                                "style": required(STYLE, "approved presentation")}
 H42 = Card("H42", "Personal folder", "matter store", "front door", "Manage only the account's own reusable material.",
@@ -331,6 +331,11 @@ H44 = Card(
                                "audience": required(words(), "intended audience"), "document": required(words(), "intended form")},
                               {"instrument": required(words(), "checked outward words only"),
                                "styles": optional(many(FOLDER_STYLE), "approved and checked applied style fields")}),
+     "export_source": Task("Read the exact checked current projection or immutable reply for download.",
+                         {"account": _account, "matter": _matter, "entry": required(label("M"), "saved reply or checked draft")},
+                         {"key": required(fingerprint(), "exact selected work and style"), "text": required(words(), "permitted visible words"),
+                          "draft": required(yes_or_no(), "checked outward instrument"), "review": required(words(), "independent proof or retained reply identity"),
+                          "styles": optional(many(FOLDER_STYLE), "approved applied style fields")}),
      "disputes": Task("Every dispute as it now is. One that no saved reply has added yet is marked proposed.",
                       takes={"account": _account, "matter": _matter}, gives={
          "disputes": required(many(group(
@@ -690,6 +695,21 @@ _delivery = {"delivery": required(identifier("request"), "one issue identity"), 
              "browser": optional(fingerprint(), "current browser binding"),
              "view": optional(fingerprint(), "current scoped matter view"),
              "guard": required(fingerprint(), "the live scope and declaration guard")}
+H47 = Card("H47", "Seal inspected rendition", "matter store", "export",
+           "Retain exact checked file bytes and their private work identity without granting delivery.",
+           {"seal": Task("Save one inspected rendition against still-current work.",
+                          {"account": _account, "matter": _matter, "entry": required(label("M"), "selected saved work"),
+                           "projection": required(fingerprint(), "exact work and style"),
+                           "format": required(one_of("word", "pdf"), "file format"),
+                           "caution": required(words(), "exact caution or explicit absence"),
+                           "digest": required(fingerprint(), "exact byte digest"),
+                           "inspection": required(fingerprint(), "read-back evidence"),
+                           "renderer": required(words(), "renderer and inspection release"),
+                           "data": required(words(), "exact sealed bytes, base64")},
+                          {"rendition": required(identifier("file"), "private sealed file reference")})},
+           failures=("handover.refused", "store.busy", "store.write_failed", "access.not_yours", "export.failed"),
+           side_effects="One immutable scoped file, never a grant", bound=1)
+
 H63 = Card("H63", "Prepare a private issue", "matter store", "front door",
            "Match the protected exact possible presentation and record it before first write.",
            {"issue_prepare": Task("Keep the exact protected issue", takes={**_delivery,
@@ -705,4 +725,4 @@ H64 = Card("H64", "Consume private issue", "matter store", "front door",
            failures=ALWAYS, side_effects="Consume or acknowledge one original issue", bound=5)
 
 
-ALL = (H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H48, H63, H64, H68, H86)
+ALL = (H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H86)

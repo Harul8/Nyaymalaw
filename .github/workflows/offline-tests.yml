@@ -42,6 +42,25 @@ jobs:
           Expand-Archive -LiteralPath $archive -DestinationPath $folder
           "NM_TEST_PG_BIN=$folder\pgsql\bin" >> $env:GITHUB_ENV
           "NM_TEST_RUNNER_SID=$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)" >> $env:GITHUB_ENV
+      - name: Verify portable LibreOffice for actual offline export tests
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'LibreOffice_26.8.3_Win_x86-64.msi'
+          Invoke-WebRequest -Uri 'https://download.documentfoundation.org/libreoffice/stable/26.8.3/win/x86_64/LibreOffice_26.8.3_Win_x86-64.msi' -OutFile $installer
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash -ne '0e6918c273eabbdbbd800ee0dacbbf130a14c13c2e4cec861b06dd59e015bf94') {
+            throw 'Unexpected LibreOffice installer'
+          }
+          $folder = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'nm-libreoffice')).FullName
+          $arguments = "/a `"$installer`" /qn /norestart TARGETDIR=`"$folder`""
+          $unpacked = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+          if ($unpacked.ExitCode -ne 0) { throw "LibreOffice extraction failed: $($unpacked.ExitCode)" }
+          $program = Join-Path $folder 'program\soffice.com'
+          if (-not (Test-Path -LiteralPath $program)) { throw 'LibreOffice executable missing' }
+          $version = & $program --version
+          if ($LASTEXITCODE -ne 0 -or ($version | Select-Object -First 1) -notmatch '^LibreOffice 26\.8\.3\.1') { throw 'Unexpected LibreOffice version' }
+          "NM_TEST_LO_BIN=$program" >> $env:GITHUB_ENV
+          $renderRoot = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'nm-lo-tmp')).FullName
+          "NM_TEST_LO_TEMP=$renderRoot" >> $env:GITHUB_ENV
       - name: Check the disposable PostgreSQL startup
         run: |
           @'

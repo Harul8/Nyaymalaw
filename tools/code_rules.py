@@ -23,7 +23,8 @@ CONNECTS = frozenset({"socket", "ssl", "http.client", "urllib.request", "urllib3
 CONNECTS_BY_CALL = frozenset({"open_connection", "create_connection", "start_tls", "sock_connect", "connect_ex"})
 GATEWAY = "nm/gateway/"
 #: Starting another program is a way out too, so each file that does it is named, with why.
-STARTS_PROGRAMS = {"nm/start.py": "starts NM's own two programs"}
+STARTS_PROGRAMS = {"nm/start.py": "starts NM's own two programs",
+                   "nm/export/render.py": "runs the approved local LibreOffice converter (DR-017)"}
 #: What only one place in NM's code may use.
 ONE_PLACE = {"psycopg": "nm/shared/postgres.py", "pypdfium2": "nm/paper_reader/__init__.py", "sqlite3": "nm/shared/database.py", "cryptography": "nm/shared/locking.py", "ctypes": "nm/shared/locking.py"}
 MATTERS_FILE, MATTER_STORE = "matters.db", "nm/matter_store/"
@@ -104,7 +105,9 @@ def _import_problems(name: str, module: str) -> Iterator[str]:
         yield "starts another program, and is not on the list of files that may"
     for only, place in ONE_PLACE.items():
         # The type of what a transaction gives is named where its rows are read; nothing is opened by naming it.
-        if _starts_with(module, frozenset({only})) and name != place and not (only == "sqlite3" and name.startswith(MATTER_STORE)):
+        if (_starts_with(module, frozenset({only})) and name != place
+                and not (only == "sqlite3" and name.startswith(MATTER_STORE))
+                and not (only == "pypdfium2" and name == "nm/checks/rendition.py")):
             yield f"uses {only}, which only {place} does"
     if _starts_with(module, frozenset({"importlib", "runpy"})):
         yield "loads code by a name worked out while NM runs"

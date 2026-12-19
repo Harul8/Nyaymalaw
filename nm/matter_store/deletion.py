@@ -257,6 +257,7 @@ class Deletion(Shared):
     def _purge(self, db, account: str, matter: str, deadline: str, marks: list[str]) -> None:
         """Remove only this frozen parent's rows; reject exact earlier operation replays."""
         self._deny_requests(db, marks, deadline)
+        db.execute("DELETE FROM rendition WHERE account=? AND matter=?", (account, matter))
         db.execute("DELETE FROM private_delivery WHERE account=? AND matter=?", (account, matter))
         row = db.execute("SELECT account,state FROM matter WHERE id=?", (matter,)).fetchone()
         if row is None:
@@ -467,6 +468,7 @@ class Deletion(Shared):
     def _purge_account(self, db, protected: dict[str, Any]) -> None:
         account, deadline = protected["account"], protected["deadline"]
         self._restrict_account(db, account)
+        db.execute("DELETE FROM rendition WHERE account=?", (account,))
         db.execute("DELETE FROM private_delivery WHERE account=?", (account,))
         self._deny_requests(db, protected["request_marks"], deadline)
         known = {child["matter"]: child for child in protected["children"]}

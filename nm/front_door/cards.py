@@ -127,6 +127,14 @@ H2 = Card(
     "H2", "Send a message", "front door", "web page",
     "Take what the advocate sent, and say it was received only once it is saved.",
     {**PAPER_COMMANDS, "folder_save": H42.tasks["folder_save"], "folder_remove": H42.tasks["folder_remove"],
+     "export": Task("Render the current owned selection with current effective declaration.",
+        {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS,
+         "number": required(whole_number(1), "saved work"), "format": required(one_of("word","pdf"), "file form"),
+         "caution": required(words(), "server effective caution or absence")},
+        {"rendition": required(identifier("file"), "sealed file"), "projection": required(fingerprint(), "exact originating work"),
+         "digest": required(fingerprint(), "exact file bytes"), "data": required(words(), "base64 file bytes"),
+         "format": required(one_of("word","pdf"), "file form"), "caution": required(words(), "effective caution"),
+         "entry": required(whole_number(1), "saved work")}),
      "control": Task("Apply the observed Stop or Continue.",
           {**{name: field for name, field in TURN_COMMAND.items() if name != "turn"}, **BOUND_VIEW_FIELDS,
            "control": required(fingerprint(), "the opaque current control reference")},
@@ -145,7 +153,7 @@ H2 = Card(
         "number": required(whole_number(1), "the message's place in the conversation"),
         "request": required(identifier("request"), "the submitted operation confirmed by this receipt"),
         "ahead": required(whole_number(), "how many turns were ahead at acceptance; current status comes from H5")})},
-    failures=("store.busy", "store.write_failed", "access.not_yours") + PAPER_FAILURES, side_effects="The message and its turn are saved", bound=1, version=3)
+    failures=("store.busy", "store.write_failed", "access.not_yours", "export.failed", "export.pdf_failed") + PAPER_FAILURES, side_effects="Save a message/control or stage an inspected file", bound=1, version=3)
 
 _entry = {
     "number": required(whole_number(1), "its place in the conversation"),
