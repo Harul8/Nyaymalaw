@@ -1,7 +1,8 @@
 """H76 independent approval of an account-only potential folder projection."""
 import copy
 
-from nm.shared.cards import Card, Task, fingerprint, identifier, one_of, optional, required, words
+from nm.shared.cards import Card, Task, fingerprint, identifier, many, one_of, optional, required, words
+from nm.shared.feedback import FEEDBACK_PROJECTION, assessed_identity
 from nm.shared.failures import Failure
 from nm.shared.folder_style import PURPOSES, STYLE, safe_style
 
@@ -13,6 +14,12 @@ H76_FOLDER = Card("H76", "Inspect folder projection", "checks", "engine",
                      "style": required(STYLE, "proposed style only"),
                      "proposer": required(words(), "actual proposing model identity")},
                     {"reviewer": required(words(), "actual independent model identity")}),
+                   "inspect_feedback": Task("Independently inspect the exact owner disclosure together.",
+                    {"account": required(identifier("user"),"own advocate"),
+                     "context": required(many(words()),"private original context"),
+                     "projection": required(FEEDBACK_PROJECTION,"exact owner disclosure"),
+                     "proposer": required(words(),"actual first model identity")},
+                    {"reviewer": required(words(),"actual independent reader identity")}),
                    "inspect_rendition": Task("Check actual local file bytes against the already assessed projection.",
                      {"text": required(words(), "approved visible text"), "caution": required(words(), "effective caution or absence"),
                       "format": required(one_of("word","pdf"), "file form"), "data": required(words(), "exact base64 bytes"),
@@ -41,3 +48,18 @@ class FolderCheck:
                 or reviewed["model"] == proposer):
             raise Failure("handover.refused", kind="FolderProjection")
         return {"reviewer": reviewed["model"]}
+
+
+class FeedbackCheck:
+    def __init__(self, assess):
+        self._assess = assess
+        self.inspect_feedback = H76_FOLDER.provides("inspect_feedback",self._inspect_feedback)
+
+    def _inspect_feedback(self, *, account, context, projection, proposer):
+        reviewer = assessed_identity(self._assess,context,projection,
+            "Independently assess the exact combined owner preview against the private originals and applicable protections. "
+            "Explicit advocate consent cannot permit a protected person's identification, even indirectly. "
+            "Consider excerpt, mark, note and metadata together. Approve only this exact disclosure.")
+        if reviewer == proposer:
+            raise Failure("handover.refused",kind="FeedbackProtection")
+        return {"reviewer":reviewer}

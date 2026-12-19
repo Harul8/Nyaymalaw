@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from nm.authority_sources.cards import ADMISSION_FIELDS, ADMISSION_RESULT, SUPPLIED_PASSAGE
 from nm.shared.folder_style import PURPOSES, STYLE
+from nm.shared.feedback import FEEDBACK_PROJECTION
 from nm.shared.cards import (Card, Task, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
                              required, step_name, whole_number, words, written_as, yes_or_no)
 
@@ -688,6 +689,7 @@ DELETION_STATUS = {
     "phase": required(one_of("prepared", "cancelled", "frozen", "accepted"), "the durable phase"),
     "challenge": optional(fingerprint(), "the preparation's confirmation challenge"),
     "expires": optional(words(), "the preparation expiry"),
+    "feedback_pending": optional(yes_or_no(),"another protected feedback view awaits clearance"),
     "deadline": optional(words(), "the original deadline after confirmation"),
 }
 
@@ -743,7 +745,10 @@ _delivery = {"delivery": required(identifier("request"), "one issue identity"), 
              "matter": optional(identifier("matter"), "the parent when a single matter was issued"),
              "browser": optional(fingerprint(), "current browser binding"),
              "view": optional(fingerprint(), "current scoped matter view"),
-             "guard": required(fingerprint(), "the live scope and declaration guard")}
+             "guard": required(fingerprint(), "the live scope and declaration guard"),
+             "feedback": optional(identifier("feedback"),"exact submitted feedback, when owner reads it"),
+             "proof": optional(fingerprint(),"current owner proof for feedback"),
+             "owner_view": optional(fingerprint(),"current protected owner view")}
 H47 = Card("H47", "Seal inspected rendition", "matter store", "export",
            "Retain exact checked file bytes and their private work identity without granting delivery.",
            {"seal": Task("Save one inspected rendition against still-current work.",
@@ -801,4 +806,35 @@ H64 = Card("H64", "Consume private issue", "matter store", "front door",
            failures=ALWAYS, side_effects="Consume or acknowledge one original issue", bound=5)
 
 
-ALL = (H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)
+FEEDBACK_FIELDS = {
+    "entry": required(label("M"), "immutable work reference"),
+    "selection": required(words(), "exact excerpt chosen by advocate"),
+    "mark": required(one_of("helpful","wrong"), "advocate's feedback"),
+    "note": required(words(), "advocate note, as given"),
+}
+FEEDBACK_SCOPE = {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS}
+FEEDBACK_RETURN = {"feedback": required(identifier("feedback"), "opaque selected feedback"),
+                   "digest": required(fingerprint(), "exact reviewed disclosure"),
+                   "projection": required(FEEDBACK_PROJECTION, "only fields the owner can see")}
+H8 = Card("H8","Feedback","matter store","front door","Review and commit only the advocate's exact selected disclosure.",
+    {"feedback_source": Task("Read the private immutable selected work.",{**FEEDBACK_SCOPE,"entry": FEEDBACK_FIELDS["entry"]},
+                              {"words":required(words(),"exact private work for selection")}),
+     "feedback_preview": Task("Review requested combined projection.",{**FEEDBACK_SCOPE, **FEEDBACK_FIELDS},FEEDBACK_RETURN),
+     "feedback_commit": Task("Commit a current explicitly confirmed selection.",
+         {**FEEDBACK_SCOPE, **FEEDBACK_FIELDS, "feedback": FEEDBACK_RETURN["feedback"], "digest": FEEDBACK_RETURN["digest"],
+          "operation": required(identifier("request"),"same explicit submission")},
+         {"feedback": FEEDBACK_RETURN["feedback"], "submitted": required(yes_or_no(),"immutable submission")})},
+    failures=ALWAYS, side_effects="One approved preview or explicit submitted feedback",bound=30)
+H13 = Card("H13","Read feedback","matter store","owner console","Return only the exact submitted feedback under current designated proof.",
+    {"feedback_list": Task("List opaque submitted feedback references.",{"proof": required(fingerprint(),"current owner proof"), "owner_view": required(fingerprint(),"current protected owner view")},
+          {"items": required(many(group(feedback=FEEDBACK_RETURN["feedback"], mark=FEEDBACK_FIELDS["mark"])),"permitted selections"),
+           "position": required(fingerprint(),"current eligible index")}),
+     "feedback_read": Task("Read one exact submitted selection.",{"proof": required(fingerprint(),"current owner proof"), "owner_view": required(fingerprint(),"current protected owner view"),
+          "feedback": FEEDBACK_RETURN["feedback"]},FEEDBACK_RETURN),
+     "feedback_guard": Task("Check the current disclosure authority without returning content.",
+          {"proof": required(fingerprint(),"current owner proof"), "owner_view": required(fingerprint(),"current protected owner view"), "feedback": FEEDBACK_RETURN["feedback"]},
+          {"position": required(fingerprint(),"current parent and approved projection"),
+           "parent": _matter, "recipient": _account})},
+    failures=ALWAYS, side_effects="None",bound=5)
+
+ALL = (H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)

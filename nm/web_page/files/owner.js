@@ -1,8 +1,10 @@
 // S26 narrow owner controls. The page sees opaque account references and numbers, never matter content.
 const at = (id) => document.getElementById(id);
 
-export function ownerPanel({ ask, newRequest, Refused }) {
-  let generation = 0, busy = false, operationsGeneration = 0;
+export function ownerPanel({ ask, newRequest, Refused, retireFeedback }) {
+  let generation = 0, busy = false, operationsGeneration = 0, selectedPanel = null;
+  const disclosed = new Set();
+  let feedbackTimer = null, feedbackChecking = false;
 
   function paragraph(parent, words) {
     const node = document.createElement("p");
@@ -80,8 +82,8 @@ export function ownerPanel({ ask, newRequest, Refused }) {
     };
   }
 
-  function draw(found) {
-    at("owner-accounts").replaceChildren();
+  function drawSettings(found) {
+    at("owner-settings").replaceChildren();
     const settings = document.createElement("section");
     settings.className = "owner-account";
     const title = document.createElement("h2");
@@ -92,7 +94,16 @@ export function ownerPanel({ ask, newRequest, Refused }) {
     button(settings, "Set trial allowance", () => changeSetting(form, found.settings, "trial"));
     button(settings, "Set daily joining limit", () => changeSetting(form, found.settings, "daily"));
     settings.append(form);
-    at("owner-accounts").append(settings);
+    at("owner-settings").append(settings);
+    if (found.approvals) {
+      for (const approval of found.approvals) paragraph(settings,`${approval.role} · version ${approval.revision} · ${approval.state} · ${approval.digest}`);
+      if (!found.approvals.length) paragraph(settings,"No recorded approved evaluation setting in the current records window.");
+    }
+    const faults=document.createElement("section"); faults.id="owner-faults"; settings.append(faults);
+  }
+
+  function draw(found) {
+    at("owner-accounts").replaceChildren();
     for (const account of found.accounts) {
       const section = document.createElement("section");
       section.className = "owner-account";
@@ -170,7 +181,7 @@ export function ownerPanel({ ask, newRequest, Refused }) {
     at("owner-incidents").replaceChildren();
     at("owner-operations-status").textContent = "Checking operational status.";
     try {
-      const found = await ask("/api/owner/operations");
+      const found = (await ask("/api/owner/panel/today")).data;
       if (current !== generation || request !== operationsGeneration) return;
       const health = found.health;
       at("owner-operations-status").textContent = health.records_problem ? "Operational attention needed"
@@ -204,13 +215,91 @@ export function ownerPanel({ ask, newRequest, Refused }) {
 
   at("owner-operations-refresh").addEventListener("click", showOperations);
 
+  async function listFeedback() {
+    const request=generation;
+    const found=(await ask("/api/owner/panel/feedback")).data;
+    if (request!==generation) return;
+    if ([...disclosed].some(ref=>!found.items.some(one=>one.feedback===ref))) {
+      await retireFeedback(); return;
+    }
+    if (selectedPanel!=="feedback") return;
+    const area=at("owner-feedback");
+    const list=document.createElement("div"), details=document.createElement("div");
+    if (!found.items.length) paragraph(list,"No eligible submitted feedback.");
+    for (const item of found.items) {
+      button(list,"Open "+item.mark+" feedback",async()=>{
+        details.replaceChildren();
+        disclosed.add(item.feedback);
+        watchFeedback();
+        try {
+          const selected=await ask("/api/owner/feedback/"+item.feedback);
+          if (request!==generation || !details.isConnected || selectedPanel!=="feedback") { await retireFeedback(); return; }
+          const heading=document.createElement("h3"); heading.textContent="Submitted feedback"; details.append(heading);
+          for (const [label,text] of [["Work",selected.projection.kind],["Mark",selected.projection.mark],
+                                     ["Excerpt",selected.projection.excerpt],["Note",selected.projection.note]]) paragraph(details,label+": "+text);
+          button(details,"Read this feedback again",()=>listFeedbackRead(item,details,request));
+          watchFeedback();
+        } catch { await retireFeedback(); }
+      });
+    }
+    area.replaceChildren(list,details);
+  }
+
+  async function listFeedbackRead(item,details,request) {
+    details.replaceChildren();
+    try {
+      const selected=await ask("/api/owner/feedback/"+item.feedback);
+      if (request!==generation || !details.isConnected) { await retireFeedback(); return; }
+      for (const [label,text] of [["Work",selected.projection.kind],["Mark",selected.projection.mark],
+                                 ["Excerpt",selected.projection.excerpt],["Note",selected.projection.note]]) paragraph(details,label+": "+text);
+      button(details,"Read this feedback again",()=>listFeedbackRead(item,details,request));
+    } catch { await retireFeedback(); }
+  }
+
+  function watchFeedback() {
+    if (feedbackTimer!==null) return;
+    feedbackTimer=setInterval(async()=>{
+      if (!disclosed.size || feedbackChecking) return;
+      feedbackChecking=true;
+      try {
+        const found=(await ask("/api/owner/panel/feedback")).data;
+        if ([...disclosed].some(ref=>!found.items.some(one=>one.feedback===ref))) await retireFeedback();
+      } catch { await retireFeedback(); }
+      finally { feedbackChecking=false; }
+    },1000);
+  }
+
+  const regions={today:"owner-operations",turns:"owner-turns",accounts:"owner-accounts",settings:"owner-settings",feedback:"owner-feedback"};
+  async function choose(panel) {
+    selectedPanel=panel; const request=++generation;
+    for (const [name,id] of Object.entries(regions)) at(id).hidden=name!==panel;
+    at("owner-status").textContent="";
+    try {
+      if (panel==="feedback") return await listFeedback();
+      if (panel==="today") return await showOperations();
+      const found=(await ask("/api/owner/panel/"+panel)).data;
+      if (request!==generation) return;
+      if (panel==="accounts") draw(found);
+      else if (panel==="settings") drawSettings(found);
+      else {
+        const area=at("owner-turns"); area.replaceChildren();
+        paragraph(area,found.reconciled?"Provider totals reconciled":"Provider reconciliation incomplete");
+        for (const event of found.events) paragraph(area,`${event.at} · ${event.part} · ${event.step} · ${event.outcome ?? event.edge}${event.code?" · "+event.code:""}${event.took!==null?" · "+event.took+" ms":""}${event.cost!==null?" · recorded cost "+event.cost:""}`);
+        if (!found.events.length) paragraph(area,"No coded activity within the records window.");
+      }
+    } catch (error) { if (request===generation) at("owner-status").textContent=error.told ?? "This panel is unavailable. Retry."; }
+  }
+  for (const button of at("owner-panels").querySelectorAll("button")) button.onclick=()=>choose(button.dataset.panel);
+
   async function show(message = "") {
     const current = ++generation;
     at("owner-panel").hidden = false;
+    if (!message) selectedPanel=null;
     try {
-      const found = await ask("/api/owner/accounts");
+      const found=(await ask("/api/owner/panel/accounts")).data;
       if (current !== generation) return;
-      draw(found);
+      draw(found); drawSettings(found);
+      if (!selectedPanel) for (const [name,id] of Object.entries(regions)) at(id).hidden=!["today","accounts","settings"].includes(name);
       if (!at("owner-operations-status").textContent)
         at("owner-operations-status").textContent = "Select Refresh operations to inspect current status.";
       at("owner-status").textContent = message;
@@ -223,8 +312,10 @@ export function ownerPanel({ ask, newRequest, Refused }) {
     }
   }
 
-  return { show, hide() {
+  return { show, hasFeedback:()=>disclosed.size>0, hide() {
     generation++;
+    selectedPanel=null; disclosed.clear(); clearInterval(feedbackTimer); feedbackTimer=null;
+    at("owner-feedback").replaceChildren(); at("owner-turns").replaceChildren(); at("owner-settings").replaceChildren();
     operationsGeneration++;
     at("owner-incidents").replaceChildren();
     at("owner-operations-status").textContent = "";

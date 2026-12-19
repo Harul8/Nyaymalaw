@@ -15,6 +15,7 @@ from nm.web_page.public import INVENTED_DEMONSTRATION
 from tests.front_door.test_s24_registration import HOME, PASSWORD, Password, _headers, nm, register, rows, settle  # noqa: F401
 from tests.front_door.test_s25_security import callback, check_of, command, overview
 from tests.front_door.test_signed_in import Person
+from tests.registered import private_mode
 
 
 def balance(person):
@@ -28,6 +29,7 @@ def owner_and_user(nm):
     owner.sign_in("second-advocate")
     user.sign_in()
     nm.accounts.designate_owner("second.advocate@example.com", "google")
+    private_mode(owner.web,HOME,"profile")
     return owner, user
 
 

@@ -10,7 +10,7 @@ import json
 import re
 import threading
 from collections import OrderedDict
-from contextlib import nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -69,6 +69,11 @@ class Guard:
     owner_authority: str | None = None
     folder_issue: bool = False
     export_issue: bool = False
+    feedback: str | None = None
+    feedback_parent: str | None = None
+    feedback_account: str | None = None
+    owner_view: str | None = None
+    owner_panel: str | None = None
     def same_authority(self, other: Guard) -> bool:
         return replace(self, position=None, view=None if self.matter is None else self.view) == replace(other, position=None, view=None if other.matter is None else other.view)
 
@@ -89,6 +94,8 @@ class Guard:
             fields.append(True)
         if self.export_issue:
             fields.append('export')
+        if self.feedback or self.owner_view:
+            fields.extend([self.feedback,self.feedback_parent,self.feedback_account,self.owner_view,self.owner_panel])
         text = json.dumps(fields, ensure_ascii=True, separators=(",", ":"))
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -146,7 +153,49 @@ class PrivateAccess:
     def owner_grant(self, delivery: str) -> bool:
         with self.lock:
             grant = self.metadata.get(delivery)
-            return bool(grant and grant.guard.owner_kind)
+            if grant:
+                return bool(grant.guard.owner_kind)
+            receipt = self.positions.read("private-issue/"+delivery) if self.positions else None
+            return bool(receipt and receipt.payload.get("owner_kind"))
+
+    @contextmanager
+    def feedback_exclusion(self, account, parent=None):
+        with ExitStack() as stack:
+            for current in sorted({one for one in (account,parent) if one}):
+                stack.enter_context(self.exclusion(current))
+            yield
+
+    def feedback_parent_open(self, account):
+        """The contributor's reversible closure preparation also denies new feedback reads."""
+        if self.positions is None or self.positions.read("account-denial/"+account) is not None:
+            return False
+        with self.db.reading() as db:
+            return db.execute("SELECT 1 FROM account_closure WHERE account=? AND (phase IN ('frozen','accepted') "
+                              "OR (phase='prepared' AND expires>?))",(account,clock.written(clock.now()))).fetchone() is None
+
+    def owner_view(self, member):
+        if member.mode != "profile" or member.confirmation:
+            raise Failure("access.not_yours")
+        return self.key.fingerprint("owner view",member.context,member.document,str(member.generation),member.account,member.session)
+
+    def owner_view_authority(self, proof, owner_view, *, expected_account=None, fresh=True):
+        self.accounts.owner_authority(proof,fresh=fresh)
+        with self.db.reading() as db:
+            return self.owner_view_authority_in(db,proof,owner_view,expected_account=expected_account,fresh=fresh)
+
+    def owner_view_authority_in(self, db, proof, owner_view, *, expected_account=None, fresh=True):
+        authority = self.accounts.owner_authority_in(db,proof,fresh=fresh)
+        rows = db.execute("SELECT * FROM private_member WHERE session=? AND state='active' AND mode='profile'",(proof,)).fetchall()
+        for row in rows:
+            member = Member(row["context"],row["document"],row["generation"],row["account"],proof,"profile",False)
+            head = self.positions.read(self._scope(member.context)) if self.positions else None
+            if ((expected_account is None or row["account"] == expected_account)
+                    and head and head.sequence == row["position"] and head.payload.get("state") == "active"
+                    and head.payload.get("document") == member.document and head.payload.get("generation") == member.generation
+                    and head.payload.get("confirmation") is False and self.owner_view(member) == owner_view):
+                self._ensure_open(member.account)
+                return authority
+        raise Failure("access.not_yours",kind="OwnerViewChanged")
 
     def _context(self, context: str) -> str:
         return self.key.fingerprint("private context", _token(context))
@@ -325,6 +374,25 @@ class PrivateAccess:
             self.db.write(lambda db: db.execute("UPDATE private_member SET mode=? WHERE context=? AND generation=? AND document=?",
                                                 (mode, member.context, member.generation, member.document)))
 
+    def require_feedback_drained(self, account, matter=None):
+        if self.positions is None:
+            raise Failure("store.busy",kind="ProtectionUnavailable")
+        for issue in self.positions.heads("private-issue/"):
+            payload = issue.payload
+            if payload.get("feedback_account") != account or (matter and payload.get("matter") != matter):
+                continue
+            outcome = self.positions.read("private-issue-outcome/"+issue.scope.removeprefix("private-issue/"))
+            if outcome and outcome.payload.get("state") == "unsent":
+                continue
+            member = payload["member"]
+            with self.db.reading() as db:
+                retired = db.execute("SELECT 1 FROM private_retirement WHERE context=? AND generation=? AND document=?",
+                                     (member["context"],member["generation"],member["document"])).fetchone()
+            head = self.positions.read(self._scope(member["context"]))
+            if not retired or head is None or (head.payload.get("state") == "active" and
+                    head.payload.get("generation") == member["generation"] and head.payload.get("document") == member["document"]):
+                raise Failure("store.busy",kind="PrivateDrainPending")
+
     def require_drained(self, account: str, permitted: Member | None = None) -> None:
         """Caller retains the account exclusion through the later freeze.
 
@@ -396,12 +464,16 @@ class PrivateAccess:
         with self.exclusion(account), self.lock:
             if self.positions is None:
                 raise Failure("store.busy", kind="ProtectionUnavailable")
+            feedback_issues = [one.scope.removeprefix("private-issue/") for one in self.positions.heads("private-issue/")
+                               if one.payload.get("feedback_account") == account and (matter is None or one.payload.get("matter") == matter)]
             self.positions.dispose_private(receipt, self.account_reference(account))
+            if feedback_issues:
+                self.db.write(lambda db: db.executemany("DELETE FROM private_issue WHERE id=?",((one,) for one in feedback_issues)))
             for delivery, grant in tuple(self.metadata.items()):
                 if grant.guard.member.account == account:
                     self.metadata.pop(delivery)
             if matter:
-                self.db.write(lambda db: db.execute("DELETE FROM private_issue WHERE account=? AND matter=?", (account, matter)))
+                self.db.write(lambda db: db.execute("DELETE FROM private_issue WHERE matter=?", (matter,)))
                 return
             with self.db.reading() as db:
                 active = db.execute("SELECT * FROM private_member WHERE account=? AND state='active'", (account,)).fetchall()
@@ -438,7 +510,7 @@ class PrivateAccess:
         for prefix in ("private-issue/", "private-issue-outcome/"):
             for item in self.positions.heads(prefix):
                 if item.payload.get("matter") is not None:
-                    pending.add((item.payload.get("account"), item.payload["matter"]))
+                    pending.add((item.payload.get("feedback_account") or item.payload.get("account"), item.payload["matter"]))
         return pending
 
     def reconcile_matter(self, receipt) -> None:
@@ -541,9 +613,11 @@ class PrivateAccess:
                     self.metadata.popitem(last=False)
             return ""
         evidence = {"guard": guard.digest, "digest": self.key.fingerprint("exact delivery", delivery, digest), "caution": guard.caution if matter_issue else "",
-                    "matter": guard.matter, "view": guard.view, "position": guard.position, "account": guard.member.account,
+                    "matter": guard.feedback_parent or guard.matter, "view": guard.view, "position": guard.position, "account": guard.member.account,
                     "rendition": manifest, "requires_declaration": guard.declaration_required, "owner_kind": guard.owner_kind,
                     "member": {"context": guard.member.context, "document": guard.member.document, "generation": guard.member.generation}}
+        if guard.feedback:
+            evidence.update(feedback=guard.feedback,feedback_account=guard.feedback_account,owner_view=guard.owner_view)
         if guard.folder_issue:
             evidence["folder_issue"] = True
         if guard.export_issue:
@@ -551,16 +625,16 @@ class PrivateAccess:
         receipt = self.positions.commit("private-issue/" + delivery, 0, "issue/" + delivery, evidence)
         if receipt.payload != evidence:
             raise Failure("store.busy")
-        with self.exclusion(guard.member.account), self.lock:
+        with self.feedback_exclusion(guard.member.account,guard.feedback_account), self.lock:
             self._ensure_open(guard.member.account)
-            if guard.matter and self.positions.read("matter-denial/" + guard.matter) is not None:
+            if (parent := guard.feedback_parent or guard.matter) and self.positions.read("matter-denial/" + parent) is not None:
                 raise Failure("access.not_yours")
             if self.positions.replay("issue/" + delivery) != receipt:
                 raise Failure("store.busy")
             member = guard.member
             self.db.write(lambda db: db.execute(
                 "INSERT INTO private_issue VALUES (?,?,?,?,?,?,?,?,?,?,0,0,0)",
-                (delivery, member.context, member.generation, member.document, member.account, guard.matter,
+                (delivery, member.context, member.generation, member.document, member.account, guard.feedback_parent or guard.matter,
                  self.key.lock(digest, f"private issue/{delivery}/digest"), guard.digest,
                  int(matter_issue), clock.written(clock.now()))))
         return receipt.payload["digest"]
@@ -587,7 +661,8 @@ class PrivateAccess:
             raise Failure("access.not_yours")
         self.positions.commit("private-issue-outcome/" + delivery, 0, "unsent/" + delivery,
                               {"state": "unsent", "guard": row["guard"], "digest": protected["digest"],
-                               "account": guard.member.account, "matter": protected["matter"], "issued_at": row["at"]})
+                               "account": guard.member.account, "matter": protected["matter"], "issued_at": row["at"],
+                               **({"feedback_account":protected["feedback_account"]} if protected.get("feedback_account") else {})})
 
     def reveal(self, delivery: str, guard: Guard) -> str:
         grant = self.metadata.get(delivery)
@@ -618,7 +693,8 @@ class PrivateAccess:
             raise Failure("access.not_yours")
         self.positions.commit("private-issue-outcome/" + delivery, 0, "confirm/" + delivery,
                               {"state": "confirmed", "guard": row["guard"], "digest": protected["digest"],
-                               "account": member.account, "matter": protected["matter"], "issued_at": row["at"]})
+                               "account": member.account, "matter": protected["matter"], "issued_at": row["at"],
+                               **({"feedback_account":protected["feedback_account"]} if protected.get("feedback_account") else {})})
         self.db.write(lambda db: db.execute("UPDATE private_issue SET confirmed=1 WHERE id=?", (delivery,)))
 
     def issue(self, delivery: str, member: Member):
@@ -628,7 +704,8 @@ class PrivateAccess:
                 raise Failure("access.not_yours")
             return ({"matter_issue": grant.matter_issue, "content_issue": False, "guard": grant.guard.digest},
                     {"matter": grant.guard.matter, "view": grant.guard.view, "requires_declaration": grant.guard.declaration_required,
-                     "owner_kind": grant.guard.owner_kind, "folder_issue": grant.guard.folder_issue})
+                     "owner_kind": grant.guard.owner_kind, "folder_issue": grant.guard.folder_issue,
+                     "owner_panel":grant.guard.owner_panel})
         with self.db.reading() as db:
             row = db.execute("SELECT * FROM private_issue WHERE id=?", (delivery,)).fetchone()
         if row is None or (row["context"], row["generation"], row["document"], row["account"]) != (

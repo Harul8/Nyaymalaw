@@ -194,7 +194,11 @@ def test_expired_unapplied_downward_revision_leaves_visible_accounting_uncertain
         # Fresh owner view shows the last recorded subtotal, with explicit P12 uncertainty.
         session = access.enter("google", "uncertain-owner", "uncertain-owner@example.test",
                                confirmed=True, issuer="https://google.example.test")
-        view = Console(access).overview(access.owner_proof(session))
+        context,document="a"*32,"b"*32
+        access.private.register(context,document,session)
+        access.private.mode(context,document,session,"profile")
+        current=access.private.owner_view(access.private.member(context,document,session))
+        view = Console(access).overview(access.owner_proof(session),current)
         assert not view["actual_reconciled"] and view["accounts"][0]["actual"]["known"] == 12
         assert len(adapter.started) == 1
     with clock.set_to(cutoff.replace(year=cutoff.year + 1)):

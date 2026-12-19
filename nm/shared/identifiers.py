@@ -13,7 +13,7 @@ from nm.shared import clock
 
 #: What may have an identifier. A new kind of thing is added here.
 WORDS = frozenset({"user", "matter", "entry", "paper", "file", "turn", "step", "job", "event", "call", "request", "session", "hold",
-                   "sending", "folder"})
+                   "sending", "folder", "feedback"})
 #: No 0, 1, l or o, which are misread when an identifier is copied by hand.
 _LETTERS = "23456789abcdefghijkmnpqrstuvwxyz"
 _LENGTH = 16

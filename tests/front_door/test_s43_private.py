@@ -368,6 +368,7 @@ def test_st43_owner_metadata_rechecks_designation_before_actual_write_and_reveal
     owner.sign_in()
     other.sign_in("second-advocate")
     nm.accounts.designate_owner("first.advocate@example.com", "google")
+    private_mode(owner.web,HOME,"profile")
     first = owner.web.get("/api/owner/accounts")
     assert first.status_code == 200
     assert "second.advocate@example.com" in first.text

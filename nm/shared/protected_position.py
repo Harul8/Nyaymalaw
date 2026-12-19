@@ -136,7 +136,8 @@ class Positions:
             for prefix in ("private-issue/", "private-issue-outcome/"):
                 for raw in db.execute("SELECT * FROM position WHERE substr(scope,1,?)=?", (len(prefix), prefix)).fetchall():
                     item = self._position(raw)
-                    if item.payload.get("account") == account and (matter is None or item.payload.get("matter") == matter):
+                    if ((item.payload.get("account") == account or item.payload.get("feedback_account") == account)
+                            and (matter is None or item.payload.get("matter") == matter)):
                         db.execute("DELETE FROM position WHERE scope=? AND sequence=?", (item.scope, item.sequence))
             if matter is not None:
                 return

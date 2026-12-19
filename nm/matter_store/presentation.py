@@ -44,13 +44,22 @@ class Presentation:
                     self._key.lock(data, f"rendition/{rendition}/bytes"), moment_now()))
         return {"rendition": rendition}
 
-    def _scope_issue(self, db, account, matter, browser, view):
+    def _scope_issue(self, db, account, matter, browser, view, feedback=None, proof=None, owner_view=None):
+        if feedback:
+            if not proof or not owner_view or browser or view:
+                raise Failure("access.not_yours")
+            self._owner_feedback(proof,owner_view,expected_account=account)
+            selected = self._permitted_feedback(db,feedback)
+            if selected["matter"] != matter:
+                raise Failure("access.not_yours")
+            return selected
         self._check_scope(db, {"account": account, "matter": matter})
         if matter:
             self._check_view(db, {"account": account, "matter": matter, "browser": browser, "view": view})
 
-    def _issue_prepare(self, db, *, delivery, account, guard, digest, rendition, caution, matter=None, browser=None, view=None):
-        self._scope_issue(db, account, matter, browser, view)
+    def _issue_prepare(self, db, *, delivery, account, guard, digest, rendition, caution, matter=None, browser=None, view=None, feedback=None, proof=None, owner_view=None):
+        selected = self._scope_issue(db,account,matter,browser,view,feedback,proof,owner_view)
+        self._feedback_manifest(rendition,feedback,selected)
         if db.execute("SELECT 1 FROM private_delivery WHERE id=?", (delivery,)).fetchone():
             raise Failure("access.not_yours")
         db.execute("INSERT INTO private_delivery VALUES (?,?,?,?,?,?,?,?,?,?,'possible')",
@@ -58,22 +67,31 @@ class Presentation:
                     self._key.lock(rendition, f"delivery/{delivery}/rendition"), caution, moment_now()))
         return {}
 
-    def _current_issue(self, db, delivery, account, guard, matter, browser, view):
-        self._scope_issue(db, account, matter, browser, view)
+    @staticmethod
+    def _feedback_manifest(rendition,feedback,selected):
+        manifest=json.loads(rendition)
+        owner_copy=manifest.get("channel","").startswith("/api/owner/feedback/")
+        if owner_copy != bool(feedback) or (feedback and (not selected or manifest.get("feedback") != feedback
+                or manifest.get("digest") != selected["digest"] or manifest.get("channel") != "/api/owner/feedback/"+feedback)):
+            raise Failure("access.not_yours")
+
+    def _current_issue(self, db, delivery, account, guard, matter, browser, view, feedback=None, proof=None, owner_view=None):
+        selected = self._scope_issue(db,account,matter,browser,view,feedback,proof,owner_view)
         row = db.execute("SELECT * FROM private_delivery WHERE id=?", (delivery,)).fetchone()
         if row is None or (row["account"], row["matter"], row["browser"], row["view"], row["guard"]) != (
                 account, matter, browser, view, guard):
             raise Failure("access.not_yours")
+        self._feedback_manifest(self._unlock(row["rendition"],"delivery",delivery,"rendition"),feedback,selected)
         return row
 
-    def _issue_consume(self, db, *, delivery, account, guard, matter=None, browser=None, view=None):
-        row = self._current_issue(db, delivery, account, guard, matter, browser, view)
+    def _issue_consume(self, db, *, delivery, account, guard, matter=None, browser=None, view=None, feedback=None, proof=None, owner_view=None):
+        row = self._current_issue(db, delivery, account, guard, matter, browser, view, feedback, proof, owner_view)
         if row["state"] != "possible":
             raise Failure("access.not_yours")
         db.execute("UPDATE private_delivery SET state='consumed' WHERE id=?", (delivery,))
         return {}
 
-    def _issue_confirm(self, db, *, delivery, account, guard, matter=None, browser=None, view=None):
+    def _issue_confirm(self, db, *, delivery, account, guard, matter=None, browser=None, view=None, feedback=None, proof=None, owner_view=None):
         row = db.execute("SELECT * FROM private_delivery WHERE id=?", (delivery,)).fetchone()
         if (row is None or (row["account"], row["matter"], row["browser"], row["view"], row["guard"]) != (
                 account, matter, browser, view, guard) or row["state"] not in ("consumed", "confirmed")):
@@ -81,7 +99,7 @@ class Presentation:
         db.execute("UPDATE private_delivery SET state='confirmed' WHERE id=?", (delivery,))
         return {}
 
-    def _issue_unsent(self, db, *, delivery, account, guard, matter=None, browser=None, view=None):
+    def _issue_unsent(self, db, *, delivery, account, guard, matter=None, browser=None, view=None, feedback=None, proof=None, owner_view=None):
         # A terminal pre-write outcome identifies the old issue precisely.
         # Its old view need not still be open.
         row = db.execute("SELECT * FROM private_delivery WHERE id=?", (delivery,)).fetchone()

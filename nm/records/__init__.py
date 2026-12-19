@@ -57,6 +57,12 @@ def _operational_snapshot() -> dict[str, Any]:
 operational_snapshot = H74.provides("inspect", _operational_snapshot)
 
 
+def owner_coded_activity():
+    if _book._database is None:
+        raise Failure("records.unwritable")
+    return _book.operations.owner_coded_activity()
+
+
 def _anonymize_closed(**fields) -> dict[str, str]:
     # A caller with no opened P12 store has no evidence of diagnostic cleanup.
     # Both real program entry points replay the receipt against the actual store.

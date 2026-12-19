@@ -69,7 +69,7 @@ def _request():
 
 
 @contextmanager
-def _exercise(tmp_path, documents=(NOTICE, TWIN), select=lambda text: text, *, target=None, folder_assessor=None, **reader_settings):
+def _exercise(tmp_path, documents=(NOTICE, TWIN), select=lambda text: text, *, target=None, folder_assessor=None, feedback_assessor=None, **reader_settings):
     folder = tmp_path / "store"
     key = installation.make_store(folder)
     positions = Positions.make(tmp_path / "positions.db", Key.new())
@@ -94,7 +94,8 @@ def _exercise(tmp_path, documents=(NOTICE, TWIN), select=lambda text: text, *, t
         return select(text)
 
     case.reader = Reader(frozenset(map(_digest, documents)), scan, scanner="offline-1", policy="training-1", cite=cite, **reader_settings)
-    folder_args = {"positions": positions, "folder_assessor": folder_assessor} if folder_assessor is not None else {}
+    folder_args = {"positions": positions, "folder_assessor": folder_assessor, "feedback_assessor": feedback_assessor,
+                   "owner_authority": accounts.private.owner_view_authority,"feedback_parent": accounts.private.feedback_parent_open} if folder_assessor is not None or feedback_assessor is not None else {}
     case.kept = (matter_store.MatterStore.on_target(target.target("matters"), key, reader=case.reader, **folder_args) if target
                  else matter_store.MatterStore.in_folder(folder, key, reader=case.reader, **folder_args))
     case.store = matter_store.asked_by_card(case.kept)

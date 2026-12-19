@@ -39,8 +39,8 @@ def rendition(path: str, body: bytes, stream: bool = False) -> dict:
     if not isinstance(payload, dict):
         raise Failure("handover.refused")
     found = {"channel": path}
-    for field in ("last", "revision", "entry_last", "matter", "number", "edition", "request", "paper", "entry", "turn", "root", "rendition", "projection", "digest", "format"):
-        if field in payload:
+    for field in ("last", "revision", "entry_last", "matter", "number", "edition", "request", "paper", "entry", "turn", "root", "rendition", "projection", "digest", "format", "feedback"):
+        if field in payload and not (field == "projection" and isinstance(payload[field],dict)):
             found[field] = payload[field]
     if "entries" in payload:
         found["entries"] = [one["number"] for one in payload["entries"]]
@@ -98,10 +98,13 @@ class PrivateBoundary:
         selected = _MATTER_PATH.match(path)
         matter = selected[1] if selected else None
         declaration_required = bool(matter and not path.endswith("/progress"))
-        owner_kind = ("fresh" if path == "/api/owner/operations" or scope["method"] == "POST" else "current") if path.startswith("/api/owner/") else None
+        owner_panel = path.removeprefix("/api/owner/panel/") if path.startswith("/api/owner/panel/") else {
+            "/api/owner/accounts":"accounts","/api/owner/operations":"today","/api/owner/settings":"settings"}.get(path)
+        feedback = path.removeprefix("/api/owner/feedback/") if path.startswith("/api/owner/feedback/") else None
+        owner_kind = ("current" if owner_panel=="accounts" and scope["method"]=="GET" else "fresh") if path.startswith("/api/owner/") else None
 
         def current():
-            return self.door.private_guard(context, document, session, matter_issue, matter, declaration_required, owner_kind, folder_issue, export_issue)
+            return self.door.private_guard(context, document, session, matter_issue, matter, declaration_required, owner_kind, folder_issue, export_issue, feedback, owner_panel)
 
         def retry_projection(earlier, later):
             # A stale metadata GET during a same-document mode switch has
@@ -121,7 +124,7 @@ class PrivateBoundary:
                 if error.kind == "NotOwner":
                     return await JSONResponse({"told": told("access.not_yours")}, status_code=404)(scope, receive, send)
                 if error.kind == "FreshOwnerProof":
-                    words = "Sign in again through the designated provider to inspect operations." if path == "/api/owner/operations" else "Sign in again through the designated provider before changing an account."
+                    words = "Sign in again through the designated provider to inspect operations." if owner_panel == "today" else "Sign in again through the designated provider before changing an account."
                     return await JSONResponse({"told": words}, status_code=403)(scope, receive, send)
                 if error.kind == "PrivateScopeNotFound":
                     return await JSONResponse({"told": told("access.not_yours")}, status_code=404)(scope, receive, send)
@@ -138,7 +141,7 @@ class PrivateBoundary:
 
         start, started, stopped = None, False, False
         is_stream = path.endswith("/progress")
-        content_issue = declaration_required or path == "/api/papers/dictate" or (folder_issue and scope["method"] == "GET")
+        content_issue = bool(feedback) or declaration_required or path == "/api/papers/dictate" or (folder_issue and scope["method"] == "GET")
         async def hold(retry=False, error=None):
             nonlocal started, stopped
             stopped = True
@@ -241,7 +244,7 @@ class PrivateBoundary:
                     if not self.door._commands.acquire(timeout=2):
                         raise Failure("store.busy")
                     try:
-                        with (self.door.private.owner_exclusion() if owner_kind else nullcontext()), self.door.private.exclusion(guard.member.account), self.door.private.lock:
+                        with (self.door.private.owner_exclusion() if owner_kind else nullcontext()), self.door.private.feedback_exclusion(guard.member.account,guard.feedback_account), self.door.private.lock:
                             fresh = current()
                             if fresh.digest != guard.digest:
                                 if prepared:
@@ -265,7 +268,7 @@ class PrivateBoundary:
                 records.record_failure(error, part="front door", step="H65 issue")
                 if prepared:
                     try:
-                        with self.door.private.exclusion(guard.member.account), self.door.private.lock:
+                        with self.door.private.feedback_exclusion(guard.member.account,guard.feedback_account), self.door.private.lock:
                             self.door.cancel_unsent_issue(delivery, guard, session)
                     except Failure as refusal:
                         records.record_failure(refusal, part="front door", step="H65 issue")

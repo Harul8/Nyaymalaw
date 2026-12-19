@@ -99,6 +99,11 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                         return JSONResponse({"told": "Template assessment is not currently available. Your original has not been saved; retry after clearance."}, status_code=503)
                     if error.kind == "FolderProjection":
                         return JSONResponse({"told": "NM could not approve a safe presentation projection. Separate the general instructions and try again."}, status_code=400)
+                if name.startswith("H2 feedback_") and isinstance(error,Failure):
+                    if error.kind in ("FeedbackChanged","RequestConflict"):
+                        return JSONResponse({"told":"The feedback selection or note changed. Review a new preview before sending."},status_code=409)
+                    if error.kind in ("FeedbackProtection","FeedbackSelection","FeedbackUnavailable"):
+                        return JSONResponse({"told":"NM could not approve this owner disclosure. Choose a safe selection and note, then preview again."},status_code=400)
                 return otherwise(code) if otherwise else JSONResponse({"told": told(code)}, status_code=_STATUS.get(code, 500))
 
     # -------------------------------------------------------------------------------------------------------------- signing in ---
@@ -323,13 +328,21 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
     def allowance_balance(request: Request) -> Response:
         return answer(request, "H52 balance", H52.bound, door.balance)
 
+    @router.get("/api/owner/panel/{panel}")
+    def owner_panel(request: Request, panel: str) -> Response:
+        return answer(request,"H58 panel",10,lambda _: door.owner_panel(request.cookies[SESSION],request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,""),panel))
+
+    @router.get("/api/owner/feedback/{feedback}")
+    def owner_feedback(request: Request, feedback: str) -> Response:
+        return answer(request,"H13 feedback_read",5,lambda _: door.owner_feedback(request.cookies[SESSION],request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,""),feedback))
+
     @router.get("/api/owner/accounts")
     def owner_accounts(request: Request) -> Response:
-        return answer(request, "H59 overview", H59.bound, lambda _: door.owner_overview(request.cookies[SESSION]))
+        return answer(request, "H59 overview", H59.bound, lambda _: door.owner_overview(request.cookies[SESSION],request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,"")))
 
     @router.get("/api/owner/operations")
     def owner_operations(request: Request) -> Response:
-        return answer(request, "H74 inspect", H74.bound, lambda _: door.owner_operations(request.cookies[SESSION]))
+        return answer(request, "H74 inspect", H74.bound, lambda _: door.owner_operations(request.cookies[SESSION],request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,"")))
 
     @router.post("/api/owner/accounts")
     async def owner_adjust(request: Request) -> Response:
@@ -349,7 +362,7 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                     raise ValueError
             except (ValueError, RecursionError):
                 raise Failure("handover.refused") from None
-            return door.owner_adjust(request.cookies[SESSION], account, fields)
+            return door.owner_adjust(request.cookies[SESSION],account,request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,""),fields)
         return await run_sync(lambda: answer(request, "H59 adjust", H59.bound, apply, change=True))
 
     @router.post("/api/owner/settings")
@@ -369,7 +382,7 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                     raise ValueError
             except (ValueError, RecursionError):
                 raise Failure("handover.refused") from None
-            return door.owner_settings(request.cookies[SESSION], account, fields)
+            return door.owner_settings(request.cookies[SESSION],account,request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,""),fields)
         return await run_sync(lambda: answer(request, "H59 settings", H59.bound, apply, change=True))
 
     @router.get("/api/account-security")
@@ -654,6 +667,42 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             door.verify_read(session,scope)
             return result
         return await run_sync(lambda: answer(request,"H2 export",60,render,change=True,need="reading"))
+
+    @router.get("/api/matters/{matter}/feedback/source")
+    def feedback_source(request: Request, matter: str, entry: str) -> Response:
+        def read(account):
+            scope = door.read_scope(request.cookies[SESSION],account,matter,request.headers.get(READ_VIEW))
+            return door.feedback_source(**scope,entry=entry)
+        return answer(request,"H8 feedback_source",1,read)
+
+    @router.post("/api/matters/{matter}/feedback/{action}")
+    async def matter_feedback(request: Request, matter: str, action: str) -> Response:
+        if action not in ("preview","commit"):
+            return Response(status_code=404)
+        if request.headers.get("content-type", "").split(";",1)[0] != "application/json":
+            return Response(status_code=415)
+        raw = bytearray()
+        async for part in request.stream():
+            if len(raw)+len(part)>96000:
+                return Response(status_code=413)
+            raw.extend(part)
+        def apply(account):
+            try:
+                given = json.loads(raw,object_pairs_hook=_unique_fields)
+                expected = {"version","view","entry","selection","mark","note"}
+                if action == "commit":
+                    expected |= {"feedback","digest","operation"}
+                if not isinstance(given,dict) or set(given)!=expected:
+                    raise ValueError
+            except (ValueError,RecursionError):
+                raise Failure("handover.refused") from None
+            session = request.cookies[SESSION]
+            scoped = door.view_fields(session,given)
+            door.verify_read(session,dict(account=account,matter=matter,browser=scoped["browser"],view=scoped["view"]))
+            if action == "commit":
+                return door.confirm_feedback(session,account,matter,scoped)
+            return door.feedback_preview(account=account,matter=matter,**scoped)
+        return await run_sync(lambda: answer(request,"H2 feedback_"+action,30,apply,change=True,need="new"))
 
     @router.get("/api/matters/{matter}/entries/{number}/sources/{source}")
     def passage(request: Request, matter: str, number: int, source: int) -> Response:

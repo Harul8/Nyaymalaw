@@ -6,6 +6,7 @@ import { papers, originalMedia, originalNotes, retireAudio } from "/static/paper
 import { emailAccess } from "/static/email-access.js";
 import { account } from "/static/account.js";
 import { ownerPanel } from "/static/owner.js";
+import { feedbackControl } from "/static/feedback.js";
 import { folderPanel } from "/static/folder.js";
 import { privateAccess, privateStream } from "/static/private-access.js";
 
@@ -212,6 +213,11 @@ function showEntry(entry) {
       one.append(controls);
     } else if (entry.whose === "reply" && entry.export_state === "held") {
       one.append(made("p", "The private response is available. Ask NM to check a safe outward copy before downloading.", "told"));
+    }
+    if (entry.whose === "reply") {
+      one.append(feedbackControl({entry:entry.number,ask,newRequest,Refused,
+        scope:()=>({matter:page.matter,view:page.view,version:COMMAND_VERSION,epoch:privacy.epoch()}),
+        current:captured=>captured.matter===page.matter && captured.view===page.view && captured.epoch===privacy.epoch()}));
     }
   }
   at("conversation").append(one);
@@ -762,6 +768,16 @@ async function deletionResult(result, attempt) {
   attempt.phase = result.phase;
   if (result.phase === "prepared") {
     attempt.challenge = result.challenge;
+    if (result.feedback_pending) {
+      stopFollowing();
+      maskMatter();
+      at("delete-target").textContent="";
+      at("delete-proof").replaceChildren();
+      at("delete-status").textContent="A private feedback view is clearing. This preparation is reversible. Retry before confirming.";
+      at("delete-next").textContent="Retry preparation";
+      attempt.phase="preparing";
+      return;
+    }
     if (privacy.enabled() && !page.confirmation) {
       attempt = await enterConfirmation(attempt, "deletion");
       if (!attempt) return;
@@ -841,8 +857,9 @@ at("delete-cancel").addEventListener("click", () => deletionAction(true));
 at("delete-dialog").addEventListener("cancel", event => { event.preventDefault(); });
 
 async function prepareClosure() {
-  if (closureAttempt) return;
-  let attempt = closureAttempt = { operation: newRequest(), person: page.person };
+  if (closureAttempt && !closureAttempt.preparing) return;
+  let attempt = closureAttempt ?? { operation: newRequest(), person: page.person };
+  closureAttempt=attempt;
   at("closure-told").textContent = "";
   at("closure-proof").replaceChildren();
   at("closure-confirm").disabled = true;
@@ -851,6 +868,15 @@ async function prepareClosure() {
     const found = await ask("/api/closure/prepare", {operation: attempt.operation});
     if (closureAttempt !== attempt) return;
     attempt.challenge = found.challenge;
+    if (found.feedback_pending) {
+      attempt.preparing=true;
+      at("closure-confirm").textContent="Retry preparation";
+      at("closure-confirm").disabled=false;
+      at("closure-told").textContent="A private feedback view is clearing. This preparation is reversible. Retry before confirming.";
+      return;
+    }
+    attempt.preparing=false;
+    at("closure-confirm").textContent="Confirm account closure";
     if (privacy.enabled()) {
       attempt = await enterConfirmation(attempt, "closure");
       if (!attempt) return;
@@ -863,6 +889,7 @@ async function prepareClosure() {
 async function confirmClosure() {
   const attempt = closureAttempt;
   if (!attempt || attempt.person !== page.person) return;
+  if (attempt.preparing) { await prepareClosure(); return; }
   at("closure-confirm").disabled = at("closure-cancel").disabled = true;
   try {
     const done = await prove(attempt, "close_proof");
@@ -1467,7 +1494,8 @@ const accountView = account({ ask, newRequest, Refused, reload: refreshAccount, 
                                 }
                                 at("work").hidden = false; refreshAccount("work-banner").catch(() => {});
                               } });
-const ownerView = ownerPanel({ ask, newRequest, Refused });
+const ownerView = ownerPanel({ ask, newRequest, Refused,
+  retireFeedback:async()=>{ if (privacy.active()) await privacy.retire(); privateWaiting("Feedback access changed. Reopen NM after the private view clears."); } });
 const folderView = folderPanel({ask, newRequest, epoch: () => privacy.epoch()});
 
 at("open-owner").addEventListener("click", async () => {
@@ -1483,6 +1511,10 @@ at("open-owner").addEventListener("click", async () => {
   ownerView.show();
 });
 at("owner-back").addEventListener("click", async () => {
+  if (ownerView.hasFeedback() && privacy.enabled()) {
+    if (await privacy.retire()) await begin();
+    return;
+  }
   ownerView.hide();
   if (privacy.enabled()) { await privacy.mode("workspace"); return begin(); }
   at("work").hidden = false;
@@ -1490,6 +1522,10 @@ at("owner-back").addEventListener("click", async () => {
 });
 
 async function openProfile() {
+  if (ownerView.hasFeedback() && privacy.enabled()) {
+    if (await privacy.retire()) await begin();
+    return;
+  }
   if (privacy.enabled()) {
     navigation++;
     maskMatter();

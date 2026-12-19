@@ -9,7 +9,7 @@ import threading
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager, nullcontext
 from functools import partial
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -22,8 +22,8 @@ from nm.front_door.private_access import Guard
 from nm.front_door.words import told
 from nm.export import Export, H9
 from nm.gateway.cards import H33
-from nm.owner_console import Console, H59
-from nm.matter_store.cards import H48
+from nm.owner_console import Console, H58, H59
+from nm.matter_store.cards import H8, H13, H48
 from nm.turn_runner.cards import H6, H69
 from nm.shared.cards import fingerprint
 from nm.shared import clock, identifiers, labels
@@ -69,7 +69,11 @@ class Door:
         self.sign_out = H1.provides("sign_out", self._sign_out)
         self.register = H51.provides("settle", self._settle)
         self.security_request = H56.provides("request", self._security_request)
-        self._console = Console(parts.accounts)
+        self._console = Console(parts.accounts, parts.store)
+        self._owner_panel = H58.uses("panel",self._console.panel)
+        self.feedback_source = H8.uses("feedback_source",parts.store.feedback_source)
+        self.feedback_preview = H2.provides("feedback_preview", H8.uses("feedback_preview",parts.store.feedback_preview))
+        self.feedback_commit = H2.provides("feedback_commit", H8.uses("feedback_commit",parts.store.feedback_commit))
         self._owner_adjust = H59.uses("adjust", self._console.adjust)
         self._owner_settings = H59.uses("settings", self._console.change_settings)
         self._balance = H52.uses("balance", parts.accounts.allowance.read)
@@ -195,22 +199,44 @@ class Door:
         self.allows(account, "reading")
         return self._balance(account=account)
 
-    def owner_overview(self, session: str) -> dict[str, Any]:
+    def confirm_feedback(self, session, account, matter, fields):
+        with self.command(session,account):
+            self.allows(account,"new")
+            self.verify_read(session,dict(account=account,matter=matter,browser=fields["browser"],view=fields["view"]))
+            return self.feedback_commit(account=account,matter=matter,**fields)
+
+    def owner_panel(self, session: str, context: str, document: str, name: str):
         proof = self._parts.accounts.owner_proof(session)
-        return self._console.overview(proof)
+        view = self.private.owner_view(self.private.member(context,document,session))
+        found = self._owner_panel(proof=proof,panel=name,owner_view=view)
+        return {"panel":found["panel"],"data": json.loads(found["payload"])}
 
-    def owner_operations(self, session: str) -> dict[str, Any]:
-        return self._console.operations(self._parts.accounts.owner_proof(session))
+    def owner_feedback(self, session: str, context: str, document: str, feedback: str):
+        proof = self._parts.accounts.owner_proof(session)
+        view = self.private.owner_view(self.private.member(context,document,session))
+        return self._console.feedback(proof,view,feedback)
 
-    def owner_adjust(self, session: str, account: str, fields: dict[str, Any]) -> dict[str, Any]:
+    def owner_overview(self, session: str, context: str, document: str) -> dict[str, Any]:
+        proof = self._parts.accounts.owner_proof(session)
+        view = self.private.owner_view(self.private.member(context,document,session))
+        return self._console.overview(proof,view)
+
+    def owner_operations(self, session: str, context: str, document: str) -> dict[str, Any]:
+        proof = self._parts.accounts.owner_proof(session)
+        view = self.private.owner_view(self.private.member(context,document,session))
+        return self._console.operations(proof,view)
+
+    def owner_adjust(self, session: str, account: str, context: str, document: str, fields: dict[str, Any]) -> dict[str, Any]:
         with self.command(session, account):
             proof = self._parts.accounts.owner_proof(session)
-            return self._owner_adjust(proof=proof, **fields)
+            view = self.private.owner_view(self.private.member(context,document,session))
+            return self._owner_adjust(proof=proof,owner_view=view,**fields)
 
-    def owner_settings(self, session: str, account: str, fields: dict[str, Any]) -> dict[str, Any]:
+    def owner_settings(self, session: str, account: str, context: str, document: str, fields: dict[str, Any]) -> dict[str, Any]:
         with self.command(session, account):
             proof = self._parts.accounts.owner_proof(session)
-            return self._owner_settings(proof=proof, **fields)
+            view = self.private.owner_view(self.private.member(context,document,session))
+            return self._owner_settings(proof=proof,owner_view=view,**fields)
 
     def allows(self, account: str, need: str) -> None:
         """Checked again on every request: what the account may do now, given where it stands."""
@@ -320,12 +346,23 @@ class Door:
                     db.execute("INSERT INTO deletion_selection VALUES (?,?,?,?,?,?,?,?,?,NULL)",
                                (operation, account, session_mark, matter, revision, view, prepared["challenge"], state(db, account)["revision"], prepared["expires"]))
             accounts._database.write(remember)
+            if self.protected_private:
+                try:
+                    self.private.require_feedback_drained(account,matter)
+                except Failure as held:
+                    if held.kind != "PrivateDrainPending":
+                        raise
+                    return prepared | {"feedback_pending":True}
             return prepared
 
     def _delete_confirm(self, *, account: str, session: str, operation: str, challenge: str, proof: str, permitted=None) -> dict[str, Any]:
         with self.private.exclusion(account):
             if self.protected_private:
                 self.private.require_drained(account, permitted)
+                with self._parts.accounts._database.reading() as db:
+                    selected = db.execute("SELECT matter FROM deletion_selection WHERE operation=? AND account=?",(operation,account)).fetchone()
+                if selected:
+                    self.private.require_feedback_drained(account,selected["matter"])
             return self._delete_effect(account=account, session=session, operation=operation, challenge=challenge, proof=proof)
 
     def confirm_private_deletion(self, permitted, **fields):
@@ -394,8 +431,16 @@ class Door:
         raise Failure("access.not_yours")
 
     def _closure_prepare(self, *, account, session, operation):
-        with self.command(session, account):
-            return self._parts.accounts.closure.prepare(account, session, operation)
+        with self.command(session,account),self.private.exclusion(account):
+            found=self._parts.accounts.closure.prepare(account,session,operation)
+            if self.protected_private and found["phase"]=="prepared":
+                try:
+                    self.private.require_feedback_drained(account)
+                except Failure as held:
+                    if held.kind != "PrivateDrainPending":
+                        raise
+                    return found | {"feedback_pending":True}
+            return found
 
     def _closure_cancel(self, *, account, session, operation, challenge):
         with self.command(session, account):
@@ -405,6 +450,7 @@ class Door:
         with self.command(session, account), self.private.exclusion(account):
             if self.protected_private:
                 self.private.require_drained(account, permitted)
+                self.private.require_feedback_drained(account)
             frozen = self._parts.accounts.closure.freeze(account, session, operation, challenge, proof)
         return self._finish_closure(account, operation, frozen)
 
@@ -420,7 +466,8 @@ class Door:
 
     def private_guard(self, context: str, document: str, session: str, matter_issue: bool,
                       matter: str | None = None, declaration_required: bool = False, owner_kind: str | None = None,
-                      folder_issue: bool = False, export_issue: bool = False) -> Guard:
+                      folder_issue: bool = False, export_issue: bool = False,
+                      feedback: str | None = None, owner_panel: str | None = None) -> Guard:
         member = self.private.member(context, document, session)
         view = position = owner_authority = None
         if owner_kind:
@@ -458,11 +505,28 @@ class Door:
                 if error.code == "store.busy":
                     raise Failure(error.code, kind="PrivateScopeUnavailable") from error
                 raise
-        return self.private.guard(context, document, session, matter=matter, view=view, position=position,
+        guard = self.private.guard(context, document, session, matter=matter, view=view, position=position,
                                   matter_issue=matter_issue, declaration_required=declaration_required, owner_kind=owner_kind,
                                   owner_authority=owner_authority, folder_issue=folder_issue, export_issue=export_issue)
+        if feedback or owner_panel:
+            if not owner_kind:
+                raise Failure("access.not_yours")
+            owner_view = self.private.owner_view(member)
+            if feedback:
+                found = H13.uses("feedback_guard",self._parts.store.feedback_guard)(proof=proof,owner_view=owner_view,feedback=feedback)
+                guard = replace(guard,feedback=feedback,feedback_parent=found["parent"],feedback_account=found["recipient"],
+                                position=found["position"],owner_view=owner_view)
+            elif owner_panel == "feedback":
+                found = H13.uses("feedback_list",self._parts.store.feedback_list)(proof=proof,owner_view=owner_view)
+                guard = replace(guard,position=found["position"],owner_view=owner_view,owner_panel=owner_panel)
+            else:
+                guard = replace(guard,owner_view=owner_view,owner_panel=owner_panel)
+        return guard
 
     def _issue_scope(self, delivery: str, guard: Guard, session: str) -> dict[str, Any]:
+        if guard.feedback:
+            return {"delivery":delivery,"account":guard.member.account,"guard":guard.digest,"matter":guard.feedback_parent,
+                    "feedback":guard.feedback,"proof":self._parts.accounts.owner_proof(session),"owner_view":guard.owner_view}
         return {"delivery": delivery, "account": guard.member.account, "guard": guard.digest, "matter": guard.matter,
                 "browser": self._parts.accounts.page_value(session) if guard.matter else None, "view": guard.view}
 
@@ -486,7 +550,9 @@ class Door:
     def presentation(self, delivery: str, context: str, document: str, session: str, confirm: bool) -> dict[str, Any]:
         member = self.private.member(context, document, session)
         owner = self.private.owner_grant(delivery)
-        with (self.private.owner_exclusion() if owner else nullcontext()), self.private.exclusion(member.account), self.private.lock:
+        saved = self.private.positions.read("private-issue/"+delivery) if self.private.positions else None
+        parent = saved.payload.get("feedback_account") if saved else None
+        with (self.private.owner_exclusion() if owner else nullcontext()), self.private.feedback_exclusion(member.account,parent), self.private.lock:
             member = self.private.member(context, document, session)
             row, protected = self.private.issue(delivery, member)
             if bool(protected.get("owner_kind")) != owner:
@@ -498,10 +564,11 @@ class Door:
                 if row["content_issue"]:
                     self._parts.store.issue_confirm(delivery=delivery, account=member.account, guard=row["guard"],
                                                     matter=protected["matter"], view=protected["view"],
-                                                    browser=self._parts.accounts.page_value(session) if protected["matter"] else None)
+                                                    browser=self._parts.accounts.page_value(session) if protected["matter"] and not protected.get("feedback") else None)
                 return {"confirmed": True}
-            guard = self.private_guard(context, document, session, bool(row["matter_issue"]), protected["matter"], protected["requires_declaration"],
-                                       protected.get("owner_kind"), protected.get("folder_issue", False), protected.get("export_issue", False))
+            guard = self.private_guard(context, document, session, bool(row["matter_issue"]), None if protected.get("feedback") else protected["matter"], protected["requires_declaration"],
+                                       protected.get("owner_kind"), protected.get("folder_issue", False), protected.get("export_issue", False),
+                                       protected.get("feedback"),protected.get("owner_panel"))
             return {"digest": self.private.reveal(delivery, guard)}
 
     def _sign_out(self, *, session: str) -> dict[str, Any]:

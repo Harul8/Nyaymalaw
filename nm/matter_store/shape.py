@@ -179,4 +179,15 @@ STANDING_TABLES = (
        state TEXT NOT NULL CHECK(state IN ('changed','unchanged','unexamined')),
        finding BLOB NOT NULL, PRIMARY KEY(matter,entry,checked_by)) STRICT""",
 )
-SHAPE = Shape("matters", 12, RENDITION_SHAPE.tables + ";\n".join(STANDING_TABLES) + ";\n")
+STANDING_SHAPE = Shape("matters", 12, RENDITION_SHAPE.tables + ";\n".join(STANDING_TABLES) + ";\n")
+
+FEEDBACK_TABLES = (
+    """CREATE TABLE feedback (
+       id TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, matter TEXT NOT NULL REFERENCES matter,
+       entry INTEGER NOT NULL, revision INTEGER NOT NULL, policy TEXT NOT NULL,
+       digest TEXT NOT NULL, projection BLOB NOT NULL, proof BLOB NOT NULL,
+       state TEXT NOT NULL CHECK(state IN ('preview','submitted')),
+       operation TEXT, created TEXT NOT NULL, UNIQUE(account,operation)) STRICT""",
+    "CREATE INDEX feedback_parent ON feedback(account,matter,state)",
+)
+SHAPE = Shape("matters", 13, STANDING_SHAPE.tables + ";\n".join(FEEDBACK_TABLES) + ";\n")

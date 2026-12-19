@@ -353,6 +353,20 @@ class Operations:
         health = H36.provides("observe", lambda: self._health(view))()
         return {"health": health, "incidents": [asdict(incident) for incident in view.incidents]}
 
+    def owner_coded_activity(self):
+        """Bounded coded diagnostics and approval summaries without parent joins."""
+        now = clock.written(clock.now())
+        with self._db().reading() as db:
+            self._book._check_clock(db)
+            events = [dict(row) for row in db.execute(
+                "SELECT event,at,step,part,edge,outcome,code,took,cost FROM event ORDER BY at DESC,event DESC LIMIT 100"
+            ).fetchall() if row["at"] <= now < deadline(row["at"])]
+            settings = [dict(row) for row in db.execute(
+                "SELECT role,revision,state,digest,at FROM evaluation_setting s WHERE revision=(SELECT max(revision) "
+                "FROM evaluation_setting t WHERE t.trial=s.trial AND t.role=s.role) ORDER BY at DESC LIMIT 100"
+            ).fetchall() if row["at"] <= now < deadline(row["at"])]
+        return {"events":events,"approvals":settings}
+
     def inspect_turn(self, turn: str) -> dict[str, Any]:
         """Content-free H10 projection; no join to a turn's original start, no access after original expiry.
 

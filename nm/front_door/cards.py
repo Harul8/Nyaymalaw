@@ -9,7 +9,7 @@ from nm.front_door.registration import DECLARATIONS, NOTICES
 from nm.front_door.security import ACTIONS
 from nm.gateway.cards import PROVIDERS
 from nm.matter_store.cards import (H7, H42, PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS,
-                                  TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_PROGRESS, BOARD, DELETION_STATUS)
+                                  TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_PROGRESS, BOARD, DELETION_STATUS, H8)
 from nm.shared.cards import (Card, Task, either, fingerprint, group, identifier, many, moment, one_of, optional, required, whole_number, words,
                              written_as, yes_or_no)
 
@@ -113,7 +113,8 @@ H85 = Card(
 _closure_result = {"operation": required(identifier("request"), "same operation"), "phase": required(one_of("prepared","cancelled","frozen","accepted"), "closure status"),
                    "challenge": optional(fingerprint(), "prepared challenge"), "expected": optional(whole_number(), "security revision"),
                    "expires": optional(words(), "proof window"), "deadline": optional(words(), "permanent removal deadline"),
-                   "token": optional(fingerprint(), "opaque status token")}
+                   "token": optional(fingerprint(), "opaque status token"),
+                   "feedback_pending": optional(yes_or_no(),"another protected feedback view awaits clearance")}
 H41 = Card("H41", "Close my account", "front door", "web page", "Freeze account authority and reconcile independently protected closure.",
     {"prepare": Task("Prepare closure.", _delete_subject, _closure_result),
      "cancel": Task("Cancel before freezing.", _delete_confirmation, _closure_result),
@@ -136,6 +137,8 @@ H2 = Card(
          "format": required(one_of("word","pdf"), "file form"), "caution": required(words(), "effective caution"),
          "entry": required(whole_number(1), "saved work"),
          "omission_notice": optional(words(), "private incomplete draft notice beside the file")}),
+     "feedback_preview": H8.tasks["feedback_preview"],
+     "feedback_commit": H8.tasks["feedback_commit"],
      "control": Task("Apply the observed Stop or Continue.",
           {**{name: field for name, field in TURN_COMMAND.items() if name != "turn"}, **BOUND_VIEW_FIELDS,
            "control": required(fingerprint(), "the opaque current control reference")},

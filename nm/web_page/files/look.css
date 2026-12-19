@@ -70,6 +70,15 @@ button:disabled { opacity: .6; cursor: default; }
 .allowance-panel { border-bottom: 1px solid #E5E0D2; margin-bottom: 1rem; padding-bottom: .7rem; }
 .allowance-panel p { margin: .25rem 0; }
 .owner-account { border-top: 1px solid #E5E0D2; padding-block: 1rem; overflow-wrap: anywhere; }
+.feedback-control { margin-block: .75rem; }
+.feedback-control form { display: grid; gap: .55rem; max-width: 46rem; }
+.feedback-control label, .feedback-control textarea, .feedback-control select { display: block; width: 100%; font: inherit; }
+.feedback-control textarea, .feedback-control select { border: 1px solid #8d8670; border-radius: 6px; padding: .5rem; margin-top: .25rem; }
+.feedback-control textarea { resize: vertical; }
+.feedback-control .button, .feedback-control .text-button { justify-self: start; }
+#owner-panels { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
+#owner-feedback button.text-button { margin: .35rem 1rem .4rem 0; }
+#owner-feedback { overflow-wrap: anywhere; }
 .owner-account > .text-button { margin-inline-end: .9rem; }
 .owner-account form { display: grid; gap: .6rem; max-width: 30rem; }
 .owner-account input, .owner-account select, .owner-account textarea { display: block; width: 100%; min-height: 44px;

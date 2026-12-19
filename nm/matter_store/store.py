@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from nm.matter_store.conversation import Conversation
 from nm.matter_store.deletion import Deletion
 from nm.matter_store.folder import Folder
+from nm.matter_store.feedback import Feedback
 from nm.matter_store.reading import Reading
 from nm.matter_store.recovery import Recovery
 from nm.matter_store.papers import Papers
@@ -23,15 +24,16 @@ if TYPE_CHECKING:
     from nm.shared.protected_position import Positions
 
 
-class MatterStore(Presentation, Papers, Conversation, Reading, Deletion, Folder, Standing):
+class MatterStore(Presentation, Papers, Conversation, Reading, Deletion, Folder, Standing, Feedback):
     """Each card's tasks are offered by name: `send` is H3's, `give_out` H23's, and so on."""
 
     def __init__(self, database: Database | Postgres, key: Key, *, reader: Reader | None = None,
-                 positions: Positions | None = None, restored: bool = False, folder_assessor=None, folder_policy=None):
+                 positions: Positions | None = None, restored: bool = False, folder_assessor=None, folder_policy=None, feedback_assessor=None, owner_authority=None, feedback_parent=None):
         super().__init__(database, key)
         self._paper_commands(reader)
         self._deletion_commands(positions)
         self._folder_commands(folder_assessor, folder_policy)
+        self._feedback_commands(feedback_assessor,owner_authority,feedback_parent)
         self._standing_commands()
         self._recovery = Recovery(self, positions) if positions is not None else None
         if positions is not None or restored:
@@ -45,13 +47,13 @@ class MatterStore(Presentation, Papers, Conversation, Reading, Deletion, Folder,
 
     @classmethod
     def in_folder(cls, folder: Path, key: Key, *, reader: Reader | None = None,
-                  positions: Positions | None = None, restored: bool = False, folder_assessor=None, folder_policy=None) -> MatterStore:
+                  positions: Positions | None = None, restored: bool = False, folder_assessor=None, folder_policy=None, feedback_assessor=None, owner_authority=None, feedback_parent=None) -> MatterStore:
         return cls(Database(folder / NAME, SHAPE, key=key), key, reader=reader, positions=positions, restored=restored,
-                   folder_assessor=folder_assessor, folder_policy=folder_policy)
+                   folder_assessor=folder_assessor, folder_policy=folder_policy, feedback_assessor=feedback_assessor, owner_authority=owner_authority, feedback_parent=feedback_parent)
 
     @classmethod
     def on_target(cls, target: Target, key: Key, *, reader: Reader | None = None,
-                  positions: Positions | None = None, restored: bool = False, folder_assessor=None, folder_policy=None) -> MatterStore:
+                  positions: Positions | None = None, restored: bool = False, folder_assessor=None, folder_policy=None, feedback_assessor=None, owner_authority=None, feedback_parent=None) -> MatterStore:
         from nm.shared.postgres import Postgres
         return cls(Postgres(target, SHAPE, key), key, reader=reader, positions=positions, restored=restored,
-                   folder_assessor=folder_assessor, folder_policy=folder_policy)
+                   folder_assessor=folder_assessor, folder_policy=folder_policy, feedback_assessor=feedback_assessor, owner_authority=owner_authority, feedback_parent=feedback_parent)

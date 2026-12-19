@@ -260,8 +260,9 @@ class Deletion(Shared):
         db.execute("DELETE FROM work_change WHERE matter=?", (matter,))
         db.execute("DELETE FROM work_provenance WHERE matter=?", (matter,))
         db.execute("DELETE FROM standing_work WHERE account=? AND matter=?", (account,matter))
+        db.execute("DELETE FROM feedback WHERE account=? AND matter=?", (account, matter))
         db.execute("DELETE FROM rendition WHERE account=? AND matter=?", (account, matter))
-        db.execute("DELETE FROM private_delivery WHERE account=? AND matter=?", (account, matter))
+        db.execute("DELETE FROM private_delivery WHERE matter=?", (matter,))
         row = db.execute("SELECT account,state FROM matter WHERE id=?", (matter,)).fetchone()
         if row is None:
             return
@@ -472,6 +473,8 @@ class Deletion(Shared):
         account, deadline = protected["account"], protected["deadline"]
         self._restrict_account(db, account)
         db.execute("DELETE FROM standing_work WHERE account=?", (account,))
+        db.execute("DELETE FROM private_delivery WHERE matter IN (SELECT matter FROM feedback WHERE account=?)", (account,))
+        db.execute("DELETE FROM feedback WHERE account=?", (account,))
         db.execute("DELETE FROM rendition WHERE account=?", (account,))
         db.execute("DELETE FROM private_delivery WHERE account=?", (account,))
         self._deny_requests(db, protected["request_marks"], deadline)

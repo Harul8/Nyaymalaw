@@ -100,7 +100,13 @@
 
   <main id="owner-panel" class="middle" hidden aria-labelledby="owner-title">
     <h1 id="owner-title" tabindex="-1">Owner console</h1>
-    <p>Account allowance and actual provider expense in this synthetic rehearsal.</p>
+    <nav id="owner-panels" aria-label="Owner panels">
+      <button type="button" data-panel="today">Today</button>
+      <button type="button" data-panel="turns">Turns and failures</button>
+      <button type="button" data-panel="accounts">Accounts</button>
+      <button type="button" data-panel="settings">Settings and approvals</button>
+      <button type="button" data-panel="feedback">Feedback</button>
+    </nav>
     <p id="owner-status" role="status"></p>
     <section id="owner-operations" class="owner-account" aria-labelledby="owner-operations-title">
       <h2 id="owner-operations-title">Operational status</h2>
@@ -109,6 +115,9 @@
       <div id="owner-incidents"></div>
     </section>
     <section id="owner-accounts" aria-label="Accounts"></section>
+    <section id="owner-settings" aria-label="Settings and approvals"></section>
+    <section id="owner-turns" aria-label="Turns and failures" hidden></section>
+    <section id="owner-feedback" aria-label="Feedback" hidden></section>
     <button id="owner-back" class="text-button" type="button">Back to your work</button>
   </main>
 
