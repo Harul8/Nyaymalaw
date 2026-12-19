@@ -79,6 +79,7 @@ class Guard:
     fault_position: str | None = None
     fault_presentation: str | None = None
     fault_notice: bool = False
+    fault_active: bool = False
     def same_authority(self, other: Guard) -> bool:
         return replace(self, position=None, view=None if self.matter is None else self.view) == replace(other, position=None, view=None if other.matter is None else other.view)
 
@@ -524,6 +525,7 @@ class PrivateAccess:
         standing = self.accounts.registration.standing(member.account)
         declaration = standing["declaration"]
         fault = 0
+        fault_active = False
         if matter_issue:
             if member.mode != "workspace":
                 raise Failure("store.busy", kind="PrivateModeChanged")
@@ -541,8 +543,11 @@ class PrivateAccess:
                 if position_of_declaration and (position_of_declaration.payload["declaration"] != declaration
                         or standing["revision"] <= position_of_declaration.payload["expected"]):
                     raise Failure("store.busy", kind="DeclarationUnavailable")
-            fault = self.faults.assess()
-        return Guard(member, declaration, standing["revision"], fault, matter, view, position, declaration_required, owner_kind, owner_authority, folder_issue, export_issue)
+            register = self.faults.read()
+            fault = register["epoch"]
+            fault_active = bool(register["faults"])
+        return Guard(member, declaration, standing["revision"], fault, matter, view, position, declaration_required,
+                     owner_kind, owner_authority, folder_issue, export_issue, fault_active=fault_active)
 
     def prepare_declaration(self, account: str, operation: str, fields: dict[str, Any]) -> None:
         """An edit cannot cross an outstanding workspace view; other devices must retire first."""

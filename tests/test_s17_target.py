@@ -25,7 +25,7 @@ from nm.front_door.addresses import SESSION
 from nm.front_door.passwords import make as password_hash
 from nm.gateway import Gateway, keys
 from nm.installation import KEY, REHEARSAL_SHAPES, make_rehearsal
-from nm.shared import locking, rehearsal
+from nm.shared import clock, locking, rehearsal
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
 from nm.shared.postgres import AREAS, restricted
@@ -34,8 +34,9 @@ from tests.pg_process import event_witness
 from tests.test_programs import a_free_port, gone
 from tests.test_rehearsal import (ROOT, _command, _compatible_copy, _effects, _fresh, _healthy, _inventory, _manifest, _pair,
                                   _refused, _screenshot, _snapshot)
-from tests.test_s40_postgres import _attach, _recovered_witnesses, _target_builds, _target_process, cluster, target  # noqa: F401  (fixtures)
+from tests.test_s40_postgres import _attach, _recovered_witnesses, _target_builds, _target_process, _target_healthy, cluster, target  # noqa: F401  (fixtures)
 from tests.registered import PrivateRegistrationEvidence, register_if_new
+from tests.test_s3_invariants import _checked_original_send, _checked_open
 
 M3 = "KITE-44. I advise the designer as of 12 June 2024. We repaid everything. Can I tell the client that the case is over?"
 M4 = "INDIGO-27. I act for the supplier. Four units were delivered on 30 April and six on 2 May 2026. Compare the versions and price the deliveries."
@@ -530,12 +531,12 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
         private = PrivateRegistrationEvidence(home, studio, other)
         web = _target_process(cluster, root, port, "web server", current)
         try:
-            assert _healthy(port)
+            assert _target_healthy(port)
             _sign_in(studio, home, "second")
-            studio.get_by_label("Write to NM").fill(M3)
-            studio.get_by_role("button", name="Send").click()
-            expect(studio.locator(".yours .words")).to_have_text([M3])
+            original = _checked_original_send(studio,M3,"S17-B-PG")
             studio_matter = studio.url.partition("#")[2]
+            with cluster.admin(cluster.database) as db:
+                assert db.execute("SELECT count(*) FROM matters.request WHERE number=%s AND card='H3 send'",(original["request"],)).fetchone() == (1,)
             expect(studio.locator(".nms .reply")).to_have_count(0)
             _screenshot(studio, "S17-B-queued-before-backup")
             # This is a controlled backup/restore, so close the actual private
@@ -603,7 +604,7 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
         assert all(value > 0 for value in space.values())
         web = _target_process(restored, root, port, "web server", current)
         try:
-            assert _healthy(port)
+            assert _target_healthy(port)
             refused = _target_process(restored, root, port, "worker", current, bad_build=True)
             code, worker_log = _ended(refused)
             assert code == 1 and "store.version_mismatch" in worker_log and installation.RECOVERY["target build"] in worker_log
@@ -614,7 +615,7 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
             expect(studio.locator(".yours .words")).to_have_count(0)
             _sign_in(studio, home, "second")
             studio.locator(f'#matters a[href="#{studio_matter}"]').click()
-            expect(studio.locator(".yours .words")).to_have_text([M3])
+            _checked_open(studio,[M3],"S17-B-restored")
             expect(studio.get_by_role("button", name="Continue", exact=True)).to_be_enabled()
             (root / KEY).rename(tmp_path / "custody")
             missing = _target_process(restored, root, port, "worker", current)
@@ -630,18 +631,42 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
             _sign_in(other, home, "first")
             expect(other.locator(f'#matters a[href="#{studio_matter}"]')).to_have_count(0)
             expect(other.locator("body")).not_to_contain_text(M3)
+            expected_release=rehearsal.release(alternate)
             (tmp_path / "custody").rename(root / KEY)
             repaired = time.monotonic()
+            repaired_at=clock.written(clock.now())
+            with restored.admin(restored.database) as db:
+                earlier_runs={row[0] for row in db.execute("SELECT event FROM records.event WHERE part='worker' AND step='run' AND edge='start'").fetchall()}
             worker = _target_process(restored, root, port, "worker", alternate)
             try:
+                # Observe a new actual durable worker start before applying the
+                # existing checked-reply window. Report total recovery as before.
+                with restored.admin(restored.database) as db:
+                    until=time.monotonic()+40
+                    started=[]
+                    while not started and time.monotonic()<until and worker.poll() is None:
+                        rows=db.execute("SELECT event,at,code_version FROM records.event WHERE part='worker' AND step='run' AND edge='start'").fetchall()
+                        started=[row for row in rows if row[0] not in earlier_runs]
+                        if not started:
+                            studio.wait_for_timeout(250)
+                assert len(started)==1 and started[0][1]>=repaired_at and worker.poll() is None
+                assert started[0][2]==expected_release
+                print(f"Repaired worker durable start after {time.monotonic()-repaired:.1f}s")
                 expect(studio.locator(".nms .reply")).to_have_count(1, timeout=25000)
                 recovery_seconds = round(time.monotonic() - repaired, 1)
-                studio.reload()
-                expect(studio.locator(".yours .words")).to_have_text([M3])
+                studio.reload(wait_until="domcontentloaded")
+                _checked_open(studio,[M3],"S17-B-recovered")
                 expect(studio.locator(".nms .reply")).to_have_count(1)
                 _screenshot(studio, "S17-B-recovered-once")
+            except AssertionError:
+                _screenshot(studio,"S17-B-worker-recovery-failed")
+                print("Actual recovery visible state:",studio.locator("body").aria_snapshot())
+                with restored.admin(restored.database) as db:
+                    print("Original matter turn state/count:",db.execute("SELECT state,count(*) FROM matters.turn WHERE matter=%s GROUP BY state",(studio_matter,)).fetchall())
+                raise
             finally:
                 code, worker_log = _stop(worker)
+                print(worker_log)
             assert code == 0, worker_log
         finally:
             code, log = _stop(web)

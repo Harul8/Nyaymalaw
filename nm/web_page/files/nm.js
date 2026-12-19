@@ -575,21 +575,25 @@ function take(news) {
 
 async function readWorkspace(matter, view, after = 0) {
   const captured = privacy.epoch();
-  for (let attempt = 0; attempt < 2 && page.view === view && captured === privacy.epoch(); attempt++) {
+  const read = async operation => {
     const controller = new AbortController(), limit = setTimeout(() => controller.abort(), 3000);
+    try { return await operation(controller.signal); }
+    finally { clearTimeout(limit); }
+  };
+  for (let attempt = 0; attempt < 2 && page.view === view && captured === privacy.epoch(); attempt++) {
     try {
-      const found = await ask(`/api/matters/${matter}?after=${after}`, undefined, false, controller.signal, view);
+      const found = await read(signal => ask(`/api/matters/${matter}?after=${after}`, undefined, false, signal, view));
       if (captured !== privacy.epoch()) return null;
       if (found.view !== view) throw new Refused(404, "This view could not be confirmed.");
-      return await currentView(view, controller.signal) ? found : null;
+      return await read(signal => currentView(view, signal)) ? found : null;
     } catch (error) {
       if (captured !== privacy.epoch()) return null;
       if (error.status === 404 && page.view === view) {
-        if (await currentView(view, controller.signal)) denyMatter();
+        if (await read(signal => currentView(view, signal))) denyMatter();
         return null;
       }
       if (attempt || (error.status && error.status < 500)) throw error;
-    } finally { clearTimeout(limit); }
+    }
   }
   return null;
 }
@@ -1112,8 +1116,17 @@ async function open(matter) {
     return;
   }
   try {
+    const view = page.view, captured = privacy.epoch();
     const news = await readWorkspace(matter, page.view);
-    if (visit !== navigation || !news) return;
+    if (visit !== navigation || captured !== privacy.epoch() || page.view !== view) return;
+    if (!news) {
+      if (!page.masked) {
+        at("matter-name").textContent = "The current view could not be confirmed.";
+        say("send-told", "Reopen this matter to retry.");
+      }
+      await showMatters();
+      return;
+    }
     take(news);
     page.papers?.(matter);
     page.papers?.ready();

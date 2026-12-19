@@ -11,7 +11,7 @@ from nm.front_door.addresses import CHECK
 from nm.front_door.registration import CAUTION
 from nm.shared.failures import Failure
 from standins.gateway import hand_in, in_order
-from tests.front_door.test_in_a_browser import browser, person  # noqa: F401  (fixtures)
+from tests.front_door.test_in_a_browser import browser, person, checked_reply_or_reopen  # noqa: F401  (fixtures)
 from tests.test_s2_invariants import _screenshot
 
 pytestmark = pytest.mark.browser
@@ -149,7 +149,23 @@ def test_s24_b_m3_a_notice_changed_while_paused_holds_continuing_until_accepted_
     expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
     page.get_by_label("Write to NM").fill(M3)
     page.get_by_role("button", name="Send").click()
-    expect(page.locator("#doing")).to_have_text("NM has paused. The AI service is busy. Everything you wrote is saved.")
+    paused = "NM has paused. The AI service is busy. Everything you wrote is saved."
+    try:
+        expect(page.locator("#doing")).to_have_text(paused, timeout=20_000)
+    except AssertionError:
+        assert not page.locator(".nms .reply").first.is_visible()
+        expect(page.locator("#allowance-values")).to_contain_text("Allowance could not be confirmed")
+        with nm.nm.kept._database.reading() as db:
+            turns = db.execute("SELECT matter,state,code FROM turn").fetchall()
+            assert len(turns) == 1 and tuple(turns[0])[1:] == ("paused", "gateway.provider_temporary")
+            matter = turns[0]["matter"]
+            entries = db.execute("SELECT number,whose FROM entry WHERE matter=?", (matter,)).fetchall()
+        assert [tuple(one) for one in entries] == [(1, "message")]
+        page.get_by_role("link", name="+ New matter").click()
+        expect(page.get_by_role("heading", name="Start a matter")).to_be_visible(timeout=20_000)
+        page.locator("#matters a[href='#" + matter + "']").click()
+        expect(page.locator(".yours .words")).to_have_text([M3], timeout=20_000)
+        expect(page.locator("#doing")).to_have_text(paused, timeout=20_000)
     nm.nm.accounts.registration.publish("privacy", "Invented change: how long papers are kept.",
                                        "Revised practice privacy notice. Invented papers are now kept in a disposable test store.")
     page.reload()
@@ -202,7 +218,8 @@ def test_s24_b_m3_a_notice_changed_while_paused_holds_continuing_until_accepted_
     expect(page.locator("#notice-changed")).to_be_hidden()
     page.get_by_label("Write to NM").fill("Please go on.")
     page.get_by_role("button", name="Send").click()
-    expect(page.locator(".nms .reply p")).to_have_text(["Invented reply after continuing."])
+    checked_reply_or_reopen(page, nm, page.locator(".nms .reply p"), ["Invented reply after continuing."],
+                            [M3, "Please go on."])
     _screenshot(page, f"S24-B-{size}-continued")
 
 

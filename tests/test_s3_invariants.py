@@ -220,6 +220,54 @@ def _type(page, text):
     page.get_by_role("button", name="Send").click()
 
 
+def _checked_original_send(page, words, label):
+    """Observe the full existing receipt-recovery window for a new submission."""
+    attempts,observed=[],[]
+    def submitted(request):
+        if request.url.endswith("/api/messages") and request.method=="POST":
+            attempts.append(request.post_data_json)
+    def answered(response):
+        path=response.url.split("/api/",1)
+        if len(path)==2:
+            observed.append((response.request.method,path[1].split("?")[0],response.status))
+    page.on("request",submitted)
+    page.on("response",answered)
+    try:
+        _type(page,words)
+        accepted=page.locator(".yours .words")
+        retry=page.locator("#send-told").filter(has_text="NM cannot confirm receipt. Your message is still in the box. Retry it unchanged.")
+        # NM itself permits three receipt attempts with bounded backoff. A
+        # five-second browser assertion can leave those attempts unfinished.
+        expect(accepted.or_(retry).first).to_be_visible(timeout=20000)
+        if not accepted.is_visible():
+            expect(page.get_by_label("Write to NM")).to_have_value(words)
+            _screenshot(page,label+"-retry-required")
+            page.get_by_role("button",name="Send").click()
+        expect(accepted).to_have_text([words],timeout=20000)
+        assert attempts and attempts==[attempts[0]]*len(attempts)
+        original=attempts[0]
+        assert (original["words"],original["matter"],original["expected_revision"])==(words,"new",0)
+        return original
+    except (AssertionError,TimeoutError):
+        _screenshot(page,label+"-recovery-failed")
+        print("Original receipt visible state:",page.locator("body").aria_snapshot())
+        print("Original receipt observed statuses:",observed)
+        raise
+    finally:
+        page.remove_listener("request",submitted)
+        page.remove_listener("response",answered)
+
+
+def _checked_open(page, words, label):
+    """Observe the actual freshly admitted conversation and capture any hold."""
+    try:
+        expect(page.locator(".yours .words")).to_have_text(words,timeout=20000)
+    except AssertionError:
+        _screenshot(page,label+"-reopen-failed")
+        print("Refused or pending reopen visible state:",page.locator("body").aria_snapshot())
+        raise
+
+
 @pytest.mark.browser
 def test_s3_browser_m1_identical_retry_m2_changed_body_and_intentional_correction(disk):
     folder, _, accounts, kept, store, _ = disk
@@ -384,16 +432,18 @@ def test_s3_sibling_substitution_stale_view_and_reopen_on_postgres(tmp_path):
     with temporary_cluster() as target, _exercise(tmp_path, target=target) as case:
         with _served(case.accounts, case.kept, case.store) as address, sync_playwright() as play, play.chromium.launch() as browser:
             context, page, asked, errors = _browser(browser, address)
-            _type(page, A)
-            expect(page.locator(".yours .words")).to_have_text([A])
+            original_a = _checked_original_send(page,A,"S3-PG-A")
             first = page.url.partition("#")[2]
+            with case.kept._database.reading() as db:
+                assert db.execute("SELECT count(*) FROM request WHERE number=? AND card='H3 send'",(original_a["request"],)).fetchone()==(1,)
             page.get_by_role("link", name="+ New matter").click()
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             expect(page.get_by_role("button", name="Send")).to_be_enabled()
-            _type(page, B)
-            expect(page.locator(".yours .words")).to_have_text([B])
+            original_b = _checked_original_send(page,B,"S3-PG-B")
             second = page.url.partition("#")[2]
             assert first != second
+            with case.kept._database.reading() as db:
+                assert db.execute("SELECT count(*) FROM request WHERE number=? AND card='H3 send'",(original_b["request"],)).fetchone()==(1,)
             attempts = []
 
             def sibling(route):

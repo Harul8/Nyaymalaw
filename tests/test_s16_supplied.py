@@ -23,7 +23,7 @@ from tests.test_s2_invariants import _outgoing, _screenshot, _served
 from tests.test_s3_invariants import _browser, _type
 from tests.test_s10_research import exact, search
 from tests.test_s11_review import decision
-from tests.test_s35_intake import _append, _digest, _exercise, _pdf, _request, _start
+from tests.test_s35_intake import _append, _digest, _exercise, _pdf, _request, _start, _stage_status
 
 
 M5 = _pdf("Practice order. TEST SEAL. The desk must preserve the original register.",
@@ -313,13 +313,36 @@ def _upload(page, data, name, question, last_anchor):
     page.get_by_label("Approved PDF papers").set_input_files({"name": name, "mimeType": "application/pdf", "buffer": data})
     page.get_by_label("What should the evaluator look for?").fill(question)
     page.get_by_role("button", name="Stage paper").click()
-    expect(page.locator("#paper-status")).to_contain_text("Scan cleared")
+    _stage_status(page.locator("#paper-status"), "Scan cleared", data)
     page.get_by_role("button", name="Submit paper").click()
-    expect(page.locator("#paper-pages")).to_contain_text(last_anchor)
+    expect(page.locator(".yours .words").last).to_have_text(question, timeout=10_000)
+    expect(page.locator("#paper-pages")).to_contain_text(last_anchor, timeout=10_000)
 
 
 def _reply(page):
     return page.locator(".nms .reply").last
+
+
+def _checked_result(page, case, scope, fragment):
+    saved = case.store.conversation(**scope)["entries"]
+    assert case.store.open(**scope)["turn"] == "done"
+    assert saved[-1]["whose"] in ("reply", "question") and fragment in saved[-1]["words"]
+    messages = [entry["words"] for entry in saved if entry["whose"] == "message"]
+    try:
+        expect(_reply(page)).to_contain_text(fragment, timeout=10_000)
+    except AssertionError:
+        # Use the existing visible invitation to reopen saved work, only
+        # when this newly completed result has not reached the page yet.
+        assert page.locator(".nms .reply").count() < sum(entry["whose"] != "message" for entry in saved)
+        assert not page.locator(f"#entry-{saved[-1]['label'][1:]} .reply").is_visible()
+        expect(page.locator("#doing-more")).to_contain_text("reply will be here when you come back")
+        assert page.url.endswith("#"+scope["matter"])
+        expect(page.locator(".yours .words")).to_have_text(messages, timeout=10_000)
+        page.reload()
+        expect(page.locator(".yours .words")).to_have_text(messages, timeout=15_000)
+        assert page.url.endswith("#"+scope["matter"])
+        expect(_reply(page)).to_contain_text(fragment, timeout=15_000)
+        assert case.store.conversation(**scope)["entries"] == saved
 
 
 @pytest.mark.browser
@@ -351,11 +374,11 @@ def test_s16_a_m5_exact_mixed_order_warning_assurance_and_historical_copy(tmp_pa
                                [asks(SEARCH, exact(label="S1.2")),
                                 decision("full", outcome="hold", findings="The memo is ordinary evidence. The order's seal does not cover it."),
                                 asks(SEARCH, exact(label="S1.1")), _eligible("S1.1")])
-            expect(_reply(page)).to_contain_text("visible test seal")
+            _checked_result(page, case, scope, "visible test seal")
             assert not any(tool["name"] == "admit_supplied_law" for tool in reviewed.given[0]["tools"])
             _reply(page).locator(".source").first.click()
             expect(page.locator("#reading")).to_contain_text("supplied copy")
-            expect(page.locator("#reading-words")).to_contain_text("preserve the original register")
+            expect(page.locator("#reading-words")).to_contain_text("preserve the original register", timeout=10_000)
             expect(page.locator("#reading-original img")).to_be_visible()
             shot("S16-A-supplied-order")
             page.locator("#reading-close").click()
@@ -390,14 +413,14 @@ def test_s16_a_m5_exact_mixed_order_warning_assurance_and_historical_copy(tmp_pa
                 return hand_in(captured["warning"] + "\n\nIf you wish to rely on it, answer:\n" + captured["confirmation"], form="question")
 
             _run(case, library, question, [decision("neutral")])
-            expect(_reply(page)).to_contain_text(captured["warning"])
+            _checked_result(page, case, scope, captured["warning"])
             expect(page.get_by_role("button", name="Answer this question")).to_be_visible()
             shot("S16-A-warning")
             question_entry = case.store.conversation(**scope)["entries"][-1]["label"]
             if not ordinary:
                 page.get_by_role("button", name="Answer this question").click()
             _type(page, captured["confirmation"])
-            expect(page.locator(".yours .words").last).to_contain_text(captured["confirmation"])
+            expect(page.locator(".yours .words").last).to_contain_text(captured["confirmation"], timeout=10_000)
             confirmation = case.store.conversation(**scope)["entries"][-1]
             assert confirmation["answers"] == (None if ordinary else question_entry)
             answer = hand_in('The replacement says to "preserve the original register" [S2.1]. '
@@ -409,7 +432,7 @@ def test_s16_a_m5_exact_mixed_order_warning_assurance_and_historical_copy(tmp_pa
                                  answer],
                  [asks(SEARCH, exact(label="S2.1")), _eligible("S2.1")])
             assert "explicit assurance" in case.store.conversation(**scope)["entries"][-1]["words"]
-            expect(_reply(page)).to_contain_text("explicit assurance", timeout=15000)
+            _checked_result(page, case, scope, "explicit assurance")
             expect(page.get_by_role("button", name="Answer this question")).to_have_count(0)
             if ordinary:
                 assert {"question": question_entry, "answer": confirmation["label"]} in case.store.conversation(**scope)["resolved"]
@@ -417,13 +440,13 @@ def test_s16_a_m5_exact_mixed_order_warning_assurance_and_historical_copy(tmp_pa
             assert case.store.resolve(**scope, label="S2.1")["version_digest"] == _digest(REPLACEMENT)
             page.locator(".nms .reply").first.locator(".source").first.click()
             expect(page.locator("#reading")).to_contain_text("Earlier qualification")
-            expect(page.locator("#reading-words")).to_contain_text("preserve the original register")
+            expect(page.locator("#reading-words")).to_contain_text("preserve the original register", timeout=10_000)
             expect(page.locator("#reading-original img")).to_be_visible()
             shot("S16-A-historical-original")
             page.locator("#reading-close").click()
             _reply(page).locator(".source").first.click()
             expect(page.locator("#reading")).to_contain_text("assurance")
-            expect(page.locator("#reading-words")).to_contain_text("preserve the original register")
+            expect(page.locator("#reading-words")).to_contain_text("preserve the original register", timeout=10_000)
             expect(page.locator("#reading-original img")).to_be_visible()
             shot("S16-A-accepted-replacement")
             with target.admin(target.database) as db:

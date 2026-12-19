@@ -150,7 +150,8 @@ def test_the_tools_are_described_by_their_cards_and_say_nothing_of_whose_matter_
 @pytest.mark.parametrize("asked, told", [
     (("search_the_library", {"looking_for": "lease", "kind": "poems"}), "This could not be done. kind: it is not one of: Acts, judgments."),
     (("search_the_library", {"looking_for": "lease", "matter": "another"}), "This could not be done. what was given is not the tool's own fields."),
-    (("search_the_web", {"looking_for": "lease"}), "This could not be done. there is no tool of that name."),
+    (("find_the_moon", {"looking_for": "lease"}), "This could not be done. there is no tool of that name."),
+    (("search_the_web", {"looking_for": "lease"}), "External web discovery is unavailable. You may supply an original instrument for admission and checking."),
     (("read_exactly", {"label": "P7"}), "This could not be done. label: this label was never given out in this matter."),
     (("read_exactly", "P7"), "This could not be done. what was given is not the tool's own fields.")])
 def test_what_does_not_fit_a_tool_goes_back_to_the_lead_and_the_turn_goes_on(asked, told):

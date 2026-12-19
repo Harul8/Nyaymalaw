@@ -119,25 +119,31 @@ def test_s22_folder_revision_removed_during_render(tmp_path,monkeypatch):
     from nm.export import render
     from standins.library import LibraryStandIn
     from nm.shared import identifiers
-    from tests.test_s23_folder import SEARCH, OPEN, LAW, style_from
+    from tests.test_s23_folder import SEARCH, OPEN, LAW, PRIVATE, style_from
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
     style={"font":"Serif","size":14,"alignment":"Justified"}
     assessor=FolderAssessor(lambda **given: {"model":"folder-lead","style":style},
                           lambda **given: {"model":"folder-reviewer","approved":True},policy="s22-local")
     with _exercise(tmp_path,folder_assessor=assessor) as case:
-        folder=case.store.folder_save(account=case.account,source="Use serif, fourteen points and justified text.",
+        folder=case.store.folder_save(account=case.account,source="Use serif, fourteen points and justified text.\n"+PRIVATE,
                                      name="Reviewed presentation",purpose="Notices",expected=0,request=identifiers.new("request"))
         sent=case.store.send(account=case.account,matter="new",words="Draft notice using the approved style.",expected_revision=0,
                             request=identifiers.new("request"))
         scope=dict(account=case.account,matter=sent["matter"])
         def lead(call):
+            assert PRIVATE not in "\n".join(call["material"])
             if not call["rounds"]:
                 return SEARCH
             item=style_from(call)
+            if item is None:
+                return proposed(OUTWARD, previous="M2", changes="Use current presentation after withdrawal.",
+                                checks="Rechecked all instrument words and current allowed presentation.")
             draft=json.loads(proposed(OUTWARD))
             draft["projection"]["folder_uses"]=[{"item":item["item"],"revision":item["revision"],"applied":style,
                                                   "reason":"Matches approved notice form."}]
             return json.dumps(draft)
         def reader(call):
+            assert PRIVATE not in "\n".join(call["material"])
             if not call["rounds"]:
                 return SEARCH
             return OPEN if len(call["rounds"])==1 else decision("full")
@@ -150,6 +156,8 @@ def test_s22_folder_revision_removed_during_render(tmp_path,monkeypatch):
         document=Document(io.BytesIO(base64.b64decode(first["data"])))
         assert document.styles["Normal"].font.name=="Times New Roman"
         assert document.styles["Normal"].font.size.pt==14
+        assert document.styles["Normal"].paragraph_format.alignment==WD_ALIGN_PARAGRAPH.JUSTIFY
+        assert "\n".join(p.text for p in document.paragraphs)==OUTWARD
         original=render.word_bytes
         def changed(*args):
             data=original(*args)
@@ -161,6 +169,29 @@ def test_s22_folder_revision_removed_during_render(tmp_path,monkeypatch):
         with case.kept._database.reading() as db:
             assert db.execute("SELECT count(*) FROM rendition").fetchone()[0]==1
         assert case.store.open(**scope)["entries"][-1]["whose"]=="reply"
+        monkeypatch.setattr(render,"word_bytes",original)
+        with pytest.raises(Failure):
+            Export(case.store).render(**scope,entry="M2",format="word",caution="")
+        case.store.send(**scope,words="Regenerate using the current allowed presentation.",expected_revision=1,
+                        request=identifiers.new("request"))
+        runner.next_work().do()
+        assert "styles" not in case.store.export_source(**scope,entry="M4")
+        revised=Export(case.store).render(**scope,entry="M4",format="word",caution="")
+        assert revised["projection"]!=first["projection"] and revised["digest"]!=first["digest"]
+        raw=base64.b64decode(revised["data"])
+        document=Document(io.BytesIO(raw))
+        assert "\n".join(p.text for p in document.paragraphs)==OUTWARD
+        default=Document().styles["Normal"]
+        current=document.styles["Normal"]
+        assert current.font.name==default.font.name and current.font.size==default.font.size
+        assert current.paragraph_format.alignment==default.paragraph_format.alignment
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            for member in archive.namelist():
+                if member.endswith(".xml"):
+                    assert all(clue not in archive.read(member) for clue in
+                               (b"ZIRCON SAMPLE CLIENT",b"8 April 2040",b"123456 credits",b"Invented Act section 900"))
+        with case.kept._database.reading() as db:
+            assert db.execute("SELECT count(*) FROM rendition").fetchone()[0]==2
 
 
 def _download(page, title, path):

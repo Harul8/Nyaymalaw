@@ -235,6 +235,14 @@ def test_replacement_order_scope_changed_part_cancellation_and_infection(exercis
     _counts(case, 1)
 
 
+def _stage_status(status, text, *papers):
+    # One start, each ordered part, and one finalise per paper. The H2
+    # operation bound is per request; the browser also checks protected
+    # issue authority. Allow a bounded transport window for each command.
+    commands = 1 + sum((len(data) + PART - 1) // PART + 1 for data in papers)
+    expect(status).to_contain_text(text, timeout=max(10_000, 3_000 * commands))
+
+
 def _drop_ack(page, action):
     attempts = []
 
@@ -283,27 +291,27 @@ def _walk(case, paper, page_number, fact, *, shots=lambda label, page: None):
             _counts(case, 0)
             assert not case.cited
             click("Retry upload")
-            expect(status).to_contain_text("Scan cleared")
+            _stage_status(status, "Scan cleared", paper)
             assert pieces[0] == pieces[1]
             replies = _drop_ack(page, "submit")
         else:
             case.outcome = "infected"
             select()
-            expect(status).to_contain_text("Upload discarded")
+            _stage_status(status, "Upload discarded", paper)
             _counts(case, 0)
             case.outcome = "offline"
             select()
-            expect(status).to_contain_text("Safety scan unavailable")
+            _stage_status(status, "Safety scan unavailable", paper)
             shots("held", page)
             click("Cancel upload")
             expect(status).to_contain_text("Upload cancelled")
             select()
-            expect(status).to_contain_text("Safety scan unavailable")
+            _stage_status(status, "Safety scan unavailable", paper)
             assert not case.cited
             _counts(case, 0)
             case.outcome = "clean"
             click("Retry upload")
-            expect(status).to_contain_text("Scan cleared")
+            _stage_status(status, "Scan cleared", paper)
         shots("cleared", page)
         _counts(case, 0)
         assert not case.cited
@@ -327,11 +335,13 @@ def _walk(case, paper, page_number, fact, *, shots=lambda label, page: None):
                 return route.fulfill(response=received)
             page.route("**/api/papers/matter-*", lose_first_read)
             click("Retry submission")
+            expect(page.locator(".yours .words")).to_have_text([QUESTION], timeout=10_000)
             expect(page.locator("#paper-pages")).to_contain_text("simulated lead citations", timeout=10_000)
             assert replies[0] == replies[1]
             assert reads == [200, 200]
             page.unroute("**/api/papers/matter-*")
         for step in ("read", "reopen"):
+            expect(page.locator(".yours .words")).to_have_text([QUESTION], timeout=10_000)
             if step == "reopen":
                 if first:
                     # Two missing read responses must expose a manual retry;
@@ -345,6 +355,7 @@ def _walk(case, paper, page_number, fact, *, shots=lambda label, page: None):
                         return route.fulfill(response=received)
                     page.route("**/api/papers/matter-*", lose_both)
                 page.reload()
+                expect(page.locator(".yours .words")).to_have_text([QUESTION], timeout=10_000)
                 if first:
                     retry = page.get_by_role("button", name="Retry original pages")
                     expect(retry).to_be_visible(timeout=10_000)
@@ -367,14 +378,17 @@ def _walk(case, paper, page_number, fact, *, shots=lambda label, page: None):
         assert len(case.cited) == 2
         if not first:
             # Switch to the existing matter with another staged file still pending.
+            prior = page.url.partition("#")[2]
             page.get_by_role("link", name="New matter").click()
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             select()
-            expect(status).to_contain_text("Scan cleared")
+            _stage_status(status, "Scan cleared", paper)
             with page.expect_response("**/api/papers/cancel") as cancelled:
                 page.locator("#matters a").first.click()
             assert cancelled.value.ok or cancelled.value.status == 404  # already retired by the new view
-            expect(page.locator("#paper-pages blockquote").first).to_contain_text(fact)
+            expect(page.locator(".yours .words")).to_have_text([QUESTION], timeout=15_000)
+            assert page.url.partition("#")[2] == prior
+            expect(page.locator("#paper-pages blockquote").first).to_contain_text(fact, timeout=15_000)
             assert _query(case, "SELECT count(*) FROM paper_intake WHERE state='cancelled' AND packet IS NULL") == [(2,)]
             # Different signed-in person sees no evaluator controls, no matter and no source pages.
             old_address = page.url
@@ -539,7 +553,7 @@ def test_s35_covered_text_and_replaced_view_are_held_on_postgres(tmp_path):
                 field.set_input_files({"name": "Loom.pdf", "mimeType": "application/pdf", "buffer": data})
                 question.fill(QUESTION)
                 stage.click()
-                expect(status).to_contain_text("Scan cleared")
+                _stage_status(status, "Scan cleared", data)
 
             select(covered)
             submit.click()
@@ -557,7 +571,9 @@ def test_s35_covered_text_and_replaced_view_are_held_on_postgres(tmp_path):
             body = old.post_data_json | {"request": _request(), "words": QUESTION}
             page.route("**/api/papers/cancel", lambda route: route.abort("failed"))
             page.locator("#matters a").first.click()
-            expect(page.get_by_role("heading", name="Unrelated control")).to_be_visible()
+            expect(page.locator(".yours .words")).to_have_text(["Unrelated control"], timeout=10_000)
+            assert page.url.partition("#")[2] == control["matter"]
+            expect(page.locator("#matter-name")).to_contain_text("Matter " + control["matter"][-6:])
             page.get_by_role("link", name="New matter").click()
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             expect(stage).to_be_enabled()
@@ -571,7 +587,8 @@ def test_s35_covered_text_and_replaced_view_are_held_on_postgres(tmp_path):
             assert _query(case, "SELECT count(*) FROM paper_intake WHERE state='cancelled' AND packet IS NULL") == [(2,)]
             _screenshot(page, "S35-replaced-held-current-cleared")
             submit.click()
-            expect(page.locator("#paper-pages")).to_contain_text("simulated lead citations")
+            expect(page.locator(".yours .words")).to_have_text([QUESTION], timeout=10_000)
+            expect(page.locator("#paper-pages")).to_contain_text("simulated lead citations", timeout=10_000)
             page.get_by_role("button", name="Open page 1").click()
             expect(page.locator("#paper-pages pre")).to_contain_text("Delivery confirmation is pending")
             assert all("8 April" not in text for text in case.cited)

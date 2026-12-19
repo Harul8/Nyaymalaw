@@ -552,9 +552,9 @@ class Door:
                                   matter_issue=matter_issue, declaration_required=declaration_required, owner_kind=owner_kind,
                                   owner_authority=owner_authority, folder_issue=folder_issue, export_issue=export_issue)
         if fault_notice or matter_issue:
-            if self.restricted(session):
+            if fault_notice and not matter_issue and self.restricted(session):
                 raise Failure("access.suspended")
-            if fault_notice or self.private.faults.read()["faults"]:
+            if fault_notice or guard.fault_active:
                 found=self._fault_recipient(member,candidate)
                 if not fault_notice:
                     if not found["allowed"]:

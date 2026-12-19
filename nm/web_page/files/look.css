@@ -105,6 +105,7 @@ button:disabled { opacity: .6; cursor: default; }
 #matters li { flex: none; max-width: min(22rem, 80vw); }
 #matters a { display: flex; align-items: center; gap: .5rem; min-height: 40px; padding: .25rem .85rem; overflow: hidden; border: 1px solid var(--rule-app);
   border-radius: 999px; color: var(--ink); font-size: .94rem; text-decoration: none; white-space: nowrap; }
+#matters li > .text-button { min-height: 44px; min-width: 44px; padding-inline: .5rem; }
 #matters .matter-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #matters a[aria-current] { border-color: var(--blue-edge); background: var(--blue-wash); color: var(--blue-dark); font-weight: 600; }
 .mark-of-work { flex: none; padding: 0 .5rem; border-radius: 999px; background: #EEF1F5; color: var(--ink-soft); font-size: .81rem; font-weight: 600; }
@@ -199,6 +200,9 @@ button:disabled { opacity: .6; cursor: default; }
   #work { padding: 1.25rem 1rem 1.5rem; }
   #work h1 { font-size: 1.45rem; }
   #recent { flex-direction: column; align-items: stretch; gap: .25rem; }
+}
+@media (max-width: 32rem) {
+  body.reading .top, body.reading #recent, body.reading #work { visibility: hidden; }
 }
 
 .export-controls { margin-block: 0.75rem; }

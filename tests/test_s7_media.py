@@ -15,7 +15,7 @@ from nm.shared.failures import Failure
 from tests.pg_rehearsal import temporary_cluster
 from tests.test_s2_invariants import _served, _screenshot
 from tests.test_s3_invariants import _browser
-from tests.test_s35_intake import _pdf, _exercise, _digest, _request, _query, _drop_ack, _counts
+from tests.test_s35_intake import _pdf, _exercise, _digest, _request, _query, _drop_ack, _counts, _stage_status
 from tests.test_s6_intake import scope, stage
 from tests.registered import browser_private_headers, observe_private_document, register_if_new
 
@@ -123,7 +123,7 @@ def test_s7_m6_original_audio_m5_uncertain_image_and_discarded_dictation(tmp_pat
                 field.set_input_files({"name": filename, "mimeType": typ, "buffer": data})
                 question.fill(words)
                 stage_button.click()
-                expect(status).to_contain_text("Scan cleared")
+                _stage_status(status, "Scan cleared", data)
             choose(AUDIO, "Invented.wav", "audio/wav", "M6. Check fifth and seventh.")
             replies = _drop_ack(page, "dictate")
             page.get_by_role("button", name="Read dictation draft").click()
@@ -144,7 +144,8 @@ def test_s7_m6_original_audio_m5_uncertain_image_and_discarded_dictation(tmp_pat
             page.unroute("**/api/papers/dictate")
             choose(AUDIO, "Invented.wav", "audio/wav", "M6. Check the recorded fifth and seventh.")
             page.get_by_role("button", name="Submit paper").click()
-            expect(page.locator("#paper-pages")).to_contain_text("D1.3")
+            expect(page.locator(".yours .words")).to_have_text(["M6. Check the recorded fifth and seventh."], timeout=10_000)
+            expect(page.locator("#paper-pages")).to_contain_text("D1.3", timeout=10_000)
             # Wait for the authorized conversation and recent list as a real
             # user sees them, then interrupt the first original-access check.
             expect(page.locator("#matters a")).to_have_count(1)
@@ -176,13 +177,15 @@ def test_s7_m6_original_audio_m5_uncertain_image_and_discarded_dictation(tmp_pat
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             choose(POOR, "Poor-order.png", "image/png", "M5. Read the unclear order date.")
             page.get_by_role("button", name="Submit paper").click()
-            expect(page.locator("#paper-pages")).to_contain_text("Uncertain")
+            expect(page.locator(".yours .words")).to_have_text(["M5. Read the unclear order date."], timeout=10_000)
+            expect(page.locator("#paper-pages")).to_contain_text("Uncertain", timeout=10_000)
             page.get_by_role("button", name="Open page 1 · D1.1").click()
             expect(page.locator("#paper-pages pre")).to_contain_text("Possible readings: 5 / 7")
             _screenshot(page, "S7-B-uncertain-image")
             choose(CLEAR, "Clear-order.png", "image/png", "Here is the clearer original.")
             page.get_by_role("button", name="Submit paper").click()
-            expect(page.locator("#paper-pages")).to_contain_text("D2.1")
+            expect(page.locator(".yours .words").last).to_have_text("Here is the clearer original.", timeout=10_000)
+            expect(page.locator("#paper-pages")).to_contain_text("D2.1", timeout=10_000)
             page.get_by_role("button", name="Open page 1 · D2.1").click()
             expect(page.locator("#paper-pages pre").last).to_contain_text("5 April")
             expect(page.locator("#paper-pages")).to_contain_text("Uncertain")
@@ -235,7 +238,7 @@ def test_s7_late_dictation_cannot_cross_browser_account(tmp_path):
             field.set_input_files({"name": "Invented.wav", "mimeType": "audio/wav", "buffer": AUDIO})
             first.get_by_label("What should the evaluator look for?").fill("First advocate's private exercise")
             first.get_by_role("button", name="Stage paper").click()
-            expect(first.locator("#paper-status")).to_contain_text("Scan cleared")
+            _stage_status(first.locator("#paper-status"), "Scan cleared", AUDIO)
             delayed = []
             def hold(route):
                 response = route.fetch()

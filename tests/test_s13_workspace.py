@@ -19,7 +19,7 @@ from tests.pg_rehearsal import temporary_cluster
 from tests.test_s2_invariants import _served, _screenshot
 from tests.registered import browser_private_headers
 from tests.test_s3_invariants import _browser, _type
-from tests.test_s35_intake import _exercise, _query
+from tests.test_s35_intake import _exercise, _query, _stage_status
 from tests.test_s7_media import AUDIO, Media
 from tests.test_s10_research import _matter_inputs
 from tests.test_s11_review import SEARCH, OPEN, decision
@@ -31,7 +31,7 @@ def _upload(page, data, name, kind, words):
     field.set_input_files({"name": name, "mimeType": kind, "buffer": data})
     page.get_by_label("What should the evaluator look for?").fill(words)
     page.get_by_role("button", name="Stage paper").click()
-    expect(page.locator("#paper-status")).to_contain_text("Scan cleared")
+    _stage_status(page.locator("#paper-status"), "Scan cleared", data)
     page.get_by_role("button", name="Submit paper").click()
     expect(page.locator(".yours .words")).to_have_text([words], timeout=10_000)
     expect(page.locator("#paper-pages")).to_contain_text("simulated lead citations", timeout=10_000)
@@ -88,7 +88,9 @@ def test_s13_m6_reopen_question_and_exact_original_return(tmp_path):
             _read_reply(case)
             expect(page.locator(".nms .reply")).to_contain_text("recorded witness", timeout=10_000)
             _type(page, "I still need to establish the reason for the attendance enquiry.")
-            expect(page.locator(".yours .words")).to_have_count(2)
+            expect(page.locator(".yours .words")).to_have_text([
+                "REED-26. Compare the fifth and seventh spoken dates, without guessing the speaker.",
+                "I still need to establish the reason for the attendance enquiry."], timeout=15_000)
             turn = _turn(case, matter)
             # S13 fixture for a pre-existing checked question. S14 supplies the
             # actual H27 creation/answer gate; this is no browser mutation.
@@ -108,7 +110,7 @@ def test_s13_m6_reopen_question_and_exact_original_return(tmp_path):
             cite = page.locator(".nms .reply .source").first
             cite.scroll_into_view_if_needed()
             cite.click()
-            expect(page.locator("#reading-words")).to_contain_text("I said the seventh")
+            expect(page.locator("#reading-words")).to_contain_text("I said the seventh", timeout=10_000)
             player = page.get_by_label("Original recording interval 2")
             expect(player).to_be_visible()
             player.evaluate("player => player.play()")
@@ -122,7 +124,7 @@ def test_s13_m6_reopen_question_and_exact_original_return(tmp_path):
             expect(page.locator("#doing")).to_contain_text("AI service is busy")
             law = page.locator(".nms .reply .source").nth(1)
             law.click()
-            expect(page.locator("#reading-words")).to_contain_text("must be in writing")
+            expect(page.locator("#reading-words")).to_contain_text("must be in writing", timeout=10_000)
             _screenshot(page, "S13-A-law-original")
             page.get_by_role("button", name="Close").click()
             expect(law).to_be_focused()
@@ -147,15 +149,15 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             page.get_by_role("link", name="+ New matter").click()
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             _type(page, "REED-26. Unaffected attendance enquiry.")
-            expect(page.locator(".yours .words")).to_have_count(1)
+            expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."], timeout=10_000)
             control = page.url.partition("#")[2]
             page.get_by_role("link", name="+ New matter").click()
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             _type(page, "S13-PRIVATE-SIBLING. Invented sibling title.")
-            expect(page.locator(".yours .words")).to_have_count(1)
+            expect(page.locator(".yours .words")).to_have_text(["S13-PRIVATE-SIBLING. Invented sibling title."], timeout=10_000)
             sibling = page.url.partition("#")[2]
             page.locator(f'#matters a[href="#{control}"]').click()
-            expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."])
+            expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."], timeout=10_000)
             expect(page.locator(f'#matters a[href="#{sibling}"]')).to_be_visible()
             # Freeze a different list parent while the authorised REED view
             # remains current. A delayed response contains its real title.
@@ -254,7 +256,8 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
                 };
             """)
             page.reload()
-            expect(page.locator(".yours .words")).to_have_text([prompt])
+            expect(page.locator(".yours .words")).to_have_text([prompt], timeout=15_000)
+            assert page.url.endswith("#"+matter)
             for _ in range(150):
                 if page.evaluate("() => window.s13streams?.length > 0"):
                     break
@@ -353,7 +356,7 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             assert page.title()=="Nyaymalaw"
             _screenshot(page,"S13-B-frozen-late-content-refused")
             page.locator(f'#matters a[href="#{control}"]').click()
-            expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."])
+            expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."], timeout=10_000)
             assert page.url.endswith("#"+control)
             _screenshot(page,"S13-B-unaffected")
             assert _saved_state(case,matter)==before

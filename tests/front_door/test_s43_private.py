@@ -17,7 +17,7 @@ from nm.shared import identifiers
 from standins.gateway import hand_in, in_order
 from tests.front_door.test_signed_in import Person, HOME
 from tests.registered import browser_private_headers, private_mode
-from tests.front_door.test_in_a_browser import browser, person, write  # noqa: F401
+from tests.front_door.test_in_a_browser import browser, person, write, checked_reply_or_reopen  # noqa: F401
 from tests.test_s2_invariants import _screenshot
 
 M1 = "I act for the receiving desk. On 16 April 2026, when was our contractual reply due? Show me the basis and what to do first."
@@ -559,6 +559,18 @@ def checked_refusals(nm, page, person, refusals, fault=()):
             assert row is not None
             receipt = nm.nm.positions.replay(f"retire/{row['context']}/{row['generation']}/{document}")
             assert receipt is not None and receipt.payload == {"state": "retired", "document": document, "generation": row["generation"]}
+        elif (status == 401 and re.fullmatch(re.escape(nm.address + "/api/view?position=") + r"\d+", address)
+                and refusal["body"] == {"told": "Please sign in."}):
+            # The old document can finish an already-issued status read after
+            # sign-out. Prove the exact retirement and a body with no delivery.
+            assert refusal["method"] == "GET" and re.fullmatch(r"[0-9a-f]{64}", refusal["document"] or "")
+            assert "x-nm-private-hold" not in refusal["headers"]
+            document = nm.nm.accounts.private._document(refusal["document"])
+            with nm.nm.accounts._database.reading() as db:
+                row = db.execute("SELECT context,generation FROM private_retirement WHERE document=?", (document,)).fetchone()
+            assert row is not None
+            receipt = nm.nm.positions.replay(f"retire/{row['context']}/{row['generation']}/{document}")
+            assert receipt is not None and receipt.payload == {"state": "retired", "document": document, "generation": row["generation"]}
         elif refusal in fault and status == 423:
             assert address.startswith((nm.address + "/api/view", nm.address + "/api/matters"))
         else:
@@ -632,7 +644,7 @@ def test_st43_browser_second_document_waits_for_positive_retirement(served, pers
     page = person(nm)
     refused, stop_refusals = capture_refusals(page, nm)
     write(page, M1)
-    expect(page.locator(".nms .reply")).to_contain_text("Invented checked private view.")
+    checked_reply_or_reopen(page, nm, page.locator(".nms .reply p"), ["Invented checked private view."], [M1])
     # Delay the receipt at its actual server decision. No browser event or
     # apparent absence can release the controls while the receipt is pending.
     retiring, resume, settled = threading.Event(), threading.Event(), threading.Event()

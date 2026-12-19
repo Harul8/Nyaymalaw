@@ -35,6 +35,8 @@ def test_r3_real_cutoff_current_controls_correction_and_ordinary_continuity(tmp_
     cutoff.mkdir()
     restored.mkdir()
     with closing(Positions.make(tmp_path/"witness.db",Key.new())) as witness, clock.set_to(WHEN):
+        # The actual S45 witness predates both the old package and the later recovered work.
+        witness.commit("private-fault-gate",0,"synthetic-r3-clear",{"state":"clear"})
         options = dict(anyone=True, claims=lambda: INVENTED_DEMONSTRATION, positions=witness)
         with closing(Accounts.in_folder(folder,key,**options)) as access, closing(MatterStore.in_folder(folder,key,positions=witness)) as kept:
             session = access.enter("google","invented-r3","invented-r3@example.test",issuer="https://invented.example.test",confirmed=True)
@@ -216,6 +218,8 @@ def test_r3_acknowledged_text_does_not_recreate_missing_original_work_identity(t
     cutoff.mkdir()
     recovered.mkdir()
     with closing(Positions.make(tmp_path / "separate-position.db", Key.new())) as witness, clock.set_to(WHEN):
+        # The actual S45 witness predates both the old package and the later recovered work.
+        witness.commit("private-fault-gate",0,"synthetic-r3-clear",{"state":"clear"})
         options = dict(anyone=True, claims=lambda: INVENTED_DEMONSTRATION, positions=witness)
         with closing(Accounts.in_folder(live,key,**options)) as access, \
                 closing(MatterStore.in_folder(live,key,positions=witness)) as kept:

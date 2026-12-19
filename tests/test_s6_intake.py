@@ -11,7 +11,7 @@ from nm.shared.failures import Failure
 from tests.pg_rehearsal import temporary_cluster
 from tests.test_s2_invariants import _served, _screenshot
 from tests.test_s3_invariants import _browser
-from tests.test_s35_intake import _exercise, _pdf, _digest, _request, _query, _drop_ack, _counts
+from tests.test_s35_intake import _exercise, _pdf, _digest, _request, _query, _drop_ack, _counts, _stage_status
 
 RATE = _pdf("Four units on 30 April cost 100 each.", "Signed amendment changes rate to 75 from 1 May.",
             "Unsigned offer asks for 50, no acceptance.")
@@ -112,7 +112,7 @@ def test_s6_m4_ordered_upload_and_m1_missing_annexure(tmp_path):
             expect(send).to_be_disabled()
             _screenshot(page, "S6-A-part-held")
             page.get_by_role("button", name="Retry upload").click()
-            expect(status).to_contain_text("Scan cleared")
+            _stage_status(status, "Scan cleared", RATE, SUPPLEMENT)
             assert chunks[0] == chunks[1]
             _counts(case, 0)
             assert not case.cited
@@ -121,7 +121,8 @@ def test_s6_m4_ordered_upload_and_m1_missing_annexure(tmp_path):
             expect(status).to_contain_text("Connection interrupted")
             _counts(case, 1)
             page.get_by_role("button", name="Retry submission").click()
-            expect(page.locator("#paper-pages")).to_contain_text("simulated lead citations")
+            expect(page.locator(".yours .words")).to_have_text(["INDIGO-27. Compare the signed rate and unsigned offer."], timeout=10_000)
+            expect(page.locator("#paper-pages")).to_contain_text("simulated lead citations", timeout=10_000)
             assert responses[0] == responses[1]
             page.get_by_role("button", name="Open page 2 · D1.2").click()
             expect(page.locator("#paper-pages pre")).to_contain_text("Signed amendment")
@@ -134,9 +135,10 @@ def test_s6_m4_ordered_upload_and_m1_missing_annexure(tmp_path):
             page.get_by_role("link", name="+ New matter").click()
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             choose([NOTICE], "AMBER-41. The annexure has not been supplied.")
-            expect(status).to_contain_text("Scan cleared")
+            _stage_status(status, "Scan cleared", NOTICE)
             page.get_by_role("button", name="Submit paper").click()
-            expect(page.locator("#paper-pages")).to_contain_text("Possibly missing · Annexure Q")
+            expect(page.locator(".yours .words")).to_have_text(["AMBER-41. The annexure has not been supplied."], timeout=10_000)
+            expect(page.locator("#paper-pages")).to_contain_text("Possibly missing · Annexure Q", timeout=10_000)
             expect(page.locator("#board").get_by_role("button", name="Possibly missing · Annexure Q", exact=True)).to_be_visible()
             page.locator("#paper-pages p").filter(has_text="Possibly missing · Annexure Q").scroll_into_view_if_needed()
             _screenshot(page, "S6-B-missing-annexure")
@@ -144,16 +146,21 @@ def test_s6_m4_ordered_upload_and_m1_missing_annexure(tmp_path):
             page.get_by_role("button", name="Open page 2 · D1.2").click()
             expect(page.locator("#paper-pages pre")).to_contain_text("5 April")
             choose([SUPPLEMENT], "Here is the separate register.")
-            expect(status).to_contain_text("Scan cleared")
+            _stage_status(status, "Scan cleared", SUPPLEMENT)
             page.get_by_role("button", name="Submit paper").click()
-            expect(page.locator("#paper-pages")).to_contain_text("D2.2")
+            expect(page.locator(".yours .words").last).to_have_text("Here is the separate register.", timeout=10_000)
+            expect(page.locator("#paper-pages")).to_contain_text("D2.2", timeout=10_000)
             expect(page.locator("#paper-pages")).not_to_contain_text("Possibly missing · Annexure Q")
             expect(page.locator("#board")).not_to_contain_text("Possibly missing · Annexure Q")
             page.get_by_role("button", name="Open page 2 · D2.2").click()
             expect(page.locator("#paper-pages pre").last).to_contain_text("7 April")
             assert page.url.partition("#")[2] == matter
             page.reload()
-            expect(page.locator("#paper-pages")).to_contain_text("D1.2")
+            expect(page.locator(".yours .words")).to_have_text([
+                "AMBER-41. The annexure has not been supplied.",
+                "Here is the separate register."], timeout=15_000)
+            assert page.url.partition("#")[2] == matter
+            expect(page.locator("#paper-pages")).to_contain_text("D1.2", timeout=15_000)
             _screenshot(page, "S6-B-reopened-originals")
             assert _query(case, "SELECT count(*) FROM matter") == [(2,)]
             assert _query(case, "SELECT count(*) FROM entry") == [(3,)]

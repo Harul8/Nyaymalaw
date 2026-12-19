@@ -11,17 +11,22 @@ export function retireAudio(container) {
   }
 }
 
-// Read-only paper access gets one bounded transport retry. Never carry a
-// private response into another view, or extend a command's staging authority.
+// Each separate protected read has its own transport deadline. A successful
+// paper response does not consume the deadline of its fresh view check.
+async function boundedRead(read) {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 3000);
+  try { return await read(controller.signal); }
+  finally { clearTimeout(deadline); }
+}
+
+// Read-only paper access gets one bounded retry. Never carry a private
+// response into another view, or extend a command's staging authority.
 async function readWithRetry(read, current) {
   for (let attempt = 0; attempt < 2 && current(); attempt++) {
-    const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), 3000);
-    try { return await read(controller.signal); }
+    try { return await read(boundedRead); }
     catch (error) {
       if (attempt || (error.status && error.status < 500) || !current()) throw error;
-    } finally {
-      clearTimeout(deadline);
     }
   }
   return null;
@@ -106,7 +111,7 @@ function citation(container, pages, authorized) {
       original.textContent = "Checking access to the original…";
       let shown;
       try {
-        const allowed = await readWithRetry(signal => authorized(signal, page), () => selection === chosen && open.isConnected);
+        const allowed = await readWithRetry(read => authorized(read, page), () => selection === chosen && open.isConnected);
         if (selection !== chosen || !open.isConnected) return;
         if (!allowed) { original.replaceChildren(); return; }
         shown = allowed === true ? page : allowed;
@@ -366,9 +371,9 @@ export function papers(page, ask, newRequest, currentView, takeWaiting) {
       if (!current()) return;
       evidence.textContent = "Checking access to the original pages…";
       try {
-        const found = await readWithRetry(async signal => {
-          const result = await ask("/api/papers/" + matter, undefined, false, signal, view);
-          return current() && await currentView(view, signal) && current() ? result : null;
+        const found = await readWithRetry(async read => {
+          const result = await read(signal => ask("/api/papers/" + matter, undefined, false, signal, view));
+          return current() && await read(signal => currentView(view, signal)) && current() ? result : null;
         }, current);
         if (!current()) return;
         if (!found) {
@@ -389,13 +394,13 @@ export function papers(page, ask, newRequest, currentView, takeWaiting) {
           button.onclick=takeWaiting;
           evidence.append(note,button);
         }
-        for (const paper of papers) citation(evidence, paper.pages, async (signal, opened) => {
+        for (const paper of papers) citation(evidence, paper.pages, async (read, opened) => {
           if (!current()) return null;
-          if (!opened.translation) return await currentView(view, signal) && current();
+          if (!opened.translation) return await read(signal => currentView(view, signal)) && current();
           // A derivative can be revised while this matter stays open. Fetch
           // its current scoped version rather than reusing the earlier text.
-          const latest = await ask("/api/papers/" + matter, undefined, false, signal, view);
-          if (!current() || !await currentView(view, signal) || !current()) return null;
+          const latest = await read(signal => ask("/api/papers/" + matter, undefined, false, signal, view));
+          if (!current() || !await read(signal => currentView(view, signal)) || !current()) return null;
           return latest.papers.find(one => one.paper === paper.paper)?.pages.find(one => one.anchor === opened.anchor) ?? null;
         });
         for (const gap of gaps ?? []) {

@@ -225,6 +225,8 @@ def s21_papers(tmp_path):
 @pytest.mark.browser
 @pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
 def test_s21_browser_m2_notice_two_revisions(s21_papers, width, height):
+    from docx import Document
+    from nm.export.render import Export
     case, m2, _ = s21_papers
     folder, accounts, kept, store = case.folder, case.accounts, case.kept, case.store
     first = "## Demand notice\nTo the drawer\nOutstanding cheque 24,000 credits.\nReceipt date: [TO CONFIRM]\nPlease reconcile the balance."
@@ -239,8 +241,9 @@ def test_s21_browser_m2_notice_two_revisions(s21_papers, width, height):
     with _served(accounts, kept, store, paper_evaluator=lambda u: u == case.account) as address, sync_playwright() as play, play.chromium.launch() as browser:
         context, page, asked, errors = _browser(browser, address)
         page.set_viewport_size({"width": width, "height": height})
-        _upload(page, m2, "M2-Loom-14.pdf", "application/pdf",
-                "OCHRE-14. I act for the payee. Cheque 24,000, disputed balance. No receipt date; draft a demand with the date open.")
+        matter = _upload(page, m2, "M2-Loom-14.pdf", "application/pdf",
+                         "OCHRE-14. I act for the payee. Cheque 24,000, disputed balance. No receipt date; draft a demand with the date open.")
+        scope = dict(account=case.account, matter=matter)
         expect(page.locator(".yours .words")).to_have_count(1)
         runner.next_work().do()
         expect(page.locator("#entry-2 .reply")).to_contain_text("Receipt date: [TO CONFIRM]")
@@ -248,12 +251,34 @@ def test_s21_browser_m2_notice_two_revisions(s21_papers, width, height):
         assert any("Original document text [D1.1]" in material for material in reader.given[0]["material"])
         expect(page.locator("#entry-2 .source")).to_have_count(1)
         original = page.locator("#entry-2 .reply").inner_text()
+        with page.expect_download(timeout=30000) as event:
+            page.locator("#entry-2").get_by_role("button", name="Download Word", exact=True).click()
+        first_file = Document(event.value.path())
+        first_words = "\n".join(p.text for p in first_file.paragraphs)
+        assert "Outstanding cheque 24,000 credits." in first_words
+        assert "Receipt date: [TO CONFIRM]" in first_words
+        assert "20,000 credits" not in first_words
         _screenshot(page, f"S21-A-M2-{width}-initial")
         _type(page, "The 4,000 was for this invoice. Reduce the demand to 20,000 credits.")
         expect(page.locator(".yours .words")).to_have_count(2)
+        # An accepted changed instruction immediately holds the former file.
+        with pytest.raises(Failure):
+            Export(store).render(**scope, entry="M2", format="word", caution="")
         runner.next_work().do()
         expect(page.locator("#entry-4 .reply")).to_contain_text("Disputed unpaid balance 20,000 credits")
+        expect(page.locator("#entry-4 .reply")).to_contain_text("Deduct 4,000 credits.")
         expect(page.locator("#entry-4 .reply")).to_contain_text("Rechecked allocation")
+        # The prior immutable file cannot be newly issued after the changed relief.
+        with pytest.raises(Failure):
+            Export(store).render(**scope, entry="M2", format="word", caution="")
+        with page.expect_download(timeout=30000) as event:
+            page.locator("#entry-4").get_by_role("button", name="Download Word", exact=True).click()
+        revised_file = Document(event.value.path())
+        revised_words = "\n".join(p.text for p in revised_file.paragraphs)
+        assert "Disputed unpaid balance 20,000 credits." in revised_words
+        assert "Receipt date: [TO CONFIRM]" in revised_words
+        assert "24,000 credits" not in revised_words
+        _screenshot(page, f"S21-A-M2-{width}-revised-word")
         _type(page, "Ask for the ledger instead of a reconciliation.")
         expect(page.locator(".yours .words")).to_have_count(3)
         runner.next_work().do()
@@ -266,7 +291,8 @@ def test_s21_browser_m2_notice_two_revisions(s21_papers, width, height):
         page.locator("#entry-6").scroll_into_view_if_needed()
         _screenshot(page, f"S21-A-M2-{width}-revised")
         assert _rows(folder, "matters.db", "SELECT count(*) FROM review_assessment") == [(3,)]
-        assert _outgoing(folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
+        assert _rows(folder, "matters.db", "SELECT count(*) FROM rendition") == [(2,)]
+        assert _outgoing(folder) == 0 and not errors and all(url.startswith((address + "/", "blob:" + address + "/")) for url in asked)
         context.close()
 
 
