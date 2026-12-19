@@ -148,7 +148,10 @@ class Registration:
         """Whether this account may do what a request needs: `reading` its own work, or `new` material and continuation. A person still
         registering may do neither; a changed notice or missing details stop only new material (F33)."""
         from nm.front_door.accounts import suspended
+        from nm.front_door.closure import denied
         with self._database.reading() as db:
+            if denied(db, account):
+                raise Failure("access.not_yours")
             if suspended(db, account):
                 raise Failure("access.suspended")
             standing = self._standing(db, account)
@@ -180,6 +183,9 @@ class Registration:
 
         def apply(db):
             from nm.front_door.accounts import suspended
+            from nm.front_door.closure import denied
+            if denied(db, account):
+                raise Failure("access.not_yours")
             if suspended(db, account) and action != "edit":
                 raise Failure("access.suspended")
             done = db.execute("SELECT account, digest, result FROM operation WHERE id = ?", (operation,)).fetchone()

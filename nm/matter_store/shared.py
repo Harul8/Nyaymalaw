@@ -71,13 +71,17 @@ class Shared:
     def _reads(self, card: Card, task: str, work: Callable[..., Answer], news: Callable[..., bool] | None = None) -> Callable[..., Answer]:
         def in_one_look(**given: Any) -> Answer:
             with self._database.reading() as db:
+                if "account" in given:
+                    self._account_available(db, given["account"])
                 return work(db, **given)
         return self._provide(card, task, in_one_look, news)
 
     def _writes(self, card: Card, task: str, work: Callable[..., Answer]) -> Callable[..., Answer]:
         def in_one_transaction(**original: Any) -> Answer:
-            def save(db):
+            def save(db, proposed_matter=None):
                 given = original.copy()
+                if "account" in given:
+                    self._account_available(db, given["account"])
                 request = given.pop("request", None)
                 if card.number == "H28" and task == "save_step" and bool(request) != bool(given.get("hold")):
                     # A fenced usage observation has a stable ID. The legacy
@@ -92,7 +96,7 @@ class Shared:
                         return before
                     given.pop("browser", None)
                     given.pop("view", None)
-                answer = work(db, **given)
+                answer = work(db, **given, new_matter=proposed_matter) if proposed_matter is not None else work(db, **given)
                 if request:
                     body = self._payload_digest(given, request, card, task)
                     receipt_answer = answer
@@ -104,7 +108,19 @@ class Shared:
                                "digest": self._result_digest(given["account"], request, card, task, body, receipt_answer)}
                     db.execute("INSERT INTO request VALUES (?, ?, ?, ?, ?)",
                                (given["account"], request, f"{card.number} {self._operation_task(task)}", json.dumps(receipt), moment_now()))
+                    # A content-free receipt still has a parent. Keep the
+                    # association so confirmed deletion can remove just that
+                    # parent's receipts without touching a sibling.
+                    parent = answer.get("matter") or given.get("matter")
+                    if not identifiers.is_identifier(parent, "matter") and given.get("turn"):
+                        row = db.execute("SELECT matter FROM turn WHERE id=?", (given["turn"],)).fetchone()
+                        parent = row["matter"] if row else None
+                    if identifiers.is_identifier(parent, "matter"):
+                        db.execute("INSERT INTO request_scope VALUES (?,?,?)", (given["account"], request, parent))
                 return answer
+            recovery = getattr(self, "_recovery", None)
+            if recovery is not None and recovery.protects(card, task):
+                return recovery.execute(card, task, original, save)
             return self._database.write(save)
         return self._provide(card, task, in_one_transaction)
 
@@ -146,6 +162,9 @@ class Shared:
         return "send" if task == "send_in_view" else task
 
     def _answered(self, db: sqlite3.Connection, given: Answer, request: str, card: Card, task: str) -> Answer | None:
+        if db.execute("SELECT 1 FROM denied_request WHERE fingerprint=?",
+                      (self._key.fingerprint("deleted request", given["account"], request),)).fetchone():
+            raise Failure("access.not_yours")
         row = db.execute("SELECT card, answer FROM request WHERE account = ? AND number = ?", (given["account"], request)).fetchone()
         if row is None:
             protected = db.execute("SELECT recovery_revision.matter,recovery_revision.state FROM recovery_revision JOIN matter "
@@ -218,21 +237,33 @@ class Shared:
         return db.execute("SELECT * FROM recovery_revision WHERE matter=? AND state='missing'", (matter,)).fetchone()
 
     @staticmethod
+    def _account_available(db: sqlite3.Connection, account: str) -> None:
+        if db.execute("SELECT 1 FROM account_denial WHERE account=?", (account,)).fetchone():
+            raise Failure("access.not_yours")
+
+    @staticmethod
     def _owned(db: sqlite3.Connection, account: str, matter: str) -> sqlite3.Row:
         """The matter, if it is this account's and not deleted. Otherwise the same answer whether it exists or not; only what is
         recorded tells the owner which it was."""
+        Shared._account_available(db, account)
         row = db.execute("SELECT * FROM matter WHERE id = ?", (matter,)).fetchone()
-        if row is None or row["account"] != account or row["state"] == "deleted":
+        if row is None or row["account"] != account or row["state"] == "deleted" or Shared._prepared(db, matter):
             raise Failure("access.not_yours", kind="AnotherAccounts" if row and row["account"] != account else "NotFound")
         return row
 
     @staticmethod
     def _owned_turn(db: sqlite3.Connection, account: str, turn: str) -> sqlite3.Row:
+        Shared._account_available(db, account)
         row = db.execute("SELECT turn.* FROM turn JOIN matter ON matter.id = turn.matter AND matter.account = turn.account "
                          "WHERE turn.id = ? AND matter.state <> 'deleted'", (turn,)).fetchone()
-        if row is None or row["account"] != account:
-            raise Failure("access.not_yours", kind="AnotherAccounts" if row else "NotFound")
+        if row is None or row["account"] != account or Shared._prepared(db, row["matter"]):
+            raise Failure("access.not_yours", kind="AnotherAccounts" if row and row["account"] != account else "NotFound")
         return row
+
+    @staticmethod
+    def _prepared(db: sqlite3.Connection, matter: str) -> bool:
+        return db.execute("SELECT 1 FROM deletion_intent WHERE matter=? AND phase='prepared' AND expires>?",
+                          (matter, moment_now())).fetchone() is not None
 
     @staticmethod
     def _next_change(db: sqlite3.Connection, matter: str) -> int:
@@ -250,4 +281,6 @@ class Shared:
         return db.execute("SELECT count(*) FROM turn AS other "
                           "JOIN matter ON matter.id = other.matter AND matter.account = other.account "
                           "CROSS JOIN turn AS this WHERE this.id = ? AND other.state = 'waiting' "
-                          "AND matter.state <> 'deleted' AND other.in_line < this.in_line", (turn,)).fetchone()[0]
+                          "AND matter.state <> 'deleted' AND other.in_line < this.in_line "
+                          "AND NOT EXISTS (SELECT 1 FROM deletion_intent d WHERE d.matter=matter.id AND d.phase='prepared' AND d.expires>?)",
+                          (turn, moment_now())).fetchone()[0]

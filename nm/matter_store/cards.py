@@ -545,4 +545,60 @@ H28 = Card(
      })},
     failures=ALWAYS, side_effects="The step is saved, with its cost added to the turn's", bound=1, version=2)
 
-ALL = (H3, H7, H16, H23, H26, H27, H28, H44, H45, H48, H68)
+DELETION_STATUS = {
+    "operation": _request,
+    "phase": required(one_of("prepared", "cancelled", "frozen", "accepted"), "the durable phase"),
+    "challenge": optional(fingerprint(), "the preparation's confirmation challenge"),
+    "expires": optional(words(), "the preparation expiry"),
+    "deadline": optional(words(), "the original deadline after confirmation"),
+}
+
+CLOSURE_STATUS = {
+    "operation": _request,
+    "phase": required(one_of("frozen", "accepted"), "the P5 closure phase"),
+    "deadline": required(words(), "the original outer deletion deadline"),
+    "protection": required(words(), "opaque terminal inventory for the combined protected closure"),
+}
+
+H86 = Card(
+    "H86", "Delete this matter", "matter store", "front door",
+    "Prepare reversibly, freeze locally, and accept only on independent protection.",
+    {"prepare": Task("Prepare the observed owned matter.", {
+        "account": _account, "matter": _matter, "operation": _request,
+        "revision": required(whole_number(), "the observed message revision"),
+        **BOUND_VIEW_FIELDS}, DELETION_STATUS),
+     "confirm": Task("Confirm the same preparation; retry by operation identity.", {
+        "account": _account, "operation": _request, "browser": required(fingerprint(), "the originating browser"),
+        "challenge": required(fingerprint(), "the preparation challenge")}, DELETION_STATUS),
+     "cancel": Task("Abandon only a reversible preparation.", {
+        "account": _account, "operation": _request, "browser": required(fingerprint(), "the originating browser"),
+        "challenge": required(fingerprint(), "the preparation challenge")}, DELETION_STATUS),
+     "status": Task("Read the authorised non-content receipt, reconciling a pending protection.", {
+         "account": _account, "operation": _request}, DELETION_STATUS),
+     "pending": Task("List only the account's recoverable non-content deletion receipts.", {
+         "account": _account, "browser": required(fingerprint(), "the current browser")},
+         {"receipts": required(many(group(**DELETION_STATUS)), "the recoverable operations")}),
+     "freeze_account": Task("Restrict the account and all descendants under one frozen generation.", {
+         "account": _account, "operation": _request,
+         "generation": required(whole_number(), "the account generation frozen by P2"),
+         "frozen_at": optional(moment(), "the original P2 freeze clock")}, CLOSURE_STATUS),
+     "accept_account": Task("Verify and apply the combined P2/P5 terminal receipt.", {
+         "account": _account, "operation": _request}, CLOSURE_STATUS),
+     "account_status": Task("Read or reconcile the account closure's opaque status.", {
+         "account": _account, "operation": _request}, CLOSURE_STATUS)},
+    failures=ALWAYS, side_effects="The same matter is prepared, restricted, and removed once", bound=30, version=3)
+
+H38 = Card(
+    "H38", "Maintain matters", "matter store", "turn runner",
+    "Apply the original activity clock and preserve unrelated work.",
+    {"archive_due": Task("Archive message-free matters at their own calendar anniversary.",
+                          {"due": required(identifier("job"), "the due occurrence")},
+                          {"archived": required(whole_number(), "the number newly archived")}),
+     "maintain_deletions": Task("Expire reversible preparations, archive due matters, reconcile terminal freezes.",
+                          {"due": required(identifier("job"), "the due occurrence")},
+                          {"archived": required(whole_number(), "the number newly archived"),
+                           "expired": required(whole_number(), "expired preparations disposed locally"),
+                           "pending": required(whole_number(), "confirmed freezes awaiting protection")})},
+    failures=ALWAYS, side_effects="Only due current matters are archived", bound=30)
+
+ALL = (H3, H7, H16, H23, H26, H27, H28, H38, H44, H45, H48, H68, H86)

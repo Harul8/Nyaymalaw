@@ -170,6 +170,10 @@ button:disabled { opacity: .6; cursor: default; }
 #words::placeholder { color: var(--ink-quiet); opacity: 1; }
 #send { flex: none; border-color: var(--blue); border-radius: 12px; background: var(--blue); color: #FFFFFF; }
 
+#delete-dialog { width: min(36rem, 92vw); padding: 1.5rem; border: 1px solid var(--rule-strong); border-radius: 14px; color: var(--ink); }
+#delete-dialog::backdrop { background: rgb(27 32 41 / 18%); }
+#delete-dialog h2 { margin: 0 0 .5rem; color: var(--blue-deep); font: 600 1.4rem/1.25 var(--serif); }
+#deletion-receipts h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
 #again { max-width: 26rem; padding: 1.5rem; border: 1px solid var(--rule-strong); border-radius: 14px; color: var(--ink); }
 #again::backdrop { background: #F4F7FB; }
 #again h2 { margin: 0 0 .5rem; color: var(--blue-deep); font: 600 1.4rem/1.25 var(--serif); }

@@ -479,8 +479,16 @@ def work(words: list[str]) -> str:
                               _value_after(words, "--summary", "what changed"),
                               _value_after(words, "--text", "the full revised notice"))
     if "--upgrade-matters" in words:
-        changed = database.Database.upgrade(folder / matters.NAME, matters.PRIOR_SHAPE, matters.SHAPE,
-                                            (matters.ROTATION_TABLE,), key=locking.find(folder / KEY))
+        key = locking.find(folder / KEY)
+        try:
+            changed = database.Database.upgrade(folder / matters.NAME, matters.PRIOR_SHAPE, matters.ROTATION_SHAPE,
+                                                (matters.ROTATION_TABLE,), key=key)
+        except Failure as later:
+            if later.code != "store.version_unknown":
+                raise
+            changed = False
+        changed = database.Database.upgrade(folder / matters.NAME, matters.ROTATION_SHAPE, matters.SHAPE,
+                                            matters.DELETION_TABLES, key=key) or changed
         return "The matters file was updated" if changed else "The matters file is already current"
     if "--upgrade-accounts" in words:
         changed = accounts.upgrade(folder, locking.find(folder / KEY))

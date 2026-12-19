@@ -32,7 +32,7 @@ _step = either(
            "H28 find_step", "H28 save_step",
            "H33 who_is", "H34 write", "H44 conversation", "H44 disputes", "H48 waiting", "H48 running", "H48 claim", "H48 claim_next",
            "H48 renew", "H48 set", "H48 stop", "H48 continue", "H55 mail_join", "H55 mail_device", "H55 mail_reset",
-           "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index", "H74 alert", "H74 inspect"))
+           "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index", "H74 alert", "H74 inspect", "H86 prepare", "H86 confirm", "H86 cancel", "H86 status", "H86 pending", "H86 freeze_account", "H86 accept_account", "H86 account_status", "H38 archive_due", "H38 maintain_deletions", "H85 prepare", "H85 confirm", "H85 cancel", "H85 status", "H85 pending", "H41 prepare", "H41 cancel", "H41 confirm", "H41 status"))
 
 H34 = Card(
     "H34", "An event", "records", "every part, in either program",
@@ -130,3 +130,15 @@ H54 = Card("H54", "Actual cost reconciliation status", "records", "owner console
            {"status": Task("Check for unresolved cross-part positions.", takes={},
                            gives={"reconciled": required(yes_or_no(), "all observed actual positions have matching receipts")})},
            failures=("records.unwritable",), side_effects="None", bound=5)
+
+
+
+H40 = Card("H40", "Terminal diagnostic anonymisation", "records", "front door",
+           "Remove account links following the independently verified combined H41 receipt.",
+           {"anonymize": Task("Redact the exact closed scope without renewing evidence clocks.",
+                              takes={"account": required(identifier("user"), "terminal account"),
+                                     "operation": required(identifier("request"), "original combined closure receipt"),
+                                     "frozen_at": required(_clock, "original freeze"),
+                                     "matters": required(many(identifier("matter")), "terminal child scopes")},
+                              gives={"state": required(one_of("applied", "current", "deferred"), "local projection result")})},
+           failures=("records.unwritable", "store.file_damaged"), side_effects="Terminal anonymisation without cost or authority", bound=10)

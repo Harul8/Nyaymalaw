@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from nm import web_page
-from nm.front_door import allowance, registration, security
+from nm.front_door import allowance, closure, registration, security
 from nm import records
 from nm.shared import clock, identifiers
 from nm.shared.database import Database, Shape
@@ -66,7 +66,8 @@ _RESTRICTED_SESSIONS = """CREATE TABLE restricted_session (
 _ALLOWANCE_TABLES = (*allowance.TABLES, _RESTRICTED_SESSIONS)
 FIFTH_SHAPE = Shape("accounts", 5, FOURTH_SHAPE.tables + ";\n".join(_ALLOWANCE_TABLES) + ";\n")
 _ACTUAL_UPGRADE = (allowance.ACTUAL_TOTAL_TABLE, allowance.ACTUAL_EXPIRY_INDEX)
-SHAPE = Shape("accounts", 6, FIFTH_SHAPE.tables + ";\n".join(_ACTUAL_UPGRADE) + ";\n")
+SIXTH_SHAPE = Shape("accounts", 6, FIFTH_SHAPE.tables + ";\n".join(_ACTUAL_UPGRADE) + ";\n")
+SHAPE = Shape("accounts", 7, SIXTH_SHAPE.tables + ";\n".join(closure.TABLES) + ";\n")
 
 #: Starting values, from part 2, section 5.
 LONGEST_SESSION = timedelta(hours=12)
@@ -96,6 +97,8 @@ def write_account(db, key: Key, email: str, address: str, now: str, state: str =
 
 
 def open_session(db, key: Key, account: str, now) -> str:
+    if closure.denied(db, account):
+        raise Failure("access.not_yours")
     secret = new_secret()
     at = clock.written(now)
     db.execute("UPDATE account SET last_signed_in = ? WHERE id = ?", (at, account))
@@ -142,7 +145,12 @@ def upgrade(folder: Path, key: Key) -> bool:
     except Failure as later:
         if later.code != "store.version_unknown":
             raise
-    return Database.upgrade(folder / NAME, FIFTH_SHAPE, SHAPE, _ACTUAL_UPGRADE, key=key) or changed
+    try:
+        changed = Database.upgrade(folder / NAME, FIFTH_SHAPE, SIXTH_SHAPE, _ACTUAL_UPGRADE, key=key) or changed
+    except Failure as later:
+        if later.code != "store.version_unknown":
+            raise
+    return Database.upgrade(folder / NAME, SIXTH_SHAPE, SHAPE, closure.TABLES, key=key) or changed
 
 
 class Accounts:
@@ -166,6 +174,8 @@ class Accounts:
         self.allowance = allowance.Allowance(database, key, positions)
         self._allowance_held: set[str] = set()
         self._registration_held: set[str] = set()
+        self.closure = closure.Closure(self)
+        self.closure.restore()
         self._restore_registrations()
         self._recover_accounts()
 
@@ -229,6 +239,8 @@ class Accounts:
         if account in self._registration_held:
             raise Failure("access.keeping_failed", kind="RegistrationPosition")
         def recover(db):
+            if closure.denied(db, account):
+                raise Failure("access.not_yours")
             row = db.execute("SELECT protected_sequence FROM allowance WHERE account=?", (account,)).fetchone()
             if row:
                 if row[0] and self.positions is None:
@@ -317,6 +329,8 @@ class Accounts:
                         raise Failure("access.signin_failed")
                 else:
                     self._use_check(db, check, now)
+            if closure.stale_callback(db, identity, legacy, issued_sequence, now):
+                raise Failure("access.signin_failed")
             retired = db.execute("SELECT changed_sequence FROM retired_identity WHERE identity=?", (identity,)).fetchone()
             if retired and issued_sequence < retired[0]:
                 raise Failure("access.signin_failed")
@@ -453,7 +467,7 @@ class Accounts:
     def owner_target(self, proof: str, reference: str) -> str:
         with self._database.reading() as db:
             self.owner_authority_in(db, proof, fresh=True)
-            for row in db.execute("SELECT account FROM allowance"):
+            for row in db.execute("SELECT account FROM allowance WHERE account NOT IN (SELECT account FROM account_closure WHERE phase IN ('frozen','accepted'))"):
                 if secrets.compare_digest(self._owner_reference(row["account"]), reference):
                     return row["account"]
         raise Failure("access.not_yours")
@@ -462,7 +476,8 @@ class Accounts:
         """Only account identification, balance, plan and cost totals. No matter selector."""
         with self._database.reading() as db:
             self.owner_authority_in(db, proof)
-            found = db.execute("SELECT a.id,a.email FROM account a JOIN allowance x ON x.account=a.id ORDER BY a.made,a.id").fetchall()
+            found = db.execute("SELECT a.id,a.email FROM account a JOIN allowance x ON x.account=a.id WHERE a.id NOT IN "
+                               "(SELECT account FROM account_closure WHERE phase IN ('frozen','accepted')) ORDER BY a.made,a.id").fetchall()
         result = []
         for row in found:
             account = row["id"]
@@ -500,7 +515,7 @@ class Accounts:
             return None
         with self._database.reading() as db:
             row = db.execute("SELECT * FROM session WHERE secret_fingerprint = ?", (mark,)).fetchone()
-            if row and (row["account"] in self._allowance_held or row["account"] in self._registration_held or self.security.held(db, row["account"]) or
+            if row and (closure.denied(db, row["account"]) or row["account"] in self._allowance_held or row["account"] in self._registration_held or self.security.held(db, row["account"]) or
                         suspended(db, row["account"]) != restricted(db, mark)):
                 return None
         if row is None:

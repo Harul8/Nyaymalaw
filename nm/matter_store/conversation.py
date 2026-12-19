@@ -55,7 +55,7 @@ class Conversation(Turns):
     # ------------------------------------------------------------------------------------------ H3, add to the conversation ---
 
     def _send(self, db: sqlite3.Connection, *, account: str, matter: str, words: str, expected_revision: int,
-              answers: str | None = None, with_papers: bool = False) -> Answer:
+              answers: str | None = None, with_papers: bool = False, new_matter: str | None = None) -> Answer:
         if not words.strip():
             raise refused("H3 send", "words", "there is nothing in the message", "Send some words.")
         current = 0 if matter == "new" else self._inbox_revision(db, matter)
@@ -63,7 +63,7 @@ class Conversation(Turns):
             raise Failure("handover.refused", kind="InboxChanged")
         now = moment_now()
         if matter == "new":
-            matter = identifiers.new("matter")
+            matter = new_matter or identifiers.new("matter")
             db.execute("INSERT INTO matter (id, account, began, last_message, state, stamp) VALUES (?, ?, ?, ?, 'current', ?)",
                        (matter, account, now, now, stamp()))
         else:

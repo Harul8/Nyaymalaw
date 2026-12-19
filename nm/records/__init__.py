@@ -14,14 +14,20 @@ from nm.records.book import Book, Step, ending_occurrence, say
 from nm.records.evaluation import EvaluationLedger
 from nm.records.journal import Gap
 from nm.records.operations import WATCH_SECONDS
-from nm.records.cards import H54, H74
+from nm.records.cards import H40, H54, H74
 from nm.shared.failures import Failure
 from nm.shared import failures
 
 __all__ = ["EvaluationLedger", "Step", "begin_outgoing", "close", "ending_occurrence", "event", "finish_outgoing", "healthy",
-           "look", "open_book", "outgoing", "record_failure", "run", "say", "start_run", "step", "watch", "WATCH_SECONDS"]
+           "look", "open_book", "outgoing", "record_failure", "run", "say", "start_run", "step", "watch", "WATCH_SECONDS",
+           "use_protected_positions"]
 
 _book = Book("NM", None, None)
+
+
+def use_protected_positions(positions) -> None:
+    """Attach the explicit synthetic independent witness before serving or dispatching."""
+    _book.attach_positions(positions)
 
 
 def healthy() -> bool:
@@ -51,6 +57,17 @@ def _operational_snapshot() -> dict[str, Any]:
 operational_snapshot = H74.provides("inspect", _operational_snapshot)
 
 
+def _anonymize_closed(**fields) -> dict[str, str]:
+    # A caller with no opened P12 store has no evidence of diagnostic cleanup.
+    # Both real program entry points replay the receipt against the actual store.
+    if _book._database is None:
+        return {"state": "deferred"}
+    return _book.operations.anonymize(**fields)
+
+
+anonymize_closed = H40.provides("anonymize", _anonymize_closed)
+
+
 def _actual_totals_status() -> dict[str, bool]:
     try:
         reconciled = _book._database is not None and _book.operations.actual_totals_reconciled()
@@ -73,6 +90,8 @@ def watch() -> None:
     """Existing worker's one-minute watchdog; no external route is activated."""
     if _book._database is not None:
         try:
+            if _book._positions is not None:
+                _book._positions.expire_diagnostics()
             if _book.operations.configured():
                 _book.operations.observe()
             if _book.operations.expiry_due():

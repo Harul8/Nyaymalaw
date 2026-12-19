@@ -102,11 +102,13 @@ def run():
     # All needed stores are authenticated and inspected before the run can record
     # startup or claim any work. Test wiring supplies only synthetic gateway and law.
     with ExitStack() as stack:
-        kept = stack.enter_context(closing(matter_store.MatterStore.on_target(target("matters"), key)))
-        store = matter_store.asked_by_card(kept)
-        book = stack.enter_context(closing(Book.on_target(role, target("records"), root)))
-        observe_recovery(book, role, configuration.get("busy_step"))
         positions = stack.enter_context(closing(open_rehearsal_positions(root)))
+        kept = stack.enter_context(closing(matter_store.MatterStore.on_target(target("matters"), key, positions=positions)))
+        store = matter_store.asked_by_card(kept)
+        book = stack.enter_context(closing(Book.on_target(role, target("records"), root, positions=positions, restored=True)))
+        observe_recovery(book, role, configuration.get("busy_step"))
+        # Closure replay must see this actual P12 before either front door or worker starts.
+        records._book = book
         access = stack.enter_context(closing(accounts.Accounts.on_target(target("accounts"), key, anyone=True,
                          claims=lambda: web_page.Claims(scripted_model=True, joining_open=True, sign_in_mode="scripted"),
                          positions=positions)))
@@ -129,7 +131,9 @@ def run():
                 access.allowance.reconcile_checked(store.earning_witness)
                 engine = Engine(store, gateway, LibraryStandIn(store), Checks(store), GoOn(store),
                                 before_model=guard, finish_work=settle_checked)
-                Loop(Runner(store, engine).next_work, say=lambda words: records.say(role, words)).run(stopping)
+                from nm.worker import maintain
+                Loop(Runner(store, engine, before_work=guard).next_work, say=lambda words: records.say(role, words),
+                     watch=lambda: maintain(store, access)).run(stopping)
             else:
                 app = build(Parts(store=store, accounts=access, who_is=gateway.who_is,
                                   sign_in_pages=lambda: dict.fromkeys(PROVIDERS, sign_in_page),

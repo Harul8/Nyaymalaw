@@ -21,8 +21,8 @@ from nm.front_door.accounts import Accounts, upgrade
 from nm.gateway import Gateway
 from nm.installation import KEY, open_rehearsal_positions
 from nm.matter_store.cards import H26
-from nm.records import say, watch, reconcile_actual, record_failure
-from nm.shared import locking
+from nm.records import say, watch, reconcile_actual, record_failure, use_protected_positions
+from nm.shared import identifiers, locking
 from nm.shared.failures import ROOT, Failure
 from nm.shared.place import folder_given
 from nm.shared.rehearsal import Rehearsal
@@ -45,9 +45,11 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
     own_positions = positions is None and rehearsal is not None
     if own_positions:
         positions = open_rehearsal_positions(folder)
+    if positions is not None:
+        use_protected_positions(positions)
     upgrade(folder, key)
     access = Accounts.in_folder(folder, key, positions=positions)
-    kept = matter_store.open_store(folder, key)
+    kept = matter_store.open_store(folder, key, positions=positions)
     store = matter_store.asked_by_card(kept)
     program.when_asked_to_stop(stopping, kept.stop_waiting)
     allowance = access.allowance
@@ -66,29 +68,32 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
                     reviewer=chosen if isinstance(chosen, Gateway) else None,
                     before_model=guard if gateway is not None else None,
                     before_issue=guard, finish_work=settle_checked)
-    runner = Runner(store, engine)
-    earning = H26.uses("earning_witness", store.earning_witness)
-    def maintenance():
-        try:
-            reconcile_actual(allowance.apply_actual)
-        except Failure as error:
-            record_failure(error, part="worker")
-        watch()
-        try:
-            allowance.retire_actual()
-        except Failure as error:
-            record_failure(error, part="worker")
-        try:
-            allowance.reconcile_checked(earning)
-        except Exception as error:
-            record_failure(error, part="worker")
+    runner = Runner(store, engine, before_work=guard)
     try:
-        Loop(runner.next_work, say=lambda words: say(NAME, words), watch=maintenance).run(stopping)
+        Loop(runner.next_work, say=lambda words: say(NAME, words), watch=lambda: maintain(store, access)).run(stopping)
     finally:
         kept.close()
         access.close()
         if own_positions:
             positions.close()
+
+
+def maintain(store, access) -> None:
+    """Maintain current records and terminal positions independently of turn slots."""
+    allowance = access.allowance
+    earning = H26.uses("earning_witness", store.earning_witness)
+    for work in (
+        lambda: reconcile_actual(allowance.apply_actual),
+        watch,
+        allowance.retire_actual,
+        lambda: allowance.reconcile_checked(earning),
+        lambda: access.closure.maintain(store),
+        lambda: store.maintain_deletions(due=identifiers.new("job")),
+    ):
+        try:
+            work()
+        except Failure as error:
+            record_failure(error, part="worker")
 
 
 if __name__ == "__main__":

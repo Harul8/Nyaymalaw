@@ -94,6 +94,7 @@
     </section>
     <p><button id="account-register" class="button wide" type="button" hidden>Register</button></p>
     <p><button id="account-back" class="text-button" type="button" hidden>Back to your work</button>
+       <button id="account-close" class="text-button" type="button" hidden>Close my account</button>
        <button id="account-sign-out" class="text-button" type="button">Sign out</button></p>
   </main>
 
@@ -117,6 +118,10 @@
       <p id="notice-changed-words"></p>
       <button id="notice-review" class="text-button" type="button">Review and accept</button>
     </section>
+    <section id="deletion-receipts" class="told waiting" hidden aria-labelledby="deletion-receipts-title">
+      <h2 id="deletion-receipts-title">Deletion status</h2>
+      <ul id="deletion-receipt-list"></ul>
+    </section>
     <p id="password-changed" class="told waiting" role="status" hidden></p>
     <p id="contact-status" class="quiet" hidden>Your email address has not been verified. Version 1 has no password reset by email. Keep your sign-in details safe.</p>
     <section id="allowance-panel" class="allowance-panel" aria-label="Your allowance" hidden>
@@ -129,6 +134,7 @@
     </div>
     <div id="matter" hidden>
       <h1 id="matter-name" tabindex="-1"></h1>
+      <p><button id="delete-matter" class="text-button" type="button" hidden>Delete this matter</button></p>
       <section id="board" aria-labelledby="board-title" hidden>
         <h2 id="board-title">Where the matter stands</h2>
         <div id="board-body"></div>
@@ -176,6 +182,33 @@
     <div id="reading-original"></div>
   </aside>
 
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <h2 id="delete-title">Delete this matter?</h2>
+    <p id="delete-target"></p>
+    <p>Confirmation removes access straight away. Remaining NM copies are due for disposal within 30 days.
+       Files already saved outside NM stay outside its control.</p>
+    <p id="delete-status" role="status"></p>
+    <div id="delete-proof"></div>
+    <p><button id="delete-next" class="button" type="button">Prepare deletion</button>
+       <button id="delete-cancel" type="button">Cancel</button></p>
+  </dialog>
+
+  <dialog id="closure-dialog" aria-labelledby="closure-title">
+    <h2 id="closure-title">Close your account?</h2>
+    <p>Confirmation ends access to your account and all your matters immediately. Remaining NM copies are due for disposal within 30 days.
+       Files already saved outside NM stay outside its control.</p>
+    <p id="closure-told" role="status"></p>
+    <div id="closure-proof"></div>
+    <p><button id="closure-confirm" class="button" type="button" disabled>Confirm account closure</button>
+       <button id="closure-cancel" type="button">Cancel</button>
+       <button id="closure-retry-from-dialog" type="button" hidden>Check closure status</button></p>
+  </dialog>
+  <main id="closure-receipt" class="middle" hidden aria-labelledby="closure-receipt-title">
+    <h1 id="closure-receipt-title">Account closure status</h1>
+    <p id="closure-status" role="status"></p>
+    <button id="closure-retry" class="button" type="button">Check status</button>
+    <p><a href="/app">Return to sign-in</a></p>
+  </main>
   <dialog id="again" aria-labelledby="again-title">
     <h2 id="again-title">Please sign in again</h2>
     <p>Your sign-in has ended. What you have typed is still here.</p>

@@ -123,9 +123,9 @@ def grant_trial(db, account: str, now, original_address: str, positions=None) ->
     scope = f"trial/{original_address}"
     if positions is not None:
         position = positions.read(scope)
-        if position and not position.payload.get("expired"):
+        if position and not position.payload.get("expired") and not (position.payload.get("expires") and clock.read(position.payload["expires"]) <= now):
             grant = position.payload
-            amount = grant["amount"] if grant["account"] == account else 0
+            amount = grant["amount"] if grant.get("account") == account else 0
         elif existing:
             raise Failure("access.keeping_failed", kind="GrantPosition")
         else:
@@ -181,6 +181,10 @@ def apply_activation(db, account, receipt) -> None:
         raise Failure("access.not_yours")
     mark, now = payload["mark"], clock.read(payload["made"])
     if payload["eligible"]:
+        anonymous = db.execute("SELECT expires FROM closed_trial_mark WHERE mark=?", (mark,)).fetchone()
+        if anonymous and clock.read(anonymous["expires"]) > now:
+            raise Failure("records.balance_differs", kind="TrialPosition")
+        db.execute("DELETE FROM closed_trial_mark WHERE mark=? AND expires<=?", (mark, clock.written(now)))
         previous = db.execute("SELECT * FROM trial_mark WHERE mark=?", (mark,)).fetchone()
         if previous and previous["expires"] and clock.read(previous["expires"]) <= now:
             db.execute("DELETE FROM trial_mark WHERE mark=?", (mark,))
@@ -222,6 +226,9 @@ class Allowance:
         if self._positions is None:
             raise Failure("access.keeping_failed", kind="AllowanceProtection")
         def existing(db):
+            from nm.front_door.closure import denied
+            if denied(db, account):
+                raise Failure("access.not_yours")
             self._recover(db, account)
             return db.execute("SELECT original FROM allowance_work WHERE account=? AND unit=?", (account, turn)).fetchone()
         work = self._database.write(existing)
@@ -271,7 +278,8 @@ class Allowance:
             now = clock.written(clock.now())
             if not at <= now < cutoff:
                 raise Failure("handover.refused", kind="OriginalCostClock")
-            if db.execute("SELECT 1 FROM account WHERE id=?", (account,)).fetchone() is None:
+            from nm.front_door.closure import denied
+            if denied(db, account) or db.execute("SELECT 1 FROM account WHERE id=?", (account,)).fetchone() is None:
                 raise Failure("access.not_yours")
             previous = db.execute("SELECT * FROM actual_expense WHERE attempt=?", (attempt,)).fetchone()
             if previous and (previous["account"], previous["at"]) != (account, at):
@@ -390,6 +398,9 @@ class Allowance:
         return self._database.write(apply)
 
     def _recover(self, db, account):
+        from nm.front_door.closure import denied
+        if denied(db, account):
+            raise Failure("access.not_yours")
         row = _position(db, account)
         if self._positions is None:
             return

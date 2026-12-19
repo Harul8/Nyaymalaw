@@ -103,6 +103,7 @@ export function account({ ask, newRequest, Refused, reload, back, signOut }) {
     at("account-notices").hidden = restricted;
     at("account-register").hidden = !registering;
     at("account-back").hidden = registering || restricted;
+    at("account-close").hidden = registering || !standing.closure_enabled;
     noticeRows();
     showCaution();
     at("account").hidden = false;
@@ -157,7 +158,7 @@ export function account({ ask, newRequest, Refused, reload, back, signOut }) {
 
   function finished(next) {
     if (mode === "register" && next.state === "active") return reload("workspace");
-    render({ ...next, caution_text: standing.caution_text, contact_unconfirmed: standing.contact_unconfirmed }, mode);
+    render({ ...next, caution_text: standing.caution_text, contact_unconfirmed: standing.contact_unconfirmed, closure_enabled: standing.closure_enabled }, mode);
     if (next.state === "registering") {
       const missing = next.notices.filter((notice) => !notice.accepted).map((notice) => notice.title);
       if (!next.complete) tell("Give your name and say which statement describes you.");

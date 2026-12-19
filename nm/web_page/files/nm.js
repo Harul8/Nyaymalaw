@@ -20,6 +20,7 @@ const page = { value: null, matter: null, last: 0, revision: 0, stream: null, tr
 let balanceRequest, balanceAgain = false;
 const COMMAND_VERSION = 3;
 let serverView, viewTail = Promise.resolve(), navigation = 0;
+let deletionAttempt = null, closureAttempt = null;
 const pendingMessages = new Map();
 const pendingControls = new Map();
 const drafts = new Map();   // what is typed in each matter's box, and in a new one's
@@ -365,6 +366,16 @@ async function showMatters() {
       if (mark && !page.papers) link.append(" ", made("span", mark, "mark-of-work"));
       if (matter.state === "archived") link.append(" ", made("span", "Archived", "mark-of-work"));
       item.append(link);
+      if (page.deletionEnabled) {
+        const remove = made("button", "Delete this matter", "text-button");
+        remove.type = "button";
+        remove.setAttribute("aria-label", `Delete this matter: ${matter.name}`);
+        remove.addEventListener("click", async () => {
+          if (page.matter !== matter.matter || page.masked) await open(matter.matter);
+          if (page.matter === matter.matter && page.view && !page.masked) chooseDeletion();
+        });
+        item.append(remove);
+      }
       return item;
     }));
     return true;
@@ -396,6 +407,7 @@ function take(news) {
   page.entryLast = news.entry_last;
   page.revision = news.revision;
   at("matter-name").textContent = news.name;
+  at("delete-matter").hidden = !page.deletionEnabled;
   document.title = "Nyaymalaw";
   news.entries.forEach(showEntry);
   showBoard(news.board);
@@ -431,6 +443,7 @@ function maskMatter() {
   page.masked = true;
   at("words").value = "";
   at("write").hidden = true;
+  at("delete-matter").hidden = true;
   at("send").disabled = true;
   at("progress").hidden = true;
   at("turn-control").hidden = at("turn-control").disabled = true;
@@ -464,6 +477,239 @@ function denyMatter(message = "This could not be found.", permanent = true) {
   say("send-told", message);
   showMatters().catch(() => {});
 }
+
+async function refreshDeletionStatuses() {
+  const value = page.value;
+  if (!page.deletionEnabled) return;
+  const found = await ask("/api/deletion/pending", {});
+  if (page.value !== value || !await verifySession()) return;
+  const list = at("deletion-receipt-list");
+  list.replaceChildren();
+  for (const receipt of found.receipts) {
+    const item = made("li");
+    if (receipt.phase === "prepared") {
+      item.textContent = "A deletion was prepared. It has not been confirmed.";
+      if (receipt.challenge) {
+        const cancel = made("button", "Cancel preparation", "text-button");
+        cancel.type = "button";
+        cancel.addEventListener("click", async () => {
+          try {
+            await ask("/api/deletion/cancel", { operation: receipt.operation, challenge: receipt.challenge });
+            await refreshDeletionStatuses();
+            await showMatters();
+          } catch { say("send-told", "NM could not confirm the cancellation. Retry it."); }
+        });
+        item.append(" ", cancel);
+      }
+    } else {
+      item.textContent = receipt.phase === "accepted"
+        ? `Deleted from NM. Remaining copies due by ${when(receipt.deadline)} IST.`
+        : `Access stopped. Protected deletion pending. Deadline ${when(receipt.deadline)} IST.`;
+      if (receipt.phase === "frozen") {
+        const check = made("button", "Check status", "text-button");
+        check.type = "button";
+        check.addEventListener("click", async () => {
+          try {
+            await ask("/api/deletion/status", { operation: receipt.operation });
+            await refreshDeletionStatuses();
+          } catch { say("send-told", "NM could not confirm the status. Retry it."); }
+        });
+        item.append(" ", check);
+      }
+    }
+    list.append(item);
+  }
+  at("deletion-receipts").hidden = !found.receipts.length;
+}
+
+const proofNames = { google: "Google", microsoft: "Microsoft", password: "Email and password" };
+async function showFreshProof(attempt, id) {
+  const found = await ask("/api/account-security");
+  if (attempt !== deletionAttempt && attempt !== closureAttempt) return;
+  const methods = found.restricted ? found.proof_methods : found.methods.map(method => method.provider);
+  const host = at(id);
+  host.replaceChildren();
+  const offered = [...new Set(methods)].filter(method => method === "password" || found.providers.includes(method));
+  if (!offered.length) throw new Error("No proof method");
+  const label = document.createElement("label");
+  label.textContent = "Confirm your identity";
+  const select = document.createElement("select");
+  for (const method of offered) {
+    const option = document.createElement("option");
+    option.value = method;
+    option.textContent = proofNames[method];
+    select.append(option);
+  }
+  label.append(select);
+  const passwordLabel = document.createElement("label");
+  passwordLabel.textContent = "Current password";
+  const password = document.createElement("input");
+  password.type = "password";
+  password.autocomplete = "current-password";
+  passwordLabel.append(password);
+  const update = () => { passwordLabel.hidden = select.value !== "password"; password.value = ""; };
+  select.addEventListener("change", update);
+  host.append(label, passwordLabel);
+  update();
+  attempt.fresh = { select, password, revision: found.revision, operation: newRequest() };
+}
+
+async function prove(attempt, action) {
+  if (!attempt.fresh) throw new Error("No proof method");
+  const {select, password, revision, operation} = attempt.fresh;
+  const values = select.value === "password" ? {password: password.value} : {proof_provider: select.value};
+  password.value = "";
+  const answer = await ask("/api/account-security", {operation, expected: revision, action,
+    fields: {target: attempt.operation, challenge: attempt.challenge}, ...values});
+  if (answer.page) { location.assign(answer.page); return null; }
+  return answer;
+}
+
+function chooseDeletion() {
+  if (!page.deletionEnabled || !page.matter || !page.view || page.masked || !Number.isInteger(page.revision)) return;
+  deletionAttempt = { matter: page.matter, view: page.view, revision: page.revision, operation: newRequest(),
+    phase: "preview", person: page.person };
+  at("delete-proof").replaceChildren();
+  at("delete-target").textContent = at("matter-name").textContent;
+  at("delete-status").textContent = "";
+  at("delete-next").textContent = "Prepare deletion";
+  at("delete-next").hidden = at("delete-cancel").hidden = false;
+  at("delete-dialog").showModal();
+}
+
+function deletionResult(result, attempt) {
+  if (deletionAttempt !== attempt || page.person !== attempt.person) return;
+  attempt.phase = result.phase;
+  if (result.phase === "prepared") {
+    attempt.challenge = result.challenge;
+    navigation++;
+    stopFollowing();
+    maskMatter();
+    page.view = null;
+    serverView = undefined;
+    at("delete-target").textContent = "";
+    at("delete-status").textContent = "This selection is prepared. Confirm or cancel.";
+    at("delete-next").textContent = "Confirm deletion";
+    showFreshProof(attempt, "delete-proof").catch(() => { at("delete-status").textContent = "NM could not confirm your sign-in methods. Retry this preparation."; });
+  } else if (result.phase === "cancelled") {
+    deletionAttempt = null;
+    at("delete-proof").replaceChildren();
+    at("delete-dialog").close();
+    open(attempt.matter).catch(() => {});
+  } else if (["frozen", "accepted"].includes(result.phase)) {
+    at("delete-proof").replaceChildren();
+    denyMatter("This matter is unavailable.");
+    at("delete-target").textContent = "";
+    at("delete-cancel").hidden = true;
+    at("delete-next").textContent = result.phase === "accepted" ? "Close" : "Check status";
+    at("delete-status").textContent = result.phase === "accepted"
+      ? `Deleted from NM. Remaining copies are due by ${when(result.deadline)} IST.`
+      : `Access has been stopped. NM cannot yet confirm protected deletion. Deadline ${when(result.deadline)} IST.`;
+    refreshDeletionStatuses().catch(() => {});
+  }
+}
+
+async function deletionAction(cancel = false) {
+  const attempt = deletionAttempt;
+  if (!attempt || attempt.person !== page.person) return;
+  if (attempt.phase === "preview" && cancel) {
+    deletionAttempt = null; at("delete-dialog").close(); return;
+  }
+  if (attempt.phase === "accepted") {
+    deletionAttempt = null; at("delete-dialog").close(); return;
+  }
+  const recoveringPreparation = attempt.phase === "preparing";
+  const action = attempt.phase === "preview" || recoveringPreparation ? "prepare"
+    : cancel ? "cancel" : attempt.phase === "prepared" ? "confirm" : "status";
+  const fields = action === "prepare" ? { matter: attempt.matter, revision: attempt.revision, view: attempt.view }
+    : action === "status" ? {} : { challenge: attempt.challenge };
+  if (action === "prepare") attempt.phase = "preparing";
+  at("delete-next").disabled = at("delete-cancel").disabled = true;
+  try {
+    let result;
+    if (action === "confirm") {
+      if (!attempt.fresh) { await showFreshProof(attempt, "delete-proof"); return; }
+      const accepted = await prove(attempt, "delete_proof");
+      if (!accepted) return;
+      result = accepted.deletion;
+    } else result = await ask(`/api/deletion/${action}`, { operation: attempt.operation, ...fields });
+    if (cancel && action === "prepare" && result.phase === "prepared") {
+      result = await ask("/api/deletion/cancel", { operation: attempt.operation, challenge: result.challenge });
+    }
+    deletionResult(result, attempt);
+  } catch (error) {
+    at("delete-status").textContent = error.told ?? "NM could not confirm this step. Retry the same operation.";
+  } finally {
+    at("delete-next").disabled = at("delete-cancel").disabled = false;
+  }
+}
+
+at("delete-matter").addEventListener("click", chooseDeletion);
+at("delete-next").addEventListener("click", () => deletionAction());
+at("delete-cancel").addEventListener("click", () => deletionAction(true));
+at("delete-dialog").addEventListener("cancel", event => { event.preventDefault(); });
+
+async function prepareClosure() {
+  if (closureAttempt) return;
+  const attempt = closureAttempt = { operation: newRequest(), person: page.person };
+  at("closure-told").textContent = "";
+  at("closure-proof").replaceChildren();
+  at("closure-confirm").disabled = true;
+  at("closure-dialog").showModal();
+  try {
+    const found = await ask("/api/closure/prepare", {operation: attempt.operation});
+    if (closureAttempt !== attempt) return;
+    attempt.challenge = found.challenge;
+    await showFreshProof(attempt, "closure-proof");
+    if (closureAttempt === attempt) at("closure-confirm").disabled = false;
+  } catch (error) { at("closure-told").textContent = error.told ?? "Could not prepare closure. Cancel and try again."; }
+}
+
+async function confirmClosure() {
+  const attempt = closureAttempt;
+  if (!attempt || attempt.person !== page.person) return;
+  at("closure-confirm").disabled = at("closure-cancel").disabled = true;
+  try {
+    const done = await prove(attempt, "close_proof");
+    if (!done) return;
+    if (done.closure) {
+      authSignals?.postMessage("signed-out");
+      retirePrivate();
+      location.replace("/app?closure=1");
+    }
+  } catch (error) {
+    at("closure-told").textContent = error.told ?? "NM could not confirm closure. Check its status.";
+    // The prepared cookie is opaque and is available even if the account was frozen before the reply was lost.
+    at("closure-retry-from-dialog").hidden = false;
+  } finally {
+    at("closure-confirm").disabled = at("closure-cancel").disabled = false;
+  }
+}
+
+async function cancelClosure() {
+  const attempt = closureAttempt;
+  try {
+    if (attempt?.challenge) await ask("/api/closure/cancel", {operation: attempt.operation, challenge: attempt.challenge});
+    closureAttempt = null;
+    at("closure-proof").replaceChildren();
+    at("closure-dialog").close();
+  } catch (error) { at("closure-told").textContent = error.told ?? "Could not cancel this preparation. Retry."; }
+}
+async function checkClosure() {
+  try {
+    const found = await ask("/api/closure/status");
+    at("closure-status").textContent = found.phase === "accepted"
+      ? `Account closed. Remaining copies are due by ${when(found.deadline)} IST.`
+      : found.phase === "frozen" ? `Access stopped. Protected removal pending. Deadline ${when(found.deadline)} IST.`
+      : "Closure has not been confirmed.";
+  } catch { at("closure-status").textContent = "NM could not confirm the closure status. Try again."; }
+}
+at("account-close").addEventListener("click", prepareClosure);
+at("closure-confirm").addEventListener("click", confirmClosure);
+at("closure-cancel").addEventListener("click", cancelClosure);
+at("closure-dialog").addEventListener("cancel", event => { event.preventDefault(); });
+at("closure-retry").addEventListener("click", checkClosure);
+at("closure-retry-from-dialog").addEventListener("click", () => location.replace("/app?closure=1"));
 
 async function controlTurn() {
   if (!page.view || page.masked || !page.matter || page.controlling || !page.turnId || !Number.isInteger(page.turnChange)) return;
@@ -585,6 +831,7 @@ async function open(matter) {
   document.title = "Nyaymalaw";
   at("start").hidden = Boolean(matter);
   at("matter").hidden = !matter;
+  at("delete-matter").hidden = true;
   at("words").value = drafts.get(page.shown) ?? "";
   showAnswering();
   at("words").placeholder = matter ? "Write to NM, or correct a fact" : "What has happened, and what you need";
@@ -735,6 +982,15 @@ function signInAgain() {
 // Explicit sign-out across tabs or a different signed-in identity retires all
 // earlier private DOM and pending actions, including those awaiting a response.
 function retirePrivate() {
+  closureAttempt = null;
+  at("closure-proof").replaceChildren();
+  if (at("closure-dialog").open) at("closure-dialog").close();
+  at("delete-proof").replaceChildren();
+  deletionAttempt = null;
+  at("deletion-receipt-list").replaceChildren();
+  at("deletion-receipts").hidden = true;
+  at("delete-target").textContent = at("delete-status").textContent = "";
+  if (at("delete-dialog").open) at("delete-dialog").close();
   navigation++;
   stopFollowing();
   page.view = null;
@@ -804,6 +1060,12 @@ async function seeWhetherSignedInAgain() {
 }
 
 async function begin(changed = null) {
+  if (new URLSearchParams(location.search).get("closure") === "1") {
+    at("starting").hidden = true;
+    at("closure-receipt").hidden = false;
+    await checkClosure();
+    return;
+  }
   let me;
   for (let tries = 0; !me; tries++) {
     const controller = new AbortController();
@@ -854,6 +1116,8 @@ async function begin(changed = null) {
     return accountView.show(me.account, "restricted", accountExtras(me),
       securityResult === "saved" ? "Change saved." : securityResult ? "The account change could not be confirmed." : "");
   }
+
+  page.deletionEnabled = me.deletion_enabled === true;
   // Registering reaches no matter and no workspace: only the registration screen and sign-out (S24).
   if (me.account?.state !== "active") {
     at("places").hidden = at("work").hidden = true;
@@ -868,6 +1132,7 @@ async function begin(changed = null) {
   showNoticeChanged(me.account);
   page.emailSignIn = me.email_enabled;
   if (me.paper_evaluation) page.papers = papers(page, ask, newRequest, currentView);
+  if (page.deletionEnabled) refreshDeletionStatuses().catch(() => {});
   at("contact-status").hidden = !me.contact_unconfirmed;
   at("work").hidden = at("places").hidden = false;
   refreshAllowance();
@@ -878,7 +1143,7 @@ async function begin(changed = null) {
 }
 
 function accountExtras(me) {
-  return { caution_text: me.caution_text, contact_unconfirmed: me.contact_unconfirmed };
+  return { caution_text: me.caution_text, contact_unconfirmed: me.contact_unconfirmed, closure_enabled: me.closure_enabled === true };
 }
 
 // A changed notice, or details not yet given, holds anything new; the matters stay open to read (FR-70.3).

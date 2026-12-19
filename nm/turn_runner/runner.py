@@ -24,10 +24,12 @@ class Runner:
     """Takes the waiting turns in their order, and runs the engine for each. `store` is the matter store as its cards give it."""
 
     def __init__(self, store: SimpleNamespace, engine: Any, *, places_for_one: int = PLACES_FOR_ONE_ACCOUNT, hold_seconds: int = HOLD_SECONDS,
-                 renew_every: float = RENEW_EVERY_SECONDS, wait: int = WAIT_FOR_WORK_SECONDS, places: int = TURNS_AT_ONCE):
+                 renew_every: float = RENEW_EVERY_SECONDS, wait: int = WAIT_FOR_WORK_SECONDS, places: int = TURNS_AT_ONCE,
+                 before_work=None):
         self._store, self._run_turn = store, H15.uses("run_turn", engine.run_turn)
         self._places_for_one, self._hold_seconds, self._renew_every, self._wait = places_for_one, hold_seconds, renew_every, wait
         self._places = places
+        self._before_work = before_work
 
     def next_work(self) -> Work | None:
         """Take the next eligible account's oldest matter under P5's durable rotation."""
@@ -50,6 +52,8 @@ class Runner:
         with self._renewing(about):
             with records.step("H15 run_turn", part="turn runner", bound=round(H15.bound), belongs_to=turn, account=account, matter=matter) as one:
                 try:
+                    if self._before_work:
+                        self._before_work(account, turn, hold)
                     self._run_turn(**about, matter=matter)
                 except Exception as error:
                     # Whatever stopped it, the turn pauses with a code. What was saved is kept, and the advocate is told why.

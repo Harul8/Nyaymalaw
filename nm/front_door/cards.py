@@ -9,7 +9,7 @@ from nm.front_door.registration import DECLARATIONS, NOTICES
 from nm.front_door.security import ACTIONS
 from nm.gateway.cards import PROVIDERS
 from nm.matter_store.cards import (H7, PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS,
-                                  TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_PROGRESS, BOARD)
+                                  TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_PROGRESS, BOARD, DELETION_STATUS)
 from nm.shared.cards import (Card, Task, either, fingerprint, group, identifier, many, moment, one_of, optional, required, whole_number, words,
                              written_as, yes_or_no)
 
@@ -80,16 +80,48 @@ H56 = Card(
                             "action": required(one_of(*ACTIONS), "explicit account operation"),
                             "fields": required(group(email=optional(words(), "contact address"), provider=optional(one_of(*PROVIDERS), "link method"),
                                                      method=optional(fingerprint(), "method reference"), device=optional(fingerprint(), "device reference"),
-                                                     new_password=optional(words(), "new password"), password_again=optional(words(), "repeat password")),
+                                                     new_password=optional(words(), "new password"), password_again=optional(words(), "repeat password"),
+                                                     target=optional(identifier("request"), "prepared operation"), challenge=optional(fingerprint(), "prepared challenge")),
                                                "action-specific fields"),
                             "password": optional(words(), "current password"), "proof_provider": optional(one_of("", *PROVIDERS), "existing provider"),
                             "network": optional(words(), "server-observed origin")},
                      gives={"saved": optional(yes_or_no(), "change saved"), "provider": optional(one_of(*PROVIDERS), "provider to visit"),
                             "check": optional(_secret, "one-use provider challenge"), "page": optional(words(), "provider URL"),
                             "closed": optional(yes_or_no(), "closure is separate"), "proof": optional(identifier("request"), "closure proof reference"),
-                            "expected": optional(whole_number(), "account revision"), "expires": optional(words(), "written proof expiry")})},
+                            "expected": optional(whole_number(), "account revision"), "expires": optional(words(), "written proof expiry"),
+                            "binding": optional(group(target=optional(identifier("request"), "prepared operation"), challenge=optional(fingerprint(), "prepared challenge")), "proof scope"),
+                            "proof_kind": optional(one_of("close_proof","delete_proof"), "proof purpose"), "generation": optional(whole_number(), "security epoch")})},
     failures=("access.not_signed_in", "access.not_yours", "access.signin_failed", "access.password_weak", "access.too_many_tries",
               "store.busy", "store.write_failed"), side_effects="One scoped proof or account change saved", bound=30)
+
+_delete_subject = {"account": _account, "session": required(_secret, "the current authenticated session"),
+                   "operation": required(identifier("request"), "the same operation throughout")}
+_delete_confirmation = {**_delete_subject, "challenge": required(fingerprint(), "the prepared challenge")}
+H85 = Card(
+    "H85", "Delete this matter", "front door", "web page",
+    "Prepare an authenticated selection, confirm with fresh proof and query its non-content status.",
+    {"prepare": Task("Prepare the current owned view.", {**_delete_subject, "matter": _matter,
+                      "revision": required(whole_number(), "the selected revision"),
+                      "view": required(fingerprint(), "the selected matter view")}, DELETION_STATUS),
+     "confirm": Task("Confirm the exact prepared operation.", {**_delete_confirmation, "proof": required(identifier("request"), "fresh scoped proof")}, DELETION_STATUS),
+     "cancel": Task("Cancel a preparation before freezing.", _delete_confirmation, DELETION_STATUS),
+     "status": Task("Read the authenticated receipt.", _delete_subject, DELETION_STATUS),
+     "pending": Task("Find recoverable non-content receipts.", {"account": _account, "session": required(_secret, "live session")},
+                     {"receipts": required(many(group(**DELETION_STATUS)), "the recoverable operations")})},
+    failures=("access.not_yours", "store.busy", "store.write_failed"), side_effects="H86 conditional removal", bound=30, version=3)
+
+_closure_result = {"operation": required(identifier("request"), "same operation"), "phase": required(one_of("prepared","cancelled","frozen","accepted"), "closure status"),
+                   "challenge": optional(fingerprint(), "prepared challenge"), "expected": optional(whole_number(), "security revision"),
+                   "expires": optional(words(), "proof window"), "deadline": optional(words(), "permanent removal deadline"),
+                   "token": optional(fingerprint(), "opaque status token")}
+H41 = Card("H41", "Close my account", "front door", "web page", "Freeze account authority and reconcile independently protected closure.",
+    {"prepare": Task("Prepare closure.", _delete_subject, _closure_result),
+     "cancel": Task("Cancel before freezing.", _delete_confirmation, _closure_result),
+     "confirm": Task("Freeze after fresh scoped proof.", {**_delete_confirmation, "proof": required(identifier("request"), "fresh proof")}, _closure_result),
+     "status": Task("Recover neutral receipt.", {"operation": required(identifier("request"), "same operation"),
+                      "token": required(fingerprint(), "opaque status token")}, _closure_result)},
+    failures=("access.not_yours","access.signin_failed","access.keeping_failed","store.busy","store.write_failed"),
+    side_effects="One terminal P2/P5 receipt with original clock", bound=30)
 
 H2 = Card(
     "H2", "Send a message", "front door", "web page",

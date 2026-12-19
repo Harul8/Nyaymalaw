@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
@@ -9,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from nm.records.cards import H34, H36
 from nm.records.journal import Gap, deadline
+from nm.records.privacy import receipt_mark, scope_mark
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.shared.rehearsal import release
@@ -285,6 +287,57 @@ class Operations:
         return {"working": view.working, "worker": view.worker_state, "worker_at": view.worker_at,
                 "worker_build": view.worker_build, "records_problem": view.records_problem}
 
+    def anonymize(self, *, account: str, operation: str, frozen_at: str, matters: list[str]) -> dict[str, str]:
+        """P2 supplies the authenticated combined receipt's scope, never a browser command."""
+        if clock.written(clock.read(frozen_at)) != frozen_at or clock.written(clock.now()) < frozen_at:
+            raise Failure("handover.refused")
+        mark = scope_mark("account", account)
+        receipt = receipt_mark(account, operation, frozen_at, matters)
+
+        def known(db):
+            old = db.execute("SELECT receipt FROM diagnostic_denial WHERE fingerprint=?", (mark,)).fetchone()
+            if old and old[0] != receipt:
+                raise Failure("store.file_damaged")
+            return old is not None
+
+        with self._db().reading() as db:
+            if known(db):
+                return {"state": "current"}
+
+        def anonymize(db):
+            if known(db):
+                return {"state": "current"}
+            inherited = db.execute("SELECT DISTINCT trial,role,revision,matter FROM evaluation_attempt WHERE account=?",
+                                   (account,)).fetchall()
+            children = set(matters) | {row["matter"] for row in inherited}
+            for key in [mark, *(scope_mark("matter", child) for child in sorted(children))]:
+                previous = db.execute("SELECT receipt FROM diagnostic_denial WHERE fingerprint=?", (key,)).fetchone()
+                if previous and previous[0] != receipt:
+                    raise Failure("store.file_damaged")
+                db.execute("INSERT INTO diagnostic_denial VALUES (?,?) ON CONFLICT DO NOTHING", (key, receipt))
+            # Wrong-scope attempts can name a sibling's matter. Only the attested
+            # child set permits removing that matter link from other users' events.
+            db.execute("UPDATE event SET account=NULL,matter=NULL WHERE account=?", (account,))
+            db.executemany("UPDATE event SET matter=NULL WHERE matter=?", [(child,) for child in children])
+            settings = {(row["trial"], row["role"], row["revision"]) for row in inherited}
+            # Include proposed/approved settings which never dispatched. Preserve
+            # other roles/accounts in the same synthetic trial.
+            for row in db.execute("SELECT trial,role,revision,manifest FROM evaluation_setting WHERE manifest<>'{}'"):
+                try:
+                    saved = json.loads(row["manifest"])
+                    if not isinstance(saved, dict):
+                        raise ValueError
+                except (ValueError, TypeError):
+                    raise Failure("store.file_damaged") from None
+                if saved.get("account") == account:
+                    settings.add((row["trial"], row["role"], row["revision"]))
+            db.executemany("UPDATE evaluation_setting SET manifest='{}',proof='' WHERE trial=? AND role=? AND revision=?",
+                           sorted(settings))
+            db.execute("UPDATE evaluation_attempt SET account='',matter='' WHERE account=?", (account,))
+            return {"state": "applied"}
+
+        return self._write(anonymize)
+
     def actual_totals_reconciled(self) -> bool:
         """Only a content-free status. Do not infer that P2 totals match unacknowledged evidence."""
         if self._book.gap or self._book.unavailable or self._book.recovering:
@@ -292,7 +345,7 @@ class Operations:
         with self._db().reading() as db:
             self._book._check_clock(db)
             return (db.execute("SELECT 1 FROM actual_reconciliation_hold").fetchone() is None
-                    and db.execute("SELECT 1 FROM evaluation_attempt WHERE projected=0 LIMIT 1").fetchone() is None)
+                    and db.execute("SELECT 1 FROM evaluation_attempt WHERE projected=0 AND account<>'' LIMIT 1").fetchone() is None)
 
     def owner_snapshot(self) -> dict[str, Any]:
         """Use a single P12 observation, with the H36 subrecord and H74 schedule validated together."""
@@ -367,7 +420,7 @@ class Operations:
                 "SELECT number,at FROM outgoing WHERE at<=? AND NOT EXISTS (SELECT 1 FROM evaluation_attempt WHERE id=outgoing.number)", (candidate,))
                         if written >= deadline(row["at"])]
             expired_attempts = [dict(row) for row in db.execute(
-                """SELECT a.id,a.trial,a.at,a.maximum,a.billing_state,a.projected,c.final,c.amount
+                """SELECT a.id,a.trial,a.at,a.account,a.maximum,a.billing_state,a.projected,c.final,c.amount
                    FROM evaluation_attempt a LEFT JOIN evaluation_charge c ON c.attempt=a.id
                        AND c.revision=(SELECT max(revision) FROM evaluation_charge WHERE attempt=a.id) WHERE a.at<=?""",
                 (candidate,)) if written >= deadline(row["at"])]
@@ -376,7 +429,7 @@ class Operations:
             for row in expired_attempts:
                 final = row["billing_state"] == "final" and row["final"] == 1
                 exposure, pending = totals.get(row["trial"], (0, 0))
-                missing = int(not final or not row["projected"])
+                missing = int(not final or (bool(row["account"]) and not row["projected"]))
                 totals[row["trial"]] = exposure + (row["amount"] if final else row["maximum"]), pending + missing
                 unresolved += missing
             db.executemany("""INSERT INTO evaluation_retired VALUES (?,?,?) ON CONFLICT(trial) DO UPDATE SET

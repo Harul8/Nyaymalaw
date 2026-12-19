@@ -21,7 +21,7 @@ from nm.front_door import accounts as account_store
 from nm.front_door.door import Parts
 from nm.gateway import Gateway, RehearsalAccess
 from nm.installation import ADDRESS, KEY, open_rehearsal_positions
-from nm.records import record_failure
+from nm.records import record_failure, use_protected_positions
 from nm.shared import locking
 from nm.shared.failures import Failure
 from nm.shared.place import folder_given
@@ -64,9 +64,11 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
     try:
         if rehearsal and positions is None:
             owned_positions = positions = open_rehearsal_positions(folder)
+        if positions is not None:
+            use_protected_positions(positions)
         key = locking.find(folder / KEY)
         account_store.upgrade(folder, key)
-        store, accounts = matter_store.open_store(folder, key), account_store.Accounts.in_folder(
+        store, accounts = matter_store.open_store(folder, key, positions=positions), account_store.Accounts.in_folder(
             folder, key, anyone=anyone, claims=(lambda: claims) if rehearsal else None, positions=positions)
     except Failure as error:
         if owned_positions:

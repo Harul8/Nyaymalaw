@@ -42,7 +42,7 @@ UPGRADE = (
         SELECT i.fingerprint, a.email_fingerprint FROM identity i JOIN account a ON a.id=i.account WHERE i.confirmed=1""",
 )
 PROVIDERS = ("google", "microsoft")
-ACTIONS = ("contact", "password", "add_password", "link", "remove", "revoke", "close_proof")
+ACTIONS = ("contact", "password", "add_password", "link", "remove", "revoke", "close_proof", "delete_proof")
 PROOF_SECONDS = 600
 
 
@@ -129,6 +129,9 @@ class Security:
 
     def _active(self, db, account, session):
         from nm.front_door.accounts import LONGEST_WITHOUT_USE, restricted, suspended
+        from nm.front_door.closure import denied
+        if denied(db, account):
+            raise Failure("access.not_yours")
         user = db.execute("SELECT * FROM session WHERE secret_fingerprint=? AND account=?", (session, account)).fetchone()
         now = clock.now()
         if not user or clock.read(user["ends"]) <= now or clock.read(user["last_used"]) + LONGEST_WITHOUT_USE <= now:
@@ -192,7 +195,7 @@ class Security:
         from nm.front_door.email_access import address_of
         permitted = {
             "contact": {"email"}, "password": {"new_password", "password_again"}, "add_password": {"new_password", "password_again"},
-            "link": {"provider"}, "remove": {"method"}, "revoke": {"device"}, "close_proof": set(),
+            "link": {"provider"}, "remove": {"method"}, "revoke": {"device"}, "close_proof": set() if not fields else {"target", "challenge"}, "delete_proof": {"target", "challenge"},
         }[action]
         if not isinstance(fields, dict) or set(fields) != permitted or any(not isinstance(v, str) for v in fields.values()):
             raise Failure("handover.refused")
@@ -201,6 +204,9 @@ class Security:
                 value.encode("utf-8")
         except UnicodeError:
             raise Failure("handover.refused") from None
+        if action in ("close_proof", "delete_proof") and fields:
+            if not identifiers.is_identifier(fields["target"], "request") or len(fields["challenge"]) != 64 or any(c not in "0123456789abcdef" for c in fields["challenge"]):
+                raise Failure("handover.refused")
         if action == "contact":
             return {"email": address_of(fields["email"])}
         if action in ("password", "add_password"):
@@ -216,7 +222,7 @@ class Security:
         """Complete a password-proved operation or return a one-use provider challenge. No network exchange inside a write."""
         if action not in ACTIONS or not identifiers.is_identifier(operation, "request") or type(expected) is not int:
             raise Failure("handover.refused")
-        if action != "close_proof" and self._positions is None:
+        if action not in ("close_proof", "delete_proof") and self._positions is None:
             raise Failure("store.busy", kind="ProtectionUnavailable")
         if not isinstance(password, str) or len(password) > 256 or proof_provider not in ("", *PROVIDERS):
             raise Failure("handover.refused")
@@ -360,7 +366,7 @@ class Security:
         return self._protected_apply(*proof, available)
 
     def _protected_apply(self, account, session, operation, expected, digest, action, fields, available):
-        if action == "close_proof":
+        if action in ("close_proof", "delete_proof"):
             return self._db.write(lambda db: self._apply(db, account, session, operation, expected, digest, action, fields, available))
         if self._positions is None:
             raise Failure("store.busy", kind="ProtectionUnavailable")
@@ -468,10 +474,11 @@ class Security:
             target = self._device_target(db, account, fields["device"])
             advance(db, account)
             self._revoke(db, target)
-        elif action == "close_proof":
+        elif action in ("close_proof", "delete_proof"):
             # S18 consumes this target-specific, expiring receipt in its actual closure protocol.
             return self._save(db, account, session, operation, digest, {"closed": False, "proof": operation, "expected": expected,
-                              "expires": clock.written(clock.now() + timedelta(seconds=PROOF_SECONDS))})
+                              "expires": clock.written(clock.now() + timedelta(seconds=PROOF_SECONDS)),
+                              "binding": fields, "proof_kind": action, "generation": state(db, account)["changed_sequence"]})
         else:
             serial = advance(db, account)
             keep = session
@@ -500,7 +507,7 @@ class Security:
                    (operation, account, session, digest, locked, clock.written(clock.now())))
         return result
 
-    def consume_close_proof(self, db, account, secret, operation, expected):
+    def consume_close_proof(self, db, account, secret, operation, expected, *, binding=None, kind="close_proof"):
         """Called in S18's terminal freeze transaction, never from an ordinary browser request."""
         session = self._accounts._mark(secret)
         self._active(db, account, session)
@@ -509,7 +516,9 @@ class Security:
         if row is None or row["used"] or state(db, account)["revision"] != expected:
             raise Failure("access.signin_failed")
         result = json.loads(self._key.unlock(bytes(row["result"]), self._purpose(account, operation)))
-        if result.get("proof") != operation or result.get("expected") != expected or clock.read(result["expires"]) <= clock.now():
+        if (result.get("proof") != operation or result.get("expected") != expected or clock.read(result["expires"]) <= clock.now()
+                or result.get("binding", {}) != (binding or {}) or result.get("proof_kind", "close_proof") != kind
+                or result.get("generation", state(db, account)["changed_sequence"]) != state(db, account)["changed_sequence"]):
             raise Failure("access.signin_failed")
         db.execute("UPDATE security_receipt SET used=1 WHERE operation=?", (operation,))
 

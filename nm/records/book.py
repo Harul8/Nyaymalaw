@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from nm.records.cards import H34, H35
 from nm.records.journal import Gap, Journal, deadline
+from nm.records.privacy import redact_event
 from nm.records.operations import Operations
 from nm.records.shape import NAME, SHAPE
 from nm.shared import clock, failures, identifiers
@@ -79,11 +80,12 @@ class Book:
     """One program's way into the records file. When the file cannot be written, each line goes to the program's own emergency file,
     which no other program writes, and moves across, in order, once it can."""
 
-    def __init__(self, program: str, database: Database | Postgres | None, emergency: Path | None):
+    def __init__(self, program: str, database: Database | Postgres | None, emergency: Path | None, *, positions=None, restored=False):
         self._program, self._database, self._emergency = program, database, emergency
         self._lock = threading.RLock()
         self.unavailable = self.gap = self.recovering = False
         self._latest = ""
+        self._positions = positions
         #: The program's own run is a job, so that what belongs to no turn or request still belongs to something.
         self.run = identifiers.new("job")
         self.event = H34.provides("write", self._submitted)
@@ -91,15 +93,19 @@ class Book:
         self.outgoing = H35.provides("write", self._outgoing)
         self.finish_outgoing = H35.provides("finish", self._finish_outgoing)
         self.operations = Operations(self)
+        if restored and positions is not None:
+            self.reconcile_protected()
 
     @classmethod
-    def in_folder(cls, program: str, folder: Path) -> Book:
-        return cls(program, Database(folder / NAME, SHAPE), folder / f"records-emergency-{program.replace(' ', '-')}.jsonl")
+    def in_folder(cls, program: str, folder: Path, *, positions=None, restored=False) -> Book:
+        return cls(program, Database(folder / NAME, SHAPE), folder / f"records-emergency-{program.replace(' ', '-')}.jsonl",
+                   positions=positions, restored=restored)
 
     @classmethod
-    def on_target(cls, program: str, target: Target, folder: Path) -> Book:
+    def on_target(cls, program: str, target: Target, folder: Path, *, positions=None, restored=False) -> Book:
         from nm.shared.postgres import Postgres
-        return cls(program, Postgres(target, SHAPE, None), folder / f"records-emergency-{program.replace(' ', '-')}.jsonl")
+        return cls(program, Postgres(target, SHAPE, None), folder / f"records-emergency-{program.replace(' ', '-')}.jsonl",
+                   positions=positions, restored=restored)
 
     def close(self) -> None:
         if self._database is not None:
@@ -149,6 +155,12 @@ class Book:
         if self._database is None or self._emergency is None:
             raise Failure("records.unwritable")
         with self._lock:
+            if self._positions is not None:
+                try:
+                    self._protect_transfer_finish(number, size, outcome, their_number, code)
+                except Failure:
+                    self._alert_gap()
+                    raise Failure("records.unwritable") from None
             def finish(db):
                 self._check_clock(db)
                 current = db.execute("SELECT * FROM outgoing WHERE number=?", (number,)).fetchone()
@@ -244,10 +256,23 @@ class Book:
                     self._alert_gap()
                 repeated = False
                 for row in journal.rows:
-                    if table == "event" and self._same(row, line):
+                    if table != "event":
+                        continue
+                    try:
+                        same = self._same(row, line)
+                    except Gap:
+                        # A confirmed closure can remove links between an old
+                        # fallback append and its exact retry. All other changes
+                        # still fail closed, including an unreadable denial store.
+                        with self._database.reading() as db:
+                            same = self._same(redact_event(db, row), redact_event(db, line))
+                            if not same:
+                                raise
+                    if same:
                         if current >= deadline(row["at"]):
                             raise Gap
                         repeated = True
+                self._protect_diagnostic(table, line)
                 try:
 
                     def persist(db):
@@ -266,6 +291,7 @@ class Book:
                         try:
                             with self._database.reading() as db:
                                 self._check_clock(db)
+                                line = redact_event(db, line)
                                 original = self._prior(db, line)
                         except Failure:
                             # A supplied ID can be a retry. Only a locally minted occurrence is known fresh.
@@ -290,6 +316,86 @@ class Book:
                 self.unavailable = True
                 self._alert_gap()
                 raise Failure("records.unwritable") from None
+
+    def _protect_diagnostic(self, table, line):
+        if self._positions is None or not identifiers.is_identifier(line.get("belongs_to"), "turn"):
+            return
+        if table == "event" and line.get("step") == "H19 search" and line.get("outcome") == "failed":
+            identity = line["event"] + "/" + line["edge"]
+            # Only the original coded timeline and scoped turn, with no identifying account or matter association.
+            row = {key: value for key, value in line.items() if key not in ("account", "matter", "labels")}
+        elif table == "outgoing" and line["material"] == "a search query":
+            identity = line["number"]
+            row = dict(line)
+        else:
+            return
+        scope = "diagnostic/" + table + "/" + identity
+        payload = {"table": table, "row": row}
+        head = self._positions.read(scope)
+        if head:
+            self._same_diagnostic(head.payload["row"], row)
+            return
+        self._positions.commit(scope, 0, scope, payload)
+
+    @staticmethod
+    def _same_diagnostic(original, current):
+        current = dict(current)
+        if any(current.get(name) != value for name, value in original.items() if name != "code_version"):
+            raise Failure("records.unwritable")
+
+    def _protect_transfer_finish(self, number, size, outcome, their_number, code):
+        scope = "diagnostic/outgoing/" + number
+        head = self._positions.read(scope)
+        if head is None:
+            return
+        original = head.payload["row"]
+        if deadline(original["at"]) <= clock.written(clock.now()):
+            raise Failure("records.unwritable")
+        final = original | {"size": size, "outcome": outcome, "their_number": their_number, "code": code}
+        if head.sequence == 2:
+            self._same_diagnostic(original, final)
+            return
+        if head.sequence != 1 or original["outcome"] != "paused":
+            raise Failure("records.unwritable")
+        self._positions.commit(scope, 1, scope+"/finish", {"table": "outgoing", "row": final})
+
+    def reconcile_protected(self):
+        """Recover only the explicitly witnessed original non-billable diagnostic positions."""
+        if self._positions is None or self._database is None:
+            return
+        now = clock.written(clock.now())
+        heads = self._positions.heads("diagnostic/")
+        def recover(db):
+            for head in heads:
+                table, row = head.payload["table"], head.payload["row"]
+                if row["at"] > now or deadline(row["at"]) <= now:
+                    continue
+                if table == "event":
+                    previous = db.execute("SELECT * FROM event WHERE event=? AND edge=?", (row["event"],row["edge"])).fetchone()
+                    if previous:
+                        self._same_diagnostic(row, previous)
+                    else:
+                        self._insert(db,"event",row,replay=True)
+                elif table == "outgoing":
+                    previous = db.execute("SELECT * FROM outgoing WHERE number=?", (row["number"],)).fetchone()
+                    if not previous:
+                        self._insert(db,"outgoing",row,replay=True)
+                    elif previous["outcome"] == "paused" and head.sequence == 2:
+                        self._same_diagnostic({k:v for k,v in row.items() if k not in ("size","outcome","their_number","code")}, previous)
+                        db.execute("UPDATE outgoing SET size=?,outcome=?,their_number=?,code=? WHERE number=?",
+                                   (row["size"],row["outcome"],row.get("their_number"),row.get("code"),row["number"]))
+                    else:
+                        self._same_diagnostic(row,previous)
+                else:
+                    raise Failure("records.unwritable")
+        if heads:
+            self._database.write(recover)
+        self._positions.expire_diagnostics()
+
+    def attach_positions(self, positions):
+        self._positions = positions
+        if self._positions is not None:
+            self.reconcile_protected()
 
     def _alert_gap(self) -> None:
         self.gap = True
@@ -317,13 +423,15 @@ class Book:
         if prior is None:
             return None
         original = {key: value for key, value in dict(prior).items() if key != "rowid" and value is not None}
-        Book._same(original, row)
+        original = redact_event(db, original)
+        Book._same(original, redact_event(db, row))
         return original
 
     @staticmethod
     def _insert(db: Connection, table: str, row: dict[str, Any], *, replay: bool = False) -> None:
         # Rows come only from a checked card or authenticated local replay. Confirm uncertain commits in full.
         if table == "event":
+            row = redact_event(db, row)
             prior = Book._prior(db, row)
             if prior is not None:
                 original = min(prior["at"], row["at"])

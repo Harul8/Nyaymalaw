@@ -108,4 +108,28 @@ CREATE TABLE review_assessment (
 # S27: the last successful dispatch for each account; no matter content or private identity.
 ROTATION_TABLE = """CREATE TABLE account_dispatch (
   account TEXT PRIMARY KEY NOT NULL, last_dispatch INTEGER NOT NULL CHECK (last_dispatch > 0)) STRICT"""
-SHAPE = Shape("matters", 7, PRIOR_SHAPE.tables + ROTATION_TABLE + ";\n")
+ROTATION_SHAPE = Shape("matters", 7, PRIOR_SHAPE.tables + ROTATION_TABLE + ";\n")
+
+# S18: preparation is reversible; only a confirmed freeze sets matter.state
+# to deleted. The intent survives live removal so a lost reply returns status.
+DELETION_TABLES = (
+    """CREATE TABLE deletion_intent (
+       operation TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, matter TEXT NOT NULL,
+       browser TEXT NOT NULL, revision INTEGER NOT NULL, generation INTEGER NOT NULL,
+       challenge TEXT NOT NULL, expires TEXT NOT NULL,
+       phase TEXT NOT NULL CHECK (phase IN ('prepared','cancelled','frozen','accepted')),
+       frozen_at TEXT, deadline TEXT, protected_sequence INTEGER, request_marks TEXT NOT NULL DEFAULT '[]') STRICT""",
+    """CREATE UNIQUE INDEX one_deletion_intent ON deletion_intent(matter)
+       WHERE phase IN ('prepared','frozen','accepted')""",
+    """CREATE TABLE request_scope (
+       account TEXT NOT NULL, number TEXT NOT NULL, matter TEXT NOT NULL,
+       PRIMARY KEY (account, number), FOREIGN KEY (account, number) REFERENCES request(account, number)) STRICT""",
+    "CREATE INDEX request_scope_matter ON request_scope(matter)",
+    """CREATE TABLE denied_request (
+       fingerprint TEXT PRIMARY KEY NOT NULL, deadline TEXT NOT NULL) STRICT""",
+    """CREATE TABLE account_denial (
+       account TEXT PRIMARY KEY NOT NULL, operation TEXT UNIQUE NOT NULL, generation INTEGER NOT NULL,
+       frozen_at TEXT NOT NULL, deadline TEXT NOT NULL, protection TEXT NOT NULL,
+       phase TEXT NOT NULL CHECK (phase IN ('frozen','accepted')), protected_sequence INTEGER) STRICT""",
+)
+SHAPE = Shape("matters", 8, ROTATION_SHAPE.tables + ";\n".join(DELETION_TABLES) + ";\n")

@@ -73,7 +73,10 @@ COST_UPGRADE = (
     """CREATE TABLE actual_reconciliation_hold (
          singleton INTEGER PRIMARY KEY CHECK (singleton=1)) STRICT""",
 )
-SHAPE = Shape("records", 5, FOURTH_SHAPE.tables + ";\n".join(COST_UPGRADE) + ";\n")
+FIFTH_SHAPE = Shape("records", 5, FOURTH_SHAPE.tables + ";\n".join(COST_UPGRADE) + ";\n")
+DIAGNOSTIC_DENIAL = """CREATE TABLE diagnostic_denial (
+    fingerprint TEXT PRIMARY KEY, receipt TEXT NOT NULL) STRICT"""
+SHAPE = Shape("records", 6, FIFTH_SHAPE.tables + DIAGNOSTIC_DENIAL + ";\n")
 
 
 def upgrade(folder: Path, key: Key | None = None) -> bool:
@@ -84,4 +87,9 @@ def upgrade(folder: Path, key: Key | None = None) -> bool:
     except Failure as later:
         if later.code != "store.version_unknown":
             raise
-    return Database.upgrade(folder / NAME, FOURTH_SHAPE, SHAPE, COST_UPGRADE, key=key) or changed
+    try:
+        changed = Database.upgrade(folder / NAME, FOURTH_SHAPE, FIFTH_SHAPE, COST_UPGRADE, key=key) or changed
+    except Failure as later:
+        if later.code != "store.version_unknown":
+            raise
+    return Database.upgrade(folder / NAME, FIFTH_SHAPE, SHAPE, (DIAGNOSTIC_DENIAL,), key=key) or changed

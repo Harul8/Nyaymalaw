@@ -151,14 +151,22 @@ def test_s27_explicit_shape_upgrade_preserves_pending_queue_identity_and_does_no
     key = locking.Key.new()
     locking.keep(key, folder / installation.KEY)
     database.create(folder / NAME, PRIOR_SHAPE, key)
-    from nm.matter_store.store import MatterStore
-    kept = MatterStore(database.Database(folder / NAME, PRIOR_SHAPE, key=key), key)
-    before = matter_store.asked_by_card(kept)
-    account = identifiers.new("user")
-    receipt = write(before, account)
-    with kept._database.reading() as db:
+    # Seed the actual earlier shape. New deletion fields do not exist until
+    # upgrade, so current callers must not be used to manufacture old rows.
+    from nm.shared.stamps import Stamp
+    earlier = database.Database(folder / NAME, PRIOR_SHAPE, key=key)
+    account, matter, turn = (identifiers.new(kind) for kind in ("user", "matter", "turn"))
+    receipt = {"turn": turn}
+    at, stamp = clock.written(clock.now()), Stamp(format=1).text()
+    def seed(db):
+        db.execute("INSERT INTO matter(id,account,began,last_message,state,stamp) VALUES (?,?,?,?,'current',?)",
+                   (matter, account, at, at, stamp))
+        db.execute("INSERT INTO turn(id,matter,account,entry,state,queued,in_line,change,stamp) "
+                   "VALUES (?,?,?,1,'waiting',?,1,1,?)", (turn, matter, account, at, stamp))
+    earlier.write(seed)
+    with earlier.reading() as db:
         age = tuple(db.execute("SELECT queued,in_line,hold FROM turn WHERE id=?", (receipt["turn"],)).fetchone())
-    kept.close()
+    earlier.close()
     assert installation.work(["installation", "--upgrade-matters", "--data", str(folder)]) == "The matters file was updated"
     assert installation.work(["installation", "--upgrade-matters", "--data", str(folder)]) == "The matters file is already current"
     kept = matter_store.open_store(folder, key)

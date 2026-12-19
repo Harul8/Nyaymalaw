@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response, Streamin
 
 from nm import records
 from nm.front_door.accounts import LONGEST_SESSION, new_secret
-from nm.front_door.cards import H1, H2, H5, H51, H56, H65
+from nm.front_door.cards import H1, H2, H5, H41, H51, H56, H65
 from nm.front_door.allowance_cards import H52
 from nm.owner_console import H59
 from nm.records.cards import H74
@@ -29,6 +29,7 @@ from nm.web_page import WORKSPACE
 #: A browser takes a cookie with this name only over a secure connection, from this address alone.
 SESSION, CHECK = "__Host-nm", "__Host-nm-sign-in"
 BROWSER, DEVICE = "__Host-nm-email", "__Host-nm-device"
+CLOSURE = "__Host-nm-close"
 PAGE_VALUE = "x-nm-page"
 READ_VIEW = "x-nm-view"
 #: Starting values, from part 2, section 5.
@@ -100,6 +101,10 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 done = door.security_return(request.cookies.get(SESSION, ""), provider.removeprefix("proof-"), check, kept, code)
                 if "page" in done:
                     return _with(RedirectResponse(done["page"], status_code=303), CHECK, f"proof-{done['provider']}.{done['check']}", SIGN_IN_SECONDS)
+                if "closure" in done:
+                    return _without(_without(RedirectResponse(f"{WORKSPACE}?closure=1", status_code=303), CHECK), SESSION)
+                if "deletion" in done:
+                    return _without(RedirectResponse(f"{WORKSPACE}?deletion=1", status_code=303), CHECK)
                 return _without(RedirectResponse(f"{WORKSPACE}?security=saved", status_code=303), CHECK)
             return answer(request, "H56 return", H56.bound, verified, signed_in=False,
                           otherwise=lambda _: _without(RedirectResponse(f"{WORKSPACE}?security=refused", status_code=303), CHECK))
@@ -155,6 +160,65 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
         if action not in ("register", "accept", "edit"):
             return Response(status_code=404)
         return await run_sync(lambda: answer(request, "H51 settle", H51.bound, settle, change=True, need=None))
+
+    @router.post("/api/deletion/{action}")
+    async def deletion(request: Request, action: str) -> Response:
+        if request.headers.get("content-type", "").split(";")[0] != "application/json":
+            return Response(status_code=415)
+        data = bytearray()
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > 8192:
+                return Response(status_code=413)
+            data.extend(chunk)
+        handlers = {"prepare": door.delete_prepare, "confirm": door.delete_confirm,
+                    "cancel": door.delete_cancel, "status": door.delete_status, "pending": door.delete_pending}
+        if action not in handlers:
+            return Response(status_code=404)
+
+        def enact(account: str) -> dict[str, Any]:
+            try:
+                fields = json.loads(data, object_pairs_hook=_unique_fields)
+                if not isinstance(fields, dict) or set(fields) & {"account", "session", "browser"}:
+                    raise ValueError()
+            except (ValueError, RecursionError):
+                raise Failure("handover.refused") from None
+            session = request.cookies[SESSION]
+            with door.command(session, account):
+                return handlers[action](account=account, session=session, **fields)
+        return await run_sync(lambda: answer(request, "H85 " + action, 30, enact, change=True))
+
+    @router.get("/api/closure/status")
+    def closure_status(request: Request) -> Response:
+        operation, _, token = request.cookies.get(CLOSURE, "").partition(".")
+        return answer(request, "H41 status", H41.bound, lambda: door.closure_status(operation=operation, token=token), signed_in=False)
+
+    @router.post("/api/closure/{action}")
+    async def closure(request: Request, action: str) -> Response:
+        if action not in ("prepare", "cancel"):
+            return Response(status_code=404)
+        if request.headers.get("content-type", "").split(";")[0] != "application/json":
+            return Response(status_code=415)
+        data = bytearray()
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > 8192:
+                return Response(status_code=413)
+            data.extend(chunk)
+
+        def enact(account):
+            try:
+                fields = json.loads(data, object_pairs_hook=_unique_fields)
+                expected = {"operation"} if action == "prepare" else {"operation","challenge"}
+                if not isinstance(fields,dict) or set(fields) != expected:
+                    raise ValueError()
+            except (ValueError, RecursionError):
+                raise Failure("handover.refused") from None
+            session = request.cookies[SESSION]
+            if action == "prepare":
+                result = door.closure_prepare(account=account, session=session, **fields)
+                token = result.pop("token")
+                return _with(JSONResponse(result), CLOSURE, fields["operation"]+"."+token, 30*24*60*60)
+            return _without(JSONResponse(door.closure_cancel(account=account, session=session, **fields)), CLOSURE)
+        return await run_sync(lambda: answer(request, "H41 "+action, H41.bound, enact, change=True, need=None))
 
     @router.get("/api/me")
     def me(request: Request) -> Response:
@@ -261,6 +325,9 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             if "page" in done:
                 response = JSONResponse({"page": done["page"]})
                 return _with(response, CHECK, f"proof-{done['provider']}.{done['check']}", SIGN_IN_SECONDS)
+            done = door.confirm_fresh_proof(account, request.cookies[SESSION], done)
+            if "closure" in done:
+                return _without(JSONResponse(done), SESSION)
             return JSONResponse(done)
         return await run_sync(lambda: answer(request, "H56 request", H56.bound, change, change=True, need=None))
 

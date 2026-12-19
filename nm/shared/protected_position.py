@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from nm.shared import clock
 from nm.shared.database import Database, Shape, create
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
@@ -70,6 +71,93 @@ class Positions:
             return tuple(self._position(row) for row in
                          db.execute("SELECT * FROM position WHERE scope=? AND sequence>? ORDER BY sequence", (scope, after)))
 
+    def heads(self, prefix: str) -> tuple[Position, ...]:
+        with self._db.reading() as db:
+            return tuple(self._position(row) for row in db.execute(
+                "SELECT p.* FROM position p WHERE substr(p.scope,1,?)=? AND p.sequence=(SELECT MAX(q.sequence) FROM position q WHERE q.scope=p.scope) ORDER BY p.scope", (len(prefix), prefix)))
+
+    def retire_closed_account(self, receipt: Position) -> bool:
+        """Only a verified combined receipt permits replacement with an anonymous expiring mark."""
+        def retire(db):
+            stored = self._position(db.execute("SELECT * FROM position WHERE scope=? AND sequence=?", (receipt.scope,receipt.sequence)).fetchone())
+            if stored != receipt or not receipt.scope.startswith("account-denial/") or receipt.payload.get("kind") != "account_close":
+                raise Failure("store.file_damaged")
+            access = receipt.payload["access"]
+            account, mark = access["account"], access["trial"]
+            current_mark = False
+            if mark:
+                scope = "trial/" + mark["mark"]
+                head = self._position(db.execute("SELECT * FROM position WHERE scope=? ORDER BY sequence DESC LIMIT 1", (scope,)).fetchone())
+                anonymous = {"version": mark["version"], "expires": mark["expires"]}
+                if head and head.payload == anonymous:
+                    current_mark = clock.read(mark["expires"]) > clock.now()
+                elif head and (head.payload.get("account"), head.payload.get("grant")) == (account, mark["grant"]):
+                    sequence = head.sequence + 1
+                    operation = self._key.fingerprint("anonymous trial closure", mark["mark"], mark["expires"])
+                    plain = json.dumps(anonymous, sort_keys=True, separators=(",", ":"))
+                    digest = self._key.fingerprint("protected position", scope, str(sequence), operation, plain)
+                    locked = self._key.lock(plain, self._purpose(scope, sequence, operation))
+                    db.execute("INSERT INTO position VALUES (?,?,?,?,?)", (scope, sequence, operation, digest, locked))
+                    db.execute("DELETE FROM position WHERE scope=? AND sequence<?", (scope, sequence))
+                    current_mark = clock.read(mark["expires"]) > clock.now()
+                elif clock.read(mark["expires"]) > clock.now():
+                    raise Failure("store.file_damaged")
+            for scope in ("account-security/"+account, "allowance/"+account, "activation/"+account):
+                db.execute("DELETE FROM position WHERE scope=?", (scope,))
+            return current_mark
+        return self._db.write(retire)
+
+    def expire_trial_marks(self) -> int:
+        """Dispose only authenticated anonymous trial marks whose original anniversary is due."""
+        now = clock.now()
+
+        def expire(db):
+            count = 0
+            for raw in db.execute("SELECT * FROM position WHERE substr(scope,1,6)='trial/'").fetchall():
+                position = self._position(raw)
+                payload = position.payload
+                if set(payload) != {"version", "expires"}:
+                    continue
+                if type(payload["version"]) is not int or payload["version"] < 1:
+                    raise Failure("store.file_damaged")
+                if clock.read(payload["expires"]) <= now:
+                    db.execute("DELETE FROM position WHERE scope=? AND sequence=?", (position.scope, position.sequence))
+                    count += 1
+            return count
+        return self._db.write(expire)
+
+    def expire_diagnostics(self) -> None:
+        """The coded R3 witness has exactly the original H34/H35 event lifetime."""
+        now = clock.written(clock.now())
+        def expire(db):
+            rows = db.execute("SELECT p.* FROM position p WHERE substr(p.scope,1,11)='diagnostic/' AND "
+                              "p.sequence=(SELECT MAX(q.sequence) FROM position q WHERE q.scope=p.scope)").fetchall()
+            for raw in rows:
+                position = self._position(raw)
+                if clock.year_deadline(position.payload["row"]["at"]) <= now:
+                    db.execute("DELETE FROM position WHERE scope=?", (position.scope,))
+        self._db.write(expire)
+
+    def retire_work(self, receipt: Position) -> None:
+        """Terminal denial dominates and removes its superseded work recovery metadata."""
+        def retire(db):
+            verified = self._position(db.execute("SELECT * FROM position WHERE scope=? AND sequence=?", (receipt.scope,receipt.sequence)).fetchone())
+            if verified != receipt:
+                raise Failure("store.file_damaged")
+            payload = receipt.payload
+            if payload.get("kind") == "matter" and receipt.scope == "matter-denial/" + payload["matter"]:
+                db.execute("DELETE FROM position WHERE scope=?", ("work-position/"+payload["matter"],))
+            elif payload.get("kind") == "account_close" and receipt.scope == "account-denial/"+payload["matter_store"]["account"]:
+                account = payload["matter_store"]["account"]
+                for row in db.execute("SELECT p.* FROM position p WHERE substr(p.scope,1,14)='work-position/' AND "
+                                      "p.sequence=(SELECT MAX(q.sequence) FROM position q WHERE q.scope=p.scope)").fetchall():
+                    head = self._position(row)
+                    if head.payload.get("account") == account:
+                        db.execute("DELETE FROM position WHERE scope=?", (head.scope,))
+            else:
+                raise Failure("store.file_damaged")
+        self._db.write(retire)
+
     def commit(self, scope: str, expected: int, operation: str, payload: dict[str, Any]) -> Position:
         """Compare against the current sequence; return an identical earlier receipt on an authorised exact replay."""
         if not scope or not operation or type(expected) is not int or expected < 0 or not isinstance(payload, dict):
@@ -79,6 +167,16 @@ class Positions:
         digest = self._key.fingerprint("protected position", scope, str(next_sequence), operation, plain)
 
         def save(db):
+            # The same independent writer that accepts a combined terminal
+            # closure refuses any new account-bearing protection afterward.
+            account = payload.get("account")
+            if scope.startswith(("allowance/", "account-security/", "activation/")):
+                account = scope.split("/", 1)[1]
+            if isinstance(account, str) and not scope.startswith("account-denial/"):
+                if db.execute("SELECT 1 FROM position WHERE scope=?", ("account-denial/" + account,)).fetchone():
+                    raise Failure("access.not_yours", kind="AccountClosed")
+            if scope.startswith("work-position/") and db.execute("SELECT 1 FROM position WHERE scope=?", ("matter-denial/" + payload["matter"],)).fetchone():
+                raise Failure("access.not_yours")
             prior = db.execute("SELECT * FROM position WHERE operation=?", (operation,)).fetchone()
             if prior:
                 recorded = self._position(prior)

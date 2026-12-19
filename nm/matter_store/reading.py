@@ -7,7 +7,7 @@ import sqlite3
 
 from nm.matter_store.cards import H7, H44, PAPER_FAILURES, SAFE_PROGRESS
 from nm.matter_store.labels import Labels
-from nm.matter_store.shared import Answer, refused
+from nm.matter_store.shared import Answer, moment_now, refused
 from nm.shared import clock
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
@@ -36,7 +36,7 @@ class Reading(Labels):
         self._owned(db, account, matter)
         resolved = [{"question": f"M{one['question']}", "answer": f"M{one['answer']}"}
                     for one in db.execute("SELECT question,answer FROM checked_answer WHERE matter=? ORDER BY question", (matter,))]
-        situation = self._situation(db, matter, self._inbox_revision(db, matter), bool(self._missing_revision(db, matter)))
+        situation = self._situation(db, matter, self._inbox_revision(db, matter), self._earlier_work(db, matter))
         return {"entries": [{
             "label": f"M{row['number']}", "whose": row["whose"], "at": clock.read(row["at"]),
             "words": self._unlock(row["words"], matter, "entry", row["number"], "words"),
@@ -66,7 +66,9 @@ class Reading(Labels):
             "  (SELECT 1 FROM entry AS given WHERE given.matter = matter.id AND given.answers = asked.number) AND NOT EXISTS "
             "  (SELECT 1 FROM checked_answer AS given WHERE given.matter = matter.id AND given.question = asked.number)) AS asked "
             "FROM matter LEFT JOIN turn ON turn.matter = matter.id AND turn.state <> 'done' "
-            "WHERE matter.account = ? AND matter.state <> 'deleted' ORDER BY matter.last_message DESC, matter.rowid DESC", (account,)).fetchall()
+            "WHERE matter.account = ? AND matter.state <> 'deleted' "
+            "AND NOT EXISTS (SELECT 1 FROM deletion_intent d WHERE d.matter=matter.id AND d.phase='prepared' AND d.expires>?) "
+            "ORDER BY matter.last_message DESC, matter.rowid DESC", (account, moment_now())).fetchall()
         return {"matters": [{
             "matter": row["id"], "name": self._name(db, row), "state": row["state"], "last_message": clock.read(row["last_message"]),
             "doing": row["doing"] or "nothing", "new_reply": bool(row["new"]), "question_waiting": bool(row["asked"]),
@@ -79,7 +81,9 @@ class Reading(Labels):
         return self._key.fingerprint("matter list scope", account, json.dumps(scope))
 
     def _list_position(self, db, *, account):
-        rows = db.execute("SELECT id,state,last_message,title FROM matter WHERE account=? AND state<>'deleted'", (account,)).fetchall()
+        rows = db.execute("SELECT id,state,last_message,title FROM matter WHERE account=? AND state<>'deleted' "
+                          "AND NOT EXISTS (SELECT 1 FROM deletion_intent d WHERE d.matter=matter.id AND d.phase='prepared' AND d.expires>?)",
+                          (account, moment_now())).fetchall()
         return {"position": self._list_mark(account, rows)}
 
     def _name(self, db: sqlite3.Connection, matter: sqlite3.Row) -> str:
@@ -158,16 +162,21 @@ class Reading(Labels):
                 return {"reply": one["number"], "earlier": bool(missing) or one["number"] < revision, **fields}
         return None
 
+    def _earlier_work(self, db, matter):
+        recovery = getattr(self, "_recovery", None)
+        return bool(self._missing_revision(db, matter) or recovery is not None and recovery.pending_text(matter))
+
     def _board(self, db, account, row, revision):
         matter = row["id"]
         missing = self._missing_revision(db, matter)
+        earlier = self._earlier_work(db, matter)
         first = db.execute("SELECT number,words FROM entry WHERE matter=? AND number=1", (matter,)).fetchone()
         intent = {"number": first["number"], "words": self._unlock(first["words"], matter, "entry", first["number"], "words")}
         answered = self._answer_links(db, matter)
         questions = [{"number": one["number"], "words": self._unlock(one["words"], matter, "entry", one["number"], "words")}
                      for one in db.execute("SELECT q.number,q.words FROM entry q WHERE q.matter=? AND q.whose='question' "
                                            "ORDER BY q.number", (matter,)) if one["number"] not in answered]
-        work = [{"number": one["number"], "form": one["form"], "earlier": bool(missing) or one["number"] < revision}
+        work = [{"number": one["number"], "form": one["form"], "earlier": earlier or one["number"] < revision}
                  for one in db.execute("SELECT number,form FROM reply WHERE matter=? AND form<>'question' ORDER BY number DESC", (matter,))]
         issued = {one["number"] for one in db.execute("SELECT number FROM reply WHERE matter=?", (matter,))}
         issues = []
@@ -177,10 +186,10 @@ class Reading(Labels):
             reply = label_of(one["reply"]).number
             if reply in issued:
                 issues.append({"name": one["name"], "standing": one["standing"], "reply": reply,
-                               "state": one["state"], "earlier": bool(missing) or reply < revision,
+                               "state": one["state"], "earlier": earlier or reply < revision,
                                **({"priority": one["priority"]} if "priority" in one else {})})
         issues.sort(key=lambda one: (one["state"] == "removed", one.get("priority", float("inf"))))
-        situation = self._situation(db, matter, revision, missing)
+        situation = self._situation(db, matter, revision, earlier)
         held, gaps = False, []
         try:
             gaps = self._paper_pages(db, account=account, matter=matter)["gaps"]

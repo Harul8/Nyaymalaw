@@ -200,7 +200,9 @@ def import_synthetic(cluster, folder):
     cluster.admit()
 
 
-_EPHEMERAL = (("accounts", "session"), ("accounts", "device"), ("accounts", "email_code"),
+_EPHEMERAL = (("accounts", "restricted_session"), ("accounts", "opened_by"), ("accounts", "security_challenge"),
+              ("accounts", "sign_in_check"), ("accounts", "deletion_selection"),
+              ("accounts", "session"), ("accounts", "device"), ("accounts", "email_code"),
               ("matters", "browser_view"))
 
 
@@ -393,7 +395,7 @@ def publish(cluster, package, key, files, deletions, *, interrupt=False, store_k
         staged.replace(package)
 
 
-def restore(cluster, package, key, *, store_key=None):
+def restore(cluster, package, key, *, store_key=None, positions=None):
     """Restore to another closed target. Only return it after inventory, links and restrictions match."""
     body = json.loads(key.unlock(package.read_bytes(), "synthetic-checkpoint"))
     try:
@@ -423,8 +425,9 @@ def restore(cluster, package, key, *, store_key=None):
         # explicit decision on work whose continuity has not been established.
         for area, table in _EPHEMERAL:
             db.execute(sql.SQL("DELETE FROM {}.{}").format(sql.Identifier(area), sql.Identifier(table)))
-        db.execute("""UPDATE matters.turn SET state='stopped', code=NULL, worker=NULL,
-                      held_until=NULL, hold=hold+1 WHERE state IN ('waiting','running')""")
+        if positions is None:
+            db.execute("""UPDATE matters.turn SET state='stopped', code=NULL, worker=NULL,
+                          held_until=NULL, hold=hold+1 WHERE state IN ('waiting','running')""")
         db.execute("DELETE FROM matters.paper_intake WHERE state <> 'submitted'")
         db.execute("""INSERT INTO records.evaluation_setting(trial,role,revision,digest,manifest,state,proof,at)
                       SELECT s.trial,s.role,s.revision+1,s.digest,s.manifest,'withdrawn',s.proof,s.at
@@ -435,6 +438,21 @@ def restore(cluster, package, key, *, store_key=None):
                 raise Failure("store.backup_failed")
             (package.parent / (fresh.database + "-" + name)).write_bytes(bytes.fromhex(encoded))
     fresh.admit()
+    if positions is not None:
+        # A physically restored candidate is still unserved. Reconcile once,
+        # before either process can authenticate or claim the target.
+        from nm import records as record_api
+        from nm.matter_store.store import MatterStore
+        from nm.records.book import Book
+        with closing(Book.on_target("worker", fresh.target("records"), package.parent, positions=positions, restored=True)) as restored_book:
+            prior = record_api._book
+            record_api._book = restored_book
+            try:
+                with closing(MatterStore.on_target(fresh.target("matters"), store_key, positions=positions, restored=True)), \
+                        closing(accounts.Accounts.on_target(fresh.target("accounts"), store_key, positions=positions)):
+                    pass
+            finally:
+                record_api._book = prior
     return fresh, body["inventory"]
 
 

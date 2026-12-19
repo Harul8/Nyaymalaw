@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from nm.front_door.accounts import Accounts
-from nm.front_door.cards import H1, H2, H5, H51, H53, H56, H65, PAPER_COMMANDS
+from nm.front_door.cards import H1, H2, H5, H41, H51, H53, H56, H65, H85, PAPER_COMMANDS
 from nm.front_door.allowance_cards import H52
 from nm.front_door.email_access import EmailAccess
 from nm.front_door.registration import CAUTION
@@ -21,7 +21,8 @@ from nm.owner_console import Console, H59
 from nm.matter_store.cards import H48
 from nm.turn_runner.cards import H6
 from nm.shared.cards import fingerprint
-from nm.shared import identifiers, labels
+from nm.shared import clock, identifiers, labels
+from nm.front_door.security import state
 from nm.shared.failures import Failure
 
 
@@ -58,6 +59,16 @@ class Door:
         self._owner_adjust = H59.uses("adjust", self._console.adjust)
         self._owner_settings = H59.uses("settings", self._console.change_settings)
         self._balance = H52.uses("balance", parts.accounts.allowance.read)
+
+        self.closure_prepare = H41.provides("prepare", self._closure_prepare)
+        self.closure_cancel = H41.provides("cancel", self._closure_cancel)
+        self.closure_confirm = H41.provides("confirm", self._closure_confirm)
+        self.closure_status = H41.provides("status", self._closure_status)
+        self.delete_prepare = H85.provides("prepare", self._delete_prepare)
+        self.delete_confirm = H85.provides("confirm", self._delete_confirm)
+        self.delete_cancel = H85.provides("cancel", self._delete_cancel)
+        self.delete_status = H85.provides("status", self._delete_status)
+        self.delete_pending = H85.provides("pending", self._delete_pending)
         self.send = H2.provides("send", self._send)
         self._control_turn = H6.uses("control", H6.provides("control", H48.uses("control_in_view", parts.store.control_in_view)))
         self.control = H2.provides("control", self._apply_control)
@@ -137,8 +148,10 @@ class Door:
         standing = self._parts.accounts.registration.standing(account)
         result = {"page_value": self._parts.accounts.page_value(session), "person": self._parts.accounts.person(account),
                   "contact_unconfirmed": self._parts.accounts.contact_unconfirmed(account), "account": standing, "caution_text": CAUTION}
+        result["closure_enabled"] = self._parts.accounts.positions is not None and hasattr(self._parts.store, "freeze_account")
         if self._parts.accounts.restricted(session):
             return result | {"restricted": True, "account": self.restricted_profile(standing)}
+        result["deletion_enabled"] = self._parts.accounts.positions is not None and hasattr(self._parts.store, "delete_prepare")
         if self._parts.accounts.is_owner(session):
             result["owner"] = True
         return result
@@ -245,10 +258,99 @@ class Door:
         account = self.who(session)
         with self.command(session, account):
             result = service.finish(session, provider, check, person, self._ways_available())
-        return self._security_page(result)
+        return self.confirm_fresh_proof(account, session, self._security_page(result))
 
     def _settle(self, *, account: str, operation: str, action: str, fields: dict[str, Any]) -> dict[str, Any]:
         return self._parts.accounts.registration.settle(account, operation=operation, action=action, fields=fields)
+
+    def _deletion_authority(self, session: str, account: str) -> str:
+        if self._parts.accounts.positions is None or self.who(session) != account:
+            raise Failure("access.not_yours")
+        self.allows(account, "reading")
+        return self._parts.accounts.page_value(session)
+
+    def _delete_prepare(self, *, account: str, session: str, operation: str, matter: str, revision: int, view: str) -> dict[str, Any]:
+        browser = self._deletion_authority(session, account)
+        prepared = self._parts.store.delete_prepare(account=account, matter=matter, operation=operation,
+                                                revision=revision, browser=browser, view=view)
+        if prepared["phase"] != "prepared":
+            return prepared
+        accounts = self._parts.accounts
+        def remember(db):
+            session_mark = accounts._mark(session)
+            old = db.execute("SELECT * FROM deletion_selection WHERE operation=?", (operation,)).fetchone()
+            if old and (old["account"], old["session"], old["matter"], old["revision"], old["view"]) != (account, session_mark, matter, revision, view):
+                raise Failure("access.not_yours")
+            if old is None:
+                db.execute("INSERT INTO deletion_selection VALUES (?,?,?,?,?,?,?,?,?,NULL)",
+                           (operation, account, session_mark, matter, revision, view, prepared["challenge"], state(db, account)["revision"], prepared["expires"]))
+        accounts._database.write(remember)
+        return prepared
+
+    def _delete_confirm(self, *, account: str, session: str, operation: str, challenge: str, proof: str) -> dict[str, Any]:
+        browser = self._deletion_authority(session, account)
+        accounts = self._parts.accounts
+        def authorize(db):
+            row = db.execute("SELECT * FROM deletion_selection WHERE operation=?", (operation,)).fetchone()
+            if row is None or (row["account"], row["session"], row["challenge"]) != (account, accounts._mark(session), challenge):
+                raise Failure("access.not_yours")
+            if row["authorized_proof"] == proof:
+                return
+            if row["authorized_proof"] or clock.read(row["expires"]) <= clock.now():
+                raise Failure("access.signin_failed")
+            accounts.security.consume_close_proof(db, account, session, proof, row["expected"],
+                                                 binding={"target": operation,"challenge": challenge}, kind="delete_proof")
+            db.execute("UPDATE deletion_selection SET authorized_proof=? WHERE operation=?", (proof,operation))
+        accounts._database.write(authorize)
+        return self._parts.store.delete_confirm(account=account, operation=operation, browser=browser, challenge=challenge)
+
+    def _delete_cancel(self, *, account: str, session: str, operation: str, challenge: str) -> dict[str, Any]:
+        browser = self._deletion_authority(session, account)
+        return self._parts.store.delete_cancel(account=account, operation=operation, browser=browser, challenge=challenge)
+
+    def _delete_status(self, *, account: str, session: str, operation: str) -> dict[str, Any]:
+        self._deletion_authority(session, account)
+        return self._parts.store.delete_status(account=account, operation=operation)
+
+    def _delete_pending(self, *, account: str, session: str) -> dict[str, Any]:
+        browser = self._deletion_authority(session, account)
+        return self._parts.store.delete_pending(account=account, browser=browser)
+
+    def confirm_fresh_proof(self, account, session, receipt):
+        binding = receipt.get("binding")
+        if not binding:
+            return receipt
+        fields = {"account": account, "session": session, "operation": binding["target"],
+                  "challenge": binding["challenge"], "proof": receipt["proof"]}
+        if receipt["proof_kind"] == "delete_proof":
+            with self.command(session, account):
+                return {"deletion": self.delete_confirm(**fields)}
+        if receipt["proof_kind"] == "close_proof":
+            return {"closure": self.closure_confirm(**fields)}
+        raise Failure("access.not_yours")
+
+    def _closure_prepare(self, *, account, session, operation):
+        with self.command(session, account):
+            return self._parts.accounts.closure.prepare(account, session, operation)
+
+    def _closure_cancel(self, *, account, session, operation, challenge):
+        with self.command(session, account):
+            return self._parts.accounts.closure.cancel(account, session, operation, challenge)
+
+    def _closure_confirm(self, *, account, session, operation, challenge, proof):
+        with self.command(session, account):
+            frozen = self._parts.accounts.closure.freeze(account, session, operation, challenge, proof)
+        return self._finish_closure(account, operation, frozen)
+
+    def _finish_closure(self, account, operation, frozen):
+        result = self._parts.accounts.closure.resume(account, operation, self._parts.store) if frozen["phase"] == "frozen" else frozen
+        if result.get("deadline") and clock.read(result["deadline"]) <= clock.now():
+            raise Failure("access.not_yours")
+        return result
+
+    def _closure_status(self, *, operation, token):
+        account, status = self._parts.accounts.closure.lookup(operation, token)
+        return self._finish_closure(account, operation, status)
 
     def _sign_out(self, *, session: str) -> dict[str, Any]:
         with self._commands:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+from collections import Counter
 from datetime import timedelta
 from typing import Any
 
@@ -40,7 +41,10 @@ class Turns(Shared):
     @staticmethod
     def _turns(db: sqlite3.Connection, state: str) -> list[sqlite3.Row]:
         return db.execute("SELECT turn.* FROM turn JOIN matter ON matter.id = turn.matter AND matter.account = turn.account "
-                          "WHERE turn.state = ? AND matter.state <> 'deleted' ORDER BY turn.in_line", (state,)).fetchall()
+                          "WHERE turn.state = ? AND matter.state <> 'deleted' "
+                          "AND NOT EXISTS (SELECT 1 FROM account_denial a WHERE a.account=matter.account) "
+                          "AND NOT EXISTS (SELECT 1 FROM deletion_intent d WHERE d.matter=matter.id AND d.phase='prepared' AND d.expires>?) "
+                          "ORDER BY turn.in_line", (state, moment_now())).fetchall()
 
     @staticmethod
     def _as_listed(row: sqlite3.Row) -> Answer:
@@ -55,8 +59,13 @@ class Turns(Shared):
         """What a look at the running turns is for: one whose worker no longer holds it."""
         return any(one["run_out"] == "yes" for one in found["turns"])
 
+    def _work_pending(self, matter: str) -> bool:
+        recovery = getattr(self, "_recovery", None)
+        return recovery is not None and recovery.blocked(matter)
+
     def _waiting(self, *, wait: int = 0) -> Answer:
-        return self._wait_for(lambda db: {"turns": [self._as_listed(row) for row in self._turns(db, "waiting")]},
+        return self._wait_for(lambda db: {"turns": [self._as_listed(row) for row in self._turns(db, "waiting")
+                                                   if not self._work_pending(row["matter"])]},
                               self._any, wait)
 
     def _running(self, db: sqlite3.Connection) -> Answer:
@@ -72,34 +81,41 @@ class Turns(Shared):
 
     def _claim_next(self, db: sqlite3.Connection, *, worker: str, seconds: int, places_for_one: int, places: int) -> Answer:
         """Choose and claim in one transaction. A lost lease returns to its original place."""
-        live = 0
+        live = Counter()
         for running in self._turns(db, "running"):
             if self._run_out(running):
-                self._set(db, account=running["account"], turn=running["id"], hold=running["hold"], state="waiting")
+                # An expired pending lease cannot start work; retain its local
+                # command fence so the original Stop can still be reconciled.
+                if not self._work_pending(running["matter"]):
+                    self._set(db, account=running["account"], turn=running["id"], hold=running["hold"], state="waiting")
             else:
-                live += 1
-        if live >= places:
+                # A pending Stop may still have an actual earlier call in flight.
+                # Count its original live lease until it expires.
+                live[running["account"]] += 1
+        if sum(live.values()) >= places:
             return {}
-        # New arrivals join the current rotation rather than repeatedly jumping
-        # ahead of accounts with waiting work. Existing ages remain untouched.
+        eligible = {row["id"]: row["account"] for row in self._turns(db, "waiting")
+                    if not self._work_pending(row["matter"])}
+        if not eligible:
+            return {}
+        # Pin the current rotation only for accounts with presently eligible work.
         position = db.execute("SELECT coalesce(max(last_dispatch),1) FROM account_dispatch").fetchone()[0]
-        db.execute("INSERT INTO account_dispatch (account,last_dispatch) "
-                   "SELECT DISTINCT turn.account,? FROM turn JOIN matter ON matter.id=turn.matter AND matter.account=turn.account "
-                   "WHERE turn.state='waiting' AND matter.state<>'deleted' ON CONFLICT(account) DO NOTHING", (position,))
-        row = db.execute(
+        db.executemany("INSERT INTO account_dispatch (account,last_dispatch) VALUES (?,?) ON CONFLICT(account) DO NOTHING",
+                       [(account, position) for account in sorted(set(eligible.values()))])
+        rows = db.execute(
             "SELECT turn.* FROM turn JOIN matter ON matter.id=turn.matter AND matter.account=turn.account "
             "LEFT JOIN account_dispatch ON account_dispatch.account=turn.account "
             "WHERE turn.state='waiting' AND matter.state <> 'deleted' "
-            "AND (SELECT count(*) FROM turn AS active JOIN matter AS owned ON owned.id=active.matter "
-            "WHERE active.account=turn.account AND active.state='running' AND owned.state <> 'deleted') < ? "
-            "ORDER BY coalesce(account_dispatch.last_dispatch,0), turn.in_line LIMIT 1",
-            (places_for_one,)).fetchone()
-        if row is None:
-            return {}
-        claimed = self._claim(db, account=row["account"], turn=row["id"], worker=worker, seconds=seconds)
-        if claimed["got"] != "claimed":
-            return {}
-        return {"selected": self._as_listed(row) | {"hold": claimed["hold"]}}
+            "AND NOT EXISTS (SELECT 1 FROM account_denial a WHERE a.account=matter.account) "
+            "AND NOT EXISTS (SELECT 1 FROM deletion_intent d WHERE d.matter=matter.id AND d.phase='prepared' AND d.expires>?) "
+            "ORDER BY coalesce(account_dispatch.last_dispatch,0), turn.in_line", (moment_now(),))
+        for row in rows:
+            if row["id"] not in eligible or live[row["account"]] >= places_for_one:
+                continue
+            claimed = self._claim(db, account=row["account"], turn=row["id"], worker=worker, seconds=seconds)
+            if claimed["got"] == "claimed":
+                return {"selected": self._as_listed(row) | {"hold": claimed["hold"]}}
+        return {}
 
     @staticmethod
     def _dispatched(db: sqlite3.Connection, account: str) -> None:
@@ -110,7 +126,7 @@ class Turns(Shared):
 
     def _claim(self, db: sqlite3.Connection, *, account: str, turn: str, worker: str, seconds: int) -> Answer:
         row = self._owned_turn(db, account, turn)
-        if row["state"] != "waiting":
+        if row["state"] != "waiting" or self._work_pending(row["matter"]):
             return {"got": "already taken"}
         hold = row["hold"] + 1
         # Earlier saved turns may have reset their per-resume counters. Recover
@@ -131,7 +147,7 @@ class Turns(Shared):
 
     def _renew(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, seconds: int) -> Answer:
         row = self._owned_turn(db, account, turn)
-        held = self._holds(row, hold)
+        held = self._holds(row, hold) and not self._work_pending(row["matter"])
         if held:  # not a change the page shows
             db.execute("UPDATE turn SET held_until = ? WHERE id = ?", (self._from_now(seconds), turn))
         # The lifetime total also protects turns saved before cumulative limits

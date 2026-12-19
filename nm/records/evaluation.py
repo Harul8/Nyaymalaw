@@ -10,7 +10,8 @@ from nm.front_door import H72
 from nm.shared.rehearsal import release
 from nm.records.book import Book
 from nm.records.journal import Gap, deadline
-from nm.shared import clock
+from nm.records.privacy import scope_closed
+from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 
 
@@ -48,7 +49,7 @@ class EvaluationLedger:
             raise Failure("gateway.not_allowed", kind="RetiredTrial")
         row = db.execute("SELECT * FROM evaluation_setting WHERE trial=? AND role=? ORDER BY revision DESC LIMIT 1",
                          (trial, role)).fetchone()
-        if row and clock.written(clock.now()) >= deadline(row["at"]):
+        if row and (row["manifest"] == "{}" or clock.written(clock.now()) >= deadline(row["at"])):
             raise Failure("gateway.not_allowed")
         return dict(row) if row else None
 
@@ -60,6 +61,15 @@ class EvaluationLedger:
                manifest: str, action: str, owner_proof: str) -> dict[str, Any]:
         def change(db):
             current = self._setting(db, trial, role)
+            try:
+                wanted = json.loads(manifest)
+                account, matter = wanted["account"], wanted["matter"]
+                if not identifiers.is_identifier(account, "user") or not identifiers.is_identifier(matter, "matter"):
+                    raise ValueError
+            except (TypeError, ValueError, KeyError):
+                raise Failure("gateway.not_allowed") from None
+            if scope_closed(db, account, matter):
+                raise Failure("gateway.not_allowed", kind="ClosedScope")
             prior_owner = db.execute("SELECT proof FROM evaluation_setting WHERE trial=? LIMIT 1", (trial,)).fetchone()
             if (current["revision"] if current else 0) != expected or (prior_owner and prior_owner[0] != owner_proof):
                 raise Failure("gateway.not_allowed")
@@ -95,6 +105,8 @@ class EvaluationLedger:
         def start(db):
             if db.execute("SELECT 1 FROM actual_reconciliation_hold").fetchone():
                 raise Failure("gateway.not_allowed", kind="ActualReconciliationHeld")
+            if scope_closed(db, account, matter):
+                raise Failure("gateway.not_allowed", kind="ClosedScope")
             current = self._setting(db, trial, role)
             if not current or current["state"] != "approved" or current["revision"] != revision or current["digest"] != digest:
                 raise Failure("gateway.not_allowed")
@@ -157,7 +169,7 @@ class EvaluationLedger:
             if db.execute("SELECT 1 FROM actual_reconciliation_hold").fetchone():
                 raise Failure("gateway.not_allowed", kind="ActualReconciliationHeld")
             row = db.execute("SELECT * FROM evaluation_attempt WHERE trial=? AND id=?", (trial, attempt)).fetchone()
-            if row is None or row["dispatch_state"] != "reserved" or row["final_by"] <= clock.written(clock.now()):
+            if row is None or not row["account"] or row["dispatch_state"] != "reserved" or row["final_by"] <= clock.written(clock.now()):
                 raise Failure("gateway.not_allowed")
             setting = self._setting(db, trial, row["role"])
             if not setting or setting["state"] != "approved" or (setting["revision"], setting["digest"]) != (row["revision"], row["digest"]):
@@ -221,7 +233,7 @@ class EvaluationLedger:
             current = db.execute("""SELECT * FROM evaluation_setting WHERE trial=? AND role=?
                                     ORDER BY revision DESC LIMIT 1""", (trial, row["role"])).fetchone()
             retired = db.execute("SELECT 1 FROM evaluation_retired WHERE trial=?", (trial,)).fetchone()
-            accepted = bool(not retired and current and current["state"] == "approved"
+            accepted = bool(row["account"] and not retired and current and current["state"] == "approved"
                             and current["at"] <= now < deadline(current["at"])
                             and (current["revision"], current["digest"]) == (row["revision"], row["digest"])
                             and row["billing_state"] != "disputed"
@@ -299,6 +311,9 @@ class EvaluationLedger:
 
     def _project(self, trial: str, attempt: str) -> None:
         position = self.actual_position(trial, attempt)
+        if not position["account"]:
+            # A retained anonymous revision never recreates P2 totals or an identity.
+            return
         receipt = H72.uses("apply", self._apply_actual)(**position)
         if receipt["applied"] != position:
             raise Failure("records.balance_differs", kind="ActualProjection")
@@ -320,7 +335,7 @@ class EvaluationLedger:
             self._write(lambda db: db.execute("""UPDATE evaluation_attempt SET billing_state='disputed',projected=0
                                               WHERE billing_state='pending' AND final_by<=?""", (now,)))
         with self._db().reading() as db:
-            pending = [dict(row) for row in db.execute("SELECT trial,id,at FROM evaluation_attempt WHERE projected=0 ORDER BY at")
+            pending = [dict(row) for row in db.execute("SELECT trial,id,at FROM evaluation_attempt WHERE projected=0 AND account<>'' ORDER BY at")
                        if row["at"] <= now < deadline(row["at"])]
         for row in pending:
             try:
