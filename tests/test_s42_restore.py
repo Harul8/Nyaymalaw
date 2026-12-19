@@ -149,7 +149,7 @@ def test_s42_browser_old_copy_denies_m2_and_preserves_m3(tmp_path):
             with pytest.raises(Failure, match="access.not_yours"):
                 cold.claim(account=account, turn=turn, worker=identifiers.new("job"), seconds=120)
             with pytest.raises(Failure, match="access.not_yours"):
-                cold.read_inbox(account=account, turn=turn, step=identifiers.step_name(turn, "lead", 1))
+                cold.read_inbox(account=account, turn=turn, hold=1, step=identifiers.step_name(turn, "lead", 1))
             assert cold.claim(account=control_account, turn=control_turn, worker=identifiers.new("job"), seconds=120)["got"] == "claimed"
             # No worker, outbound effect, or removal is exercised.
         # The denial above cannot prove removal. Even the locked entry in the live copy is still allocated.

@@ -172,12 +172,13 @@ def import_synthetic(cluster, folder):
                     ALTER TABLE matter ADD COLUMN rowid bigint GENERATED ALWAYS AS IDENTITY,
                         ADD COLUMN message_no bigint NOT NULL DEFAULT 0, ADD COLUMN dispute_no bigint NOT NULL DEFAULT 0,
                         ADD COLUMN act_no bigint NOT NULL DEFAULT 0, ADD COLUMN case_no bigint NOT NULL DEFAULT 0,
-                        ADD COLUMN calculation_no bigint NOT NULL DEFAULT 0;
+                        ADD COLUMN calculation_no bigint NOT NULL DEFAULT 0, ADD COLUMN supplied_no bigint NOT NULL DEFAULT 0;
                     UPDATE matter m SET message_no=coalesce((SELECT max(number) FROM entry WHERE matter=m.id),0),
                         dispute_no=coalesce((SELECT max(number) FROM dispute WHERE matter=m.id),0),
                         act_no=coalesce((SELECT max(number) FROM passage WHERE matter=m.id AND kind='P'),0),
                         case_no=coalesce((SELECT max(number) FROM passage WHERE matter=m.id AND kind='J'),0),
-                        calculation_no=coalesce((SELECT max(number) FROM passage WHERE matter=m.id AND kind='C'),0);
+                        calculation_no=coalesce((SELECT max(number) FROM passage WHERE matter=m.id AND kind='C'),0),
+                        supplied_no=coalesce((SELECT max(number) FROM passage WHERE matter=m.id AND kind='S'),0);
                     CREATE SEQUENCE queue_position;
                     SELECT setval('queue_position', coalesce(max(in_line),0)+1, false) FROM turn;
                     CREATE FUNCTION immutable_entry() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -232,7 +233,46 @@ def _inventory(db, *, omit_ephemeral=False):
         UNION ALL
         SELECT 1 FROM matters.review_assessment r JOIN matters.turn t ON r.turn=t.id WHERE r.matter<>t.matter
         UNION ALL
-        SELECT 1 FROM matters.reply r JOIN matters.entry e ON (r.matter,r.number)=(e.matter,e.number) WHERE e.whose<>'reply'
+        SELECT 1 FROM matters.reply r JOIN matters.entry e ON (r.matter,r.number)=(e.matter,e.number)
+         WHERE (e.whose='question')<>(r.form='question') OR e.whose NOT IN ('reply','question')
+        UNION ALL
+        SELECT 1 FROM matters.entry a LEFT JOIN matters.entry q ON q.matter=a.matter AND q.number=a.answers
+         WHERE a.answers IS NOT NULL AND (a.whose<>'message' OR q.whose IS DISTINCT FROM 'question' OR q.number>=a.number)
+        UNION ALL
+        SELECT 1 FROM matters.entry WHERE answers IS NOT NULL GROUP BY matter,answers HAVING count(*)>1
+        UNION ALL
+        SELECT 1 FROM matters.checked_answer c
+          LEFT JOIN matters.entry q ON (q.matter,q.number)=(c.matter,c.question)
+          LEFT JOIN matters.entry a ON (a.matter,a.number)=(c.matter,c.answer)
+          LEFT JOIN matters.entry e ON (e.matter,e.number)=(c.matter,c.reply)
+          LEFT JOIN matters.reply r ON (r.matter,r.number)=(c.matter,c.reply)
+         WHERE q.whose IS DISTINCT FROM 'question' OR a.whose IS DISTINCT FROM 'message'
+            OR e.id IS NULL OR e.whose NOT IN ('reply','question') OR r.projection IS NULL
+            OR c.question>=c.answer OR c.answer>=c.reply
+            OR EXISTS (SELECT 1 FROM matters.entry linked WHERE linked.matter=c.matter AND linked.answers=c.question)
+            OR NOT EXISTS (SELECT 1 FROM matters.review_assessment proof
+                            WHERE proof.matter=c.matter AND proof.turn=e.turn AND proof.revision>=c.answer AND proof.revision<c.reply)
+        UNION ALL
+        SELECT 1 FROM matters.dispute d
+          LEFT JOIN matters.reply r ON (r.matter,r.number)=(d.matter,d.reply)
+          LEFT JOIN matters.entry e ON (e.matter,e.number)=(d.matter,d.reply)
+         WHERE d.version<1 OR (d.priority IS NOT NULL AND (
+               d.version<2 OR d.state='proposed' OR d.standing IS NULL OR r.projection IS NULL OR e.id IS NULL
+               OR e.whose NOT IN ('reply','question')
+               OR NOT EXISTS (SELECT 1 FROM matters.review_assessment proof
+                               WHERE proof.matter=d.matter AND proof.turn=e.turn AND proof.revision<d.reply)))
+        UNION ALL
+        SELECT 1 FROM matters.dispute d JOIN matters.matter m ON m.id=d.matter WHERE m.state<>'deleted'
+         GROUP BY d.matter,d.number HAVING min(d.version)<>1 OR max(d.version)<>count(*)
+        UNION ALL
+        SELECT 1 FROM matters.passage p LEFT JOIN matters.review_assessment r ON p.qualified_review=r.receipt AND p.matter=r.matter
+          LEFT JOIN matters.entry e ON e.matter=r.matter AND e.turn=r.turn AND e.whose IN ('reply','question')
+         WHERE p.qualified_review IS NOT NULL AND (p.kind<>'S' OR r.receipt IS NULL OR e.id IS NULL)
+        UNION ALL
+        SELECT 1 FROM matters.recovery_revision x LEFT JOIN matters.entry e ON e.matter=x.matter AND e.number=x.revision
+         WHERE (x.state='missing')<>(x.resupplied_at IS NULL)
+            OR (x.state='resupplied' AND (e.id IS DISTINCT FROM x.entry_id OR e.at IS DISTINCT FROM x.accepted_at
+                OR e.whose IS DISTINCT FROM 'message' OR ('M'||e.answers::text) IS DISTINCT FROM x.answers))
         UNION ALL
         SELECT 1 FROM matters.paper_intake p LEFT JOIN matters.matter m ON p.matter=m.id
           LEFT JOIN accounts.account a ON a.id=p.account
@@ -260,7 +300,8 @@ def _inventory(db, *, omit_ephemeral=False):
             OR m.dispute_no<>coalesce((SELECT max(number) FROM matters.dispute WHERE matter=m.id),0)
             OR m.act_no<>coalesce((SELECT max(number) FROM matters.passage WHERE matter=m.id AND kind='P'),0)
             OR m.case_no<>coalesce((SELECT max(number) FROM matters.passage WHERE matter=m.id AND kind='J'),0)
-            OR m.calculation_no<>coalesce((SELECT max(number) FROM matters.passage WHERE matter=m.id AND kind='C'),0))
+            OR m.calculation_no<>coalesce((SELECT max(number) FROM matters.passage WHERE matter=m.id AND kind='C'),0)
+            OR m.supplied_no<>coalesce((SELECT max(number) FROM matters.passage WHERE matter=m.id AND kind='S'),0))
         UNION ALL
         SELECT 1 FROM matters.queue_position
          WHERE last_value + CASE WHEN is_called THEN 1 ELSE 0 END

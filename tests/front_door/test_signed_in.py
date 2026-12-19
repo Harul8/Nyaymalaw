@@ -37,6 +37,14 @@ class Person:
         return self.web.post("/api/view", json={"version": 3, "matter": matter, "operation": identifiers.new("request"), "previous": current.json().get("view")},
                              headers={"origin": HOME, "x-nm-page": self.me().get("page_value", "")})
 
+    def read_headers(self, matter):
+        opened = self.view(matter)
+        assert opened.status_code == 200
+        return {"x-nm-view": opened.json()["view"]}
+
+    def read(self, matter):
+        return self.web.get(f"/api/matters/{matter}", headers=self.read_headers(matter))
+
     def send(self, words="Can my client still sue?", matter="new", request=None, headers=None, **more):
         opened = self.view(matter)
         if opened.status_code != 200:
@@ -171,7 +179,7 @@ def test_a_change_from_another_site_or_without_the_pages_value_is_refused(nm, ad
     assert (answer.status_code, answer.json()["told"]) == (403, told("access.other_site"))
     without = advocate.web.post("/api/messages", json={}, headers={"x-nm-page": advocate.me()["page_value"]})
     assert without.status_code == 403, "a change that does not say where it comes from"
-    assert advocate.web.get("/api/matters").json() == {"matters": []}
+    assert advocate.web.get("/api/matters").json()["matters"] == []
 
 
 def test_another_accounts_matter_is_not_found_whatever_is_asked_of_it(nm, advocate, another):
@@ -180,13 +188,13 @@ def test_another_accounts_matter_is_not_found_whatever_is_asked_of_it(nm, advoca
     for matter in (theirs, identifiers.new("matter")):
         for answer in (another.web.get(f"/api/matters/{matter}"), another.web.get(f"/api/matters/{matter}/progress"), another.send("Show me.", matter)):
             assert (answer.status_code, answer.json()) == (404, {"told": "This could not be found."})
-    assert another.web.get("/api/matters").json() == {"matters": []}
-    assert len(advocate.web.get(f"/api/matters/{theirs}").json()["entries"]) == 1
+    assert another.web.get("/api/matters").json()["matters"] == []
+    assert len(advocate.read(theirs).json()["entries"]) == 1
 
 
 def test_a_request_that_names_an_account_is_still_the_sessions(nm, advocate, another):
     sent = another.send("Mine.", account=identifiers.new("user")).json()
-    assert another.web.get(f"/api/matters/{sent['matter']}").status_code == 200
+    assert another.read(sent["matter"]).status_code == 200
     assert advocate.web.get(f"/api/matters/{sent['matter']}").status_code == 404
 
 
@@ -196,7 +204,7 @@ def test_the_same_message_sent_twice_is_saved_once(advocate):
     request = identifiers.new("request")
     first, again = advocate.send(request=request), advocate.send(request=request)
     assert first.json() == again.json()
-    assert len(advocate.web.get(f"/api/matters/{first.json()['matter']}").json()["entries"]) == 1
+    assert len(advocate.read(first.json()["matter"]).json()["entries"]) == 1
 
 
 @pytest.mark.parametrize("message", [{"words": " "}, {"words": None}, {"matter": "mine"}, {"request": "1"}, {"extra": "1"},
@@ -206,7 +214,7 @@ def test_a_message_that_does_not_fit_is_refused_and_nothing_is_saved(advocate, m
     sent = {"version": 3, "view": advocate.view().json()["view"], "matter": "new", "words": "A message.", "expected_revision": 0, "request": identifiers.new("request")} | message
     answer = advocate.web.post("/api/messages", json=sent, headers={"origin": HOME, "x-nm-page": advocate.me()["page_value"]})
     assert answer.status_code == 400 and set(answer.json()) == {"told"}
-    assert advocate.web.get("/api/matters").json() == {"matters": []}
+    assert advocate.web.get("/api/matters").json()["matters"] == []
 
 
 @pytest.mark.parametrize("body", [b"", b"not JSON", b"[]", b'"words"'])
@@ -233,7 +241,7 @@ def test_what_the_page_is_sent_holds_no_label_no_code_and_no_internal_name(nm, a
     turn, = nm.store.waiting()["turns"]
     held = nm.store.claim(account=turn["account"], turn=turn["turn"], worker=identifiers.new("job"), seconds=60)
     nm.store.set(account=turn["account"], turn=turn["turn"], hold=held["hold"], state="paused", code="gateway.provider_temporary")
-    said = advocate.web.get(f"/api/matters/{sent['matter']}")
+    said = advocate.read(sent["matter"])
     assert said.json()["told"] == "The AI service is busy. Everything you wrote is saved."
     for hidden in ("M1", "gateway.", turn["turn"], turn["account"], "provider"):
         assert hidden not in said.text
@@ -247,18 +255,19 @@ def test_a_reply_goes_out_with_its_sources_named_and_each_is_read_only_by_its_ow
     another.sign_in("second-advocate")
     sent = advocate.send("My earlier note says [P1] and [M9].").json()
     about = f"/api/matters/{sent['matter']}"
+    headers = advocate.read_headers(sent["matter"])
     deadline = clock.now() + timedelta(seconds=20)
-    while len((entries := advocate.web.get(about).json()["entries"])) < 2 and clock.now() < deadline:
+    while len((entries := advocate.web.get(about, headers=headers).json()["entries"])) < 2 and clock.now() < deadline:
         time.sleep(0.05)
     asked, reply = entries
     assert asked["words"] == "My earlier note says [P1] and [M9]." and asked["sources"] == [], "what the advocate types is theirs"
     assert reply["words"] == ('It "must be in writing" \ue0001\ue001, and an email will do \ue0002\ue001\ue0001\ue001. You asked this \ue0003\ue001.')
     assert [one[:14] for one in reply["sources"]] == ["The Leases Act", "K. Ramayya vs ", "your message"]
-    passage = advocate.web.get(f"{about}/entries/{reply['number']}/sources/1")
+    passage = advocate.web.get(f"{about}/entries/{reply['number']}/sources/1", headers=headers)
     assert passage.json()["called"] == "The Leases Act, 1901, section 12" and "must be in writing" in passage.json()["words"]
     assert "P1" not in passage.text
     assert another.web.get(f"{about}/entries/{reply['number']}/sources/1").status_code == 404
-    assert all(advocate.web.get(f"{about}/entries/{place}").status_code in (400, 404, 422) for place in ("2/sources/4", "2/sources/0", "9/sources/1", "1/sources/1"))
+    assert all(advocate.web.get(f"{about}/entries/{place}", headers=headers).status_code in (400, 404, 422) for place in ("2/sources/4", "2/sources/0", "9/sources/1", "1/sources/1"))
 
 
 def test_the_words_told_are_whole_sentences_for_codes_on_the_list():
@@ -272,8 +281,8 @@ def test_a_mistake_in_nms_own_code_is_told_plainly_and_repeats_nothing(nm, advoc
     def broken(**_):
         raise RuntimeError("Can my client still sue?")
     sent = advocate.send().json()
-    monkeypatch.setattr(nm.store, "open", broken)
-    answer = advocate.web.get(f"/api/matters/{sent['matter']}")
+    monkeypatch.setattr(nm.store, "open_in_view", broken)
+    answer = advocate.read(sent["matter"])
     assert (answer.status_code, answer.json()) == (500, {"told": told("unclassified")})
     assert "still sue" not in capfd.readouterr().err
 
@@ -288,10 +297,50 @@ def test_a_session_that_ends_while_its_page_follows_the_work_ends_the_stream(nm,
         if len(looked) == 2:
             nm.accounts.leave(secret)
         return real(**given | {"wait": 0})
-    real, nm.store.open = nm.store.open, follow_then_sign_out
+    real, nm.store.status_in_view = nm.store.status_in_view, follow_then_sign_out
+    advocate.read_headers(sent["matter"])
     stream = advocate.web.get(f"/api/matters/{sent['matter']}/progress").text
-    assert stream.count("data: ") == 1 and len(looked) == 2
+    assert "event: closed" in stream and "id:" not in stream and len(looked) == 2
     assert advocate.web.get(f"/api/matters/{sent['matter']}/progress").status_code == 401
+
+
+@pytest.mark.parametrize("code,outcome", [("access.not_yours", "refused"), ("store.busy", "failed")])
+def test_a_followed_view_withdrawal_is_recorded_as_refused_and_real_failure_as_failed(nm, advocate, tmp_path, monkeypatch, capfd, code, outcome):
+    from nm import installation, records
+
+    matter = advocate.send().json()["matter"]
+    headers = advocate.read_headers(matter)
+    real = nm.store.status_in_view
+    looked = []
+
+    def follow(**given):
+        looked.append(given["after"])
+        if len(looked) == 2:
+            if code == "access.not_yours":
+                nm.store.view_open(account=given["account"], browser=given["browser"], matter="new",
+                                   previous=given["view"], operation=identifiers.new("request"))
+            else:
+                raise Failure(code)
+        return real(**given | {"wait": 0})
+
+    monkeypatch.setattr(nm.store, "status_in_view", follow)
+    folder = tmp_path / "invented"
+    installation.make_store(folder)
+    records.open_book("web server", folder)
+    try:
+        stream = advocate.web.get(f"/api/matters/{matter}/progress")
+        assert stream.status_code == 200 and "event: closed" in stream.text and "id:" not in stream.text
+        assert len(looked) == 2
+        with records._book._database.reading() as db:
+            events = db.execute("SELECT edge,outcome,code FROM event WHERE step='H5 follow' AND part='front door' ORDER BY rowid").fetchall()
+        assert [tuple(one) for one in events] == [("start", None, None), ("end", "done", None), ("end", outcome, code)]
+        assert ("FAILED " + code in capfd.readouterr().err) == (outcome == "failed")
+        if code == "access.not_yours":
+            assert advocate.web.get(f"/api/matters/{matter}", headers=headers).status_code == 404
+            assert advocate.web.get(f"/api/matters/{matter}/progress").status_code == 404
+        assert advocate.read(matter).status_code == 200
+    finally:
+        records.close()
 
 
 def test_s3_revoked_and_foreign_sessions_cannot_replay_an_owned_receipt(advocate, another):
@@ -314,7 +363,7 @@ def test_s3_duplicate_message_fields_are_refused_before_any_effect(advocate):
     raw = '{"version":3,"view":"' + view + '","matter":"new","words":"original","words":"changed","request":"' + request + '","expected_revision":0}'
     response = advocate.web.post("/api/messages", content=raw, headers={"origin": HOME, "x-nm-page": advocate.me()["page_value"],
                                                                         "content-type": "application/json"})
-    assert response.status_code == 400 and advocate.web.get("/api/matters").json() == {"matters": []}
+    assert response.status_code == 400 and advocate.web.get("/api/matters").json()["matters"] == []
     assert advocate.send("A valid control", request=request).status_code == 200
 
 
@@ -336,7 +385,7 @@ def test_s3_receipt_is_withheld_if_session_revoked_during_save(nm, advocate, mon
     advocate.sign_in()
     replay = advocate.send(request=request)
     assert replay.status_code == 200 and replay.json()["matter"] == committed[0]["matter"]
-    assert len(advocate.web.get(f"/api/matters/{committed[0]['matter']}").json()["entries"]) == 1
+    assert len(advocate.read(committed[0]["matter"]).json()["entries"]) == 1
 
 
 def test_s3_wrong_version_and_revocation_before_admission_have_zero_effect(nm, advocate, monkeypatch):

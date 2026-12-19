@@ -455,10 +455,10 @@ def test_s5_browser_evaluation_held_then_scoped_approval(disk, marker, adapter_t
             owner, turn = db.execute("SELECT account,id FROM turn WHERE matter=?", (matter,)).fetchone()
         source = LibraryStandIn(store)
         call = dict(**vars(LEAD), account=owner, matter=matter, turn=turn,
-                    tools=Tools(source, Calculations(store)).offered, shape=json.dumps(schema_of(HAND_IN), ensure_ascii=False))
+                    tools=Tools(source, Calculations(store), store).offered, shape=json.dumps(schema_of(HAND_IN), ensure_ascii=False))
         setting = Setting.for_call(adapter.spec, call, price=adapter.spec.adapter + "-price1", evidence="d" * 64, maximum=20, total=40)
         review_call = dict(**vars(REVIEWER), account=owner, matter=matter, turn=turn,
-                           tools=Tools(source, Calculations(store)).offered, shape=json.dumps(schema_of(ASSESSMENT)))
+                           tools=Tools(source, Calculations(store), store).review_offered, shape=json.dumps(schema_of(ASSESSMENT)))
         review_setting = Setting.for_call(reader.spec, review_call, price=reader.spec.adapter + "-price1",
                                           evidence="e" * 64, maximum=20, total=40)
         trial, proof = identifiers.new("job"), secrets.token_urlsafe(32)

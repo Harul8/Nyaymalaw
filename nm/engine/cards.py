@@ -1,7 +1,7 @@
 """The card the engine provides (docs/03_design/part-07-engine.md, section 3), and what the lead hands in."""
 from __future__ import annotations
 
-from nm.matter_store.cards import FORMS
+from nm.matter_store.cards import CHECKED_PROJECTION, FORMS
 from nm.shared.cards import Card, Task, identifier, label, one_of, optional, required, whole_number, words
 
 H15 = Card(
@@ -24,4 +24,7 @@ HAND_IN = {
     "reply": required(words(), "Your reply to the advocate, in your own words."),
     "form": required(one_of(*FORMS), "What kind of reply it is."),
     "name": optional(words(), "With your first reply in a matter: a few words the advocate will know the matter by. Otherwise null."),
+    "reopens": optional(label("M"), "Only for a question about an earlier answered premise with a genuinely new conflict."),
+    "conflict": optional(label("M"), "For such a renewed question: cite the later advocate message creating the conflict in the question itself."),
+    "projection": CHECKED_PROJECTION,
 }

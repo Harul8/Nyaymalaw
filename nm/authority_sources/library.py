@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from nm import records
-from nm.authority_sources.cards import ACTS, H19, H20, JUDGMENTS
+from nm.authority_sources.cards import ACTS, H19, H20, H22, JUDGMENTS
 from nm.authority_sources.meaning import Meaning
 from nm.authority_sources.names import NEAR, find_act, find_provision, provision_for_a_reader
 from nm.authority_sources.stores import Acts, Judgments, Passage, Source, Store, publication, unavailable
@@ -19,6 +19,9 @@ from nm.shared.failures import Failure
 RETURNS = 10
 #: A search shows this much of a section or paragraph that is longer. Reading it exactly gives the whole.
 SHOWS = 2_000
+# A supplied instrument is already available in the matter's original
+# evidence. List its qualified ranges with a short preview for navigation.
+SUPPLIED_PREVIEW = 240
 
 PART = "authority sources"
 
@@ -45,6 +48,7 @@ class Library:
         self._stores: dict[str, Store] = {}
         self.search = H19.provides("search", self._search)
         self.read = H20.provides("read", self._read)
+        self.admit = H22.provides("admit", self._store.admit_supplied)
 
     def _held(self, kind: str) -> Any:
         """One of the two stores. One that could not be opened is tried again the next time it is asked for."""
@@ -89,7 +93,8 @@ class Library:
             raise _refused("to_year", "it is before the first year", "Give the later year.")
         found = {one: self._both_ways(one, looking_for, only[one], ways, not_searched, coverage, court if one == JUDGMENTS else None)
                  for one in (ACTS, JUDGMENTS) if kind in (None, one)}
-        if all(row["status"] == "failed" for row in coverage):
+        supplied = self._store.supplied_current(account=account, matter=matter)["passages"]
+        if not supplied and all(row["status"] == "failed" for row in coverage):
             raise unavailable("NothingSearched")
         if forum and kind in (None, JUDGMENTS) and court != "Supreme Court":
             try:
@@ -111,8 +116,12 @@ class Library:
             about.append("National results alone do not establish coverage of the forum's own High Court. Verify local holdings separately.")
             if forum:
                 about.append(f"Local authority for the stated forum ({forum}) is not established by this search. Check its actual court, scope and dates.")
-        return {"acts": given[:first], "judgments": given[first:], "not_searched": not_searched,
-                "library": self._version, "coverage": coverage, "about": about}
+        result = {"acts": given[:first], "judgments": given[first:], "not_searched": not_searched,
+                  "library": self._version, "coverage": coverage, "about": about}
+        if supplied:
+            result["supplied"] = [{**one, "words": one["words"][:SUPPLIED_PREVIEW],
+                                   "whole": len(one["words"]) <= SUPPLIED_PREVIEW} for one in supplied]
+        return result
 
     def _both_ways(self, kind: str, looking_for: str, only: Callable[[Any], Any] | None, ways: list[str],
                    not_searched: list[str], coverage: list[dict[str, Any]], court: str | None = None) -> list[tuple[Passage, str]]:
@@ -188,6 +197,20 @@ class Library:
         near, why = [], ""
         if label is not None:
             at = self._store.resolve(account=account, matter=matter, label=label)
+            if label.startswith("S"):
+                passages = [{"label": label, "points_to": at["points_to"], "words": at["words"],
+                             "version": "Supplied original " + at["version_digest"]}]
+                about = ["Supplied instrument. Independently assess its basis, applicability and later treatment."]
+                if around:
+                    others = self._store.supplied_context(account=account, matter=matter, label=label)["passages"]
+                    places = [one["label"] for one in others]
+                    if label in places:
+                        position = places.index(label)
+                        passages = others[max(0, position - around):position + around + 1]
+                    about.append("Context preserves the original selected ranges and each range's qualification status. Intervening evidence remains separate.")
+                return {"passages": passages,
+                        "near": [], "about": about,
+                        "library": at["library"], "historical": at["historical"]}
             if at["library"] != self._version:
                 # Preserve the original evidence without mounting the newer
                 # edition as a substitute for missing historical neighbors.

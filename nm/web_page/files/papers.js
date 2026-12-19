@@ -2,7 +2,7 @@
 const at = (id) => document.getElementById(id);
 const valid = (value, kind) => typeof value === "string" && new RegExp("^" + kind + "-[23456789abcdefghijkmnpqrstuvwxyz]{16}$").test(value);
 
-function retireAudio(container) {
+export function retireAudio(container) {
   for (const player of container.querySelectorAll("audio[data-object-url]")) {
     player.pause();
     URL.revokeObjectURL(player.dataset.objectUrl);
@@ -27,52 +27,98 @@ async function readWithRetry(read, current) {
   return null;
 }
 
+export function originalMedia(page, index) {
+  const media = document.createElement(page.audio ? "audio" : "img");
+  if (page.audio) {
+    media.controls = true;
+    media.preload = "metadata";
+    const bytes = Uint8Array.from(atob(page.audio), letter => letter.charCodeAt(0));
+    media.src = media.dataset.objectUrl = URL.createObjectURL(new Blob([bytes], {type: "audio/wav"}));
+    media.setAttribute("aria-label", "Original recording interval " + index);
+  } else {
+    media.alt = "Original page " + index;
+    media.src = "data:image/png;base64," + page.image;
+  }
+  return media;
+}
+
+export function originalNotes(page, includeText = true) {
+  const notes = document.createElement("div");
+  const original = document.createElement("pre");
+  original.dir = "auto";
+  if (["hi", "te", "ur"].includes(page.translation?.language)) original.lang = page.translation.language;
+  original.textContent = [
+    page.speaker ? "Speaker: " + page.speaker : "",
+    page.audio ? "Original frames " + page.start_frame + " to " + page.end_frame + " (exclusive), " + page.sample_rate + " Hz" : "",
+    includeText ? page.text : "", page.status === "read" ? "" : "Reading uncertain or unavailable: " + page.reason,
+    page.alternatives?.length ? "Possible readings: " + page.alternatives.join(" / ") : ""
+  ].filter(Boolean).join("\n");
+  if (original.textContent) notes.append(original);
+  const languages = {hi: "Hindi", te: "Telugu", ur: "Urdu", unestablished: "Language unestablished"};
+  function translation(reading, earlier) {
+    const heading = document.createElement("p"), name = document.createElement("strong");
+    name.textContent = (earlier ? "Earlier NM translation" : "NM translation") + " · " + languages[reading.language] + " · M" + reading.revision;
+    heading.append(name);
+    const words = document.createElement("p");
+    words.lang = "en";
+    words.textContent = reading.english || "English rendering unavailable.";
+    notes.append(heading, words);
+    if (reading.status !== "read") {
+      const uncertainty = document.createElement("p");
+      uncertainty.textContent = (reading.status === "unread" ? "Translation unavailable: " : "Translation uncertain: ") + reading.reason;
+      notes.append(uncertainty);
+    }
+    if (reading.alternatives.length) {
+      const alternatives = document.createElement("p");
+      alternatives.textContent = "Possible English readings: " + reading.alternatives.join(" / ");
+      notes.append(alternatives);
+    }
+  }
+  if (page.translation) translation(page.translation, false);
+  for (const earlier of page.prior_translations ?? []) translation(earlier, true);
+  return notes;
+}
+
 function citation(container, pages, authorized) {
   const original = document.createElement("div");
+  original.className = "original-reading";
   original.tabIndex = -1;
   let selection = 0;
-  pages.forEach(({ text, quote, image, audio, anchor, status, reason, speaker, alternatives, start_frame, end_frame, sample_rate }, index) => {
+  pages.forEach((page, index) => {
+    const {audio, anchor} = page;
     const open = document.createElement("button");
     open.className = "text-button";
     open.id = anchor;
     open.setAttribute("aria-expanded", "false");
     open.textContent = "Open " + (audio ? "interval " : "page ") + (index + 1) + " · " + anchor;
     const excerpt = document.createElement("blockquote");
-    excerpt.textContent = status === "read" ? quote : (status === "unread" ? "Unread" : "Uncertain") + " · " + reason;
+    const summarize = shown => {
+      excerpt.textContent = shown.status === "read" ? shown.quote : (shown.status === "unread" ? "Unread" : "Uncertain") + " · " + shown.reason;
+      if (shown.translation) excerpt.append(" · NM translation " + (shown.translation.status === "read" ? "available"
+        : shown.translation.status === "unread" ? "unavailable" : "uncertain"));
+    };
+    summarize(page);
     open.onclick = async () => {
       const chosen = ++selection;
       for (const player of container.querySelectorAll("audio")) player.pause();
       retireAudio(original);
       for (const item of container.querySelectorAll("button")) item.setAttribute("aria-expanded", "false");
       original.textContent = "Checking access to the original…";
+      let shown;
       try {
-        const allowed = await readWithRetry(authorized, () => selection === chosen && open.isConnected);
+        const allowed = await readWithRetry(signal => authorized(signal, page), () => selection === chosen && open.isConnected);
         if (selection !== chosen || !open.isConnected) return;
         if (!allowed) { original.replaceChildren(); return; }
+        shown = allowed === true ? page : allowed;
       } catch {
         if (selection === chosen && open.isConnected) original.textContent = "Access to the original could not be confirmed. Select it again to retry.";
         return;
       }
-      const words = document.createElement("pre"), scan = document.createElement(audio ? "audio" : "img");
-      words.textContent = [
-        speaker ? "Speaker: " + speaker : "",
-        audio ? "Original frames " + start_frame + " to " + end_frame + " (exclusive), " + sample_rate + " Hz" : "",
-        text, status === "read" ? "" : "Reading uncertain or unavailable: " + reason,
-        alternatives?.length ? "Possible readings: " + alternatives.join(" / ") : ""
-      ].filter(Boolean).join("\n");
-      if (audio) {
-        scan.controls = true;
-        scan.preload = "metadata";
-        const bytes = Uint8Array.from(atob(audio), letter => letter.charCodeAt(0));
-        scan.src = scan.dataset.objectUrl = URL.createObjectURL(new Blob([bytes], {type: "audio/wav"}));
-        scan.setAttribute("aria-label", "Original recording interval " + (index + 1));
-      } else {
-        scan.alt = "Original page " + (index + 1);
-        scan.src = "data:image/png;base64," + image;
-      }
+      const scan = originalMedia(shown, index + 1);
       for (const player of container.querySelectorAll("audio")) player.pause();
       for (const item of container.querySelectorAll("button")) item.setAttribute("aria-expanded", String(item === open));
-      original.replaceChildren(words, scan);
+      original.replaceChildren(originalNotes(shown), scan);
+      summarize(shown);
       original.focus();
     };
     container.append(open, excerpt);
@@ -85,7 +131,7 @@ export function papers(page, ask, newRequest, currentView) {
   const question = at("paper-question"), status = at("paper-status"), evidence = at("paper-pages"), inventory = at("paper-inventory");
   const dictate = at("dictate-paper");
   const rejected = "Scan refused a file. Upload discarded. Choose a safe file.";
-  let upload, visit = 0, working = false;
+  let upload, visit = 0, evidenceVisit = 0, working = false;
   at("papers").hidden = false;
 
   function controls(busy) {
@@ -160,6 +206,13 @@ export function papers(page, ask, newRequest, currentView) {
     });
   }
 
+  function mask() {
+    evidenceVisit++;
+    retireAudio(evidence);
+    evidence.replaceChildren();
+    at("papers").hidden = true;
+  }
+
   function leave() {
     visit++;
     working = false;
@@ -167,8 +220,7 @@ export function papers(page, ask, newRequest, currentView) {
     reset("");
     question.value = "";
     controls(false);
-    retireAudio(evidence);
-    evidence.replaceChildren();
+    mask();
   }
   window.addEventListener("pagehide", leave);
 
@@ -296,18 +348,19 @@ export function papers(page, ask, newRequest, currentView) {
   submit.onclick = () => act("submit");
   dictate.onclick = () => act("dictate");
 
-  const open = async (matter) => {
-    leave();
-    const here = visit, view = page.view;
+  const open = async (matter, preserveUpload = false) => {
+    if (!preserveUpload) leave();
+    at("papers").hidden = false;
+    const here = ++evidenceVisit, view = page.view;
     status.hidden = false;
     if (!matter) return;
-    const current = () => visit === here && !!view && page.view === view;
+    const current = () => evidenceVisit === here && !!view && page.view === view;
     async function load() {
       if (!current()) return;
       evidence.textContent = "Checking access to the original pages…";
       try {
         const found = await readWithRetry(async signal => {
-          const result = await ask("/api/papers/" + matter, undefined, false, signal);
+          const result = await ask("/api/papers/" + matter, undefined, false, signal, view);
           return current() && await currentView(view, signal) && current() ? result : null;
         }, current);
         if (!current()) return;
@@ -317,7 +370,15 @@ export function papers(page, ask, newRequest, currentView) {
         }
         const { papers, gaps } = found;
         evidence.textContent = papers.length ? "Cleared paper · simulated lead citations" : "No approved paper attached.";
-        for (const paper of papers) citation(evidence, paper.pages, async signal => current() && await currentView(view, signal) && current());
+        for (const paper of papers) citation(evidence, paper.pages, async (signal, opened) => {
+          if (!current()) return null;
+          if (!opened.translation) return await currentView(view, signal) && current();
+          // A derivative can be revised while this matter stays open. Fetch
+          // its current scoped version rather than reusing the earlier text.
+          const latest = await ask("/api/papers/" + matter, undefined, false, signal, view);
+          if (!current() || !await currentView(view, signal) || !current()) return null;
+          return latest.papers.find(one => one.paper === paper.paper)?.pages.find(one => one.anchor === opened.anchor) ?? null;
+        });
         for (const gap of gaps ?? []) {
           const line = document.createElement("p");
           line.textContent = "Possibly missing · " + gap.reference + " mentioned at " + gap.anchor + ". Please supply or confirm.";
@@ -339,5 +400,7 @@ export function papers(page, ask, newRequest, currentView) {
   };
   open.ready = () => controls(working);
   open.clear = leave;
+  open.mask = mask;
+  open.refresh = matter => open(matter, true);
   return open;
 }

@@ -148,6 +148,13 @@ class Shared:
     def _answered(self, db: sqlite3.Connection, given: Answer, request: str, card: Card, task: str) -> Answer | None:
         row = db.execute("SELECT card, answer FROM request WHERE account = ? AND number = ?", (given["account"], request)).fetchone()
         if row is None:
+            protected = db.execute("SELECT recovery_revision.matter,recovery_revision.state FROM recovery_revision JOIN matter "
+                                   "ON matter.id=recovery_revision.matter WHERE matter.account=? AND recovery_revision.original_request=?",
+                                   (given["account"], request)).fetchone()
+            if protected and not (protected["state"] == "missing" and card.number == "H3"
+                                  and self._operation_task(task) == "send" and given.get("matter") == protected["matter"]):
+                raise refused(f"{card.number} {task}", "request", "an original accepted request is already protected after recovery",
+                              "Reopen the matter to confirm its restored history before sending a new message.")
             return None
         if row["card"] != f"{card.number} {self._operation_task(task)}":
             raise Failure("handover.refused", kind="RequestConflict")
@@ -202,6 +209,10 @@ class Shared:
     @staticmethod
     def _inbox_revision(db: sqlite3.Connection, matter: str) -> int:
         return db.execute("SELECT coalesce(max(number), 0) FROM entry WHERE matter = ? AND whose = 'message'", (matter,)).fetchone()[0]
+
+    @staticmethod
+    def _missing_revision(db: sqlite3.Connection, matter: str) -> sqlite3.Row | None:
+        return db.execute("SELECT * FROM recovery_revision WHERE matter=? AND state='missing'", (matter,)).fetchone()
 
     @staticmethod
     def _owned(db: sqlite3.Connection, account: str, matter: str) -> sqlite3.Row:

@@ -27,6 +27,7 @@ from nm.web_page import WORKSPACE
 SESSION, CHECK = "__Host-nm", "__Host-nm-sign-in"
 BROWSER, DEVICE = "__Host-nm-email", "__Host-nm-device"
 PAGE_VALUE = "x-nm-page"
+READ_VIEW = "x-nm-view"
 #: Starting values, from part 2, section 5.
 SIGN_IN_SECONDS = 10 * 60
 STILL_THERE_SECONDS = 15
@@ -162,8 +163,9 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
     # --------------------------------------------------------------------------------------------------------------- the work ---
 
     @router.get("/api/view")
-    def current_view(request: Request) -> Response:
-        return answer(request, "H2 view_current", H2.bound, lambda account: door.view_current(request.cookies[SESSION], account))
+    def current_view(request: Request, position: bool = False) -> Response:
+        return answer(request, "H2 view_current", H2.bound,
+                      lambda account: door.view_current(request.cookies[SESSION], account, request.headers.get(READ_VIEW), position))
 
     @router.post("/api/view")
     async def open_view(request: Request) -> Response:
@@ -219,8 +221,11 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
     @router.get("/api/papers/{matter}")
     def paper_evidence(request: Request, matter: str) -> Response:
         def read(account: str) -> dict[str, Any]:
-            result = door.paper("paper_pages", account, {"matter": matter})
-            if door.who(request.cookies.get(SESSION)) != account or not door.paper_evaluator(account):
+            session = request.cookies[SESSION]
+            scope = door.read_scope(session, account, matter, request.headers.get(READ_VIEW))
+            result = door.paper("paper_pages", account, {key: value for key, value in scope.items() if key != "account"})
+            door.verify_read(session, scope)
+            if not door.paper_evaluator(account):
                 raise Failure("access.not_signed_in")
             return result
         return answer(request, "H65 paper_pages", H65.bound, read)
@@ -271,31 +276,57 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
 
     @router.get("/api/matters")
     def matters(request: Request) -> Response:
-        return answer(request, "H7 list", H5.bound, door.matters)
+        def read(account):
+            found = door.matters(account=account)
+            if door.who(request.cookies.get(SESSION)) != account:
+                raise Failure("access.not_signed_in")
+            return found
+        return answer(request, "H65 list", H65.bound, read)
 
     @router.get("/api/matters/{matter}")
-    def open_one(request: Request, matter: str) -> Response:
-        return answer(request, "H5 follow", H5.bound, lambda account: door.follow(account=account, matter=matter))
+    def open_one(request: Request, matter: str, after: int = 0) -> Response:
+        def read(account):
+            session = request.cookies[SESSION]
+            scope = door.read_scope(session, account, matter, request.headers.get(READ_VIEW))
+            found = door.present(**scope, after=after)
+            door.verify_read(session, scope)
+            return found
+        return answer(request, "H65 open", H65.bound, read)
 
     @router.get("/api/matters/{matter}/entries/{number}/sources/{source}")
     def passage(request: Request, matter: str, number: int, source: int) -> Response:
-        return answer(request, "H7 passage", H5.bound, lambda account: door.passage(account, matter, number, source))
+        def read(account):
+            session = request.cookies[SESSION]
+            scope = door.read_scope(session, account, matter, request.headers.get(READ_VIEW))
+            found = door.passage(**scope, number=number, source=source)
+            door.verify_read(session, scope)
+            return found
+        return answer(request, "H65 passage", H65.bound, read)
 
     @router.get("/api/matters/{matter}/progress")
     async def progress(request: Request, matter: str, after: int = 0) -> Response:
-        """A stream of what changes in the matter. A browser that lost it says where it was, and goes on from there."""
+        """The current admitted view receives status only, never matter words."""
         last = request.headers.get("last-event-id", "")
-        after = int(last) if last.isdecimal() else after
+        after = int(last) if last.isdecimal() and len(last) <= 19 else after
         session = request.cookies.get(SESSION)
+        scope = None
 
         def look(since: int, wait: int) -> dict[str, Any]:
-            return door.follow(account=door.who(session), matter=matter, after=since, wait=wait)
+            if door.who(session) != scope["account"]:
+                raise Failure("access.not_signed_in")
+            found = door.follow(**scope, after=since, wait=wait)
+            if door.who(session) != scope["account"]:
+                raise Failure("access.not_signed_in")
+            if found["last"] != since:
+                door.verify_read(session, scope)
+            return found
 
-        def first() -> Response:
+        def first(account: str) -> Response:
+            nonlocal scope
+            scope = door.stream_scope(session, account, matter)
             look(after, 0)
             return Response()
-        # Whoever may not see it is told so in the usual way, before any stream begins.
-        refused = await run_sync(lambda: answer(request, "H5 follow", H5.bound, first, signed_in=False))
+        refused = await run_sync(lambda: answer(request, "H5 follow", H5.bound, first))
         if refused.status_code != 200:
             return refused
 
@@ -305,8 +336,9 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             while not stopping.is_set() and clock.running_seconds() < until:
                 found = await run_sync(_or_none, look, since, limiter=streams, abandon_on_cancel=True)
                 if found is None:
-                    return  # the session has ended, or the store could not be read: the page asks again, and is told in the usual way
-                yield f"id: {found['last']}\ndata: {json.dumps(_plain(found), ensure_ascii=False)}\n\n" if found["last"] > since else ": still here\n\n"
+                    yield "event: closed\ndata: {}\n\n"
+                    return
+                yield f"id: {found['last']}\ndata: {json.dumps(_plain(found), ensure_ascii=False)}\n\n" if found["last"] != since else ": still here\n\n"
                 since = found["last"]
         return StreamingResponse(news(), media_type="text/event-stream")
 
@@ -317,7 +349,9 @@ def _or_none(look: Callable[[int, int], dict[str, Any]], since: int) -> dict[str
     try:
         return look(since, STILL_THERE_SECONDS)
     except Exception as error:
-        records.record_failure(error, part="front door")
+        # A withdrawn view ends its stream just as a refused initial request does.
+        with records.look("H5 follow", part="front door") as one:
+            one.fails(error)
         return None
 
 

@@ -5,6 +5,7 @@ card does not offer yet is named beside it.
 """
 from __future__ import annotations
 
+from nm.authority_sources.cards import ADMISSION_FIELDS, ADMISSION_RESULT, SUPPLIED_PASSAGE
 from nm.shared.cards import (Card, Task, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
                              required, step_name, whole_number, words, written_as, yes_or_no)
 
@@ -97,18 +98,32 @@ PAPER_COMMANDS = {
         "matter": optional(identifier("matter"), "saved matter if accepted"),
         "turn": optional(identifier("turn"), "queued work if accepted")}),
 }
+TRANSLATION = group(
+    language=required(one_of("hi", "te", "ur", "unestablished"), "language identified by the reader"),
+    english=required(words(), "English reading of the original"),
+    status=required(one_of("read", "uncertain", "unread"), "translation outcome"),
+    reason=optional(words(), "translation uncertainty or failure"),
+    alternatives=required(many(words()), "plausible English readings"),
+    reader=required(words(), "actual isolated reader setting"),
+    version=required(fingerprint(), "exact reading and original position fingerprint"),
+    revision=required(whole_number(1), "accepted advocate message revision at which this rendering was recorded"),
+)
+PAPER_PAGE = group(
+    anchor=required(label("D"), "stable original page or interval"), image=optional(words(), "rendered page"),
+    audio=optional(words(), "original selected PCM interval"), text=required(words(), "visible text or recorded words"),
+    status=required(one_of("read", "uncertain", "unread"), "observed reading outcome"),
+    quote=required(words(), "exact cited words; empty for an uncertain or unread span"),
+    reason=optional(words(), "uncertainty or gap"), speaker=optional(words(), "attributed speaker if established"),
+    alternatives=optional(many(words()), "possible readings or speakers"),
+    start_frame=optional(whole_number(), "first frame"), end_frame=optional(whole_number(1), "exclusive end frame"),
+    sample_rate=optional(whole_number(1), "frames per second"),
+    context_start=optional(whole_number(), "contextual interval start"),
+    context_end=optional(whole_number(1), "contextual interval end"),
+    translation=optional(TRANSLATION, "English rendering attributed to NM"),
+    prior_translations=optional(many(TRANSLATION), "historical renderings of this exact original")
+)
 PAPER_PAGES = Task("Open the original cleared evaluator pages.", {"account": _account, "matter": _matter},
-                   {"papers": required(many(group(paper=_paper, pages=required(many(group(
-                       anchor=required(label("D"), "stable original page or interval"), image=optional(words(), "rendered page"),
-                       audio=optional(words(), "original selected PCM interval"), text=required(words(), "visible text or recorded words"),
-                       status=required(one_of("read", "uncertain", "unread"), "observed reading outcome"),
-                       quote=required(words(), "exact cited words; empty for an uncertain or unread span"),
-                       reason=optional(words(), "uncertainty or gap"), speaker=optional(words(), "attributed speaker if established"),
-                       alternatives=optional(many(words()), "possible readings or speakers"),
-                       start_frame=optional(whole_number(), "first frame"), end_frame=optional(whole_number(1), "exclusive end frame"),
-                       sample_rate=optional(whole_number(1), "frames per second"),
-                       context_start=optional(whole_number(), "contextual interval start"),
-                       context_end=optional(whole_number(1), "contextual interval end"))), "ordered pages and intervals"))), "cleared papers"),
+                   {"papers": required(many(group(paper=_paper, pages=required(many(PAPER_PAGE), "ordered pages and intervals"))), "cleared papers"),
                     "gaps": required(many(group(anchor=required(label("D"), "where mentioned"),
                         reference=required(words(), "possible missing reference"))), "suspected gaps to confirm")})
 PAPER_FAILURES = ("upload.unchecked", "upload.malware", "paper.kind_not_read", "paper.unreadable_now")
@@ -154,18 +169,36 @@ H23 = Card(
          "account": _account, "matter": _matter, "name": required(words(), "what the lead calls it"),
      }, gives={"label": required(label("X"), "its label in this matter")}),
      "resolve": Task("Turns a label back into what it points to, and its exact words.", takes={
-         "account": _account, "matter": _matter, "label": required(label("M", "P", "J", "X", "C", "D"), "the label"),
+         "account": _account, "matter": _matter, "label": required(label("M", "P", "J", "X", "C", "D", "S"), "the label"),
      }, gives={
-         "label": required(label("M", "P", "J", "X", "C", "D"), "the label"),
+         "label": required(label("M", "P", "J", "X", "C", "D", "S"), "the label"),
          "points_to": required(words(), "where it points, as it can be named to a reader"),
          "words": required(words(), "its exact words"),
          "library": optional(_library_name, "for a passage of the library, the version its words were copied from"),
          "document": optional(_document.kind, "for a passage of the library, the library's own name for what it is in"), "place": _place,
+         "historical": optional(yes_or_no(), "an earlier supplied qualification awaiting current re-evaluation"),
+         "approved": optional(yes_or_no(), "whether an independent checked issue qualified the exact supplied range"),
+         "original_anchor": optional(label("D"), "the original supplied location"),
+         "instrument": optional(words(), "short identity of the supplied instrument"),
+         "warning_question": optional(label("M"), "saved scoped warning for an assurance basis"),
+         "assurance_message": optional(label("M"), "the actual express assurance"),
+         "basis": optional(words(), "the recorded limited basis of supplied admission"),
+         "version_digest": optional(fingerprint(), "the exact cleared original digest"),
+         "translation": optional(TRANSLATION, "the current English rendering of this original"),
+         "reading_status": optional(one_of("read", "uncertain", "unread"), "original reading qualification"),
      }),
+     "admit_supplied": Task("Records qualification against cleared originals and the exact scoped proof.",
+                            ADMISSION_FIELDS, ADMISSION_RESULT),
+     "supplied_current": Task("Lists current supplied qualifications separately from the held library.",
+                              {"account": _account, "matter": _matter},
+                              {"passages": required(many(group(**SUPPLIED_PASSAGE)), "admitted passages")}),
+     "supplied_context": Task("Opens exact ranges of the same supplied version for independent inspection.",
+                              {"account": _account, "matter": _matter, "label": required(label("S"), "one supplied range")},
+                              {"passages": required(many(group(**SUPPLIED_PASSAGE)), "original ranges in that qualification")}),
      "shown": Task("Records the labels put before an agent at a step.", takes={
          "account": _account, "matter": _matter, "turn": _turn,
          "step": required(step_name(), "the step that showed them"),
-         "labels": required(many(label("M", "P", "J", "X", "C", "D")), "the labels"),
+         "labels": required(many(label("M", "P", "J", "X", "C", "D", "S")), "the labels"),
      }, gives={}),
      "save_calculation": Task("Store a scoped immutable calculation trace.", takes={
          "account": _account, "matter": _matter, "turn": _turn, "hold": _hold,
@@ -178,7 +211,31 @@ H23 = Card(
          "revision": required(whole_number(), "current inbox revision"),
          "label": required(label("C"), "calculation reference"),
      }, gives={"current": required(yes_or_no(), "this lead actually inspected the current calculation")})},
-    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=2)
+    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=3)
+
+H45 = Card(
+    "H45", "Save a translation rereading", "matter store", "paper reader and runner",
+    "Keep a new evaluation rendering tied to the same original and a current advocate clarification.",
+    {"reread_translation": Task("Re-read this exact original when a later advocate message warrants it. Preserve the earlier rendering.",
+        takes={"account": _account, "turn": _turn, "hold": _hold,
+               "step": required(step_name(), "the current lead's started tool step"),
+               "expected_revision": required(whole_number(1), "current accepted and inspected advocate message revision"),
+               "label": required(label("D"), "original page or interval"),
+               "expected_version": required(fingerprint(), "previous translation version")},
+        gives={"label": required(label("D"), "unchanged original page or interval"),
+               "version": required(fingerprint(), "current translation version"),
+               "checked_revision": required(whole_number(1), "advocate message revision at which rereading was checked"),
+               "translation": required(TRANSLATION, "current English rendering")})},
+    failures=ALWAYS + PAPER_FAILURES, side_effects="Append a scoped reading version", bound=1)
+
+SITUATION = group(
+    reply=required(whole_number(1), "supporting checked reply"),
+    earlier=required(yes_or_no(), "later input requires renewed checks"),
+    stage=optional(words(), "recorded procedural or matter stage"),
+    urgent=optional(words(), "checked urgent matters needing attention"),
+    next=optional(words(), "checked proposed next steps"),
+    missing=optional(words(), "missing evidence or information identified"),
+)
 
 H44 = Card(
     "H44", "Read the matter", "matter store", "the engine, code's checks and export",
@@ -190,15 +247,19 @@ H44 = Card(
             whose=required(one_of("message", "reply", "question"), "the advocate's message, NM's reply, or NM's question"),
             words=required(words(), "its words"),
             at=required(moment(), "when"),
-            answers=optional(label("M"), "the question it answers"))), "the entries")}),
+            answers=optional(label("M"), "the question it answers"))), "the entries"),
+        "resolved": optional(many(group(question=required(label("M"), "earlier question"),
+                                        answer=required(label("M"), "later ordinary answer"))), "checked links to ordinary answers"),
+        "situation": optional(SITUATION, "latest recorded checked situation")}),
      "disputes": Task("Every dispute as it now is. One that no saved reply has added yet is marked proposed.",
                       takes={"account": _account, "matter": _matter}, gives={
          "disputes": required(many(group(
              label=required(label("X"), "its label"), name=required(words(), "its name"),
              state=required(one_of("proposed", "current", "removed"), "whether a saved reply has added or removed it"),
              standing=optional(words(), "where it now stands"),
+             priority=optional(whole_number(1), "checked priority"),
              reply=optional(label("M"), "the reply that said so"))), "the disputes")})},
-    failures=ALWAYS, side_effects="None", bound=1)
+    failures=ALWAYS, side_effects="None", bound=1, version=2)
 
 _STATES = ("waiting", "running", "paused", "stopped", "done")
 _a_turn = {
@@ -244,18 +305,18 @@ H48 = Card(
 
 _step = required(step_name(), "the step's stable name")
 
-H7 = Card(
-    "H7", "Matters and the board", "matter store", "front door",
-    "Everything the advocate's page shows or does with whole matters.",
-    # The board comes with S11; renaming, deleting and the archive with S18.
-    {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's matters, the latest first, with what to know before opening it.", takes={"account": _account}, gives={
+_H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's matters, the latest first, with what to know before opening it.",
+        takes={"account": _account, "with_position": optional(yes_or_no(), "include the current opaque list scope")}, gives={
         "matters": required(many(group(
             matter=_matter, name=required(words(), "its name, or the first words of its first message until it has one"),
             state=required(one_of("current", "archived"), "whether it is in the archive"),
             last_message=required(moment(), "when the last message came"),
             doing=required(one_of("nothing", "waiting", "running", "paused", "stopped"), "what NM is doing with it"),
             new_reply=required(yes_or_no(), "whether it has a reply not yet explicitly acknowledged"),
-            question_waiting=required(yes_or_no(), "whether a question of NM's has no answer yet"))), "the matters")}),
+            question_waiting=required(yes_or_no(), "whether a question of NM's has no answer yet"))), "the matters"),
+        "position": optional(fingerprint(), "opaque authorised list scope from this same read")}),
+     "list_position": Task("Confirm the account's current list scope without opening any content.",
+                           {"account": _account}, {"position": required(fingerprint(), "opaque authorised list scope")}),
      "open": Task("One matter: whole, or only what changed after a given number, so that the page can follow the work.", takes={
          "account": _account, "matter": _matter,
          "after": optional(whole_number(), "the number of the last change the page has; left out for the whole"),
@@ -268,7 +329,7 @@ H7 = Card(
              label=required(label("M"), "its label"), whose=required(one_of("message", "reply", "question"), "whose it is"),
              words=required(words(), "its words"), at=required(moment(), "when"),
              answers=optional(label("M"), "the question it answers"),
-             cites=required(many(group(label=required(label("M", "P", "J", "X", "C", "D"), "the label"),
+             cites=required(many(group(label=required(label("M", "P", "J", "X", "C", "D", "S"), "the label"),
                                        called=required(words(), "where it points, as it is named to a reader"))),
                             "what a reply of NM's cites, each once"))), "the entries, in order"),
          "progress": required(many(words()), "what NM has said of its work on the latest turn"),
@@ -282,20 +343,94 @@ H7 = Card(
          "account": _account, "matter": _matter, "entry": required(label("M"), "the reply"),
          "source": required(whole_number(1), "which of the sources it cites, in the order that opening it gives"),
      }, gives={"called": required(words(), "where it points, as it is named to a reader"), "words": required(words(), "its exact words"),
-               "edition": optional(_library_name, "recorded edition of the held passage")})},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=4)
+               "edition": optional(_library_name, "recorded edition of the held passage")})}
+READ_SCOPE = {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS}
+SAFE_PROGRESS = ("Reading what you wrote", "Reading what you have added", "Searching the law", "Reading the law",
+                 "Reading the judgment", "Reading more around a passage it found", "Checking the calculation",
+                 "Putting right what NM's own checks found in the reply", "NM is at work")
+READ_STATUS = {name: field for name, field in _H7_TASKS["open"].gives.items() if name not in ("name", "entries", "progress")} | {
+    "progress": required(many(one_of(*SAFE_PROGRESS)), "safe status lines only"),
+    "entry_last": required(whole_number(), "latest saved conversation item"),
+    "reset": required(yes_or_no(), "whether the requested cursor cannot be continued"),
+}
+BOARD = group(
+    state=required(one_of("current", "archived"), "whether the matter is current or archived"),
+    intent=required(group(number=required(whole_number(1), "original conversation item"),
+                          words=required(words(), "the advocate's original request")), "saved request"),
+    questions=required(many(group(number=required(whole_number(1), "unanswered item"),
+                                   words=required(words(), "saved question"))), "unanswered saved questions"),
+    issues=required(many(group(name=required(words(), "checked issue"),
+                               standing=optional(words(), "recorded standing"),
+                               reply=required(whole_number(1), "saved supporting reply"),
+                               state=required(one_of("current", "removed"), "recorded issue standing"),
+                               earlier=required(yes_or_no(), "later input requires renewed checks"),
+                               priority=optional(whole_number(1), "checked priority"))), "checked current or closed issues"),
+    situation=optional(SITUATION, "latest recorded situation"),
+    work=required(many(group(number=required(whole_number(1), "saved reply"),
+                             form=required(words(), "saved form"),
+                             earlier=required(yes_or_no(), "later input has arrived"))), "saved prepared work"),
+    gaps=PAPER_PAGES.gives["gaps"],
+    papers_held=required(yes_or_no(), "whether original documentary coverage is unavailable"),
+    missing_revision=optional(whole_number(1), "acknowledged text revision missing after recovery"),
+)
+H7 = Card(
+    "H7", "Matters and the board", "matter store", "front door",
+    "Everything the advocate's page shows or does with whole matters.",
+    {**_H7_TASKS,
+     "check_read_view": Task("Check current parent and view before any disclosure.", READ_SCOPE, {}),
+     "status_in_view": Task("Observe safe current progress without decrypting conversation or title.",
+          {**READ_SCOPE, "after": _H7_TASKS["open"].takes["after"], "wait": _wait}, READ_STATUS),
+     "open_in_view": Task("Open a scoped conversation and checked board.",
+          {**READ_SCOPE, "after": _H7_TASKS["open"].takes["after"]},
+          {**_H7_TASKS["open"].gives, **READ_STATUS, "board": required(BOARD, "checked workspace projection")}),
+     "passage_in_view": Task("Open a source in the current scope.",
+          {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
+          {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
+     "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=8)
+
+_text_position = {
+    "revision": required(whole_number(1), "acknowledged advocate input revision"),
+    "entry_id": required(identifier("entry"), "the immutable input identity"),
+    "original_request": required(identifier("request"), "original accepted request identity"),
+    "accepted_at": required(moment(), "original accepted input time"),
+    "answers": optional(label("M"), "question originally answered, if any"),
+    "digest": required(fingerprint(), "keyed content identity, without the message words"),
+    "proof": required(fingerprint(), "authenticated scope and accepted position"),
+}
 
 H16 = Card(
     "H16", "Read the inbox", "matter store", "the engine, before each of the lead's steps and once more before the reply is saved",
     "Give the lead what the advocate wrote while it worked.",
     # Papers that have finished their reading since come with S35.
     {"read_inbox": Task("The entries that came to this turn and were not read at an earlier step. The same step is given the same again.",
-                        takes={"account": _account, "turn": _turn, "step": _step}, gives={
-        "entries": required(many(group(label=required(label("M"), "its label"), words=required(words(), "its words"),
-                                       answers=optional(label("M"), "the question it answers"))), "the entries")})},
-    failures=ALWAYS, side_effects="The entries are marked as read at this step", bound=1)
+                         takes={"account": _account, "turn": _turn, "hold": _hold, "step": _step}, gives={
+         "entries": required(many(group(label=required(label("M"), "its label"), words=required(words(), "its words"),
+                                       answers=optional(label("M"), "the question it answers"))), "the entries")}),
+     "protected_text_revision": Task("Read the opaque proof of the latest accepted ordinary text input for an isolated recovery position.",
+                                       takes={"account": _account, "matter": _matter}, gives=_text_position),
+     "restore_text_revision": Task("Reconcile a surviving verified text position before ordinary service.",
+                                     takes={"account": _account, "matter": _matter, **_text_position},
+                                     gives={"state": required(one_of("current", "missing"), "current position or resupply required")})},
+    failures=ALWAYS, side_effects="Read only for its current worker; a missing verified input blocks renewed work", bound=1, version=3)
 
-FORMS = ("read-back", "short answer", "full advice", "chronology", "draft")
+FORMS = ("read-back", "short answer", "full advice", "chronology", "draft", "question")
+
+CHECKED_PROJECTION = optional(group(
+    issues=optional(many(group(
+        label=optional(label("X"), "existing issue identity"),
+        name=optional(words(), "new issue name, only for a new current issue"),
+        state=required(one_of("current", "removed"), "open or settled issue"),
+        priority=required(whole_number(1), "priority, 1 is highest"),
+        standing=required(words(), "current standing, relevant gaps and actual source citations"))), "only issues that need updating"),
+    resolutions=optional(many(group(
+        question=required(label("M"), "earlier unanswered question"),
+        answer=required(label("M"), "actual later advocate message which answered it"))), "newly answered questions without an explicit answer link"),
+    stage=optional(words(), "current procedural stage and relevant source"),
+    urgent=optional(words(), "urgent dates or constraints with unresolved conditions"),
+    next=optional(words(), "next useful action"),
+    missing=optional(words(), "material missing information"),
+), "optional changes to the matter board, assessed with the exact response")
 
 _reply_task = Task("Adds the reply and marks the turn done only if the accepted inbox revision has been read.", takes={
         "account": _account, "turn": _turn, "hold": _hold,
@@ -318,8 +453,23 @@ H26 = Card(
     "Save NM's reply, and what it changes, after current checks.",
     {"save_reply": _reply_task,
      "issue_checked": Task("Commit only the exactly assessed candidate.",
-                           {**_reply_task.takes, "review": required(fingerprint(), "current candidate assessment receipt")}, _reply_task.gives)},
-    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=3)
+                           {**_reply_task.takes, "review": required(fingerprint(), "current candidate assessment receipt"),
+                            "projection": CHECKED_PROJECTION}, _reply_task.gives)},
+    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=4)
+
+H27 = Card(
+    "H27", "Ask a checked question", "matter store", "engine",
+    "Keep a material unresolved question and its eventual answer in the conversation. Reopen an answered point only on new evidence.",
+    {"ask_question": Task("Save the exact checked question, or identify a question already saved.", takes={
+        **_reply_task.takes,
+        "form": required(one_of("question"), "checked clarification with any conditional work"),
+        "review": required(fingerprint(), "current candidate assessment receipt"),
+        "reopens": optional(label("M"), "an earlier answered question which genuinely needs reconsideration"),
+        "conflict": optional(label("M"), "the later advocate message raising the conflict"),
+        "projection": CHECKED_PROJECTION,
+    }, gives={**_reply_task.gives,
+              "repeat": optional(label("M"), "already asked question; no second question was created")})},
+    failures=ALWAYS, side_effects="One immutable checked question, or no new entry", bound=1, version=2)
 
 H68 = Card(
     "H68", "Independent assessment", "matter store", "engine",
@@ -331,6 +481,7 @@ H68 = Card(
         "form": required(one_of(*FORMS), "candidate form"),
         "setting": required(fingerprint(), "approved independent setting"),
         "step": _step,
+        "projection": CHECKED_PROJECTION,
     }, gives={"assigned": required(one_of("yes", "stale", "stopped"), "whether this candidate can be read")}),
      "record_review": Task("Preserve eligible assessment evidence for this candidate.", takes={
         "account": _account, "turn": _turn, "hold": _hold,
@@ -344,8 +495,10 @@ H68 = Card(
         "mode": required(one_of("neutral", "full"), "actual assessment class"),
         "inspections": required(many(step_name()), "reader's own completed inspection steps"),
         "findings": required(words(), "reader's actual reason and findings"),
+        "supplied": optional(many(label("S")), "each cited supplied range independently established as eligible authority"),
+        "projection": CHECKED_PROJECTION,
     }, gives={"receipt": required(fingerprint(), "scoped assessment receipt")})},
-    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1)
+    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=3)
 
 H28 = Card(
     "H28", "Save a step", "matter store", "the engine and the turn runner",
@@ -381,4 +534,4 @@ H28 = Card(
      })},
     failures=ALWAYS, side_effects="The step is saved, with its cost added to the turn's", bound=1, version=2)
 
-ALL = (H3, H7, H16, H23, H26, H28, H44, H48, H68)
+ALL = (H3, H7, H16, H23, H26, H27, H28, H44, H45, H48, H68)

@@ -17,7 +17,7 @@
 #papers blockquote { margin: 0 0 1rem; padding-left: .85rem; border-left: 3px solid var(--blue-edge); }
 #papers input, #papers button { max-width: 100%; display: block; margin: .6rem 0; }
 #paper-pages img { display: block; max-width: 100%; height: auto; }
-#paper-pages pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+#paper-pages pre, #reading-original pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 #papers h2 { margin: 0; color: var(--blue-deep); font: 600 1.4rem var(--serif); }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; min-height: 100vh; background: #FFFFFF; color: var(--ink); font: 400 17px/1.55 var(--sans); }
@@ -117,6 +117,13 @@ button:disabled { opacity: .6; cursor: default; }
 #reading h2:focus { outline: none; }
 #reading button { flex: none; }
 #reading-words { flex: 1; margin: 0; padding: 1.25rem; overflow-y: auto; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+#reading-original:not(:empty) { padding: 0 1.25rem 1rem; overflow: auto; max-height: 45vh; }
+#reading-original img, #reading-original audio { max-width: 100%; }
+#board { margin: 1rem 0; padding: 1rem; border: 1px solid var(--rule-app); background: #f6f8fa; overflow-wrap: anywhere; }
+#board h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+#board h3 { font-size: 1rem; margin-bottom: .25rem; }
+#board ul { padding-left: 1.2rem; }
+#board .text-button { text-align: left; }
 #reading mark { padding: .05em .1em; border-radius: 3px; background: var(--brass-wash); color: inherit; box-shadow: 0 0 0 1px #DCC99A; }
 @media (min-width: 70rem) {
   #reading { top: 3.9rem; box-shadow: none; }
@@ -132,8 +139,9 @@ button:disabled { opacity: .6; cursor: default; }
 @keyframes at-work { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { #doing::before { animation: none !important; } }
 
-#write { display: flex; align-items: flex-end; gap: .5rem; padding: .6rem .6rem .6rem 1rem; border: 1px solid #8D8670; border-radius: 18px;
+#write { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; padding: .6rem .6rem .6rem 1rem; border: 1px solid #8D8670; border-radius: 18px;
   box-shadow: 0 1px 3px rgb(27 32 41 / .07); }
+#answering { flex: 0 0 100%; margin: 0; }
 #write:focus-within { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue); }
 #words { flex: 1; min-width: 0; max-height: 45vh; padding: .35rem 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; resize: none;
   field-sizing: content; min-height: 5.25rem; }

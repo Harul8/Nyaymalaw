@@ -11,8 +11,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from nm import records
-from nm.authority_sources.cards import ACTS, H19, H20, JUDGMENTS
+from nm.authority_sources.cards import ACTS, H19, H20, H22, JUDGMENTS
 from nm.checks.cards import H50
+from nm.matter_store.cards import H45
 from nm.shared.cards import Card, schema_of
 from nm.shared.failures import Failure
 
@@ -50,16 +51,24 @@ class Tool:
 
 
 class Tools:
-    def __init__(self, library: Any, calculations: Any = None):
+    def __init__(self, library: Any, calculations: Any = None, translations: Any = None):
         self._all = {one.name: one for one in (
             Tool("search_the_library", H19, "search", H19.uses("search", library.search), lambda asked: f"Searching the law: {asked['looking_for']}", _found),
             Tool("read_exactly", H20, "read", H20.uses("read", library.read), _reading, _read))}
+        if hasattr(library, "admit"):
+            self._all["admit_supplied_law"] = Tool("admit_supplied_law", H22, "admit", H22.uses("admit", library.admit),
+                                                   lambda _: "Checking the supplied instrument", _admitted)
         if calculations is not None:
             for task in H50.tasks:
                 tool = Tool("calculate_" + task, H50, task, H50.uses(task, getattr(calculations, task)),
                             lambda _: "Checking the calculation", lambda _, result: f'[{result["label"]}] {result["words"]}')
                 self._all[tool.name] = tool
+        if translations is not None and hasattr(translations, "reread_translation"):
+            self._all["reread_translation"] = Tool("reread_translation", H45, "reread_translation",
+                H45.uses("reread_translation", translations.reread_translation),
+                lambda asked: "Re-reading the translation at " + asked["label"], _rendering)
         self.offered = [one.offered for one in self._all.values()]
+        self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45)]
 
     def line(self, name: str, given: str) -> str | None:
         """What the advocate is told of it; nothing, where what was asked cannot be read."""
@@ -87,10 +96,20 @@ class Tools:
             if failure.code == "library.unavailable":
                 records.record_failure(failure, part="engine")
                 return Answer("The library could not be read just now, so this was not looked up. That does not mean that the library holds nothing on it.")
+            if name == "reread_translation" and failure.code in ("paper.unreadable_now", "upload.unchecked", "upload.malware", "paper.kind_not_read"):
+                records.record_failure(failure, part="engine")
+                return Answer("This original could not be re-read using a qualified route. Keep the previous rendering and unresolved points.",
+                              status="unresolved", gaps=("translation rereading unavailable",))
             raise
+        if one.card is H45:
+            return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
         if one.card is H50:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
-        shown = (*answer.get("acts", ()), *answer.get("judgments", ()), *answer.get("passages", ()))
+        if one.card is H22:
+            passages = answer["passages"]
+            return Answer(one.told(asked, answer), tuple(passage["label"] for passage in passages), bool(passages),
+                          "complete" if passages else "unresolved")
+        shown = (*answer.get("acts", ()), *answer.get("judgments", ()), *(answer.get("supplied") or ()), *answer.get("passages", ()))
         coverage = tuple((row["collection"], row["method"], row["status"], row["count"]) for row in answer.get("coverage") or ())
         if one.card is H19:
             status = "partial" if answer["not_searched"] or any(row[2] in ("failed", "partial", "missing") for row in coverage) else "complete"
@@ -100,6 +119,18 @@ class Tools:
             status = "complete" if shown else "missing"
         return Answer(one.told(asked, answer), tuple(passage["label"] for passage in shown), status == "complete",
                       status, answer["library"], coverage, tuple(answer.get("not_searched") or ()))
+
+
+def _rendering(asked: dict[str, Any], answer: dict[str, Any]) -> str:
+    reading = answer["translation"]
+    text = (f"NM translation [{answer['label']}], version {answer['version']} at M{reading['revision']}, "
+            f"rechecked at M{answer['checked_revision']}. "
+            f"Evidence only. Reading {reading['status']}:\n{reading['english']}")
+    if reading.get("reason"):
+        text += "\n" + reading["reason"]
+    if reading["alternatives"]:
+        text += "\nPossible English readings: " + " / ".join(reading["alternatives"])
+    return text
 
 
 def _asked(given: str) -> dict[str, Any]:
@@ -139,10 +170,27 @@ def _found(asked: dict[str, Any], answer: dict[str, Any]) -> str:
             yield f"{row['collection']}, {row['method']}: {row['status']} ({row['count']} distinct sources)."
         yield f"Library edition {answer['library']}."
         yield from answer.get("about") or ()
+        if answer.get("supplied"):
+            yield "Separately, the supplied instruments with current recorded qualifications (no relevance or legal effect inferred):"
+            yield from map(_passage, answer["supplied"])
     return "\n\n".join(parts())
 
 
-def _read(_: dict[str, Any], answer: dict[str, Any]) -> str:
+def _read(asked: dict[str, Any], answer: dict[str, Any]) -> str:
     near = [f"What comes near it: {'; '.join(answer['near'])}."] if answer["near"] else []
+    origin = ("Supplied copy outside the held library." if asked.get("label", "").startswith("S")
+              else f"Library edition {answer['library']}.")
     return "\n\n".join([*map(_passage, answer["passages"]), *(one for one in answer["about"] if one), *near,
-                       f"Library edition {answer['library']}."])
+                       origin])
+
+
+def _admitted(_: dict[str, Any], answer: dict[str, Any]) -> str:
+    if answer["passages"]:
+        resolution = answer.get("resolution")
+        link = ([f'The ordinary exact assurance answers the saved warning {resolution["question"]}. Include the question and answer '
+                 f'{resolution["answer"]} link in the checked board projection.'] if resolution else [])
+        return "\n\n".join(["Proposed qualification of supplied text. Independent scope approval is required before reliance is published. "
+                             "Verify legal effect and later treatment independently.",
+                             *link, *map(_passage, answer["passages"])])
+    return ("Ask the advocate a checked question containing both of the following exact sentences. Await their express answer.\n"
+            + answer["warning"] + "\n" + answer["confirmation"])

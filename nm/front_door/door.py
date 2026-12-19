@@ -51,6 +51,9 @@ class Door:
         self._control_turn = H6.uses("control", H6.provides("control", H48.uses("control_in_view", parts.store.control_in_view)))
         self.control = H2.provides("control", self._apply_control)
         self.follow = H5.provides("follow", self._follow)
+        self.present = H65.provides("open", self._present)
+        self.matters = H65.provides("list", self._matters)
+        self.passage = H65.provides("passage", self._passage)
         self.paper_evaluator = parts.paper_evaluator
 
     @contextmanager
@@ -76,9 +79,15 @@ class Door:
         if (current.get("view"), current.get("matter")) != (fields.get("view"), fields.get("matter")):
             raise Failure("access.not_yours")
 
-    def view_current(self, session: str, account: str) -> dict[str, Any]:
-        current = self._parts.store.view_current(account=account, browser=self._parts.accounts.page_value(session))
-        return {"view": current["view"]}
+    def view_current(self, session: str, account: str, expected: str | None = None, position: bool = False) -> dict[str, Any]:
+        browser = self._parts.accounts.page_value(session)
+        current = self._parts.store.view_current(account=account, browser=browser)
+        found = self._parts.store.list_position(account=account) if position else {}
+        if expected and current["view"] == expected and current["matter"] != "new":
+            self.verify_read(session, dict(account=account, matter=current["matter"], browser=browser, view=expected))
+        elif position and self.who(session) != account:
+            raise Failure("access.not_signed_in")
+        return {"view": current["view"], **found}
 
     def view_open(self, session: str, account: str, fields: dict[str, Any]) -> dict[str, Any]:
         if type(fields.get("version")) is not int or fields["version"] != H2.version or set(fields) != {"version", "matter", "operation", "previous"}:
@@ -90,7 +99,7 @@ class Door:
         if not self.paper_evaluator(account) or action not in (*PAPER_COMMANDS, "paper_pages"):
             raise Failure("access.not_yours")
         card = H65 if action == "paper_pages" else H53 if action == "paper_dictate" else H2
-        receiver = card.provides(action, getattr(self._parts.store, action))
+        receiver = card.provides(action, getattr(self._parts.store, "paper_pages_in_view" if action == "paper_pages" else action))
         return card.uses(action, receiver)(account=account, **fields)
 
     # ---------------------------------------------------------------------------------------------------- what stands before all ---
@@ -163,9 +172,25 @@ class Door:
                                       browser=browser, view=view)
         return {"matter": sent["matter"], "number": _place(sent["entry"]), "request": request, "ahead": sent["ahead"]}
 
-    def matters(self, account: str) -> dict[str, Any]:
-        """H7, the list."""
-        return self._parts.store.list(account=account)
+    def read_scope(self, session: str, account: str, matter: str, view: str | None = None) -> dict[str, Any]:
+        browser = self._parts.accounts.page_value(session)
+        if fingerprint().problem(view):
+            raise Failure("access.not_yours")
+        scope = dict(account=account, matter=matter, browser=browser, view=view)
+        self.verify_read(session, scope)
+        return scope
+
+    def stream_scope(self, session: str, account: str, matter: str) -> dict[str, Any]:
+        current = self._parts.store.view_current(account=account, browser=self._parts.accounts.page_value(session))
+        return self.read_scope(session, account, matter, current["view"])
+
+    def verify_read(self, session: str, scope: dict[str, Any]) -> None:
+        if self.who(session) != scope["account"]:
+            raise Failure("access.not_signed_in")
+        self._parts.store.check_read_view(**scope)
+
+    def _matters(self, *, account: str) -> dict[str, Any]:
+        return self._parts.store.list(account=account, with_position=True)
 
     def _apply_control(self, *, account: str, matter: str, control: str, **fields: Any) -> dict[str, Any]:
         found = self._parts.store.open(account=account, matter=matter)
@@ -175,20 +200,28 @@ class Door:
         result = self._control_turn(account=account, matter=matter, turn=turn, **fields)
         return {"state": result["state"], "change": result["change"], "control": control}
 
-    def _follow(self, *, account: str, matter: str, after: int = 0, wait: int = 0) -> dict[str, Any]:
-        found = self._parts.store.open(account=account, matter=matter, after=after, wait=wait)
+    def _status(self, found, account, matter, view):
         return {
-            "name": found["name"], "last": found["last"], "revision": found["revision"], "progress": found["progress"], "state": found["turn"], "ahead": found["ahead"],
+            "view": view, "last": found["last"], "revision": found["revision"], "entry_last": found["entry_last"],
+            "reset": found["reset"], "progress": found["progress"], "state": found["turn"], "ahead": found["ahead"],
             "control": self._parts.accounts.control_reference(account, matter, found["turn_id"]), "turn_change": found["turn_change"],
             "told": told(found["code"]) if found.get("code") else None,
+        }
+
+    def _follow(self, *, account: str, matter: str, browser: str, view: str, after: int = 0, wait: int = 0) -> dict[str, Any]:
+        found = self._parts.store.status_in_view(account=account, matter=matter, browser=browser, view=view, after=after, wait=wait)
+        return self._status(found, account, matter, view)
+
+    def _present(self, *, account: str, matter: str, browser: str, view: str, after: int = 0) -> dict[str, Any]:
+        found = self._parts.store.open_in_view(account=account, matter=matter, browser=browser, view=view, after=after)
+        return {**self._status(found, account, matter, view), "name": found["name"], "board": found["board"],
             "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _without_labels(one["words"], one["cites"]), "at": one["at"],
                          "sources": [_to_its_reader(source["called"]) for source in one["cites"]],
                          "answers": _place(one["answers"]) if one.get("answers") else None} for one in found["entries"]],
         }
 
-    def passage(self, account: str, matter: str, number: int, source: int) -> dict[str, Any]:
-        """H7, the source behind a citation."""
-        found = self._parts.store.passage(account=account, matter=matter, entry=f"M{number}", source=source)
+    def _passage(self, *, account: str, matter: str, browser: str, view: str, number: int, source: int) -> dict[str, Any]:
+        found = self._parts.store.passage_in_view(account=account, matter=matter, browser=browser, view=view, entry=f"M{number}", source=source)
         return found | {"called": _to_its_reader(found["called"])}
 
 

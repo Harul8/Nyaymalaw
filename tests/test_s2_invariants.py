@@ -384,6 +384,46 @@ def test_workspace_recovers_an_unanswered_initial_session_read(disk):
 
 
 @pytest.mark.browser
+def test_s2_browser_unanswered_accepted_receipt_retries_same_command(disk):
+    folder, _, accounts, kept, store, _ = disk
+    with _served(accounts, kept, store) as address, sync_playwright() as play, play.chromium.launch() as browser:
+        context = browser.new_context(viewport={"width": 1280, "height": 800})
+        asked, errors, messages, held = [], [], [], []
+        context.on("request", lambda request: asked.append(request.url))
+        context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(address + "/") else route.abort())
+        page = context.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(address + "/app")
+        page.get_by_role("link", name="Continue with Google").click()
+        page.get_by_role("link", name="first.advocate@example.com").click()
+        expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+
+        def unanswered(route):
+            messages.append(route.request.post_data_json)
+            if not held:
+                response = route.fetch()
+                assert response.ok
+                assert _rows(folder, "matters.db", "SELECT count(*) FROM entry") == [(1,)]
+                # Keep the successfully accepted response in transit. The
+                # page must give up waiting without our forcing a rejection.
+                held.append((route, response))
+            else:
+                route.continue_()
+
+        page.route("**/api/messages", unanswered)
+        page.get_by_label("Write to NM").fill(M1)
+        page.get_by_role("button", name="Send").click()
+        expect(page.locator(".yours .words")).to_have_text([M1], timeout=15000)
+        assert len(held) == 1 and len(messages) == 2 and messages[0] == messages[1]
+        assert _rows(folder, "matters.db", "SELECT count(*) FROM request") == [(1,)]
+        assert _rows(folder, "matters.db", "SELECT count(*) FROM entry") == [(1,)]
+        assert _rows(folder, "matters.db", "SELECT state,calls FROM turn") == [("waiting", 0)]
+        assert _outgoing(folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
+        _screenshot(page, "S2-unanswered-accepted-receipt")
+        context.close()
+
+
+@pytest.mark.browser
 def test_s2_browser_m1_lost_ack_m2_precommit_recovery(disk, monkeypatch):
     folder, _, accounts, kept, store, book = disk
     with _served(accounts, kept, store) as address, sync_playwright() as play, play.chromium.launch() as browser:

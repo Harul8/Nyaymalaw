@@ -2,12 +2,14 @@
 section 2.2)."""
 from __future__ import annotations
 
+import json
 import sqlite3
 
-from nm.matter_store.cards import H7, H44
+from nm.matter_store.cards import H7, H44, PAPER_FAILURES, SAFE_PROGRESS
 from nm.matter_store.labels import Labels
 from nm.matter_store.shared import Answer, refused
 from nm.shared import clock
+from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
 from nm.shared.labels import read as label_of
 
@@ -21,16 +23,26 @@ class Reading(Labels):
         self.conversation = self._reads(H44, "conversation", self._conversation)
         self.disputes = self._reads(H44, "disputes", self._disputes)
         self.list = self._reads(H7, "list", self._list)
+        self.list_position = self._reads(H7, "list_position", self._list_position)
         self.open = self._provide(H7, "open", self._open, news=self._any_change)
         self.passage = self._reads(H7, "passage", self._passage)
+        self.check_read_view = self._reads(H7, "check_read_view", self._check_read_view)
+        self.status_in_view = self._provide(H7, "status_in_view", self._status_in_view, news=self._read_change)
+        self.open_in_view = self._reads(H7, "open_in_view", self._open_in_view)
+        self.passage_in_view = self._reads(H7, "passage_in_view", self._passage_in_view)
+        self.paper_pages_in_view = self._reads(H7, "paper_pages_in_view", self._paper_pages_in_view)
 
     def _conversation(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
         self._owned(db, account, matter)
+        resolved = [{"question": f"M{one['question']}", "answer": f"M{one['answer']}"}
+                    for one in db.execute("SELECT question,answer FROM checked_answer WHERE matter=? ORDER BY question", (matter,))]
+        situation = self._situation(db, matter, self._inbox_revision(db, matter), bool(self._missing_revision(db, matter)))
         return {"entries": [{
             "label": f"M{row['number']}", "whose": row["whose"], "at": clock.read(row["at"]),
             "words": self._unlock(row["words"], matter, "entry", row["number"], "words"),
             "answers": f"M{row['answers']}" if row["answers"] else None,
-        } for row in db.execute("SELECT * FROM entry WHERE matter = ? ORDER BY number", (matter,))]}
+        } for row in db.execute("SELECT * FROM entry WHERE matter = ? ORDER BY number", (matter,))],
+                **({"resolved": resolved} if resolved else {}), **({"situation": situation} if situation else {})}
 
     def _disputes(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
         self._owned(db, account, matter)
@@ -41,22 +53,34 @@ class Reading(Labels):
             "name": self._unlock(row["name"], matter, "dispute", row["number"], row["version"], "name"),
             "standing": self._unlock(row["standing"], matter, "dispute", row["number"], row["version"], "standing")
             if row["standing"] else None,
+            **({"priority": row["priority"]} if row["priority"] is not None else {}),
         } for row in rows]}
 
     # ---------------------------------------------------------------------------------------------- H7, matters and the board ---
 
-    def _list(self, db: sqlite3.Connection, *, account: str) -> Answer:
+    def _list(self, db: sqlite3.Connection, *, account: str, with_position: bool = False) -> Answer:
         rows = db.execute(
             "SELECT matter.*, turn.state AS doing, "
             " EXISTS (SELECT 1 FROM entry AS reply WHERE reply.matter = matter.id AND reply.whose = 'reply' AND reply.change > matter.seen) AS new, "
             " EXISTS (SELECT 1 FROM entry AS asked WHERE asked.matter = matter.id AND asked.whose = 'question' AND NOT EXISTS "
-            "  (SELECT 1 FROM entry AS given WHERE given.matter = matter.id AND given.answers = asked.number)) AS asked "
+            "  (SELECT 1 FROM entry AS given WHERE given.matter = matter.id AND given.answers = asked.number) AND NOT EXISTS "
+            "  (SELECT 1 FROM checked_answer AS given WHERE given.matter = matter.id AND given.question = asked.number)) AS asked "
             "FROM matter LEFT JOIN turn ON turn.matter = matter.id AND turn.state <> 'done' "
             "WHERE matter.account = ? AND matter.state <> 'deleted' ORDER BY matter.last_message DESC, matter.rowid DESC", (account,)).fetchall()
         return {"matters": [{
             "matter": row["id"], "name": self._name(db, row), "state": row["state"], "last_message": clock.read(row["last_message"]),
             "doing": row["doing"] or "nothing", "new_reply": bool(row["new"]), "question_waiting": bool(row["asked"]),
-        } for row in rows]}
+        } for row in rows], **({"position": self._list_mark(account, rows)} if with_position else {})}
+
+    def _list_mark(self, account, rows):
+        # Bind just the authorised membership and naming/order position.
+        # Transient progress and queue changes cannot invalidate it.
+        scope = sorted((row["id"], row["state"], row["last_message"], bool(row["title"])) for row in rows)
+        return self._key.fingerprint("matter list scope", account, json.dumps(scope))
+
+    def _list_position(self, db, *, account):
+        rows = db.execute("SELECT id,state,last_message,title FROM matter WHERE account=? AND state<>'deleted'", (account,)).fetchall()
+        return {"position": self._list_mark(account, rows)}
 
     def _name(self, db: sqlite3.Connection, matter: sqlite3.Row) -> str:
         if matter["title"]:
@@ -74,24 +98,129 @@ class Reading(Labels):
         # acknowledgement of a reply or permission to resume work.
         return self._wait_for(lambda db: self._since(db, account, matter, after), lambda found: self._any_change(found, after=after), wait)
 
-    def _since(self, db: sqlite3.Connection, account: str, matter: str, after: int) -> Answer:
-        row = self._owned(db, account, matter)
-        entries = db.execute("SELECT * FROM entry WHERE matter = ? AND change > ? ORDER BY number", (matter, after)).fetchall()
+    def _turn_status(self, db, row, after):
+        matter = row["id"]
         turn = db.execute("SELECT * FROM turn WHERE matter = ? ORDER BY in_line DESC LIMIT 1", (matter,)).fetchone()
         lines = db.execute("SELECT * FROM progress WHERE matter = ? AND turn = ? AND change > ? ORDER BY change",
                            (matter, turn["id"], after)).fetchall()
-        return {
-            "name": self._name(db, row), "last": row["changes"], "revision": self._inbox_revision(db, matter), "entries": [self._as_shown(db, matter, one) for one in entries],
-            "progress": [self._unlock(one["words"], matter, "progress", one["change"], "words") for one in lines],
-            "turn": turn["state"], "code": turn["code"], "ahead": self._ahead(db, turn["id"]) if turn["state"] == "waiting" else 0,
-            "turn_id": turn["id"], "turn_change": turn["change"],
-        }
+        return {"last": row["changes"], "revision": self._inbox_revision(db, matter),
+                "progress": [self._unlock(one["words"], matter, "progress", one["change"], "words") for one in lines],
+                "turn": turn["state"], "code": turn["code"], "ahead": self._ahead(db, turn["id"]) if turn["state"] == "waiting" else 0,
+                "turn_id": turn["id"], "turn_change": turn["change"]}
+
+    def _since(self, db, account, matter, after):
+        row = self._owned(db, account, matter)
+        entries = db.execute("SELECT * FROM entry WHERE matter = ? AND change > ? ORDER BY number", (matter, after)).fetchall()
+        return {**self._turn_status(db, row, after), "name": self._name(db, row),
+                "entries": [self._as_shown(db, matter, one) for one in entries]}
+
+    def _checked_scope(self, db, account, matter, browser, view):
+        self._check_view(db, dict(account=account, matter=matter, browser=browser, view=view))
+        return self._owned(db, account, matter)
+
+    def _check_read_view(self, db, *, account, matter, browser, view):
+        self._checked_scope(db, account, matter, browser, view)
+        return {}
+
+    @staticmethod
+    def _safe_line(line):
+        if line in SAFE_PROGRESS:
+            return line
+        for known in ("Searching the law", "Reading the law", "Reading the judgment"):
+            if line.startswith(known + ":"):
+                return known
+        return "NM is at work"
+
+    def _scoped_status(self, db, row, after):
+        reset = after > row["changes"]
+        status = self._turn_status(db, row, 0 if reset else after)
+        return {**status, "progress": [self._safe_line(line) for line in status["progress"]],
+                "entry_last": db.execute("SELECT coalesce(max(number),0) FROM entry WHERE matter=?", (row["id"],)).fetchone()[0],
+                "reset": reset}
+
+    @staticmethod
+    def _read_change(found, *, after=0, **_):
+        return found["last"] != after
+
+    def _status_in_view(self, *, account, matter, browser, view, after=0, wait=0):
+        def look(db):
+            row = self._checked_scope(db, account, matter, browser, view)
+            return self._scoped_status(db, row, after)
+        return self._wait_for(look, lambda found: self._read_change(found, after=after), wait)
+
+    def _situation(self, db, matter, revision, missing):
+        for one in db.execute("SELECT number,projection FROM reply WHERE matter=? AND projection IS NOT NULL ORDER BY number DESC",
+                              (matter,)):
+            projection = json.loads(self._unlock(one["projection"], matter, "reply", one["number"], "projection"))
+            fields = {name: projection[name] for name in ("stage", "urgent", "next", "missing")
+                      if projection.get(name) is not None}
+            if fields:
+                return {"reply": one["number"], "earlier": bool(missing) or one["number"] < revision, **fields}
+        return None
+
+    def _board(self, db, account, row, revision):
+        matter = row["id"]
+        missing = self._missing_revision(db, matter)
+        first = db.execute("SELECT number,words FROM entry WHERE matter=? AND number=1", (matter,)).fetchone()
+        intent = {"number": first["number"], "words": self._unlock(first["words"], matter, "entry", first["number"], "words")}
+        answered = self._answer_links(db, matter)
+        questions = [{"number": one["number"], "words": self._unlock(one["words"], matter, "entry", one["number"], "words")}
+                     for one in db.execute("SELECT q.number,q.words FROM entry q WHERE q.matter=? AND q.whose='question' "
+                                           "ORDER BY q.number", (matter,)) if one["number"] not in answered]
+        work = [{"number": one["number"], "form": one["form"], "earlier": bool(missing) or one["number"] < revision}
+                 for one in db.execute("SELECT number,form FROM reply WHERE matter=? AND form<>'question' ORDER BY number DESC", (matter,))]
+        issued = {one["number"] for one in db.execute("SELECT number FROM reply WHERE matter=?", (matter,))}
+        issues = []
+        for one in self._disputes(db, account=account, matter=matter)["disputes"]:
+            if one["state"] == "proposed" or not one["reply"]:
+                continue
+            reply = label_of(one["reply"]).number
+            if reply in issued:
+                issues.append({"name": one["name"], "standing": one["standing"], "reply": reply,
+                               "state": one["state"], "earlier": bool(missing) or reply < revision,
+                               **({"priority": one["priority"]} if "priority" in one else {})})
+        issues.sort(key=lambda one: (one["state"] == "removed", one.get("priority", float("inf"))))
+        situation = self._situation(db, matter, revision, missing)
+        held, gaps = False, []
+        try:
+            gaps = self._paper_pages(db, account=account, matter=matter)["gaps"]
+        except Failure as error:
+            if error.code not in PAPER_FAILURES:
+                raise
+            held = True
+        return {"state": row["state"], "intent": intent, "questions": questions, "issues": issues,
+                "work": work, "gaps": gaps, "papers_held": held,
+                **({"situation": situation} if situation else {}),
+                **({"missing_revision": missing["revision"]} if missing else {})}
+
+    def _open_in_view(self, db, *, account, matter, browser, view, after=0):
+        row = self._checked_scope(db, account, matter, browser, view)
+        status = self._scoped_status(db, row, after)
+        entries = db.execute("SELECT * FROM entry WHERE matter=? AND change>? ORDER BY number",
+                             (matter, 0 if status["reset"] else after)).fetchall()
+        return {**status, "name": self._name(db, row), "entries": [self._as_shown(db, matter, one) for one in entries],
+                "board": self._board(db, account, row, status["revision"])}
+
+    def _passage_in_view(self, db, *, account, matter, browser, view, entry, source):
+        self._checked_scope(db, account, matter, browser, view)
+        return self._passage(db, account=account, matter=matter, entry=entry, source=source, include_original=True)
+
+    def _paper_pages_in_view(self, db, *, account, matter, browser, view):
+        self._checked_scope(db, account, matter, browser, view)
+        return self._paper_pages(db, account=account, matter=matter)
 
     def _as_shown(self, db: sqlite3.Connection, matter: str, one: sqlite3.Row) -> Answer:
         words = self._unlock(one["words"], matter, "entry", one["number"], "words")
+        cites = []
+        for label, found in self._cited(db, matter, one["whose"], words):
+            called = found["points_to"]
+            if label.startswith("S") and found.get("instrument") and found.get("original_anchor"):
+                status = "earlier supplied" if found.get("historical") else "supplied"
+                called = f"{found['instrument']} ({status}, {found['original_anchor']})"
+            cites.append({"label": label, "called": called})
         return {"label": f"M{one['number']}", "whose": one["whose"], "at": clock.read(one["at"]), "words": words,
                 "answers": f"M{one['answers']}" if one["answers"] else None,
-                "cites": [{"label": label, "called": found["points_to"]} for label, found in self._cited(db, matter, one["whose"], words)]}
+                "cites": cites}
 
     def _cited(self, db: sqlite3.Connection, matter: str, whose: str, words: str) -> list[tuple[str, Answer]]:
         """The sources that NM's words cite, each once, in the order it first cites them. What the advocate types is theirs, even where it looks
@@ -101,7 +230,7 @@ class Reading(Labels):
         given = dict.fromkeys(label for citing in cited_in(words) for label in citing.cites)
         return [(label, found) for label in given if (found := self._stands_for(db, matter, label))]
 
-    def _passage(self, db: sqlite3.Connection, *, account: str, matter: str, entry: str, source: int) -> Answer:
+    def _passage(self, db: sqlite3.Connection, *, account: str, matter: str, entry: str, source: int, include_original=False) -> Answer:
         self._owned(db, account, matter)
         number = label_of(entry).number
         one = db.execute("SELECT whose, words FROM entry WHERE matter = ? AND number = ?", (matter, number)).fetchone()
@@ -112,4 +241,13 @@ class Reading(Labels):
         result = {"called": found["points_to"], "words": found["words"]}
         if label.startswith(("P", "J")) and found.get("library"):
             result["edition"] = found["library"]
+        if include_original and label.startswith("D"):
+            result["original"] = self._paper_page(db, account, matter, label_of(label))
+        elif include_original and label.startswith("S"):
+            try:
+                result["original"] = self._paper_page(db, account, matter, label_of(found["original_anchor"]))
+            except Failure as failure:
+                if failure.code not in PAPER_FAILURES:
+                    raise
+                result["called"] += " The cleared original cannot be opened just now."
         return result

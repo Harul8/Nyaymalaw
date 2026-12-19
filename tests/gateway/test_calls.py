@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from nm.engine.instructions import LEAD
+from nm.engine.instructions import LEAD, REVIEWER
 from nm.gateway import allow_norton, approved
 from nm.gateway.cards import version_fingerprint
 from nm.gateway.models import MODELS
@@ -30,8 +30,14 @@ def test_the_list_of_who_may_be_sent_what_is_the_architecture_s():
     assert approved.MAY_RECEIVE == {"openai": frozenset({"matter text", "page images", "a recording"})}
 
 
-def test_the_lead_s_words_in_the_code_are_the_ones_the_owner_approved():
-    approved.check_version(LEAD.version, LEAD.version)
+def test_changed_phase_three_instructions_require_new_owner_approval():
+    # The historical owner approval remains exact. Phase 3 introduces new
+    # instructions for the isolated exercises; real dispatch requires its
+    # own current approval for the changed lead and reviewer.
+    historical = "efbfd0df9edca88d435ddb6e0f710abc836da450430caffba9a711bd9141fd00"
+    approved.check_version(historical, historical)
+    for setting in (LEAD, REVIEWER):
+        assert code_of(approved.check_version, setting.version, setting.version) == "gateway.instructions_not_approved"
 
 
 def test_one_call_what_it_sends_and_what_it_gives_back(outside):

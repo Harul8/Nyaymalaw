@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import json
 import struct
 import threading
 import zlib
@@ -42,12 +43,53 @@ class MediaInput:
 
 
 @dataclass(frozen=True)
+class TranslationReading:
+    """English reading of the same original page or core recording interval."""
+    language: str
+    english: str
+    status: str
+    reason: str | None = None
+    alternatives: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class MediaReading:
     text: str
     status: str
     reason: str | None = None
     speaker: str | None = None
     alternatives: tuple[str, ...] = ()
+    translation: TranslationReading | None = None
+
+
+def _foreign_script(text: str) -> bool:
+    # This identifies a potential need for translation, never a language or a
+    # legal meaning. The reader must independently establish the language.
+    return any("\u0900" <= letter <= "\u097f" or "\u0c00" <= letter <= "\u0c7f"
+               or "\u0600" <= letter <= "\u06ff" or "\u0750" <= letter <= "\u077f"
+               or "\u08a0" <= letter <= "\u08ff" or "\ufb50" <= letter <= "\ufdff"
+               or "\ufe70" <= letter <= "\ufefc" for letter in text)
+
+
+def _translation(reading: TranslationReading, text: str, original_status: str, reader: str, source: Any) -> dict[str, Any]:
+    if (not isinstance(reading, TranslationReading) or reading.language not in ("hi", "te", "ur", "unestablished")
+            or reading.status not in ("read", "uncertain", "unread")
+            or not isinstance(reading.english, str) or len(reading.english) > 6000
+            or (reading.status == "read" and (not reading.english.strip() or not text.strip()
+                                              or reading.language == "unestablished" or reading.reason or reading.alternatives))
+            or (reading.status == "unread" and reading.english)
+            or (reading.status != "read" and not reading.reason)
+            or (reading.reason is not None and (not isinstance(reading.reason, str) or len(reading.reason) > 1000))
+            or not isinstance(reading.alternatives, tuple) or len(reading.alternatives) > 10
+            or any(not isinstance(one, str) or len(one) > 1000 for one in reading.alternatives)):
+        raise Failure("paper.unreadable_now")
+    result = dict(language=reading.language, english=reading.english, status=reading.status, reason=reading.reason,
+                  alternatives=list(reading.alternatives), reader=reader)
+    if original_status != "read" and result["status"] == "read":
+        result["status"] = "uncertain"
+        result["reason"] = "The original reading is uncertain; the English rendering is tentative."
+    exact = json.dumps([source, text, result], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return {**result, "version": hashlib.sha256(exact.encode("utf-8")).hexdigest()}
 
 
 class Reader:
@@ -96,16 +138,43 @@ class Reader:
                 pages = [self._read_image(_clean_png(data))]
             else:
                 pages = self._audio(data, proof["digest"])
-            for page in pages:
-                # An uncertain or unread original can be opened, and cannot
-                # supply an exact quotation. The evaluator's cite is simulated.
-                page["quote"] = ""
-                if page["status"] == "read":
-                    page["quote"] = self.cite(page["text"])
-                    if not page["quote"] or page["quote"] not in page["text"]:
-                        raise Failure("paper.unreadable_now")
+            for index, page in enumerate(pages):
+                self._finish_page(page, proof["digest"], index)
             return pages
 
+    def reread(self, data: bytes, proof: dict[str, str], index: int, original: dict[str, Any]) -> dict[str, Any]:
+        """Re-read only the requested original position with its existing context."""
+        with _RENDER:
+            if self.check(data, proof["digest"]) != proof:
+                raise Failure("upload.unchecked")
+            if self.media is None:
+                raise Failure("paper.unreadable_now")
+            if data.startswith(b"%PDF-"):
+                pages = _render(data, self._read_image, only=index)
+            elif data.startswith(b"\x89PNG") and index == 0:
+                pages = [self._read_image(_clean_png(data))]
+            elif data[:4] == b"RIFF" and "start_frame" in original:
+                pages = self._audio(data, proof["digest"], selected_start=original["start_frame"])
+            else:
+                raise Failure("paper.unreadable_now")
+            if len(pages) != 1:
+                raise Failure("paper.unreadable_now")
+            page = pages[0]
+            self._finish_page(page, proof["digest"], index)
+            return page
+
+    def _finish_page(self, page, digest, index):
+        if "translation" not in page and _foreign_script(page["text"]):
+            page["translation"] = _translation(
+                TranslationReading("unestablished", "", "unread", "A qualified English rendering is unavailable."),
+                page["text"], page["status"], "unavailable", [digest, index])
+        # An uncertain or unread original can be opened and cannot supply an
+        # exact quotation. The evaluator's cite is simulated.
+        page["quote"] = ""
+        if page["status"] == "read":
+            page["quote"] = self.cite(page["text"])
+            if not page["quote"] or page["quote"] not in page["text"]:
+                raise Failure("paper.unreadable_now")
     def _observation(self, position, data):
         result = self.media(position, data)
         if (not isinstance(result, MediaReading) or result.status not in ("read", "uncertain", "unread")
@@ -116,14 +185,18 @@ class Reader:
                 or not isinstance(result.alternatives, tuple) or len(result.alternatives) > 10
                 or any(not isinstance(one, str) or len(one) > 1000 for one in result.alternatives)):
             raise Failure("paper.unreadable_now")
-        return {"text": result.text, "status": result.status, "reason": result.reason,
+        page = {"text": result.text, "status": result.status, "reason": result.reason,
                 "speaker": result.speaker, "alternatives": list(result.alternatives)}
+        if result.translation is not None:
+            page["translation"] = _translation(result.translation, result.text, result.status, self.media_revision,
+                                               [position.digest, position.start, position.end, position.sample_rate])
+        return page
 
     def _read_image(self, data):
         position = MediaInput("image", hashlib.sha256(data).hexdigest(), 0, 1, 0, 1)
         return self._observation(position, data) | {"image": base64.b64encode(data).decode("ascii")}
 
-    def _audio(self, data, digest):
+    def _audio(self, data, digest, *, selected_start=None):
         try:
             with wave.open(io.BytesIO(data), "rb") as source:
                 channels, width, rate, total = source.getnchannels(), source.getsampwidth(), source.getframerate(), source.getnframes()
@@ -138,6 +211,8 @@ class Reader:
         pages = []
         size, overlap = rate * self.segment_seconds, rate * self.overlap_ms // 1000
         for start in range(0, total, size):
+            if selected_start is not None and start != selected_start:
+                continue
             end = min(start + size, total)
             left, right = max(0, start - overlap), min(total, end + overlap)
             context = _wav(frames[left * stride:right * stride], channels, width, rate)
@@ -298,7 +373,7 @@ def _visible(raw, text, bitmap) -> str:
     return result
 
 
-def _render(data: bytes, image_read=None) -> list[dict[str, Any]]:
+def _render(data: bytes, image_read=None, *, only=None) -> list[dict[str, Any]]:
     import pypdfium2 as pdf
 
     try:
@@ -306,7 +381,9 @@ def _render(data: bytes, image_read=None) -> list[dict[str, Any]]:
             if not 1 <= len(doc) <= 16:
                 raise Failure("paper.unreadable_now")
             pages = []
-            for index in range(len(doc)):
+            if only is not None and not 0 <= only < len(doc):
+                raise Failure("paper.unreadable_now")
+            for index in range(len(doc)) if only is None else (only,):
                 with closing(doc[index]) as page:
                     if not all(0 < value <= 1200 for value in page.get_size()):
                         raise Failure("paper.unreadable_now")
@@ -315,11 +392,25 @@ def _render(data: bytes, image_read=None) -> list[dict[str, Any]]:
                         try:
                             _simple_text_page(page, pdf.raw)
                             with closing(page.get_textpage()) as text:
-                                pages.append({"image": image, "text": _visible(pdf.raw, text, bitmap), "status": "read"})
+                                visible = _visible(pdf.raw, text, bitmap)
                         except Failure:
                             if image_read is None:
                                 raise
                             pages.append(image_read(base64.b64decode(image)))
+                        else:
+                            if _foreign_script(visible) and image_read is not None:
+                                observed = image_read(base64.b64decode(image))
+                                if observed["text"] == visible:
+                                    pages.append(observed)
+                                else:
+                                    # A rendering may not silently replace the
+                                    # visible original with its English words.
+                                    # Keep the disagreement for re-examination.
+                                    pages.append({"image": image, "text": visible, "status": "uncertain",
+                                                  "reason": "The visible native and image readings disagree.",
+                                                  "alternatives": [observed["text"]]})
+                            else:
+                                pages.append({"image": image, "text": visible, "status": "read"})
             return pages
     except (pdf.PdfiumError, ValueError, OverflowError):
         raise Failure("paper.unreadable_now") from None

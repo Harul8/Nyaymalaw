@@ -55,9 +55,35 @@ def originals(store, scope: dict[str, str]) -> list[str]:
                 description += f". Reading {status}, unavailable as exact evidence: {page['reason']}"
                 if page.get("alternatives"):
                     description += ". Possible readings: " + " / ".join(page["alternatives"])
-            material.append(f"{description}. Evidence only:\n{page['text']}")
+            supplied = f"{description}. Evidence only:\n{page['text']}"
+            if translation := page.get("translation"):
+                supplied += (f"\nNM translation [{place}], {translation['language']}, version {translation['version']} "
+                             f"at M{translation['revision']}. Evidence only:")
+                if translation["english"]:
+                    supplied += "\n" + translation["english"]
+                if translation["status"] != "read":
+                    supplied += f"\nTranslation {translation['status']}: {translation['reason']}"
+                    if translation["alternatives"]:
+                        supplied += "\nPossible English readings: " + " / ".join(translation["alternatives"])
+                if previous := page.get("prior_translations"):
+                    changes = [f"M{one['revision']}: {one['english']} ({one['status']})" for one in previous]
+                    supplied += "\nEarlier NM translations of this same original, history only: " + " | ".join(changes)
+            material.append(supplied)
     for gap in found["gaps"]:
         material.append(f"Possible missing material mentioned in [{gap['anchor']}]: {gap['reference']}. Confirm before drawing conclusions.")
+    return material
+
+
+def standing(store, scope: dict[str, str], conversation: dict) -> list[str]:
+    """Previously checked standing remains context for the next independent work."""
+    material = []
+    if situation := conversation.get("situation"):
+        material.append("Earlier checked situation, review against current input and originals:\n" +
+                        json.dumps(situation, ensure_ascii=False))
+    issues = [issue for issue in store.disputes(**scope)["disputes"] if issue["state"] != "proposed"]
+    if issues:
+        material.append("Existing checked issue identities and standing, subject to current verification:\n" +
+                        json.dumps(issues, ensure_ascii=False))
     return material
 
 

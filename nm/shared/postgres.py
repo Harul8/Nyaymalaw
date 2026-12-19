@@ -75,7 +75,7 @@ class Transaction:
             cursor.executemany(statement.replace("?", "%s"), parameters)
 
     def allocate(self, matter: str, kind: str) -> int:
-        column = {"M": "message_no", "X": "dispute_no", "P": "act_no", "J": "case_no", "C": "calculation_no"}[kind]
+        column = {"M": "message_no", "X": "dispute_no", "P": "act_no", "J": "case_no", "C": "calculation_no", "S": "supplied_no"}[kind]
         query = sql.SQL("UPDATE matter SET {0}={0}+1 WHERE id=%s AND state <> 'deleted' RETURNING {0}").format(
             sql.Identifier(column))
         row = self.conn.execute(query, (matter,)).fetchone()

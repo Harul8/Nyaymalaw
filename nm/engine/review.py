@@ -4,10 +4,10 @@ from __future__ import annotations
 import json
 
 from nm import records
-from nm.engine.inquiry import originals, recorded, recovered
+from nm.engine.inquiry import originals, recorded, recovered, standing
 from nm.gateway.cards import H29
 from nm.shared import identifiers
-from nm.shared.cards import first_problem, one_of, required, schema_of, words
+from nm.shared.cards import first_problem, label, many, one_of, optional, required, schema_of, words
 from nm.shared.failures import Failure, seen
 
 
@@ -15,6 +15,7 @@ ASSESSMENT = {
     "mode": required(one_of("neutral", "full"), "whether the actual substance required full independent reading"),
     "outcome": required(one_of("pass", "hold"), "whether the candidate is supported with any explicit limitations"),
     "findings": required(words(), "actual inspected evidence, omissions, disagreements and reasons"),
+    "supplied": optional(many(label("S")), "every cited supplied-law range independently read and qualified as eligible; empty when there is none"),
 }
 
 
@@ -26,21 +27,38 @@ class IndependentReader:
         self.tools = tools
         self.setting = setting
 
-    def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=()):
+    def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
+               projection=None):
         scope = dict(account=account, matter=matter)
         about = dict(account=account, turn=turn)
         assignment = self.store.assign_review(**about, hold=hold, expected_revision=revision, words=candidate, form=form,
-                                              setting=self.setting.version, step=identifiers.step_name(turn, "review", lead_round, 1))
+                                              setting=self.setting.version, step=identifiers.step_name(turn, "review", lead_round, 1),
+                                              projection=projection)
         if assignment["assigned"] == "stale":
             return {"stale": "yes"}
         if assignment["assigned"] != "yes":
             return None
-        readings = self.store.conversation(**scope)["entries"]
-        material = [f'The advocate [{entry["label"]}]:\n{entry["words"]}' for entry in readings if entry["whose"] == "message"]
+        conversation = self.store.conversation(**scope)
+        readings = conversation["entries"]
+        answered = {entry["answers"]: entry["label"] for entry in readings if entry["whose"] == "message" and entry.get("answers")}
+        answered.update({link["question"]: link["answer"] for link in conversation.get("resolved", [])})
+        material = []
+        for entry in readings:
+            if entry["whose"] == "message":
+                answer = f', answering [{entry["answers"]}]' if entry.get("answers") else ""
+                material.append(f'The advocate [{entry["label"]}]{answer}:\n{entry["words"]}')
+            elif entry["whose"] == "question":
+                answer = answered.get(entry["label"])
+                status = f'answered by [{answer}]' if answer else "awaiting an answer"
+                material.append(f'Earlier NM question [{entry["label"]}], {status}:\n{entry["words"]}')
         material.extend(originals(self.store, scope))
+        material.extend(standing(self.store, scope, conversation))
         if research_limits:
             material.append("The lead's actual unqualified inquiries, to reconsider during your own inspection:\n" + "\n".join(research_limits))
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
+        if projection:
+            material.append("Proposed checked matter board changes and actual question links, for assessment with the response:\n" +
+                            json.dumps(projection, sort_keys=True, ensure_ascii=False))
         rounds, inspections = [], []
 
         def save(step, state, **fields):
@@ -65,7 +83,7 @@ class IndependentReader:
                 with records.step(step, part="engine", agent="reviewer", bound=round(H29.bound), belongs_to=turn, **scope) as observed:
                     try:
                         response = self.call(**vars(self.setting), version=self.setting.version, material=material, rounds=rounds,
-                                             tools=self.tools.offered, shape=json.dumps(schema_of(ASSESSMENT)), step=step, turn=turn, **scope)
+                                             tools=self.tools.review_offered, shape=json.dumps(schema_of(ASSESSMENT)), step=step, turn=turn, **scope)
                     except Exception as error:
                         save(step, "failed", code=seen(error).code)
                         raise
@@ -113,7 +131,8 @@ class IndependentReader:
                 receipt = self.store.record_review(**about, hold=hold, expected_revision=revision, words=candidate,
                                                    form=form, lead_models=sorted(lead_models), reader=response["model"],
                                                    setting=self.setting.version, step=step, mode=decision["mode"],
-                                                   inspections=inspections, findings=decision["findings"])
+                                                   inspections=inspections, findings=decision["findings"], supplied=decision.get("supplied"),
+                                                   projection=projection)
             except Failure:
                 if self.store.open(**scope)["revision"] != revision:
                     return {"stale": "yes"}

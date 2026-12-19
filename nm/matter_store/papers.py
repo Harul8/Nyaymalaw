@@ -12,7 +12,7 @@ import wave
 from datetime import timedelta
 from functools import partial
 
-from nm.matter_store.cards import H3, H7, H44, PAPER_COMMANDS
+from nm.matter_store.cards import H3, H7, H44, H45, PAPER_COMMANDS
 from nm.matter_store.shared import Answer, Shared, moment_now
 from nm.paper_reader import PART, Reader
 from nm.shared import clock, identifiers
@@ -31,6 +31,7 @@ class Papers(Shared):
             setattr(self, task, self._writes(H3, task, set_commands.get(task, partial(self._stage, task))))
         self.paper_pages = self._reads(H7, "paper_pages", self._paper_pages)
         self.paper_originals = self._reads(H44, "paper_originals", self._paper_pages)
+        self.reread_translation = self._writes(H45, "reread_translation", self._reread_translation)
 
     @staticmethod
     def _view_current(db, *, account, browser):
@@ -205,12 +206,14 @@ class Papers(Shared):
                     return {"state": "infected"}
                 raise
             read.append((paper, payload, pages))
-        result = self._send(db, account=account, matter=matter, words=words, expected_revision=expected_revision)
+        result = self._send(db, account=account, matter=matter, words=words, expected_revision=expected_revision, with_papers=True)
         matter = result["matter"]
         count = db.execute("SELECT count(*) AS n FROM paper_intake WHERE matter=? AND state='submitted'", (matter,)).fetchone()["n"]
         for ordinal, (paper, payload, pages) in enumerate(read, count + 1):
             for index, page in enumerate(pages, 1):
                 page["anchor"] = f"D{ordinal}.{index}"
+                if "translation" in page:
+                    page["translation"]["revision"] = int(result["entry"][1:])
             saved = {"data": payload["data"], "clearance": payload["clearance"], "pages": pages}
             locked = self._lock(json.dumps(saved), account, matter, paper, "evidence")
             db.execute("UPDATE paper_intake SET state='submitted',matter=?,packet=?,order_no=? WHERE id=?", (matter, locked, ordinal, paper))
@@ -356,6 +359,64 @@ class Papers(Shared):
         self._check_audio_ranges(data, saved["pages"])
         return saved
 
+    def _reread_translation(self, db, *, account, turn, hold, step, expected_revision, label, expected_version):
+        row = self._owned_turn(db, account, turn)
+        matter = row["matter"]
+        pending = db.execute("SELECT turn,step FROM inbox WHERE matter=? AND entry=?", (matter, expected_revision)).fetchone()
+        operation = db.execute("SELECT matter,state FROM step WHERE turn=? AND name=?", (turn, step)).fetchone()
+        parts = step.split("/")
+        if (not self._holds(row, hold) or self._inbox_revision(db, matter) != expected_revision
+                or not pending or pending["turn"] != turn or not pending["step"]
+                or not pending["step"].startswith(turn + "/lead/")
+                or len(parts) != 4 or parts[:2] != [turn, "library"]
+                or not all(part.isdecimal() and int(part) > 0 for part in parts[2:])
+                or not operation or operation["matter"] != matter or operation["state"] != "started"
+                or db.execute("SELECT 1 FROM review_assessment WHERE turn=? AND revision=?", (turn, expected_revision)).fetchone()):
+            raise Failure("handover.refused", kind="InboxChanged")
+        lead_step = identifiers.step_name(turn, "lead", parts[2])
+        handed = db.execute("SELECT state,produced FROM step WHERE turn=? AND name=? AND matter=?", (turn, lead_step, matter)).fetchone()
+        try:
+            if not handed or handed["state"] != "done" or int(pending["step"].rsplit("/", 1)[1]) > int(parts[2]):
+                raise ValueError
+            asks = json.loads(self._unlock(handed["produced"], matter, "step", lead_step, "produced"))["asks"]
+            ask = asks[int(parts[3])-1]
+            if ask["tool"] != "reread_translation" or json.loads(ask["given"]) != {"label": label, "expected_version": expected_version}:
+                raise ValueError
+        except (KeyError, ValueError, TypeError, IndexError):
+            raise Failure("handover.refused", kind="InboxChanged") from None
+        original = label.split(".")[0]
+        paper = db.execute("SELECT id,packet FROM paper_intake WHERE account=? AND matter=? AND state='submitted' AND order_no=?",
+                           (account, matter, int(original[1:]))).fetchone()
+        if not paper:
+            raise Failure("access.not_yours")
+        saved = self._current_paper(paper, account, matter)
+        page = next((one for one in saved["pages"] if one["anchor"] == label), None)
+        current = page.get("translation") if page else None
+        if not current:
+            raise Failure("handover.refused", kind="InboxChanged")
+        checks = saved.setdefault("translation_checks", {})
+        earlier = checks.get(label)
+        if earlier and earlier["revision"] == expected_revision:
+            if current["version"] != earlier["current"] or expected_version not in (earlier["previous"], earlier["current"]):
+                raise Failure("handover.refused", kind="InboxChanged")
+            return {"label": label, "version": current["version"], "checked_revision": expected_revision, "translation": current}
+        if current["version"] != expected_version or current["revision"] >= expected_revision:
+            raise Failure("handover.refused", kind="InboxChanged")
+        data = base64.b64decode(saved["data"], validate=True)
+        fresh = self._reader.reread(data, saved["clearance"], saved["pages"].index(page), page)
+        derived = {"anchor", "translation", "prior_translations", "quote"}
+        if ({key: value for key, value in fresh.items() if key not in derived}
+                != {key: value for key, value in page.items() if key not in derived} or not fresh.get("translation")):
+            raise Failure("paper.unreadable_now")
+        revised = fresh["translation"]
+        checks[label] = {"revision": expected_revision, "previous": current["version"], "current": revised["version"], "step": step}
+        if revised["version"] != current["version"]:
+            page.setdefault("prior_translations", []).append(current)
+            page["translation"] = revised | {"revision": expected_revision}
+        packet = self._lock(json.dumps(saved), account, matter, paper["id"], "evidence")
+        db.execute("UPDATE paper_intake SET packet=? WHERE id=?", (packet, paper["id"]))
+        return {"label": label, "version": page["translation"]["version"], "checked_revision": expected_revision, "translation": page["translation"]}
+
     def _paper_label(self, db, matter, one):
         row = db.execute("SELECT id,account,packet FROM paper_intake WHERE matter=? AND state='submitted' AND order_no=?",
                          (matter, one.number)).fetchone()
@@ -363,11 +424,25 @@ class Papers(Shared):
             saved = self._current_paper(row, row["account"], matter)
             for page in saved["pages"]:
                 if page["anchor"] == str(one):
-                    if page["status"] != "read":
+                    if page["status"] != "read" and "translation" not in page:
                         raise Failure("paper.unreadable_now")
                     if "audio" in page:
                         place = f"recording frames {page['start_frame']} to {page['end_frame']} (exclusive) at {page['sample_rate']} Hz"
                     else:
                         place = f"page {one.place}"
-                    return {"points_to": f"the advocate's paper {one.number}, {place}", "words": page["text"]}
+                    result = {"points_to": f"the advocate's paper {one.number}, {place}", "words": page["text"]}
+                    if "translation" in page:
+                        result.update(translation=page["translation"], reading_status=page["status"])
+                    return result
         return None
+
+    def _paper_page(self, db, account, matter, one):
+        row = db.execute("SELECT id,packet FROM paper_intake WHERE account=? AND matter=? AND state='submitted' AND order_no=?",
+                         (account, matter, one.number)).fetchone()
+        if row is None:
+            raise Failure("access.not_yours")
+        saved = self._current_paper(row, account, matter)
+        for page in saved["pages"]:
+            if page["anchor"] == str(one):
+                return page
+        raise Failure("access.not_yours")

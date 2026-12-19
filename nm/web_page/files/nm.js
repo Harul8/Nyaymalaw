@@ -2,11 +2,12 @@
 // door, and what is typed is kept only in this page's memory, never in the browser's storage, because chambers share computers.
 
 import { laidOut, quotedBefore, withMarked } from "/static/reply.js";
-import { papers } from "/static/papers.js";
+import { papers, originalMedia, originalNotes, retireAudio } from "/static/papers.js";
 import { emailAccess } from "/static/email-access.js";
 
 const at = (id) => document.getElementById(id);
 const FIRST_TRY = 2000, SLOWEST_TRY = 30000, SEND_TRIES = 3;
+const RECEIPT_WAIT = 3000;
 const NOT_SIGNED_IN = {
   "did-not-finish": "Signing in did not finish. Please try again.",
   "not-open": "NM is not taking new accounts at present. If you already have an account, sign in with its existing method.",
@@ -19,6 +20,7 @@ let serverView, viewTail = Promise.resolve(), navigation = 0;
 const pendingMessages = new Map();
 const pendingControls = new Map();
 const drafts = new Map();   // what is typed in each matter's box, and in a new one's
+const answerDrafts = new Map(); // the selected question, bound to its unsent matter
 const authSignals = typeof BroadcastChannel === "function" ? new BroadcastChannel("nm-session-change") : null; // no account details or content
 
 // ---------------------------------------------------------------------------------------------------------- asking the front door ---
@@ -27,9 +29,9 @@ class Refused extends Error {
   constructor(status, told) { super(told); this.status = status; this.told = told; }
 }
 
-async function ask(address, change, keepalive = false, signal) {
-  const answer = await fetch(address, change === undefined ? { signal } : {
-    method: "POST", keepalive, headers: { "content-type": "application/json", "x-nm-page": page.value }, body: JSON.stringify(change),
+async function ask(address, change, keepalive = false, signal, view = null) {
+  const answer = await fetch(address, change === undefined ? { signal, headers: view ? { "x-nm-view": view } : {} } : {
+    method: "POST", keepalive, signal, headers: { "content-type": "application/json", "x-nm-page": page.value }, body: JSON.stringify(change),
   });
   if (answer.ok) return answer.json();
   const said = await answer.json().catch(() => ({}));
@@ -38,20 +40,17 @@ async function ask(address, change, keepalive = false, signal) {
 }
 
 // A reply may arrive after another tab has changed its cookies and command view.
-async function currentView(view, signal) {
+async function currentView(view, signal, position) {
   if (!view || page.view !== view || at("again").open) return false;
-  const { view: current } = await ask("/api/view", undefined, false, signal);
-  if (page.view !== view || at("again").open) return false;
-  if (current === view) return true;
-  if (await verifySession(signal) && page.view === view) {
-    page.view = null;
-    serverView = undefined;
-    stopFollowing();
-    closeReading(false);
-    page.papers?.clear();
-    at("send").disabled = true;
-    say("send-told", "This view has changed. Reopen it to continue.");
+  let found;
+  try { found = await ask(position === undefined ? "/api/view" : "/api/view?position=1", undefined, false, signal, view); }
+  catch (error) {
+    if (error.status === 404 && page.view === view) { denyMatter(); return false; }
+    throw error;
   }
+  if (page.view !== view || at("again").open) return false;
+  if (found.view === view) return position === undefined || found.position === position;
+  if (await verifySession(signal) && page.view === view) denyMatter("This view has changed. Reopen it to continue.", false);
   return false;
 }
 
@@ -123,12 +122,115 @@ function showEntry(entry) {
   at("conversation").append(one);
 }
 
+function boardLink(words, number) {
+  const button = made("button", words, "text-button");
+  button.type = "button";
+  button.onclick = () => {
+    const item = at("entry-" + number);
+    if (item) {
+      item.tabIndex = -1;
+      item.focus({preventScroll: true});
+      item.scrollIntoView({block: "center"});
+    }
+  };
+  return button;
+}
+
+function showBoard(board) {
+  const body = at("board-body");
+  body.replaceChildren(made("p", board.state === "archived" ? "Archived matter" : "Current matter", "quiet"));
+  const request = made("p");
+  request.append(boardLink("Original request", board.intent.number), " · ", board.intent.words);
+  body.append(request);
+  if (board.missing_revision) {
+    body.append(made("p", `Input M${board.missing_revision} is missing after recovery. Please resupply its original words before relying on earlier work.`, "told"));
+  }
+  function section(title, rows) {
+    if (!rows.length) return;
+    body.append(made("h3", title));
+    const list = made("ul");
+    for (const row of rows) list.append(row);
+    body.append(list);
+  }
+  const situation = board.situation;
+  if (situation) {
+    const rows = [];
+    for (const [field, label] of [["urgent", "Urgent"], ["stage", "Stage"], ["next", "Next steps"], ["missing", "Missing evidence"]]) {
+      if (!situation[field]) continue;
+      const line = made("li");
+      line.append(boardLink(label, situation.reply), " · ", situation[field]);
+      rows.push(line);
+    }
+    if (rows.length && situation.earlier) body.append(made("p", "Earlier checked situation; later input needs review.", "quiet"));
+    section("Checked situation", rows);
+  }
+  const selected = answerDrafts.get(page.shown);
+  if (selected && !board.questions.some(one => one.number === selected) && !pendingMessages.has(page.shown)) {
+    answerDrafts.delete(page.shown);
+    say("send-told", "This question was already answered. You can send any correction as a new message.");
+  }
+  showAnswering();
+  section("Questions awaiting an answer", board.questions.map(one => {
+    const row = made("li");
+    row.append(boardLink(one.words, one.number));
+    const answer = made("button", "Answer this question", "text-button");
+    answer.type = "button";
+    answer.setAttribute("aria-pressed", String(answerDrafts.get(page.shown) === one.number));
+    answer.onclick = () => {
+      if (!page.view || page.masked || page.sending || pendingMessages.has(page.shown)) return;
+      answerDrafts.set(page.shown, one.number);
+      for (const other of body.querySelectorAll("button[aria-pressed]")) other.setAttribute("aria-pressed", String(other === answer));
+      showAnswering();
+      at("words").focus();
+    };
+    row.append(" ", answer);
+    return row;
+  }));
+  section("Recorded issues", board.issues.map(one => {
+    const row = made("li");
+    if (one.state === "removed") row.append("Closed · ");
+    else if (one.priority) row.append(`Priority ${one.priority} · `);
+    row.append(boardLink(one.name, one.reply));
+    if (one.standing) row.append(" · " + one.standing);
+    if (one.earlier) row.append(" · Earlier standing; later input needs review");
+    return row;
+  }));
+  section("Papers to confirm", board.gaps.map(one => {
+    const row = made("li"), button = made("button", "Possibly missing · " + one.reference, "text-button");
+    button.type = "button";
+    button.onclick = () => { at(one.anchor)?.click(); at(one.anchor)?.focus(); };
+    row.append(button);
+    return row;
+  }));
+  if (board.papers_held) body.append(made("p", "Original documentary coverage is currently unavailable."));
+  section("Saved work", board.work.map(one => {
+    const row = made("li");
+    row.append(boardLink(one.form, one.number));
+    if (one.earlier) row.append(" · Earlier saved work; later input needs review");
+    return row;
+  }));
+  at("board").hidden = false;
+}
+
+function showAnswering() {
+  at("answering").hidden = !answerDrafts.has(page.shown);
+}
+
+at("cancel-answer").addEventListener("click", () => {
+  if (page.sending || pendingMessages.has(page.shown)) return;
+  answerDrafts.delete(page.shown);
+  for (const button of at("board-body").querySelectorAll("button[aria-pressed]")) button.setAttribute("aria-pressed", "false");
+  showAnswering();
+  at("words").focus();
+});
+
 // -------------------------------------------------------------------------------------------------------------- the reading pane ---
 
 async function read(number, source, button) {
   const matter = page.matter, view = page.view;
   closeReading(false);
   page.reading = button;
+  page.readingOffset = button.getBoundingClientRect().top;
   button.setAttribute("aria-current", "true");
   at("reading-title").textContent = button.textContent;
   at("reading-title").removeAttribute("title");
@@ -137,16 +239,25 @@ async function read(number, source, button) {
   document.body.classList.add("reading");
   at("reading-title").focus();
   try {
-    const found = await ask(`/api/matters/${matter}/entries/${number}/sources/${source}`);
+    const found = await ask(`/api/matters/${matter}/entries/${number}/sources/${source}`, undefined, false, undefined, view);
     if (page.reading !== button || !await currentView(view) || page.reading !== button) return;
     if (found.edition) {
       const short = found.edition.startsWith("library-") ? found.edition.slice(8, 20) : found.edition;
       at("reading-title").textContent = `${button.textContent} · recorded edition ${short}`;
       at("reading-title").title = found.edition;
-    }
+    } else at("reading-title").textContent = found.called || button.textContent;
     at("reading-words").replaceChildren(...withMarked(found.words, quotedBefore(button)));
+    if (found.original) {
+      const original = found.original, place = Number(original.anchor.split(".").at(-1));
+      at("reading-words").dir = "auto";
+      at("reading-original").append(originalNotes(original, false), originalMedia(original, place));
+    }
     at("reading-words").querySelector("mark")?.scrollIntoView({ block: "center" });
   } catch (refused) {
+    if (refused.status === 404 && page.view === view) {
+      try { if (!await currentView(view)) return; }
+      catch { return; }
+    }
     if (page.reading === button) at("reading-words").textContent = refused.told ?? "NM cannot be reached just now.";
   }
 }
@@ -154,8 +265,18 @@ async function read(number, source, button) {
 function closeReading(back = true) {
   at("reading").hidden = true;
   document.body.classList.remove("reading");
-  page.reading?.removeAttribute("aria-current");
-  if (back) page.reading?.focus();
+  retireAudio(at("reading-original"));
+  at("reading-original").replaceChildren();
+  at("reading-words").replaceChildren();
+  at("reading-words").removeAttribute("dir");
+  at("reading-title").textContent = "";
+  at("reading-title").removeAttribute("title");
+  const button = page.reading;
+  button?.removeAttribute("aria-current");
+  if (back && button?.isConnected) {
+    button.focus({preventScroll: true});
+    window.scrollBy(0, button.getBoundingClientRect().top - page.readingOffset);
+  }
   page.reading = null;
 }
 
@@ -186,42 +307,131 @@ function showProgress(news) {
 
 async function showMatters() {
   const view = page.view, value = page.value, visit = navigation;
-  if (!value || at("again").open) return;
-  const { matters } = await ask("/api/matters");
-  if (visit !== navigation || page.view !== view || page.value !== value) return;
+  const same = () => visit === navigation && page.view === view && page.value === value && !at("again").open;
+  if (!value || !same()) return false;
   // Recent matters are a session-scoped read. Even a refused target view
   // leaves the signed-in advocate free to return to their authorised matters.
-  const authorized = view ? await currentView(view) : await verifySession();
-  if (!authorized || visit !== navigation || page.view !== view || page.value !== value || at("again").open) return;
-  at("recent").hidden = !matters.length;
-  at("matters").replaceChildren(...matters.map((matter) => {
-    const item = made("li"), link = made("a");
-    link.append(made("span", matter.name, "matter-name"));
-    link.href = `#${matter.matter}`;
-    if (matter.matter === page.matter) link.setAttribute("aria-current", "page");
-    const mark = matter.question_waiting ? "NM asks" : matter.new_reply && matter.matter !== page.matter ? "new reply" : DOING[matter.doing];
-    if (mark && !page.papers) link.append(" ", made("span", mark, "mark-of-work"));
-    item.append(link);
-    return item;
-  }));
+  for (let attempt = 0; attempt < 2 && same(); attempt++) {
+    const { matters, position } = await ask("/api/matters");
+    if (!same() || !/^[0-9a-f]{64}$/.test(position)) return false;
+    const authorized = view ? await currentView(view, undefined, position)
+      : await verifySession() && (await ask("/api/view?position=1")).position === position;
+    if (!same()) return false;
+    if (!authorized) {
+      at("matters").replaceChildren();
+      at("recent").hidden = true;
+      continue;
+    }
+    at("recent").hidden = !matters.length;
+    at("matters").replaceChildren(...matters.map((matter) => {
+      const item = made("li"), link = made("a");
+      link.append(made("span", matter.name, "matter-name"));
+      link.href = `#${matter.matter}`;
+      if (matter.matter === page.matter) link.setAttribute("aria-current", "page");
+      const mark = matter.question_waiting ? "NM asks" : matter.new_reply && matter.matter !== page.matter ? "new reply" : DOING[matter.doing];
+      if (mark && !page.papers) link.append(" ", made("span", mark, "mark-of-work"));
+      if (matter.state === "archived") link.append(" ", made("span", "Archived", "mark-of-work"));
+      item.append(link);
+      return item;
+    }));
+    return true;
+  }
+  return false;
 }
 
 // ----------------------------------------------------------------------------------------------------------- following a matter ---
 
-function take(news) {
-  if (news.last < page.last) return;
+function takeStatus(news) {
+  if (news.view !== page.view || page.masked || news.last < page.last) return;
   page.last = news.last;
   page.revision = Math.max(page.revision ?? 0, news.revision);
-  at("matter-name").textContent = news.name;
-  document.title = `${news.name} – Nyaymalaw`;
-  news.entries.forEach(showEntry);
-  if (!page.papers) showProgress(news);
+  showProgress(news);
   page.papers?.ready();
+}
+
+function take(news) {
+  if (news.view !== page.view || (!news.reset && !page.masked && news.last < page.last)) return;
+  if (page.masked || news.reset) {
+    at("conversation").replaceChildren();
+    if (page.masked) at("words").value = drafts.get(page.shown) ?? "";
+  }
+  page.masked = false;
+  at("write").hidden = false;
+  page.last = news.last;
+  page.contentLast = news.last;
+  page.entryLast = news.entry_last;
+  page.revision = news.revision;
+  at("matter-name").textContent = news.name;
+  document.title = "Nyaymalaw";
+  news.entries.forEach(showEntry);
+  showBoard(news.board);
+  showProgress(news);
+  page.papers?.ready();
+  at("send").disabled = page.sending || page.paperStaged;
   if (news.entries.length) at("conversation").lastElementChild.scrollIntoView({ block: "nearest" });
 }
 
+async function readWorkspace(matter, view, after = 0) {
+  for (let attempt = 0; attempt < 2 && page.view === view; attempt++) {
+    const controller = new AbortController(), limit = setTimeout(() => controller.abort(), 3000);
+    try {
+      const found = await ask(`/api/matters/${matter}?after=${after}`, undefined, false, controller.signal, view);
+      if (found.view !== view) throw new Refused(404, "This view could not be confirmed.");
+      return await currentView(view, controller.signal) ? found : null;
+    } catch (error) {
+      if (error.status === 404 && page.view === view) {
+        if (await currentView(view, controller.signal)) denyMatter();
+        return null;
+      }
+      if (attempt || (error.status && error.status < 500)) throw error;
+    } finally { clearTimeout(limit); }
+  }
+  return null;
+}
+
+// Remove every visible private projection before reconnecting. A transient
+// break retains the unsent message and pending receipts only in memory.
+function maskMatter() {
+  if (!page.masked) drafts.set(page.shown, at("words").value);
+  page.masked = true;
+  at("words").value = "";
+  at("write").hidden = true;
+  at("send").disabled = true;
+  at("progress").hidden = true;
+  at("turn-control").hidden = at("turn-control").disabled = true;
+  at("doing").textContent = at("doing-more").textContent = "";
+  at("matter-name").textContent = "Checking current access…";
+  document.title = "Nyaymalaw";
+  at("conversation").replaceChildren();
+  at("board-body").replaceChildren();
+  at("board").hidden = true;
+  closeReading(false);
+  page.papers?.mask();
+  for (const link of at("matters").querySelectorAll("a")) {
+    if (link.getAttribute("href") === "#" + page.matter) link.closest("li").remove();
+  }
+}
+
+function denyMatter(message = "This could not be found.", permanent = true) {
+  stopFollowing();
+  maskMatter();
+  if (permanent) {
+    drafts.delete(page.shown);
+    answerDrafts.delete(page.shown);
+    pendingMessages.delete(page.shown);
+    pendingControls.delete(page.matter);
+  }
+  page.papers?.clear();
+  page.view = null;
+  serverView = undefined;
+  at("matter-name").textContent = message;
+  say("connection");
+  say("send-told", message);
+  showMatters().catch(() => {});
+}
+
 async function controlTurn() {
-  if (!page.view || !page.matter || page.controlling || !page.turnId || !Number.isInteger(page.turnChange)) return;
+  if (!page.view || page.masked || !page.matter || page.controlling || !page.turnId || !Number.isInteger(page.turnChange)) return;
   const matter = page.matter, view = page.view;
   let command = pendingControls.get(matter);
   if (!command) {
@@ -240,8 +450,8 @@ async function controlTurn() {
             || !Number.isInteger(receipt.change) || receipt.change <= command.expected_change) throw new Error("Incomplete control receipt");
         pendingControls.delete(matter);
         if (page.view === view) {
-          const news = await ask("/api/matters/" + matter);
-          if (await currentView(view)) { take(news); say("send-told"); }
+          const news = await readWorkspace(matter, view, page.contentLast);
+          if (news) { take(news); say("send-told"); }
         }
         return;
       } catch (error) {
@@ -249,8 +459,8 @@ async function controlTurn() {
           pendingControls.delete(matter);
           if (page.view === view) {
             say("send-told", "The turn has changed. Read its current status before trying again.");
-            const news = await ask("/api/matters/" + matter);
-            if (await currentView(view)) take(news);
+            const news = await readWorkspace(matter, view, page.contentLast);
+            if (news) take(news);
           }
           return;
         }
@@ -274,42 +484,74 @@ function stopFollowing() {
   page.stream = null;
 }
 
-function follow() {
+function follow(after = page.last) {
   stopFollowing();
   const matter = page.matter, view = page.view;
-  const stream = page.stream = new EventSource(`/api/matters/${matter}/progress?after=${page.last}`);
-  stream.onopen = () => { page.tries = 0; say("connection"); };
-  stream.onmessage = (sent) => {
-    if (page.matter !== matter || page.view !== view || page.stream !== stream || at("again").open) return;
-    take(JSON.parse(sent.data));
-    showMatters().catch(() => {});
-  };
-  stream.onerror = async () => {
-    stream.close();
-    if (page.stream !== stream) return;
-    page.timer = setTimeout(follow, nextTry(page.tries++));
-    try {
-      const me = await ask("/api/me");
-      if (!me.signed_in) { stopFollowing(); signInAgain(); }
-    } catch {
-      say("connection", "The connection to NM was lost. Reconnecting…");
+  if (!matter || !view) return;
+  const stream = page.stream = new EventSource(`/api/matters/${matter}/progress?after=${after}`);
+  let updates = Promise.resolve();
+  const active = () => page.matter === matter && page.view === view && page.stream === stream && !at("again").open;
+  const lost = () => {
+    if (!active()) return;
+    const resume = page.last;
+    stopFollowing();
+    maskMatter();
+    say("connection", "The connection to NM was lost. Reconnecting…");
+    async function recover() {
+      if (page.view !== view || page.matter !== matter || at("again").open) return;
+      try {
+        const found = await readWorkspace(matter, view);
+        if (!found) return;
+        take(found);
+        page.papers?.refresh(matter);
+        follow(resume);
+        say("connection");
+        showMatters().catch(() => {});
+      } catch {
+        if (page.view === view && !at("again").open) page.timer = setTimeout(recover, nextTry(page.tries++));
+      }
     }
+    page.timer = setTimeout(recover, nextTry(page.tries++));
   };
+  stream.onopen = () => { if (active()) { page.tries = 0; say("connection"); } };
+  stream.onmessage = (sent) => {
+    updates = updates.then(async () => {
+      if (!active()) return;
+      const news = JSON.parse(sent.data);
+      if (news.view !== view) { denyMatter("This view has changed. Reopen it to continue.", false); return; }
+      if (!news.reset && news.last <= page.last) return;
+      if (news.reset || news.entry_last !== page.entryLast) {
+        const found = await readWorkspace(matter, view, news.reset ? 0 : page.contentLast);
+        if (active() && found) take(found);
+        if (active()) showMatters().catch(() => {});
+      } else if (await showMatters() && active()) {
+        takeStatus(news);
+      } else if (active()) lost();
+    }).catch(lost);
+  };
+  stream.addEventListener("closed", lost);
+  stream.onerror = lost;
 }
 
 async function open(matter) {
   const visit = ++navigation;
-  if (page.shown !== undefined) drafts.set(page.shown, at("words").value);
+  if (page.shown !== undefined && !page.masked) drafts.set(page.shown, at("words").value);
   stopFollowing();
-  Object.assign(page, { matter, shown: matter ?? "new", last: 0, revision: matter ? null : 0, tries: 0, doing: "", view: null, turnId: null, turnChange: null });
+  Object.assign(page, { matter, shown: matter ?? "new", last: 0, contentLast: 0, entryLast: 0, masked: false,
+    revision: matter ? null : 0, tries: 0, doing: "", view: null, turnId: null, turnChange: null });
   page.papers?.clear();
   for (const id of ["connection", "send-told"]) say(id);
   at("progress").hidden = true;
   closeReading(false);
   at("conversation").replaceChildren();
+  at("board-body").replaceChildren();
+  at("board").hidden = true;
+  at("matter-name").textContent = "";
+  document.title = "Nyaymalaw";
   at("start").hidden = Boolean(matter);
   at("matter").hidden = !matter;
   at("words").value = drafts.get(page.shown) ?? "";
+  showAnswering();
   at("words").placeholder = matter ? "Write to NM, or correct a fact" : "What has happened, and what you need";
   at("new-matter").toggleAttribute("aria-current", !matter);
   at("send").disabled = true;
@@ -320,23 +562,25 @@ async function open(matter) {
       say("send-told", error.told ?? "The current view could not be confirmed. Reopen this page to retry.");
       if (matter) at("matter-name").textContent = error.told ?? "This matter could not be opened.";
       at("write").hidden = error.status === 404;
-      if (error.status === 404) await showMatters();
+      if (error.status === 404) { denyMatter(); await showMatters(); }
     }
     return;
   }
   if (visit !== navigation) return;
-  at("send").disabled = page.sending;
-  page.papers?.(matter);
-  page.papers?.ready();
+  at("send").disabled = !!matter || page.sending;
   if (!matter) {
+    page.papers?.(matter);
+    page.papers?.ready();
     document.title = "Nyaymalaw";
     await showMatters();
     return;
   }
   try {
-    const news = await ask(`/api/matters/${matter}`);
-    if (visit !== navigation || !await currentView(page.view) || visit !== navigation) return;
+    const news = await readWorkspace(matter, page.view);
+    if (visit !== navigation || !news) return;
     take(news);
+    page.papers?.(matter);
+    page.papers?.ready();
     follow();
   } catch (refused) {
     if (visit === navigation && refused.status !== 401) {
@@ -371,13 +615,16 @@ async function send(event) {
   if (page.sending || page.paperStaged || !words.trim()) return;
   if (!Number.isInteger(page.revision) || !page.view) return say("send-told", "Wait for the current conversation to open.");
   const from = page.shown;
-  const view = page.view;
+  const view = page.view, value = page.value;
+  const active = () => page.view === view && page.value === value && !page.masked && !at("again").open;
   let message = pendingMessages.get(from);
-  if (message && message.words !== words) {
+  const answers = answerDrafts.get(from);
+  if (message && (message.words !== words || message.answers !== answers)) {
     return say("send-told", "An earlier submission is unconfirmed. Restore its text and retry it unchanged first.");
   }
   if (!message) {
-    message = Object.freeze({ matter: page.matter ?? "new", words, request: newRequest(), expected_revision: page.revision });
+    message = Object.freeze({ matter: page.matter ?? "new", words, request: newRequest(), expected_revision: page.revision,
+                              ...(answers === undefined ? {} : {answers}) });
     pendingMessages.set(from, message);
   }
   page.sending = at("send").disabled = true;
@@ -385,28 +632,36 @@ async function send(event) {
   try {
     let saved;
     for (let tries = 0; !saved && tries < SEND_TRIES; tries++) {
-      if (page.view !== view) return;  // retry only after explicitly reopening its intended matter
+      if (!active()) return;  // retry only in its still-admitted matter and session
+      const controller = new AbortController(), deadline = setTimeout(() => controller.abort(), RECEIPT_WAIT);
       try {
-        const receipt = await ask("/api/messages", { ...message, version: COMMAND_VERSION, view });
+        if (tries && !await currentView(view, controller.signal)) return;
+        if (!active()) return;
+        const receipt = await ask("/api/messages", { ...message, version: COMMAND_VERSION, view }, false, controller.signal);
         if (!matchesReceipt(receipt, message)) throw new Error("Incomplete message receipt");
+        if (!active() || !await currentView(view, controller.signal) || !active()) return;
         saved = receipt;
       } catch (refused) {
         if (refused instanceof Refused) throw refused;
-        if (tries + 1 < SEND_TRIES) {
-          say("send-told", "Checking whether your message was saved…");
-          await wait(nextTry(tries));
-        }
+      } finally {
+        clearTimeout(deadline);
+      }
+      if (!saved && tries + 1 < SEND_TRIES && active()) {
+        say("send-told", "Checking whether your message was saved…");
+        if (!controller.signal.aborted) await wait(nextTry(tries));
       }
     }
+    if (!active()) return;
     if (!saved) {
       return say("send-told", "NM cannot confirm receipt. Your message is still in the box. Retry it unchanged.");
     }
     pendingMessages.delete(from);
-    if (page.view === view && !await currentView(view)) return;
     if (page.view === view) page.revision = Math.max(page.revision ?? 0, saved.number);
     say("send-told");
     drafts.delete(from);
+    answerDrafts.delete(from);
     if (page.view === view) {
+      showAnswering();
       if (at("words").value === words) at("words").value = "";
       else if (from === "new") {
         // The advocate edited the box during this send; keep that unsent correction in the created matter.
@@ -416,11 +671,11 @@ async function send(event) {
       if (from === "new") location.hash = saved.matter;
     }
   } catch (refused) {
-    if (refused.status >= 400 && refused.status < 500 && refused.status !== 401) pendingMessages.delete(from);
-    if (refused.status !== 401) say("send-told", `${refused.told} Your message is still in the box.`);
+    if (active() && refused.status >= 400 && refused.status < 500 && refused.status !== 401) pendingMessages.delete(from);
+    if (active() && refused.status !== 401) say("send-told", `${refused.told} Your message is still in the box.`);
   } finally {
     page.sending = false;
-    at("send").disabled = !page.view;
+    at("send").disabled = !page.view || page.masked || at("again").open || !Number.isInteger(page.revision) || !!page.paperStaged;
   }
 }
 
@@ -446,10 +701,14 @@ function retirePrivate() {
   pendingMessages.clear();
   pendingControls.clear();
   drafts.clear();
+  answerDrafts.clear();
+  showAnswering();
   at("words").value = "";
   page.papers?.clear();
   closeReading(false);
   at("conversation").replaceChildren();
+  at("board-body").replaceChildren();
+  at("board").hidden = true;
   at("matters").replaceChildren();
   at("matter-name").textContent = "";
   at("reading-words").replaceChildren();

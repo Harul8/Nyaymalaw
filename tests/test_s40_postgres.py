@@ -16,7 +16,7 @@ from threading import Barrier
 
 import psycopg
 import pytest
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 from nm import installation, matter_store, records, web_page
 from nm.front_door.accounts import Accounts
@@ -188,6 +188,60 @@ def _attach(cluster, files, key, matter):
         db.execute("INSERT INTO public.test_file VALUES (%s,'paper',%s)", (matter, hashlib.sha256(blob).hexdigest()))
 
 
+def test_checkpoint_keeps_checked_question_and_issue_links(target, tmp_path):
+    from nm.checks import Checks
+    from nm.engine import Engine
+    from nm.turn_runner import GoOn
+    from nm.turn_runner.runner import Runner
+    from standins.gateway import Scripted, hand_in, in_order
+    from standins.library import LibraryStandIn
+    from tests.test_s11_review import SEARCH, OPEN, decision
+
+    cluster, key, _, _, store, body, receipt, _ = target
+    account, matter = body["account"], receipt["matter"]
+    def run(output, *assessment):
+        model = Scripted(in_order(output))
+        reader = Scripted(in_order(*assessment), identity="stand-in-review")
+        engine = Engine(store, model, LibraryStandIn(store), Checks(store), GoOn(store), reviewer=reader)
+        task = Runner(store, engine, wait=0).next_work()
+        assert task
+        task.do()
+    run(hand_in("Where is the original register?", form="question"), decision("neutral"))
+    assert store.conversation(account=account, matter=matter)["entries"][-1]["whose"] == "question"
+    sent = store.send(account=account, matter=matter, words="It is held at the receiving desk.",
+                      expected_revision=1, request=identifiers.new("request"))
+    assert sent["entry"] == "M3"
+    answer = json.loads(hand_in("The receiving desk holds the register [M3]."))
+    answer["projection"] = {
+        "resolutions": [{"question": "M2", "answer": "M3"}],
+        "issues": [{"name": "Original register", "state": "current", "priority": 1,
+                    "standing": "The advocate reports where it is held [M3]."}],
+    }
+    run(json.dumps(answer), SEARCH, OPEN, decision("full"))
+    files, package, backup_key = tmp_path / "files", tmp_path / "package", Key.new()
+    _attach(cluster, files, key, matter)
+    with cluster.admin(cluster.database) as db:
+        assert db.execute("SELECT question,answer,reply FROM matters.checked_answer").fetchall() == [(2, 3, 4)]
+        assert db.execute("SELECT version,reply,priority FROM matters.dispute WHERE priority IS NOT NULL").fetchall() == [(2, 4, 1)]
+    publish(cluster, package, backup_key, files, lambda: {}, store_key=key)
+    intact = package.read_bytes()
+    with cluster.admin(cluster.database) as db:
+        db.execute("UPDATE matters.checked_answer SET answer=1")
+    with pytest.raises(Failure, match="store.backup_failed"):
+        publish(cluster, package, backup_key, files, lambda: {}, store_key=key)
+    assert package.read_bytes() == intact
+    with cluster.admin(cluster.database) as db:
+        db.execute("UPDATE matters.checked_answer SET answer=3")
+        db.execute("UPDATE matters.dispute SET reply=2 WHERE priority IS NOT NULL")
+    with pytest.raises(Failure, match="store.backup_failed"):
+        publish(cluster, package, backup_key, files, lambda: {}, store_key=key)
+    assert package.read_bytes() == intact
+    restored, _ = restore(cluster, package, backup_key, store_key=key)
+    with restored.admin(restored.database) as db:
+        assert db.execute("SELECT question,answer,reply FROM matters.checked_answer").fetchall() == [(2, 3, 4)]
+        assert db.execute("SELECT version,reply,priority FROM matters.dispute WHERE priority IS NOT NULL").fetchall() == [(2, 4, 1)]
+
+
 def test_snapshot_links_and_storage(target, tmp_path):
     cluster, key, accounts, kept, store, body, receipt, session = target
     files, package, backup_key = tmp_path / "files", tmp_path / "package", Key.new()
@@ -278,8 +332,17 @@ def test_checkpoint_refuses_invalid_input_links_and_positions(target, tmp_path):
             db.execute("UPDATE matters.about SET version=version-1")
     restored, _ = restore(cluster, package, backup_key)
     with closing(MatterStore.on_target(restored.target("matters"), key)) as recovered:
+        assert recovered.waiting()["turns"] == []
         for found, expected in ((receipt, [MARKER, "Corrected delivery"]), (control, ["Unaffected control"])):
-            entries = recovered.read_inbox(account=actor, turn=found["turn"],
+            scope = dict(account=actor, matter=found["matter"])
+            assert recovered.open(**scope)["turn"] == "stopped"
+            assert [entry["words"] for entry in recovered.conversation(**scope)["entries"]] == expected
+            claim = recovered.claim(account=actor, turn=found["turn"], worker=identifiers.new("job"), seconds=120)
+            assert claim["got"] == "already taken"
+            assert recovered.continue_(**scope, request=identifiers.new("request")) == {"turn": found["turn"], "state": "waiting"}
+            claim = recovered.claim(account=actor, turn=found["turn"], worker=identifiers.new("job"), seconds=120)
+            assert claim["got"] == "claimed"
+            entries = recovered.read_inbox(account=actor, turn=found["turn"], hold=claim["hold"],
                                            step=identifiers.step_name(found["turn"], "lead", 1))["entries"]
             assert [entry["words"] for entry in entries] == expected
             assert [entry["words"] for entry in recovered.conversation(account=actor, matter=found["matter"])["entries"]] == expected
@@ -602,10 +665,13 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
             expect(second.locator(".nms .reply")).to_have_count(1, timeout=20000)
             _screenshot(second, "S37-target-B-control" + suffix)
             attempts, held = [], []
+            permit_retry = False
 
             def lose_ack(route):
                 attempts.append(route.request.post_data_json)
-                if len(attempts) == 1:
+                if permit_retry:
+                    route.continue_()
+                elif len(attempts) == 1:
                     assert route.fetch().ok
                     route.abort("failed")
                 else:
@@ -631,10 +697,30 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
         with cluster.admin(cluster.database) as db:
             assert _inventory(db) == before
         with _target_pair(cluster, root, port, current, force_busy=force_busy):
-            held[0].continue_()
+            # Reversal can outlast the browser's bounded confirmation window.
+            # Keep each automatic retry's reply unavailable until its actual
+            # deadline, then allow the advocate to retry the retained draft.
+            expect(first.locator("#send-told")).to_contain_text("Retry it unchanged", timeout=20000)
+            expect(first.get_by_label("Write to NM")).to_have_value(M1)
+            expect(first.locator(".yours .words")).to_have_count(0)
+            expect(first.get_by_role("button", name="Send")).to_be_enabled()
+            automatic = len(attempts)
+            assert 2 <= automatic <= 3 and attempts == [attempts[0]] * automatic
+            assert len(held) == automatic - 1
+            for expired in held:
+                # Chromium already cancelled the unconfirmed request, as in
+                # the bounded read case. Release test interception only.
+                assert expired.request.failure == "net::ERR_ABORTED"
+                try:
+                    expired.abort()
+                except Error:
+                    assert expired.request.failure == "net::ERR_ABORTED"
+            _screenshot(first, "S37-target-A-retry-required" + suffix)
+            permit_retry = True
+            first.get_by_role("button", name="Send").click()
             expect(first.locator(".yours .words")).to_have_text([M1], timeout=20000)
             expect(first.locator(".nms .reply")).to_have_count(1, timeout=20000)
-            assert len(attempts) == 2 and attempts[0] == attempts[1]
+            assert len(attempts) == automatic + 1 and attempts == [attempts[0]] * (automatic + 1)
             first.reload()
             expect(first.locator(".yours .words")).to_have_text([M1])
             expect(first.locator(".nms .reply")).to_have_count(1)
@@ -680,7 +766,7 @@ def test_race_append_reply_and_deletion(target):
     assert sorted(_race(append)) == ["M2", "stale"]
     turn = first["turn"]
     hold = store.claim(account=actor, turn=turn, worker=identifiers.new("job"), seconds=60)["hold"]
-    inbox = lambda n: store.read_inbox(account=actor, turn=turn, step=identifiers.step_name(turn, "lead", n))
+    inbox = lambda n: store.read_inbox(account=actor, turn=turn, hold=hold, step=identifiers.step_name(turn, "lead", n))
     assert len(inbox(1)["entries"]) == 2
     answer = _answer(actor, turn, hold, 2, "First answer")
     correction = _send_to(**scope, text="Correction", revision=2)
@@ -850,7 +936,7 @@ def test_it3_pg_second_writer_acknowledges_before_worker_final_check(target):
     hold = store.claim(account=actor, turn=turn, worker=identifiers.new("job"), seconds=60)["hold"]
 
     def read(n):
-        return store.read_inbox(account=actor, turn=turn, step=identifiers.step_name(turn, "lead", n))["entries"]
+        return store.read_inbox(account=actor, turn=turn, hold=hold, step=identifiers.step_name(turn, "lead", n))["entries"]
 
     assert read(1)[0]["words"] == MARKER
     correction = _send_to(actor, matter, "Correction recorded before save", 1)

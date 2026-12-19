@@ -10,7 +10,7 @@ from nm.shared.database import Shape
 
 NAME = "matters.db"
 
-SHAPE = Shape("matters", 4, """
+SHAPE = Shape("matters", 6, """
 CREATE TABLE matter (
   id TEXT NOT NULL PRIMARY KEY, account TEXT NOT NULL, title BLOB, began TEXT NOT NULL, last_message TEXT NOT NULL,
   last_opened TEXT, changes INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0,
@@ -30,7 +30,12 @@ CREATE TRIGGER entry_goes_only_with_its_matter BEFORE DELETE ON entry
 
 CREATE TABLE reply (
   matter TEXT NOT NULL, number INTEGER NOT NULL, form TEXT NOT NULL, instructions TEXT NOT NULL, models TEXT NOT NULL, library TEXT,
-  stamp TEXT NOT NULL, PRIMARY KEY (matter, number), FOREIGN KEY (matter, number) REFERENCES entry (matter, number)) STRICT;
+  stamp TEXT NOT NULL, projection BLOB, PRIMARY KEY (matter, number), FOREIGN KEY (matter, number) REFERENCES entry (matter, number)) STRICT;
+
+CREATE TABLE checked_answer (
+  matter TEXT NOT NULL, question INTEGER NOT NULL, answer INTEGER NOT NULL, reply INTEGER NOT NULL,
+  PRIMARY KEY (matter, question), FOREIGN KEY (matter, question) REFERENCES entry (matter, number),
+  FOREIGN KEY (matter, answer) REFERENCES entry (matter, number), FOREIGN KEY (matter, reply) REFERENCES reply (matter, number)) STRICT;
 
 CREATE TABLE turn (
   id TEXT NOT NULL PRIMARY KEY, matter TEXT NOT NULL REFERENCES matter, account TEXT NOT NULL, entry INTEGER NOT NULL,
@@ -56,16 +61,24 @@ CREATE TABLE inbox (
   matter TEXT NOT NULL, entry INTEGER NOT NULL, turn TEXT NOT NULL REFERENCES turn, step TEXT,
   PRIMARY KEY (matter, entry), FOREIGN KEY (matter, entry) REFERENCES entry (matter, number)) STRICT;
 
+CREATE TABLE recovery_revision (
+  matter TEXT NOT NULL REFERENCES matter, revision INTEGER NOT NULL, entry_id TEXT NOT NULL,
+  original_request TEXT NOT NULL, accepted_at TEXT NOT NULL, answers TEXT, digest TEXT NOT NULL, proof TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('missing', 'resupplied')), observed_at TEXT NOT NULL, resupplied_at TEXT,
+  PRIMARY KEY (matter, revision), UNIQUE (matter, original_request)) STRICT;
+CREATE UNIQUE INDEX one_missing_recovery_revision ON recovery_revision(matter) WHERE state='missing';
+
 CREATE TABLE passage (
-  matter TEXT NOT NULL REFERENCES matter, kind TEXT NOT NULL CHECK (kind IN ('P', 'J', 'C')), number INTEGER NOT NULL,
+  matter TEXT NOT NULL REFERENCES matter, kind TEXT NOT NULL CHECK (kind IN ('P', 'J', 'C', 'S')), number INTEGER NOT NULL,
   place TEXT NOT NULL, source TEXT NOT NULL, document TEXT NOT NULL, held_as BLOB NOT NULL, points_to BLOB NOT NULL,
   words BLOB NOT NULL, library TEXT NOT NULL, at TEXT NOT NULL, stamp TEXT NOT NULL,
+  qualified_review TEXT CHECK (kind='S' OR qualified_review IS NULL),
   PRIMARY KEY (matter, kind, number, place), UNIQUE (matter, kind, source)) STRICT;
 
 CREATE TABLE dispute (
   matter TEXT NOT NULL REFERENCES matter, number INTEGER NOT NULL, version INTEGER NOT NULL, name BLOB NOT NULL,
   named TEXT NOT NULL, standing BLOB, reply INTEGER, state TEXT NOT NULL CHECK (state IN ('proposed', 'current', 'removed')),
-  at TEXT NOT NULL, stamp TEXT NOT NULL, PRIMARY KEY (matter, number, version)) STRICT;
+  at TEXT NOT NULL, stamp TEXT NOT NULL, priority INTEGER CHECK (priority IS NULL OR priority > 0), PRIMARY KEY (matter, number, version)) STRICT;
 
 CREATE TABLE shown (
   matter TEXT NOT NULL REFERENCES matter, label TEXT NOT NULL, turn TEXT NOT NULL REFERENCES turn, step TEXT NOT NULL,

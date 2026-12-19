@@ -139,7 +139,7 @@ def test_a_reply_gives_what_it_cites_by_name_and_each_source_can_be_opened(store
     about = {"account": advocate.account, "matter": sent["matter"]}
     store.give_out(**about, library="acts 1", passages=[A_SECTION])
     hold = claim(store, sent, advocate.account)["hold"]
-    store.read_inbox(account=advocate.account, turn=sent["turn"], step=identifiers.step_name(sent["turn"], "lead", 1))
+    store.read_inbox(account=advocate.account, turn=sent["turn"], hold=hold, step=identifiers.step_name(sent["turn"], "lead", 1))
     store.save_reply(account=advocate.account, turn=sent["turn"], hold=hold, expected_revision=1, words="So it is [M1, P1], and again [P1]. Never given: [P9].",
                      form="short answer", name=None,
                      instructions=["a" * 64], models=["stand-in"], request=identifiers.new("request"))
@@ -284,11 +284,11 @@ def test_every_strict_field_is_refused_when_it_is_wrong_and_the_refusal_names_it
 def _right(kind):
     """Some value that fits, found by trying one of each sort."""
     turn = identifiers.new("turn")
-    for value in ("some words", identifiers.new("paper"), identifiers.new("user"), identifiers.new("matter"), turn, identifiers.new("request"), identifiers.new("job"), identifiers.new("event"),
-                  identifiers.step_name(turn, "lead", 1), "M1", "P1", "X1", "C1", 1, ["M1"], "new", "P", "waiting",
+    for value in ("some words", identifiers.new("paper"), identifiers.new("user"), identifiers.new("matter"), turn, identifiers.new("request"), identifiers.new("job"), identifiers.new("event"), identifiers.new("entry"), clock.now(),
+                  identifiers.step_name(turn, "lead", 1), "M1", "P1", "X1", "C1", "S1.1", "D1.1", 1, True, ["M1"], "new", "P", "waiting",
                   "store.busy", "17", "short answer", "started", "stop", "neutral", "a" * 64, ["a" * 64], ["a-model"],
                   [identifiers.step_name(turn, "review-source", 1, 1, 1)], [A_SECTION],
-                  [{"length": 1, "digest": "a" * 64}], [identifiers.new("paper")]):
+                  [{"length": 1, "digest": "a" * 64}], [identifiers.new("paper")], "question", "seal", [{"anchor": "D1.1"}], ["S1.1"], {}):
         if kind.problem(value) is None:
             return value
     raise AssertionError(kind.says)

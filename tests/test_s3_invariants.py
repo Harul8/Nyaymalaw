@@ -134,7 +134,7 @@ def test_it3_two_real_handles_reconcile_correction_at_final_write(disk):
     sent = store.send(**_new(owner))
     matter, turn = sent["matter"], sent["turn"]
     hold = store.claim(account=owner, turn=turn, worker=identifiers.new("job"), seconds=120)["hold"]
-    assert [one["words"] for one in store.read_inbox(account=owner, turn=turn, step=identifiers.step_name(turn, "lead", 1))["entries"]] == [A]
+    assert [one["words"] for one in store.read_inbox(account=owner, turn=turn, hold=hold, step=identifiers.step_name(turn, "lead", 1))["entries"]] == [A]
     second = open_store(folder, key)
     try:
         offered = asked_by_card(second)
@@ -147,8 +147,8 @@ def test_it3_two_real_handles_reconcile_correction_at_final_write(disk):
             "saved": "no", "state": "running", "stale": "yes"}
         assert _rows(folder, "matters.db", "SELECT count(*) FROM reply") == [(0,)]
         step = identifiers.step_name(turn, "lead", 2)
-        correction = store.read_inbox(account=owner, turn=turn, step=step)
-        assert correction == store.read_inbox(account=owner, turn=turn, step=step)
+        correction = store.read_inbox(account=owner, turn=turn, hold=hold, step=step)
+        assert correction == store.read_inbox(account=owner, turn=turn, hold=hold, step=step)
         assert [one["words"] for one in correction["entries"]] == [CORRECTION]
         reply = _answer(owner, turn, hold, 2, "Corrected answer")
         assert store.save_reply(**reply) == store.save_reply(**reply) == {"saved": "yes", "state": "done", "entry": "M3"}

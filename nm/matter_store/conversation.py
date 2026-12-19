@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import json
+import secrets
 import sqlite3
 from typing import Any
 
-from nm.matter_store.cards import H3, H16, H26, H28, H68
+from nm.matter_store.cards import H3, H16, H26, H27, H28, H68
 from nm.matter_store.shared import Answer, moment_now, refused, stamp
 from nm.matter_store.turns import Turns
-from nm.shared import identifiers, labels
+from nm.shared import clock, identifiers, labels
 from nm.shared.failures import Failure
+from nm.shared.projection import candidate_fingerprint, projection_text
 
 
 class Conversation(Turns):
@@ -19,8 +21,11 @@ class Conversation(Turns):
         self.send = self._writes(H3, "send", self._send)
         self.send_in_view = self._writes(H3, "send_in_view", self._send)
         self.read_inbox = self._writes(H16, "read_inbox", self._read_inbox)
+        self.protected_text_revision = self._reads(H16, "protected_text_revision", self._protected_text_revision)
+        self.restore_text_revision = self._writes(H16, "restore_text_revision", self._restore_text_revision)
         self.save_reply = self._writes(H26, "save_reply", self._save_reply)
         self.issue_checked = self._writes(H26, "issue_checked", self._issue_checked)
+        self.ask_question = self._writes(H27, "ask_question", self._ask_question)
         self.assign_review = self._writes(H68, "assign_review", self._assign_review)
         self.record_review = self._writes(H68, "record_review", self._record_review)
         self.save_step = self._writes(H28, "save_step", self._save_step)
@@ -33,15 +38,22 @@ class Conversation(Turns):
         return db.execute("SELECT coalesce(max(number), 0) + 1 FROM entry WHERE matter = ?", (matter,)).fetchone()[0]
 
     def _add_entry(self, db: sqlite3.Connection, matter: str, number: int, whose: str, words: str, turn: str, *,
-                   answers: int | None = None) -> None:
+                   answers: int | None = None, entry_id: str | None = None, accepted_at: str | None = None) -> None:
         db.execute("INSERT INTO entry (matter, number, id, whose, words, at, turn, answers, change, stamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                   (matter, number, identifiers.new("entry"), whose, self._lock(words, matter, "entry", number, "words"), moment_now(), turn,
+                   (matter, number, entry_id or identifiers.new("entry"), whose, self._lock(words, matter, "entry", number, "words"), accepted_at or moment_now(), turn,
                     answers, self._next_change(db, matter), stamp()))
+
+    @staticmethod
+    def _answer_links(db: sqlite3.Connection, matter: str) -> dict[int, int]:
+        """Actual advocate answers and later checked links, without rewriting either entry."""
+        return {row["question"]: row["answer"] for row in db.execute(
+            "SELECT answers AS question,number AS answer FROM entry WHERE matter=? AND whose='message' AND answers IS NOT NULL "
+            "UNION ALL SELECT question,answer FROM checked_answer WHERE matter=?", (matter, matter))}
 
     # ------------------------------------------------------------------------------------------ H3, add to the conversation ---
 
     def _send(self, db: sqlite3.Connection, *, account: str, matter: str, words: str, expected_revision: int,
-              answers: str | None = None) -> Answer:
+              answers: str | None = None, with_papers: bool = False) -> Answer:
         if not words.strip():
             raise refused("H3 send", "words", "there is nothing in the message", "Send some words.")
         current = 0 if matter == "new" else self._inbox_revision(db, matter)
@@ -56,15 +68,30 @@ class Conversation(Turns):
             self._owned(db, account, matter)
             # A new message brings an archived matter back (FR-59).
             db.execute("UPDATE matter SET last_message = ?, state = 'current' WHERE id = ?", (now, matter))
+        missing = self._missing_revision(db, matter)
+        if missing:
+            digest = self._text_digest(account, matter, missing["revision"], missing["entry_id"], words, answers)
+            if with_papers or not secrets.compare_digest(digest, missing["digest"]):
+                raise refused("H3 send", "words", "a previously accepted input is missing after recovery",
+                              "Resupply its original text and linked answer before continuing.")
         question = labels.read(answers).number if answers else None
         if question is not None and not db.execute("SELECT 1 FROM entry WHERE matter = ? AND number = ? AND whose = 'question'",
                                                    (matter, question)).fetchone():
             raise refused("H3 send", "answers", "this is not a question NM asked in this matter", "Name the question by its label.")
+        if question is not None and question in self._answer_links(db, matter):
+            raise refused("H3 send", "answers", "this question has already been answered",
+                          "Send any correction as a new message.")
 
         number = self._next_number(db, matter)
+        if missing and number != missing["revision"]:
+            raise Failure("handover.refused", kind="MissingRevision")
         open_turn = db.execute("SELECT * FROM turn WHERE matter = ? AND state <> 'done'", (matter,)).fetchone()
         turn = open_turn["id"] if open_turn else identifiers.new("turn")
-        self._add_entry(db, matter, number, "message", words, turn, answers=question)
+        self._add_entry(db, matter, number, "message", words, turn, answers=question,
+                        entry_id=missing["entry_id"] if missing else None, accepted_at=missing["accepted_at"] if missing else None)
+        if missing:
+            db.execute("UPDATE recovery_revision SET state='resupplied',resupplied_at=? WHERE matter=? AND revision=?",
+                       (now, matter, missing["revision"]))
         if open_turn is None:
             self._start_turn(db, turn, matter, account, number)
         elif open_turn["state"] == "paused":
@@ -77,8 +104,17 @@ class Conversation(Turns):
 
     # ------------------------------------------------------------------------------------------------------- H16, the inbox ---
 
-    def _read_inbox(self, db: sqlite3.Connection, *, account: str, turn: str, step: str) -> Answer:
-        matter = self._owned_turn(db, account, turn)["matter"]
+    def _read_inbox(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, step: str) -> Answer:
+        row = self._owned_turn(db, account, turn)
+        matter = row["matter"]
+        if not self._holds(row, hold):
+            raise Failure("handover.refused", kind="InboxWorkerChanged")
+        if self._missing_revision(db, matter):
+            raise Failure("handover.refused", kind="MissingRevision")
+        if (not step.startswith(turn + "/lead/") or len(step.split("/")) != 3
+                or not step.rsplit("/", 1)[1].isdecimal()):
+            raise refused("H16 read_inbox", "step", "this is not a lead step of the current turn",
+                          "Use the current turn's own lead step.")
         # A step that is done reads nothing new when the turn is run again: what came since would then never reach the lead.
         db.execute("UPDATE inbox SET step = ? WHERE turn = ? AND step IS NULL "
                    "AND NOT EXISTS (SELECT 1 FROM step WHERE turn = ? AND name = ? AND state = 'done')", (step, turn, turn, step))
@@ -86,6 +122,97 @@ class Conversation(Turns):
                           "WHERE inbox.turn = ? AND inbox.step = ? ORDER BY entry.number", (turn, step)).fetchall()
         return {"entries": [{"label": f"M{row['number']}", "answers": f"M{row['answers']}" if row["answers"] else None,
                              "words": self._unlock(row["words"], matter, "entry", row["number"], "words")} for row in rows]}
+
+    # The independently retained position contains only keyed identity and
+    # receipt metadata. The synthetic recovery exercise retains no input text.
+    def _text_digest(self, account: str, matter: str, revision: int, entry_id: str, words: str, answers: str | None) -> str:
+        return self._key.fingerprint("accepted text input", account, matter, str(revision), entry_id, words, answers or "")
+
+    def _position_proof(self, account: str, matter: str, *, revision: int, entry_id: str, original_request: str,
+                        accepted_at: str, answers: str | None, digest: str) -> str:
+        return self._key.fingerprint("protected text position", account, matter, str(revision), entry_id, original_request,
+                                     accepted_at, answers or "", digest)
+
+    def _protected_text_revision(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
+        self._owned(db, account, matter)
+        revision = self._inbox_revision(db, matter)
+        row = db.execute("SELECT * FROM entry WHERE matter=? AND number=? AND whose='message'", (matter, revision)).fetchone()
+        if not row or self._missing_revision(db, matter):
+            raise Failure("handover.refused", kind="MissingRevision")
+        words = self._unlock(row["words"], matter, "entry", revision, "words")
+        answers = f"M{row['answers']}" if row["answers"] else None
+        digest = self._text_digest(account, matter, revision, row["id"], words, answers)
+        recovered = db.execute("SELECT * FROM recovery_revision WHERE matter=? AND revision=? AND state='resupplied'", (matter, revision)).fetchone()
+        if recovered:
+            if (recovered["entry_id"], recovered["accepted_at"], recovered["answers"], recovered["digest"]) != (
+                    row["id"], row["at"], answers, digest):
+                raise Failure("store.file_damaged", kind="RecoveryProof")
+            return {name: recovered[name] for name in ("revision", "entry_id", "original_request", "answers", "digest", "proof")} | {
+                "accepted_at": clock.read(recovered["accepted_at"])}
+        operation = None
+        for receipt in db.execute("SELECT number,answer FROM request WHERE account=? AND card='H3 send' ORDER BY at DESC", (account,)):
+            try:
+                saved = json.loads(receipt["answer"])
+                result = saved["result"]
+                if (result.get("matter"), result.get("entry"), result.get("turn")) != (matter, f"M{revision}", row["turn"]):
+                    continue
+                expected = self._result_digest(account, receipt["number"], H3, "send", saved["payload"], result, saved["revision"])
+                if not secrets.compare_digest(expected, saved["digest"]):
+                    raise Failure("store.file_damaged", kind="ReceiptUnverified")
+                operation = receipt["number"]
+                break
+            except (ValueError, TypeError, KeyError, AttributeError):
+                raise Failure("store.file_damaged", kind="ReceiptUnverified") from None
+        if operation is None:
+            # A paper submission needs its own protected range manifest. Do
+            # not infer that a text-only proof represents that submission.
+            raise Failure("handover.refused", kind="UnprotectedInput")
+        position = {"revision": revision, "entry_id": row["id"], "original_request": operation,
+                    "accepted_at": row["at"], "answers": answers, "digest": digest}
+        proof = self._position_proof(account, matter, **position)
+        return {**position, "accepted_at": clock.read(position["accepted_at"]), "proof": proof}
+
+    def _restore_text_revision(self, db: sqlite3.Connection, *, account: str, matter: str, proof: str,
+                               accepted_at, **position: Any) -> Answer:
+        self._owned(db, account, matter)
+        position = {**position, "answers": position.get("answers"), "accepted_at": clock.written(accepted_at)}
+        if not secrets.compare_digest(self._position_proof(account, matter, **position), proof):
+            raise Failure("handover.refused", kind="RecoveryProof")
+        revision = position["revision"]
+        if revision < self._inbox_revision(db, matter):
+            raise Failure("handover.refused", kind="RecoveryProof")
+        prior = db.execute("SELECT * FROM recovery_revision WHERE matter=? ORDER BY revision DESC LIMIT 1", (matter,)).fetchone()
+        if prior and (prior["revision"] > revision or (prior["revision"] == revision and prior["proof"] != proof)):
+            raise Failure("handover.refused", kind="RecoveryProof")
+        if prior and prior["state"] == "missing" and prior["revision"] != revision:
+            raise Failure("handover.refused", kind="MissingRevision")
+        local = db.execute("SELECT id,at,words,answers FROM entry WHERE matter=? AND number=? AND whose='message'",
+                           (matter, revision)).fetchone()
+        if local:
+            words = self._unlock(local["words"], matter, "entry", revision, "words")
+            answer = f"M{local['answers']}" if local["answers"] else None
+            actual = self._text_digest(account, matter, revision, local["id"], words, answer)
+            if (local["id"], local["at"], answer, actual) == (
+                    position["entry_id"], position["accepted_at"], position["answers"], position["digest"]):
+                if prior and prior["state"] == "missing":
+                    db.execute("UPDATE recovery_revision SET state='resupplied',resupplied_at=? WHERE matter=? AND revision=?",
+                               (moment_now(), matter, revision))
+                    self._next_change(db, matter)
+                return {"state": "current"}
+        if prior and prior["proof"] == proof and prior["state"] == "missing":
+            return {"state": "missing"}
+        db.execute("""INSERT INTO recovery_revision VALUES (?,?,?,?,?,?,?,?,'missing',?,NULL)
+                      ON CONFLICT(matter,revision) DO UPDATE SET entry_id=excluded.entry_id,
+                      original_request=excluded.original_request,accepted_at=excluded.accepted_at,answers=excluded.answers,
+                      digest=excluded.digest,proof=excluded.proof,state='missing',observed_at=excluded.observed_at,resupplied_at=NULL""",
+                   (matter, revision, position["entry_id"], position["original_request"], position["accepted_at"],
+                    position["answers"], position["digest"], proof, moment_now()))
+        active = db.execute("SELECT * FROM turn WHERE matter=? AND state IN ('waiting','running')", (matter,)).fetchone()
+        if active:
+            self._change_turn(db, active, state="paused", code="handover.refused", worker=None, held_until=None)
+        else:
+            self._next_change(db, matter)
+        return {"state": "missing"}
 
     # ------------------------------------------------------------------------------------------------------ H28, save a step ---
 
@@ -152,8 +279,83 @@ class Conversation(Turns):
 
     # ---------------------------------------------------------------------------------------------------- H26, save the reply ---
 
+    def _projection_issues(self, db: sqlite3.Connection, matter: str, projection: dict) -> list[tuple[dict, Any]]:
+        updates, named = [], set()
+        for issue in projection.get("issues") or []:
+            existing, name = issue.get("label"), issue.get("name")
+            if bool(existing) == bool(name) or not issue["standing"].strip():
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+            if existing:
+                row = db.execute("SELECT * FROM dispute WHERE matter=? AND number=? ORDER BY version DESC LIMIT 1",
+                                 (matter, labels.read(existing).number)).fetchone()
+                if not row or (issue["state"] == "removed" and row["state"] == "proposed"):
+                    raise Failure("handover.refused", kind="ProjectionInvalid")
+                identity = row["named"]
+            else:
+                if not name.strip() or issue["state"] != "current":
+                    raise Failure("handover.refused", kind="ProjectionInvalid")
+                identity = self._key.fingerprint(matter, "X", " ".join(name.split()))
+                row = db.execute("SELECT * FROM dispute WHERE matter=? AND named=? ORDER BY version DESC LIMIT 1",
+                                 (matter, identity)).fetchone()
+            if identity in named:
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+            named.add(identity)
+            updates.append((issue, row))
+        return updates
+
+    def _validate_projection(self, db: sqlite3.Connection, matter: str, revision: int, words: str, projection: dict | None) -> None:
+        supplied = {label for point in labels.cited_in(words) for label in point.cites if label.startswith("S")}
+        if supplied:
+            answers = self._answer_links(db, matter)
+            for link in (projection or {}).get("resolutions") or []:
+                answers[labels.read(link["question"]).number] = labels.read(link["answer"]).number
+            for label in supplied:
+                source = self._stands_for(db, matter, label)
+                if source and source.get("warning_question") and answers.get(labels.read(source["warning_question"]).number) != labels.read(
+                        source["assurance_message"]).number:
+                    raise Failure("handover.refused", kind="ProjectionInvalid")
+        if not projection:
+            return
+        self._projection_issues(db, matter, projection)
+        existing = self._answer_links(db, matter)
+        for link in projection.get("resolutions") or []:
+            question, answer = labels.read(link["question"]).number, labels.read(link["answer"]).number
+            if question in existing or not question < answer <= revision:
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+            asked = db.execute("SELECT whose FROM entry WHERE matter=? AND number=?", (matter, question)).fetchone()
+            given = db.execute("SELECT whose FROM entry WHERE matter=? AND number=?", (matter, answer)).fetchone()
+            if not asked or asked["whose"] != "question" or not given or given["whose"] != "message":
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+            existing[question] = answer
+        reply_cites = {label for point in labels.cited_in(words) for label in point.cites}
+        for point in labels.cited_in(projection_text(projection | {"resolutions": []})):
+            if point.misread or any(label not in reply_cites or self._stands_for(db, matter, label) is None for label in point.cites):
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+        for issue in projection.get("issues") or []:
+            if not any(label[0] != "X" and self._stands_for(db, matter, label)["points_to"] not in ("NM's reply", "NM's question")
+                       for point in labels.cited_in(issue["standing"]) for label in point.cites):
+                raise Failure("handover.refused", kind="ProjectionInvalid")
+
+    def _commit_projection(self, db: sqlite3.Connection, account: str, matter: str, number: int, projection: dict) -> None:
+        for issue, row in self._projection_issues(db, matter, projection):
+            if row is None:
+                label = self._name_dispute(db, account=account, matter=matter, name=issue["name"])["label"]
+                row = db.execute("SELECT * FROM dispute WHERE matter=? AND number=? ORDER BY version DESC LIMIT 1",
+                                 (matter, labels.read(label).number)).fetchone()
+            version = row["version"] + 1
+            identity = row["number"]
+            name = self._unlock(row["name"], matter, "dispute", identity, row["version"], "name")
+            db.execute("INSERT INTO dispute (matter,number,version,name,named,standing,reply,state,at,stamp,priority) "
+                       "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       (matter, identity, version, self._lock(name, matter, "dispute", identity, version, "name"),
+                        row["named"], self._lock(issue["standing"], matter, "dispute", identity, version, "standing"),
+                        number, issue["state"], moment_now(), stamp(), issue["priority"]))
+        for link in projection.get("resolutions") or []:
+            db.execute("INSERT INTO checked_answer VALUES (?,?,?,?)",
+                       (matter, labels.read(link["question"]).number, labels.read(link["answer"]).number, number))
+
     def _assign_review(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int,
-                       words: str, form: str, setting: str, step: str) -> Answer:
+                       words: str, form: str, setting: str, step: str, projection: dict | None = None) -> Answer:
         row = self._owned_turn(db, account, turn)
         matter = row["matter"]
         if not self._holds(row, hold):
@@ -167,7 +369,8 @@ class Conversation(Turns):
         except ValueError:
             raise Failure("handover.refused", kind="ReviewMissing") from None
         name = identifiers.step_name(turn, "review-assignment", lead_round)
-        candidate = self._key.fingerprint(matter, turn, str(expected_revision), form, "advocate", words)
+        self._validate_projection(db, matter, expected_revision, words, projection)
+        candidate = candidate_fingerprint(self._key, matter, turn, expected_revision, form, words, projection)
         assignment = self._key.fingerprint("independent reading", candidate, setting, name)
         prior = db.execute("SELECT state,produced FROM step WHERE turn=? AND name=?", (turn, name)).fetchone()
         if prior:
@@ -181,7 +384,8 @@ class Conversation(Turns):
 
     def _record_review(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int,
                        words: str, form: str, lead_models: list[str], reader: str, setting: str,
-                       step: str, mode: str, inspections: list[str], findings: str) -> Answer:
+                       step: str, mode: str, inspections: list[str], findings: str, supplied: list[str] | None = None,
+                       projection: dict | None = None) -> Answer:
         row = self._owned_turn(db, account, turn)
         matter = row["matter"]
         actual_leads = {one[0] for one in db.execute("SELECT DISTINCT model FROM step WHERE turn=? AND name LIKE ? AND state='done' AND model IS NOT NULL",
@@ -198,7 +402,7 @@ class Conversation(Turns):
             number = int(reading_round)
             if (belongs, role) != (turn, "review") or not lead_round.isdecimal() or not 1 <= number <= 300:
                 raise ValueError
-            candidate = self._key.fingerprint(matter, turn, str(expected_revision), form, "advocate", words)
+            candidate = candidate_fingerprint(self._key, matter, turn, expected_revision, form, words, projection)
             name = identifiers.step_name(turn, "review-assignment", lead_round)
             assignment = db.execute("SELECT state,produced FROM step WHERE turn=? AND name=?", (turn, name)).fetchone()
             expected = self._key.fingerprint("independent reading", candidate, setting, name)
@@ -207,9 +411,13 @@ class Conversation(Turns):
                 raise ValueError
             raw = json.loads(self._unlock(review["produced"], matter, "step", step, "produced"))
             decision = json.loads(raw["output"])
-            if (raw["asks"] or decision != {"mode": mode, "outcome": "pass", "findings": findings}):
+            expected_decision = {"mode": mode, "outcome": "pass", "findings": findings}
+            if "supplied" in decision:
+                expected_decision["supplied"] = supplied
+            if raw["asks"] or decision != expected_decision:
                 raise ValueError
             kinds = set()
+            exact_supplied = set()
             actual = {}
             for round_no in range(1, number):
                 prior_name = identifiers.step_name(turn, "review", lead_round, round_no)
@@ -235,26 +443,45 @@ class Conversation(Turns):
                     raise ValueError
                 if answer.get("complete") is True:
                     kinds.add(ask["tool"])
+                    if ask["tool"] == "read_exactly":
+                        selected = json.loads(ask["given"]).get("label")
+                        if selected and selected.startswith("S") and selected in answer["labels"]:
+                            exact_supplied.update(label for label in answer["labels"] if label.startswith("S"))
+            all_words = words + "\n\n" + projection_text(projection)
+            cited_supplied = {label for point in labels.cited_in(all_words) for label in point.cites if label.startswith("S")}
+            eligible = supplied or []
+            if set(eligible) != cited_supplied or len(eligible) != len(cited_supplied) or (eligible and "supplied" not in decision):
+                raise ValueError
+            if cited_supplied and (mode != "full" or not cited_supplied <= exact_supplied
+                                   or any((found := self._stands_for(db, matter, label)) is None or found["historical"]
+                                          for label in cited_supplied)):
+                raise ValueError
             if mode == "full" and not {"search_the_library", "read_exactly"} <= kinds:
                 raise ValueError
-            if mode == "neutral" and (form in ("full advice", "chronology", "draft") or "[C" in words):
+            if mode == "neutral" and (form in ("full advice", "chronology", "draft") or "[C" in all_words):
                 raise ValueError
         except (ValueError, TypeError, KeyError, IndexError):
             raise Failure("handover.refused", kind="ReviewMissing") from None
-        evidence = json.dumps({"step": step, "inspections": inspections, "findings": findings, "lead_models": sorted(actual_leads), "mode": mode, "hold": hold})
+        evidence = json.dumps({"step": step, "inspections": inspections, "findings": findings, "lead_models": sorted(actual_leads),
+                               "mode": mode, "hold": hold, "supplied": sorted(eligible)})
         receipt = self._key.fingerprint("review", candidate, reader, setting, evidence)
         db.execute("INSERT INTO review_assessment VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                    (receipt, matter, turn, expected_revision, candidate, reader, setting,
                     self._lock(evidence, matter, turn, receipt), moment_now()))
         return {"receipt": receipt}
 
-    def _issue_checked(self, db: sqlite3.Connection, *, review: str, **fields: Any) -> Answer:
+    def _issue_checked(self, db: sqlite3.Connection, *, review: str, question: bool = False,
+                       projection: dict | None = None, **fields: Any) -> Answer:
+        if (fields["form"] == "question") != question:
+            raise Failure("handover.refused", kind="QuestionReceiptMissing")
         row = self._owned_turn(db, fields["account"], fields["turn"])
+        if self._missing_revision(db, row["matter"]):
+            raise Failure("handover.refused", kind="MissingRevision")
         if not self._holds(row, fields["hold"]):
             return {"saved": "no", "state": row["state"]}
         if fields["expected_revision"] != self._inbox_revision(db, row["matter"]):
             return {"saved": "no", "state": "running", "stale": "yes"}
-        candidate = self._key.fingerprint(row["matter"], fields["turn"], str(fields["expected_revision"]), fields["form"], "advocate", fields["words"])
+        candidate = candidate_fingerprint(self._key, row["matter"], fields["turn"], fields["expected_revision"], fields["form"], fields["words"], projection)
         proof = db.execute("SELECT * FROM review_assessment WHERE receipt=? AND matter=? AND turn=?", (review, row["matter"], fields["turn"])).fetchone()
         if (not proof or proof["candidate"] != candidate or proof["reader"] in fields["models"]
                 or proof["setting"] not in fields["instructions"]):
@@ -264,12 +491,61 @@ class Conversation(Turns):
         if (self._key.fingerprint("review", candidate, proof["reader"], proof["setting"], evidence) != review
                 or actual.get("hold") != fields["hold"] or actual.get("lead_models") != sorted(fields["models"])):
             raise Failure("handover.refused", kind="ReviewMissing")
-        return self._save_reply(db, **{**fields, "models": sorted({*fields["models"], proof["reader"]})})
+        all_words = fields["words"] + "\n\n" + projection_text(projection)
+        cited_supplied = {label for point in labels.cited_in(all_words) for label in point.cites if label.startswith("S")}
+        if (set(actual.get("supplied", [])) != cited_supplied
+                or any((found := self._stands_for(db, row["matter"], label)) is None or found["historical"] for label in cited_supplied)):
+            raise Failure("handover.refused", kind="ReviewMissing")
+        self._validate_projection(db, row["matter"], fields["expected_revision"], fields["words"], projection)
+        saved = self._save_reply(db, question=question, checked_supplied=True, projection=projection,
+                                 **{**fields, "models": sorted({*fields["models"], proof["reader"]})})
+        if saved["saved"] == "yes":
+            for label in cited_supplied:
+                one = labels.read(label)
+                db.execute("UPDATE passage SET qualified_review=? WHERE matter=? AND kind='S' AND number=? AND place=?",
+                           (review, row["matter"], one.number, one.place))
+        return saved
+
+    def _ask_question(self, db: sqlite3.Connection, *, review: str, reopens: str | None = None,
+                      conflict: str | None = None, **fields: Any) -> Answer:
+        row = self._owned_turn(db, fields["account"], fields["turn"])
+        matter = row["matter"]
+        if self._missing_revision(db, matter):
+            raise Failure("handover.refused", kind="MissingRevision")
+        if not self._holds(row, fields["hold"]):
+            return {"saved": "no", "state": row["state"]}
+        if fields["expected_revision"] != self._inbox_revision(db, matter):
+            return {"saved": "no", "state": "running", "stale": "yes"}
+        if (reopens is None) != (conflict is None):
+            raise refused("H27 ask_question", "conflict", "a renewed question needs both its earlier question and new conflicting input",
+                          "Name the earlier question and the actual later message.")
+        if reopens:
+            previous = labels.read(reopens).number
+            later = labels.read(conflict).number
+            answer = self._answer_links(db, matter).get(previous)
+            evidence = db.execute("SELECT 1 FROM entry WHERE matter=? AND number=? AND whose='message'", (matter, later)).fetchone()
+            cited = {label for group in labels.cited_in(fields["words"]) for label in group.cites}
+            if not answer or not evidence or not answer < later <= fields["expected_revision"] or not {reopens, conflict} <= cited:
+                raise refused("H27 ask_question", "conflict", "no later cited advocate message reopens an answered question",
+                              "Use the existing answer or identify the new conflicting input in the question.")
+        wording = " ".join(fields["words"].casefold().split())
+        for previous in db.execute("SELECT number,words FROM entry WHERE matter=? AND whose='question'", (matter,)):
+            old = self._unlock(previous["words"], matter, "entry", previous["number"], "words")
+            if " ".join(old.casefold().split()) == wording:
+                return {"saved": "no", "state": "running", "repeat": f"M{previous['number']}"}
+        return self._issue_checked(db, review=review, question=True, **fields)
 
     def _save_reply(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int, words: str, form: str, instructions: list[str],
-                    models: list[str], library: str | None = None, name: str | None = None) -> Answer:
+                    models: list[str], library: str | None = None, name: str | None = None, question: bool = False,
+                    checked_supplied: bool = False, projection: dict | None = None) -> Answer:
+        if (form == "question") != question:
+            raise Failure("handover.refused", kind="QuestionReceiptMissing")
+        if not checked_supplied and any(label.startswith("S") for point in labels.cited_in(words) for label in point.cites):
+            raise Failure("handover.refused", kind="ReviewMissing")
         row = self._owned_turn(db, account, turn)
         matter = row["matter"]
+        if self._missing_revision(db, matter):
+            raise Failure("handover.refused", kind="MissingRevision")
         if not words.strip():
             raise refused("H26 save_reply", "words", "there is nothing in the reply", "Give the reply's words.")
         if not self._holds(row, hold):
@@ -279,9 +555,12 @@ class Conversation(Turns):
                 or db.execute("SELECT 1 FROM inbox WHERE turn = ? AND step IS NULL", (turn,)).fetchone()):
             return {"saved": "no", "state": "running", "stale": "yes"}
         number = self._next_number(db, matter)
-        self._add_entry(db, matter, number, "reply", words, turn)
-        db.execute("INSERT INTO reply VALUES (?, ?, ?, ?, ?, ?, ?)",
-                   (matter, number, form, json.dumps(instructions), json.dumps(models), library, stamp(library=library)))
+        self._add_entry(db, matter, number, "question" if question else "reply", words, turn)
+        kept = self._lock(json.dumps(projection, sort_keys=True, ensure_ascii=False), matter, "reply", number, "projection") if projection else None
+        db.execute("INSERT INTO reply VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                   (matter, number, form, json.dumps(instructions), json.dumps(models), library, stamp(library=library), kept))
+        if projection:
+            self._commit_projection(db, account, matter, number, projection)
         if name and name.strip():
             db.execute("UPDATE matter SET title = ? WHERE id = ? AND title IS NULL", (self._lock(name.strip(), matter, "title"), matter))
         self._change_turn(db, row, state="done", code=None, held_until=None, worker=None, ended=moment_now())

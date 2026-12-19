@@ -123,6 +123,8 @@ class Turns(Shared):
 
     def _continue(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
         row = self._open_turn(db, "H48 continue", account, matter, ("paused", "stopped"))
+        if self._missing_revision(db, matter):
+            raise Failure("handover.refused", kind="MissingRevision")
         self._back_in_line(db, row)
         return {"turn": row["id"], "state": "waiting"}
 

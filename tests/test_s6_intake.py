@@ -137,7 +137,8 @@ def test_s6_m4_ordered_upload_and_m1_missing_annexure(tmp_path):
             expect(status).to_contain_text("Scan cleared")
             page.get_by_role("button", name="Submit paper").click()
             expect(page.locator("#paper-pages")).to_contain_text("Possibly missing · Annexure Q")
-            page.get_by_text("Possibly missing · Annexure Q", exact=False).scroll_into_view_if_needed()
+            expect(page.locator("#board").get_by_role("button", name="Possibly missing · Annexure Q", exact=True)).to_be_visible()
+            page.locator("#paper-pages p").filter(has_text="Possibly missing · Annexure Q").scroll_into_view_if_needed()
             _screenshot(page, "S6-B-missing-annexure")
             matter = page.url.partition("#")[2]
             page.get_by_role("button", name="Open page 2 · D1.2").click()
@@ -147,6 +148,7 @@ def test_s6_m4_ordered_upload_and_m1_missing_annexure(tmp_path):
             page.get_by_role("button", name="Submit paper").click()
             expect(page.locator("#paper-pages")).to_contain_text("D2.2")
             expect(page.locator("#paper-pages")).not_to_contain_text("Possibly missing · Annexure Q")
+            expect(page.locator("#board")).not_to_contain_text("Possibly missing · Annexure Q")
             page.get_by_role("button", name="Open page 2 · D2.2").click()
             expect(page.locator("#paper-pages pre").last).to_contain_text("7 April")
             assert page.url.partition("#")[2] == matter

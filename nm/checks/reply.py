@@ -80,7 +80,7 @@ class Checks:
         for one in apart:
             rest = rest[:one.start] + _blank(rest[one.start:one.end]) + rest[one.end:]
         quotations = [*apart, *_in_marks(rest)]
-        faults = [*_labels(citing, sources), *_unpaired(rest), *_misquoted(even, quotations, citing, sources)]
+        faults = [*_labels(even, citing, sources, quotations), *_unpaired(rest), *_misquoted(even, quotations, citing, sources)]
         return sorted(faults, key=lambda one: one.start), len(sources), len(quotations)
 
     def _source(self, label: str, whose: dict[str, str]) -> dict[str, Any] | None:
@@ -106,7 +106,7 @@ def _blank(words: str | re.Match[str]) -> str:
     return re.sub(r"[^\n]", " ", words if isinstance(words, str) else words[0])
 
 
-def _labels(citing: list[Citing], sources: dict[str, Any]) -> Iterator[Fault]:
+def _labels(even: str, citing: list[Citing], sources: dict[str, Any], quotations: list[Quotation]) -> Iterator[Fault]:
     for one in citing:
         for label in (*one.misread, *(label for label in one.cites if sources[label] is None)):
             yield Fault(one.start, one.end, f"{label} is not a label you have been given. Cite the passage by the label it came with, or look for one that "
@@ -116,6 +116,34 @@ def _labels(citing: list[Citing], sources: dict[str, Any]) -> Iterator[Fault]:
                 yield Fault(one.start, one.end, f"{label} identifies an original whose reading is uncertain or unavailable as exact evidence. "
                             "Clarify the original or state the unresolved reading without relying on it as exact evidence.",
                             "a point whose original could not be read reliably")
+            if sources[label] and sources[label].get("historical"):
+                yield Fault(one.start, one.end, f"{label} is an earlier supplied-law qualification awaiting current verification. "
+                            "Open the original and re-evaluate it before relying on this qualification.", "a point whose supplied authority was not current")
+        found = [sources[label] for label in one.cites if sources.get(label)
+                 and not (sources[label].get("unavailable") or sources[label].get("historical"))]
+        point = even[_point(even, one)]
+        quoted = [quote for quote in quotations
+                  if quote.end <= one.start and not even[quote.end:one.start].strip(" \t\n>().,")]
+        # Include the preceding quotation's own point when its terminal
+        # punctuation separates the following citation in the mechanical
+        # sentence scanner.
+        context = " ".join([point, *(even[_point(even, quote)] for quote in quoted)])
+        if (found and all(source["points_to"] in ("NM's reply", "NM's question") for source in found)
+                and not re.search(r"\b(?:(?:earlier|previous) (?:NM(?:'s)? )?|NM(?:'s)? (?:earlier|previous) )"
+                                  r"(?:reply|response|question|advice|view)\b", context, re.IGNORECASE)):
+            yield Fault(one.start, one.end, "An earlier NM response is historical context, not evidence of a fact. Cite the original paper, "
+                        "recording interval or advocate's message for the underlying point.", "a point whose original source was not cited")
+        # Exact quotations have the stricter paired-attribution check below.
+        # The original's own first label may precede the translator's name
+        # when its English counterpart follows immediately afterwards.
+        translated = [source for source in found if source.get("translation")]
+        if translated and not quoted and not _attributed(point):
+            yield Fault(one.start, one.end, "Identify NM's translation beside this use of the original and its English rendering.",
+                        "a translated point whose English rendering was not attributed")
+        if any(source.get("reading_status") != "read" or source["translation"]["status"] != "read" for source in translated):
+            if not re.search(r"\b(?:uncertain|uncertainty|unavailable|unread)\b", point, re.IGNORECASE):
+                yield Fault(one.start, one.end, "Mark the unresolved uncertainty or unavailable reading beside this translated source. "
+                            "Any later clarification remains a separate statement.", "a translated point whose uncertainty was not stated")
 
 
 def _set_apart(even: str, citing: list[Citing]) -> Iterator[Quotation]:
@@ -148,18 +176,47 @@ def _unpaired(even: str) -> Iterator[Fault]:
 
 
 def _misquoted(even: str, quotations: list[Quotation], citing: list[Citing], sources: dict[str, Any]) -> Iterator[Fault]:
+    named_for = {one: _named_for(even, one, citing) for one in quotations}
     for one in quotations:
-        named = _named_for(even, one, citing)
+        named = named_for[one]
         if not named:
             yield Fault(one.start, one.end, "These words are in quotation marks with no label after them. Put the label of what they are quoted from straight "
                         "after them; or, if they are not a quotation, leave the marks out.", "words quoted without saying from where")
             continue
-        texts = {label: sources[label] for label in named if sources.get(label) and not sources[label].get("unavailable")}
+        texts = {label: sources[label] for label in named if sources.get(label)
+                 and not (sources[label].get("unavailable") or sources[label].get("historical"))}
         # Where no label is real, that is the fault, and it is said once.
-        if texts and not any(_is_in(one.words, text["words"]) for text in texts.values()):
+        translated = {label: text for label, text in texts.items() if text.get("translation")}
+        if translated:
+            if all(_paired_translation(even, one, label, text, named_for) for label, text in translated.items()):
+                continue
+            yield Fault(one.start, one.end, "A translated quotation needs its exact, current original words and exact English rendering "
+                        "beside each other, with NM attribution. A doubtful reading cannot be quoted as exact.",
+                        "a translated quotation whose original, uncertainty or attribution was not established")
+        elif texts and not any(_is_in(one.words, text["words"]) for text in texts.values()):
             label, text = next(iter(texts.items()))
             yield Fault(one.start, one.end, f"These words are not in {' or '.join(texts)} as they are quoted here. Quote the passage word for word, or say it in "
                         "your own words without the marks.", f"words that NM did not find in their source, {text['points_to']}", f"{label}: {text['words']}")
+
+
+def _attributed(point: str) -> bool:
+    return re.search(r"\b(?:NM(?:'s)? translation|translated by NM)\b", point, re.IGNORECASE) is not None
+
+
+def _paired_translation(even, one, label, source, named_for) -> bool:
+    rendering = source["translation"]
+    if source.get("reading_status") != "read" or rendering["status"] != "read":
+        return False
+    point = _point(even, one)
+    if not _attributed(even[point]):
+        return False
+    for other, names in named_for.items():
+        if other == one or label not in names or not point.start <= other.start < point.stop:
+            continue
+        if ((_is_in(one.words, source["words"]) and _is_in(other.words, rendering["english"]))
+                or (_is_in(other.words, source["words"]) and _is_in(one.words, rendering["english"]))):
+            return True
+    return False
 
 
 def _named_for(even: str, quotation: Quotation, citing: list[Citing]) -> list[str]:

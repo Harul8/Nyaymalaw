@@ -1,12 +1,17 @@
 """H23, labels (docs/03_design/part-05-matter-store.md, section 2.2): the matter's register of what each label stands for."""
 from __future__ import annotations
 
+import json
 import sqlite3
 
-from nm.matter_store.cards import H23
+from nm import records
+from nm.matter_store.cards import H23, PAPER_FAILURES
 from nm.matter_store.shared import Answer, Shared, moment_now, refused, stamp
 from nm.shared import labels
 from nm.shared.failures import Failure
+from nm.shared.projection import candidate_fingerprint
+
+SUPPLIED = "supplied-v1"
 
 
 class Labels(Shared):
@@ -18,6 +23,142 @@ class Labels(Shared):
         self.shown = self._writes(H23, "shown", self._shown)
         self.save_calculation = self._writes(H23, "save_calculation", self._save_calculation)
         self.calculation_current = self._reads(H23, "calculation_current", self._calculation_current)
+        self.admit_supplied = self._writes(H23, "admit_supplied", self._admit_supplied)
+        self.supplied_current = self._reads(H23, "supplied_current", self._supplied_current)
+        self.supplied_context = self._reads(H23, "supplied_context", self._supplied_context)
+
+    @staticmethod
+    def _paper_watermark(db, matter):
+        return db.execute("SELECT coalesce(max(order_no),0) FROM paper_intake WHERE matter=? AND state='submitted'", (matter,)).fetchone()[0]
+
+    @staticmethod
+    def _admission_refused(problem):
+        return refused("H23 admit_supplied", "ranges or basis", problem, "Identify the exact cleared instrument and its qualifying basis.")
+
+    def _admit_supplied(self, db, *, account, matter, turn, hold, step, expected_revision, instrument, ranges, basis,
+                        mark_anchor=None, mark_words=None, acknowledgement=None):
+        row = self._owned_turn(db, account, turn)
+        operation = db.execute("SELECT state FROM step WHERE turn=? AND name=?", (turn, step)).fetchone()
+        if (row["matter"] != matter or not self._holds(row, hold) or not step.startswith(turn + "/library/")
+                or not operation or operation["state"] != "started" or self._inbox_revision(db, matter) != expected_revision):
+            raise Failure("handover.refused", kind="InboxChanged")
+        wanted = [labels.read(item["anchor"]) for item in ranges]
+        if not wanted or len({item.number for item in wanted}) != 1:
+            raise self._admission_refused("the selected ranges must identify one original document")
+        paper = db.execute("SELECT id,packet FROM paper_intake WHERE matter=? AND account=? AND order_no=? AND state='submitted'",
+                           (matter, account, wanted[0].number)).fetchone()
+        if not paper:
+            raise self._admission_refused("the selected original was never supplied to this matter")
+        original = self._current_paper(paper, account, matter)
+        pages = {page["anchor"]: page for page in original["pages"]}
+        selected = []
+        for requested, anchor in zip(ranges, wanted, strict=True):
+            page = pages.get(str(anchor))
+            if not page or page["status"] != "read" or page.get("audio"):
+                raise self._admission_refused("the selected location is not a readable document page")
+            text = page["text"]
+            excerpt = requested.get("excerpt")
+            exact = text if excerpt is None else excerpt
+            if not exact.strip() or exact not in text or text.find(exact) != text.rfind(exact):
+                raise self._admission_refused("the range is empty, inexact or ambiguous in the original")
+            start = text.index(exact)
+            end = start + len(exact)
+            place = anchor.place if exact == text else f"{anchor.place}.{start + 1}"
+            selected.append((anchor, start, end, place, exact))
+        selected.sort(key=lambda item: (int(item[0].place), item[1]))
+        for previous, following in zip(selected, selected[1:]):
+            if previous[0] == following[0] and previous[2] > following[1]:
+                raise self._admission_refused("the selected original ranges overlap")
+        locations = [f"{anchor}, characters {start + 1}–{end}" for anchor, start, end, _, _ in selected]
+        scope = f"{instrument} ({'; '.join(locations)})"
+        evidence = {"kind": basis}
+        resolution = None
+        if basis == "assurance":
+            if mark_anchor or mark_words:
+                raise self._admission_refused("the assurance and visible bases must be recorded distinctly")
+            warning = f"NM cannot independently establish the issuing source of {scope}. Reliance on this supplied copy requires your assurance."
+            confirmation = f"I expressly assure NM that it may rely on this supplied copy of {instrument}."
+            if acknowledgement is None:
+                return {"passages": [], "warning": warning, "confirmation": confirmation}
+            question, pending = self._checked_assurance(db, matter, expected_revision, acknowledgement, warning, confirmation)
+            evidence.update(message=acknowledgement, question=question)
+            if pending:
+                resolution = {"question": question, "answer": acknowledgement}
+            basis_words = f"advocate's express assurance after warning ({acknowledgement})"
+        else:
+            if acknowledgement or not mark_words or not mark_words.strip() or not any(
+                    str(anchor) == mark_anchor and mark_words in exact for anchor, _, _, _, exact in selected):
+                raise self._admission_refused("the visible basis is absent from the exact instrument ranges")
+            evidence.update(anchor=mark_anchor, words=mark_words)
+            basis_words = f"visible {basis} at {mark_anchor}: {mark_words}"
+        metadata = {
+            "instrument": instrument, "paper": paper["id"], "digest": original["clearance"]["digest"],
+            "watermark": self._paper_watermark(db, matter), "basis": basis_words, "evidence": evidence,
+            "locations": {place: str(anchor) for anchor, _, _, place, _ in selected},
+            "ranges": locations,
+        }
+        document = json.dumps(metadata, ensure_ascii=False, sort_keys=True)
+        results = []
+        for (anchor, _, _, place, exact), location in zip(selected, locations, strict=True):
+            points_to = f"{instrument}, supplied copy outside the held library at {location}. Basis: {basis_words}. Authenticity is unverified."
+            given = self._give_one(db, matter, SUPPLIED, kind="S", document=document, place=place, points_to=points_to, words=exact)
+            results.append({**given, "points_to": points_to, "version": "Supplied original " + original["clearance"]["digest"]})
+        return {"passages": results, **({"resolution": resolution} if resolution else {})}
+
+    def _checked_assurance(self, db, matter, revision, acknowledgement, warning, confirmation):
+        number = labels.read(acknowledgement).number
+        answer = db.execute("SELECT number,words,answers FROM entry WHERE matter=? AND number=? AND whose='message'", (matter, number)).fetchone()
+        if not answer or not number <= revision:
+            raise self._admission_refused("the acknowledgement does not answer a saved warning")
+        answer_words = self._unlock(answer["words"], matter, "entry", number, "words")
+        if answer_words.strip() != confirmation:
+            raise self._admission_refused("the advocate has not given the exact scoped assurance after the warning")
+        links = self._answer_links(db, matter)
+        linked = {question for question, response in links.items() if response == number}
+        questions = db.execute("SELECT number,words FROM entry WHERE matter=? AND number<? AND whose='question' ORDER BY number",
+                               (matter, number)).fetchall()
+        matches = []
+        for question in questions:
+            identity = question["number"]
+            if (linked and identity not in linked) or (not linked and identity in links):
+                continue
+            question_words = self._unlock(question["words"], matter, "entry", identity, "words")
+            if warning in question_words and confirmation in question_words:
+                matches.append(identity)
+        if len(matches) != 1:
+            raise self._admission_refused("the express acknowledgement does not identify one matching saved warning")
+        return f"M{matches[0]}", matches[0] not in links
+
+    def _supplied_current(self, db, *, account, matter):
+        self._owned(db, account, matter)
+        found = []
+        for row in db.execute("SELECT number,place FROM passage WHERE matter=? AND kind='S' AND qualified_review IS NOT NULL ORDER BY number,place", (matter,)):
+            label = labels.Label("S", row["number"], row["place"])
+            source = self._a_passage(db, matter, label)
+            if source["approved"] and not source["historical"]:
+                found.append(self._supplied_passage(label, source))
+        return {"passages": found}
+
+    @staticmethod
+    def _supplied_passage(label, source):
+        return {"label": str(label), "points_to": source["points_to"], "words": source["words"],
+                "version": "Supplied original " + source["version_digest"]}
+
+    def _supplied_context(self, db, *, account, matter, label):
+        self._owned(db, account, matter)
+        chosen = labels.read(label)
+        selected = self._a_passage(db, matter, chosen)
+        if selected is None:
+            raise self._admission_refused("the supplied range was never given in this matter")
+        ranges = db.execute("SELECT place FROM passage WHERE matter=? AND kind='S' AND number=?", (matter, chosen.number)).fetchall()
+        ordered = sorted((row["place"] for row in ranges), key=lambda place: tuple(map(int, place.split("."))))
+        found = []
+        for place in ordered:
+            sibling = labels.Label("S", chosen.number, place)
+            source = self._a_passage(db, matter, sibling)
+            if not selected["approved"] or source["approved"]:
+                found.append(self._supplied_passage(sibling, source))
+        return {"passages": found}
 
     def _save_calculation(self, db: sqlite3.Connection, *, account: str, matter: str, turn: str,
                           hold: int, step: str, expected_revision: int, trace: str) -> Answer:
@@ -73,7 +214,7 @@ class Labels(Shared):
                 number = db.execute("SELECT coalesce(max(number), 0) + 1 FROM passage WHERE matter = ? AND kind = ?",
                                     (matter, kind)).fetchone()[0]
             tied = (matter, "passage", kind, number, place)
-            db.execute("INSERT INTO passage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            db.execute("INSERT INTO passage VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
                        (matter, kind, number, place, source, whole, self._lock(document, *tied, "held_as"),
                         self._lock(points_to, *tied, "points_to"), self._lock(words, *tied, "words"), library, moment_now(),
                         stamp(library=library)))
@@ -124,10 +265,55 @@ class Labels(Shared):
 
     def _a_passage(self, db: sqlite3.Connection, matter: str, one: labels.Label) -> Answer | None:
         tied = (matter, "passage", one.kind, one.number, one.place or "")
-        row = db.execute("SELECT held_as, points_to, words, library FROM passage WHERE matter = ? AND kind = ? AND number = ? AND place = ?",
+        row = db.execute("SELECT held_as, points_to, words, library, qualified_review FROM passage WHERE matter = ? AND kind = ? AND number = ? AND place = ?",
                          (matter, one.kind, one.number, one.place or "")).fetchone()
-        return row and {"points_to": self._unlock(row["points_to"], *tied, "points_to"), "words": self._unlock(row["words"], *tied, "words"),
-                        "library": row["library"], "document": self._unlock(row["held_as"], *tied, "held_as"), "place": one.place}
+        if not row:
+            return None
+        source = {"points_to": self._unlock(row["points_to"], *tied, "points_to"), "words": self._unlock(row["words"], *tied, "words"),
+                  "library": row["library"], "document": self._unlock(row["held_as"], *tied, "held_as"), "place": one.place}
+        if one.kind == "S":
+            metadata = json.loads(source["document"])
+            historical = metadata["watermark"] != self._paper_watermark(db, matter)
+            if not historical:
+                original = db.execute("SELECT id,account,packet FROM paper_intake WHERE matter=? AND id=? AND state='submitted'",
+                                      (matter, metadata["paper"])).fetchone()
+                try:
+                    historical = not original or self._current_paper(original, original["account"], matter)["clearance"]["digest"] != metadata["digest"]
+                except Failure as failure:
+                    if failure.code not in PAPER_FAILURES:
+                        raise
+                    records.record_failure(failure, part="matter store")
+                    historical = True
+            approved = self._approved_supplied(db, matter, one, row["qualified_review"])
+            source.update(document=metadata["paper"], original_anchor=metadata["locations"][one.place], instrument=metadata["instrument"],
+                          historical=historical, approved=approved,
+                          basis=metadata["basis"], version_digest=metadata["digest"])
+            if metadata["evidence"]["kind"] == "assurance":
+                source.update(warning_question=metadata["evidence"]["question"], assurance_message=metadata["evidence"]["message"])
+            if historical:
+                source["points_to"] += " Earlier qualification. Recheck the applicable supplied version before current reliance."
+            elif not approved:
+                source["points_to"] += " Candidate supplied qualification awaiting independent scope approval."
+        return source
+
+    def _approved_supplied(self, db, matter, one, receipt):
+        if receipt is None:
+            return False
+        proof = db.execute("SELECT * FROM review_assessment WHERE matter=? AND receipt=?", (matter, receipt)).fetchone()
+        if not proof:
+            raise Failure("store.file_damaged", kind="ReviewMissing")
+        evidence = self._unlock(proof["evidence"], matter, proof["turn"], receipt)
+        issued = db.execute("SELECT e.number,e.words,r.form,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number "
+                            "WHERE e.matter=? AND e.turn=? AND e.whose IN ('reply','question')", (matter, proof["turn"])).fetchone()
+        projection = (json.loads(self._unlock(issued["projection"], matter, "reply", issued["number"], "projection"))
+                      if issued and issued["projection"] else None)
+        published = (candidate_fingerprint(self._key, matter, proof["turn"], proof["revision"], issued["form"],
+                                           self._unlock(issued["words"], matter, "entry", issued["number"], "words"), projection)
+                     if issued else None)
+        if (self._key.fingerprint("review", proof["candidate"], proof["reader"], proof["setting"], evidence) != receipt
+                or str(one) not in json.loads(evidence).get("supplied", []) or published != proof["candidate"]):
+            raise Failure("store.file_damaged", kind="ReviewMissing")
+        return True
 
     def _shown(self, db: sqlite3.Connection, *, account: str, matter: str, turn: str, step: str, labels: list[str]) -> Answer:
         for one in labels:

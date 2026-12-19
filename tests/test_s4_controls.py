@@ -79,7 +79,7 @@ def test_changed_setting_keeps_prior_words_without_opaque_work_or_old_release():
     turn = Turn(in_order(hand_in("The new setting has reconsidered the prior answer.")))
     owner = dict(account=turn.account, turn=turn.turn)
     step = identifiers.step_name(turn.turn, "lead", 1)
-    turn.store.read_inbox(**owner, step=step)
+    turn.store.read_inbox(**owner, hold=turn.hold, step=step)
     turn.store.save_step(**owner, step=step, hold=turn.hold, request=identifiers.new("request"), state="started")
     original = "The prior answer needs rechecking."
     turn.store.save_step(**owner, step=step, hold=turn.hold, request=identifiers.new("request"), state="done",

@@ -71,6 +71,10 @@
     </div>
     <div id="matter" hidden>
       <h1 id="matter-name" tabindex="-1"></h1>
+      <section id="board" aria-labelledby="board-title" hidden>
+        <h2 id="board-title">Where the matter stands</h2>
+        <div id="board-body"></div>
+      </section>
       <ol id="conversation" aria-label="The conversation"></ol>
     </div>
     <section id="progress" aria-label="What NM is doing" role="status" hidden>
@@ -97,6 +101,7 @@
       <div id="paper-pages"></div>
     </section>
     <form id="write">
+      <p id="answering" role="status" hidden>Answering NM's question. <button id="cancel-answer" type="button" class="text-button">Cancel answer</button></p>
       <label for="words" class="unseen">Write to NM</label>
       <textarea id="words" rows="3" required></textarea>
       <button id="send" type="submit">Send</button>
@@ -110,6 +115,7 @@
       <button id="reading-close" type="button">Close</button>
     </div>
     <p id="reading-words" tabindex="0"></p>
+    <div id="reading-original"></div>
   </aside>
 
   <dialog id="again" aria-labelledby="again-title">

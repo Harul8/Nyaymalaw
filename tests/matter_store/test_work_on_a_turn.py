@@ -79,7 +79,7 @@ def test_a_call_that_ends_after_stop_is_still_saved(store, turn):
 
 def test_each_message_is_read_once_and_the_same_step_run_again_reads_the_same(store, advocate, turn):
     def read(number):
-        return [one["words"] for one in store.read_inbox(**turn.about, step=turn.step("lead", number))["entries"]]
+        return [one["words"] for one in store.read_inbox(**turn.about, hold=turn.hold, step=turn.step("lead", number))["entries"]]
     assert read(1) == ["Can my client still sue?"]
     advocate.send("The notice was on 4 May.", turn.matter)
     assert read(2) == ["The notice was on 4 May."] == read(2)
@@ -90,32 +90,32 @@ def test_each_message_is_read_once_and_the_same_step_run_again_reads_the_same(st
 def test_a_message_that_comes_after_a_step_is_done_is_kept_for_the_next_one(store, advocate, turn):
     """A turn run again after a crash asks for its first step's messages once more. What came since must not be lost among them."""
     about = {**turn.about, "step": turn.step()}
-    assert len(store.read_inbox(**about)["entries"]) == 1
+    assert len(store.read_inbox(**about, hold=turn.hold)["entries"]) == 1
     advocate.send("The notice was on 4 May.", turn.matter)
-    assert len(store.read_inbox(**about)["entries"]) == 2, "a step not yet done may still read it"
+    assert len(store.read_inbox(**about, hold=turn.hold)["entries"]) == 2, "a step not yet done may still read it"
     store.save_step(**about, state="started")
     store.save_step(**about, state="done", produced="paid for")
     advocate.send("And she paid the rent.", turn.matter)
-    assert len(store.read_inbox(**about)["entries"]) == 2
-    assert [one["words"] for one in store.read_inbox(**turn.about, step=turn.step("lead", 2))["entries"]] == ["And she paid the rent."]
+    assert len(store.read_inbox(**about, hold=turn.hold)["entries"]) == 2
+    assert [one["words"] for one in store.read_inbox(**turn.about, hold=turn.hold, step=turn.step("lead", 2))["entries"]] == ["And she paid the rent."]
 
 
 # ------------------------------------------------------------------------------------------------------------- H26, the reply ---
 
 def test_the_reply_ends_the_turn_and_names_the_matter(store, advocate, turn):
-    store.read_inbox(**turn.about, step=turn.step())
+    store.read_inbox(**turn.about, hold=turn.hold, step=turn.step())
     assert turn.reply(name="Kondapur tenancy") == {"saved": "yes", "state": "done", "entry": "M2"}
     page = turn.page()
     assert [(one["label"], one["whose"], one["words"]) for one in page["entries"]][1:] == [("M2", "reply", "Yes, until 4 May 2027.")]
     assert (page["turn"], page["name"]) == ("done", "Kondapur tenancy")
     later = ATurn(store, advocate, "And the costs?", turn.matter)
-    store.read_inbox(**later.about, step=later.step())
+    store.read_inbox(**later.about, hold=later.hold, step=later.step())
     later.reply("They follow the event.", name="Another name")
     assert later.page()["name"] == "Kondapur tenancy", "only the first reply names it"
 
 
 def test_the_same_reply_saved_twice_is_one_reply(store, turn):
-    store.read_inbox(**turn.about, step=turn.step())
+    store.read_inbox(**turn.about, hold=turn.hold, step=turn.step())
     request = identifiers.new("request")
     assert turn.reply(request=request) == turn.reply(request=request)
     assert len(turn.page()["entries"]) == 2
@@ -123,11 +123,11 @@ def test_the_same_reply_saved_twice_is_one_reply(store, turn):
 
 def test_a_message_that_comes_as_the_reply_is_saved_starts_a_turn_of_its_own(store, advocate, turn):
     # S3 supersedes the former next-turn expectation: the old answer must not be published.
-    store.read_inbox(**turn.about, step=turn.step())
+    store.read_inbox(**turn.about, hold=turn.hold, step=turn.step())
     correction = advocate.send("Wait: the notice was on 4 May.", turn.matter)
     assert turn.reply() == {"saved": "no", "state": "running", "stale": "yes"}
     assert [one["whose"] for one in turn.page()["entries"]] == ["message", "message"]
-    read = store.read_inbox(**turn.about, step=turn.step("lead", 2))
+    read = store.read_inbox(**turn.about, hold=turn.hold, step=turn.step("lead", 2))
     assert [one["words"] for one in read["entries"]] == ["Wait: the notice was on 4 May."]
     assert turn.reply("Corrected answer.", expected_revision=int(correction["entry"][1:])) == {
         "saved": "yes", "state": "done", "entry": "M3"}
@@ -150,7 +150,7 @@ def test_the_page_follows_by_the_number_of_the_last_change(store, turn):
     store.save_step(**turn.about, step=turn.step(), state="started", line="Reading what you wrote")
     news = turn.page(first["last"])
     assert news["progress"] == ["Reading what you wrote"] and news["entries"] == [] and news["last"] > first["last"]
-    store.read_inbox(**turn.about, step=turn.step())
+    store.read_inbox(**turn.about, hold=turn.hold, step=turn.step())
     turn.reply()
     assert [one["whose"] for one in turn.page(news["last"])["entries"]] == ["reply"]
 
@@ -169,7 +169,7 @@ def test_the_list_shows_the_latest_first_and_what_waits_in_each(store, advocate,
     listed = store.list(account=advocate.account)["matters"]
     assert [(one["matter"], one["doing"], one["new_reply"]) for one in listed] == [(other["matter"], "waiting", False), (turn.matter, "running", False)]
     assert listed[0]["name"] == "My client bought a plot in 2011 and the seller's son now says that the sale…"
-    store.read_inbox(**turn.about, step=turn.step())
+    store.read_inbox(**turn.about, hold=turn.hold, step=turn.step())
     turn.page()
     turn.reply()
     assert {one["matter"]: one["new_reply"] for one in store.list(account=advocate.account)["matters"]} == {other["matter"]: False, turn.matter: True}

@@ -6,7 +6,8 @@ Who is asking comes from the signed-in session, never from the request. So `acco
 from __future__ import annotations
 
 from nm.gateway.cards import PROVIDERS
-from nm.matter_store.cards import PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS, TURN_COMMAND, TURN_COMMAND_RESULT
+from nm.matter_store.cards import (H7, PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS,
+                                  TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_PROGRESS, BOARD)
 from nm.shared.cards import Card, Task, either, fingerprint, group, identifier, many, moment, one_of, optional, required, whole_number, words, written_as
 
 _account = required(identifier("user"), "the account, from the session")
@@ -63,12 +64,37 @@ _entry = {
     "answers": optional(whole_number(1), "the place of the question it answers"),
 }
 
-# Isolated synthetic projection only. S43 must provide the full live delivery guard.
+_status = {
+    "view": required(fingerprint(), "server view of this status"),
+    "last": required(whole_number(), "the current change cursor"),
+    "revision": required(whole_number(), "last accepted advocate message"),
+    "entry_last": required(whole_number(), "latest saved conversation item"),
+    "reset": H7.tasks["status_in_view"].gives["reset"],
+    "progress": required(many(one_of(*SAFE_PROGRESS)), "safe status changes only"),
+    "state": required(one_of(*_TURN), "current work state"),
+    "control": required(fingerprint(), "opaque current control reference"),
+    "turn_change": required(whole_number(1), "the observed control position"),
+    "ahead": required(whole_number(), "turns waiting ahead"),
+    "told": optional(words(), "safe reason for pause"),
+}
+# S13's local scoped projection; S43 adds full qualified H62/H79 delivery.
 H65 = Card(
-    "H65", "Evaluator source", "front door", "web page",
-    "Show original pages only for the explicitly approved synthetic evaluation.",
-    {"paper_pages": PAPER_PAGES}, failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES,
-    side_effects="None", bound=1)
+    "H65", "Scoped content", "front door", "web page",
+    "Issue current authorised workspace content, distinct from progress.",
+    {"paper_pages": Task("Open approved evaluator papers.", READ_SCOPE, PAPER_PAGES.gives),
+     "list": Task("List the current account's recent matters and opaque list scope.",
+                  {"account": H7.tasks["list"].takes["account"]},
+                  {**H7.tasks["list"].gives, "position": required(fingerprint(), "opaque list scope from the same read")}),
+     "open": Task("Open the saved conversation and board in the current view.",
+          {**READ_SCOPE, "after": H7.tasks["open"].takes["after"]},
+          {**_status, "name": required(words(), "matter name"),
+           "entries": required(many(group(**_entry)), "saved entries in order"),
+           "board": required(BOARD, "checked board projection")}),
+     "passage": Task("Read the exact original behind a saved citation.",
+          {**READ_SCOPE, "number": required(whole_number(1), "saved conversation item"),
+           "source": required(whole_number(1), "its cited source")},
+          H7.tasks["passage_in_view"].gives)},
+    failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES, side_effects="None", bound=1, version=5)
 
 H53 = Card("H53", "Local dictation evaluation", "front door", "web page",
            "Return a scoped offline reading draft before any submission.",
@@ -77,20 +103,9 @@ H53 = Card("H53", "Local dictation evaluation", "front door", "web page",
 
 H5 = Card(
     "H5", "Progress", "front door", "web page",
-    "Show the advocate what NM is doing, as it happens, and catch up after a break.",
-    {"follow": Task("What has changed in the matter since a given change. It holds no label, no code and no internal name.", takes={
-        "account": _account, "matter": _matter,
-        "after": optional(whole_number(), "the number of the last change the page has shown"),
-        "wait": optional(whole_number(0, 25), "how many seconds to wait for news"),
-    }, gives={
-        "name": required(words(), "the matter's name"),
-        "last": required(whole_number(), "the number of the last change, to follow from next"),
-        "revision": required(whole_number(), "the last accepted advocate message number"),
-        "entries": required(many(group(**_entry)), "each new message, question and reply, in order"),
-        "progress": required(many(words()), "each new line on what NM is doing"),
-        "state": required(one_of(*_TURN), "what NM is doing with the matter"),
-        "control": required(fingerprint(), "opaque turn control reference"),
-        "turn_change": required(whole_number(1), "the observed turn control position"),
-        "ahead": required(whole_number(), "how many turns wait ahead"),
-        "told": optional(words(), "why it is paused, in plain words")})},
-    failures=("access.not_signed_in", "access.not_yours"), side_effects="None", bound=1, version=3)
+    "Follow safe progress and reconnect by cursor without transferring matter content.",
+    {"follow": Task("Read current status, work and cursor.",
+          {**READ_SCOPE, "after": optional(whole_number(), "last observed cursor"),
+           "wait": optional(whole_number(0, 25), "seconds to wait for progress")},
+          _status)},
+    failures=("access.not_signed_in", "access.not_yours"), side_effects="None", bound=1, version=4)
