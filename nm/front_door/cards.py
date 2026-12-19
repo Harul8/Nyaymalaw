@@ -8,7 +8,7 @@ from __future__ import annotations
 from nm.front_door.registration import DECLARATIONS, NOTICES
 from nm.front_door.security import ACTIONS
 from nm.gateway.cards import PROVIDERS
-from nm.matter_store.cards import (H7, PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS,
+from nm.matter_store.cards import (H7, H42, PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS,
                                   TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_PROGRESS, BOARD, DELETION_STATUS)
 from nm.shared.cards import (Card, Task, either, fingerprint, group, identifier, many, moment, one_of, optional, required, whole_number, words,
                              written_as, yes_or_no)
@@ -126,7 +126,8 @@ H41 = Card("H41", "Close my account", "front door", "web page", "Freeze account 
 H2 = Card(
     "H2", "Send a message", "front door", "web page",
     "Take what the advocate sent, and say it was received only once it is saved.",
-    {**PAPER_COMMANDS, "control": Task("Apply the observed Stop or Continue.",
+    {**PAPER_COMMANDS, "folder_save": H42.tasks["folder_save"], "folder_remove": H42.tasks["folder_remove"],
+     "control": Task("Apply the observed Stop or Continue.",
           {**{name: field for name, field in TURN_COMMAND.items() if name != "turn"}, **BOUND_VIEW_FIELDS,
            "control": required(fingerprint(), "the opaque current control reference")},
           {**{name: field for name, field in TURN_COMMAND_RESULT.items() if name != "turn"},
@@ -196,7 +197,8 @@ H53 = Card("H53", "Local dictation evaluation", "front door", "web page",
 H5 = Card(
     "H5", "Progress", "front door", "web page",
     "Follow safe progress and reconnect by cursor without transferring matter content.",
-    {"follow": Task("Read current status, work and cursor.",
+    {"folder_list": H42.tasks["folder_list"], "folder_read": H42.tasks["folder_read"],
+     "follow": Task("Read current status, work and cursor.",
           {**READ_SCOPE, "after": optional(whole_number(), "last observed cursor"),
            "wait": optional(whole_number(0, 25), "seconds to wait for progress")},
           _status)},

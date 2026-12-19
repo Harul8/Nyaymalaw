@@ -128,6 +128,29 @@
       <p id="allowance-values" role="status"></p>
       <p id="allowance-reason" class="quiet" hidden></p>
     </section>
+    <details id="personal-folder" class="folder-panel">
+      <summary>Personal folder</summary>
+      <p class="quiet">Reuse approved presentation guidance across your matters. Original examples stay here. Sample facts and legal assertions are excluded.</p>
+      <p id="folder-told" class="told" role="status" hidden></p>
+      <div id="folder-items" aria-label="Your saved folder items"></div>
+      <form id="folder-form">
+        <label for="folder-name">Template or instruction name</label>
+        <input id="folder-name" maxlength="100" required>
+        <label for="folder-purpose">Use for</label>
+        <select id="folder-purpose">
+          <option>All work</option><option>All drafts</option><option>Notices</option>
+          <option>Agreements</option><option>Pleadings</option><option>Advice and briefs</option>
+        </select>
+        <label for="folder-source">Template text or standing instructions</label>
+        <textarea id="folder-source" maxlength="16000" rows="5"></textarea>
+        <label for="folder-file">Or select a cleared PDF template</label>
+        <input id="folder-file" type="file" accept="application/pdf,.pdf">
+        <p id="folder-original" class="quiet" hidden></p>
+        <p class="quiet">Only text or a separately cleared PDF is accepted here. Word templates need later qualification.</p>
+        <button id="folder-save" type="submit">Assess and save</button>
+        <button id="folder-new" type="button" hidden>New folder item</button>
+      </form>
+    </details>
     <div id="start">
       <h1 id="start-title" tabindex="-1">Start a matter</h1>
       <p>Say what has happened and what you need, as you would to a colleague.</p>

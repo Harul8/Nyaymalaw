@@ -306,6 +306,8 @@ class Conversation(Turns):
         return updates
 
     def _validate_projection(self, db: sqlite3.Connection, matter: str, revision: int, words: str, form: str, projection: dict | None) -> None:
+        account = db.execute("SELECT account FROM matter WHERE id=?", (matter,)).fetchone()["account"]
+        self._validate_folder_use(db, account, words, projection)
         draft = (projection or {}).get("draft")
         if bool(draft) != (form == "draft"):
             raise Failure("handover.refused", kind="ProjectionInvalid")

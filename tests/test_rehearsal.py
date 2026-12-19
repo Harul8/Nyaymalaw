@@ -278,7 +278,7 @@ def test_ft37_scripted_browser_restart_and_stale_provider_callback(tmp_path):
         assert not errors and not stale_errors and all(url.startswith(home + "/") for url in asked + stale_asked)
         account.close()
         stale_context.close()
-    assert _effects(root) == (1, 0, [("stand-in",)])
+    assert _effects(root) == (1, 0, [("stand-in",), ("stand-in-review",)])
     assert _inventory(root) == [("message", 1), ("reply", 1)]
 
 

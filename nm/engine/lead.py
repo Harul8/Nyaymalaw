@@ -24,7 +24,7 @@ from nm.gateway.cards import H29
 from nm.shared import clock, identifiers, labels
 from nm.shared.cards import first_problem, schema_of
 from nm.shared.failures import Failure, seen
-from nm.shared.projection import draft_preview, projection_text
+from nm.shared.projection import draft_preview, folder_use_text, projection_text
 from nm.turn_runner.cards import H49
 
 #: What the advocate sees as a round begins that has something new of theirs to read.
@@ -74,6 +74,7 @@ class _Turn:
         self._read_revision = 0
         self._inquiry = Inquiry()
         self._originals: list[str] = []
+        self._folder = None
 
     def run(self) -> dict[str, Any]:
         new = self._inbox(1)
@@ -139,6 +140,13 @@ class _Turn:
                     limits = self._inquiry.limits()
                     if limits:
                         fields["reply"] += "\n\n**Research limits**\n\n" + "\n\n".join(limits)
+                    uses = (fields.get("projection") or {}).get("folder_uses")
+                    if self._folder and (self._folder["items"] or self._folder.get("unavailable")):
+                        fields["projection"] = (fields.get("projection") or {}) | {"folder_position": self._folder["position"]}
+                    if self._folder and self._folder.get("unavailable"):
+                        fields["reply"] += "\n\nSome personal folder items await a fresh assessment and were not used."
+                    if uses:
+                        fields["reply"] += "\n\n" + folder_use_text(uses)
                     draft = (fields.get("projection") or {}).get("draft")
                     if draft:
                         fields["reply"] = draft_preview(draft, fields["reply"])
@@ -193,6 +201,7 @@ class _Turn:
 
     def _round(self, number: int, line: str | None) -> tuple[str, list[dict[str, str]], bool] | None:
         """What the lead wrote and what it asks for; or None, if the round may not start."""
+        self._refresh_folder()
         step = self._step(number)
         saved = self._store.find_step(**self._about, step=step)
         current = True
@@ -220,7 +229,21 @@ class _Turn:
             # NM-owned outputs and evidence when current authority cannot be verified.
             self._rounds.clear()
         produced = json.loads(saved["produced"])
+        folder = self._folder["position"] if self._folder and (self._folder["items"] or self._folder.get("unavailable")) else None
+        if produced.get("folder") != folder:
+            self._rounds.clear()
+            return "", [], False
         return produced["output"], produced["asks"], current
+
+    def _refresh_folder(self):
+        if not hasattr(self._store, "folder_snapshot"):
+            return
+        found = self._store.folder_snapshot(**self._whose)
+        if self._folder and found["position"] != self._folder["position"]:
+            self._rounds.clear()
+            self._portable.clear()
+            self._resumed.clear()
+        self._folder = found
 
     def _observe_step(self, step: str, **fields: Any) -> dict[str, Any]:
         return self._store.save_step(**self._about, hold=self._hold, request=identifiers.new("request"), step=step, **fields)
@@ -236,16 +259,23 @@ class _Turn:
             try:
                 if self._using.before_model:
                     self._using.before_model(self._about["account"], self._turn, self._hold)
+                folder = [f"Current independently approved personal presentation guidance; apply only where relevant, never as facts: "
+                          f"{json.dumps(self._folder['items'], ensure_ascii=False)}"] if self._folder and self._folder["items"] else []
+                if self._folder and self._folder.get("unavailable"):
+                    folder.append("Some personal folder items await a fresh assessment. Do not rely on an earlier version.")
                 answer = self._using.call_model(
                     **vars(self._using.setting), version=self._using.setting.version,
-                    material=[*self._opening, *self._resumed, f"Today is {clock.today():%A, %d %B %Y}, in India."],
+                    material=[*self._opening, *self._resumed, *folder, f"Today is {clock.today():%A, %d %B %Y}, in India."],
                     rounds=list(self._rounds), tools=self._using.tools.offered, shape=json.dumps(schema_of(HAND_IN), ensure_ascii=False),
                     turn=self._turn, step=step, **self._whose, **({"hold": self._hold} if self._using.before_issue else {}))
             except Exception as error:
                 self._observe_step(step, state="failed", code=seen(error).code)
                 raise
             used = {name: answer[name] for name in ("model", "tokens_in", "tokens_out", "cost")}
-            saved = {"produced": json.dumps({name: answer[name] for name in ("output", "asks")}, ensure_ascii=False), "working": answer["working"]}
+            produced = {name: answer[name] for name in ("output", "asks")}
+            if folder:
+                produced["folder"] = self._folder["position"]
+            saved = {"produced": json.dumps(produced, ensure_ascii=False), "working": answer["working"]}
             # Saved at once, before any tool runs: the provider has been paid, and keeps no copy.
             result = self._observe_step(step, state="done", **saved, instructions=self._using.setting.version, **used)
             under_way.ends(instructions=self._using.setting.version, **used)
@@ -348,14 +378,19 @@ class _Turn:
                 self._using.validate_step(**self._whose, turn=self._turn, step=self._step(number), job="lead")
             common["instructions"].append(reviewed["setting"])
             common["projection"] = projection
-            if fields["form"] == "question":
-                with self._issuing():
-                    saved = self._store.ask_question(**common, review=reviewed["receipt"], reopens=fields.get("reopens"), conflict=fields.get("conflict"))
-                if saved.get("repeat"):
-                    return {"saved": "no", "question_hold": f"The same question [{saved['repeat']}] is already saved. Use its existing answer or leave the unresolved question in place; explain a genuinely new conflict."}
-            else:
-                with self._issuing():
-                    saved = self._store.issue_checked(**common, review=reviewed["receipt"])
+            try:
+                if fields["form"] == "question":
+                    with self._issuing():
+                        saved = self._store.ask_question(**common, review=reviewed["receipt"], reopens=fields.get("reopens"), conflict=fields.get("conflict"))
+                    if saved.get("repeat"):
+                        return {"saved": "no", "question_hold": f"The same question [{saved['repeat']}] is already saved. Use its existing answer or leave the unresolved question in place; explain a genuinely new conflict."}
+                else:
+                    with self._issuing():
+                        saved = self._store.issue_checked(**common, review=reviewed["receipt"])
+            except Failure as failure:
+                if failure.kind != "ProjectionInvalid":
+                    raise
+                return {"saved": "no", "review_hold": "The checked projection changed before release. Reconsider the current folder and matter, then obtain fresh review."}
         elif self._using.synthetic:
             if fields["form"] == "question" or projection:
                 raise Failure("gateway.instructions_not_approved", kind="ReviewMissing")

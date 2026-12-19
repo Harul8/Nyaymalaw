@@ -38,7 +38,7 @@ def library_place() -> Path:
 
 
 def work(stopping: threading.Event, gateway: Any = None, library: Callable[[SimpleNamespace], Any] | None = None,
-         *, rehearsal: Rehearsal | None = None, positions=None) -> None:
+         *, rehearsal: Rehearsal | None = None, positions=None, folder_policy=None, reviewer=None) -> None:
     """`gateway`, and the `library` made with the store, are given where a stand-in takes the real one's place."""
     folder = rehearsal.folder if rehearsal else folder_given(sys.argv)
     key = locking.find(folder / KEY)
@@ -49,7 +49,7 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
         use_protected_positions(positions)
     upgrade(folder, key)
     access = Accounts.in_folder(folder, key, positions=positions)
-    kept = matter_store.open_store(folder, key, positions=positions)
+    kept = matter_store.open_store(folder, key, positions=positions, folder_policy=folder_policy if rehearsal and rehearsal.mode == "scripted" else None)
     store = matter_store.asked_by_card(kept)
     program.when_asked_to_stop(stopping, kept.stop_waiting)
     allowance = access.allowance
@@ -68,7 +68,7 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
 
     chosen = gateway or Gateway(folder, before_model=guard, model_exclusion=exclusion)
     engine = Engine(store, chosen, library(store) if library else Library(store, library_place()), Checks(store), GoOn(store),
-                    reviewer=chosen if isinstance(chosen, Gateway) else None,
+                    reviewer=chosen if isinstance(chosen, Gateway) else (reviewer if rehearsal and rehearsal.mode == "scripted" else None),
                     before_model=guard if gateway is not None else None,
                     before_issue=guard, finish_work=settle_checked, issue_exclusion=exclusion)
     runner = Runner(store, engine, before_work=guard)

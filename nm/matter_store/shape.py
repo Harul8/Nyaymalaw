@@ -140,4 +140,14 @@ PRESENTATION_TABLES = ("""CREATE TABLE private_delivery (
   digest TEXT NOT NULL, rendition BLOB NOT NULL, caution TEXT NOT NULL, at TEXT NOT NULL,
   state TEXT NOT NULL CHECK(state IN ('possible','consumed','confirmed','unsent'))) STRICT""",
     "CREATE INDEX delivery_scope ON private_delivery(account,matter)")
-SHAPE = Shape("matters", 9, DELETION_SHAPE.tables + ";\n".join(PRESENTATION_TABLES) + ";\n")
+PRESENTATION_SHAPE = Shape("matters", 9, DELETION_SHAPE.tables + ";\n".join(PRESENTATION_TABLES) + ";\n")
+
+FOLDER_TABLES = (
+    """CREATE TABLE folder_item (
+       item TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, revision INTEGER NOT NULL,
+       state TEXT NOT NULL CHECK(state IN ('active','removed')),
+       name BLOB, source BLOB, projection BLOB, approval TEXT,
+       purpose TEXT, request TEXT NOT NULL, UNIQUE(account,request)) STRICT""",
+    "CREATE INDEX folder_owner ON folder_item(account,state)",
+)
+SHAPE = Shape("matters", 10, PRESENTATION_SHAPE.tables + ";\n".join(FOLDER_TABLES) + ";\n")

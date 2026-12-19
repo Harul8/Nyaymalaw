@@ -81,6 +81,10 @@ class Door:
         self._control_turn = H6.uses("control", H6.provides("control", H48.uses("control_in_view", parts.store.control_in_view)))
         self.control = H2.provides("control", self._apply_control)
         self.follow = H5.provides("follow", self._follow)
+        self.folder_list = H5.provides("folder_list", parts.store.folder_list)
+        self.folder_read = H5.provides("folder_read", parts.store.folder_read)
+        self.folder_save = H2.provides("folder_save", parts.store.folder_save)
+        self.folder_remove = H2.provides("folder_remove", parts.store.folder_remove)
         self.present = H65.provides("open", self._present)
         self.matters = H65.provides("list", self._matters)
         self.passage = H65.provides("passage", self._passage)
@@ -399,7 +403,8 @@ class Door:
         return self._finish_closure(account, operation, status)
 
     def private_guard(self, context: str, document: str, session: str, matter_issue: bool,
-                      matter: str | None = None, declaration_required: bool = False, owner_kind: str | None = None) -> Guard:
+                      matter: str | None = None, declaration_required: bool = False, owner_kind: str | None = None,
+                      folder_issue: bool = False) -> Guard:
         member = self.private.member(context, document, session)
         view = position = owner_authority = None
         if owner_kind:
@@ -417,13 +422,16 @@ class Door:
             self.allows(member.account, "reading")
             browser = self._parts.accounts.page_value(session)
             try:
-                current = self._parts.store.view_current(account=member.account, browser=browser)
-                view = current["view"]
-                if matter:
-                    if current["matter"] != matter or not view:
-                        raise Failure("access.not_yours")
-                    self.verify_read(session, {"account": member.account, "matter": matter, "browser": browser, "view": view})
-                position = self._parts.store.list_position(account=member.account)["position"]
+                if folder_issue:
+                    position = self._parts.store.folder_position(account=member.account)["position"]
+                else:
+                    current = self._parts.store.view_current(account=member.account, browser=browser)
+                    view = current["view"]
+                    if matter:
+                        if current["matter"] != matter or not view:
+                            raise Failure("access.not_yours")
+                        self.verify_read(session, {"account": member.account, "matter": matter, "browser": browser, "view": view})
+                    position = self._parts.store.list_position(account=member.account)["position"]
             except Failure as error:
                 if error.code == "access.not_yours":
                     raise Failure(error.code, kind="PrivateScopeNotFound") from error
@@ -431,7 +439,8 @@ class Door:
                     raise Failure(error.code, kind="PrivateScopeUnavailable") from error
                 raise
         return self.private.guard(context, document, session, matter=matter, view=view, position=position,
-                                  matter_issue=matter_issue, declaration_required=declaration_required, owner_kind=owner_kind, owner_authority=owner_authority)
+                                  matter_issue=matter_issue, declaration_required=declaration_required, owner_kind=owner_kind,
+                                  owner_authority=owner_authority, folder_issue=folder_issue)
 
     def _issue_scope(self, delivery: str, guard: Guard, session: str) -> dict[str, Any]:
         return {"delivery": delivery, "account": guard.member.account, "guard": guard.digest, "matter": guard.matter,
@@ -471,7 +480,8 @@ class Door:
                                                     matter=protected["matter"], view=protected["view"],
                                                     browser=self._parts.accounts.page_value(session) if protected["matter"] else None)
                 return {"confirmed": True}
-            guard = self.private_guard(context, document, session, bool(row["matter_issue"]), protected["matter"], protected["requires_declaration"], protected.get("owner_kind"))
+            guard = self.private_guard(context, document, session, bool(row["matter_issue"]), protected["matter"], protected["requires_declaration"],
+                                       protected.get("owner_kind"), protected.get("folder_issue", False))
             return {"digest": self.private.reveal(delivery, guard)}
 
     def _sign_out(self, *, session: str) -> dict[str, Any]:

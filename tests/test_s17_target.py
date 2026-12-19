@@ -503,7 +503,7 @@ def test_ft17_s17a_queued_agreement_request_survives_a_compatible_upgrade_once(t
         other_context.close()
         assert not supplier_errors and not other_errors
         assert all(url.startswith(home + "/") for url in supplier_asked + other_asked)
-    assert _effects(root) == (2, 0, [("stand-in",)])
+    assert _effects(root) == (2, 0, [("stand-in",), ("stand-in-review",)])
     assert _inventory(root) == [("message", 2), ("reply", 2)]
     with closing(sqlite3.connect(root / "matters.db")) as db:
         assert db.execute("SELECT count(*) FROM request WHERE card='H3 send'").fetchone() == (2,)

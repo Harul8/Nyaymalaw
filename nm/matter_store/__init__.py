@@ -11,8 +11,9 @@ from nm.shared.locking import Key
 __all__ = ["MatterStore", "asked_by_card", "open_store"]
 
 
-def open_store(folder: Path, key: Key, *, positions=None, restored=False) -> MatterStore:
-    return MatterStore.in_folder(folder, key, positions=positions, restored=restored)
+def open_store(folder: Path, key: Key, *, positions=None, restored=False, folder_assessor=None, folder_policy=None) -> MatterStore:
+    return MatterStore.in_folder(folder, key, positions=positions, restored=restored,
+                                 folder_assessor=folder_assessor, folder_policy=folder_policy)
 
 
 def asked_by_card(store: MatterStore) -> SimpleNamespace:

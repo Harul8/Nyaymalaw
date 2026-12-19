@@ -57,6 +57,10 @@ class IndependentReader:
                 material.append(f'Earlier exact reviewed draft [{entry["label"]}], historical work to compare, not evidence:\n{entry["words"]}')
         material.extend(originals(self.store, scope))
         material.extend(standing(self.store, scope, conversation))
+        folder = self.store.folder_snapshot(**scope) if hasattr(self.store, "folder_snapshot") else None
+        if folder and folder["items"]:
+            material.append("Current independently approved account presentation fields; relevance and precedence to assess:\n" +
+                            json.dumps(folder["items"], ensure_ascii=False))
         if research_limits:
             material.append("The lead's actual unqualified inquiries, to reconsider during your own inspection:\n" + "\n".join(research_limits))
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")

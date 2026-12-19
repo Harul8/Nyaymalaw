@@ -25,6 +25,8 @@ _step = either(
            "H53 paper_dictate", "H3 paper_dictate",
            "H7 paper_pages", "H65 paper_pages",
            "H5 follow", "H7 list", "H7 list_position", "H7 open", "H7 passage", "H7 check_read_view", "H7 status_in_view", "H7 open_in_view",
+           "H5 folder_list", "H5 folder_read", "H2 folder_save", "H2 folder_remove",
+           "H42 folder_list", "H42 folder_position", "H42 folder_read", "H42 folder_save", "H42 folder_remove", "H43 folder_snapshot", "H43 folder_projection",
            "H7 passage_in_view", "H7 paper_pages_in_view", "H65 list", "H65 open", "H65 passage", "H15 run_turn", "H16 read_inbox",
            "H16 protected_text_revision", "H16 restore_text_revision", "H19 search",
            "H23 give_out", "H23 name_dispute", "H23 resolve", "H23 shown", "H23 admit_supplied", "H23 supplied_current", "H23 supplied_context",

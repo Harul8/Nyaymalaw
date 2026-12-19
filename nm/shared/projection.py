@@ -4,6 +4,13 @@ from __future__ import annotations
 import json
 
 
+def folder_use_text(uses: list[dict] | None) -> str:
+    if not uses:
+        return ""
+    return "**Personal folder guidance**\n\n" + "\n\n".join(
+        f"Item {one['item']} · version {one['revision']}: {one['reason']}" for one in uses)
+
+
 def _draft_parts(draft: dict) -> tuple[str, str]:
     before = [f"## Reviewed draft: {draft['document']}", f"Intended audience: {draft['audience']}",
               draft["instrument"], "## Private notes for the advocate"]

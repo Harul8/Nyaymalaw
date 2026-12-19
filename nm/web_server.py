@@ -50,7 +50,7 @@ def address() -> str | None:
 
 def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable[[], Mapping[str, Callable[[str], str]]] | None = None,
          add: Callable[[FastAPI], None] = lambda app: None, *, anyone: bool = False, rehearsal: Rehearsal | None = None,
-         positions: Positions | None = None) -> None:
+         positions: Positions | None = None, folder_assessor=None) -> None:
     """The last four are for the stand-ins. `anyone` lets in everyone who signs in."""
     folder, reached_at = (rehearsal.folder if rehearsal else folder_given(sys.argv)), address()
     claims = None
@@ -68,7 +68,10 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
             use_protected_positions(positions)
         key = locking.find(folder / KEY)
         account_store.upgrade(folder, key)
-        store, accounts = matter_store.open_store(folder, key, positions=positions), account_store.Accounts.in_folder(
+        # Real folder model routes require separate provider and cost approval.
+        # Only the explicitly admitted stand-in can inject this local adapter.
+        evaluator = folder_assessor if rehearsal and rehearsal.mode == "scripted" else None
+        store, accounts = matter_store.open_store(folder, key, positions=positions, folder_assessor=evaluator), account_store.Accounts.in_folder(
             folder, key, anyone=anyone, claims=(lambda: claims) if rehearsal else None, positions=positions)
     except Failure as error:
         if owned_positions:

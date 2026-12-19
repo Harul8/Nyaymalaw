@@ -23,7 +23,7 @@ CONTEXT = "__Host-nm-private"
 DOCUMENT = "x-nm-document"
 DELIVERY = b"x-nm-delivery"
 _MATTER_PATH = re.compile(r"^/api/(?:matters|papers)/(matter-[23456789abcdefghijkmnpqrstuvwxyz]{16})(?:/|$)")
-_MATTER_ENDPOINTS = ("/api/matters", "/api/papers", "/api/messages", "/api/control", "/api/view")
+_MATTER_ENDPOINTS = ("/api/matters", "/api/papers", "/api/messages", "/api/control", "/api/view", "/api/folder")
 _SAFE = {"told": "Private work is waiting for current authority. Return to the earlier view and retry after clearance."}
 _AUTHORITY_HOLD = {"x-nm-private-hold": "authority"}
 
@@ -58,6 +58,9 @@ def rendition(path: str, body: bytes, stream: bool = False) -> dict:
                           "issues": [one["reply"] for one in board["issues"]],
                           "situation": board.get("situation", {}).get("reply"),
                           "gaps": [one["anchor"] for one in board["gaps"]]}
+    if path.startswith("/api/folder"):
+        items = payload.get("items") or ([payload] if "item" in payload else [])
+        found["folder_items"] = [{"item": one["item"], "revision": one["revision"]} for one in items]
     return found
 
 
@@ -80,13 +83,14 @@ class PrivateBoundary:
             return await JSONResponse({"told": told("access.not_signed_in")}, status_code=401)(scope, receive, send)
         context, document = request.cookies.get(CONTEXT, ""), request.headers.get(DOCUMENT, "")
         matter_issue = path.startswith(_MATTER_ENDPOINTS)
+        folder_issue = path.startswith("/api/folder")
         selected = _MATTER_PATH.match(path)
         matter = selected[1] if selected else None
         declaration_required = bool(matter and not path.endswith("/progress"))
         owner_kind = ("fresh" if path == "/api/owner/operations" or scope["method"] == "POST" else "current") if path.startswith("/api/owner/") else None
 
         def current():
-            return self.door.private_guard(context, document, session, matter_issue, matter, declaration_required, owner_kind)
+            return self.door.private_guard(context, document, session, matter_issue, matter, declaration_required, owner_kind, folder_issue)
 
         def retry_projection(earlier, later):
             # A stale metadata GET during a same-document mode switch has
@@ -123,7 +127,7 @@ class PrivateBoundary:
 
         start, started, stopped = None, False, False
         is_stream = path.endswith("/progress")
-        content_issue = declaration_required or path == "/api/papers/dictate"
+        content_issue = declaration_required or path == "/api/papers/dictate" or (folder_issue and scope["method"] == "GET")
         async def hold(retry=False, error=None):
             nonlocal started, stopped
             stopped = True

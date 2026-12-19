@@ -69,20 +69,21 @@ class Reading(Labels):
         evidence = self._unlock(proof["evidence"], matter, row["turn"], proof["receipt"])
         if self._key.fingerprint("review", key, proof["reader"], proof["setting"], evidence) != proof["receipt"]:
             raise Failure("handover.refused", kind="ReviewMissing")
-        return {"key": key, "revision": revision, "audience": draft["audience"], "document": draft["document"]}, draft
+        return {"key": key, "revision": revision, "audience": draft["audience"], "document": draft["document"]}, draft, projection, words
 
     def _draft_position(self, db, *, account, matter, entry):
         self._owned(db, account, matter)
-        position, _ = self._draft_record(db, matter, label_of(entry).number)
+        position, _, _, _ = self._draft_record(db, matter, label_of(entry).number)
         return position
 
     def _draft_for_render(self, db, *, account, matter, entry, key, revision, audience, document):
         self._owned(db, account, matter)
-        position, draft = self._draft_record(db, matter, label_of(entry).number)
+        position, draft, projection, words = self._draft_record(db, matter, label_of(entry).number)
         if (self._missing_revision(db, matter) or position != dict(key=key, revision=revision, audience=audience, document=document)
                 or revision != self._inbox_revision(db, matter)):
             raise Failure("handover.refused", kind="DraftStale")
-        return {"instrument": draft["instrument"]}
+        styles = self._validate_folder_use(db, account, words, projection, current_snapshot=False)
+        return {"instrument": draft["instrument"], **({"styles": styles} if styles else {})}
 
     def _disputes(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
         self._owned(db, account, matter)

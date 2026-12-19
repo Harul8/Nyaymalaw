@@ -92,6 +92,13 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                     }.get(error.kind)
                     if conflict:
                         return JSONResponse({"told": conflict}, status_code=409)
+                if name.startswith(("H2 folder_", "H5 folder_")) and isinstance(error, Failure):
+                    if error.kind in ("FolderChanged", "RequestConflict"):
+                        return JSONResponse({"told": "This folder item has changed. Read the current version before trying again."}, status_code=409)
+                    if error.kind == "FolderAssessmentUnavailable":
+                        return JSONResponse({"told": "Template assessment is not currently available. Your original has not been saved; retry after clearance."}, status_code=503)
+                    if error.kind == "FolderProjection":
+                        return JSONResponse({"told": "NM could not approve a safe presentation projection. Separate the general instructions and try again."}, status_code=400)
                 return otherwise(code) if otherwise else JSONResponse({"told": told(code)}, status_code=_STATUS.get(code, 500))
 
     # -------------------------------------------------------------------------------------------------------------- signing in ---
@@ -440,6 +447,47 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 return JSONResponse({"told": words}, status_code=_STATUS.get(failure.code, 500))
 
     # --------------------------------------------------------------------------------------------------------------- the work ---
+
+    @router.get("/api/folder")
+    def folder_list(request: Request) -> Response:
+        return answer(request, "H5 folder_list", H5.bound, lambda account: door.folder_list(account=account))
+
+    @router.get("/api/folder/{item}")
+    def folder_read(request: Request, item: str, expected: int) -> Response:
+        return answer(request, "H5 folder_read", H5.bound,
+                      lambda account: door.folder_read(account=account, item=item, expected=expected))
+
+    @router.post("/api/folder/{action}")
+    async def folder_change(request: Request, action: str) -> Response:
+        if action not in ("save", "remove"):
+            return Response(status_code=404)
+        if request.headers.get("content-type", "").split(";", 1)[0] != "application/json":
+            return Response(status_code=415)
+        data = bytearray()
+        async for part in request.stream():
+            if len(data) + len(part) > 100000:
+                return Response(status_code=413)
+            data.extend(part)
+
+        def change(account):
+            try:
+                given = json.loads(data, object_pairs_hook=_unique_fields)
+                if not isinstance(given, dict) or "account" in given:
+                    raise ValueError
+                for value in given.values():
+                    if isinstance(value, str):
+                        value.encode("utf-8")
+            except (ValueError, UnicodeError, RecursionError):
+                raise Failure("handover.refused") from None
+            session = request.cookies[SESSION]
+            with door.command(session, account):
+                door.allows(account, need)
+                result = getattr(door, "folder_" + action)(account=account, **given)
+                if door.who(session) != account:
+                    raise Failure("access.not_signed_in")
+                return result
+        need = "new" if action == "save" else "reading"
+        return await run_sync(lambda: answer(request, "H2 folder_" + action, 30, change, change=True, need=need))
 
     @router.get("/api/view")
     def current_view(request: Request, position: bool = False) -> Response:

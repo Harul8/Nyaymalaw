@@ -6,6 +6,7 @@ card does not offer yet is named beside it.
 from __future__ import annotations
 
 from nm.authority_sources.cards import ADMISSION_FIELDS, ADMISSION_RESULT, SUPPLIED_PASSAGE
+from nm.shared.folder_style import PURPOSES, STYLE
 from nm.shared.cards import (Card, Task, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
                              required, step_name, whole_number, words, written_as, yes_or_no)
 
@@ -238,6 +239,54 @@ SITUATION = group(
     missing=optional(words(), "missing evidence or information identified"),
 )
 
+FOLDER_ITEM = required(identifier("folder"), "personal folder item")
+FOLDER_VERSION = required(whole_number(1), "exact active item version")
+FOLDER_STYLE = group(item=FOLDER_ITEM, revision=FOLDER_VERSION,
+                     purpose=required(one_of(*PURPOSES), "applicable work"), style=required(STYLE, "approved safe fields"))
+FOLDER_USE = group(item=FOLDER_ITEM, revision=FOLDER_VERSION,
+                   applied=optional(STYLE, "only approved fields actually used; omit where form prevails"),
+                   reason=required(words(), "use and any departure from the preferred form"))
+FOLDER_SNAPSHOT = {"position": required(fingerprint(), "exact active safe projection set"),
+                   "items": required(many(FOLDER_STYLE), "fact-free approved presentation only"),
+                   "unavailable": optional(many(identifier("folder")), "items awaiting a current assessment")}
+FOLDER_SAVE = {"item": optional(identifier("folder"), "existing item, absent for creation"),
+               "expected": required(whole_number(), "observed item revision, zero for creation"),
+               "request": _request, "name": required(words(), "private folder display name"),
+               "source": optional(words(), "account-only original template or guidance text"),
+               "file": optional(group(name=required(words(), "private PDF filename"),
+                                      data=required(words(), "exact encoded PDF bytes"), digest=required(fingerprint(), "SHA-256 of bytes")),
+                                "one independently cleared template file instead of pasted text"),
+               "purpose": required(one_of(*PURPOSES), "applicable work")}
+FOLDER_REMOVE = {"item": FOLDER_ITEM, "expected": FOLDER_VERSION, "request": _request}
+FOLDER_RESULT = {"item": FOLDER_ITEM, "revision": FOLDER_VERSION,
+                 "state": required(one_of("active", "removed"), "current saved item state")}
+FOLDER_LIST = {"items": required(many(group(item=FOLDER_ITEM, revision=FOLDER_VERSION,
+                     name=required(words(), "account-only display name"),
+                     purpose=required(one_of(*PURPOSES), "applicable work"),
+                     style=required(STYLE, "approved safe presentation"))), "active account folder")}
+FOLDER_READ = FOLDER_RESULT | {"name": required(words(), "account-only display name"),
+                               "source": required(words(), "account-only original"),
+                               "file_name": optional(words(), "original retained PDF filename"),
+                               "purpose": required(one_of(*PURPOSES), "applicable work"),
+                               "style": required(STYLE, "approved presentation")}
+H42 = Card("H42", "Personal folder", "matter store", "front door", "Manage only the account's own reusable material.",
+           {"folder_list": Task("Read current items without effect.", {"account": _account}, FOLDER_LIST),
+            "folder_position": Task("Read only the opaque current folder state.", {"account": _account},
+                                    {"position": required(fingerprint(), "current folder access position")}),
+            "folder_read": Task("Open the original for editing in its own account.", {"account": _account, "item": FOLDER_ITEM,
+                                "expected": FOLDER_VERSION}, FOLDER_READ),
+            "folder_save": Task("Add or revise the account's original and independently approved presentation.",
+                                {"account": _account, **FOLDER_SAVE}, FOLDER_RESULT),
+            "folder_remove": Task("Permanently revoke the current item version.", {"account": _account, **FOLDER_REMOVE}, FOLDER_RESULT)},
+           failures=ALWAYS, side_effects="Versioned scoped folder changes; list and read do not mutate", bound=30)
+H43 = Card("H43", "Folder presentation for matter", "matter store", "engine and export",
+           "Only current independently approved style may enter the matter's work.",
+           {"folder_snapshot": Task("Read the current approved set for an owned matter.", {"account": _account, "matter": _matter}, FOLDER_SNAPSHOT),
+            "folder_projection": Task("Read one exact current approved version.",
+              {"account": _account, "matter": _matter, "item": FOLDER_ITEM, "revision": FOLDER_VERSION},
+              {"projection": required(FOLDER_STYLE, "exact approved presentation")})},
+           failures=ALWAYS, side_effects="None", bound=1)
+
 DRAFT = group(
     document=required(words(), "kind of instrument, including its form"),
     audience=required(words(), "intended recipient and use"),
@@ -280,7 +329,8 @@ H44 = Card(
                                "key": required(fingerprint(), "exact checked version"),
                                "revision": required(whole_number(1), "reviewed input revision"),
                                "audience": required(words(), "intended audience"), "document": required(words(), "intended form")},
-                              {"instrument": required(words(), "checked outward words only")}),
+                              {"instrument": required(words(), "checked outward words only"),
+                               "styles": optional(many(FOLDER_STYLE), "approved and checked applied style fields")}),
      "disputes": Task("Every dispute as it now is. One that no saved reply has added yet is marked proposed.",
                       takes={"account": _account, "matter": _matter}, gives={
          "disputes": required(many(group(
@@ -289,7 +339,7 @@ H44 = Card(
              standing=optional(words(), "where it now stands"),
              priority=optional(whole_number(1), "checked priority"),
              reply=optional(label("M"), "the reply that said so"))), "the disputes")})},
-    failures=ALWAYS, side_effects="None", bound=1, version=3)
+    failures=ALWAYS, side_effects="None", bound=1, version=4)
 
 _STATES = ("waiting", "running", "paused", "stopped", "done")
 _a_turn = {
@@ -455,6 +505,8 @@ FORMS = ("read-back", "short answer", "full advice", "chronology", "draft", "que
 
 CHECKED_PROJECTION = optional(group(
     draft=optional(DRAFT, "exact outward draft and private review material, assessed with the response"),
+    folder_position=optional(fingerprint(), "exact independently checked folder version set"),
+    folder_uses=optional(many(FOLDER_USE), "presentation items actually applied or considered and departures"),
     issues=optional(many(group(
         label=optional(label("X"), "existing issue identity"),
         name=optional(words(), "new issue name, only for a new current issue"),
@@ -498,7 +550,7 @@ H26 = Card(
                              {"entry": optional(label("M"), "completed original reply, or nothing if uncertain")}),
      "earning_origin": Task("Find the original entitlement across an explicit linked clarification, without content.",
                             {"account": _account, "turn": _turn}, {"unit": _turn})},
-    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=5)
+    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=6)
 
 H27 = Card(
     "H27", "Ask a checked question", "matter store", "engine",
@@ -541,7 +593,7 @@ H68 = Card(
         "supplied": optional(many(label("S")), "each cited supplied range independently established as eligible authority"),
         "projection": CHECKED_PROJECTION,
     }, gives={"receipt": required(fingerprint(), "scoped assessment receipt")})},
-    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=4)
+    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=5)
 
 H28 = Card(
     "H28", "Save a step", "matter store", "the engine and the turn runner",
@@ -653,4 +705,4 @@ H64 = Card("H64", "Consume private issue", "matter store", "front door",
            failures=ALWAYS, side_effects="Consume or acknowledge one original issue", bound=5)
 
 
-ALL = (H3, H7, H16, H23, H26, H27, H28, H38, H44, H45, H48, H63, H64, H68, H86)
+ALL = (H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H48, H63, H64, H68, H86)

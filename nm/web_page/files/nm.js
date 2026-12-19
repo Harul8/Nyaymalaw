@@ -6,6 +6,7 @@ import { papers, originalMedia, originalNotes, retireAudio } from "/static/paper
 import { emailAccess } from "/static/email-access.js";
 import { account } from "/static/account.js";
 import { ownerPanel } from "/static/owner.js";
+import { folderPanel } from "/static/folder.js";
 import { privateAccess, privateStream } from "/static/private-access.js";
 
 const at = (id) => document.getElementById(id);
@@ -479,6 +480,7 @@ async function readWorkspace(matter, view, after = 0) {
 // Remove every visible private projection before reconnecting. A transient
 // break retains the unsent message and pending receipts only in memory.
 function maskMatter() {
+  folderView.clear();
   if (!page.masked) drafts.set(page.shown, at("words").value);
   page.masked = true;
   at("words").value = "";
@@ -927,6 +929,7 @@ function follow(after = page.last) {
 }
 
 async function open(matter) {
+  folderView.clear();
   const visit = ++navigation;
   if (privacy.enabled()) privacy.invalidate();
   if (page.shown !== undefined && !page.masked) drafts.set(page.shown, at("words").value);
@@ -1113,6 +1116,7 @@ async function revokedIdentity() {
 // Explicit sign-out across tabs or a different signed-in identity retires all
 // earlier private DOM and pending actions, including those awaiting a response.
 function retirePrivate() {
+  folderView.clear();
   page.confirmation = false;
   accountView.retire();
   closureAttempt = null;
@@ -1371,6 +1375,7 @@ const accountView = account({ ask, newRequest, Refused, reload: refreshAccount, 
                                 at("work").hidden = false; refreshAccount("work-banner").catch(() => {});
                               } });
 const ownerView = ownerPanel({ ask, newRequest, Refused });
+const folderView = folderPanel({ask, newRequest, epoch: () => privacy.epoch()});
 
 at("open-owner").addEventListener("click", async () => {
   if (page.restricted) return;

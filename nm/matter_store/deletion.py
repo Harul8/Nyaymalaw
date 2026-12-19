@@ -286,6 +286,8 @@ class Deletion(Shared):
             witness.retire_work(position)
             with issue_exclusion(self._key, position.payload["account"]):
                 witness.dispose_private(position, self._key.fingerprint("issue exclusion", position.payload["account"]))
+        for position in witness.heads("folder-denial/"):
+            self._apply_folder_denial(position)
 
     def _apply_restored_denial(self, position: Position) -> None:
         payload = position.payload
@@ -479,6 +481,7 @@ class Deletion(Shared):
         db.execute("DELETE FROM request_scope WHERE account=?", (account,))
         db.execute("DELETE FROM request WHERE account=?", (account,))
         db.execute("DELETE FROM paper_intake WHERE account=?", (account,))
+        db.execute("DELETE FROM folder_item WHERE account=?", (account,))
         db.execute("DELETE FROM account_dispatch WHERE account=?", (account,))
         db.execute("DELETE FROM deletion_intent WHERE account=?", (account,))
 
