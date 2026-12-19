@@ -10,7 +10,7 @@ from nm.shared.database import Shape
 
 NAME = "matters.db"
 
-SHAPE = Shape("matters", 6, """
+PRIOR_SHAPE = Shape("matters", 6, """
 CREATE TABLE matter (
   id TEXT NOT NULL PRIMARY KEY, account TEXT NOT NULL, title BLOB, began TEXT NOT NULL, last_message TEXT NOT NULL,
   last_opened TEXT, changes INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0,
@@ -104,3 +104,8 @@ CREATE TABLE review_assessment (
   revision INTEGER NOT NULL, candidate TEXT NOT NULL, reader TEXT NOT NULL, setting TEXT NOT NULL,
   evidence BLOB NOT NULL, at TEXT NOT NULL) STRICT;
 """)
+
+# S27: the last successful dispatch for each account; no matter content or private identity.
+ROTATION_TABLE = """CREATE TABLE account_dispatch (
+  account TEXT PRIMARY KEY NOT NULL, last_dispatch INTEGER NOT NULL CHECK (last_dispatch > 0)) STRICT"""
+SHAPE = Shape("matters", 7, PRIOR_SHAPE.tables + ROTATION_TABLE + ";\n")

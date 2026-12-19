@@ -49,7 +49,7 @@ def test_the_longest_waiting_starts_first_and_no_account_takes_every_place(store
     assert started[3] is None, "the busy account holds its two places, and waits"
     for work in started[:3]:
         work.do()
-    assert engine.ran == [*its_turns[:2], others]
+    assert engine.ran == [its_turns[0], others, its_turns[1]]
 
 
 def test_a_turn_whose_worker_is_gone_is_taken_up_again_and_an_old_worker_cannot_change_it(store):
@@ -108,10 +108,24 @@ def test_two_workers_never_run_the_same_turn(store):
     engine = EngineStandIn()
 
     def work(runner):
-        while (one := runner.next_work()) is not None:
+        # Competing claimers on the disposable PostgreSQL backend may exhaust
+        # its bounded transaction retry. The actual Loop looks again after
+        # store.busy; keep exercising the same assertion here.
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            try:
+                one = runner.next_work()
+            except Failure as error:
+                if error.code != "store.busy":
+                    raise
+                time.sleep(0.05)
+                continue
+            if one is None:
+                return
             one.do()
             store.waiting()
-    workers = [threading.Thread(target=work, args=(Runner(store, engine, wait=0, places_for_one=99),)) for _ in range(3)]
+        raise AssertionError("the synthetic queue did not drain")
+    workers = [threading.Thread(target=work, args=(Runner(store, engine, wait=0, places_for_one=99, places=99),)) for _ in range(3)]
     for one in workers:
         one.start()
     for one in workers:

@@ -99,3 +99,21 @@ def test_a_store_that_is_busy_for_a_moment_does_not_end_the_loop(capsys):
     stopping.set()
     thread.join(5)
     assert "FAILED store.busy" in capsys.readouterr().err
+
+def test_shutdown_during_queue_lookup_abandons_the_claim_without_starting_work():
+    begun, resume, ran, released = (threading.Event() for _ in range(4))
+    stopping = threading.Event()
+
+    def lookup():
+        begun.set()
+        assert resume.wait(5)
+        return Work("turn", ran.set, released.set)
+
+    loop = Loop(lookup, say=lambda _: None, look_every=0.01, places=1)
+    thread = threading.Thread(target=loop.run, args=(stopping,))
+    thread.start()
+    assert begun.wait(5)
+    stopping.set()
+    resume.set()
+    thread.join(5)
+    assert not thread.is_alive() and released.is_set() and not ran.is_set() and not loop.in_hand.counts()

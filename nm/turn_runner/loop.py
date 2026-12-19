@@ -18,6 +18,7 @@ WAIT_FOR_CALLS_SECONDS = 600.0
 class Work(NamedTuple):
     kind: str
     do: Callable[[], None]
+    abandon: Callable[[], object] | None = None
 
 
 class Loop:
@@ -36,7 +37,7 @@ class Loop:
         """Works until it is asked to stop. Gives what had to be left: nothing, for a clean stop."""
         while not stopping.is_set():
             self._look_again.clear()
-            if not self._start_one():
+            if not self._start_one(stopping):
                 self._look_again.wait(self._look_every)
         in_hand = self.in_hand.counts()
         self._say(f"stopping: no new work starts; waiting for {in_words(in_hand)}")
@@ -48,14 +49,27 @@ class Loop:
         """Look now, without waiting for the next second."""
         self._look_again.set()
 
-    def _start_one(self) -> bool:
+    def _start_one(self, stopping: threading.Event) -> bool:
         if not self._places.acquire(blocking=False):
             return False
         started = False
         try:
             work = self._next_work()
             if work is not None:
-                threading.Thread(target=self._do, args=(work,), name=work.kind, daemon=True).start()
+                if stopping.is_set():
+                    # Acquiring work can wait. The shutdown won while the
+                    # queue lookup was in progress; return any claimed lease.
+                    if work.abandon:
+                        work.abandon()
+                    return False
+                self.in_hand.begin(work.kind)
+                try:
+                    threading.Thread(target=self._do, args=(work,), name=work.kind, daemon=True).start()
+                except Exception:
+                    self.in_hand.end(work.kind)
+                    if work.abandon:
+                        work.abandon()
+                    raise
                 started = True
         except Exception as error:
             # The store may be busy for a moment. It is recorded, and the loop looks again at its usual time.
@@ -67,10 +81,10 @@ class Loop:
 
     def _do(self, work: Work) -> None:
         try:
-            with self.in_hand.doing(work.kind):
-                work.do()
+            work.do()
         except Exception as error:
             record_failure(error, part="turn runner")
         finally:
+            self.in_hand.end(work.kind)
             self._places.release()
             self.wake()

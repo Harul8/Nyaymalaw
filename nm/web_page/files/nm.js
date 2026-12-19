@@ -313,7 +313,7 @@ function closeReading(back = true) {
 
 function showProgress(news) {
   const doing = {
-    waiting: news.ahead ? `Waiting in line: ${news.ahead} ahead of you` : "Received. NM is about to start",
+    waiting: "Waiting for a work slot",
     running: news.progress.at(-1) ?? (page.doing || "NM is at work"),
     paused: `NM has paused. ${news.told ?? ""}`,
     stopped: "NM has stopped",

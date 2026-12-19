@@ -102,7 +102,7 @@ def test_s42_browser_old_copy_denies_m2_and_preserves_m3(tmp_path):
             page.get_by_role("link", name="+ New matter").click()
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
             control = _send(page, M3)
-            expect(page.locator("#doing")).to_contain_text("1 ahead")
+            expect(page.locator("#doing")).to_have_text("Waiting for a work slot")
         _copy_closed(old, package)
         # The deletion is later than the snapshot. No running process, worker or production deletion command.
         restrictions = {affected: FREEZE}

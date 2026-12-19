@@ -7,6 +7,7 @@ to 4). It makes a store only where there is none. Since S17 it also qualifies an
     python -m nm.installation --key google --from FILE          NM's registration with Google, from the file that Google gives (DR-028)
     python -m nm.installation --key gmail [--data FOLDER]       asks for the sender and its Gmail app password
     python -m nm.installation --upgrade-accounts --data FOLDER  updates the accounts schema in place
+    python -m nm.installation --upgrade-matters --data FOLDER  updates a stopped matters store
     python -m nm.installation --import-owner DIR --data FOLDER  imports the sole eligible administrator's email and one-way password
     python -m nm.installation --let-in ADDRESS [--data FOLDER]  lets in whoever Google says has this email address, until joining is built
     python -m nm.installation --allow-norton [--data FOLDER]    allows the connections that Norton opens, until the public launch (DR-026)
@@ -458,7 +459,7 @@ def work(words: list[str]) -> str:
         return json.dumps(qualify(folder, given), indent=2)
     if "--admit-build" in words:
         return admit_build(folder)
-    if {"--key", "--allow-norton", "--let-in", "--upgrade-accounts", "--import-owner", "--designate-owner", "--publish-notice"} & set(words):
+    if {"--key", "--allow-norton", "--let-in", "--upgrade-accounts", "--upgrade-matters", "--import-owner", "--designate-owner", "--publish-notice"} & set(words):
         if not (folder / KEY).exists():
             raise WrongPlace(f"there is no store of NM's in {folder}")
     if "--key" in words:
@@ -476,6 +477,10 @@ def work(words: list[str]) -> str:
         return publish_notice(folder, _value_after(words, "--publish-notice", "the notice's name"),
                               _value_after(words, "--summary", "what changed"),
                               _value_after(words, "--text", "the full revised notice"))
+    if "--upgrade-matters" in words:
+        changed = database.Database.upgrade(folder / matters.NAME, matters.PRIOR_SHAPE, matters.SHAPE,
+                                            (matters.ROTATION_TABLE,), key=locking.find(folder / KEY))
+        return "The matters file was updated" if changed else "The matters file is already current"
     if "--upgrade-accounts" in words:
         changed = accounts.upgrade(folder, locking.find(folder / KEY))
         return "The accounts file was updated" if changed else "The accounts file is already current"

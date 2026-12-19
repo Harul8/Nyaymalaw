@@ -30,7 +30,7 @@ _step = either(
            "H23 give_out", "H23 name_dispute", "H23 resolve", "H23 shown", "H23 admit_supplied", "H23 supplied_current", "H23 supplied_context",
            "H26 save_reply", "H26 issue_checked", "H26 earning_origin", "H26 earning_witness", "H27 ask_question", "H68 assign_review", "H68 record_review",
            "H28 find_step", "H28 save_step",
-           "H33 who_is", "H34 write", "H44 conversation", "H44 disputes", "H48 waiting", "H48 running", "H48 claim",
+           "H33 who_is", "H34 write", "H44 conversation", "H44 disputes", "H48 waiting", "H48 running", "H48 claim", "H48 claim_next",
            "H48 renew", "H48 set", "H48 stop", "H48 continue", "H55 mail_join", "H55 mail_device", "H55 mail_reset",
            "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index"))
 

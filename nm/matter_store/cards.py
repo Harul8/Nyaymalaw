@@ -276,6 +276,12 @@ H48 = Card(
      "running": Task("The turns under way. From these come the places each account holds, and the turns to take up again after a crash.", takes={}, gives={
          "turns": required(many(group(**_a_turn, run_out=required(one_of("yes", "no"), "whether its worker's hold has run out"))),
                            "the turns")}),
+     "claim_next": Task("Atomically chooses the oldest eligible matter of the least recently dispatched account and takes its lease.",
+                       takes={"worker": required(identifier("job"), "the worker's own run"),
+                              "seconds": required(whole_number(1), "how long the hold lasts"),
+                              "places_for_one": required(whole_number(1), "the per-account running limit"),
+                              "places": required(whole_number(1), "the shared running limit")},
+                       gives={"selected": optional(group(**_a_turn), "the selected turn with its new hold, if any")}),
      "claim": Task("Takes a waiting turn for one worker. Only one worker can have it.", takes={
          "account": _account, "turn": _turn,
          "worker": required(identifier("job"), "the worker's own run"),
@@ -301,7 +307,7 @@ H48 = Card(
                       gives={"turn": _turn, "state": required(one_of("waiting"), "the turn's state now")}),
      "control": Task("Apply a scoped internal control at the observed position.", TURN_COMMAND, TURN_COMMAND_RESULT),
      "control_in_view": Task("Apply Stop or Continue from the current browser view.", {**TURN_COMMAND, **BOUND_VIEW_FIELDS}, TURN_COMMAND_RESULT)},
-    failures=ALWAYS, side_effects="The turn's record changes", bound=1, version=2)
+    failures=ALWAYS, side_effects="The turn's record and account rotation change", bound=1, version=3)
 
 _step = required(step_name(), "the step's stable name")
 

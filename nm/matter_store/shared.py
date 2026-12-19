@@ -163,7 +163,10 @@ class Shared:
             if (not isinstance(saved, dict) or set(saved) != {"version", "revision", "digest", "payload", "result"}
                     or type(saved["version"]) is not int or saved["version"] != 1
                     or type(saved["revision"]) is not int
-                    or (saved["revision"] != card.version and not (card.number == "H3" and self._operation_task(task) == "send" and saved["revision"] == 2))
+                    or (saved["revision"] != card.version and not (
+                        saved["revision"] == 2 and (
+                            (card.number == "H3" and self._operation_task(task) == "send")
+                            or (card.number == "H48" and task in ("stop", "continue", "control", "control_in_view")))))
                     or not isinstance(saved["result"], dict)
                     or any(not isinstance(saved[name], str) or len(saved[name]) != 64 or not saved[name].isascii()
                            for name in ("digest", "payload"))):

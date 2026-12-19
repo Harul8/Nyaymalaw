@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import threading
-from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import partial
@@ -12,7 +11,7 @@ from typing import Any
 from nm import records
 from nm.engine.cards import H15
 from nm.turn_runner.go_on import HOLD_SECONDS
-from nm.turn_runner.loop import Work
+from nm.turn_runner.loop import TURNS_AT_ONCE, Work
 
 #: Starting values, from part 6, section 6.
 PLACES_FOR_ONE_ACCOUNT = 2
@@ -25,27 +24,29 @@ class Runner:
     """Takes the waiting turns in their order, and runs the engine for each. `store` is the matter store as its cards give it."""
 
     def __init__(self, store: SimpleNamespace, engine: Any, *, places_for_one: int = PLACES_FOR_ONE_ACCOUNT, hold_seconds: int = HOLD_SECONDS,
-                 renew_every: float = RENEW_EVERY_SECONDS, wait: int = WAIT_FOR_WORK_SECONDS):
+                 renew_every: float = RENEW_EVERY_SECONDS, wait: int = WAIT_FOR_WORK_SECONDS, places: int = TURNS_AT_ONCE):
         self._store, self._run_turn = store, H15.uses("run_turn", engine.run_turn)
         self._places_for_one, self._hold_seconds, self._renew_every, self._wait = places_for_one, hold_seconds, renew_every, wait
+        self._places = places
 
     def next_work(self) -> Work | None:
-        """The turn that has waited longest, among accounts that hold fewer than their places (AD-20). It is claimed before it is given."""
-        under_way = self._store.running()["turns"]
-        for one in under_way:
-            if one["run_out"] == "yes":
-                # Its worker is gone: a crash, or a computer that slept. The turn goes back to its place in line.
-                self._store.set(account=one["account"], turn=one["turn"], hold=one["hold"], state="waiting")
-        held = Counter(one["account"] for one in under_way if one["run_out"] == "no")
-        for one in self._store.waiting(wait=self._wait)["turns"]:
-            if held[one["account"]] < self._places_for_one:
-                claimed = self._store.claim(account=one["account"], turn=one["turn"], worker=records.run(), seconds=self._hold_seconds)
-                if claimed["got"] == "claimed":
-                    return Work("turn", partial(self._run, one["account"], one["matter"], one["turn"], claimed["hold"]))
-        return None
+        """Take the next eligible account's oldest matter under P5's durable rotation."""
+        fields = {"worker": records.run(), "seconds": self._hold_seconds, "places_for_one": self._places_for_one, "places": self._places}
+        one = self._store.claim_next(**fields).get("selected")
+        if one is None and self._wait:
+            self._store.waiting(wait=self._wait)
+            one = self._store.claim_next(**fields).get("selected")
+        if one is None:
+            return None
+        abandon = partial(self._store.set, account=one["account"], turn=one["turn"], hold=one["hold"], state="waiting")
+        return Work("turn", partial(self._run, one["account"], one["matter"], one["turn"], one["hold"]), abandon)
 
     def _run(self, account: str, matter: str, turn: str, hold: int) -> None:
         about = {"account": account, "turn": turn, "hold": hold}
+        # Stop or a new worker may have won after the claim, before this thread
+        # started. Do not even enter the engine under the stale claim.
+        if self._store.renew(**about, seconds=self._hold_seconds)["held"] != "yes":
+            return
         with self._renewing(about):
             with records.step("H15 run_turn", part="turn runner", bound=round(H15.bound), belongs_to=turn, account=account, matter=matter) as one:
                 try:

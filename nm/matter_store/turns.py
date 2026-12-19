@@ -17,6 +17,7 @@ class Turns(Shared):
         self.waiting = self._provide(H48, "waiting", self._waiting, news=self._any)
         self.running = self._reads(H48, "running", self._running, news=self._any_run_out)
         self.claim = self._writes(H48, "claim", self._claim)
+        self.claim_next = self._writes(H48, "claim_next", self._claim_next)
         self.renew = self._writes(H48, "renew", self._renew)
         self.set = self._writes(H48, "set", self._set)
         self.stop = self._writes(H48, "stop", self._stop)
@@ -69,6 +70,44 @@ class Turns(Shared):
         changes |= {"change": self._next_change(db, row["matter"])}
         db.execute(f"UPDATE turn SET {', '.join(f'{name} = ?' for name in changes)} WHERE id = ?", (*changes.values(), row["id"]))
 
+    def _claim_next(self, db: sqlite3.Connection, *, worker: str, seconds: int, places_for_one: int, places: int) -> Answer:
+        """Choose and claim in one transaction. A lost lease returns to its original place."""
+        live = 0
+        for running in self._turns(db, "running"):
+            if self._run_out(running):
+                self._set(db, account=running["account"], turn=running["id"], hold=running["hold"], state="waiting")
+            else:
+                live += 1
+        if live >= places:
+            return {}
+        # New arrivals join the current rotation rather than repeatedly jumping
+        # ahead of accounts with waiting work. Existing ages remain untouched.
+        position = db.execute("SELECT coalesce(max(last_dispatch),1) FROM account_dispatch").fetchone()[0]
+        db.execute("INSERT INTO account_dispatch (account,last_dispatch) "
+                   "SELECT DISTINCT turn.account,? FROM turn JOIN matter ON matter.id=turn.matter AND matter.account=turn.account "
+                   "WHERE turn.state='waiting' AND matter.state<>'deleted' ON CONFLICT(account) DO NOTHING", (position,))
+        row = db.execute(
+            "SELECT turn.* FROM turn JOIN matter ON matter.id=turn.matter AND matter.account=turn.account "
+            "LEFT JOIN account_dispatch ON account_dispatch.account=turn.account "
+            "WHERE turn.state='waiting' AND matter.state <> 'deleted' "
+            "AND (SELECT count(*) FROM turn AS active JOIN matter AS owned ON owned.id=active.matter "
+            "WHERE active.account=turn.account AND active.state='running' AND owned.state <> 'deleted') < ? "
+            "ORDER BY coalesce(account_dispatch.last_dispatch,0), turn.in_line LIMIT 1",
+            (places_for_one,)).fetchone()
+        if row is None:
+            return {}
+        claimed = self._claim(db, account=row["account"], turn=row["id"], worker=worker, seconds=seconds)
+        if claimed["got"] != "claimed":
+            return {}
+        return {"selected": self._as_listed(row) | {"hold": claimed["hold"]}}
+
+    @staticmethod
+    def _dispatched(db: sqlite3.Connection, account: str) -> None:
+        """Advance the durable rotation only for a successful lease acquisition."""
+        position = db.execute("SELECT coalesce(max(last_dispatch),0)+1 FROM account_dispatch").fetchone()[0]
+        db.execute("INSERT INTO account_dispatch VALUES (?,?) ON CONFLICT(account) DO UPDATE "
+                   "SET last_dispatch=excluded.last_dispatch", (account, position))
+
     def _claim(self, db: sqlite3.Connection, *, account: str, turn: str, worker: str, seconds: int) -> Answer:
         row = self._owned_turn(db, account, turn)
         if row["state"] != "waiting":
@@ -80,6 +119,7 @@ class Turns(Shared):
         self._change_turn(db, row, state="running", code=None, worker=worker, hold=hold, started=row["started"] or moment_now(),
                           held_until=self._from_now(seconds), calls=max(row["calls"], saved_calls),
                           cost=max(row["cost"], row["total_cost"]))
+        self._dispatched(db, account)
         return {"got": "claimed", "hold": hold}
 
     @staticmethod
@@ -138,4 +178,7 @@ class Turns(Shared):
         return result | {"change": self._owned_turn(db, account, turn)["change"]}
 
     def _back_in_line(self, db: sqlite3.Connection, row: sqlite3.Row) -> None:
-        self._change_turn(db, row, state="waiting", code=None, in_line=self._end_of_line(db), stopped=None)
+        # Preserve age through resource holds. A voluntary Stop removes the
+        # work from the eligible line; an explicit Continue joins it again.
+        position = self._end_of_line(db) if row["state"] == "stopped" else row["in_line"]
+        self._change_turn(db, row, state="waiting", code=None, stopped=None, in_line=position)

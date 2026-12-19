@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import threading
 from collections import Counter
-from collections.abc import Iterator
-from contextlib import contextmanager
 
 
 class WorkInHand:
@@ -16,17 +14,15 @@ class WorkInHand:
         self._changed = threading.Condition()
         self._held: Counter[str] = Counter()
 
-    @contextmanager
-    def doing(self, kind: str) -> Iterator[None]:
-        """Holds one piece of work for the length of the block, however the block ends."""
+    def begin(self, kind: str) -> None:
+        """Record a dispatch before launching its thread, so shutdown can see it."""
         with self._changed:
             self._held[kind] += 1
-        try:
-            yield
-        finally:
-            with self._changed:
-                self._held[kind] -= 1
-                self._changed.notify_all()
+
+    def end(self, kind: str) -> None:
+        with self._changed:
+            self._held[kind] -= 1
+            self._changed.notify_all()
 
     def counts(self) -> dict[str, int]:
         with self._changed:
