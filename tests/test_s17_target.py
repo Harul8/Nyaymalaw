@@ -21,6 +21,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from nm import installation, records, web_page
 from nm.front_door.accounts import Accounts
+from nm.front_door.passwords import make as password_hash
 from nm.gateway import Gateway, keys
 from nm.installation import KEY, REHEARSAL_SHAPES, make_rehearsal
 from nm.shared import locking, rehearsal
@@ -28,10 +29,11 @@ from nm.shared.failures import Failure
 from nm.shared.locking import Key
 from nm.shared.postgres import AREAS, restricted
 from tests.pg_rehearsal import _inventory as _pg_inventory, publish, restore
+from tests.pg_process import event_witness
 from tests.test_programs import a_free_port, gone
 from tests.test_rehearsal import (ROOT, _command, _compatible_copy, _effects, _fresh, _healthy, _inventory, _manifest, _pair,
                                   _refused, _screenshot, _snapshot)
-from tests.test_s40_postgres import _attach, _target_builds, _target_process, cluster, target  # noqa: F401  (fixtures)
+from tests.test_s40_postgres import _attach, _recovered_witnesses, _target_builds, _target_process, cluster, target  # noqa: F401  (fixtures)
 from tests.registered import register_if_new
 
 M3 = "KITE-44. I advise the designer as of 12 June 2024. We repaid everything. Can I tell the client that the case is over?"
@@ -307,7 +309,9 @@ def test_st17b_browser_unreadable_google_key_keeps_password_sign_in(tmp_path):
     home = f"http://localhost:{port}"
     key = installation.make_store(root)
     with closing(Accounts.in_folder(root, key, anyone=True, claims=lambda: web_page.public.INVENTED_DEMONSTRATION)) as accounts:
-        accounts.email_access().register(OWNER, OWNER_PASSWORD, OWNER_PASSWORD, "desk")
+        # This installed-route test uses a carried-in account. A newly joining
+        # account requires the independent allowance grant witnessed in S26.
+        assert accounts.email_access().import_legacy(OWNER, password_hash(OWNER_PASSWORD))
     keys.keep(root, "google", REGISTRATION)
     with sync_playwright() as play, play.chromium.launch() as browser:
         print("Chromium", browser.version)
@@ -333,8 +337,9 @@ def test_st17b_browser_unreadable_google_key_keeps_password_sign_in(tmp_path):
             page.get_by_label("Email address").fill(OWNER)
             page.get_by_label("Password", exact=True).fill(OWNER_PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            register_if_new(page)
+            assert not register_if_new(page)
             expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+            expect(page.locator("#notice-changed")).to_be_visible()
             _screenshot(page, "S17-ST17b-route-withheld-password-works")
         finally:
             code, log = _stop(web)
@@ -573,10 +578,15 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
                 _screenshot(studio, "S17-B-recovered-once")
             finally:
                 code, worker_log = _stop(worker)
-            assert code == 0 and "FAILED" not in worker_log, worker_log
+            assert code == 0, worker_log
         finally:
             code, log = _stop(web)
-        assert code == 0 and "FAILED" not in log, log
+        assert code == 0, log
+        # The target can exhaust a bounded records transaction under competing
+        # legitimate writes. Require the exact original emergency witnesses
+        # to have been restored, and reject all other or unresolved failures.
+        recovered = _recovered_witnesses(worker_log) + _recovered_witnesses(log)
+        assert not list(root.glob("records-emergency-*.jsonl"))
         studio_context.close()
         other_context.close()
         assert not studio_errors and not other_errors
@@ -587,6 +597,11 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
         with pytest.raises(Failure, match="handover.refused"):
             fresh.send(**(body | {"words": "A changed body under the same request."}))
     with restored.admin(restored.database) as db:
+        for witness in recovered:
+            event, edge, _, _ = witness
+            row = db.execute("SELECT jsonb_strip_nulls(to_jsonb(e)-'rowid') FROM records.event e "
+                             "WHERE event=%s AND edge=%s", (event, edge)).fetchone()
+            assert row and event_witness(row[0]) == witness
         assert db.execute("SELECT whose,count(*) FROM matters.entry GROUP BY whose ORDER BY whose").fetchall() == [
             ("message", 2), ("reply", 1)]
         assert db.execute("SELECT count(*) FROM matters.request WHERE card='H3 send'").fetchone() == (2,)
