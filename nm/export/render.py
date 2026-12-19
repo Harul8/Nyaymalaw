@@ -21,7 +21,7 @@ from docx.shared import Pt
 
 from nm.checks import H76_FOLDER, RenditionCheck
 from nm.matter_store.cards import H44, H47
-from nm.shared.cards import Card, Task, fingerprint, identifier, label, one_of, optional, required, words
+from nm.shared.cards import Card, Task, either, fingerprint, identifier, label, one_of, optional, required, words
 from nm.shared.failures import Failure
 from nm.shared import identifiers
 from nm.shared.rendering import paragraphs
@@ -31,7 +31,7 @@ H9 = Card("H9", "Render a checked file", "export", "front door",
           {"render": Task("Inspect and seal the exact rendition, without granting a delivery.",
             {"account": required(identifier("user"), "recipient"),
              "matter": required(identifier("matter"), "owned matter"),
-             "entry": required(label("M"), "saved work"),
+             "entry": required(either(label("M"),identifier("turn")), "saved work"),
              "format": required(one_of("word", "pdf"), "requested format"),
              "caution": required(words(), "effective disclosure or explicit absence")},
             {"rendition": required(identifier("file"), "sealed record"),

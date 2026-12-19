@@ -473,6 +473,14 @@ class Accounts:
     def _owner_reference(self, account: str) -> str:
         return self._key.fingerprint("owner account reference", account)
 
+    def urgent_contact(self,proof,owner_view,account):
+        authority=self.private.owner_view_authority(proof,owner_view)
+        reference=self._owner_reference(account)
+        row=next((one for one in self.owner_overview(proof)["accounts"] if one["reference"]==reference),None)
+        if authority!=self.private.owner_view_authority(proof,owner_view) or row is None:
+            raise Failure("access.not_yours")
+        return {"contact":row["email"],"message":"Please sign in to Nyaymalaw and check the current product notice."}
+
     def owner_target(self, proof: str, reference: str) -> str:
         with self._database.reading() as db:
             self.owner_authority_in(db, proof, fresh=True)

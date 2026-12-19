@@ -247,6 +247,8 @@ class Labels(Shared):
         found = self._stands_for(db, matter, label)
         if found is None:
             raise refused("H23 resolve", "label", "this label was never given out in this matter", "Use a label that was given.")
+        if label[0] in ("P","J","S","D"):
+            self._fault_check_values({**found,"edition":found.get("library"),"version":found.get("version_digest")})
         return {"label": label, **found}
 
     def _stands_for(self, db: sqlite3.Connection, matter: str, label: str) -> Answer | None:

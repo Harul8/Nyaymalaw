@@ -328,6 +328,50 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
     def allowance_balance(request: Request) -> Response:
         return answer(request, "H52 balance", H52.bound, door.balance)
 
+    @router.get("/api/faults/notices")
+    def fault_notices(request: Request):
+        return answer(request,"H88 fault_entry",10,lambda _:door.fault_notices(request.cookies[SESSION],request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,"")))
+
+    @router.post("/api/faults/{action}")
+    async def fault_response(request:Request,action:str):
+        if action not in ("ack","correct"):
+            return Response(status_code=404)
+        try:
+            fields=await request.json()
+        except ValueError as error:
+            records.record_failure(error,part="front door",step="H67 fault_ack")
+            return Response(status_code=400)
+        expected={"notice","revision","digest"}|({"challenge","operation"} if action=="ack" else set())
+        if not isinstance(fields,dict) or set(fields)!=expected:
+            return Response(status_code=400)
+        def apply(_):
+            method=door.fault_acknowledge if action=="ack" else door.fault_correct
+            return method(request.cookies[SESSION],request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,""),fields)
+        return await run_sync(lambda:answer(request,"H67 fault_ack" if action=="ack" else "H66 fault_correct",30,apply,change=True,need="reading"))
+
+    @router.post("/api/owner/faults/{action}")
+    async def fault_owner_change(request:Request,action:str):
+        if action not in ("withdraw","classify"):
+            return Response(status_code=404)
+        try:
+            fields=await request.json()
+        except ValueError as error:
+            records.record_failure(error,part="front door",step="H87 withdraw")
+            return Response(status_code=400)
+        expected={"expected","operation"}|({"selector","reason","harm"} if action=="withdraw" else {"fault","effect"})
+        allowed=expected|({"successor","repair_proof"} if action=="classify" else set())
+        if not isinstance(fields,dict) or not expected<=fields.keys() or set(fields)-allowed:
+            return Response(status_code=400)
+        return await run_sync(lambda:answer(request,"H87 "+action,10,
+            lambda _:door.fault_owner_change(request.cookies[SESSION],request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,""),action,fields),change=True))
+
+    @router.get("/api/owner/faults/{fault}/{purpose}")
+    def fault_owner_status(request:Request,fault:str,purpose:str,cursor:str|None=None):
+        if purpose not in ("status","contacts"):
+            return Response(status_code=404)
+        return answer(request,"H89 fault_owner_status",30,lambda _:door.fault_owner_status(
+            request.cookies[SESSION],request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,""),fault,purpose=="contacts",cursor))
+
     @router.get("/api/owner/panel/{panel}")
     def owner_panel(request: Request, panel: str) -> Response:
         return answer(request,"H58 panel",10,lambda _: door.owner_panel(request.cookies[SESSION],request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,""),panel))

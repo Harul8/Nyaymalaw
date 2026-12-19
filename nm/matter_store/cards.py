@@ -357,12 +357,13 @@ H44 = Card(
      "prior_title": Task("Read the previous authenticated title for current independent reassessment.",
                 {"account": _account, "matter": _matter}, {"name": optional(words(), "previous checked title")}),
      "export_source": Task("Read the exact checked current projection or immutable reply for download.",
-                         {"account": _account, "matter": _matter, "entry": required(label("M"), "saved reply or checked draft")},
+                         {"account": _account, "matter": _matter, "entry": required(either(label("M"),identifier("turn")), "saved reply, checked draft or comparison")},
                          {"key": required(fingerprint(), "exact selected work and style"), "text": required(words(), "permitted visible words"),
                           "draft": required(yes_or_no(), "checked outward instrument"), "review": required(words(), "independent proof or retained reply identity"),
                           "styles": optional(many(FOLDER_STYLE), "approved applied style fields"),
                           "protection": optional(many(PROTECTED), "private reviewed protection controls"),
-                          "omission_notice": optional(words(), "private incomplete-draft notice")}),
+                          "omission_notice": optional(words(), "private incomplete-draft notice"),
+                          "comparison_scope": optional(many(label("M")), "exact earlier work scope of this comparison")}),
      "disputes": Task("Every dispute as it now is. One that no saved reply has added yet is marked proposed.",
                       takes={"account": _account, "matter": _matter}, gives={
          "disputes": required(many(group(
@@ -450,6 +451,7 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
              draft=optional(group(previous=optional(label("M"), "earlier reviewed draft"),
                                   incomplete=optional(yes_or_no(), "deliberate omission of a required item")), "this checked draft's history"),
              export_state=optional(one_of("ready", "separate", "held"), "ordinary reply outward projection"),
+             fault_held=optional(yes_or_no(),"withdrawn contributor: earlier work needs review"),
              cites=required(many(group(label=required(label("M", "P", "J", "X", "C", "D", "S"), "the label"),
                                        called=required(words(), "where it points, as it is named to a reader"))),
                             "what a reply of NM's cites, each once"))), "the entries, in order"),
@@ -552,7 +554,7 @@ STANDING_POINT = group(entry=required(label("M"), "earlier saved work"),topic=op
 STANDING_STATUS = group(state=required(one_of("none","current","pending","complete","held"), "current assessment"),
     edition=optional(words(), "examined or target publication"), prior=optional(words(), "earlier edition or gap"),
     scope=optional(many(label("M")),"historical work under assessment"),work=optional(identifier("turn"), "joined comparison work"), points=optional(many(STANDING_POINT), "ordered actual assessment"),
-    notice=optional(words(), "checked side notice or pending reason"))
+    notice=optional(words(), "checked side notice or pending reason"),export_ready=optional(yes_or_no(),"current separately checked comparison file"))
 
 CHECKED_PROJECTION = optional(group(
     comparison=optional(many(COMPARISON_POINT), "actual effect on earlier saved work; do not claim an unexamined point still holds"),
@@ -752,7 +754,7 @@ _delivery = {"delivery": required(identifier("request"), "one issue identity"), 
 H47 = Card("H47", "Seal inspected rendition", "matter store", "export",
            "Retain exact checked file bytes and their private work identity without granting delivery.",
            {"seal": Task("Save one inspected rendition against still-current work.",
-                          {"account": _account, "matter": _matter, "entry": required(label("M"), "selected saved work"),
+                          {"account": _account, "matter": _matter, "entry": required(either(label("M"),identifier("turn")), "selected saved work"),
                            "projection": required(fingerprint(), "exact work and style"),
                            "format": required(one_of("word", "pdf"), "file format"),
                            "caution": required(words(), "exact caution or explicit absence"),
@@ -837,4 +839,39 @@ H13 = Card("H13","Read feedback","matter store","owner console","Return only the
            "parent": _matter, "recipient": _account})},
     failures=ALWAYS, side_effects="None",bound=5)
 
-ALL = (H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)
+FAULT_MEMBER={"account":_account,"member":required(fingerprint(),"exact current recipient view")}
+FAULT_ACK={"notice":required(identifier("request"),"opaque notice reference"),"revision":required(whole_number(1),"current notice revision"),
+           "digest":required(fingerprint(),"exact copy set")}
+H88=Card("H88","Fault recipient entry","matter store","front door","Prove current recipient assessment and ordered notice presentation.",
+    {"fault_entry":Task("Assess all potentially affected current work of this recipient.",FAULT_MEMBER | {"candidate":optional(identifier("request"),"this one in-flight new issue")},
+      {"epoch":required(whole_number(1),"withdrawal epoch"),"position":required(fingerprint(),"recipient assessment"),
+       "presentation":required(fingerprint(),"ordered copy set"),"waiting":required(yes_or_no(),"classification incomplete"),
+       "allowed":required(yes_or_no(),"ordinary entry eligible"),"notices":required(words(),"recipient-only notices")}),
+     "fault_present":Task("Record the exact confirmed H65 notice delivery.",{**FAULT_MEMBER,"presentation":required(fingerprint(),"ordered copy set"),
+          "delivery":required(identifier("request"),"actual confirmed notice delivery")},{})},
+    failures=ALWAYS,side_effects="Protected current recipient assessment",bound=5)
+H67=Card("H67","Acknowledge fault","matter store","front door","Explicit seen gesture on the exact current recipient copy set.",
+    {"fault_ack":Task("Record the exact current challenge once.",{**FAULT_MEMBER,**FAULT_ACK,
+      "challenge":required(fingerprint(),"current challenge"),"operation":required(identifier("request"),"same explicit action")},
+      {"seen":required(yes_or_no(),"exact seen receipt")})},failures=ALWAYS,side_effects="One immutable explicit acknowledgement",bound=5)
+H66=Card("H66","Fault impact and covered correction","matter store","front door and worker","Check current contributors and plan the same covered work.",
+    {"fault_correct":Task("Join requested correction from current acknowledged scope.",{**FAULT_MEMBER,**FAULT_ACK,
+        "edition":required(words(),"currently held verified edition")},H82.tasks["plan_standing"].gives),
+     "fault_work_guard":Task("Check the current leased work's contributors.",{"account":_account,"turn":_turn,"hold":_hold},{}),
+     "fault_contributor_guard":Task("Check actual contributors of a local tool or processor.",{"account":_account,"matter":_matter,
+        "contributors":required(words(),"typed contributor records")},{}),
+     "fault_contacts":Task("One separately permitted urgent account contact page.",
+        {"proof":required(fingerprint(),"current owner proof"),"owner_view":required(fingerprint(),"current owner view"),
+         "fault":required(identifier("request"),"one fault"),"cursor":optional(fingerprint(),"opaque current continuation"),
+         "limit":optional(whole_number(1,100),"bounded page")},
+        {"accounts":required(many(identifier("user")),"urgent accounts only"),"cursor":optional(fingerprint(),"next page")}),
+     "fault_material_guard":Task("Check an exact earlier outward entry.",{"account":_account,"matter":_matter,"entry":required(label("M"),"exact work")},{"proof":optional(fingerprint(),"fresh unchanged fault review")})},
+    failures=ALWAYS,side_effects="Covered work only",bound=5)
+H89=Card("H89","Fault owner status","matter store","owner console","One fault's opaque counts and separate urgent contact references.",
+    {"fault_owner_status":Task("Assess one fault with current designated owner authority.",
+        {"proof":required(fingerprint(),"current owner proof"),"owner_view":required(fingerprint(),"current owner view"),
+         "fault":required(identifier("request"),"opaque fault"),"cursor":optional(fingerprint(),"current opaque continuation"),
+         "limit":optional(whole_number(1,100),"bounded page")},
+        {"summary":required(words(),"opaque notice rows and provisional or complete counts")})},
+    failures=ALWAYS,side_effects="No matter content",bound=30)
+ALL = (H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)

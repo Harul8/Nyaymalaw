@@ -50,6 +50,8 @@ def rendition(path: str, body: bytes, stream: bool = False) -> dict:
         found["papers"] = [one if isinstance(one, str) else {"paper": one["paper"], "anchors": [page["anchor"] for page in one["pages"]]} for one in payload["papers"]]
     if "original" in payload:
         found["original"] = payload["original"]["anchor"]
+    if payload.get("comparison_scope"):
+        found["standing"]={"state":"complete","work":payload["entry"],"entries":payload["comparison_scope"]}
     if "standing" in payload:
         standing=payload["standing"]
         points=standing.get("points",[])
@@ -101,10 +103,13 @@ class PrivateBoundary:
         owner_panel = path.removeprefix("/api/owner/panel/") if path.startswith("/api/owner/panel/") else {
             "/api/owner/accounts":"accounts","/api/owner/operations":"today","/api/owner/settings":"settings"}.get(path)
         feedback = path.removeprefix("/api/owner/feedback/") if path.startswith("/api/owner/feedback/") else None
+        if path.startswith("/api/owner/faults"):
+            owner_panel="settings"
         owner_kind = ("current" if owner_panel=="accounts" and scope["method"]=="GET" else "fresh") if path.startswith("/api/owner/") else None
+        fault_notice=path.startswith("/api/faults/")
 
-        def current():
-            return self.door.private_guard(context, document, session, matter_issue, matter, declaration_required, owner_kind, folder_issue, export_issue, feedback, owner_panel)
+        def current(candidate=None):
+            return self.door.private_guard(context, document, session, matter_issue, matter, declaration_required, owner_kind, folder_issue, export_issue, feedback, owner_panel,fault_notice,candidate)
 
         def retry_projection(earlier, later):
             # A stale metadata GET during a same-document mode switch has
@@ -141,7 +146,7 @@ class PrivateBoundary:
 
         start, started, stopped = None, False, False
         is_stream = path.endswith("/progress")
-        content_issue = bool(feedback) or declaration_required or path == "/api/papers/dictate" or (folder_issue and scope["method"] == "GET")
+        content_issue = path=="/api/faults/notices" or bool(feedback) or declaration_required or path == "/api/papers/dictate" or (folder_issue and scope["method"] == "GET")
         async def hold(retry=False, error=None):
             nonlocal started, stopped
             stopped = True
@@ -236,6 +241,10 @@ class PrivateBoundary:
                         start = {**start, "headers": [(k, v) for k, v in start["headers"] if k != b"content-length"]
                                  + [(b"content-length", str(len(body)).encode("ascii"))]}
                 manifest = rendition(path, body, is_stream) if content_issue else {"channel": path}
+                if path=="/api/faults/notices":
+                    manifest.update(fault_member=guard.fault_member,fault_presentation=guard.fault_presentation)
+                if guard.fault_member:
+                    manifest["fault_checked_epoch"]=guard.fault
                 await anyio.to_thread.run_sync(self.door.prepare_issue, delivery, guard, session, body, matter_issue, manifest, content_issue)
                 prepared = content_issue
                 # The protected receipt is staged first. Final application
@@ -244,8 +253,8 @@ class PrivateBoundary:
                     if not self.door._commands.acquire(timeout=2):
                         raise Failure("store.busy")
                     try:
-                        with (self.door.private.owner_exclusion() if owner_kind else nullcontext()), self.door.private.feedback_exclusion(guard.member.account,guard.feedback_account), self.door.private.lock:
-                            fresh = current()
+                        with (self.door.private.owner_exclusion() if owner_kind else nullcontext()),self.door.private.faults.exclusion(), self.door.private.feedback_exclusion(guard.member.account,guard.feedback_account), self.door.private.lock:
+                            fresh = current(delivery)
                             if fresh.digest != guard.digest:
                                 if prepared:
                                     prepared = False

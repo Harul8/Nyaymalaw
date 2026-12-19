@@ -54,12 +54,13 @@ class Gateway:
     def __init__(self, folder: Path, address: str | None = None, *, openai_at: Service = openai.SERVICE, google_at: Service = google.SERVICE,
                  public_list: str | None = None, tries: Callable[[], Tries] = Tries, evaluation: Evaluation | None = None,
                  before_model: Callable[[str, str, int | None], None] | None = None,
-                 model_exclusion: Callable[[str], AbstractContextManager] | None = None):
+                 model_exclusion: Callable[[str], AbstractContextManager] | None = None,fault_guard=None):
         self._folder, self._address, self._openai_at, self._google_at = folder, address, openai_at, google_at
         self._tries, self._tries_signing_in = tries(), tries()
         self._evaluation = evaluation
         self._before_model = before_model
         self._model_exclusion = model_exclusion
+        self._fault_guard=fault_guard
         self._registration_refused = False
         self.synthetic = False
         # Only an explicitly supplied local TLS fixture may dispatch during Phase 1.
@@ -92,10 +93,16 @@ class Gateway:
         raise Failure("gateway.not_allowed")
 
     def _call_model(self, **call: Any) -> dict[str, Any]:
+        if self._fault_guard:
+            actual=MODELS.get(call.get("model"))
+            model=actual.name if actual else call.get("model")
+            self._fault_guard({"model":model,"reader":model if call.get("job")=="reviewer" else None,
+                              "setting":call.get("version"),"instructions":call.get("version")})
         if self._evaluation is not None:
             if self._before_model:
                 self._before_model(call["account"], call["turn"], call.get("hold"))
-            return self._evaluation.call(**{name: value for name, value in call.items() if name != "hold"})
+            return self._evaluation.call(fault_guard=self._fault_guard,fault_exclusion=self._model_exclusion,
+                                         **{name: value for name, value in call.items() if name != "hold"})
         sending = {"belongs_to": call["turn"], "step": call["step"], "processor": "openai", "material": MATTER_TEXT, "instructions": call["version"]}
         try:
             model, _ = self._may_be_sent(call)
@@ -141,6 +148,9 @@ class Gateway:
                 with self._model_exclusion(call["account"]) if self._model_exclusion else nullcontext():
                     if self._before_model:
                         self._before_model(call["account"], call["turn"], call.get("hold"))
+                    if self._fault_guard:
+                        self._fault_guard({"model":model.name,"reader":model.name if call["job"]=="reviewer" else None,
+                                           "setting":call["version"],"instructions":call["version"]})
                     ready_to_write = True
                     yield
             except Failure:

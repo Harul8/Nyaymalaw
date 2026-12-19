@@ -36,7 +36,9 @@ _step = either(
            "H44 proposed_outward", "H44 prior_title", "H44 disputes", "H47 seal", "H9 render", "H76 inspect_rendition", "H48 waiting", "H48 running", "H48 claim", "H48 claim_next",
            "H48 renew", "H48 set", "H48 stop", "H48 continue", "H55 mail_join", "H55 mail_device", "H55 mail_reset",
            "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index", "H74 alert", "H74 inspect", "H86 prepare", "H86 confirm", "H86 cancel", "H86 status", "H86 pending", "H86 freeze_account", "H86 accept_account", "H86 account_status", "H38 archive_due", "H38 maintain_deletions", "H85 prepare", "H85 confirm", "H85 cancel", "H85 status", "H85 pending", "H41 prepare", "H41 cancel", "H41 confirm", "H41 status", "H62 register", "H62 retire", "H62 reconcile", "H62 drain", "H62 mode", "H62 reveal", "H62 confirm", "H63 issue_prepare", "H64 issue_consume", "H64 issue_unsent", "H64 issue_confirm", "H65 issue", "H82 plan_standing", "H82 standing_status", "H82 standing_position", "H82 standing_context", "H82 save_standing", "H82 standing_witness", "H69 compare_on_open", "H2 feedback_preview", "H2 feedback_commit", "H8 feedback_preview", "H8 feedback_commit",
-           "H13 feedback_list", "H13 feedback_read", "H13 feedback_guard", "H58 panel", "H8 feedback_source"))
+           "H13 feedback_list", "H13 feedback_read", "H13 feedback_guard", "H58 panel", "H8 feedback_source",
+           "H87 withdraw", "H87 classify", "H88 fault_entry", "H88 fault_present", "H67 fault_ack", "H66 fault_correct",
+           "H66 fault_work_guard","H66 fault_material_guard","H66 fault_contributor_guard","H66 fault_contacts","H89 fault_owner_status"))
 
 H34 = Card(
     "H34", "An event", "records", "every part, in either program",

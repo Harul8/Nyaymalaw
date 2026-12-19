@@ -12,6 +12,7 @@ from typing import Any
 
 from nm.records.book import Book, Step, ending_occurrence, say
 from nm.records.evaluation import EvaluationLedger
+from nm.records.faults import FaultRegister, H87, current_register, contributor_matches
 from nm.records.journal import Gap
 from nm.records.operations import WATCH_SECONDS
 from nm.records.cards import H40, H54, H74

@@ -76,6 +76,72 @@ class Positions:
             return tuple(self._position(row) for row in db.execute(
                 "SELECT p.* FROM position p WHERE substr(p.scope,1,?)=? AND p.sequence=(SELECT MAX(q.sequence) FROM position q WHERE q.scope=p.scope) ORDER BY p.scope", (len(prefix), prefix)))
 
+    def _index_issue(self,db,issue):
+        account=issue.payload.get("account")
+        if not isinstance(account,str):
+            raise Failure("store.file_damaged")
+        delivery=issue.scope.removeprefix("private-issue/")
+        scope="private-recipient/"+account+"/"+delivery
+        if db.execute("SELECT 1 FROM position WHERE scope=?",(scope,)).fetchone():
+            return
+        operation=self._key.fingerprint("recipient issue index",scope)
+        plain=json.dumps({"delivery":delivery},sort_keys=True,separators=(",",":"))
+        digest=self._key.fingerprint("protected position",scope,"1",operation,plain)
+        db.execute("INSERT INTO position VALUES (?,?,?,?,?)",(scope,1,operation,digest,self._key.lock(plain,self._purpose(scope,1,operation))))
+
+    def _ensure_recipient_index(self):
+        if self.read("private-recipient-index") is None:
+            def backfill(db):
+                if db.execute("SELECT 1 FROM position WHERE scope='private-recipient-index'").fetchone():
+                    return
+                for row in db.execute("SELECT * FROM position WHERE substr(scope,1,14)='private-issue/'").fetchall():
+                    self._index_issue(db,self._position(row))
+                scope="private-recipient-index"; operation="recipient-index-v1"; plain='{"complete":true}'
+                digest=self._key.fingerprint("protected position",scope,"1",operation,plain)
+                db.execute("INSERT INTO position VALUES (?,?,?,?,?)",(scope,1,operation,digest,self._key.lock(plain,self._purpose(scope,1,operation))))
+            self._db.write(backfill)
+
+    def recipient_position(self,account):
+        self._ensure_recipient_index()
+        prefix="private-recipient/"+account+"/"
+        with self._db.reading() as db:
+            count=db.execute("SELECT count(*) FROM position WHERE scope>=? AND scope<?",(prefix,prefix+"~")).fetchone()[0]
+        mark=self.read("private-copy-position/"+account)
+        return (mark.sequence if mark else 0,count)
+
+    def _advance_copy_position(self,db,scope,payload):
+        account=payload.get("account")
+        delivery=scope.split("/",1)[1]
+        issue=self._position(db.execute("SELECT * FROM position WHERE scope=?",("private-issue/"+delivery,)).fetchone())
+        gate=self._position(db.execute("SELECT * FROM position WHERE scope='private-fault-gate' ORDER BY sequence DESC LIMIT 1").fetchone())
+        if issue and gate and gate.payload.get("state")=="active" and issue.payload.get("rendition",{}).get("fault_checked_epoch",0)>=gate.sequence:
+            return
+        self._advance_fault_mark(db,"private-copy-position/"+account)
+        self._advance_fault_mark(db,"fault-impact-position")
+
+    def _advance_fault_mark(self,db,scope):
+        previous=self._position(db.execute("SELECT * FROM position WHERE scope=? ORDER BY sequence DESC LIMIT 1",(scope,)).fetchone())
+        sequence=previous.sequence+1 if previous else 1
+        operation=self._key.fingerprint("copy change",scope,str(sequence))
+        plain=json.dumps({"position":sequence},separators=(",",":"))
+        digest=self._key.fingerprint("protected position",scope,str(sequence),operation,plain)
+        db.execute("INSERT INTO position VALUES (?,?,?,?,?)",(scope,sequence,operation,digest,self._key.lock(plain,self._purpose(scope,sequence,operation))))
+        db.execute("DELETE FROM position WHERE scope=? AND sequence<?",(scope,sequence))
+
+    def recipient_issues(self,account):
+        """One-time protected legacy backfill, then indexed exact account reads."""
+        self._ensure_recipient_index()
+        results=[]
+        prefix="private-recipient/"+account+"/"
+        with self._db.reading() as db:
+            items=[self._position(row) for row in db.execute("SELECT * FROM position WHERE scope>=? AND scope<? ORDER BY scope",(prefix,prefix+"~"))]
+        for item in items:
+            issue=self.read("private-issue/"+item.payload["delivery"])
+            if issue is None or issue.payload.get("account")!=account:
+                raise Failure("store.file_damaged")
+            results.append(issue)
+        return tuple(results)
+
     def retire_closed_account(self, receipt: Position) -> bool:
         """Only a verified combined receipt permits replacement with an anonymous expiring mark."""
         def retire(db):
@@ -138,9 +204,18 @@ class Positions:
                     item = self._position(raw)
                     if ((item.payload.get("account") == account or item.payload.get("feedback_account") == account)
                             and (matter is None or item.payload.get("matter") == matter)):
+                        if prefix=="private-issue/":
+                            delivery=item.scope.removeprefix(prefix)
+                            db.execute("DELETE FROM position WHERE scope=?",("private-recipient/"+item.payload["account"]+"/"+delivery,))
                         db.execute("DELETE FROM position WHERE scope=? AND sequence=?", (item.scope, item.sequence))
+            for prefix in ("fault-notice/"+account+"/","fault-ack/"+account+"/","fault-presentation/"+account+"/","fault-entry/"+account):
+                for raw in db.execute("SELECT * FROM position WHERE substr(scope,1,?)=?",(len(prefix),prefix)).fetchall():
+                    item=self._position(raw)
+                    if matter is None or item.payload.get("matter")==matter or prefix.startswith(("fault-entry/","fault-presentation/")):
+                        db.execute("DELETE FROM position WHERE scope=? AND sequence=?",(item.scope,item.sequence))
             if matter is not None:
                 return
+            db.execute("DELETE FROM position WHERE scope=?",("private-copy-position/"+account,))
             prefix = "private-membership/"
             scopes = {}
             for raw in db.execute("SELECT * FROM position WHERE substr(scope,1,?)=? ORDER BY scope,sequence", (len(prefix), prefix)).fetchall():
@@ -252,5 +327,12 @@ class Positions:
                 raise Failure("handover.refused", kind="PositionChanged")
             locked = self._key.lock(plain, self._purpose(scope, next_sequence, operation))
             db.execute("INSERT INTO position VALUES (?,?,?,?,?)", (scope, next_sequence, operation, digest, locked))
-            return Position(scope, next_sequence, operation, payload)
+            result=Position(scope,next_sequence,operation,payload)
+            if scope.startswith("private-issue/"):
+                self._index_issue(db,result)
+            if scope.startswith(("private-issue/","private-issue-outcome/")):
+                self._advance_copy_position(db,scope,payload)
+            elif scope.startswith("fault-ack/"):
+                self._advance_fault_mark(db,"fault-impact-position")
+            return result
         return self._db.write(save)

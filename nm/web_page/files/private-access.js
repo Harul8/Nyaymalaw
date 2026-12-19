@@ -160,7 +160,7 @@ export function privateAccess({ clear, waiting }) {
     const delivery = presentations.get(value);
     if (delivery && enabled && active && delivery.epoch === epoch) {
       presentations.delete(value);
-      control("confirm", {document: documentId, delivery: delivery.id}).catch(() => {});
+      return control("confirm", {document: documentId, delivery: delivery.id}).catch(() => null);
     }
   }
 

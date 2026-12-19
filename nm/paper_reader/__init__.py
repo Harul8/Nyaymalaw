@@ -105,6 +105,12 @@ class Reader:
         self.approved, self.scan, self.scanner, self.policy = approved, scan, scanner, policy
         self.media, self.media_revision = media, media_revision
         self.segment_seconds, self.overlap_ms = segment_seconds, overlap_ms
+        self.fault_guard = None
+
+    def _guard_method(self,digest,reading):
+        if self.fault_guard:
+            self.fault_guard({"digest":digest,"reader":[reading,self.media_revision],"policy":self.policy,
+                              "method":[reading,self.scanner,self.media_revision],"version":self.media_revision})
 
     def _clearance(self, data: bytes, digest: str) -> Clearance:
         if not 0 < len(data) <= LIMIT or hashlib.sha256(data).hexdigest() != digest:
@@ -123,15 +129,17 @@ class Reader:
         return proof
 
     def check(self, data: bytes, digest: str) -> dict[str, str]:
+        reading = "visible-text-2" if self.media is None else f"visible-media-1/{self.media_revision}/{self.segment_seconds}/{self.overlap_ms}"
+        self._guard_method(digest,reading)
         proof = self._clearance(data,digest)
         pdf = data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")
         media = self.media is not None and (data.startswith(b"\x89PNG\r\n\x1a\n") or data[:4] == b"RIFF" and data[8:12] == b"WAVE")
         if digest not in self.approved or not (pdf or media):
             raise Failure("paper.kind_not_read")
-        reading = "visible-text-2" if self.media is None else f"visible-media-1/{self.media_revision}/{self.segment_seconds}/{self.overlap_ms}"
         return {"digest": digest, "scanner": proof.scanner, "policy": proof.policy, "reading": reading}
 
     def check_folder_word(self, data: bytes, digest: str) -> dict[str, str]:
+        self._guard_method(digest,"folder-word-text-1")
         proof = self._clearance(data,digest)
         if digest not in self.approved or not data.startswith(b"PK\x03\x04"):
             raise Failure("paper.kind_not_read")

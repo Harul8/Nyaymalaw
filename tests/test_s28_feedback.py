@@ -155,7 +155,10 @@ def browser_page(browser,address,who,width,height):
     page=context.new_page()
     observe_private_document(page)
     page.on("pageerror",lambda error:errors.append(str(error)))
-    page.goto(address+"/app")
+    response=page.goto(address+"/app")
+    if response and response.status==503:
+        # The protected front door may ask for a retry during a concurrent issue.
+        page.reload()
     page.get_by_role("link",name="Continue with Google").click()
     page.get_by_role("link",name=who+".advocate@example.com").click()
     register_if_new(page)

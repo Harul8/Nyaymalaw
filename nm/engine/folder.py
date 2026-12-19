@@ -23,9 +23,10 @@ H81_FOLDER = Card("H81", "Extract folder presentation", "engine", "matter store"
 class FolderAssessor:
     """Bounded two-reader adapter; never receives a matter or its working memory."""
 
-    def __init__(self, propose, assess, *, policy):
+    def __init__(self, propose, assess, *, policy, contributors=None):
         self._propose = propose
         self.policy = policy
+        self.contributors=contributors
         self._verify = H76_FOLDER.uses("inspect_folder", FolderCheck(assess).inspect_folder)
         self._extract = H81_FOLDER.uses("propose_folder", H81_FOLDER.provides("propose_folder", self._suggest))
 
@@ -47,8 +48,9 @@ class FolderAssessor:
 class FeedbackAssessor:
     """Two scoped assessments of the advocate's exact, combined owner disclosure."""
 
-    def __init__(self, propose, assess, *, policy):
+    def __init__(self, propose, assess, *, policy, contributors=None):
         self._propose, self.policy = propose, policy
+        self.contributors=contributors
         self._first = H81_FOLDER.uses("propose_feedback", H81_FOLDER.provides("propose_feedback",self._first_read))
         self._second = H76_FOLDER.uses("inspect_feedback",FeedbackCheck(assess).inspect_feedback)
 

@@ -176,7 +176,11 @@ function showEntry(entry) {
     }
     reply.append(laidOut(entry.words, entry.sources, (source, button) => read(entry.number, source, button)));
     one.append(whose, reply);
-    if (entry.whose === "reply" && (entry.draft || ["ready", "separate"].includes(entry.export_state))) {
+    if (entry.fault_held) {
+      one.append(made("p","Earlier work needs checking after a product fault. Do not rely on it or download it as current.","told"));
+      const notice=made("button","Review product notices","text-button"); notice.type="button";
+      notice.onclick=()=>showFaultNotices(); one.append(notice);
+    } else if (entry.whose === "reply" && (entry.draft || ["ready", "separate"].includes(entry.export_state))) {
       const controls = made("div", undefined, "export-controls");
       if (entry.draft) {
         controls.append(made("p", "Check every fact and authority before you use this. A court may require you to declare that AI was used.", "told"));
@@ -214,7 +218,7 @@ function showEntry(entry) {
     } else if (entry.whose === "reply" && entry.export_state === "held") {
       one.append(made("p", "The private response is available. Ask NM to check a safe outward copy before downloading.", "told"));
     }
-    if (entry.whose === "reply") {
+    if (entry.whose === "reply" && !entry.fault_held) {
       one.append(feedbackControl({entry:entry.number,ask,newRequest,Refused,
         scope:()=>({matter:page.matter,view:page.view,version:COMMAND_VERSION,epoch:privacy.epoch()}),
         current:captured=>captured.matter===page.matter && captured.view===page.view && captured.epoch===privacy.epoch()}));
@@ -536,6 +540,29 @@ function take(news) {
         box.append(original);
       }
     }
+    if (news.standing.export_ready) {
+      const controls=made("div",undefined,"export-controls");
+      const status=made("p","","told"); status.setAttribute("role","status");
+      for (const [format,title] of [["word","Download corrected Word"],["pdf","Download corrected PDF"]]) {
+        const button=made("button",title,"text-button"); button.type="button";
+        button.onclick=async()=>{
+          const view=page.view,matter=page.matter; button.disabled=true;
+          status.textContent="Preparing and checking the updated comparison…";
+          try {
+            const file=await ask(`/api/matters/${matter}/export`,{version:COMMAND_VERSION,view,number:news.standing.work,format});
+            if (page.view!==view || page.matter!==matter || !box.isConnected) return;
+            if (file.caution!==(page.issueCaution || "")) throw new Error("The declaration changed. Reopen this matter.");
+            await privacy.download(file,"corrected-comparison"+(format==="word"?".docx":".pdf"));
+            status.textContent="The inspected updated comparison was given to your browser.";
+          } catch(error) { status.textContent=error.told || error.message; }
+          finally { button.disabled=false; }
+        };
+        controls.append(button);
+      }
+      controls.append(status);
+      box.append(controls);
+    }
+    if (news.standing.points?.some(point=>point.state!=="unchanged")) box.append(made("p","Earlier changed or unexamined instruments remain held until their own revised versions are checked.","told"));
     at("board-body").prepend(box);
   }
   showProgress(news);
@@ -1229,6 +1256,8 @@ async function revokedIdentity() {
 // earlier private DOM and pending actions, including those awaiting a response.
 function retirePrivate() {
   folderView.clear();
+  at("fault-panel").hidden=true; at("fault-notices").replaceChildren(); at("fault-status").textContent="";
+  faultContinue=null; faultGeneration++;
   page.confirmation = false;
   accountView.retire();
   closureAttempt = null;
@@ -1414,6 +1443,17 @@ async function begin(changed = null) {
   catch { privateWaiting(); return; }
   at("open-owner").hidden = !me.owner;
   at("account").hidden = true;
+  if (me.fault_notices) {
+    faultContinue=()=>showWorkspace(me,changed);
+    await showFaultNotices();
+    return;
+  }
+  showWorkspace(me,changed);
+}
+
+function showWorkspace(me,changed) {
+  at("fault-panel").hidden=true;
+  at("fault-notices").replaceChildren();
   showNoticeChanged(me.account);
   page.emailSignIn = me.email_enabled;
   if (me.paper_evaluation) page.papers = papers(page, ask, newRequest, currentView, async () => {
@@ -1432,6 +1472,78 @@ async function begin(changed = null) {
   at("name").href = "#";
   openWhatTheAddressSays();
 }
+
+let faultContinue=null, faultGeneration=0;
+const faultOperations=new Map();
+async function showFaultNotices() {
+  const captured=privacy.epoch(), generation=++faultGeneration;
+  at("work").hidden=at("places").hidden=at("recent").hidden=true;
+  at("fault-panel").hidden=false;
+  at("fault-notices").replaceChildren();
+  at("fault-continue").disabled=true;
+  at("fault-status").textContent="Checking current product notices.";
+  try {
+    const found=await ask("/api/faults/notices");
+    if (captured!==privacy.epoch() || generation!==faultGeneration) return;
+    const area=at("fault-notices"); area.replaceChildren();
+    if (!found.notices.length && !found.waiting) {
+      at("fault-panel").hidden=true; faultContinue?.(); return;
+    }
+    const controls=[];
+    for (const notice of found.notices) {
+      const section=made("section",undefined,"owner-account");
+      section.append(made("h2",(notice.harm==="urgent"?"Urgent · ":"")+notice.reason),
+        made("p",`Earlier work needs checking (${notice.effect}). Check any deadline or irreversible step before relying on it.`),
+        made("p","Affected work: "+Object.entries(notice.affected).map(([entry,certainty])=>entry+" ("+certainty+")").join(", ")),
+        made("p","Notice revision "+notice.revision));
+      for (const copy of notice.copies) {
+        section.append(made("p",`${copy.format} · ${copy.certainty} · ${copy.at?when(copy.at):"Issue date unknown"} · ${copy.work?.length?copy.work.join(", "):"Earlier work uncertain"} · Ref ${copy.reference}`));
+      }
+      const action=made("button",notice.seen?"Request covered correction":"Acknowledge this notice","button");
+      action.type="button"; action.disabled=true; controls.push(action);
+      action.onclick=async()=>{
+        if (generation!==faultGeneration) return;
+        action.disabled=true;
+        const key=notice.notice+"/"+notice.revision;
+        try {
+          if (notice.seen) {
+            const result=await ask("/api/faults/correct",{notice:notice.notice,revision:notice.revision,digest:notice.digest});
+            at("fault-status").textContent=result.standing.notice ?? "Covered correction requested.";
+          } else {
+            const operation=faultOperations.get(key)??newRequest(); faultOperations.set(key,operation);
+            await ask("/api/faults/ack",{notice:notice.notice,revision:notice.revision,digest:notice.digest,challenge:notice.challenge,operation});
+            await showFaultNotices();
+          }
+        } catch(error) { if (generation===faultGeneration) at("fault-status").textContent=error.told??"Could not confirm this action. Check the current notice and retry."; }
+        finally { if (action.isConnected && generation===faultGeneration) action.disabled=false; }
+      };
+      section.append(action,made("p",notice.seen?"Acknowledged":"Not yet acknowledged."));
+      if (notice.seen) {
+        const open=made("button","Open earlier work","text-button");
+        open.type="button"; open.onclick=()=>{ history.replaceState(null,"",location.pathname+"#"+notice.matter); faultContinue?.(); };
+        open.disabled=true; controls.push(open); section.append(open);
+      }
+      area.append(section);
+    }
+    // This confirms the exact H65 presentation, never the user's seen gesture.
+    const confirmed=await privacy.confirm(found);
+    if (captured!==privacy.epoch() || generation!==faultGeneration) return;
+    if (!confirmed?.confirmed && privacy.enabled()) {
+      at("fault-status").textContent="Notice delivery could not be confirmed. Check the notices again.";
+      return;
+    }
+    for (const button of controls) button.disabled=false;
+    at("fault-continue").disabled=found.waiting;
+    at("fault-status").textContent=found.waiting?"Assessment is still underway. Review urgent notices and check again.":"Review each notice. Unrelated eligible work can continue.";
+    at("fault-title").focus();
+  } catch(error) {
+    if (captured===privacy.epoch()) at("fault-status").textContent=error.told??"Product assessment is unavailable. Try again.";
+  }
+}
+at("fault-retry").onclick=()=>showFaultNotices();
+at("fault-continue").onclick=()=>{history.replaceState(null,"",location.pathname); faultContinue?.();};
+at("fault-profile").onclick=()=>openProfile().catch(()=>{});
+at("fault-signout").onclick=()=>signOutHere();
 
 function accountExtras(me) {
   return { caution_text: me.caution_text, contact_unconfirmed: me.contact_unconfirmed, closure_enabled: me.closure_enabled === true };
@@ -1508,6 +1620,7 @@ at("open-owner").addEventListener("click", async () => {
   closeReading(false);
   at("account").hidden = at("work").hidden = at("recent").hidden = true;
   await privacy.mode("profile");
+  at("fault-panel").hidden=true;
   ownerView.show();
 });
 at("owner-back").addEventListener("click", async () => {
@@ -1522,6 +1635,8 @@ at("owner-back").addEventListener("click", async () => {
 });
 
 async function openProfile() {
+  at("fault-panel").hidden=true;
+  at("fault-notices").replaceChildren();
   if (ownerView.hasFeedback() && privacy.enabled()) {
     if (await privacy.retire()) await begin();
     return;

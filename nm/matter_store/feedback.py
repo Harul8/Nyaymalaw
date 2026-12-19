@@ -5,6 +5,7 @@ import json
 
 from nm.matter_store.cards import H8, H13
 from nm.matter_store.shared import moment_now
+from nm.records import contributor_matches
 from nm.shared import identifiers, labels
 from nm.shared.failures import Failure
 from nm.shared.locking import issue_exclusion
@@ -49,6 +50,14 @@ class Feedback:
     def _feedback_source(self, db, *, account, matter, browser, view, entry):
         return {"words":self._feedback_work(db,account,matter,browser,view,entry)[2]}
 
+    def _feedback_fault_free(self,db,row,proof):
+        for fault in self._registry()["faults"]:
+            if (contributor_matches({"policy":row["policy"],"model":proof["assessment"].get("proposer"),
+                    "reader":proof["assessment"].get("reviewer")},fault["selector"])
+                    or f"M{row['entry']}" in self._fault_affected(db,row["matter"],fault)):
+                return False
+        return True
+
     def _feedback_protection(self, db, matter):
         protection=[]
         for row in db.execute("SELECT number,projection FROM reply WHERE matter=? AND projection IS NOT NULL ORDER BY number",(matter,)):
@@ -62,6 +71,9 @@ class Feedback:
             raise Failure("handover.refused", kind="FeedbackSelection")
         projection = {"excerpt": selection, "mark": mark, "note": note, "kind": "draft" if row["form"] == "draft" else "reply"}
         protection = self._feedback_protection(db,matter)
+        for fault in self._registry()["faults"]:
+            if entry in self._fault_affected(db,matter,fault):
+                raise Failure("handover.refused",kind="ContributorWithdrawn")
         if not clear_projection(protection, *projection.values()):
             raise Failure("handover.refused", kind="FeedbackProtection")
         # The reviewer needs the actual private context for combined clues.
@@ -99,9 +111,12 @@ class Feedback:
             number,revision,policy,digest,projection,context = self._feedback_candidate(db,**given)
             previous = db.execute("SELECT * FROM feedback WHERE account=? AND matter=? AND digest=? ORDER BY created DESC",
                                   (given["account"],given["matter"],digest)).fetchone()
-            if previous and self._verified_feedback(previous) == projection:
+            if (previous and self._verified_feedback(previous)==projection
+                    and self._feedback_fault_free(db,previous,json.loads(self._unlock(previous["proof"],previous["id"],"proof")))):
                 return {"feedback":previous["id"],"digest":digest,"projection":projection}
+        self._fault_assessor_guard(self._feedback_assessor)
         assessed = self._feedback_assessor.assess(account=given["account"],context=context,projection=projection)
+        self._fault_check_values({"policy":policy,"model":assessed["proposer"],"reader":assessed["reviewer"]})
         # No model-selected additions or substitutions escape the requested selection.
         def save(db):
             current = self._feedback_candidate(db,**given)
@@ -109,7 +124,8 @@ class Feedback:
                 raise Failure("handover.refused",kind="FeedbackChanged")
             old = db.execute("SELECT * FROM feedback WHERE account=? AND matter=? AND digest=? ORDER BY created DESC",
                              (given["account"],given["matter"],digest)).fetchone()
-            if old and self._verified_feedback(old) == projection:
+            if (old and self._verified_feedback(old)==projection
+                    and self._feedback_fault_free(db,old,json.loads(self._unlock(old["proof"],old["id"],"proof")))):
                 return {"feedback":old["id"],"digest":digest,"projection":projection}
             feedback = identifiers.new("feedback")
             proof = {"assessment":assessed,"binding":self._key.fingerprint("feedback review",digest,_canonical(assessed)),
@@ -141,7 +157,8 @@ class Feedback:
         _,_,_,current,projection,_ = self._feedback_candidate(db,**given)
         row = db.execute("SELECT * FROM feedback WHERE id=? AND account=? AND matter=?",
                          (feedback,given["account"],given["matter"])).fetchone()
-        if (not row or row["digest"] != digest or current != digest or self._verified_feedback(row) != projection):
+        if (not row or row["digest"] != digest or current != digest or self._verified_feedback(row) != projection
+                or not self._feedback_fault_free(db,row,json.loads(self._unlock(row["proof"],row["id"],"proof")))):
             raise Failure("handover.refused",kind="FeedbackChanged")
         if row["state"] == "submitted":
             if row["operation"] != operation:
@@ -165,7 +182,8 @@ class Feedback:
         if self._feedback_assessor is None or row["policy"] != self._feedback_assessor.policy:
             raise Failure("access.not_yours",kind="FeedbackChanged")
         projection = self._verified_feedback(row)
-        if not clear_projection(self._feedback_protection(db,row["matter"]),*projection.values()):
+        if (not self._feedback_fault_free(db,row,json.loads(self._unlock(row["proof"],row["id"],"proof")))
+                or not clear_projection(self._feedback_protection(db,row["matter"]),*projection.values())):
             raise Failure("access.not_yours",kind="FeedbackChanged")
         return row
 
@@ -183,7 +201,8 @@ class Feedback:
                         or self._feedback_assessor is None or row["policy"] != self._feedback_assessor.policy):
                     continue
                 projection = self._verified_feedback(row)
-                if not clear_projection(self._feedback_protection(db,row["matter"]),*projection.values()):
+                if (not self._feedback_fault_free(db,row,json.loads(self._unlock(row["proof"],row["id"],"proof")))
+                or not clear_projection(self._feedback_protection(db,row["matter"]),*projection.values())):
                     continue
                 items.append({"feedback":row["id"],"mark":projection["mark"]})
         if authority != self._owner_feedback(proof,owner_view):

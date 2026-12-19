@@ -23,7 +23,7 @@ from nm.front_door.words import told
 from nm.export import Export, H9
 from nm.gateway.cards import H33
 from nm.owner_console import Console, H58, H59
-from nm.matter_store.cards import H8, H13, H48
+from nm.matter_store.cards import H8, H13, H48, H66,H67,H88
 from nm.turn_runner.cards import H6, H69
 from nm.shared.cards import fingerprint
 from nm.shared import clock, identifiers, labels
@@ -183,6 +183,12 @@ class Door:
         result["closure_enabled"] = self._parts.accounts.positions is not None and hasattr(self._parts.store, "freeze_account")
         if self._parts.accounts.restricted(session):
             return result | {"restricted": True, "account": self.restricted_profile(standing)}
+        if self._parts.accounts.positions is not None:
+            try:
+                if self.private.faults.read()["faults"]:
+                    result["fault_notices"]=True
+            except Failure as held:
+                records.record_failure(held,part="front door",step="H88 fault_entry")
         result["deletion_enabled"] = self._parts.accounts.positions is not None and hasattr(self._parts.store, "delete_prepare")
         if self._parts.accounts.is_owner(session):
             result["owner"] = True
@@ -210,6 +216,41 @@ class Door:
         view = self.private.owner_view(self.private.member(context,document,session))
         found = self._owner_panel(proof=proof,panel=name,owner_view=view)
         return {"panel":found["panel"],"data": json.loads(found["payload"])}
+
+    def fault_owner_change(self,session,context,document,action,fields):
+        proof=self._parts.accounts.owner_proof(session)
+        view=self.private.owner_view(self.private.member(context,document,session))
+        return self._console.fault_change(proof,view,action,fields)
+
+    def fault_owner_status(self,session,context,document,fault,contacts=False,cursor=None):
+        proof=self._parts.accounts.owner_proof(session)
+        view=self.private.owner_view(self.private.member(context,document,session))
+        return self._console.fault_status(proof,view,fault,contacts,cursor)
+
+    def _fault_recipient(self,member,candidate=None):
+        found=H88.uses("fault_entry",self._parts.store.fault_entry)(account=member.account,member=self.private.fault_member(member),candidate=candidate)
+        return found | {"notices":json.loads(found["notices"])}
+
+    def fault_notices(self,session,context,document):
+        member=self.private.member(context,document,session)
+        found=self._fault_recipient(member)
+        return found | {"member":self.private.fault_member(member)}
+
+    def fault_acknowledge(self,session,context,document,fields):
+        member=self.private.member(context,document,session)
+        with self.private.faults.exclusion(),self.private.exclusion(member.account):
+            return H67.uses("fault_ack",self._parts.store.fault_ack)(
+                account=member.account,member=self.private.fault_member(member),**fields)
+
+    def fault_correct(self,session,context,document,fields):
+        member=self.private.member(context,document,session)
+        self.allows(member.account,"new")
+        edition=self._standing_edition()
+        if not edition:
+            raise Failure("library.unavailable")
+        with self.private.faults.exclusion(),self.private.exclusion(member.account):
+            return H66.uses("fault_correct",self._parts.store.fault_correct)(account=member.account,
+                member=self.private.fault_member(member),edition=edition,**fields)
 
     def owner_feedback(self, session: str, context: str, document: str, feedback: str):
         proof = self._parts.accounts.owner_proof(session)
@@ -467,7 +508,8 @@ class Door:
     def private_guard(self, context: str, document: str, session: str, matter_issue: bool,
                       matter: str | None = None, declaration_required: bool = False, owner_kind: str | None = None,
                       folder_issue: bool = False, export_issue: bool = False,
-                      feedback: str | None = None, owner_panel: str | None = None) -> Guard:
+                      feedback: str | None = None, owner_panel: str | None = None,
+                      fault_notice=False,candidate=None) -> Guard:
         member = self.private.member(context, document, session)
         view = position = owner_authority = None
         if owner_kind:
@@ -508,6 +550,18 @@ class Door:
         guard = self.private.guard(context, document, session, matter=matter, view=view, position=position,
                                   matter_issue=matter_issue, declaration_required=declaration_required, owner_kind=owner_kind,
                                   owner_authority=owner_authority, folder_issue=folder_issue, export_issue=export_issue)
+        if fault_notice or matter_issue:
+            if self.restricted(session):
+                raise Failure("access.suspended")
+            if fault_notice or self.private.faults.read()["faults"]:
+                found=self._fault_recipient(member,candidate)
+                if not fault_notice:
+                    if not found["allowed"]:
+                        raise Failure("store.busy",kind="FaultPosition")
+                    if matter and any(one["matter"]==matter and not one["seen"] for one in found["notices"]):
+                        raise Failure("store.busy",kind="FaultAcknowledgement")
+                guard=replace(guard,fault=found["epoch"],fault_member=self.private.fault_member(member),
+                              fault_position=found["position"],fault_presentation=found["presentation"],fault_notice=fault_notice)
         if feedback or owner_panel:
             if not owner_kind:
                 raise Failure("access.not_yours")
@@ -552,7 +606,7 @@ class Door:
         owner = self.private.owner_grant(delivery)
         saved = self.private.positions.read("private-issue/"+delivery) if self.private.positions else None
         parent = saved.payload.get("feedback_account") if saved else None
-        with (self.private.owner_exclusion() if owner else nullcontext()), self.private.feedback_exclusion(member.account,parent), self.private.lock:
+        with (self.private.owner_exclusion() if owner else nullcontext()),self.private.faults.exclusion(), self.private.feedback_exclusion(member.account,parent), self.private.lock:
             member = self.private.member(context, document, session)
             row, protected = self.private.issue(delivery, member)
             if bool(protected.get("owner_kind")) != owner:
@@ -565,10 +619,13 @@ class Door:
                     self._parts.store.issue_confirm(delivery=delivery, account=member.account, guard=row["guard"],
                                                     matter=protected["matter"], view=protected["view"],
                                                     browser=self._parts.accounts.page_value(session) if protected["matter"] and not protected.get("feedback") else None)
+                if protected.get("fault_notice") and protected.get("fault_presentation"):
+                    H88.uses("fault_present",self._parts.store.fault_present)(account=member.account,
+                        member=self.private.fault_member(member),presentation=protected["fault_presentation"],delivery=delivery)
                 return {"confirmed": True}
             guard = self.private_guard(context, document, session, bool(row["matter_issue"]), None if protected.get("feedback") else protected["matter"], protected["requires_declaration"],
                                        protected.get("owner_kind"), protected.get("folder_issue", False), protected.get("export_issue", False),
-                                       protected.get("feedback"),protected.get("owner_panel"))
+                                       protected.get("feedback"),protected.get("owner_panel"),protected.get("fault_notice",False),delivery)
             return {"digest": self.private.reveal(delivery, guard)}
 
     def _sign_out(self, *, session: str) -> dict[str, Any]:
@@ -596,13 +653,16 @@ class Door:
         self._standing_for_export(account,matter)
         edition=self._standing_edition()
         render = H9.uses("render", Export(self._parts.store, converter=self._parts.export_converter, temporary_root=self._parts.export_temp).render)
-        sealed = render(account=account,matter=matter,entry=f"M{number}",format=format,caution=caution)
+        entry=f"M{number}" if type(number) is int else number
+        sealed = render(account=account,matter=matter,entry=entry,format=format,caution=caution)
         self._parts.store.check_read_view(**scope)
         if self._standing_edition()!=edition:
             raise Failure("handover.refused",kind="StandingChanged")
         self._standing_for_export(account,matter)
-        self._parts.store.export_source(account=account,matter=matter,entry=f"M{number}")
-        return sealed | {"caution":caution,"entry":number}
+        source=self._parts.store.export_source(account=account,matter=matter,entry=entry)
+        if source["key"]!=sealed["projection"]:
+            raise Failure("handover.refused",kind="ExportChanged")
+        return sealed | {"caution":caution,"entry":number,**({"comparison_scope":[int(label[1:]) for label in source["comparison_scope"]]} if source.get("comparison_scope") else {})}
 
     def _send(self, *, account: str, matter: str, words: str, request: str, expected_revision: int,
               answers: int | None = None, browser: str | None = None, view: str | None = None) -> dict[str, Any]:
@@ -670,7 +730,8 @@ class Door:
                          **({"draft": {"previous": _place(one["draft"]["previous"]) if one["draft"].get("previous") else None,
                                        **({"incomplete": True} if one["draft"].get("incomplete") else {})}}
                             if one.get("draft") else {}),
-                         **({"export_state": one["export_state"]} if one.get("export_state") else {})} for one in found["entries"]],
+                         **({"export_state": one["export_state"]} if one.get("export_state") else {}),
+                         **({"fault_held":True} if one.get("fault_held") else {})} for one in found["entries"]],
         }
 
     def _passage(self, *, account: str, matter: str, browser: str, view: str, number: int, source: int) -> dict[str, Any]:

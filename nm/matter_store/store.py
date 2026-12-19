@@ -8,6 +8,7 @@ from nm.matter_store.conversation import Conversation
 from nm.matter_store.deletion import Deletion
 from nm.matter_store.folder import Folder
 from nm.matter_store.feedback import Feedback
+from nm.matter_store.faults import FaultImpact
 from nm.matter_store.reading import Reading
 from nm.matter_store.recovery import Recovery
 from nm.matter_store.papers import Papers
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
     from nm.shared.protected_position import Positions
 
 
-class MatterStore(Presentation, Papers, Conversation, Reading, Deletion, Folder, Standing, Feedback):
+class MatterStore(Presentation, Papers, Conversation, Reading, Deletion, Folder, Standing, Feedback, FaultImpact):
     """Each card's tasks are offered by name: `send` is H3's, `give_out` H23's, and so on."""
 
     def __init__(self, database: Database | Postgres, key: Key, *, reader: Reader | None = None,
@@ -35,6 +36,7 @@ class MatterStore(Presentation, Papers, Conversation, Reading, Deletion, Folder,
         self._folder_commands(folder_assessor, folder_policy)
         self._feedback_commands(feedback_assessor,owner_authority,feedback_parent)
         self._standing_commands()
+        self._fault_commands()
         self._recovery = Recovery(self, positions) if positions is not None else None
         if positions is not None or restored:
             try:

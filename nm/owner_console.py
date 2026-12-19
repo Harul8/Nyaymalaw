@@ -6,7 +6,7 @@ import json
 from nm import records
 from nm.front_door import H11
 from nm.records.cards import H54, H74
-from nm.matter_store.cards import H13
+from nm.matter_store.cards import H13,H66,H89
 from nm.shared.cards import Card, Task, fingerprint, one_of, required, words
 from nm.shared.failures import Failure
 
@@ -49,7 +49,8 @@ class Console:
             data = self.overview(proof,owner_view)
         elif panel == "settings":
             activity = records.owner_coded_activity()
-            data = {"settings":self._accounts.allowance.settings(),"approvals":activity["approvals"]}
+            data = {"settings":self._accounts.allowance.settings(),"approvals":activity["approvals"],
+                    "faults":self._accounts.private.faults.read()}
         elif panel == "turns":
             activity = records.owner_coded_activity()
             data = {"events":activity["events"],"reconciled":H54.uses("status",records.actual_totals_status)()["reconciled"]}
@@ -58,6 +59,26 @@ class Console:
         if authority != self._accounts.private.owner_view_authority(proof,owner_view,fresh=fresh):
             raise Failure("access.not_yours")
         return {"panel":panel,"payload":json.dumps(data,ensure_ascii=False)}
+
+    def fault_change(self,proof,owner_view,action,fields):
+        with self._accounts.private.owner_exclusion():
+            self._accounts.private.owner_view_authority(proof,owner_view)
+            method=self._accounts.private.faults.withdraw if action=="withdraw" else self._accounts.private.faults.classify
+            return records.H87.uses(action,method)(proof=proof,owner_view=owner_view,**fields)
+
+    def fault_status(self,proof,owner_view,fault,contacts=False,cursor=None):
+        authority=self._accounts.private.owner_view_authority(proof,owner_view)
+        fields={"proof":proof,"owner_view":owner_view,"fault":fault,"cursor":cursor}
+        if contacts:
+            found=H66.uses("fault_contacts",self._store.fault_contacts)(**fields)
+            result={"contacts":[self._accounts.urgent_contact(proof,owner_view,account) for account in found["accounts"]],
+                    **({"cursor":found["cursor"]} if found.get("cursor") else {})}
+        else:
+            found=H89.uses("fault_owner_status",self._store.fault_owner_status)(**fields)
+            result=json.loads(found["summary"])
+        if authority!=self._accounts.private.owner_view_authority(proof,owner_view):
+            raise Failure("access.not_yours")
+        return result
 
     def feedback(self, proof, owner_view, feedback):
         authority = self._accounts.private.owner_view_authority(proof,owner_view)

@@ -121,6 +121,16 @@
     <button id="owner-back" class="text-button" type="button">Back to your work</button>
   </main>
 
+  <main id="fault-panel" class="middle" hidden aria-labelledby="fault-title">
+    <h1 id="fault-title" tabindex="-1">Product notices</h1>
+    <p id="fault-status" role="status"></p>
+    <div id="fault-notices"></div>
+    <button type="button" id="fault-retry">Check current notices</button>
+    <button type="button" id="fault-continue" class="button" disabled>Continue to workspace</button>
+    <button type="button" id="fault-profile" class="text-button">Profile and account protection</button>
+    <button type="button" id="fault-signout" class="text-button">Sign out</button>
+  </main>
+
   <main id="work" hidden>
     <!-- rehearsal-status -->
     <section id="notice-changed" class="told waiting" role="status" hidden>

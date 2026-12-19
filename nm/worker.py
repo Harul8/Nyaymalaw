@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 import threading
 from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -60,8 +61,10 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
     allowance.bind_standing_verifier(store.standing_position,store.standing_witness)
 
     def guard(account, turn, hold):
+        access.private.faults.assess()
         if hold is None or store.renew(account=account, turn=turn, hold=hold, seconds=120)["held"] != "yes":
             raise Failure("access.not_yours", kind="WorkerChanged")
+        store.fault_work_guard(account=account,turn=turn,hold=hold)
         context=store.standing_position(account=account,turn=turn,hold=hold).get("context")
         if context:
             if (access.private.faults.assess()!=context["epoch"] or access.registration.standing(account)["needs"]
@@ -77,10 +80,12 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
         else:
             allowance.complete_checked(account, origin(account=account, turn=turn)["unit"], entry)
 
+    @contextmanager
     def exclusion(account):
-        return locking.issue_exclusion(key, account)
+        with access.private.faults.exclusion(),locking.issue_exclusion(key,account):
+            yield
 
-    chosen = gateway or Gateway(folder, before_model=guard, model_exclusion=exclusion)
+    chosen = gateway or Gateway(folder, before_model=guard, model_exclusion=exclusion,fault_guard=access.private.faults.check)
     engine = Engine(store, chosen, actual_library, Checks(store), GoOn(store),
                     reviewer=chosen if isinstance(chosen, Gateway) else (reviewer if rehearsal and rehearsal.mode == "scripted" else None),
                     before_model=guard if gateway is not None else None,

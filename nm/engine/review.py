@@ -99,6 +99,9 @@ class IndependentReader:
                     try:
                         if self.before_model:
                             self.before_model(account, turn, hold)
+                        if hasattr(self.store,"fault_contributor_guard") and getattr(self.gateway,"identity",None):
+                            self.store.fault_contributor_guard(**scope,contributors=json.dumps({"reader":self.gateway.identity,
+                                "model":self.gateway.identity,"setting":self.setting.version,"instructions":self.setting.version}))
                         response = self.call(**vars(self.setting), version=self.setting.version, material=material, rounds=rounds,
                                              tools=self.tools.review_offered, shape=json.dumps(schema_of(ASSESSMENT)), step=step, turn=turn, **scope,
                                              **({"hold": hold} if self.protected else {}))

@@ -1,6 +1,7 @@
 """Searching the held library, and reading it exactly: H19 and H20 (docs/03_design/part-10-authority-sources.md)."""
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Callable
 from itertools import chain, zip_longest
@@ -77,6 +78,9 @@ class Library:
 
     def _given(self, account: str, matter: str, passages: list[Passage]) -> list[dict[str, Any]]:
         """Each passage with its label, and with the words that label stands for in this matter."""
+        if hasattr(self._store,"fault_contributor_guard"):
+            self._store.fault_contributor_guard(account=account,matter=matter,contributors=json.dumps(
+                {"edition":self._version,"sources":[{"document":one.document,"version":one.version,"place":one.place} for one in passages]}))
         labelled = self._store.give_out(account=account, matter=matter, library=self._version, passages=[
             {"kind": one.kind, "document": one.document, "place": one.place, "points_to": one.points_to, "words": one.words}
             for one in passages])["given"] if passages else []
@@ -87,6 +91,9 @@ class Library:
 
     def _search(self, *, account: str, matter: str, looking_for: str, kind: str | None = None, act: str | None = None, court: str | None = None,
                 from_year: int | None = None, to_year: int | None = None, forum: str | None = None) -> dict[str, Any]:
+        if hasattr(self._store,"fault_contributor_guard"):
+            self._store.fault_contributor_guard(account=account,matter=matter,contributors=json.dumps(
+                {"scope":"library index","edition":self._version,"method":["by meaning","by words"],"version":self._version}))
         if not looking_for.strip():
             raise _refused("looking_for", "it is empty", "Say what to look for.")
         only = {ACTS: (lambda store: store.within(self._act(store, act))) if act else None,
@@ -197,6 +204,10 @@ class Library:
 
     def _read(self, *, account: str, matter: str, label: str | None = None, act: str | None = None, provision: str | None = None,
               judgment: str | None = None, paragraph: str | None = None, around: int | None = None) -> dict[str, Any]:
+        if hasattr(self._store,"fault_contributor_guard"):
+            self._store.fault_contributor_guard(account=account,matter=matter,contributors=json.dumps(
+                {"edition":self._version,"method":"original library read","version":self._version,
+                 **({"scope":"library index"} if label is None else {})}))
         if sum(one is not None for one in (label, act, judgment)) != 1:
             raise _refused("label", "it does not say which one source to read", "Give a label, or an Act with its provision, or a judgment.")
         near, why = [], ""

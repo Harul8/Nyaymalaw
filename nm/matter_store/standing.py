@@ -30,7 +30,16 @@ class Standing(Shared):
             return {"state":"none"}
         result={"state":row["state"] if row["state"]!="stale" else "held","edition":row["target"],"prior":row["prior"],"work":row["turn"],"scope":json.loads(row["scope"])}
         if row["result"]:
-            result |= json.loads(self._unlock(row["result"],row["matter"],row["turn"],"standing result"))
+            saved=json.loads(self._unlock(row["result"],row["matter"],row["turn"],"standing result"))
+            result |= {field:saved[field] for field in ("notice","points")}
+            if saved.get("projection",{}).get("outward",{}).get("mode") in ("same","separate"):
+                try:
+                    self._standing_export_source(db,account=row["account"],matter=row["matter"],entry=row["turn"])
+                    result["export_ready"]=True
+                except Failure as failure:
+                    if failure.code!="handover.refused":
+                        raise
+                    result["export_ready"]=False
         elif row["state"]=="pending":
             turn=db.execute("SELECT state FROM turn WHERE id=?",(row["turn"],)).fetchone()
             if turn and turn["state"] in ("paused","stopped"):
@@ -64,7 +73,7 @@ class Standing(Shared):
             return {"standing":{"state":"held","notice":"A later input requires checking before earlier work can be treated as current."}}
         return {"standing":self._standing_result(db,row)}
 
-    def _plan_standing(self,db,*,account,matter,edition,epoch=None):
+    def _plan_standing(self,db,*,account,matter,edition,epoch=None,fault_entries=None):
         self._owned(db,account,matter)
         if not edition.strip():
             raise Failure("library.unavailable")
@@ -72,7 +81,7 @@ class Standing(Shared):
         if not rows:
             return {"standing":{"state":"none"}}
         revision=self._inbox_revision(db,matter)
-        stale_labels={f"M{row['number']}" for row in rows if row["library"]!=edition}
+        stale_labels={f"M{row['number']}" for row in rows if row["library"]!=edition} | set(fault_entries or [])
         for row in db.execute("SELECT entry,edition,contributors FROM work_provenance WHERE matter=? ORDER BY entry",(matter,)):
             packet=json.loads(self._unlock(row["contributors"],matter,row["entry"],"contributors"))
             parents=set(packet.get("parents",[]))
@@ -155,6 +164,8 @@ class Standing(Shared):
                     value=json.loads(raw)
                     if value.get("answer",{}).get("complete") and value["answer"].get("edition")==work["target"]:
                         material.append("Earlier completed source inspection for this same comparison: "+value["answer"]["words"])
+        if self._registry()["faults"]:
+            material.append("A product contributor has been withdrawn. Recheck earlier affected work from fresh eligible originals and independent checks; explain corrections and mark any unexamined portions. Never rely on the withdrawn contributor.")
         return {"context":{name:work[name] for name in ("matter","revision","prior","target","source","proof","epoch","attempt")}
                 | {"scope":json.loads(work["scope"]),"start":start,"material":material,"models":sorted(models),"versions":sorted(versions),"legacy":bool(legacy)}}
 
@@ -193,6 +204,9 @@ class Standing(Shared):
             if evidence.get("rendition"):
                 file=db.execute("SELECT entry FROM rendition WHERE id=? AND matter=?",(evidence["rendition"],matter)).fetchone()
                 referenced=referenced or bool(file and file["entry"] in related)
+                if file and file["entry"].startswith("turn-"):
+                    scope=db.execute("SELECT scope FROM standing_work WHERE turn=? AND matter=?",(file["entry"],matter)).fetchone()
+                    referenced=referenced or bool(scope and related & set(json.loads(scope["scope"])))
             if referenced:
                 copies.append({"delivery":row["id"],"certainty":"confirmed" if row["state"]=="confirmed" else "possible",
                                "format":evidence.get("format","comparison notice" if notice else "page"),"at":row["at"]})
@@ -210,6 +224,7 @@ class Standing(Shared):
 
     def _save_standing(self,db,*,account,turn,hold,target,revision,words,projection,review):
         row=self._owned_turn(db,account,turn)
+        self._fault_work_guard(db,account=account,turn=turn,hold=hold)
         context=self._standing_context(db,account=account,turn=turn,hold=hold).get("context")
         if not context or (target,revision)!=(context["target"],context["revision"]):
             raise Failure("handover.refused",kind="StandingChanged")
@@ -231,13 +246,43 @@ class Standing(Shared):
         clear={point["entry"] for point in proposed if point["state"]=="unchanged"}-changed
         points=[point | self._standing_sources(db,matter,turn,point) | {"copies":self._affected_copies(db,matter,point["entry"],clear,turn) if point["state"]!="unchanged" else []}
                 for point in sorted(proposed,key=lambda point:(point["priority"],point["entry"]))]
+        self._validate_outward(db,matter,words,"short answer",projection)
         result={"notice":words,"points":points}
+        if projection.get("outward"):
+            result["projection"]=projection
         receipt=self._key.fingerprint("checked standing",turn,review,target,json.dumps(result,sort_keys=True,ensure_ascii=False))
         db.execute("UPDATE standing_work SET state='complete',result=?,receipt=?,review=? WHERE turn=?",
                    (self._lock(json.dumps(result,ensure_ascii=False),matter,turn,"standing result"),receipt,review,turn))
         self._record_changes(db,matter,turn,proposed)
         self._change_turn(db,row,state="done",worker=None,held_until=None,ended=moment_now())
         return {"saved":"yes","receipt":receipt}
+
+    def _standing_export_source(self,db,*,account,matter,entry):
+        row=db.execute("SELECT * FROM standing_work WHERE turn=? AND account=? AND matter=? AND state='complete'",(entry,account,matter)).fetchone()
+        if (not row or row["revision"]!=self._inbox_revision(db,matter) or self._missing_revision(db,matter)
+                or row["epoch"]!=self._registry()["epoch"]):
+            raise Failure("handover.refused",kind="StandingChanged")
+        receipt=self._standing_witness(db,account=account,turn=entry).get("receipt")
+        if not receipt:
+            raise Failure("handover.refused",kind="StandingReceipt")
+        result=json.loads(self._unlock(row["result"],matter,entry,"standing result"))
+        projection=result.get("projection") or {}
+        outward=projection.get("outward") or {}
+        if outward.get("mode") not in ("same","separate") or any(point["state"]=="unexamined" for point in result["points"]):
+            raise Failure("handover.refused",kind="ExportChanged")
+        words=result["notice"]
+        candidate=candidate_fingerprint(self._key,matter,entry,row["revision"],"short answer",words,projection)
+        proof=db.execute("SELECT * FROM review_assessment WHERE receipt=? AND matter=? AND turn=? AND candidate=?",(row["review"],matter,entry,candidate)).fetchone()
+        if not proof or self._key.fingerprint("review",candidate,proof["reader"],proof["setting"],
+                self._unlock(proof["evidence"],matter,entry,row["review"]))!=row["review"]:
+            raise Failure("handover.refused",kind="ReviewMissing")
+        self._fault_check_values({"reader":proof["reader"],"setting":proof["setting"],"edition":row["target"],
+            "steps":[dict(step) for step in db.execute("SELECT model,instructions,stamp AS release FROM step WHERE turn=?",(entry,))]})
+        self._validate_outward(db,matter,words,"short answer",projection)
+        text=outward["rendered"]
+        return {"key":self._key.fingerprint("standing export",receipt,text),"review":receipt,
+                "text":text,"draft":False,"comparison_scope":json.loads(row["scope"]),
+                **({"protection":projection["protection"]} if projection.get("protection") else {})}
 
     def _protect_standing_export(self,db,matter,entry):
         for work in db.execute("SELECT * FROM standing_work WHERE matter=? AND state<>'stale' ORDER BY made DESC,turn DESC",(matter,)):
@@ -313,8 +358,18 @@ class Standing(Shared):
         for row in db.execute("SELECT id,account,packet FROM paper_intake WHERE matter=? AND state='submitted' ORDER BY order_no",(matter,)):
             packet=json.loads(self._unlock(row["packet"],row["account"],matter,row["id"],"evidence"))
             contributors.append({"paper":row["id"],"digest":packet["clearance"]["digest"],"submitted_revision":packet["submitted_revision"],
+                                 "reader":packet["clearance"]["reading"],"method":[packet["clearance"]["reading"],packet["clearance"]["scanner"]],
+                                 "policy":packet["clearance"]["policy"],
                                  "pages":[{"anchor":page["anchor"],"translation":page.get("translation",{}).get("version"),
                                            "revision":page.get("translation",{}).get("revision")} for page in packet["pages"]]})
+        owner=db.execute("SELECT account FROM matter WHERE id=?",(matter,)).fetchone()[0]
+        for use in (projection or {}).get("folder_uses",[]):
+            row=db.execute("SELECT projection,revision FROM folder_item WHERE account=? AND item=? AND revision=?",
+                           (owner,use["item"],use["revision"])).fetchone()
+            if row:
+                approved=json.loads(self._unlock(row["projection"],owner,use["item"],row["revision"],"folder projection"))
+                contributors.append({"folder":use["item"],"revision":row["revision"],"model":approved["proposer"],
+                                     "reader":approved["reviewer"],"policy":approved["policy"]})
         if review:
             proof=db.execute("SELECT reader,setting FROM review_assessment WHERE receipt=?",(review,)).fetchone()
             if proof:contributors.append({"review":review,"reader":proof["reader"],"setting":proof["setting"]})

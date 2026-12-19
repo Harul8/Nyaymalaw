@@ -51,6 +51,14 @@ class Folder(Shared):
         assessed = json.loads(plain)
         if not safe_style(assessed["style"]) or assessed["proposer"] == assessed["reviewer"]:
             raise Failure("handover.refused", kind="FolderProjection")
+        if current:
+            try:
+                self._fault_check_values({"model":assessed["proposer"],"reader":assessed["reviewer"],"policy":assessed.get("policy"),
+                    "method":(assessed.get("clearance") or {}).get("reading")})
+            except Failure as held:
+                if held.kind!="ContributorWithdrawn":
+                    raise
+                raise Failure("handover.refused",kind="FolderAssessmentUnavailable") from held
         if current and (self._folder_policy is None or assessed.get("policy") != self._folder_policy):
             raise Failure("handover.refused", kind="FolderAssessmentUnavailable")
         if current and (clearance := assessed.get("clearance")):
@@ -195,10 +203,12 @@ class Folder(Shared):
         # Assessment precedes the short committing transaction. Its source is
         # account-only; no matter, history or research is supplied to this call.
         if assessed is None:
+            self._fault_assessor_guard(self._folder_assessor)
             assessed = self._folder_assessor.assess(account=account, source=source, purpose=purpose)
             assessed["source_digest"] = source_digest
             assessed["policy"] = self._folder_assessor.policy
             assessed["clearance"] = clearance
+        self._fault_check_values({"model":assessed["proposer"],"reader":assessed["reviewer"],"policy":assessed.get("policy")})
         if not safe_style(assessed["style"]) or assessed["proposer"] == assessed["reviewer"]:
             raise Failure("handover.refused", kind="FolderProjection")
         plain = json.dumps(assessed, sort_keys=True, ensure_ascii=False)

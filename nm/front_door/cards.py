@@ -130,13 +130,14 @@ H2 = Card(
     {**PAPER_COMMANDS, "folder_save": H42.tasks["folder_save"], "folder_remove": H42.tasks["folder_remove"],
      "export": Task("Render the current owned selection with current effective declaration.",
         {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS,
-         "number": required(whole_number(1), "saved work"), "format": required(one_of("word","pdf"), "file form"),
+         "number": required(either(whole_number(1),identifier("turn")), "saved work"), "format": required(one_of("word","pdf"), "file form"),
          "caution": required(words(), "server effective caution or absence")},
         {"rendition": required(identifier("file"), "sealed file"), "projection": required(fingerprint(), "exact originating work"),
          "digest": required(fingerprint(), "exact file bytes"), "data": required(words(), "base64 file bytes"),
          "format": required(one_of("word","pdf"), "file form"), "caution": required(words(), "effective caution"),
-         "entry": required(whole_number(1), "saved work"),
-         "omission_notice": optional(words(), "private incomplete draft notice beside the file")}),
+         "entry": required(either(whole_number(1),identifier("turn")), "saved work"),
+         "omission_notice": optional(words(), "private incomplete draft notice beside the file"),
+         "comparison_scope": optional(many(whole_number(1)), "exact earlier work scope of this comparison")}),
      "feedback_preview": H8.tasks["feedback_preview"],
      "feedback_commit": H8.tasks["feedback_commit"],
      "control": Task("Apply the observed Stop or Continue.",
@@ -169,6 +170,7 @@ _entry = {
     "draft": optional(group(previous=optional(whole_number(1), "previous checked draft"),
                             incomplete=optional(yes_or_no(), "incomplete checked draft")), "checked draft history"),
     "export_state": optional(one_of("ready", "separate", "held"), "ordinary reply outward projection"),
+    "fault_held":optional(yes_or_no(),"earlier work affected by a product fault"),
 }
 
 _status = {

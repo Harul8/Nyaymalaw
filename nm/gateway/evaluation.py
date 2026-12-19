@@ -7,6 +7,7 @@ import json
 import re
 import secrets
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from threading import RLock
 from typing import Any, Protocol
@@ -202,9 +203,13 @@ class Evaluation:
             self._validate_setting(setting)
             return True
 
-    def call(self, **call: Any) -> dict[str, Any]:
+    def call(self, *, fault_guard=None, fault_exclusion=None, **call: Any) -> dict[str, Any]:
         with self._lock:
             setting, revision, adapter = self._approved(call)
+            contributor={"model":setting.identity.model,"reader":setting.identity.model if setting.role=="reviewer" else None,
+                         "version":setting.identity.revision,"setting":[setting.digest,call["version"]],"instructions":call["version"]}
+            if fault_guard:
+                fault_guard(contributor)
             encoded = canonical(call).encode()
             size = len(encoded)
             if size > setting.input_limit:
@@ -220,9 +225,11 @@ class Evaluation:
         # another evaluation instance uses the same durable approval. After
         # that linearization a withdrawal may quarantine an in-flight result.
         try:
-            with self._lock:
+            with (fault_exclusion(call["account"]) if fault_exclusion else nullcontext()),self._lock:
                 if self._approved(call) != (setting, revision, adapter):
                     raise Failure("gateway.not_allowed")
+                if fault_guard:
+                    fault_guard(contributor)
                 self._ledger.start(self._trial, attempt)
         except Failure:
             self._ledger.prevent(self._trial, attempt)
@@ -241,6 +248,8 @@ class Evaluation:
                 if reconciled["state"] == "disputed":
                     raise Failure("gateway.not_allowed")
             result = observed.result
+            if fault_guard:
+                fault_guard(contributor)
             if (observed.revision != setting.identity.revision or first_problem(H29.tasks["call_model"].gives, result)
                     or result.get("model") != setting.identity.model
                     or result.get("cost", -1) > setting.maximum or len(canonical(result).encode()) > setting.output_limit

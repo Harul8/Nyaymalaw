@@ -23,6 +23,8 @@ from nm.shared.failures import Failure
 class Papers(Shared):
     def _paper_commands(self, reader: Reader | None) -> None:
         self._reader = reader
+        if reader is not None:
+            reader.fault_guard=self._fault_check_values
         self.view_current = self._reads(H3, "view_current", self._view_current)
         self.view_open = self._writes(H3, "view_open", self._view_open)
         self.view_close = self._writes(H3, "view_close", self._view_close)
@@ -400,6 +402,8 @@ class Papers(Shared):
         saved = json.loads(self._unlock(row["packet"], account, matter, row["id"], "evidence"))
         data = base64.b64decode(saved["data"], validate=True)
         proof = saved["clearance"]
+        self._fault_check_values({"digest":proof["digest"],"reader":proof["reading"],"method":[proof["reading"],proof["scanner"]],
+                                  "policy":proof["policy"],"version":[page.get("translation",{}).get("version") for page in saved["pages"]]})
         if self._reader.check(data, proof["digest"]) != proof:
             raise Failure("upload.unchecked")
         self._check_audio_ranges(data, saved["pages"])

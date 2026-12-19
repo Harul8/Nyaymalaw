@@ -100,6 +100,58 @@ export function ownerPanel({ ask, newRequest, Refused, retireFeedback }) {
       if (!found.approvals.length) paragraph(settings,"No recorded approved evaluation setting in the current records window.");
     }
     const faults=document.createElement("section"); faults.id="owner-faults"; settings.append(faults);
+    if (found.faults) drawFaults(faults,found.faults);
+  }
+
+  function drawFaults(area,register) {
+    const heading=document.createElement("h2"); heading.textContent="Product faults"; area.append(heading);
+    const form=document.createElement("form"), message=document.createElement("p");
+    message.setAttribute("role","status");
+    const field=control(form,"Contributor kind","field","text","reader");
+    const value=control(form,"Exact contributor identity","value","text");
+    const reason=control(form,"Coded reason","reason","text","reader error");
+    const harm=control(form,"Harm order (urgent or ordinary)","harm","text","urgent");
+    const withdraw=document.createElement("button"); withdraw.type="submit"; withdraw.className="button"; withdraw.textContent="Withdraw contributor";
+    form.append(withdraw,message);
+    let pending=null;
+    async function change(action,body) {
+      const signature=JSON.stringify(body);
+      if (!pending || signature!==pending.signature) pending={signature,operation:newRequest()};
+      try {
+        const result=await ask("/api/owner/faults/"+action,{...body,expected:register.epoch,operation:pending.operation});
+        if (area.isConnected) { area.replaceChildren(); drawFaults(area,result); }
+      } catch(error) { message.textContent=error.told??"The fault change could not be confirmed. Retry the same operation."; }
+    }
+    form.onsubmit=event=>{event.preventDefault(); change("withdraw",{selector:{field:field.value,value:value.value},reason:reason.value,harm:harm.value});};
+    area.append(form);
+    for (const fault of register.faults) {
+      const row=document.createElement("section"); row.className="owner-account";
+      paragraph(row,`${fault.selector.field} · ${fault.selector.value} · ${fault.effect} · ${fault.harm}`);
+      button(row,"Classify confirmed",()=>change("classify",{fault:fault.fault,effect:"confirmed"}));
+      button(row,"Classify possible",()=>change("classify",{fault:fault.fault,effect:"possible"}));
+      const status=document.createElement("div");
+      async function statusPage(cursor=null) {
+        try {
+          const found=await ask("/api/owner/faults/"+fault.fault+"/status"+(cursor?"?cursor="+cursor:""));
+          status.replaceChildren(); paragraph(status,`Confirmed matters ${found.confirmed} · Possible-only matters ${found.possible} · ${found.complete?"Assessment current":"Provisional totals · assessment incomplete"}`);
+          for (const notice of found.rows) paragraph(status,`${notice.notice} · revision ${notice.revision} · ${notice.seen?"seen":"unseen"}`);
+          if (found.cursor) button(status,"Next fault-status page",()=>statusPage(found.cursor));
+        } catch(error) { status.textContent=error.told??"The impact status changed. Restart from Read fault status."; }
+      }
+      button(row,"Read fault status",()=>statusPage());
+      const contacts=document.createElement("div");
+      async function contactPage(cursor=null) {
+        try {
+          const found=await ask("/api/owner/faults/"+fault.fault+"/contacts"+(cursor?"?cursor="+cursor:""));
+          contacts.replaceChildren();
+          for (const one of found.contacts) paragraph(contacts,one.contact+" · "+one.message);
+          if (!found.contacts.length) paragraph(contacts,"No unresolved urgent contacts on this page.");
+          if (found.cursor) button(contacts,"Next urgent contact page",()=>contactPage(found.cursor));
+        } catch(error) { contacts.textContent=error.told??"Urgent contacts changed. Restart the contact check."; }
+      }
+      button(row,"Read urgent account contacts",()=>contactPage());
+      row.append(status,contacts); area.append(row);
+    }
   }
 
   function draw(found) {

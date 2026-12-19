@@ -21,6 +21,7 @@ class Presentation:
         self.issue_confirm = self._writes(H64, "issue_confirm", self._issue_confirm)
 
     def _seal_rendition(self, db, *, account, matter, entry, projection, format, caution, digest, inspection, renderer, data):
+        self._fault_check_values({"renderer":renderer,"digest":digest,"review":inspection})
         source = self._export_source(db, account=account, matter=matter, entry=entry)
         if source["key"] != projection:
             raise Failure("export.failed", kind="ExportChanged")

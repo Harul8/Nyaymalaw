@@ -78,6 +78,7 @@ class Reading(Labels):
 
     def _draft_for_render(self, db, *, account, matter, entry, key, revision, audience, document):
         self._owned(db, account, matter)
+        self._fault_material_guard(db,account=account,matter=matter,entry=entry)
         position, draft, projection, words, _ = self._draft_record(db, matter, label_of(entry).number)
         if (self._missing_revision(db, matter) or position != dict(key=key, revision=revision, audience=audience, document=document)
                 or revision != self._inbox_revision(db, matter)):
@@ -92,6 +93,9 @@ class Reading(Labels):
 
     def _export_source(self, db, *, account, matter, entry):
         self._owned(db, account, matter)
+        if entry.startswith("turn-"):
+            return self._standing_export_source(db,account=account,matter=matter,entry=entry)
+        fault_proof=self._fault_material_guard(db,account=account,matter=matter,entry=entry).get("proof")
         number = label_of(entry).number
         self._protect_standing_export(db,matter,entry)
         row = db.execute("SELECT e.*,r.form,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number "
@@ -103,6 +107,9 @@ class Reading(Labels):
             source = self._draft_for_render(db, account=account, matter=matter, entry=entry, **position)
             styles = source.get("styles", [])
             key = self._key.fingerprint("export draft", position["key"], json.dumps(styles, sort_keys=True, ensure_ascii=False))
+            if fault_proof:
+                key=self._key.fingerprint("fault reissue",key,fault_proof)
+                proof=self._key.fingerprint("current checked reissue",proof,fault_proof)
             return {"key": key, "text": source["instrument"], "draft": True,
                     "review": proof, **({field: source[field] for field in ("styles", "protection", "omission_notice") if source.get(field)})}
         projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection")) if row["projection"] else None
@@ -123,7 +130,11 @@ class Reading(Labels):
         if text != outward["rendered"] or not clear_projection(protection, projection.get("title"), text):
             raise Failure("handover.refused", kind="ProtectionChanged")
         key = self._key.fingerprint("export reply", candidate, text)
-        return {"key": key, "text": text, "draft": False, "review": proof["receipt"],
+        review=proof["receipt"]
+        if fault_proof:
+            key=self._key.fingerprint("fault reissue",key,fault_proof)
+            review=self._key.fingerprint("current checked reissue",review,fault_proof)
+        return {"key": key, "text": text, "draft": False, "review": review,
                 **({"protection": protection} if protection else {})}
 
     def _proposed_outward(self, db, *, account, matter, words, source_names=None):
@@ -366,11 +377,13 @@ class Reading(Labels):
         projection = (json.loads(self._unlock(row["projection"], matter, "reply", one["number"], "projection"))
                       if row and row["projection"] else {})
         draft, outward = projection.get("draft"), projection.get("outward")
+        fault_held=one["whose"]=="reply" and self._fault_standing(db,matter,f"M{one['number']}")[0]
         cites = self._display_cites(db, matter, one["whose"], words)
         return {"label": f"M{one['number']}", "whose": one["whose"], "at": clock.read(one["at"]), "words": words,
                 "answers": f"M{one['answers']}" if one["answers"] else None,
                 "cites": cites, **({"draft": {"previous": draft.get("previous"), **({"incomplete": True} if draft.get("omissions") else {})}} if draft else {}),
-                **({"export_state": "ready" if outward["mode"] == "same" else outward["mode"]} if outward else {})}
+                **({"export_state": "ready" if outward["mode"] == "same" else outward["mode"]} if outward else {}),
+                **({"fault_held":True} if fault_held else {})}
 
     def _display_cites(self, db, matter, whose, words):
         cites = []

@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from nm.front_door.registration import CAUTION
+from nm.records import FaultRegister
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.shared.locking import issue_exclusion, issue_exclusion_for_ref
@@ -74,6 +75,10 @@ class Guard:
     feedback_account: str | None = None
     owner_view: str | None = None
     owner_panel: str | None = None
+    fault_member: str | None = None
+    fault_position: str | None = None
+    fault_presentation: str | None = None
+    fault_notice: bool = False
     def same_authority(self, other: Guard) -> bool:
         return replace(self, position=None, view=None if self.matter is None else self.view) == replace(other, position=None, view=None if other.matter is None else other.view)
 
@@ -96,6 +101,8 @@ class Guard:
             fields.append('export')
         if self.feedback or self.owner_view:
             fields.extend([self.feedback,self.feedback_parent,self.feedback_account,self.owner_view,self.owner_panel])
+        if self.fault_member:
+            fields.extend([self.fault_member,self.fault_position,self.fault_presentation,self.fault_notice])
         text = json.dumps(fields, ensure_ascii=True, separators=(",", ":"))
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -114,34 +121,12 @@ class MetadataGrant:
         return replace(self.guard.member, mode=member.mode) == member
 
 
-class FaultSubstitute:
-    """Versioned synthetic H87/H88 gate. No actual fault-classification claim before S45."""
-
-    def __init__(self, positions, lock):
-        self.positions = positions
-        self.lock = lock
-
-    def set(self, expected: int, state: str) -> int:
-        if self.positions is None or state not in ("clear", "unknown", "withdrawn"):
-            raise Failure("handover.refused")
-        with self.lock:
-            return self.positions.commit("private-fault-gate", expected, f"fault/{identifiers.new('request')}", {"state": state}).sequence
-
-    def assess(self) -> int:
-        if self.positions is None:
-            raise Failure("store.busy")
-        found = self.positions.read("private-fault-gate")
-        if found is None or found.payload.get("state") != "clear":
-            raise Failure("store.busy", kind="FaultPosition")
-        return found.sequence
-
-
 class PrivateAccess:
     def __init__(self, accounts):
         self.accounts = accounts
         self.db, self.key, self.positions = accounts._database, accounts._key, accounts.positions
         self.lock = threading.RLock()
-        self.faults = FaultSubstitute(self.positions, self.lock)
+        self.faults = FaultRegister(self.positions,self.key,self.lock,authorize=self.owner_view_authority)
         self.metadata: OrderedDict[str, MetadataGrant] = OrderedDict()
 
     def exclusion(self, account: str):
@@ -172,6 +157,9 @@ class PrivateAccess:
         with self.db.reading() as db:
             return db.execute("SELECT 1 FROM account_closure WHERE account=? AND (phase IN ('frozen','accepted') "
                               "OR (phase='prepared' AND expires>?))",(account,clock.written(clock.now()))).fetchone() is None
+
+    def fault_member(self,member):
+        return self.key.fingerprint("fault recipient view",member.context,member.document,str(member.generation),member.account)
 
     def owner_view(self, member):
         if member.mode != "profile" or member.confirmation:
@@ -615,9 +603,12 @@ class PrivateAccess:
         evidence = {"guard": guard.digest, "digest": self.key.fingerprint("exact delivery", delivery, digest), "caution": guard.caution if matter_issue else "",
                     "matter": guard.feedback_parent or guard.matter, "view": guard.view, "position": guard.position, "account": guard.member.account,
                     "rendition": manifest, "requires_declaration": guard.declaration_required, "owner_kind": guard.owner_kind,
-                    "member": {"context": guard.member.context, "document": guard.member.document, "generation": guard.member.generation}}
+                    "member": {"context": guard.member.context, "document": guard.member.document, "generation": guard.member.generation},
+                    "issued_at":clock.written(clock.now())}
         if guard.feedback:
             evidence.update(feedback=guard.feedback,feedback_account=guard.feedback_account,owner_view=guard.owner_view)
+        if guard.fault_notice:
+            evidence.update(fault_notice=True,fault_member=guard.fault_member,fault_presentation=guard.fault_presentation)
         if guard.folder_issue:
             evidence["folder_issue"] = True
         if guard.export_issue:
@@ -705,7 +696,7 @@ class PrivateAccess:
             return ({"matter_issue": grant.matter_issue, "content_issue": False, "guard": grant.guard.digest},
                     {"matter": grant.guard.matter, "view": grant.guard.view, "requires_declaration": grant.guard.declaration_required,
                      "owner_kind": grant.guard.owner_kind, "folder_issue": grant.guard.folder_issue,
-                     "owner_panel":grant.guard.owner_panel})
+                     "owner_panel":grant.guard.owner_panel,"fault_notice":grant.guard.fault_notice})
         with self.db.reading() as db:
             row = db.execute("SELECT * FROM private_issue WHERE id=?", (delivery,)).fetchone()
         if row is None or (row["context"], row["generation"], row["document"], row["account"]) != (

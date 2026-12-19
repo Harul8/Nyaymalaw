@@ -494,6 +494,9 @@ class Conversation(Turns):
                        projection: dict | None = None) -> Answer:
         row = self._owned_turn(db, account, turn)
         matter = row["matter"]
+        if self._holds(row,hold) and self._registry()["faults"]:
+            self._fault_work_guard(db,account=account,turn=turn,hold=hold)
+            self._fault_check_values({"reader":reader,"setting":setting,"model":lead_models})
         actual_leads = {one[0] for one in db.execute("SELECT DISTINCT model FROM step WHERE turn=? AND name LIKE ? AND state='done' AND model IS NOT NULL",
                                                   (turn, turn + "/lead/%"))}
         if (not self._holds(row, hold) or self._inbox_revision(db, matter) != expected_revision
@@ -687,6 +690,8 @@ class Conversation(Turns):
         if not self._holds(row, hold):
             # Stopped, deleted, or claimed by another since. The hand-in is kept as a step, and nothing is shown.
             return {"saved": "no", "state": row["state"]}
+        self._fault_work_guard(db,account=account,turn=turn,hold=hold)
+        self._fault_check_values({"model":models,"instructions":instructions,"edition":library})
         if (expected_revision != self._inbox_revision(db, matter)
                 or db.execute("SELECT 1 FROM inbox WHERE turn = ? AND step IS NULL", (turn,)).fetchone()):
             return {"saved": "no", "state": "running", "stale": "yes"}

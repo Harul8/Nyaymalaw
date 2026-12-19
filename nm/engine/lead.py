@@ -55,7 +55,7 @@ class Engine:
                                      protected=bool(before_model or before_issue)) if reviewer is not None else None,
             setting=lead_setting, validate_step=getattr(gateway, "validate_step", None),
             edition=getattr(library,"current_edition",lambda: None),
-            synthetic=getattr(gateway, "synthetic", False), before_model=before_model,
+            synthetic=getattr(gateway, "synthetic", False), gateway_identity=getattr(gateway,"identity",None),before_model=before_model,
             before_issue=before_issue or before_model, finish_work=finish_work, issue_exclusion=issue_exclusion)
         self.run_turn = H15.provides("run_turn", lambda **turn: _Turn(self._with, **turn).run())
 
@@ -290,6 +290,9 @@ class _Turn:
             try:
                 if self._using.before_model:
                     self._using.before_model(self._about["account"], self._turn, self._hold)
+                if hasattr(self._store,"fault_contributor_guard") and self._using.gateway_identity:
+                    self._store.fault_contributor_guard(**self._whose,contributors=json.dumps(
+                        {"model":self._using.gateway_identity,"instructions":self._using.setting.version,"setting":self._using.setting.version}))
                 folder = [f"Current independently approved personal presentation guidance; apply only where relevant, never as facts: "
                           f"{json.dumps(self._folder['items'], ensure_ascii=False)}"] if self._folder and self._folder["items"] else []
                 if self._folder and self._folder.get("unavailable"):
@@ -470,11 +473,17 @@ class _Turn:
 
     def _save_comparison(self, fields, number, withhold):
         projection=fields.get("projection") or {}
-        if withhold or fields["form"]!="short answer" or set(projection)!={"comparison"}:
+        if withhold or fields["form"]!="short answer" or not projection.get("comparison") or set(projection)-{"comparison","outward","protection"}:
             return {"saved":"no","review_hold":"Give only the minimum comparison and each actual checked or unexamined earlier work."}
         if self._using.reader is None:
             raise Failure("gateway.instructions_not_approved",kind="ReviewMissing")
         words=fields["reply"]
+        outward=projection.get("outward")
+        if outward and outward["mode"]!="held":
+            text=words if outward["mode"]=="same" else outward.get("words")
+            if not text or self._using.check(**self._whose,turn=self._turn,revision=self._read_revision,words=text)["faults"]:
+                return {"saved":"no","review_hold":"Correct the proposed outward comparison or hold the file."}
+            outward["rendered"]=self._store.proposed_outward(**self._whose,words=text,source_names=outward.get("source_names"))["text"]
         if self._using.validate_step is not None:
             self._using.validate_step(**self._whose,turn=self._turn,step=self._step(number),job="lead")
         reviewed=self._using.reader.assess(**self._whose,turn=self._turn,hold=self._hold,revision=self._read_revision,
