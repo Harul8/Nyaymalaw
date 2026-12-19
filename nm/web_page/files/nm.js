@@ -488,6 +488,50 @@ function take(news) {
     }
   }
   showBoard(news.board);
+  page.standingChange = news.standing_change;
+  const historical=new Map();
+  const assessment=news.standing;
+  if (assessment?.state==="pending" || assessment?.state==="held") {
+    for (const label of assessment.scope ?? news.board.work.map(work=>"M"+work.number)) historical.set(label,"held");
+  }
+  for (const point of assessment?.points ?? []) {
+    if (historical.get(point.entry)!=="held" && (point.state!=="unchanged" || !historical.has(point.entry))) historical.set(point.entry,point.state);
+  }
+  for (const reply of at("conversation").querySelectorAll(".nms")) {
+    reply.querySelector(".historical-work")?.remove();
+    const state=historical.get("M"+reply.id.slice(6)), controls=reply.querySelector(".export-controls");
+    if (controls) controls.hidden=!!state && state!=="unchanged";
+    if (state) {
+      const mark=made("p",state==="unchanged" ? "Earlier work · independently checked unchanged" : "Earlier work · current use held. Review the current standing before relying on it.", "historical-work told");
+      reply.insertBefore(mark,reply.querySelector(".reply"));
+    }
+  }
+  if (news.standing?.notice) {
+    const box = made("section", "", "told");
+    box.id = "current-standing";
+    box.append(made("h3", "Earlier work · current standing"), made("p", news.standing.notice));
+    for (const point of news.standing.points ?? []) {
+      const line = made("p", "");
+      line.append(boardLink("Earlier work " + point.entry, Number(point.entry.slice(1))),
+        " · " + (point.topic ? point.topic + " · " : "") + point.state + " · " + point.reason);
+      if (point.action) line.append(" · " + point.action);
+      box.append(line);
+      if (point.copies?.length) {
+        const affected=made("details");
+        affected.append(made("summary",point.copies.length+" affected or possible prior copies"));
+        const copies=made("ul");
+        for (const copy of point.copies) copies.append(made("li",copy.certainty+" "+copy.format+" copy · "+when(new Date(copy.at))));
+        affected.append(copies);
+        box.append(affected);
+      }
+      for (const source of point.sources ?? []) {
+        const original=made("details");
+        original.append(made("summary", "Read original · "+source.name),made("p", source.words));
+        box.append(original);
+      }
+    }
+    at("board-body").prepend(box);
+  }
   showProgress(news);
   page.papers?.ready();
   refreshAllowance();
@@ -955,7 +999,7 @@ function follow(after = page.last) {
       const news = sent.value ?? JSON.parse(sent.data);
       if (news.view !== view) { denyMatter("This view has changed. Reopen it to continue.", false); return; }
       if (!news.reset && news.last <= page.last) return;
-      if (news.reset || news.entry_last !== page.entryLast) {
+      if (news.reset || news.entry_last !== page.entryLast || news.standing_change !== page.standingChange) {
         const found = await readWorkspace(matter, view, news.reset ? 0 : page.contentLast);
         if (active() && found) take(found);
         if (active()) showMatters().catch(() => {});
@@ -1102,6 +1146,7 @@ async function send(event) {
       return say("send-told", "NM cannot confirm receipt. Your message is still in the box. Retry it unchanged.");
     }
     pendingMessages.delete(from);
+    if (from!=="new" && page.matter===saved.matter) page.papers?.refresh(saved.matter);
     refreshAllowance();
     if (page.view === view) page.revision = Math.max(page.revision ?? 0, saved.number);
     say("send-told");
@@ -1344,7 +1389,15 @@ async function begin(changed = null) {
   at("account").hidden = true;
   showNoticeChanged(me.account);
   page.emailSignIn = me.email_enabled;
-  if (me.paper_evaluation) page.papers = papers(page, ask, newRequest, currentView);
+  if (me.paper_evaluation) page.papers = papers(page, ask, newRequest, currentView, async () => {
+    if (at("words").value.trim() && at("words").value !== "Take it in") {
+      say("send-told","Send your current message to take in the waiting papers, or finish it first.");
+      at("words").focus();
+      return;
+    }
+    at("words").value="Take it in";
+    await send({preventDefault() {}});
+  });
   at("contact-status").hidden = !me.contact_unconfirmed;
   at("work").hidden = at("places").hidden = false;
   if (changed) say("password-changed", `Your password was changed on ${when(changed)}.`);

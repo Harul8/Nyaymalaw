@@ -541,7 +541,7 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                     raise Failure("access.not_signed_in")
                 return {**saved, "request": fields["request"]}
 
-        if action not in {"start", "part", "finalise", "cancel", "submit", "set_start", "set_cancel", "set_submit", "dictate"}:
+        if action not in {"start", "part", "finalise", "cancel", "submit", "set_start", "set_cancel", "set_submit", "dictate", "wait"}:
             return Response(status_code=404)
         step = "H53 paper_dictate" if action == "dictate" else "H2 paper_" + action
         # New material: a changed notice holds it. Cancelling what was staged takes nothing in.

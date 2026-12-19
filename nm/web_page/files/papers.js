@@ -126,10 +126,10 @@ function citation(container, pages, authorized) {
   container.append(original);
 }
 
-export function papers(page, ask, newRequest, currentView) {
+export function papers(page, ask, newRequest, currentView, takeWaiting) {
   const input = at("paper-file"), stage = at("stage-paper"), cancel = at("cancel-paper"), submit = at("submit-paper");
   const question = at("paper-question"), status = at("paper-status"), evidence = at("paper-pages"), inventory = at("paper-inventory");
-  const dictate = at("dictate-paper");
+  const dictate = at("dictate-paper"), park = at("wait-paper");
   const rejected = "Scan refused a file. Upload discarded. Choose a safe file.";
   let upload, visit = 0, evidenceVisit = 0, working = false;
   at("papers").hidden = false;
@@ -144,6 +144,8 @@ export function papers(page, ask, newRequest, currentView) {
     submit.hidden = !upload?.cleared || !!upload.cancelling || !!upload.infected;
     dictate.hidden = !upload?.cleared || upload.items.length !== 1 || upload.items[0].kind !== "audio" || !!upload.infected;
     dictate.disabled = busy || !ready;
+    park.hidden = !page.matter || !upload?.cleared || !!upload.cancelling || !!upload.infected || !!upload.sending;
+    park.disabled = busy || !ready;
     stage.textContent = upload ? "Retry upload" : "Stage paper";
     submit.textContent = upload?.sending ? "Retry submission" : "Submit paper";
     page.paperStaged = !!upload;
@@ -274,6 +276,10 @@ export function papers(page, ask, newRequest, currentView) {
       if (action === "cancel") {
         await command(single ? "cancel" : "set_cancel", "cancelled", {}, single ? first : null);
         reset("Upload cancelled. No matter was started.");
+      } else if (action === "wait") {
+        await command("wait", "waiting", {papers:upload.items.map(one=>one.paper)});
+        reset("Cleared paper retained. No reading or work started.");
+        await open(page.matter,true);
       } else if (action === "dictate") {
         const saved = await command("dictate", "dictated", {}, first);
         if (saved.state === "infected") return reset(rejected);
@@ -347,6 +353,7 @@ export function papers(page, ask, newRequest, currentView) {
   cancel.onclick = () => act("cancel");
   submit.onclick = () => act("submit");
   dictate.onclick = () => act("dictate");
+  park.onclick = () => act("wait");
 
   const open = async (matter, preserveUpload = false) => {
     if (!preserveUpload) leave();
@@ -368,8 +375,20 @@ export function papers(page, ask, newRequest, currentView) {
           evidence.textContent = "Access to the original pages is no longer confirmed. Reopen this matter.";
           return;
         }
-        const { papers, gaps } = found;
+        const { papers, gaps, waiting } = found;
+        if (!waiting && !upload && status.textContent.startsWith("Cleared paper retained")) {
+          status.textContent="Paper taken in. Check the original and current work.";
+        }
         evidence.textContent = papers.length ? "Cleared paper · simulated lead citations" : "No approved paper attached.";
+        if (waiting) {
+          const note=document.createElement("p"), button=document.createElement("button");
+          note.textContent=waiting+" cleared paper(s) waiting. Reading starts only when you take them in or send your next message.";
+          button.textContent="Take it in";
+          button.type="button";
+          button.className="button";
+          button.onclick=takeWaiting;
+          evidence.append(note,button);
+        }
         for (const paper of papers) citation(evidence, paper.pages, async (signal, opened) => {
           if (!current()) return null;
           if (!opened.translation) return await currentView(view, signal) && current();

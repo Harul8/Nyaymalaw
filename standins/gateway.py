@@ -6,6 +6,7 @@ twice.
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -45,6 +46,16 @@ def in_order(*outputs: str | list | Exception) -> Script:
 
 def pretend(call: dict[str, Any]) -> str | list:
     """What the stand-in answers on the screen, while NM is being built. It looks in the library's stand-in first, and quotes it."""
+    comparison=next((words for words in call["material"] if words.startswith("Compare only the earlier work ")),None)
+    if comparison:
+        if not call["rounds"]:
+            return asks(("search_the_library",{"looking_for":"notice ending lease in writing"}))
+        if len(call["rounds"])==1:
+            return asks(("read_exactly",{"act":"The Leases Act","provision":"section 12"}))
+        labels=re.findall(r"M[1-9][0-9]*",comparison.partition(" against held edition")[0])
+        return json.dumps({"reply":"Synthetic comparison only. Earlier legal effect remains unexamined by a real model.","form":"short answer",
+                           "projection":{"comparison":[{"entry":entry,"state":"unexamined","reason":"Scripted local source inspection only.",
+                                                         "action":"Use an independently qualified assessment.","priority":1} for entry in labels]}})
     said = next(words for words in reversed(call["material"]) if words.startswith("The advocate"))
     words = said.partition("\n")[2].strip()
     if not call.get("rounds"):

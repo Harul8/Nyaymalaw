@@ -20,7 +20,7 @@ _step = either(
            "H2 control", "H6 control", "H48 control", "H48 control_in_view", "H23 save_calculation", "H23 calculation_current", "H50 calculate",
            "H2 paper_start", "H2 paper_part", "H2 paper_finalise", "H2 paper_cancel", "H2 paper_submit",
            "H3 paper_start", "H3 paper_part", "H3 paper_finalise", "H3 paper_cancel", "H3 paper_submit",
-           "H2 paper_set_start", "H2 paper_set_cancel", "H2 paper_set_submit",
+           "H2 paper_wait", "H3 paper_wait", "H2 paper_set_start", "H2 paper_set_cancel", "H2 paper_set_submit",
            "H3 paper_set_start", "H3 paper_set_cancel", "H3 paper_set_submit", "H44 paper_originals", "H45 reread_translation",
            "H53 paper_dictate", "H3 paper_dictate",
            "H7 paper_pages", "H65 paper_pages",
@@ -35,7 +35,7 @@ _step = either(
            "H33 who_is", "H34 write", "H44 conversation", "H44 draft_position", "H44 draft_for_render", "H44 export_source",
            "H44 proposed_outward", "H44 prior_title", "H44 disputes", "H47 seal", "H9 render", "H76 inspect_rendition", "H48 waiting", "H48 running", "H48 claim", "H48 claim_next",
            "H48 renew", "H48 set", "H48 stop", "H48 continue", "H55 mail_join", "H55 mail_device", "H55 mail_reset",
-           "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index", "H74 alert", "H74 inspect", "H86 prepare", "H86 confirm", "H86 cancel", "H86 status", "H86 pending", "H86 freeze_account", "H86 accept_account", "H86 account_status", "H38 archive_due", "H38 maintain_deletions", "H85 prepare", "H85 confirm", "H85 cancel", "H85 status", "H85 pending", "H41 prepare", "H41 cancel", "H41 confirm", "H41 status", "H62 register", "H62 retire", "H62 reconcile", "H62 drain", "H62 mode", "H62 reveal", "H62 confirm", "H63 issue_prepare", "H64 issue_consume", "H64 issue_unsent", "H64 issue_confirm", "H65 issue"))
+           "H55 mail_existing", "H55 mail_changed", "H55 send_mail", "H75 notice", "H75 notice index", "H74 alert", "H74 inspect", "H86 prepare", "H86 confirm", "H86 cancel", "H86 status", "H86 pending", "H86 freeze_account", "H86 accept_account", "H86 account_status", "H38 archive_due", "H38 maintain_deletions", "H85 prepare", "H85 confirm", "H85 cancel", "H85 status", "H85 pending", "H41 prepare", "H41 cancel", "H41 confirm", "H41 status", "H62 register", "H62 retire", "H62 reconcile", "H62 drain", "H62 mode", "H62 reveal", "H62 confirm", "H63 issue_prepare", "H64 issue_consume", "H64 issue_unsent", "H64 issue_confirm", "H65 issue", "H82 plan_standing", "H82 standing_status", "H82 standing_position", "H82 standing_context", "H82 save_standing", "H82 standing_witness", "H69 compare_on_open"))
 
 H34 = Card(
     "H34", "An event", "records", "every part, in either program",

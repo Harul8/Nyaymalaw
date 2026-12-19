@@ -50,7 +50,7 @@ def address() -> str | None:
 
 def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable[[], Mapping[str, Callable[[str], str]]] | None = None,
          add: Callable[[FastAPI], None] = lambda app: None, *, anyone: bool = False, rehearsal: Rehearsal | None = None,
-         positions: Positions | None = None, folder_assessor=None) -> None:
+         positions: Positions | None = None, folder_assessor=None, standing_edition=None) -> None:
     """The last four are for the stand-ins. `anyone` lets in everyone who signs in."""
     folder, reached_at = (rehearsal.folder if rehearsal else folder_given(sys.argv)), address()
     claims = None
@@ -89,7 +89,8 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
     here = {f"http://{host}:{port()}" for host in ("127.0.0.1", "localhost")}
     app = front_door.build(Parts(store=matter_store.asked_by_card(store), accounts=accounts, who_is=gateway.who_is,
                                  sign_in_pages=sign_in_pages or gateway.sign_in_pages,
-                                 own_addresses=frozenset({reached_at} if reached_at else here), email_access=email_access), stopping)
+                                 own_addresses=frozenset({reached_at} if reached_at else here), email_access=email_access,
+                                 standing_edition=standing_edition if rehearsal and rehearsal.mode=="scripted" else None), stopping)
     add(app)
     program.when_asked_to_stop(stopping, store.stop_waiting)
     _serve(app, stopping)

@@ -1,7 +1,7 @@
 """The card the turn runner provides (docs/03_design/part-06-turn-runner.md, section 3)."""
 from __future__ import annotations
 
-from nm.matter_store.cards import ALWAYS, TURN_COMMAND, TURN_COMMAND_RESULT, BOUND_VIEW_FIELDS
+from nm.matter_store.cards import H82, ALWAYS, TURN_COMMAND, TURN_COMMAND_RESULT, BOUND_VIEW_FIELDS
 from nm.shared.cards import Card, Task, identifier, one_of, required, step_name, whole_number
 
 H6 = Card(
@@ -21,3 +21,8 @@ H49 = Card(
         "step": required(step_name(), "the step about to start"),
     }, gives={"answer": required(one_of("go on", "stopped", "paused"), "whether the step may start")})},
     failures=ALWAYS, side_effects="The hold is renewed. A turn that has reached a stop is paused", bound=1)
+
+H69=Card("H69","Changed-law comparison","turn runner","front door",
+    "Join one minimum comparison for the current verified edition and owned scope.",
+    {"compare_on_open":H82.tasks["plan_standing"]},failures=ALWAYS,
+    side_effects="At most one joined comparison in the ordinary work queue",bound=1)

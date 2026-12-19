@@ -26,7 +26,7 @@ class Papers(Shared):
         self.view_current = self._reads(H3, "view_current", self._view_current)
         self.view_open = self._writes(H3, "view_open", self._view_open)
         self.view_close = self._writes(H3, "view_close", self._view_close)
-        set_commands = {"paper_set_start": self._set_start, "paper_set_cancel": self._set_cancel, "paper_set_submit": self._set_submit}
+        set_commands = {"paper_wait":self._park_waiting,"paper_set_start": self._set_start, "paper_set_cancel": self._set_cancel, "paper_set_submit": self._set_submit}
         for task in PAPER_COMMANDS:
             setattr(self, task, self._writes(H3, task, set_commands.get(task, partial(self._stage, task))))
         self.paper_pages = self._reads(H7, "paper_pages", self._paper_pages)
@@ -104,7 +104,7 @@ class Papers(Shared):
             raise Failure("handover.refused", kind="InboxChanged")
         if not 1 <= len(files) <= 8 or len({one["digest"] for one in files}) != len(files):
             raise Failure("handover.refused")
-        db.execute("DELETE FROM paper_intake WHERE state<>'submitted' AND expires<=?", (moment_now(),))
+        db.execute("DELETE FROM paper_intake WHERE state NOT IN ('submitted','waiting') AND expires<=?", (moment_now(),))
         self._retire_uploads(db, account, binding)
         papers = [identifiers.new("paper") for _ in files]
         root = papers[0] if len(papers) == 1 else identifiers.new("paper")
@@ -123,7 +123,7 @@ class Papers(Shared):
     def _bundle(db, account, matter, binding, root):
         rows = db.execute("SELECT * FROM paper_intake WHERE bundle=? AND account=? AND matter=? AND binding=? ORDER BY ordinal",
                           (root, account, matter, binding)).fetchall()
-        if not rows or any(row["expires"] <= moment_now() or row["state"] == "submitted" for row in rows):
+        if not rows or any(row["expires"] <= moment_now() or row["state"] in ("submitted","waiting") for row in rows):
             raise Failure("access.not_yours")
         return rows
 
@@ -139,6 +139,47 @@ class Papers(Shared):
         if list(papers) != [row["id"] for row in rows]:
             raise Failure("handover.refused")
         return {"root": root, **self._submit_files(db, account, matter, binding, expected_revision, words, rows)}
+
+    def _park_waiting(self,db,*,account,matter,binding,expected_revision,root,papers):
+        if matter=="new" or self._reader is None:
+            raise Failure("access.not_yours")
+        self._owned(db,account,matter)
+        if expected_revision!=self._inbox_revision(db,matter):
+            raise Failure("handover.refused",kind="InboxChanged")
+        rows=self._bundle(db,account,matter,binding,root)
+        if list(papers)!=[row["id"] for row in rows] or any(row["state"]!="cleared" for row in rows):
+            raise Failure("upload.unchecked")
+        for row in rows:
+            payload=json.loads(self._unlock(row["packet"],account,row["id"],"quarantine"))
+            data=base64.b64decode(payload["data"],validate=True)
+            if payload["scope"]!=[account,matter,binding,expected_revision,len(data),hashlib.sha256(data).hexdigest()]:
+                raise Failure("access.not_yours")
+            # Clearance was obtained at finalise. No semantic reading here.
+            db.execute("UPDATE paper_intake SET state='waiting' WHERE id=?",(row["id"],))
+        self._next_change(db,matter)
+        return {"root":root,"state":"waiting"}
+
+    def _read_waiting(self,db,account,matter):
+        rows=db.execute("SELECT * FROM paper_intake WHERE account=? AND matter=? AND state='waiting' ORDER BY expires,bundle,ordinal",
+                        (account,matter)).fetchall()
+        if not rows:
+            return []
+        if self._reader is None:
+            raise Failure("paper.unreadable_now")
+        read=[]
+        for row in rows:
+            paper=row["id"]
+            payload=json.loads(self._unlock(row["packet"],account,paper,"quarantine"))
+            data=base64.b64decode(payload["data"],validate=True)
+            digest=hashlib.sha256(data).hexdigest()
+            if payload["scope"][:3]!=[account,matter,row["binding"]] or payload["scope"][4:]!=[len(data),digest]:
+                raise Failure("access.not_yours")
+            if self._reader.check(data,digest)!=payload["clearance"]:
+                raise Failure("upload.unchecked")
+            pages=self._reader.read(data,payload["clearance"])
+            self._check_audio_ranges(data,pages)
+            read.append((paper,payload,pages))
+        return read
 
     def _check_audio_ranges(self, data, pages):
         if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
@@ -208,17 +249,20 @@ class Papers(Shared):
             read.append((paper, payload, pages))
         result = self._send(db, account=account, matter=matter, words=words, expected_revision=expected_revision, with_papers=True)
         matter = result["matter"]
-        count = db.execute("SELECT count(*) AS n FROM paper_intake WHERE matter=? AND state='submitted'", (matter,)).fetchone()["n"]
+        self._attach_read_papers(db,account,matter,int(result["entry"][1:]),read)
+        return {"state": "submitted", "entry": result["entry"], "matter": matter, "turn": result["turn"]}
+
+    def _attach_read_papers(self,db,account,matter,revision,read):
+        count = db.execute("SELECT coalesce(max(order_no),0) FROM paper_intake WHERE matter=? AND state='submitted'",(matter,)).fetchone()[0]
         for ordinal, (paper, payload, pages) in enumerate(read, count + 1):
             for index, page in enumerate(pages, 1):
                 page["anchor"] = f"D{ordinal}.{index}"
                 if "translation" in page:
-                    page["translation"]["revision"] = int(result["entry"][1:])
+                    page["translation"]["revision"] = revision
             saved = {"data": payload["data"], "clearance": payload["clearance"], "pages": pages,
-                     "submitted_revision": int(result["entry"][1:])}
+                     "submitted_revision": revision}
             locked = self._lock(json.dumps(saved), account, matter, paper, "evidence")
             db.execute("UPDATE paper_intake SET state='submitted',matter=?,packet=?,order_no=? WHERE id=?", (matter, locked, ordinal, paper))
-        return {"state": "submitted", "entry": result["entry"], "matter": matter, "turn": result["turn"]}
 
     def _stage(self, task: str, db: sqlite3.Connection, *, account: str, matter: str, binding: str,
                expected_revision: int, length: int, digest: str, paper: str | None = None,
@@ -230,14 +274,14 @@ class Papers(Shared):
             raise Failure("handover.refused", kind="InboxChanged")
         # A staging lifetime cannot be extended by retries. Unsubmitted bytes
         # are never served. Remove abandoned material on the next staging write.
-        db.execute("DELETE FROM paper_intake WHERE state <> 'submitted' AND expires <= ?", (moment_now(),))
+        db.execute("DELETE FROM paper_intake WHERE state NOT IN ('submitted','waiting') AND expires <= ?", (moment_now(),))
         if task == "paper_start":
             root = self._start_files(db, account=account, matter=matter, binding=binding, expected_revision=expected_revision,
                                      files=[{"length": length, "digest": digest}])
             return {"paper": root["papers"][0], "state": "started"}
 
         row = db.execute("SELECT * FROM paper_intake WHERE id=? AND account=? AND matter=?", (paper, account, matter)).fetchone()
-        if not row or row["state"] == "submitted" or row["packet"] is None:
+        if not row or row["state"] in ("submitted","waiting") or row["packet"] is None:
             raise Failure("access.not_yours")
         payload = json.loads(self._unlock(row["packet"], account, paper, "quarantine"))
         if payload["scope"] != scope:
@@ -313,7 +357,8 @@ class Papers(Shared):
             paper = row["id"]
             saved = self._current_paper(row, account, matter)
             papers.append({"paper": paper, "pages": saved["pages"]})
-        return {"papers": papers, "gaps": self._documentary_gaps(papers)}
+        waiting=db.execute("SELECT count(*) FROM paper_intake WHERE account=? AND matter=? AND state='waiting'",(account,matter)).fetchone()[0]
+        return {"papers":papers,"gaps":self._documentary_gaps(papers),**({"waiting":waiting} if waiting else {})}
 
     @staticmethod
     def _documentary_gaps(papers):

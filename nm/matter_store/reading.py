@@ -93,6 +93,7 @@ class Reading(Labels):
     def _export_source(self, db, *, account, matter, entry):
         self._owned(db, account, matter)
         number = label_of(entry).number
+        self._protect_standing_export(db,matter,entry)
         row = db.execute("SELECT e.*,r.form,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number "
                          "WHERE e.matter=? AND e.number=? AND e.whose='reply'", (matter, number)).fetchone()
         if row is None or self._missing_revision(db, matter):
@@ -167,7 +168,7 @@ class Reading(Labels):
             " EXISTS (SELECT 1 FROM entry AS asked WHERE asked.matter = matter.id AND asked.whose = 'question' AND NOT EXISTS "
             "  (SELECT 1 FROM entry AS given WHERE given.matter = matter.id AND given.answers = asked.number) AND NOT EXISTS "
             "  (SELECT 1 FROM checked_answer AS given WHERE given.matter = matter.id AND given.question = asked.number)) AS asked "
-            "FROM matter LEFT JOIN turn ON turn.matter = matter.id AND turn.state <> 'done' "
+            "FROM matter LEFT JOIN turn ON turn.matter = matter.id AND turn.state <> 'done' AND turn.purpose='ordinary' "
             "WHERE matter.account = ? AND matter.state <> 'deleted' "
             "AND NOT EXISTS (SELECT 1 FROM deletion_intent d WHERE d.matter=matter.id AND d.phase='prepared' AND d.expires>?) "
             "ORDER BY matter.last_message DESC, matter.rowid DESC", (account, moment_now())).fetchall()
@@ -242,7 +243,8 @@ class Reading(Labels):
 
     def _turn_status(self, db, row, after):
         matter = row["id"]
-        turn = db.execute("SELECT * FROM turn WHERE matter = ? ORDER BY in_line DESC LIMIT 1", (matter,)).fetchone()
+        turn = db.execute("SELECT * FROM turn WHERE matter=? ORDER BY CASE WHEN state<>'done' AND purpose='ordinary' THEN 0 "
+                          "WHEN state<>'done' AND purpose='standing' THEN 1 WHEN purpose='ordinary' THEN 2 ELSE 3 END,in_line DESC LIMIT 1",(matter,)).fetchone()
         lines = db.execute("SELECT * FROM progress WHERE matter = ? AND turn = ? AND change > ? ORDER BY change",
                            (matter, turn["id"], after)).fetchall()
         return {"last": row["changes"], "revision": self._inbox_revision(db, matter),
@@ -276,7 +278,8 @@ class Reading(Labels):
     def _scoped_status(self, db, row, after):
         reset = after > row["changes"]
         status = self._turn_status(db, row, 0 if reset else after)
-        return {**status, "progress": [self._safe_line(line) for line in status["progress"]],
+        change=db.execute("SELECT max(change) FROM turn WHERE matter=? AND purpose='standing'",(row["id"],)).fetchone()[0]
+        return {**status, **({"standing_change":change} if change else {}), "progress": [self._safe_line(line) for line in status["progress"]],
                 "entry_last": db.execute("SELECT coalesce(max(number),0) FROM entry WHERE matter=?", (row["id"],)).fetchone()[0],
                 "reset": reset}
 

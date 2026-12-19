@@ -218,6 +218,8 @@ def read_settings(db):
 class Allowance:
     def __init__(self, database, key, positions=None):
         self._database, self._key, self._positions = database, key, positions
+        self._standing_verifier=None
+        self._standing_witness=None
         self.read = H52.provides("balance", self.balance)
         self.reserve_work = H70.provides("reserve", self.reserve)
         self.finish_work = H70.provides("finish", self.finish)
@@ -238,6 +240,17 @@ class Allowance:
         if receipt["state"] == "cancelled":
             raise Failure("access.allowance_used", kind="CancelledWork")
 
+    def bind_standing_verifier(self, verify, witness=None):
+        self._standing_verifier=verify
+        self._standing_witness=witness
+
+    def guard_standing(self, account, turn, hold, context):
+        if self._positions is None:
+            raise Failure("access.keeping_failed",kind="AllowanceProtection")
+        receipt=H70.uses("reserve",self.reserve_work)(account=account,unit=turn,original=context["source"],standing_proof=context["proof"],hold=hold)
+        if receipt["state"]!="held":
+            raise Failure("access.allowance_used",kind="StandingSettled")
+
     def complete_checked(self, account: str, turn: str, entry: str) -> None:
         """A durable checked issue supplies the original settlement evidence."""
         with self._database.reading() as db:
@@ -248,18 +261,26 @@ class Allowance:
         H70.uses("finish", self.finish_work)(account=account, unit=turn, outcome="earned", amount=work["agreed"],
                                               rule=work["rule"], evidence=evidence)
 
-    def reconcile_checked(self, lookup) -> None:
+    def reconcile_checked(self, lookup, standing_lookup=None) -> None:
         """Recover a checked reply committed before a settlement receipt or a host failure."""
         from nm import records
         with self._database.reading() as db:
-            pending = db.execute("SELECT account,unit FROM allowance_work WHERE state='held' ORDER BY made").fetchall()
+            pending = db.execute("SELECT account,unit,rule FROM allowance_work WHERE state='held' ORDER BY made").fetchall()
         for row in pending:
             if not identifiers.is_identifier(row["unit"], "turn"):
                 continue
             try:
-                found = lookup(account=row["account"], turn=row["unit"])
-                if found["entry"]:
-                    self.complete_checked(row["account"], row["unit"], found["entry"])
+                if row["rule"].startswith("standing-v1/") and standing_lookup:
+                    result=standing_lookup(account=row["account"],turn=row["unit"])
+                    value=result.get("receipt")
+                    if result.get("cancelled"):
+                        witness=self._key.fingerprint("cancelled earning",row["account"],row["unit"],result["cancelled"])
+                        H70.uses("finish",self.finish_work)(account=row["account"],unit=row["unit"],outcome="cancelled",
+                                                           amount=0,rule=row["rule"],evidence=witness)
+                else:
+                    value=lookup(account=row["account"],turn=row["unit"])["entry"]
+                if value:
+                    self.complete_checked(row["account"],row["unit"],value)
             except Failure as error:
                 records.record_failure(error, part="front door", step="H70 reconcile", account=row["account"], belongs_to=row["unit"])
 
@@ -537,10 +558,13 @@ class Allowance:
         with issue_exclusion(self._key, account) if action in ("suspend", "lift") else nullcontext():
             return self._database.write(apply)
 
-    def reserve(self, account: str, unit: str, *, original: str | None = None) -> dict[str, Any]:
+    def reserve(self, account: str, unit: str, *, original: str | None = None, standing_proof: str | None = None, hold: int | None = None) -> dict[str, Any]:
         if not (identifiers.is_identifier(unit, "request") or identifiers.is_identifier(unit, "turn")):
             raise Failure("handover.refused", kind="WorkUnit")
-        cap, earning, category = (0, 0, "covered") if original else (CAP, EARNING, "new")
+        cap, earning, category = (0, 0, "covered") if original or standing_proof else (CAP, EARNING, "new")
+        rule = "standing-v1/" + standing_proof if standing_proof else RULE
+        if standing_proof and (not self._standing_verifier or hold is None or not original or not identifiers.is_identifier(original,"turn")):
+            raise Failure("handover.refused", kind="StandingSource")
 
         def apply(db):
             self._recover(db, account)
@@ -550,25 +574,46 @@ class Allowance:
             balance = _balance(db, account)
             if balance["suspended"]:
                 raise Failure("access.suspended")
+            source_unit=original
+            if standing_proof:
+                from nm.front_door.closure import denied
+                if denied(db,account):
+                    raise Failure("access.not_yours")
+                context=self._standing_verifier(account=account,turn=unit,hold=hold).get("context")
+                if not context or (context["source"],context["proof"])!=(original,standing_proof):
+                    raise Failure("access.not_yours",kind="StandingSource")
+                source=db.execute("SELECT account,state FROM allowance_work WHERE unit=?",(original,)).fetchone()
+                if source and source["account"]!=account:
+                    raise Failure("access.not_yours")
+                # DR-041 also covers genuine retained pre-metering work. P5
+                # supplies its authenticated source; do not invent a debit.
+                if source and source["state"]!="earned":
+                    raise Failure("records.balance_differs",kind="StandingSourceUnsettled")
+                if not source:
+                    if not context["legacy"]:
+                        raise Failure("records.balance_differs",kind="StandingSourceMissing")
+                    source_unit=None
             existing = db.execute("SELECT * FROM allowance_work WHERE unit = ?", (unit,)).fetchone()
             if existing:
-                if (existing["account"], existing["original"], existing["class"]) != (account, original, category):
+                if ((existing["account"],existing["original"],existing["class"]) != (account,source_unit,category)
+                        or (standing_proof is not None and existing["rule"]!=rule)
+                        or (standing_proof is None and existing["rule"].startswith("standing-v1/"))):
                     raise Failure("records.balance_differs")
                 self._protect(db, account, before, f"month/{account}/{_month(now)}", now)
                 return balance | {"unit": unit, "state": existing["state"], "earned": existing["earned"],
                                   "rule": existing["rule"], "cap": existing["cap"], "agreed": existing["agreed"]}
-            if original:
+            if original and not standing_proof:
                 source = db.execute("SELECT account, state FROM allowance_work WHERE unit = ?", (original,)).fetchone()
                 if source is None or source["account"] != account or source["state"] != "earned":
                     raise Failure("access.not_yours")
             if balance["available"] < cap:
                 raise Failure("access.allowance_used")
             db.execute("INSERT INTO allowance_work (unit, account, rule, class, original, cap, agreed, state, made) VALUES (?, ?, ?, ?, ?, ?, ?, 'held', ?)",
-                       (unit, account, RULE, category, original, cap, earning, clock.written(now)))
+                       (unit, account, rule, category, source_unit, cap, earning, clock.written(now)))
             db.execute("UPDATE allowance SET revision = revision + 1 WHERE account = ?", (account,))
             self._protect(db, account, before, f"reserve/{unit}", now, unit=unit)
             return _balance(db, account) | {"unit": unit, "state": "held", "earned": 0,
-                                            "rule": RULE, "cap": cap, "agreed": earning}
+                                            "rule": rule, "cap": cap, "agreed": earning}
         return self._database.write(apply)
 
     def finish(self, account: str, unit: str, *, outcome: str, amount: int, rule: str, evidence: str) -> dict[str, Any]:
@@ -587,6 +632,12 @@ class Allowance:
             expected = row["agreed"] if outcome == "earned" else 0
             if amount != expected or rule != row["rule"]:
                 raise Failure("records.balance_differs")
+            if rule.startswith("standing-v1/") and outcome!="uncertain":
+                position=self._standing_witness(account=account,turn=unit) if self._standing_witness else {}
+                value=position.get("receipt" if outcome=="earned" else "cancelled")
+                identity="checked earning" if outcome=="earned" else "cancelled earning"
+                if not value or self._key.fingerprint(identity,account,unit,value)!=evidence:
+                    raise Failure("records.balance_differs",kind="StandingReceipt")
             if row["state"] != "held":
                 if (row["state"], row["earned"], row["evidence"]) != (outcome, amount, evidence):
                     raise Failure("records.balance_differs")

@@ -24,7 +24,7 @@ from nm.export import Export, H9
 from nm.gateway.cards import H33
 from nm.owner_console import Console, H59
 from nm.matter_store.cards import H48
-from nm.turn_runner.cards import H6
+from nm.turn_runner.cards import H6, H69
 from nm.shared.cards import fingerprint
 from nm.shared import clock, identifiers, labels
 from nm.front_door.security import state
@@ -53,6 +53,7 @@ class Parts:
     # Set only by an explicitly qualified local installation or isolated test.
     export_converter: str | None = None
     export_temp: str | None = None
+    standing_edition: Callable[[], str | None] | None = None
 
 
 class Door:
@@ -85,6 +86,7 @@ class Door:
         self.send = H2.provides("send", self._send)
         self.export_file = H2.provides("export", self._export_file)
         self._control_turn = H6.uses("control", H6.provides("control", H48.uses("control_in_view", parts.store.control_in_view)))
+        self._compare_on_open=H69.uses("compare_on_open",H69.provides("compare_on_open",parts.store.plan_standing)) if hasattr(parts.store,"plan_standing") else None
         self.control = H2.provides("control", self._apply_control)
         self.follow = H5.provides("follow", self._follow)
         self.folder_list = H5.provides("folder_list", parts.store.folder_list)
@@ -129,11 +131,19 @@ class Door:
             raise Failure("access.not_signed_in")
         return {"view": current["view"], **found}
 
+    def _standing_edition(self):
+        return self._parts.standing_edition() if self._parts.standing_edition else None
+
     def view_open(self, session: str, account: str, fields: dict[str, Any]) -> dict[str, Any]:
         if type(fields.get("version")) is not int or fields["version"] != H2.version or set(fields) != {"version", "matter", "operation", "previous"}:
             raise Failure("handover.refused")
-        return self._parts.store.view_open(account=account, browser=self._parts.accounts.page_value(session),
-                                           **{name: value for name, value in fields.items() if name != "version"})
+        opened=self._parts.store.view_open(account=account,browser=self._parts.accounts.page_value(session),
+                                           **{name:value for name,value in fields.items() if name!="version"})
+        edition=self._standing_edition()
+        if self._compare_on_open and edition and fields["matter"]!="new":
+            self.allows(account,"reading")
+            self._compare_on_open(account=account,matter=fields["matter"],edition=edition,epoch=self.private.faults.assess())
+        return opened
 
     def paper(self, action: str, account: str, fields: dict[str, Any]) -> dict[str, Any]:
         if not self.paper_evaluator(account) or action not in (*PAPER_COMMANDS, "paper_pages"):
@@ -440,7 +450,8 @@ class Door:
                     position = self._parts.store.list_position(account=member.account)["position"]
                     if export_issue:
                         folder = self._parts.store.folder_position(account=member.account)["position"]
-                        position = hashlib.sha256(f"{position}/{folder}".encode("ascii")).hexdigest()
+                        edition=self._standing_edition()
+                        position = hashlib.sha256(f"{position}/{folder}/{edition}".encode("utf-8")).hexdigest()
             except Failure as error:
                 if error.code == "access.not_yours":
                     raise Failure(error.code, kind="PrivateScopeNotFound") from error
@@ -504,12 +515,26 @@ class Door:
 
     # ----------------------------------------------------------------------------------------- H2, H5 and H7, work on a matter ---
 
+    def _standing_for_export(self,account,matter):
+        edition=self._standing_edition()
+        if self._parts.standing_edition and not edition:
+            raise Failure("library.unavailable",kind="StandingEdition")
+        if self._compare_on_open and edition:
+            return self._compare_on_open(account=account,matter=matter,edition=edition,epoch=self.private.faults.assess())["standing"]
+        return None
+
     def _export_file(self, *, account, matter, browser, view, number, format, caution):
         scope = dict(account=account, matter=matter, browser=browser, view=view)
         self._parts.store.check_read_view(**scope)
+        self._standing_for_export(account,matter)
+        edition=self._standing_edition()
         render = H9.uses("render", Export(self._parts.store, converter=self._parts.export_converter, temporary_root=self._parts.export_temp).render)
         sealed = render(account=account,matter=matter,entry=f"M{number}",format=format,caution=caution)
         self._parts.store.check_read_view(**scope)
+        if self._standing_edition()!=edition:
+            raise Failure("handover.refused",kind="StandingChanged")
+        self._standing_for_export(account,matter)
+        self._parts.store.export_source(account=account,matter=matter,entry=f"M{number}")
         return sealed | {"caution":caution,"entry":number}
 
     def _send(self, *, account: str, matter: str, words: str, request: str, expected_revision: int,
@@ -554,6 +579,7 @@ class Door:
 
     def _status(self, found, account, matter, view):
         return {
+            **({"standing_change":found["standing_change"]} if found.get("standing_change") else {}),
             "view": view, "last": found["last"], "revision": found["revision"], "entry_last": found["entry_last"],
             "reset": found["reset"], "progress": found["progress"], "state": found["turn"], "ahead": found["ahead"],
             "control": self._parts.accounts.control_reference(account, matter, found["turn_id"]), "turn_change": found["turn_change"],
@@ -566,7 +592,11 @@ class Door:
 
     def _present(self, *, account: str, matter: str, browser: str, view: str, after: int = 0) -> dict[str, Any]:
         found = self._parts.store.open_in_view(account=account, matter=matter, browser=browser, view=view, after=after)
+        standing=self._parts.store.standing_status(account=account,matter=matter) if hasattr(self._parts.store,"standing_status") else {}
+        if self._parts.standing_edition and not self._standing_edition():
+            standing={"standing":{"state":"held","notice":"The currently held publication could not be verified. Earlier work remains historical."}}
         return {**self._status(found, account, matter, view), "name": found["name"], "board": found["board"],
+            **standing,
             "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _without_labels(one["words"], one["cites"]), "at": one["at"],
                          "sources": [_to_its_reader(source["called"]) for source in one["cites"]],
                          "answers": _place(one["answers"]) if one.get("answers") else None,

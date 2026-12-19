@@ -24,14 +24,18 @@ PASSAGES = (
 class LibraryStandIn:
     """`store` is the matter store as its cards give it."""
 
-    def __init__(self, store: SimpleNamespace, *, unavailable: bool = False, passages=None):
+    def __init__(self, store: SimpleNamespace, *, unavailable: bool = False, passages=None, edition=VERSION):
         self._store, self.unavailable = store, unavailable
+        self.edition=edition
         self._passages = PASSAGES if passages is None else passages
         self.asked: list[dict[str, Any]] = []
         self.search, self.read = H19.provides("search", self._search), H20.provides("read", self._read)
 
+    def current_edition(self):
+        return self.edition
+
     def _give(self, account: str, matter: str, passages: list[dict[str, Any]], **more: Any) -> list[dict[str, Any]]:
-        given = self._store.give_out(account=account, matter=matter, library=VERSION, passages=passages)["given"] if passages else []
+        given = self._store.give_out(account=account, matter=matter, library=self.edition, passages=passages)["given"] if passages else []
         return [{**label, "points_to": one["points_to"], "version": "in force on 19 October 2026" if one["kind"] == "P" else None, **more}
                 for one, label in zip(passages, given, strict=True)]
 
@@ -46,11 +50,11 @@ class LibraryStandIn:
         found = [one for one in self._passages if any(word in one["words"].lower() for word in words)]
         given = {kind: self._give(account, matter, [one for one in found if one["kind"] == letter], whole=True) if asked.get("kind") in (None, kind) else []
                  for kind, letter in ((ACTS, "P"), (JUDGMENTS, "J"))}
-        return {"acts": given[ACTS], "judgments": given[JUDGMENTS], "not_searched": [], "library": VERSION}
+        return {"acts": given[ACTS], "judgments": given[JUDGMENTS], "not_searched": [], "library": self.edition}
 
     def _read(self, *, account: str, matter: str, **asked: Any) -> dict[str, Any]:
         self._heard(asked)
         name = asked.get("act") or asked.get("judgment") or self._store.resolve(account=account, matter=matter, label=asked["label"])["points_to"]
         found = [one for one in self._passages if name.lower() in one["points_to"].lower()]
         return {"passages": self._give(account, matter, found), "near": [] if found else [one["points_to"] for one in self._passages], "about": [],
-                "library": VERSION}
+                "library": self.edition}

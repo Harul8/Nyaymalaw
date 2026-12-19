@@ -131,7 +131,7 @@ class Recovery:
     def _require_original_turn(self, db, accepted):
         text, matter = accepted["text"], accepted["matter"]
         missing = self.store._missing_revision(db, matter)
-        row = db.execute("SELECT id,account FROM turn WHERE matter=? AND state<>'done'", (matter,)).fetchone()
+        row = db.execute("SELECT id,account FROM turn WHERE matter=? AND state<>'done' AND purpose='ordinary'", (matter,)).fetchone()
         if (accepted["selected"] == "new" or missing is None
                 or any(missing[name] != value for name, value in text.items())
                 or row is None or (row["id"], row["account"]) != (accepted["turn"], accepted["account"])):
@@ -251,7 +251,7 @@ class Recovery:
                 if text and text["revision"] >= revision:
                     proof = text | {"accepted_at": clock.read(text["accepted_at"])}
                     self.store._restore_text_revision(db, account=account, matter=matter, **proof)
-                row = db.execute("SELECT * FROM turn WHERE matter=? AND state<>'done'", (matter,)).fetchone()
+                row = db.execute("SELECT * FROM turn WHERE matter=? AND state<>'done' AND purpose='ordinary'", (matter,)).fetchone()
                 if row is None:
                     return
                 current = bool(accepted and text and text["revision"] == revision == accepted["revision"]

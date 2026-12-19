@@ -70,6 +70,9 @@ _set_root = {**_set_scope, "root": _paper}
 _manifest = required(many(group(length=_scope["length"], digest=_scope["digest"])), "ordered selected original byte manifests")
 _staged = {"paper": _paper, "state": required(one_of("started", "received", "cleared", "cancelled", "infected"), "disposition")}
 PAPER_COMMANDS = {
+    "paper_wait": Task("Retain a cleared set in an existing matter without reading or starting work.",
+                       {**_set_root,"papers":required(many(identifier("paper")),"exact ordered cleared set")},
+                       {"root":_paper,"state":required(one_of("waiting"),"retained for an actual later instruction")}),
     "paper_set_start": Task("Reserve the complete ordered set without starting a turn.", {**_set_scope, "files": _manifest},
                              {"root": _paper, "papers": required(many(identifier("paper")), "ordered child handles"),
                               "state": required(one_of("started"), "quarantine disposition")}),
@@ -126,7 +129,7 @@ PAPER_PAGE = group(
 PAPER_PAGES = Task("Open the original cleared evaluator pages.", {"account": _account, "matter": _matter},
                    {"papers": required(many(group(paper=_paper, pages=required(many(PAPER_PAGE), "ordered pages and intervals"))), "cleared papers"),
                     "gaps": required(many(group(anchor=required(label("D"), "where mentioned"),
-                        reference=required(words(), "possible missing reference"))), "suspected gaps to confirm")})
+                        reference=required(words(), "possible missing reference"))), "suspected gaps to confirm"),"waiting":optional(whole_number(),"cleared papers awaiting an instruction")})
 PAPER_FAILURES = ("upload.unchecked", "upload.malware", "paper.kind_not_read", "paper.unreadable_now")
 
 _send_task = Task("Saves the message, and either adds it to the matter's open turn or puts a new turn in line.", takes={
@@ -452,6 +455,7 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
          "progress": required(many(words()), "what NM has said of its work on the latest turn"),
          "turn": required(one_of(*_STATES), "the latest turn's state"),
          "turn_id": _turn,
+         "standing_change": optional(whole_number(1), "non-content comparison cursor"),
          "turn_change": required(whole_number(1), "the observed control position"),
          "code": optional(failure_code(), "why it is paused"),
          "ahead": required(whole_number(), "how many turns wait ahead of it")}),
@@ -533,7 +537,24 @@ H16 = Card(
 
 FORMS = ("read-back", "short answer", "full advice", "chronology", "draft", "brief", "hearing note", "draft examination", "question")
 
+COMPARISON_POINT = group(entry=required(label("M"), "earlier saved work"),topic=optional(words(),"distinct issue within the work"),
+    state=required(one_of("changed","unchanged","unexamined"), "actually checked effect or unexamined"),
+    reason=required(words(), "what changed, basis, or what is still unexamined"),
+    action=required(words(), "urgent consequence or next check, empty if none"),
+    priority=required(whole_number(1), "harm priority"))
+
+STANDING_COPY = group(delivery=required(identifier("request"), "individual prior issue"),
+    certainty=required(one_of("possible","confirmed"), "transfer certainty"),at=required(words(),"original delivery time"),
+    format=required(words(), "page or file format"))
+STANDING_SOURCE=group(label=required(label("P","J","S"),"actual held source"),name=required(words(),"source identity"),words=required(words(),"exact original passage"))
+STANDING_POINT = group(entry=required(label("M"), "earlier saved work"),topic=optional(words(),"distinct issue within the work"),state=required(one_of("changed","unchanged","unexamined"), "actual effect"),reason=required(words(), "reason"),action=required(words(), "next action"),priority=required(whole_number(1), "harm priority"),copies=required(many(STANDING_COPY), "affected original deliveries"),sources=optional(many(STANDING_SOURCE),"actual scoped original passages"))
+STANDING_STATUS = group(state=required(one_of("none","current","pending","complete","held"), "current assessment"),
+    edition=optional(words(), "examined or target publication"), prior=optional(words(), "earlier edition or gap"),
+    scope=optional(many(label("M")),"historical work under assessment"),work=optional(identifier("turn"), "joined comparison work"), points=optional(many(STANDING_POINT), "ordered actual assessment"),
+    notice=optional(words(), "checked side notice or pending reason"))
+
 CHECKED_PROJECTION = optional(group(
+    comparison=optional(many(COMPARISON_POINT), "actual effect on earlier saved work; do not claim an unexamined point still holds"),
     draft=optional(DRAFT, "exact outward draft and private review material, assessed with the response"),
     title=optional(words(), "safe proposed matter name reviewed with the exact outward projection"),
     protection=optional(many(PROTECTED), "private declared protected individual or combined identifiers"),
@@ -738,6 +759,33 @@ H47 = Card("H47", "Seal inspected rendition", "matter store", "export",
            failures=("handover.refused", "store.busy", "store.write_failed", "access.not_yours", "export.failed"),
            side_effects="One immutable scoped file, never a grant", bound=1)
 
+H82 = Card("H82","Keep current standing","matter store","turn runner",
+    "Join one bounded comparison and retain exact checked side notice without rewriting prior work.",
+    {"plan_standing": Task("Plan or join one comparison at a verified edition.",
+      {"account":_account,"matter":_matter,"edition":required(words(),"verified currently held publication"),"epoch":optional(whole_number(0),"current fault/check epoch")},
+      {"standing":required(STANDING_STATUS,"assessment status")}),
+     "standing_status": Task("Read standing for owned matter.",
+      {"account":_account,"matter":_matter}, {"standing":required(STANDING_STATUS,"separate assessment")}),
+     "standing_position": Task("Verify the exact covered source and current worker position.",
+      {"account":_account,"turn":_turn,"hold":_hold},
+      {"context":optional(group(source=_turn,proof=required(fingerprint(),"exact covered source"),epoch=required(whole_number(),"fault epoch"),
+         target=required(words(),"verified edition"),legacy=required(yes_or_no(),"retained legacy work")),"standing only")}),
+     "standing_context": Task("Read the exact owned comparison scope under its current lease.",
+      {"account":_account,"turn":_turn,"hold":_hold},
+      {"context":optional(group(matter=_matter,revision=required(whole_number(1),"accepted input revision"),
+        prior=required(words(),"prior examined publication"),target=required(words(),"current verified target"),
+        scope=required(many(label("M")),"earlier saved work"),source=_turn,legacy=required(yes_or_no(),"actual pre-provenance saved source"),
+        proof=required(fingerprint(),"covered source binding"),epoch=required(whole_number(),"current fault position"),attempt=required(whole_number(1),"same job attempt"),
+        start=required(whole_number(1),"next lead round"),models=required(many(words()),"actual lead models"),versions=required(many(words()),"actual lead settings"),material=required(many(words()),"owned prior work and saved progress")),"standing only")}),
+     "save_standing": Task("Commit only the independently checked comparison at the same scope.",
+      {"account":_account,"turn":_turn,"hold":_hold,"target":required(words(),"actual currently verified publication"),
+       "revision":required(whole_number(1),"same input revision"),"words":required(words(),"side notice"),
+       "projection":CHECKED_PROJECTION,"review":required(fingerprint(),"exact independent assessment")},
+      {"saved":required(one_of("yes","no"),"matched commit"),"receipt":optional(fingerprint(),"exact completed outcome")}),
+     "standing_witness": Task("Read exact zero-funded completed result without its content.",
+      {"account":_account,"turn":_turn},{"receipt":optional(fingerprint(),"durable completion"),"cancelled":optional(fingerprint(),"exact terminal no earning")})},
+    failures=ALWAYS,side_effects="One scoped comparison and separate immutable notice",bound=1)
+
 H63 = Card("H63", "Prepare a private issue", "matter store", "front door",
            "Match the protected exact possible presentation and record it before first write.",
            {"issue_prepare": Task("Keep the exact protected issue", takes={**_delivery,
@@ -753,4 +801,4 @@ H64 = Card("H64", "Consume private issue", "matter store", "front door",
            failures=ALWAYS, side_effects="Consume or acknowledge one original issue", bound=5)
 
 
-ALL = (H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H86)
+ALL = (H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)

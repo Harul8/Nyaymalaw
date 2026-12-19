@@ -54,6 +54,7 @@ class Engine:
             reader=IndependentReader(store, reviewer, tools, review_setting, before_model=before_model,
                                      protected=bool(before_model or before_issue)) if reviewer is not None else None,
             setting=lead_setting, validate_step=getattr(gateway, "validate_step", None),
+            edition=getattr(library,"current_edition",lambda: None),
             synthetic=getattr(gateway, "synthetic", False), before_model=before_model,
             before_issue=before_issue or before_model, finish_work=finish_work, issue_exclusion=issue_exclusion)
         self.run_turn = H15.provides("run_turn", lambda **turn: _Turn(self._with, **turn).run())
@@ -76,14 +77,36 @@ class _Turn:
         self._inquiry = Inquiry()
         self._originals: list[str] = []
         self._folder = None
+        self._comparison = None
         self._prior_title = None
 
     def run(self) -> dict[str, Any]:
-        new = self._inbox(1)
-        self._opening = self._view(new)
+        start=1
+        if hasattr(self._store,"standing_context"):
+            self._comparison=self._store.standing_context(**self._about,hold=self._hold).get("context")
+        if self._comparison:
+            context=self._comparison
+            if self._using.edition()!=context["target"]:
+                raise Failure("library.unavailable",kind="StandingEdition")
+            self._read_revision=context["revision"]
+            start=context["start"]
+            self._models.update(context["models"])
+            self._versions.update(context["versions"])
+            conversation=self._store.conversation(**self._whose)
+            self._originals=originals(self._store,self._whose)
+            selected=set(context["scope"])
+            self._opening=[f"Compare only the earlier work {', '.join(context['scope'])} against held edition {context['target']}, earlier {context['prior']}. "
+                           "Search the actual issues including potentially decisive law never cited before. No new opinion or draft. "
+                           "Hand in a short answer and projection.comparison: changed, actually checked unchanged, or unexamined, reasons and urgency for each earlier work.",
+                           *[_as_read("Earlier work" if item["whose"]!="message" else "Actual advocate input",item)
+                             for item in conversation["entries"] if item["whose"]=="message" or item["label"] in selected],
+                           *self._originals,*context["material"]]
+        else:
+            new = self._inbox(1)
+            self._opening = self._view(new)
         corrections, misfits, line = 0, 0, READING_FIRST
         stalled = False
-        for number in itertools.count(1):
+        for number in itertools.count(start):
             handed_back = self._round(number, line)
             if handed_back is None:
                 return ENDED_EARLY
@@ -196,6 +219,10 @@ class _Turn:
         return identifiers.step_name(self._turn, "lead", number)
 
     def _inbox(self, number: int) -> list[dict[str, Any]]:
+        if self._comparison:
+            if not self._store.standing_position(**self._about,hold=self._hold).get("context"):
+                raise Failure("handover.refused",kind="StandingChanged")
+            return []
         entries = self._store.read_inbox(**self._about, hold=self._hold, step=self._step(number))["entries"]
         self._read_revision = max([self._read_revision, *(labels.read(entry["label"]).number for entry in entries)])
         return entries
@@ -240,7 +267,7 @@ class _Turn:
         return produced["output"], produced["asks"], current
 
     def _refresh_folder(self):
-        if not hasattr(self._store, "folder_snapshot"):
+        if self._comparison or not hasattr(self._store, "folder_snapshot"):
             return
         found = self._store.folder_snapshot(**self._whose)
         if self._folder and found["position"] != self._folder["position"]:
@@ -344,6 +371,8 @@ class _Turn:
             yield
 
     def _save(self, fields: dict[str, Any], number: int, *, withhold: bool) -> dict[str, Any]:
+        if self._comparison:
+            return self._save_comparison(fields,number,withhold)
         if withhold and fields["form"] == "draft":
             return {"saved": "no", "review_hold": "The draft has unresolved checks. Correct the instrument and private notes before a preview can be released."}
         words = self._using.withhold(**self._whose, turn=self._turn, revision=self._read_revision, words=fields["reply"])["words"] if withhold else fields["reply"]
@@ -361,7 +390,7 @@ class _Turn:
         limits = self._inquiry.limits()
         common = dict(self._about, hold=self._hold, words=words, form=fields["form"], name=fields.get("name"),
                       instructions=sorted(self._versions | {self._using.setting.version}), models=sorted(self._models), request=identifiers.new("request"),
-                      expected_revision=self._read_revision)
+                      expected_revision=self._read_revision, library=self._using.edition())
         if self._using.reader is not None:
             try:
                 projection = dict(projection or {})
@@ -437,6 +466,32 @@ class _Turn:
         if self._using.finish_work and saved["saved"] == "yes" and fields["form"] != "question":
             self._using.finish_work(self._about["account"], self._turn, saved["entry"])
         return {"saved": saved["saved"], "entry": saved.get("entry"), **({"stale": "yes"} if saved.get("stale") else {})}
+
+
+    def _save_comparison(self, fields, number, withhold):
+        projection=fields.get("projection") or {}
+        if withhold or fields["form"]!="short answer" or set(projection)!={"comparison"}:
+            return {"saved":"no","review_hold":"Give only the minimum comparison and each actual checked or unexamined earlier work."}
+        if self._using.reader is None:
+            raise Failure("gateway.instructions_not_approved",kind="ReviewMissing")
+        words=fields["reply"]
+        if self._using.validate_step is not None:
+            self._using.validate_step(**self._whose,turn=self._turn,step=self._step(number),job="lead")
+        reviewed=self._using.reader.assess(**self._whose,turn=self._turn,hold=self._hold,revision=self._read_revision,
+                    lead_round=number,candidate=words,form="short answer",lead_models=self._models,may_start=self._may_start,
+                    research_limits=self._inquiry.limits(),projection=projection)
+        if reviewed is None:
+            return ENDED_EARLY
+        if reviewed.get("stale") or "findings" in reviewed:
+            return {"saved":"no","review_hold":reviewed.get("findings","The comparison position changed.")}
+        with self._issuing():
+            if self._using.validate_step is not None:
+                self._using.validate_step(**self._whose,turn=self._turn,step=self._step(number),job="lead")
+            saved=self._store.save_standing(**self._about,hold=self._hold,revision=self._read_revision,
+                      target=self._using.edition() or "",words=words,projection=projection,review=reviewed["receipt"])
+        if saved["saved"]=="yes" and self._using.finish_work:
+            self._using.finish_work(self._about["account"],self._turn,saved["receipt"])
+        return {"saved":saved["saved"]}
 
 
 def _as_read(who: str, entry: dict[str, Any]) -> str:

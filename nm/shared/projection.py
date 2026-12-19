@@ -52,5 +52,6 @@ def projection_text(projection: dict | None) -> str:
         return ""
     words = [f"Issue {issue.get('name') or issue.get('label')}: {issue['standing']}"
              for issue in projection.get("issues") or []]
+    words.extend(point["reason"]+" "+point["action"] for point in projection.get("comparison") or [])
     words.extend(projection[key] for key in ("stage", "urgent", "next", "missing") if projection.get(key))
     return "\n\n".join(words)

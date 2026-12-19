@@ -55,19 +55,33 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
     allowance = access.allowance
     origin = H26.uses("earning_origin", store.earning_origin)
 
+    actual_library=library(store) if library else Library(store,library_place())
+
+    allowance.bind_standing_verifier(store.standing_position,store.standing_witness)
+
     def guard(account, turn, hold):
         if hold is None or store.renew(account=account, turn=turn, hold=hold, seconds=120)["held"] != "yes":
             raise Failure("access.not_yours", kind="WorkerChanged")
-        allowance.guard(account, origin(account=account, turn=turn)["unit"], hold)
+        context=store.standing_position(account=account,turn=turn,hold=hold).get("context")
+        if context:
+            if (access.private.faults.assess()!=context["epoch"] or access.registration.standing(account)["needs"]
+                    or actual_library.current_edition()!=context["target"]):
+                raise Failure("handover.refused",kind="StandingChanged")
+            allowance.guard_standing(account,turn,hold,context)
+        else:
+            allowance.guard(account, origin(account=account, turn=turn)["unit"], hold)
 
     def settle_checked(account, turn, entry):
-        allowance.complete_checked(account, origin(account=account, turn=turn)["unit"], entry)
+        if store.standing_witness(account=account,turn=turn).get("receipt")==entry:
+            allowance.complete_checked(account,turn,entry)
+        else:
+            allowance.complete_checked(account, origin(account=account, turn=turn)["unit"], entry)
 
     def exclusion(account):
         return locking.issue_exclusion(key, account)
 
     chosen = gateway or Gateway(folder, before_model=guard, model_exclusion=exclusion)
-    engine = Engine(store, chosen, library(store) if library else Library(store, library_place()), Checks(store), GoOn(store),
+    engine = Engine(store, chosen, actual_library, Checks(store), GoOn(store),
                     reviewer=chosen if isinstance(chosen, Gateway) else (reviewer if rehearsal and rehearsal.mode == "scripted" else None),
                     before_model=guard if gateway is not None else None,
                     before_issue=guard, finish_work=settle_checked, issue_exclusion=exclusion)
@@ -89,7 +103,7 @@ def maintain(store, access) -> None:
         lambda: reconcile_actual(allowance.apply_actual),
         watch,
         allowance.retire_actual,
-        lambda: allowance.reconcile_checked(earning),
+        lambda: allowance.reconcile_checked(earning,store.standing_witness),
         lambda: access.closure.maintain(store),
         lambda: store.maintain_deletions(due=identifiers.new("job")),
     ):

@@ -50,6 +50,11 @@ class Library:
         self.read = H20.provides("read", self._read)
         self.admit = H22.provides("admit", self._store.admit_supplied)
 
+    def current_edition(self) -> str | None:
+        if not self._approved_edition or publication(self._made)[0] != self._version:
+            return None
+        return self._version
+
     def _held(self, kind: str) -> Any:
         """One of the two stores. One that could not be opened is tried again the next time it is asked for."""
         with self._opening:

@@ -50,6 +50,16 @@ def rendition(path: str, body: bytes, stream: bool = False) -> dict:
         found["papers"] = [one if isinstance(one, str) else {"paper": one["paper"], "anchors": [page["anchor"] for page in one["pages"]]} for one in payload["papers"]]
     if "original" in payload:
         found["original"] = payload["original"]["anchor"]
+    if "standing" in payload:
+        standing=payload["standing"]
+        points=standing.get("points",[])
+        found["standing"]={"state":standing["state"],
+                           "entries":sorted({int(label[1:]) for label in standing.get("scope",[])}|
+                                            {int(point["entry"][1:]) for point in points}),
+                           "sources":sorted({source["label"] for point in points for source in point.get("sources",[])})}
+        for name in ("work","edition"):
+            if name in standing:
+                found["standing"][name]=standing[name]
     if "board" in payload:
         board = payload["board"]
         found["board"] = {"intent": board["intent"]["number"],

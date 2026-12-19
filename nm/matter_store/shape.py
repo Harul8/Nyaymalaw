@@ -159,4 +159,24 @@ RENDITION_TABLES = (
        data BLOB NOT NULL, made TEXT NOT NULL) STRICT""",
     "CREATE INDEX rendition_scope ON rendition(account,matter)",
 )
-SHAPE = Shape("matters", 11, FOLDER_SHAPE.tables + ";\n".join(RENDITION_TABLES) + ";\n")
+RENDITION_SHAPE = Shape("matters", 11, FOLDER_SHAPE.tables + ";\n".join(RENDITION_TABLES) + ";\n")
+STANDING_TABLES = (
+    "ALTER TABLE turn ADD COLUMN purpose TEXT NOT NULL DEFAULT 'ordinary' CHECK(purpose IN ('ordinary','standing'))",
+    "DROP INDEX one_open_turn",
+    "CREATE UNIQUE INDEX one_open_turn ON turn(matter) WHERE state<>'done' AND purpose='ordinary'",
+    """CREATE TABLE work_provenance (
+       matter TEXT NOT NULL, entry INTEGER NOT NULL, edition TEXT NOT NULL,
+       proof TEXT NOT NULL, contributors BLOB NOT NULL, PRIMARY KEY(matter,entry)) STRICT""",
+    """CREATE TABLE standing_work (
+       turn TEXT PRIMARY KEY NOT NULL, account TEXT NOT NULL, matter TEXT NOT NULL,
+       key TEXT UNIQUE NOT NULL, revision INTEGER NOT NULL, prior TEXT NOT NULL, target TEXT NOT NULL,
+       scope TEXT NOT NULL, source TEXT NOT NULL, proof TEXT NOT NULL, epoch INTEGER NOT NULL,
+       state TEXT NOT NULL CHECK(state IN ('pending','complete','stale')), result BLOB, receipt TEXT, review TEXT,
+       attempt INTEGER NOT NULL DEFAULT 1, made TEXT NOT NULL) STRICT""",
+    "CREATE INDEX standing_matter ON standing_work(account,matter)",
+    """CREATE TABLE work_change (
+       matter TEXT NOT NULL, entry INTEGER NOT NULL, checked_by TEXT NOT NULL,
+       state TEXT NOT NULL CHECK(state IN ('changed','unchanged','unexamined')),
+       finding BLOB NOT NULL, PRIMARY KEY(matter,entry,checked_by)) STRICT""",
+)
+SHAPE = Shape("matters", 12, RENDITION_SHAPE.tables + ";\n".join(STANDING_TABLES) + ";\n")

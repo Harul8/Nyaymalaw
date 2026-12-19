@@ -305,7 +305,7 @@ def test_st2_private_credentials_and_matter_marker_stay_out_of_records_and_journ
 
 
 @contextmanager
-def _served(accounts, kept, store, *, paper_evaluator=lambda _: False):
+def _served(accounts, kept, store, *, paper_evaluator=lambda _: False, standing_edition=None):
     with closing(socket.socket()) as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
@@ -314,7 +314,7 @@ def _served(accounts, kept, store, *, paper_evaluator=lambda _: False):
     stopping = threading.Event()
     app = build(Parts(store=store, accounts=accounts, who_is=gateway.who_is,
                       sign_in_pages=lambda: dict.fromkeys(("google", "microsoft"), sign_in_page),
-                      own_addresses=frozenset({address}), paper_evaluator=paper_evaluator,
+                      own_addresses=frozenset({address}), paper_evaluator=paper_evaluator,standing_edition=standing_edition,
                       export_converter=os.environ.get("NM_TEST_LO_BIN"), export_temp=os.environ.get("NM_TEST_LO_TEMP")), stopping)
     add_the_pretend_page(app)
     server = serving(app, port)

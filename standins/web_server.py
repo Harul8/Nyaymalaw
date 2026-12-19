@@ -17,6 +17,7 @@ from nm import program, web_server
 from nm.gateway.cards import PROVIDERS
 from standins.gateway import PEOPLE, Scripted
 from standins.folder import assessor
+from standins.library import VERSION
 
 PAGE = "/pretend-sign-in"
 
@@ -41,7 +42,7 @@ def add_the_pretend_page(app: FastAPI) -> None:
 
 
 work = partial(web_server.work, gateway=Scripted(), sign_in_pages=lambda: dict.fromkeys(PROVIDERS, sign_in_page),
-               add=add_the_pretend_page, anyone=True, folder_assessor=assessor())
+               add=add_the_pretend_page, anyone=True, folder_assessor=assessor(),standing_edition=lambda:VERSION)
 
 if __name__ == "__main__":
     sys.exit(program.run(web_server.NAME, work, closed=web_server.closed, module=__spec__.name))

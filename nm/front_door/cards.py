@@ -177,11 +177,14 @@ _status = {
     "progress": required(many(one_of(*SAFE_PROGRESS)), "safe status changes only"),
     "state": required(one_of(*_TURN), "current work state"),
     "control": required(fingerprint(), "opaque current control reference"),
+    "standing_change": optional(whole_number(1),"safe comparison cursor"),
     "turn_change": required(whole_number(1), "the observed control position"),
     "ahead": required(whole_number(), "turns waiting ahead"),
     "told": optional(words(), "safe reason for pause"),
 }
 # S13's local scoped projection; S43 adds full qualified H62/H79 delivery.
+from nm.matter_store.cards import STANDING_STATUS
+
 H65 = Card(
     "H65", "Scoped content", "front door", "web page",
     "Issue current authorised workspace content, distinct from progress.",
@@ -193,7 +196,7 @@ H65 = Card(
           {**READ_SCOPE, "after": H7.tasks["open"].takes["after"]},
           {**_status, "name": required(words(), "matter name"),
            "entries": required(many(group(**_entry)), "saved entries in order"),
-           "board": required(BOARD, "checked board projection")}),
+           "board": required(BOARD, "checked board projection"),"standing": optional(STANDING_STATUS,"separate historical-work assessment")}),
      "passage": Task("Read the exact original behind a saved citation.",
           {**READ_SCOPE, "number": required(whole_number(1), "saved conversation item"),
            "source": required(whole_number(1), "its cited source")},

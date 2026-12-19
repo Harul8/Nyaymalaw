@@ -77,6 +77,7 @@ class Conversation(Turns):
             if with_papers or not secrets.compare_digest(digest, missing["digest"]):
                 raise refused("H3 send", "words", "a previously accepted input is missing after recovery",
                               "Resupply its original text and linked answer before continuing.")
+        waiting=self._read_waiting(db,account,matter) if not missing else []
         question = labels.read(answers).number if answers else None
         if question is not None and not db.execute("SELECT 1 FROM entry WHERE matter = ? AND number = ? AND whose = 'question'",
                                                    (matter, question)).fetchone():
@@ -88,7 +89,7 @@ class Conversation(Turns):
         number = self._next_number(db, matter)
         if missing and number != missing["revision"]:
             raise Failure("handover.refused", kind="MissingRevision")
-        open_turn = db.execute("SELECT * FROM turn WHERE matter = ? AND state <> 'done'", (matter,)).fetchone()
+        open_turn = db.execute("SELECT * FROM turn WHERE matter = ? AND state <> 'done' AND purpose='ordinary'", (matter,)).fetchone()
         turn = open_turn["id"] if open_turn else identifiers.new("turn")
         self._add_entry(db, matter, number, "message", words, turn, answers=question,
                         entry_id=missing["entry_id"] if missing else None, accepted_at=missing["accepted_at"] if missing else None)
@@ -100,6 +101,15 @@ class Conversation(Turns):
         elif open_turn["state"] == "paused":
             self._back_in_line(db, open_turn)
         db.execute("INSERT INTO inbox (matter, entry, turn) VALUES (?, ?, ?)", (matter, number, turn))
+        if waiting:
+            self._attach_read_papers(db,account,matter,number,waiting)
+        # New input fences any older comparison. Let the original lease
+        # stop naturally at its next gate; do not create another paid call.
+        for work in db.execute("SELECT turn FROM standing_work WHERE matter=? AND state='pending'",(matter,)).fetchall():
+            db.execute("UPDATE standing_work SET state='stale' WHERE turn=?",(work["turn"],))
+            prior=self._owned_turn(db,account,work["turn"])
+            if prior["state"]!="running":
+                self._change_turn(db,prior,state="done",worker=None,held_until=None,ended=moment_now())
 
         state = db.execute("SELECT state FROM turn WHERE id = ?", (turn,)).fetchone()["state"]
         return {"matter": matter, "entry": f"M{number}", "turn": turn, "joined": "open turn" if open_turn else "new turn",
@@ -327,6 +337,10 @@ class Conversation(Turns):
                     raise Failure("handover.refused", kind="ProjectionInvalid")
         if not projection:
             return
+        for point in projection.get("comparison",[]):
+            number=labels.read(point["entry"]).number
+            if not point["reason"].strip() or not db.execute("SELECT 1 FROM entry WHERE matter=? AND number=? AND whose='reply'",(matter,number)).fetchone():
+                raise Failure("handover.refused",kind="StandingScope")
         self._projection_issues(db, matter, projection)
         existing = self._answer_links(db, matter)
         for link in projection.get("resolutions") or []:
@@ -550,7 +564,7 @@ class Conversation(Turns):
                 raise ValueError
             if mode == "full" and not {"search_the_library", "read_exactly"} <= kinds:
                 raise ValueError
-            if mode == "neutral" and (form in ("full advice", "chronology", "draft", "brief", "hearing note", "draft examination") or "[C" in all_words):
+            if mode == "neutral" and (form in ("full advice", "chronology", "draft", "brief", "hearing note", "draft examination") or "[C" in all_words or (projection or {}).get("comparison")):
                 raise ValueError
         except (ValueError, TypeError, KeyError, IndexError):
             raise Failure("handover.refused", kind="ReviewMissing") from None
@@ -678,11 +692,16 @@ class Conversation(Turns):
             return {"saved": "no", "state": "running", "stale": "yes"}
         number = self._next_number(db, matter)
         self._add_entry(db, matter, number, "question" if question else "reply", words, turn)
+        if row["purpose"]!="ordinary":
+            raise Failure("handover.refused",kind="StandingScope")
+        library=self._actual_work_edition(db,matter,turn)
         kept = self._lock(json.dumps(projection, sort_keys=True, ensure_ascii=False), matter, "reply", number, "projection") if projection else None
         db.execute("INSERT INTO reply VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                    (matter, number, form, json.dumps(instructions), json.dumps(models), library, stamp(library=library), kept))
         if projection:
             self._commit_projection(db, account, matter, number, projection)
+            self._record_changes(db,matter,turn,projection.get("comparison"))
+        self._record_work_provenance(db,matter,number,turn,library,title_receipt,projection,words)
         if title_receipt and name:
             title = {"name": name, "revision": expected_revision, "entry": number, "review": title_receipt,
                      "proof": self._key.fingerprint("checked title", matter, name, str(expected_revision), str(number), title_receipt)}
