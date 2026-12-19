@@ -103,6 +103,20 @@ class Book:
         if self._database is not None:
             self._database.close()
 
+    def start_run(self, event: str, part: str, stopping: threading.Event) -> bool:
+        """Recover a locally owned start occurrence before admitting ordinary work."""
+        for attempt in range(3):
+            if stopping.is_set():
+                return False
+            self._diagnostic(event=event, edge="start", belongs_to=self.run, step="run", part=part)
+            if self.gap or self.unavailable:
+                return False
+            if not self.recovering:
+                return True
+            if attempt == 2 or stopping.wait(0.05):
+                return False
+        return False
+
     # ------------------------------------------------------------------------------------------------------- what is recorded ---
 
     def _submitted(self, **fields: Any) -> dict[str, Any]:
@@ -221,6 +235,10 @@ class Book:
                     line["at"] = clock.written(occurrence)
                 journal.read(now)
                 if journal.partial:
+                    # A torn journal must still withhold readiness on the next
+                    # startup, even if its complete prefix can be recovered.
+                    if table == "event" and line["step"] == "run" and line["edge"] == "start":
+                        raise Gap
                     self._alert_gap()
                 repeated = False
                 for row in journal.rows:

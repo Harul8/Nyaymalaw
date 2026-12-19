@@ -586,7 +586,7 @@ def _target_builds(root):
     return current, alternate
 
 
-def _target_process(cluster, root, port, role, source, *, bad_build=False, force_busy=False):
+def _target_process(cluster, root, port, role, source, *, bad_build=False, busy_step=None):
     launcher = Path(__file__).with_name("pg_process.py")
     env = os.environ.copy()
     env["PYTHONPATH"] = os.pathsep.join((str(source / "local"), str(source)))
@@ -597,7 +597,7 @@ def _target_process(cluster, root, port, role, source, *, bad_build=False, force
     areas = ("accounts", "matters", "records") if role == "web server" else ("matters", "records")
     process.stdin.write(json.dumps(dict(role=role, root=str(root.resolve()), database=cluster.database, port=cluster.port,
         build="0" * 64 if bad_build else rehearsal.build_id(source), compatible=rehearsal.compatible(installation.REHEARSAL_SHAPES, source),
-        force_busy=force_busy,
+        busy_step=busy_step,
         secrets={area: cluster.credentials[area] for area in areas})) + "\n")
     process.stdin.flush()
     return process
@@ -624,13 +624,23 @@ def _recovered_witnesses(log):
 
 
 @contextmanager
-def _target_pair(cluster, root, port, source, *, force_busy=False):
+def _target_pair(cluster, root, port, source, *, busy_step=None):
     processes, failures, logs, actual_pids = [], [], [], set()
+    startup_witness = None
     try:
         for role in ("worker", "web server"):
-            processes.append(_target_process(cluster, root, port, role, source, force_busy=force_busy and role == "web server"))
+            processes.append(_target_process(cluster, root, port, role, source, busy_step=busy_step if role == "web server" else None))
         assert _healthy(port), "The explicit target pair did not become healthy"
         assert all(process.poll() is None for process in processes)
+        if busy_step == "run":
+            # No advocate or operator request can trigger this recovery. The
+            # health check alone follows the program's actual startup replay.
+            assert not (root / "records-emergency-web-server.jsonl").exists()
+            with cluster.admin(cluster.database) as db:
+                rows = db.execute("""SELECT jsonb_strip_nulls(to_jsonb(e)-'rowid') FROM records.event e
+                                    WHERE step='run' AND edge='start' AND part='web server'""").fetchall()
+                assert len(rows) == 1
+                startup_witness = event_witness(rows[0][0])
         yield
     finally:
         for process in processes:
@@ -653,14 +663,25 @@ def _target_pair(cluster, root, port, source, *, force_busy=False):
         assert len(actual_pids) == len(processes) == 2
         recovered = [witness for log in logs for witness in _recovered_witnesses(log)]
         assert not list(root.glob("records-emergency-*.jsonl"))
-        if force_busy:
+        if busy_step:
             assert len(recovered) >= 2
+        targeted = False
         with cluster.admin(cluster.database) as db:
             for witness in recovered:
                 event, edge, _, _ = witness
                 row = db.execute("""SELECT jsonb_strip_nulls(to_jsonb(e)-'rowid') FROM records.event e
                                     WHERE event=%s AND edge=%s""", (event, edge)).fetchone()
                 assert row and event_witness(row[0]) == witness
+                part = "web server" if busy_step == "run" else "front door"
+                if row[0]["step"] == busy_step and edge == "start" and row[0]["part"] == part:
+                    targeted = True
+            if startup_witness:
+                assert startup_witness in recovered
+                rows = db.execute("""SELECT jsonb_strip_nulls(to_jsonb(e)-'rowid') FROM records.event e
+                                    WHERE step='run' AND edge='start' AND part='web server'""").fetchall()
+                assert len(rows) == 1 and event_witness(rows[0][0]) == startup_witness
+        if busy_step:
+            assert targeted, "The selected fault must have an exact recovered event witness"
 
 
 @pytest.mark.browser
@@ -675,7 +696,7 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
     with sync_playwright() as play, play.chromium.launch() as browser:
         first_context, first, first_urls, first_errors = _fresh(browser, home)
         second_context, second, second_urls, second_errors = _fresh(browser, home)
-        with _target_pair(cluster, root, port, alternate):
+        with _target_pair(cluster, root, port, alternate, busy_step="run" if force_busy else None):
             for page, person in ((first, "first"), (second, "second")):
                 page.goto(home + "/app")
                 page.get_by_role("link", name="Continue with Google").click()
@@ -718,7 +739,7 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
         assert refused.returncode == 1 and "store.version_mismatch" in log and gone(port)
         with cluster.admin(cluster.database) as db:
             assert _inventory(db) == before
-        with _target_pair(cluster, root, port, current, force_busy=force_busy):
+        with _target_pair(cluster, root, port, current, busy_step="H2 send" if force_busy else None):
             # Reversal can outlast the browser's bounded confirmation window.
             # Keep each automatic retry's reply unavailable until its actual
             # deadline, then allow the advocate to retry the retained draft.

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from contextlib import AbstractContextManager
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 from nm.records.book import Book, Step, ending_occurrence, say
@@ -14,7 +15,7 @@ from nm.records.evaluation import EvaluationLedger
 from nm.shared import failures
 
 __all__ = ["EvaluationLedger", "Step", "begin_outgoing", "close", "ending_occurrence", "event", "finish_outgoing", "healthy",
-           "look", "open_book", "outgoing", "record_failure", "run", "say", "step"]
+           "look", "open_book", "outgoing", "record_failure", "run", "say", "start_run", "step"]
 
 _book = Book("NM", None, None)
 
@@ -44,6 +45,9 @@ def run() -> str:
 def event(**fields: Any) -> None:
     """H34: writes one event."""
     _book.event(**fields)
+
+def start_run(event: str, part: str, stopping: Event) -> bool:
+    return _book.start_run(event, part, stopping)
 
 
 def outgoing(**fields: Any) -> dict[str, Any]:

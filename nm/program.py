@@ -59,8 +59,26 @@ def run(name: str, work: Callable[..., object], *, closed: Callable[[threading.E
             return 1
         work = closed
     this_run = {"event": identifiers.new("event"), "belongs_to": records.run(), "step": "run", "part": name}
-    records.event(edge="start", **this_run)
     try:
+        started = records.start_run(this_run["event"], name, stopping)
+    except Failure as error:
+        # The book may be unable to record another diagnostic. Keep the
+        # original journal and use the no-store failure logger.
+        records.close()
+        record_failure(error, part=name)
+        return 1
+    if not started:
+        records.close()
+        if stopping.is_set():
+            say(name, "ended")
+            return 0
+        say(name, "startup held: records are not confirmed")
+        return 1
+    try:
+        if stopping.is_set():
+            records.event(edge="end", outcome="stopped", **this_run)
+            say(name, "ended")
+            return 0
         if checked:
             work(stopping, rehearsal=checked)
         else:

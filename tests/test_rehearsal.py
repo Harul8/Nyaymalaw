@@ -68,7 +68,8 @@ def _healthy(port):
                 if response.status == 200 and json.loads(response.read()) == {"working": True}:
                     return True
         except (OSError, http.client.HTTPException):
-            time.sleep(0.05)
+            pass
+        time.sleep(0.05)
     return False
 
 

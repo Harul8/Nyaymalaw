@@ -1,12 +1,15 @@
 """S1, H34. Challenge the receipt independently of the primary writer."""
 import json
 import sqlite3
+import sys
 from contextlib import closing
 from pathlib import Path
 from datetime import datetime, timedelta
+from threading import Event
 
 import pytest
 
+from nm import program, records
 from nm.records.book import Book
 from nm.records.journal import Journal
 from nm.shared import clock, identifiers
@@ -84,6 +87,130 @@ def test_indeterminate_commit_reconciles_the_same_event(setup, monkeypatch, caps
             emit(book)
         assert not journal.exists()
     assert [r for r in events(path) if r[0] == event] == [(event, clock.written(LEAP))]
+
+
+@pytest.mark.parametrize("committed", [False, True], ids=["primary-busy", "lost-commit-ack"])
+def test_startup_confirms_its_original_event_without_a_second_occurrence(setup, monkeypatch, committed):
+    book, journal_path, folder = setup
+    write = book._database.write
+    attempts = []
+    with clock.set_to(LEAP):
+        event = identifiers.new("event")
+
+    def interrupted(work):
+        attempts.append(True)
+        if len(attempts) == 1:
+            if committed:
+                write(work)
+            raise Failure("store.busy")
+        journal = Journal(journal_path)
+        journal.read(clock.now())
+        assert not journal.partial and len(journal.rows) == 2
+        start = journal.rows[1]
+        assert (start["event"], start["edge"], start["at"], start["belongs_to"]) == (
+            event, "start", clock.written(LEAP), book.run)
+        return write(work)
+
+    with clock.set_to(LEAP + timedelta(seconds=5)), monkeypatch.context() as patch:
+        patch.setattr(book._database, "write", interrupted)
+        assert book.start_run(event, "worker", Event())
+    assert len(attempts) == 2 and not journal_path.exists()
+    assert not (book.recovering or book.gap or book.unavailable)
+    with clock.set_to(LEAP + timedelta(seconds=10)):
+        assert book.start_run(event, "worker", Event())
+    rows = folder.rows("event")
+    assert [(row["edge"], row["at"], row["belongs_to"]) for row in rows if row["event"] == event] == [
+        ("start", clock.written(LEAP), book.run)]
+    assert len([row for row in rows if row["code"] == "records.unwritable"]) == 1
+    assert not folder.rows("outgoing")
+
+
+@pytest.mark.parametrize("fault, expected_calls", [
+    ("persistent-busy", 3), ("cancel-retry", 1), ("cancel-confirmed", 1), ("cancel-before", 0),
+])
+def test_startup_distinguishes_confirmed_cancellation_and_unconfirmed_start(setup, monkeypatch, fault, expected_calls):
+    book, journal_path, folder = setup
+    stopping = Event()
+    write = book._database.write
+    attempts = []
+    if fault == "cancel-before":
+        stopping.set()
+
+    def interrupted(work):
+        attempts.append(True)
+        if fault == "cancel-confirmed":
+            write(work)
+            stopping.set()
+            return
+        if fault == "cancel-retry":
+            stopping.set()
+        raise Failure("store.busy")
+
+    with clock.set_to(LEAP), monkeypatch.context() as patch:
+        event = identifiers.new("event")
+        patch.setattr(book._database, "write", interrupted)
+        assert book.start_run(event, "worker", stopping) is (fault == "cancel-confirmed")
+    assert len(attempts) == expected_calls
+    rows = folder.rows("event")
+    if fault in ("persistent-busy", "cancel-retry"):
+        assert not rows and book.recovering and journal_path.exists()
+        journal = Journal(journal_path)
+        with clock.set_to(LEAP):
+            journal.read(clock.now())
+        assert not journal.partial and len(journal.rows) == 2
+        assert [(row["edge"], row["at"]) for row in journal.rows if row["event"] == event] == [
+            ("start", clock.written(LEAP))]
+    elif fault == "cancel-confirmed":
+        assert not journal_path.exists()
+        assert [(row["event"], row["edge"], row["at"]) for row in rows] == [
+            (event, "start", clock.written(LEAP))]
+    else:
+        assert not journal_path.exists() and not rows
+    assert not folder.rows("outgoing")
+
+
+def test_program_cancellation_after_confirmed_start_records_stopped_without_work(folder, monkeypatch):
+    start = records.start_run
+    tried = []
+
+    def cancel_after_start(event, part, stopping):
+        confirmed = start(event, part, stopping)
+        assert confirmed
+        stopping.set()
+        return confirmed
+
+    monkeypatch.setattr(sys, "argv", ["worker", "--data", str(folder.path)])
+    monkeypatch.setattr(program.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(program.threading, "excepthook", program.threading.excepthook)
+    monkeypatch.setattr(records, "_book", records._book)
+    monkeypatch.setattr(records, "start_run", cancel_after_start)
+    with clock.set_to(LEAP):
+        assert program.run("worker", lambda stopping: tried.append(stopping)) == 0
+    assert not tried and not folder.rows("outgoing")
+    rows = folder.rows("event")
+    assert [(row["edge"], row["outcome"], row["at"]) for row in rows] == [
+        ("start", None, clock.written(LEAP)), ("end", "stopped", clock.written(LEAP))]
+    assert rows[0]["event"] == rows[1]["event"] and rows[0]["belongs_to"] == rows[1]["belongs_to"]
+
+
+@pytest.mark.parametrize("damage", ["partial", "corrupt"])
+def test_damaged_startup_journal_remains_held_after_another_restart(setup, monkeypatch, capsys, damage):
+    book, journal_path, folder = setup
+    with clock.set_to(LEAP), monkeypatch.context() as patch:
+        patch.setattr(book._database, "write", unavailable)
+        emit(book)
+    evidence = journal_path.read_bytes()
+    damaged = evidence + b'{"ConfidentialMarker"' if damage == "partial" else evidence.replace(b'"done"', b'"failed"')
+    assert damaged != evidence
+    journal_path.write_bytes(damaged)
+    for _ in range(2):
+        with closing(Book.in_folder("worker", folder.path)) as again, clock.set_to(LEAP + timedelta(seconds=1)):
+            with pytest.raises(Failure, match="records.unwritable"):
+                again.start_run(identifiers.new("event"), "worker", Event())
+            assert again.gap and again.unavailable
+        assert journal_path.read_bytes() == damaged and not folder.rows("event") and not folder.rows("outgoing")
+    message = capsys.readouterr().err
+    assert "gap" in message and "ConfidentialMarker" not in message
 
 
 @pytest.mark.parametrize("damage", ["changed", "reordered", "removed"])

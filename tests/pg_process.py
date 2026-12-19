@@ -37,7 +37,7 @@ def event_witness(row):
     return [row["event"], row["edge"], row["at"], digest]
 
 
-def observe_recovery(book, role, force_busy):
+def observe_recovery(book, role, busy_step):
     """Test-only evidence of the exact authenticated emergency rows before replay."""
     append = book._set_one_apart
 
@@ -50,7 +50,8 @@ def observe_recovery(book, role, force_busy):
             records.say(role, "H34 emergency witness " + json.dumps(event_witness(row)))
 
     book._set_one_apart = capture
-    if force_busy:
+    if busy_step:
+        assert busy_step in ("run", "H2 send") and role == "web server"
         write = book._database.write
         record = book._write
 
@@ -58,16 +59,16 @@ def observe_recovery(book, role, force_busy):
             book._database.write = write
             raise Failure("store.busy")
 
-        def during_submit(table, fields, *, generated=False):
-            # The original contention occurred during active service. Startup
-            # readiness must still verify a healthy book before the retry.
+        def during_step(table, fields, *, generated=False):
+            # Exhaust one complete local write at the selected startup or
+            # active-service boundary. The next actual write uses PostgreSQL.
             with book._lock:
-                if table == "event" and fields["step"] == "H2 send" and fields["edge"] == "start":
+                if table == "event" and fields["step"] == busy_step and fields["edge"] == "start":
                     book._write = record
                     book._database.write = once
                 return record(table, fields, generated=generated)
 
-        book._write = during_submit
+        book._write = during_step
 
 
 def offline(event, args):
@@ -103,7 +104,7 @@ def run():
         kept = stack.enter_context(closing(matter_store.MatterStore.on_target(target("matters"), key)))
         store = matter_store.asked_by_card(kept)
         book = stack.enter_context(closing(Book.on_target(role, target("records"), root)))
-        observe_recovery(book, role, configuration.get("force_busy", False))
+        observe_recovery(book, role, configuration.get("busy_step"))
         if role == "web server":
             access = stack.enter_context(closing(accounts.Accounts.on_target(target("accounts"), key, anyone=True,
                          claims=lambda: web_page.Claims(scripted_model=True, joining_open=True, sign_in_mode="scripted"))))
