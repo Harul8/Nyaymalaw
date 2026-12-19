@@ -186,7 +186,8 @@ class Postgres:
 
     def write(self, work: Callable[[Transaction], Result], *, seconds: float = WAIT_SECONDS) -> Result:
         end = clock.running_seconds() + seconds
-        for attempt in range(4):
+        # The initial try counts towards the three local transaction attempts.
+        for attempt in range(3):
             left = end - clock.running_seconds()
             if left <= 0:
                 break
@@ -199,7 +200,7 @@ class Postgres:
             except (psycopg.errors.SerializationFailure, psycopg.errors.DeadlockDetected) as error:
                 with self._lock:
                     self.retries[error.sqlstate] += 1
-                if attempt == 3:
+                if attempt == 2:
                     raise Failure("store.busy") from None
             except psycopg.Error:
                 # Includes duplicate keys and uncertain commit. Do not replay either.

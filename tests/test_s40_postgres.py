@@ -150,6 +150,7 @@ def test_real_serialization_and_deadlock(target, deadlock):
     db = kept._database
     other = store.send(**_new(body["account"], "Opposite lock order"))
     ids = [receipt["matter"], other["matter"]]
+    prior_retries = db.retries.copy()
     calls = [0, 0]
     gate = Barrier(2, timeout=5)
     update = "UPDATE matter SET changes = changes + 1 WHERE id = ?"
@@ -167,16 +168,37 @@ def test_real_serialization_and_deadlock(target, deadlock):
         db.write(increment)
     select = "SELECT changes FROM matter WHERE id = ?"
     with db.reading() as snapshot:
-        first = snapshot.execute(select, (ids[0],)).fetchone()[0]
+        before = tuple(snapshot.execute(select, (matter,)).fetchone()[0] for matter in ids)
         _race(operation)
-        assert snapshot.execute(select, (ids[0],)).fetchone()[0] == first
+        assert tuple(snapshot.execute(select, (matter,)).fetchone()[0] for matter in ids) == before
     with db.reading() as current:
-        assert current.execute(select, (ids[0],)).fetchone()[0] == first + 2
-    assert sorted(calls) == [1, 2]
-    assert db.retries == {"40P01": int(deadlock), "40001": int(not deadlock)}
+        after = tuple(current.execute(select, (matter,)).fetchone()[0] for matter in ids)
+        assert after == (before[0] + 2, before[1] + (2 if deadlock else 0))
+        request_count = current.execute("SELECT count(*) FROM request").fetchone()[0]
+
+    observed = {code: count - prior_retries[code] for code, count in db.retries.items()}
+    assert observed["40P01"] == int(deadlock)
+    # A deadlock victim may start its next serializable snapshot while the
+    # surviving transaction is still committing, then lose once more to 40001.
+    assert observed["40001"] in ((0, 1) if deadlock else (1,))
+    assert sorted(calls) == [1, 1 + sum(observed.values())]
+    assert all(1 <= count <= 3 for count in calls)
+    print("Actual PostgreSQL retry SQLSTATEs", observed, "transaction attempts", calls)
+
+    retry_counts, duplicate_states = db.retries.copy(), []
+
+    def duplicate(tx):
+        try:
+            tx.execute("INSERT INTO request SELECT * FROM request")
+        except psycopg.errors.UniqueViolation as error:
+            duplicate_states.append(error.sqlstate)
+            raise
+
     with pytest.raises(Failure, match="store.write_failed"):
-        db.write(lambda tx: tx.execute("INSERT INTO request SELECT * FROM request"))
-    assert sum(db.retries.values()) == 1
+        db.write(duplicate)
+    assert duplicate_states == ["23505"] and db.retries == retry_counts
+    with db.reading() as current:
+        assert current.execute("SELECT count(*) FROM request").fetchone()[0] == request_count
 
 
 def _attach(cluster, files, key, matter):
@@ -804,13 +826,24 @@ def test_drift_and_retry_bound(target, monkeypatch):
     cluster, key, accounts, kept, store, body, receipt, session = target
     db = kept._database
 
+    matter = receipt["matter"]
+    select = "SELECT changes FROM matter WHERE id = ?"
+    with db.reading() as current:
+        before = current.execute(select, (matter,)).fetchone()[0]
+    calls = []
+
     def clash(transaction):
+        calls.append(transaction.execute(select, (matter,)).fetchone()[0])
+        transaction.execute("UPDATE matter SET changes=changes+1 WHERE id=?", (matter,))
         transaction.execute("DO $$ BEGIN RAISE EXCEPTION 'conflict' USING ERRCODE='40001'; END $$")
     with pytest.raises(Failure, match="store.busy"):
         db.write(clash)
-    assert db.retries == {"40001": 4, "40P01": 0}
+    assert calls == [before] * 3 and db.retries == {"40001": 3, "40P01": 0}
     with pytest.raises(Failure, match="store.busy"):
         db.write(lambda _: pytest.fail("already past the bound"), seconds=0)
+    assert db.retries == {"40001": 3, "40P01": 0}
+    with db.reading() as current:
+        assert current.execute(select, (matter,)).fetchone()[0] == before
     with cluster.admin(cluster.database) as admin:
         admin.execute("ALTER TABLE matters.matter DROP COLUMN message_no")
         with pytest.raises(Failure, match="store.version_unknown"):

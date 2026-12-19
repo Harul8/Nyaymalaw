@@ -266,8 +266,27 @@ def test_s15_m6_original_translation_and_linked_clarification(tmp_path):
             matter = page.url.partition("#")[2]
             whose = dict(account=case.account, matter=matter)
             original = page.locator("#paper-pages .original-reading")
-            expect(page.get_by_role("button", name="Open interval 1 · D1.1")).to_be_visible(timeout=10000)
-            page.get_by_role("button", name="Open interval 1 · D1.1").click()
+            first_interval = page.get_by_role("button", name="Open interval 1 · D1.1")
+            retry = page.get_by_role("button", name="Retry original pages")
+            expect(first_interval.or_(retry)).to_be_visible(timeout=10000)
+            if retry.is_visible():
+                # A committed upload can lose its subsequent read confirmation.
+                # Use the same bounded manual recovery offered to an advocate.
+                expect(page.locator("#paper-pages")).to_contain_text("Access to the original pages could not be confirmed.")
+                expect(page.locator("#paper-pages blockquote")).to_have_count(0)
+                expect(original).to_have_count(0)
+                assert _query(case, "SELECT count(*) FROM paper_intake WHERE state='submitted'") == [(1,)]
+                assert _query(case, "SELECT count(*) FROM entry WHERE whose='message'") == [(1,)]
+                read_count = len(media.seen)
+                _screenshot(page, "S15-A-original-read-unconfirmed")
+                retry.click()
+                expect(first_interval).to_be_visible(timeout=10000)
+                assert len(media.seen) == read_count
+                assert _query(case, "SELECT count(*) FROM paper_intake WHERE state='submitted'") == [(1,)]
+                assert _query(case, "SELECT count(*) FROM entry WHERE whose='message'") == [(1,)]
+                _screenshot(page, "S15-A-original-read-recovered")
+            expect(first_interval).to_be_visible(timeout=10000)
+            first_interval.click()
             expect(original).to_contain_text(HINDI, timeout=10000)
             expect(original).to_contain_text("NM translation")
             expect(original).to_contain_text("I went on 5 June.")
