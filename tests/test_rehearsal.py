@@ -329,7 +329,13 @@ class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
                 aborted = read.get("failure") == "net::ERR_ABORTED" and (read.get("status") is None or stream)
                 if read.get("neutral") or aborted or closed:
                     matched.append((index, document, path))
-            assert len({one[:2] for one in matched}) == 1, (event, step, at, "No unique observed retired document and successor")
+            if len({one[:2] for one in matched}) != 1:
+                terminal_reads = [{"page": read["index"], "path": read["path"], "status": read.get("status"),
+                                   "failure": read.get("failure"), "timing": read["timing"],
+                                   "retired": (read["index"], read["document"]) in recovered,
+                                   "retired_at_ms": recovered.get((read["index"], read["document"]))}
+                                  for read in self.reads.values() if read.get("terminal")]
+                raise AssertionError((event, step, place, at, "No unique observed retired document and successor", terminal_reads))
             print("Checked prior-document denial", event, step, [(index, path) for index, _, path in matched])
 
 
@@ -341,8 +347,12 @@ def _private_transition_log(private, root):
         for page in private.pages:
             page.wait_for_timeout(0)
         with closing(sqlite3.connect(root / "records.db")) as db:
-            private.verify_prior_reads(db, root)
-            checked = private.checked_log(log, db, "event", root)
+            try:
+                private.verify_prior_reads(db, root)
+                checked = private.checked_log(log, db, "event", root)
+            except AssertionError:
+                print("Actual rehearsal process log:", log)
+                raise
         assert "FAILED" not in checked, checked
     return verify
 

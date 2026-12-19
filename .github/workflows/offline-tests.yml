@@ -16,6 +16,10 @@ permissions:
 
 jobs:
   tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        selection: [browser, "not browser"]
     runs-on: windows-latest
     # The expanded browser and PostgreSQL suite needs room for runner variance
     # as well as dependency installation and the disposable target preflight.
@@ -70,17 +74,21 @@ jobs:
           '@ | .venv\Scripts\python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check actual Word and PDF inspection on this clean runner
+        if: matrix.selection == 'not browser'
         run: |
           .venv\Scripts\python -m pytest -q --tb=short tests/test_s22_export.py::test_s22_actual_word_pdf_and_wrong_bytes tests/test_s22_export.py::test_s22_three_required_scripts_actual_word_pdf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check private-view recovery across the two actual rehearsal restarts
+        if: matrix.selection == 'browser'
         timeout-minutes: 8
         run: |
           .venv\Scripts\python -m pytest -vv --tb=short -o faulthandler_timeout=120 tests/test_rehearsal.py::test_ft37_scripted_browser_restart_and_stale_provider_callback tests/test_rehearsal.py::test_it37_password_pair_compatible_reversal_and_stale_form
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: The tests
+        env:
+          NM_TEST_SELECTION: ${{ matrix.selection }}
         run: |
-          .venv\Scripts\python -m pytest -rfE --tb=short | Tee-Object -FilePath tests.log
+          .venv\Scripts\python -m pytest -vv -m "$env:NM_TEST_SELECTION" -rfE --tb=short | Tee-Object -FilePath tests.log
           $ended = $LASTEXITCODE
           # Each test that failed is named on the run's own page.
           Select-String -Path tests.log -Pattern '^(FAILED|ERROR) tests/' | ForEach-Object { "::error::$($_.Line)" }
