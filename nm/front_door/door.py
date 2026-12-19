@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from nm.front_door.accounts import Accounts
-from nm.front_door.cards import H1, H2, H5, H51, H53, H65, PAPER_COMMANDS
+from nm.front_door.cards import H1, H2, H5, H51, H53, H56, H65, PAPER_COMMANDS
 from nm.front_door.email_access import EmailAccess
 from nm.front_door.registration import CAUTION
 from nm.front_door.words import told
@@ -45,10 +45,13 @@ class Door:
     def __init__(self, parts: Parts):
         self._parts, self._who_is = parts, H33.uses("who_is", parts.who_is)
         self._commands = threading.RLock()
+        if parts.accounts.positions is not None:
+            parts.accounts.security.reconcile_pending(self._ways_available())
         self.start = H1.provides("start", self._start)
         self.return_ = H1.provides("return", self._return)
         self.sign_out = H1.provides("sign_out", self._sign_out)
         self.register = H51.provides("settle", self._settle)
+        self.security_request = H56.provides("request", self._security_request)
         self.send = H2.provides("send", self._send)
         self._control_turn = H6.uses("control", H6.provides("control", H48.uses("control_in_view", parts.store.control_in_view)))
         self.control = H2.provides("control", self._apply_control)
@@ -165,7 +168,41 @@ class Door:
                 raise Failure("access.signin_failed", kind="ProviderRefused") from refused
             raise
         return {"session": self._parts.accounts.enter(provider, person["number"], person["email"], confirmed=person["confirmed"],
-                                                      issuer=person["issuer"])}
+                                                      issuer=person["issuer"], check=check, claimed=True)}
+
+    def security_overview(self, account: str, session: str) -> dict[str, Any]:
+        return self._parts.accounts.security.overview(account, session) | {"providers": self.ways_in(), "password_available": self.email_access() is not None}
+
+    def _security_request(self, *, account: str, session: str, **given) -> dict[str, Any]:
+        with self.command(session, account):
+            if given["action"] == "link" and given["fields"].get("provider") not in self.ways_in():
+                raise Failure("access.signin_failed")
+            if given["action"] == "add_password" and self.email_access() is None:
+                raise Failure("access.not_yours")
+            result = self._parts.accounts.security.request(account, session, **given, available=self._ways_available())
+        return self._security_page(result)
+
+    def _ways_available(self) -> tuple[str, ...]:
+        return tuple(self.ways_in()) + (("password",) if self.email_access() is not None else ())
+
+    def _security_page(self, result: dict[str, Any]) -> dict[str, Any]:
+        if "check" in result:
+            pages = self._parts.sign_in_pages()
+            if result["provider"] not in pages:
+                raise Failure("access.signin_failed")
+            return result | {"page": pages[result["provider"]](result["check"])}
+        return result
+
+    def security_return(self, session: str, provider: str, check: str, kept: str, code: str) -> dict[str, Any]:
+        if not kept or not secrets.compare_digest(check, kept) or provider not in self.ways_in():
+            raise Failure("access.signin_failed")
+        service = self._parts.accounts.security
+        service.claim(session, provider, check)
+        person = self._who_is(provider=provider, code=code, check=check, request=identifiers.new("request"))
+        account = self.who(session)
+        with self.command(session, account):
+            result = service.finish(session, provider, check, person, self._ways_available())
+        return self._security_page(result)
 
     def _settle(self, *, account: str, operation: str, action: str, fields: dict[str, Any]) -> dict[str, Any]:
         return self._parts.accounts.registration.settle(account, operation=operation, action=action, fields=fields)

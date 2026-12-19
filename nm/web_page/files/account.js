@@ -1,6 +1,8 @@
 // Registration and the profile (S24; FR-53 and FR-70). What a person types stays in this page's memory, and is sent only to NM. Each
 // notice is accepted on its own, by its revision; saving details never accepts one. A lost reply is retried under the same operation.
 
+import { securityPanel } from "/static/security.js";
+
 const at = (id) => document.getElementById(id);
 const TRIES = 3;
 
@@ -22,6 +24,7 @@ function dated(text) {
 
 export function account({ ask, newRequest, Refused, reload, back, signOut }) {
   let standing = null, mode = null, pending = null, busy = false;
+  const security = securityPanel({ ask, newRequest, Refused, reload });
 
   function chosenDeclaration() {
     return at("account-form").querySelector('input[name="declaration"]:checked')?.value ?? "";
@@ -169,12 +172,24 @@ export function account({ ask, newRequest, Refused, reload, back, signOut }) {
     if (!Object.keys(accepted).length) return tell("Tick each notice you accept first.");
     settle("accept", { accepted });
   });
-  at("account-back").addEventListener("click", () => { at("account").hidden = true; back(); });
-  at("account-sign-out").addEventListener("click", signOut);
+  at("account-back").addEventListener("click", () => { security.hide(); at("account").hidden = true; back(); });
+  at("account-sign-out").addEventListener("click", () => { security.hide(); signOut(); });
 
   return {
-    show(next, how, extra) {
+    retire() {
+      security.hide();
+      at("account").hidden = true;
+      at("account-form").reset();
+      at("account-notice-list").replaceChildren();
+      standing = mode = pending = null;
+      say("account-told");
+      say("account-status");
+      say("account-caution");
+    },
+    show(next, how, extra, securityMessage = "") {
       render({ ...next, ...extra }, how);
+      if (how === "profile") security.show().then(() => { if (securityMessage) security.tell(securityMessage); });
+      else security.hide();
       at("account-title").focus();
     },
   };

@@ -25,6 +25,7 @@ from nm.records import record_failure
 from nm.shared import locking
 from nm.shared.failures import Failure
 from nm.shared.place import folder_given
+from nm.shared.protected_position import Positions
 from nm.shared.rehearsal import Rehearsal
 
 NAME = "web server"
@@ -48,7 +49,8 @@ def address() -> str | None:
 
 
 def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable[[], Mapping[str, Callable[[str], str]]] | None = None,
-         add: Callable[[FastAPI], None] = lambda app: None, *, anyone: bool = False, rehearsal: Rehearsal | None = None) -> None:
+         add: Callable[[FastAPI], None] = lambda app: None, *, anyone: bool = False, rehearsal: Rehearsal | None = None,
+         positions: Positions | None = None) -> None:
     """The last four are for the stand-ins. `anyone` lets in everyone who signs in."""
     folder, reached_at = (rehearsal.folder if rehearsal else folder_given(sys.argv)), address()
     claims = None
@@ -61,7 +63,8 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
     try:
         key = locking.find(folder / KEY)
         account_store.upgrade(folder, key)
-        store, accounts = matter_store.open_store(folder, key), account_store.Accounts.in_folder(folder, key, anyone=anyone, claims=(lambda: claims) if rehearsal else None)
+        store, accounts = matter_store.open_store(folder, key), account_store.Accounts.in_folder(
+            folder, key, anyone=anyone, claims=(lambda: claims) if rehearsal else None, positions=positions)
     except Failure as error:
         record_failure(error, part=NAME)
         # The run's own start is already recorded, and an accounts upgrade may have been applied.

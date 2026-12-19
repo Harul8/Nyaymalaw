@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response, Streamin
 
 from nm import records
 from nm.front_door.accounts import LONGEST_SESSION, new_secret
-from nm.front_door.cards import H1, H2, H5, H51, H65
+from nm.front_door.cards import H1, H2, H5, H51, H56, H65
 from nm.front_door.door import Door
 from nm.front_door.email_access import SignedIn
 from nm.front_door.words import told
@@ -86,6 +86,15 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
     @router.get("/sign-in/return")
     def came_back(request: Request, code: str = "", check: str = "") -> Response:
         provider, _, kept = request.cookies.get(CHECK, "").partition(".")
+
+        if provider.startswith("proof-"):
+            def verified() -> Response:
+                done = door.security_return(request.cookies.get(SESSION, ""), provider.removeprefix("proof-"), check, kept, code)
+                if "page" in done:
+                    return _with(RedirectResponse(done["page"], status_code=303), CHECK, f"proof-{done['provider']}.{done['check']}", SIGN_IN_SECONDS)
+                return _without(RedirectResponse(f"{WORKSPACE}?security=saved", status_code=303), CHECK)
+            return answer(request, "H56 return", H56.bound, verified, signed_in=False,
+                          otherwise=lambda _: _without(RedirectResponse(f"{WORKSPACE}?security=refused", status_code=303), CHECK))
 
         def enter() -> Response:
             session = door.return_(provider=provider, code=code, check=check, kept=kept)["session"]
@@ -158,6 +167,37 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 mode["paper_evaluation"] = True
             return {"signed_in": True, **door.for_the_page(session, account), **mode}
         return answer(request, "H1 session", H1.bound, look, signed_in=False)
+
+    @router.get("/api/account-security")
+    def security_overview(request: Request) -> Response:
+        return answer(request, "H56 overview", H56.bound,
+                      lambda account: door.security_overview(account, request.cookies[SESSION]), need=None)
+
+    @router.post("/api/account-security")
+    async def security_request(request: Request) -> Response:
+        if request.headers.get("content-type", "").split(";")[0] != "application/json":
+            return Response(status_code=415)
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 8192:
+                return Response(status_code=413)
+            raw.extend(chunk)
+
+        def change(account: str) -> Response:
+            try:
+                given = json.loads(raw, object_pairs_hook=_unique_fields)
+                if not isinstance(given, dict) or set(given) - {"operation", "expected", "action", "fields", "password", "proof_provider"}:
+                    raise ValueError
+                if not {"operation", "expected", "action", "fields"}.issubset(given):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise Failure("handover.refused") from None
+            done = door.security_request(account=account, session=request.cookies[SESSION], network=request.client.host if request.client else "", **given)
+            if "page" in done:
+                response = JSONResponse({"page": done["page"]})
+                return _with(response, CHECK, f"proof-{done['provider']}.{done['check']}", SIGN_IN_SECONDS)
+            return JSONResponse(done)
+        return await run_sync(lambda: answer(request, "H56 request", H56.bound, change, change=True, need=None))
 
     @router.post("/api/email-access/{action}")
     async def email_access(request: Request, action: str) -> Response:

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from nm import web_page
-from nm.front_door import registration
+from nm.front_door import registration, security
 from nm.shared import clock, identifiers
 from nm.shared.database import Database, Shape
 from nm.shared.failures import Failure
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
     from nm.front_door.email_access import Delivery, EmailAccess
     from nm.shared.postgres import Postgres, Target
+    from nm.shared.protected_position import Positions
 
 NAME = "accounts.db"
 
@@ -57,7 +58,8 @@ _EMAIL_TABLES = (
 SECOND_SHAPE = Shape("accounts", 2, FIRST_SHAPE.tables + ";\n".join(_EMAIL_TABLES) + ";\n")
 #: S24: identities by issuer and subject, profiles, notices and each acceptance, the day's activations, H51 operations, one-use sign-in
 #: checks, which identity opened a session, and the owner's designated identity.
-SHAPE = Shape("accounts", 3, SECOND_SHAPE.tables + ";\n".join(registration.TABLES) + ";\n")
+THIRD_SHAPE = Shape("accounts", 3, SECOND_SHAPE.tables + ";\n".join(registration.TABLES) + ";\n")
+SHAPE = Shape("accounts", 4, THIRD_SHAPE.tables + ";\n".join(security.TABLES) + ";\n")
 
 #: Starting values, from part 2, section 5.
 LONGEST_SESSION = timedelta(hours=12)
@@ -77,6 +79,7 @@ def write_account(db, key: Key, email: str, address: str, now: str, state: str =
     locked = key.lock(email, f"accounts/{account}/email")
     db.execute("INSERT INTO account VALUES (?, ?, ?, ?, ?, ?)", (account, locked, address, now, now, Stamp(format=1).text()))
     registration.make_profile(db, account, state, now)
+    security.new_account(db, account, address)
     return account
 
 
@@ -98,29 +101,38 @@ def upgrade(folder: Path, key: Key) -> bool:
         if later.code != "store.version_unknown":
             raise
         changed = False
-    return Database.upgrade(folder / NAME, SECOND_SHAPE, SHAPE, registration.UPGRADE, key=key) or changed
+    try:
+        changed = Database.upgrade(folder / NAME, SECOND_SHAPE, THIRD_SHAPE, registration.UPGRADE, key=key) or changed
+    except Failure as later:
+        if later.code != "store.version_unknown":
+            raise
+    return Database.upgrade(folder / NAME, THIRD_SHAPE, SHAPE, security.UPGRADE, key=key) or changed
 
 
 class Accounts:
     """Until joining is built (S24), an account is started only for someone whose address was named on the computer itself. `anyone` waives the address list for the pretend sign-in alone; it never opens joining."""
 
     def __init__(self, database: Database | Postgres, key: Key, *, anyone: bool = False,
-                 claims: Callable[[], web_page.Claims | None] | None = None, grant: Callable[..., bool] | None = None):
+                 claims: Callable[[], web_page.Claims | None] | None = None, grant: Callable[..., bool] | None = None,
+                 positions: Positions | None = None):
         self._database, self._key, self._anyone = database, key, anyone
+        self.positions = positions
         self.public_claims = claims or (lambda: web_page.CLOSED)
         self.registration = registration.Registration(database, key, grant)
         self._database.write(lambda db: registration.seed_notices(db, clock.written(clock.now())))
+        self._database.write(security.seed)
+        self.security = security.Security(self)
 
     @classmethod
     def in_folder(cls, folder: Path, key: Key, *, anyone: bool = False,
-                  claims: Callable[[], web_page.Claims | None] | None = None) -> Accounts:
-        return cls(Database(folder / NAME, SHAPE, key=key), key, anyone=anyone, claims=claims)
+                  claims: Callable[[], web_page.Claims | None] | None = None, positions: Positions | None = None) -> Accounts:
+        return cls(Database(folder / NAME, SHAPE, key=key), key, anyone=anyone, claims=claims, positions=positions)
 
     @classmethod
     def on_target(cls, target: Target, key: Key, *, anyone: bool = False,
-                  claims: Callable[[], web_page.Claims | None] | None = None) -> Accounts:
+                  claims: Callable[[], web_page.Claims | None] | None = None, positions: Positions | None = None) -> Accounts:
         from nm.shared.postgres import Postgres
-        return cls(Postgres(target, SHAPE, key), key, anyone=anyone, claims=claims)
+        return cls(Postgres(target, SHAPE, key), key, anyone=anyone, claims=claims, positions=positions)
 
     def close(self) -> None:
         self._database.close()
@@ -128,7 +140,7 @@ class Accounts:
     def email_access(self, send: Callable[[Delivery], None] | None = None) -> EmailAccess:
         from nm.front_door.email_access import EmailAccess
 
-        return EmailAccess(self._database, self._key, send, self.joining_open)
+        return EmailAccess(self._database, self._key, send, self.joining_open, self.security)
 
     def joining_open(self) -> bool:
         return web_page.allows_joining(self.public_claims())
@@ -143,17 +155,37 @@ class Accounts:
     def _address(self, email: str) -> str:
         return self._key.fingerprint("email", email.strip().casefold())
 
-    def enter(self, provider: str, number: str, email: str, *, confirmed: bool, issuer: str, check: str | None = None) -> str:
+    def enter(self, provider: str, number: str, email: str, *, confirmed: bool, issuer: str, check: str | None = None,
+              claimed: bool = False) -> str:
         """Opens a session for the person the provider says this is, and gives its secret. Their account is found by the issuer that vouches
         for them and its own number for them, never by their address: an address can change hands, and two accounts are never joined
         because theirs match. `check` is the sign-in's one-use value: a second use of it is refused, as an old one is."""
         identity = self._key.fingerprint("identity", issuer, number)
         legacy = self._key.fingerprint("way in", provider, number)
         now = clock.now()
+        with self._database.reading() as db:
+            known = db.execute("SELECT account FROM identity WHERE fingerprint=?", (identity,)).fetchone()
+            if known is None:
+                known = db.execute("SELECT account FROM way_in WHERE number_fingerprint=? AND provider=?", (legacy, provider)).fetchone()
+        known_account = known[0] if known else None
+        known_revision = self.security.authenticate(known_account) if known_account else 0
 
         def authenticate(db):
+            issued_sequence = security.sequence(db)
             if check is not None:
-                self._use_check(db, check, now)
+                _, issued_sequence = self._checked_value(check, now)
+                if db.execute("SELECT 1 FROM security_challenge WHERE check_mark=?",
+                              (self._key.fingerprint("security check", check),)).fetchone():
+                    raise Failure("access.signin_failed")
+                if claimed:
+                    if not db.execute("SELECT 1 FROM sign_in_check WHERE fingerprint=?",
+                                      (self._key.fingerprint("sign-in check used", check),)).fetchone():
+                        raise Failure("access.signin_failed")
+                else:
+                    self._use_check(db, check, now)
+            retired = db.execute("SELECT changed_sequence FROM retired_identity WHERE identity=?", (identity,)).fetchone()
+            if retired and issued_sequence < retired[0]:
+                raise Failure("access.signin_failed")
             found = db.execute("SELECT account FROM identity WHERE fingerprint = ?", (identity,)).fetchone()
             if found:
                 account = found["account"]
@@ -168,8 +200,14 @@ class Accounts:
                     if not self.joining_open() or (not named and not self._anyone):
                         raise Failure("access.joining_full", kind="NotLetIn")
                     account = write_account(db, self._key, email, self._address(email), clock.written(now))
+                    db.execute("UPDATE account_security SET contact_confirmed=? WHERE account=?", (int(confirmed), account))
                 db.execute("INSERT INTO identity VALUES (?, ?, ?, ?, ?, ?)",
                            (identity, account, provider, issuer, int(confirmed), clock.written(now)))
+                if confirmed:
+                    db.execute("INSERT INTO identity_address VALUES (?,?)", (identity, self._address(email)))
+            current = security.state(db, account)
+            if self.security.held(db, account) or current["revision"] != known_revision or issued_sequence < current["changed_sequence"]:
+                raise Failure("access.signin_failed", kind="StaleAccount")
             session = open_session(db, self._key, account, now)
             db.execute("INSERT INTO opened_by VALUES (?, ?, ?)", (self._mark(session), identity, clock.written(now)))
             return session
@@ -180,17 +218,24 @@ class Accounts:
     def new_check(self) -> str:
         """The value a sign-in carries to the provider and back: when it began, a random part, and a seal only this key can make. The
         server keeps nothing until it comes back."""
-        issued, secret = str(int(clock.now().timestamp())), secrets.token_urlsafe(32)
-        return f"{issued}-{secret}-{self._key.fingerprint('sign-in check', issued, secret)[:32]}"
+        with self._database.reading() as db:
+            return self._new_check(security.sequence(db))
 
-    def _use_check(self, db, check: str, now) -> None:
-        found = re.fullmatch(r"([0-9]{1,12})-([A-Za-z0-9_-]{43})-([0-9a-f]{32})", check)
-        if not found or not secrets.compare_digest(found[3], self._key.fingerprint("sign-in check", found[1], found[2])[:32]):
+    def _new_check(self, sequence: int, purpose: str = "signin") -> str:
+        issued, serial, secret = str(int(clock.now().timestamp())), str(sequence), secrets.token_urlsafe(32)
+        return f"{purpose}-{issued}-{serial}-{secret}-{self._key.fingerprint('sign-in check', purpose, issued, serial, secret)[:32]}"
+
+    def _checked_value(self, check: str, now, purpose: str = "signin") -> tuple[str, int]:
+        found = re.fullmatch(r"(signin|account)-([0-9]{1,12})-([0-9]{1,20})-([A-Za-z0-9_-]{43})-([0-9a-f]{32})", check)
+        if not found or found[1] != purpose or not secrets.compare_digest(found[5], self._key.fingerprint("sign-in check", *found.groups()[:4])[:32]):
             raise Failure("access.signin_failed", kind="CheckValue")
-        age = now.timestamp() - int(found[1])
+        age = now.timestamp() - int(found[2])
         if not 0 <= age <= registration.CALLBACK_SECONDS:
             raise Failure("access.signin_failed", kind="Expired")
-        mark = self._key.fingerprint("sign-in check used", check)
+        return self._key.fingerprint("sign-in check used", check), int(found[3])
+
+    def _use_check(self, db, check: str, now, purpose: str = "signin") -> None:
+        mark, _ = self._checked_value(check, now, purpose)
         if db.execute("SELECT 1 FROM sign_in_check WHERE fingerprint = ?", (mark,)).fetchone():
             raise Failure("access.signin_failed", kind="Replayed")
         db.execute("DELETE FROM sign_in_check WHERE used < ?", (clock.written(now - timedelta(seconds=2 * registration.CALLBACK_SECONDS)),))
@@ -198,7 +243,12 @@ class Accounts:
 
     def claim_check(self, check: str) -> None:
         """Consume the local callback challenge before any provider exchange."""
-        self._database.write(lambda db: self._use_check(db, check, clock.now()))
+        def claim(db):
+            if db.execute("SELECT 1 FROM security_challenge WHERE check_mark=?",
+                          (self._key.fingerprint("security check", check),)).fetchone():
+                raise Failure("access.signin_failed")
+            self._use_check(db, check, clock.now())
+        self._database.write(claim)
 
     # ----------------------------------------------------------------------------------------------------------- owner identity ---
 
@@ -208,8 +258,8 @@ class Accounts:
         address = self._address(email)
 
         def designate(db):
-            found = db.execute("SELECT i.fingerprint FROM identity i JOIN account a ON a.id = i.account "
-                               "WHERE a.email_fingerprint = ? AND i.provider = ? AND i.confirmed = 1", (address, provider)).fetchall()
+            found = db.execute("SELECT i.fingerprint FROM identity i JOIN identity_address a ON a.identity=i.fingerprint "
+                               "WHERE a.address = ? AND i.provider = ? AND i.confirmed = 1", (address, provider)).fetchall()
             if len(found) != 1:
                 raise Failure("access.not_yours", kind="NoSingleIdentity")
             db.execute("DELETE FROM owner")
@@ -229,8 +279,10 @@ class Accounts:
     def owner_authority(self, proof: str) -> str:
         """Resolve a session-bound proof to the durable owner identity without exposing a session secret to another part."""
         with self._database.reading() as db:
-            row = db.execute("SELECT o.identity, s.last_used, s.ends FROM opened_by b JOIN owner o ON o.identity = b.identity "
+            row = db.execute("SELECT o.identity, s.last_used, s.ends, s.account FROM opened_by b JOIN owner o ON o.identity = b.identity "
                              "JOIN session s ON s.secret_fingerprint = b.session WHERE b.session = ?", (proof,)).fetchone()
+            if row and self.security.held(db, row["account"]):
+                raise Failure("access.not_signed_in")
         if row is None:
             raise Failure("access.not_yours", kind="NotOwner")
         now = clock.now()
@@ -253,6 +305,8 @@ class Accounts:
         mark, now = self._mark(secret), clock.now()
         with self._database.reading() as db:
             row = db.execute("SELECT * FROM session WHERE secret_fingerprint = ?", (mark,)).fetchone()
+            if row and self.security.held(db, row["account"]):
+                return None
         if row is None:
             return None
         last_used = clock.read(row["last_used"])
@@ -269,16 +323,14 @@ class Accounts:
     def leave(self, secret: str) -> None:
 
         def remove(db):
-            db.execute("DELETE FROM session WHERE secret_fingerprint = ?", (self._mark(secret),))
-            db.execute("DELETE FROM opened_by WHERE session = ?", (self._mark(secret),))
+            security.Security._revoke(db, self._mark(secret))
         self._database.write(remove)
 
     def contact_unconfirmed(self, account: str) -> bool:
         """A password address, including an imported one, has no mailbox proof in version 1, and NM never confirms an address that the
         provider has not itself confirmed (FR-70.2)."""
         with self._database.reading() as db:
-            return (db.execute("SELECT 1 FROM password WHERE account = ?", (account,)).fetchone() is not None
-                    or db.execute("SELECT 1 FROM identity WHERE account = ? AND confirmed = 0", (account,)).fetchone() is not None)
+            return not bool(security.state(db, account)["contact_confirmed"])
 
     def page_value(self, secret: str) -> str:
         """What NM's own page must send with every change (part-02, section 3.3). Another website cannot read it, and it opens nothing by

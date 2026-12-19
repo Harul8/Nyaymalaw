@@ -6,6 +6,7 @@ Who is asking comes from the signed-in session, never from the request. So `acco
 from __future__ import annotations
 
 from nm.front_door.registration import DECLARATIONS, NOTICES
+from nm.front_door.security import ACTIONS
 from nm.gateway.cards import PROVIDERS
 from nm.matter_store.cards import (H7, PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS,
                                   TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_PROGRESS, BOARD)
@@ -69,6 +70,26 @@ H51 = Card(
         gives={"standing": required(STANDING, "where the account now stands")})},
     failures=("access.terms_changed", "access.joining_full", "store.busy", "store.write_failed"),
     side_effects="A profile, acceptances and an activation saved", bound=30)
+
+H56 = Card(
+    "H56", "Protect account changes", "front door", "web page", "Require fresh scoped proof before a sensitive change.",
+    {"request": Task("Request a change under the signed-in account and observed revision.",
+                     takes={"account": _account, "session": required(_secret, "current session from the cookie"),
+                            "operation": required(identifier("request"), "stable operation"),
+                            "expected": required(whole_number(), "current security revision"),
+                            "action": required(one_of(*ACTIONS), "explicit account operation"),
+                            "fields": required(group(email=optional(words(), "contact address"), provider=optional(one_of(*PROVIDERS), "link method"),
+                                                     method=optional(fingerprint(), "method reference"), device=optional(fingerprint(), "device reference"),
+                                                     new_password=optional(words(), "new password"), password_again=optional(words(), "repeat password")),
+                                               "action-specific fields"),
+                            "password": optional(words(), "current password"), "proof_provider": optional(one_of("", *PROVIDERS), "existing provider"),
+                            "network": optional(words(), "server-observed origin")},
+                     gives={"saved": optional(yes_or_no(), "change saved"), "provider": optional(one_of(*PROVIDERS), "provider to visit"),
+                            "check": optional(_secret, "one-use provider challenge"), "page": optional(words(), "provider URL"),
+                            "closed": optional(yes_or_no(), "closure is separate"), "proof": optional(identifier("request"), "closure proof reference"),
+                            "expected": optional(whole_number(), "account revision"), "expires": optional(words(), "written proof expiry")})},
+    failures=("access.not_signed_in", "access.not_yours", "access.signin_failed", "access.password_weak", "access.too_many_tries",
+              "store.busy", "store.write_failed"), side_effects="One scoped proof or account change saved", bound=30)
 
 H2 = Card(
     "H2", "Send a message", "front door", "web page",

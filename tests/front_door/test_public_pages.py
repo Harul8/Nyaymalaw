@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from nm import web_page
 from nm.front_door import passwords
+from nm.front_door.addresses import CHECK
 from nm.web_page import public
 from nm.web_page import PAGES, WORKSPACE
 
@@ -106,7 +107,8 @@ def _effects(nm):
     with nm.accounts._database.reading() as db:
         return {table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
                 for table in ("account", "session", "way_in", "password", "email_join", "email_code",
-                              "identity", "profile", "acceptance", "activation", "operation", "sign_in_check", "opened_by", "owner")}
+                              "identity", "profile", "acceptance", "activation", "operation", "sign_in_check", "opened_by", "owner",
+                              "account_security", "identity_address", "retired_identity", "security_challenge", "security_receipt", "security_pending")}
 
 
 def test_ft24_notice_index_is_current_public_and_has_immutable_earlier_text(whole):
@@ -201,7 +203,14 @@ def test_st38_stale_provider_callback_cannot_create_an_account(whole, provider, 
         reply = finish(stale, "second-advocate")
         assert reply.headers["location"] == WORKSPACE + "?sign-in=not-open"
         assert all(not cookie.startswith("__Host-nm=") for cookie in reply.headers.get_list("set-cookie"))
-        assert _effects(nm) == before
+        # S24 claims the genuine one-use check before exchanging the provider
+        # proof. Joining can then be refused without creating any account,
+        # identity, acceptance, session or other admission effect.
+        after_refusal = before | {"sign_in_check": before["sign_in_check"] + 1}
+        assert _effects(nm) == after_refusal
+        web.cookies.set(CHECK, f"{provider}.{stale}", domain="testserver.local", path="/")
+        assert finish(stale, "second-advocate").headers["location"] == WORKSPACE + "?sign-in=did-not-finish"
+        assert _effects(nm) == after_refusal
         assert finish(start(), "first-advocate").headers["location"] == WORKSPACE
         assert _effects(nm)["account"] == before["account"]
         assert _effects(nm)["session"] == before["session"] + 1
@@ -267,4 +276,5 @@ def test_default_closed_even_with_the_invented_provider(whole):
         check = web.get("/sign-in/google", follow_redirects=False).headers["location"].partition("check=")[2]
         reply = web.get("/sign-in/return", params={"check": check, "code": "first-advocate"}, follow_redirects=False)
         assert reply.headers["location"] == WORKSPACE + "?sign-in=not-open"
-        assert not any(_effects(nm).values())
+        assert _effects(nm)["sign_in_check"] == 1
+        assert not any(value for name, value in _effects(nm).items() if name != "sign_in_check")

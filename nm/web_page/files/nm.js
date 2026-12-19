@@ -685,6 +685,7 @@ async function send(event) {
 
 function signInAgain() {
   if (page.value && !at("again").open) {
+    accountView.retire();
     stopFollowing();
     closeReading(false);
     page.papers?.clear();
@@ -782,7 +783,9 @@ async function begin(changed = null) {
     }
   }
   at("starting").hidden = true;
-  const why = NOT_SIGNED_IN[new URLSearchParams(location.search).get("sign-in")];
+  const query = new URLSearchParams(location.search);
+  const why = NOT_SIGNED_IN[query.get("sign-in")];
+  const securityResult = query.get("security");
   if (location.search) history.replaceState(null, "", location.pathname + location.hash);
   if (!me.signed_in) {
     for (const way of me.ways_in) at(way).hidden = false;
@@ -807,6 +810,11 @@ async function begin(changed = null) {
   if (me.account?.state !== "active") {
     at("places").hidden = at("work").hidden = true;
     return accountView.show(me.account, "register", accountExtras(me));
+  }
+  if (securityResult) {
+    at("work").hidden = at("places").hidden = true;
+    return accountView.show(me.account, "profile", accountExtras(me),
+      securityResult === "saved" ? "Change saved." : "The account change could not be confirmed. Start again from your profile.");
   }
   at("account").hidden = true;
   showNoticeChanged(me.account);

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from nm.front_door import passwords
+from nm.front_door import passwords, security
 from nm.front_door.accounts import open_session, write_account
 from nm.shared import clock
 from nm.shared.database import Database
@@ -48,8 +48,9 @@ def address_of(value: str) -> str:
 
 class EmailAccess:
     def __init__(self, db: Database | Postgres, key: Key, send: Callable[[Delivery], None] | None,
-                 joining_open: Callable[[], bool]):
+                 joining_open: Callable[[], bool], account_security: security.Security | None = None):
         self._db, self._key = db, key
+        self._security = account_security
         self.joining_open = joining_open
         # The optional historical mail callback is never retained or invoked in v1.
 
@@ -105,12 +106,15 @@ class EmailAccess:
         credential = self._key.unlock(saved, f"accounts/{account}/password") if saved else None
         if not passwords.matches(password, credential):
             raise Failure("access.signin_failed", kind="EmailOrPassword")
+        current_revision = self._security.authenticate(account) if self._security is not None else 0
 
         def authenticate(db):
             db.execute("DELETE FROM access_attempt WHERE id = ?", (attempt,))
             row = self._password(db, address)
             if row is None or row["credential"] != saved:
                 raise Failure("access.signin_failed", kind="EmailOrPassword")
+            if self._security and (self._security.held(db, account) or security.state(db, account)["revision"] != current_revision):
+                raise Failure("access.signin_failed", kind="StaleAccount")
             self._refresh_legacy(db, row, password)
             return SignedIn(open_session(db, self._key, account, now))
         return self._db.write(authenticate)
