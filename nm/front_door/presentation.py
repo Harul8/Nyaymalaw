@@ -111,10 +111,13 @@ class PrivateBoundary:
         def current(candidate=None):
             return self.door.private_guard(context, document, session, matter_issue, matter, declaration_required, owner_kind, folder_issue, export_issue, feedback, owner_panel,fault_notice,candidate)
 
+        # Listing deletion status uses POST for the page proof, but is a read.
+        is_read = scope["method"] == "GET" or (scope["method"] == "POST" and path == "/api/deletion/pending")
+
         def retry_projection(earlier, later):
-            # A stale metadata GET during a same-document mode switch has
+            # A stale metadata read during a same-document mode switch has
             # no authority to transmit its old bytes, but can be read anew.
-            return earlier.same_authority(later) or (scope["method"] == "GET" and not matter_issue
+            return earlier.same_authority(later) or (is_read and not matter_issue
                                                     and earlier.differs_only_in_mode(later))
 
         try:
@@ -154,9 +157,7 @@ class PrivateBoundary:
                 await send({"type": "http.response.body", "body": b"", "more_body": False})
             else:
                 started = True
-                # The deletion status list is a read even though it uses POST.
-                if (start and 200 <= start["status"] < 300 and scope["method"] == "POST"
-                        and path != "/api/deletion/pending"):
+                if start and 200 <= start["status"] < 300 and scope["method"] == "POST" and not is_read:
                     # The handler may already have committed. The private
                     # receipt did not reach the caller; only its original
                     # operation can be retried or looked up.
@@ -220,7 +221,7 @@ class PrivateBoundary:
             prepared = False
             try:
                 guard = await anyio.to_thread.run_sync(current)
-                if (scope["method"] == "GET" or export_issue) and not is_stream and admitted.digest != guard.digest:
+                if (is_read or export_issue) and not is_stream and admitted.digest != guard.digest:
                     return await hold(retry=retry_projection(admitted, guard))
                 if is_stream:
                     line, data = body.decode("utf-8").split("\n", 1)

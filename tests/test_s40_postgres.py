@@ -647,19 +647,35 @@ def _target_pair(cluster, root, port, source, *, private, busy_step=None, defer_
     processes, failures, logs, actual_pids = [], [], [], set()
     startup_witness = None
     try:
-        for role in ("worker", "web server"):
-            processes.append(_target_process(cluster, root, port, role, source, busy_step=busy_step if role == "web server" else None))
-        assert _target_healthy(port), "The explicit target pair did not become healthy"
-        assert all(process.poll() is None for process in processes)
         if busy_step == "run":
-            # No advocate or operator request can trigger this recovery. The
-            # health check alone follows the program's actual startup replay.
+            # Isolate the single deliberately failed startup write from the
+            # other process's cold startup and first maintenance writes.
+            # The health check alone follows the actual startup replay.
+            processes.append(_target_process(cluster, root, port, "web server", source, busy_step=busy_step))
+            assert _target_healthy(port), "The explicit web startup did not recover its records"
             assert not (root / "records-emergency-web-server.jsonl").exists()
             with cluster.admin(cluster.database) as db:
                 rows = db.execute("""SELECT jsonb_strip_nulls(to_jsonb(e)-'rowid') FROM records.event e
                                     WHERE step='run' AND edge='start' AND part='web server'""").fetchall()
                 assert len(rows) == 1
                 startup_witness = event_witness(rows[0][0])
+                assert not db.execute("SELECT event FROM records.event WHERE step='run' AND edge='start' AND part='worker'").fetchall()
+                # Start the usual worker only after the original web start is
+                # durable. Keep both real processes for all browser actions.
+                processes.insert(0, _target_process(cluster, root, port, "worker", source))
+                worker_deadline = time.monotonic() + 40
+                worker_rows = []
+                while time.monotonic() < worker_deadline and processes[0].poll() is None:
+                    worker_rows = db.execute("SELECT code_version FROM records.event WHERE step='run' AND edge='start' AND part='worker'").fetchall()
+                    if worker_rows:
+                        break
+                    time.sleep(0.1)
+                assert worker_rows == [(rehearsal.release(source),)], "The worker did not confirm its startup"
+        else:
+            for role in ("worker", "web server"):
+                processes.append(_target_process(cluster, root, port, role, source, busy_step=busy_step if role == "web server" else None))
+        assert _target_healthy(port), "The explicit target pair did not become healthy"
+        assert all(process.poll() is None for process in processes)
         yield
     finally:
         for process in processes:

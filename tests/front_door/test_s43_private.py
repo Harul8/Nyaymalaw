@@ -16,7 +16,7 @@ from nm.shared.failures import Failure
 from nm.shared import identifiers
 from standins.gateway import hand_in, in_order
 from tests.front_door.test_signed_in import Person, HOME
-from tests.registered import browser_private_headers, private_mode
+from tests.registered import browser_private_headers, private_mode, register_if_new
 from tests.front_door.test_in_a_browser import browser, person, write, checked_reply_or_reopen  # noqa: F401
 from tests.test_s2_invariants import _screenshot
 
@@ -400,35 +400,50 @@ def test_st43_owner_metadata_rechecks_designation_before_actual_write_and_reveal
 
 
 @pytest.mark.browser
-def test_st43_delayed_allowance_across_mode_change_discards_old_bytes_without_retiring(served, person, monkeypatch):
+@pytest.mark.parametrize("channel",("/api/allowance","/api/deletion/pending"),ids=("allowance","deletion-pending"))
+def test_st43_delayed_allowance_across_mode_change_discards_old_bytes_without_retiring(served, person, monkeypatch, channel):
     nm = served(working=False)
-    page = person(nm)
+    page = person(nm, code=None)
+
+    def current_read(response):
+        return response.url == nm.address + channel and response.status == 200
+
+    # Complete the initial ordinary read before delaying the explicit probe.
+    with page.expect_response(current_read):
+        page.get_by_role("link",name="Continue with Google").click()
+        page.get_by_role("link",name="first.advocate@example.com").click()
+        register_if_new(page)
     expect(page.locator("#allowance-values")).to_contain_text("Allowance:")
     binding = browser_private_headers(page)
     cookies = {item["name"]: item["value"] for item in page.context.cookies()}
     private = nm.nm.accounts.private
+    options = {"headers":binding.copy()}
+    if channel == "/api/deletion/pending":
+        options.update(method="POST",body="{}")
+        options["headers"].update({"content-type":"application/json",
+                                   "x-nm-page":nm.nm.accounts.page_value(cookies["__Host-nm"])})
     prepared, release = threading.Event(), threading.Event()
     original = private.prepare_issue
     observed = []
 
     def delay(guard, body, matter_issue, delivery, manifest, content_issue):
         result = original(guard, body, matter_issue, delivery, manifest, content_issue)
-        if manifest["channel"] == "/api/allowance":
-            observed.append(guard)
+        if manifest["channel"] == channel and not prepared.is_set():
+            observed.append((guard,delivery))
             prepared.set()
             assert release.wait(15)
         return result
 
     monkeypatch.setattr(private, "prepare_issue", delay)
-    page.evaluate("""headers => {
-        window.nmAllowanceProbe = fetch("/api/allowance", {headers}).then(async response => ({
+    page.evaluate("""([channel,options]) => {
+        window.nmReadProbe = fetch(channel, options).then(async response => ({
             status: response.status, delivery: response.headers.get("x-nm-delivery"),
             hold: response.headers.get("x-nm-private-hold"), body: await response.json()
         }));
-    }""", binding)
+    }""", [channel,options])
     try:
         assert prepared.wait(10)
-        before = observed[0]
+        before,delivery = observed[0]
         assert before.member.mode == "workspace"
         page.get_by_role("button", name="Profile").click()
         expect(page.get_by_role("heading", name="Your profile")).to_be_visible()
@@ -441,13 +456,21 @@ def test_st43_delayed_allowance_across_mode_change_discards_old_bytes_without_re
         assert active is not None and active.payload["state"] == "active"
     finally:
         release.set()
-    outcome = page.evaluate("() => window.nmAllowanceProbe")
+    outcome = page.evaluate("() => window.nmReadProbe")
     assert outcome == {"status": 409, "delivery": None, "hold": None,
                        "body": {"told": "The projection changed. Read its current position again.", "retry": "fresh"}}
+    with private.lock:
+        stale = private.metadata.get(delivery)
+        assert stale is not None and not stale.consumed and not stale.revealed
     expect(page.get_by_role("heading", name="Your profile")).to_be_visible()
-    page.get_by_role("button", name="Back to your work").click()
-    expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+    with page.expect_response(current_read) as fresh:
+        page.get_by_role("button", name="Back to your work").click()
+        expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+    assert fresh.value.headers.get("x-nm-delivery")
     expect(page.locator("#allowance-values")).to_contain_text("Allowance:")
+    final=private.member(cookies["__Host-nm-private"],binding["x-nm-document"],cookies["__Host-nm"])
+    assert final == before.member
+    assert nm.nm.positions.read(active.scope)==active
 
 
 @pytest.mark.browser

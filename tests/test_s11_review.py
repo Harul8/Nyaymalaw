@@ -108,8 +108,66 @@ def test_s11_m1_revision_during_review_and_neutral_control(disk):
     reader._script = lambda call: (value(call) if callable(value := next(sequence)) else value)
     with _served(accounts, kept, store) as address, sync_playwright() as play, play.chromium.launch() as browser:
         context, page, asked, errors = _browser(browser, address)
-        _type(page, "AMBER-41. The cover says receipt on 5 April. Check the possible deadline.")
-        expect(page.locator(".yours .words")).to_have_count(1)
+        initial = "AMBER-41. The cover says receipt on 5 April. Check the possible deadline."
+        correction = "The register instead says 7 April; the starting date remains disputed."
+        question = "What missing page should I supply?"
+        _type(page, initial)
+        expect(page.locator(".yours .words")).to_have_text([initial], timeout=10_000)
+        expect(page.get_by_label("Write to NM")).to_have_value("")
+        matter = page.url.partition("#")[2]
+        account = _rows(folder, "matters.db", "SELECT account FROM matter WHERE id=?", (matter,))[0][0]
+        scope = dict(account=account, matter=matter)
+        sent, received = [], []
+        def submitted(request):
+            if request.url.endswith("/api/messages") and request.method == "POST":
+                sent.append(request.post_data_json)
+        def answered(response):
+            if response.url.endswith("/api/messages") and response.request.method == "POST":
+                received.append((response.request.post_data_json["request"], response.status))
+        page.on("request", submitted)
+        page.on("response", answered)
+
+        def confirm_followup(words, expected, revision, offset):
+            box = page.get_by_label("Write to NM")
+            messages = page.locator(".yours .words")
+            accepted = messages.filter(has_text=words)
+            retry = page.locator("#send-told").filter(has_text="Retry it unchanged.")
+            def exact(allow_pending=False):
+                actual = sent[offset:]
+                assert actual and actual == [actual[0]] * len(actual)
+                assert (actual[0]["matter"], actual[0]["words"], actual[0]["expected_revision"]) == (matter, words, revision)
+                assert page.url.endswith("#" + matter)
+                durable = [one["words"] for one in store.conversation(**scope)["entries"] if one["whose"] == "message"]
+                assert durable == expected or (allow_pending and durable == expected[:-1])
+                return actual[0]["request"]
+            try:
+                expect(accepted.or_(retry).first).to_be_visible(timeout=15_000)
+                request = exact(allow_pending=True)
+                needs_retry = not accepted.is_visible()
+                if not needs_retry:
+                    expect(messages).to_have_text(expected)
+                    try:
+                        expect(box).to_have_value("", timeout=15_000)
+                    except AssertionError:
+                        needs_retry = True
+                if needs_retry:
+                    # A visible accepted entry may still need confirmation of
+                    # its original receipt. Retry only the explicit exact one.
+                    expect(retry).to_be_visible()
+                    expect(box).to_have_value(words)
+                    assert messages.all_text_contents() in (expected[:-1], expected)
+                    assert exact(allow_pending=True) == request
+                    page.get_by_role("button", name="Send").click()
+                    expect(box).to_have_value("", timeout=15_000)
+                expect(messages).to_have_text(expected, timeout=15_000)
+                expect(box).to_have_value("")
+                assert exact() == request and (request, 200) in received
+                return request
+            except AssertionError:
+                print("Follow-up receipt responses:", received, "requests:", len(sent[offset:]))
+                print("Follow-up visible state:", page.locator("body").aria_snapshot())
+                raise
+
         task = Runner(store, _engine(store, lead, reader), wait=0).next_work()
         assert task
         thread = threading.Thread(target=task.do)
@@ -117,8 +175,8 @@ def test_s11_m1_revision_during_review_and_neutral_control(disk):
         try:
             assert entered.wait(8)
             expect(page.locator(".nms .reply")).to_have_count(0)
-            _type(page, "The register instead says 7 April; the starting date remains disputed.")
-            expect(page.locator(".yours .words")).to_have_count(2)
+            _type(page, correction)
+            expect(page.locator(".yours .words")).to_have_text([initial, correction])
             _screenshot(page, "S11-B-during-review")
         finally:
             finished.set()
@@ -127,8 +185,13 @@ def test_s11_m1_revision_during_review_and_neutral_control(disk):
         expect(page.locator(".nms .reply")).to_contain_text("7 April")
         assert _rows(folder, "matters.db", "SELECT revision FROM review_assessment") == [(2,)]
         _screenshot(page, "S11-B-current")
-        _type(page, "What missing page should I supply?")
-        expect(page.locator(".yours .words")).to_have_count(3)
+        correction_request = confirm_followup(correction, [initial, correction], 1, 0)
+        offset = len(sent)
+        _type(page, question)
+        question_request = confirm_followup(question, [initial, correction, question], 2, offset)
+        assert correction_request != question_request
+        page.remove_listener("request", submitted)
+        page.remove_listener("response", answered)
         neutral_lead = Scripted(in_order(hand_in("Please supply the delivery register page.")))
         neutral_reader = Scripted(in_order(decision("neutral")), identity="stand-in-review")
         task = Runner(store, _engine(store, neutral_lead, neutral_reader), wait=0).next_work()
