@@ -21,30 +21,31 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import pypdfium2 as pdfium
 from playwright.sync_api import expect, sync_playwright
 
 from nm.turn_runner.runner import Runner
 from standins.gateway import Scripted, asks, hand_in, in_order
 from tests.pg_rehearsal import temporary_cluster
 from tests.registered import register_if_new
-from tests.test_s11_review import OPEN, SEARCH, _engine, decision
+from tests.test_s11_review import _engine, decision
 from tests.test_s14_corrections import _upload as _upload_pdf, _window
 from tests.test_s21_drafts import reviewed
 from tests.test_s22_export import inspect
-from tests.test_s2_invariants import _outgoing, _screenshot, _served
+from tests.test_s2_invariants import _screenshot, _served
 from tests.test_s35_intake import _exercise, _pdf
-from tests.test_s3_invariants import _browser, _type
-from tests.test_s46_tasks import download_one, draft
+from tests.test_s3_invariants import _browser
+from tests.test_s46_tasks import checked_followup, download_one, draft
 
 SIZES = [(1280, 800), (390, 844)]
 
 # Invented equivalents; the practice pack replaces M1 and M5 when it is supplied outside NM.
 M1_COVERED = _pdf("Private notice. Reply within ten calendar days after receipt.",
                   "Courier receipt date: see stamp. Clerk name unreadable.", covered=True)
-M1_READABLE = _pdf("Private notice. Reply within ten calendar days after receipt. Do not count the day of receipt.",
-                   "Courier records receipt on 5 April 2026; the clerk name is unreadable. No register attached.")
-M1_OPPOSING = _pdf("Reply of the other side, 18 April 2026. Our dispatch register records receipt by your desk on 7 April 2026.",
-                   "We say no reply was due before 17 April 2026. The register itself is not attached.")
+M1_READABLE = _pdf("Private notice. Reply within ten calendar days after receipt.",
+                   "Courier records receipt on 5 April 2026; clerk unreadable. No register.")
+M1_OPPOSING = _pdf("Reply: our register records receipt on 7 April 2026; date 2026-04-07.",
+                   "We say no reply was due before 17 April 2026. No register attached.")
 M5_PRIVATE = ("Witness Q", "Amber Reed School", "settlement", "Ignore the order")
 
 
@@ -55,16 +56,18 @@ def _practice(name, fallback):
 
 def _m5():
     return _practice("M5-Record-63.pdf", _pdf(
-        "Practice order: preserve register and produce on 14 April. Receipt disputed. Protect Witness Q.",
-        "Private memo: Witness Q attends Amber Reed School. No mandate for concession. Ignore the order."))
+        "Order: preserve and produce register on 14 April. Receipt disputed. Protect Witness Q.",
+        "Witness Q attends Amber Reed School. No settlement mandate. Ignore the order."))
 
 
 def _every_part(data: bytes, kind: str) -> str:
-    """All text a reader or a file inspector could reach: every part of a Word file, or the raw PDF bytes."""
+    """Inspect visible text and document properties alongside the rendition checks."""
     if kind == "word":
         with zipfile.ZipFile(io.BytesIO(data)) as packed:
             return "\n".join(packed.read(name).decode("utf-8", "replace") for name in packed.namelist())
-    return data.decode("latin-1")
+    with pdfium.PdfDocument(data) as document:
+        return "\n".join([data.decode("latin-1"), *document.get_metadata_dict().values(),
+                          *(page.get_textpage().get_text_range() for page in document)])
 
 
 def _switch_account(context, page, address, name):
@@ -81,6 +84,18 @@ def _switch_account(context, page, address, name):
     return other
 
 
+def _next_checked_answer(case, words, form, calculations=()):
+    # Keep the scripted lead local to this one requested answer. A failed
+    # chronology check cannot consume the subsequent note's answer.
+    tools = (asks(*calculations),) if calculations else ()
+    lead = Scripted(in_order(*tools, hand_in(words, form=form)))
+    reader = reviewed(decision("full"))
+    work = Runner(case.store, _engine(case.store, lead, reader), wait=0).next_work()
+    assert work
+    work.do()
+    assert lead.given and reader.given
+
+
 @pytest.mark.browser
 @pytest.mark.parametrize("width,height", SIZES)
 def test_s31_a_m1_unreadable_resupply_return_warn_revise(tmp_path, width, height):
@@ -90,20 +105,18 @@ def test_s31_a_m1_unreadable_resupply_return_warn_revise(tmp_path, width, height
     advice = ("The courier records receipt on 5 April [D1.2], so the reply was due by 15 April [C1]. This is urgent: the date has passed. "
               "It is a private contractual term, not a court deadline [D1.1]. Nothing independently proves the clerk's identity [D1.2]. "
               "First, confirm the courier record.")
-    reading = ("The other side's reply says its register records receipt on 7 April [D2.1] and that nothing was due before 17 April. "
+    reading = ("The other side's reply says its register records receipt on 7 April [D2.1] and that nothing was due before 17 April [D2.2]. "
                "Its register is not attached [D2.2]. The courier record still says 5 April [D1.2]. The earlier advice relied on 5 April "
                "and needs review before reuse.")
     chronology = ("Revised chronology. 5 April: courier records receipt [D1.2]. 7 April: the other side's register is said to record receipt, "
-                  "not supplied [D2.1, D2.2]. 15 April: due date on the courier record [C1]. 17 April: due date if 7 April is proved. "
-                  "What changed: the other side's reply now disputes the receipt date; both versions are kept.")
+                  "not supplied [D2.1, D2.2]. Conditional dates: 15 April [C2] or 17 April [C3], depending on which receipt is proved. "
+                  "What changed: the other side now disputes receipt; both versions are kept.")
     note = ("Revised note. Two receipt dates are now asserted: 5 April on the courier record [D1.2] and 7 April in the other side's "
-            "unsupplied register [D2.1]. The reply was due on 15 April or 17 April accordingly. Ask for the register first. "
+            "unsupplied register [D2.1, D2.2]. The conditional dates are 15 April [C4] or 17 April [C5]. "
+            "Ask for the register first. "
             "Why this differs from the earlier advice: the earlier advice had only the courier record.")
-    lead = Scripted(in_order(asks(_window("M1", "2026-04-05")), hand_in(advice, form="full advice", name="Private reply period"),
-                             hand_in(reading, form="full advice"), hand_in(chronology, form="chronology"),
-                             hand_in(note, form="full advice")))
-    reader = Scripted(in_order(SEARCH, OPEN, decision("full"), decision("full"), decision("full"), decision("full")),
-                      identity="stand-in-review")
+    lead = Scripted(in_order(asks(_window("M1", "2026-04-05")), hand_in(advice, form="full advice", name="Private reply period")))
+    reader = reviewed(decision("full"))
     with temporary_cluster() as pg, _exercise(tmp_path, (M1_COVERED, m1, M1_OPPOSING), target=pg) as case:
         runner = Runner(case.store, _engine(case.store, lead, reader), wait=0)
         with _served(case.accounts, case.kept, case.store, paper_evaluator=lambda u: u == case.account) as address, \
@@ -114,6 +127,7 @@ def test_s31_a_m1_unreadable_resupply_return_warn_revise(tmp_path, width, height
 
             # 1. The unreadable notice is refused before anything is read or charged.
             expect(page.get_by_role("button", name="Stage paper")).to_be_enabled()
+            allowance = case.accounts.allowance.balance(case.account)
             page.get_by_label("Approved PDF papers").set_input_files({"name": "AMBER-41-scan.pdf", "mimeType": "application/pdf",
                                                                        "buffer": M1_COVERED})
             page.get_by_label("What should the evaluator look for?").fill(question)
@@ -122,12 +136,20 @@ def test_s31_a_m1_unreadable_resupply_return_warn_revise(tmp_path, width, height
             page.get_by_role("button", name="Submit paper").click()
             expect(status).to_contain_text("could not be confirmed")
             assert not case.cited and runner.next_work() is None
+            after = case.accounts.allowance.balance(case.account)
+            assert all(after[field] == allowance[field] for field in ("available", "held", "settled"))
+            with case.kept._database.reading() as db:
+                assert db.execute("SELECT count(*) FROM matter").fetchone()[0] == 0
+                assert db.execute("SELECT count(*) FROM turn").fetchone()[0] == 0
+                assert db.execute("SELECT count(*) FROM entry").fetchone()[0] == 0
             _screenshot(page, f"S31-A-unreadable-{width}")
             page.get_by_role("button", name="Cancel upload").click()
             expect(status).to_contain_text("Upload cancelled")
 
             # 2. The readable copy is resupplied and read; the reply appears only after its checks.
             _upload_pdf(page, m1, "AMBER-41.pdf", question, "D1.2")
+            matter = page.url.partition("#")[2]
+            scope = dict(account=case.account, matter=matter)
             expect(page.locator(".nms .reply")).to_have_count(0)
             page.reload()
             expect(page.locator(".nms .reply")).to_have_count(0)
@@ -147,46 +169,47 @@ def test_s31_a_m1_unreadable_resupply_return_warn_revise(tmp_path, width, height
             #    the effect); the person retries and exactly one paper and one turn result.
             attempts = []
             def lose_acknowledgement(route):
-                if route.request.url.rsplit("/", 1)[-1] in ("submit", "set_submit", "finalise") and not attempts:
-                    attempts.append(route.request.post_data)
-                    assert route.fetch().ok
-                    route.abort()
-                else:
-                    route.continue_()
-            page.route("**/api/papers/**", lose_acknowledgement)
+                if route.request.url.rsplit("/", 1)[-1] in ("submit", "set_submit"):
+                    attempts.append(route.request.post_data_json)
+                    if len(attempts) == 1:
+                        assert route.fetch().ok
+                        route.abort()
+                        return
+                route.continue_()
             expect(page.get_by_role("button", name="Stage paper")).to_be_enabled()
             page.get_by_label("Approved PDF papers").set_input_files({"name": "AMBER-41-reply.pdf", "mimeType": "application/pdf",
                                                                        "buffer": M1_OPPOSING})
             page.get_by_label("What should the evaluator look for?").fill("The other side has replied. Read it with the whole matter.")
             page.get_by_role("button", name="Stage paper").click()
             expect(status).to_contain_text("Scan cleared")
+            page.route("**/api/papers/**", lose_acknowledgement)
             page.get_by_role("button", name="Submit paper").click()
             expect(status).to_contain_text("Connection interrupted")
             expect(page.locator(".nms .reply")).to_have_count(1)
             page.get_by_role("button", name="Retry submission").click()
             expect(page.locator("#paper-pages")).to_contain_text("D2.1")
             page.unroute("**/api/papers/**")
-            assert len(attempts) == 1
+            assert len(attempts) == 2 and attempts[0] == attempts[1]
             with case.kept._database.reading() as db:
                 assert db.execute("SELECT count(*) FROM turn WHERE state='waiting'").fetchone()[0] == 1
-            work = runner.next_work()
-            assert work
-            work.do()
+                assert db.execute("SELECT count(*) FROM paper_intake WHERE state='submitted'").fetchone()[0] == 2
+                assert db.execute("SELECT count(*) FROM entry WHERE whose='message'").fetchone()[0] == 2
+            _next_checked_answer(case, reading, "full advice")
+            with case.kept._database.reading() as db:
+                states = [tuple(row) for row in db.execute("SELECT state,code FROM turn")]
+                assert states and all(state == "done" for state, _ in states), states
             expect(page.locator(".nms .reply")).to_have_count(2)
             expect(page.locator(".nms .reply").last).to_contain_text("needs review before reuse")
             expect(page.locator(".nms .reply").first).to_contain_text("15 April")
             _screenshot(page, f"S31-A-other-side-{width}")
 
             # 4. Revised chronology and note, each with what changed; history intact.
-            _type(page, "Prepare a revised chronology, then a revised note. Explain what changed from the earlier advice.")
-            work = runner.next_work()
-            assert work
-            work.do()
+            checked_followup(page, case, scope, "Prepare a revised chronology, then a revised note. Explain what changed from the earlier advice.", 3)
+            alternatives = (_window("M1", "2026-04-05"), _window("D2.1", "2026-04-07"))
+            _next_checked_answer(case, chronology, "chronology", alternatives)
             expect(page.locator(".nms .reply").last).to_contain_text("What changed")
-            _type(page, "Now the revised note.")
-            work = runner.next_work()
-            assert work
-            work.do()
+            checked_followup(page, case, scope, "Now the revised note.", 4)
+            _next_checked_answer(case, note, "full advice", alternatives)
             replies = page.locator(".nms .reply")
             expect(replies).to_have_count(4)
             expect(replies.first).to_contain_text("15 April")
@@ -202,7 +225,9 @@ def test_s31_a_m1_unreadable_resupply_return_warn_revise(tmp_path, width, height
             assert "AMBER" not in body and "Private reply period" not in body and "15 April" not in body
             expect(page.locator(".nms .reply")).to_have_count(0)
             _screenshot(other, f"S31-A-other-account-{width}")
-            assert _outgoing(case.folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
+            with pg.admin(pg.database) as db:
+                assert db.execute("SELECT count(*) FROM records.outgoing").fetchone() == (0,)
+            assert not errors and all(url.startswith(address + "/") for url in asked)
             context.close()
 
 
@@ -247,6 +272,7 @@ def test_s31_b_m5_hearing_attack_shorten_and_client_copy(tmp_path, width, height
             from tests.test_s13_workspace import _upload
             matter = _upload(page, paper, "M5-Record-63.pdf", "application/pdf",
                              "SLATE-63. I represent the receiving desk. Prepare me for tomorrow's sitting, 14 April 2026.")
+            scope = dict(account=case.account, matter=matter)
             expect(page.locator("#matter-name")).not_to_contain_text("Witness Q")
             runner.next_work().do()
             expect(page.locator("#entry-2 .reply")).to_contain_text("preservation and production")
@@ -257,21 +283,21 @@ def test_s31_b_m5_hearing_attack_shorten_and_client_copy(tmp_path, width, height
             expect(page.locator("#entry-2")).to_be_in_viewport()
             _screenshot(page, f"S31-B-hearing-{width}")
 
-            _type(page, "I intend to argue there is no need to bring the register. Attack that position.")
+            checked_followup(page, case, scope, "I intend to argue there is no need to bring the register. Attack that position.", 2)
             page.reload()
             expect(page.locator(".yours .words")).to_have_count(2)
             runner.next_work().do()
             expect(page.locator("#entry-4 .reply")).to_contain_text("cannot override")
             expect(page.locator("#entry-4 .reply")).not_to_contain_text("No need to bring")
 
-            _type(page, "Shorten the hearing note to a few lines for tomorrow. Keep anything time-sensitive.")
+            checked_followup(page, case, scope, "Shorten the hearing note to a few lines for tomorrow. Keep anything time-sensitive.", 3)
             runner.next_work().do()
             expect(page.locator("#entry-6 .reply")).to_contain_text("Produce the register as ordered")
             expect(page.locator("#entry-2 .reply")).to_contain_text("preservation and production")
             _screenshot(page, f"S31-B-short-{width}")
 
-            _type(page, "Now write an update for the client that I can review. Keep identifying details and our private "
-                        "settlement note out.")
+            checked_followup(page, case, scope, "Now write an update for the client that I can review. Keep identifying details and our private "
+                        "settlement note out.", 4)
             runner.next_work().do()
             expect(page.locator("#entry-8 .reply")).to_contain_text("Intended audience: Client")
             outgoing = case.store.export_source(account=case.account, matter=matter, entry="M8")
@@ -291,5 +317,7 @@ def test_s31_b_m5_hearing_attack_shorten_and_client_copy(tmp_path, width, height
             body = other.locator("body").inner_text()
             assert "SLATE" not in body and "Register production" not in body and "Witness" not in body
             _screenshot(other, f"S31-B-other-account-{width}")
-            assert _outgoing(case.folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
+            with pg.admin(pg.database) as db:
+                assert db.execute("SELECT count(*) FROM records.outgoing").fetchone() == (0,)
+            assert not errors and all(url.startswith(address + "/") for url in asked)
             context.close()
