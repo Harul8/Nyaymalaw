@@ -8,7 +8,7 @@ on:
     paths: ["nm/**", "standins/**", "tests/**", "tools/**", "requirements*.txt", "pyproject.toml", "docs/03_design/**", ".github/workflows/**"]
 
 concurrency:
-  group: phase6-s45-phone-${{ github.ref }}
+  group: tests-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        selection: [browser]
+        selection: [browser, "not browser"]
     runs-on: windows-latest
     # The expanded browser and PostgreSQL suite needs room for runner variance
     # as well as dependency installation and the disposable target preflight.
@@ -47,7 +47,6 @@ jobs:
           "NM_TEST_PG_BIN=$folder\pgsql\bin" >> $env:GITHUB_ENV
           "NM_TEST_RUNNER_SID=$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)" >> $env:GITHUB_ENV
       - name: Verify portable LibreOffice for actual offline export tests
-        if: matrix.selection == 'browser'
         shell: pwsh
         run: |
           $installer = Join-Path $env:RUNNER_TEMP 'LibreOffice_26.8.3_Win_x86-64.msi'
@@ -74,11 +73,22 @@ jobs:
               print("Disposable PostgreSQL 17 test cluster ready.")
           '@ | .venv\Scripts\python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: S45 phone final message and actual covered PDF
+      - name: Check actual Word and PDF inspection on this clean runner
+        if: matrix.selection == 'not browser'
+        run: |
+          .venv\Scripts\python -m pytest -q --tb=short tests/test_s22_export.py::test_s22_actual_word_pdf_and_wrong_bytes tests/test_s22_export.py::test_s22_three_required_scripts_actual_word_pdf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check private-view recovery across the two actual rehearsal restarts
+        if: matrix.selection == 'browser'
+        timeout-minutes: 8
+        run: |
+          .venv\Scripts\python -m pytest -vv --tb=short -o faulthandler_timeout=120 tests/test_rehearsal.py::test_ft37_scripted_browser_restart_and_stale_provider_callback tests/test_rehearsal.py::test_it37_password_pair_compatible_reversal_and_stale_form
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: The tests
         env:
           NM_TEST_SELECTION: ${{ matrix.selection }}
         run: |
-          .venv\Scripts\python -m pytest -vv -rfE --tb=short "tests/test_s45_faults.py::test_s45_browser_m1_m3_urgent_ack_retry_and_covered_correction[390-844]" | Tee-Object -FilePath tests.log
+          .venv\Scripts\python -m pytest -vv -m "$env:NM_TEST_SELECTION" -rfE --tb=short | Tee-Object -FilePath tests.log
           $ended = $LASTEXITCODE
           # Each test that failed is named on the run's own page.
           Select-String -Path tests.log -Pattern '^(FAILED|ERROR) tests/' | ForEach-Object { "::error::$($_.Line)" }
