@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        selection: [focused]
+        selection: [browser, "not browser"]
     runs-on: windows-latest
     # The expanded browser and PostgreSQL suite needs room for runner variance
     # as well as dependency installation and the disposable target preflight.
@@ -84,11 +84,11 @@ jobs:
         run: |
           .venv\Scripts\python -m pytest -vv --tb=short -o faulthandler_timeout=120 tests/test_rehearsal.py::test_ft37_scripted_browser_restart_and_stale_provider_callback tests/test_rehearsal.py::test_it37_password_pair_compatible_reversal_and_stale_form
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Focused Phase 5 remaining cases
+      - name: The tests
         env:
           NM_TEST_SELECTION: ${{ matrix.selection }}
         run: |
-          .venv\Scripts\python -m pytest -vv -rfE --tb=short 'tests/test_s11_review.py::test_s11_m1_revision_during_review_and_neutral_control' 'tests/front_door/test_s24_browser.py::test_s24_a_m8_the_candidate_s_advocate_registers_accepting_each_notice_on_its_own[phone]' 'tests/front_door/test_s43_private.py::test_st43_delayed_allowance_across_mode_change_discards_old_bytes_without_retiring[phone-allowance]' 'tests/front_door/test_s43_private.py::test_st43_delayed_allowance_across_mode_change_discards_old_bytes_without_retiring[phone-deletion-pending]' 'tests/test_s40_postgres.py::test_it37_target_pair_reversal_during_unacknowledged_submit[recovered-records-busy]' | Tee-Object -FilePath tests.log
+          .venv\Scripts\python -m pytest -vv -m "$env:NM_TEST_SELECTION" -rfE --tb=short | Tee-Object -FilePath tests.log
           $ended = $LASTEXITCODE
           # Each test that failed is named on the run's own page.
           Select-String -Path tests.log -Pattern '^(FAILED|ERROR) tests/' | ForEach-Object { "::error::$($_.Line)" }
