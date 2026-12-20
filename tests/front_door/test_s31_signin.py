@@ -18,7 +18,6 @@ from tests.front_door.test_in_a_browser import browser  # noqa: F401 (fixture)
 from tests.registered import observe_private_document, register_if_new
 from tests.test_s2_invariants import _screenshot
 
-pytestmark = pytest.mark.browser
 OLD, NEW = "riverfoot42", "saffron88"
 EMAIL = "invented.t34@example.test"
 
@@ -115,9 +114,8 @@ def _handover(device, first, matter, private, sign_in):
     return second, first
 
 
-def _every_row_text(nm):
+def _every_row_text(accounts):
     found = []
-    accounts = nm.nm.accounts
     with accounts._database.reading() as db:
         tables = [row[0] for row in db.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'accounts' AND table_type = 'BASE TABLE'")]
@@ -134,6 +132,16 @@ def _every_row_text(nm):
     return "\n".join(found)
 
 
+def _verify_account_store(accounts, capfd):
+    stored = _every_row_text(accounts)
+    out, err = capfd.readouterr()
+    for secret in (OLD, NEW):
+        assert secret not in stored and secret not in out + err
+        assert secret.encode().hex() not in stored
+    assert "T34-GOOGLE" not in out + err and "T34-PASSWORD" not in out + err
+
+
+@pytest.mark.browser
 @pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)], ids=["computer", "phone"])
 def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verifier(served, browser, width, height, capfd):
     nm = served(working=False, password_only=True)
@@ -257,7 +265,8 @@ def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verif
     expect(m2.locator(".yours .words")).to_have_text(["T34-MICROSOFT private note about a lease."], timeout=15000)
     _screenshot(m2, f"S31-T34-reentry-{width}")
 
-    # Session limits: idle beyond the longest gap ends a session; the longest session ends even when used.
+    # Idle beyond the longest gap ends a session. Absolute lifetime is checked
+    # with a fresh credential below, isolated from live browser requests.
     # A password change ends the original session. Use the fresh permitted
     # password session rather than mistaking a revoked one for an idle timeout.
     idle = next((one["value"] for one in stale_form.context.cookies() if one["name"] == "__Host-nm"), None)
@@ -266,26 +275,30 @@ def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verif
         assert nm.nm.accounts.who(idle) is None
         stale_form.reload()
         _signed_out(stale_form, "T34-PASSWORD")
-    used = google.session()
+    for one in devices:
+        assert not one.errors, one.errors
+        assert all(url.startswith(nm.address + "/") for url in one.asked)
+        one.context.close()
+
+    # Check the actual enrolled and changed password in PostgreSQL and the run's output.
+    _verify_account_store(nm.nm.accounts, capfd)
+
+
+def test_s31_t34_absolute_session_limit_and_verifier(whole, capfd):
+    # The clock is shared across the process. Use a fresh real session without any
+    # active browser streams that could expire it during another time simulation.
+    nm = whole("http://127.0.0.1:9999", working=False, password_only=True)
+    access = nm.accounts.email_access()
+    access.register(EMAIL, NEW, NEW, "t34-isolated")
+    used = access.sign_in(EMAIL, NEW, "", "t34-isolated", "browser").session
+    assert nm.accounts.who(used)
     start = clock.now()
     step = account_rules.LONGEST_WITHOUT_USE - timedelta(minutes=5)
     moment = start
     while moment + step < start + account_rules.LONGEST_SESSION:
         moment += step
         with clock.set_to(moment):
-            assert nm.nm.accounts.who(used), moment - start
+            assert nm.accounts.who(used), moment - start
     with clock.set_to(start + account_rules.LONGEST_SESSION + timedelta(minutes=1)):
-        assert nm.nm.accounts.who(used) is None
-
-    # Verifier-only: neither password, in any form, anywhere in the accounts store or the run's output.
-    stored = _every_row_text(nm)
-    out, err = capfd.readouterr()
-    for secret in (OLD, NEW):
-        assert secret not in stored and secret not in out + err
-        assert secret.encode().hex() not in stored
-    assert "T34-GOOGLE" not in out + err and "T34-PASSWORD" not in out + err
-
-    for one in devices:
-        assert not one.errors, one.errors
-        assert all(url.startswith(nm.address + "/") for url in one.asked)
-        one.context.close()
+        assert nm.accounts.who(used) is None
+    _verify_account_store(nm.accounts, capfd)
