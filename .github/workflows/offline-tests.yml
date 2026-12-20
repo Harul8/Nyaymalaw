@@ -2,10 +2,12 @@
 # outside: this runner is given no key. They are the same tests that run on the owner's computer at every step of the build.
 name: tests
 
-# They run only when something they test has changed, and a newer push stops the run of an older one.
+# They run when something they test has changed, or when started by hand from the Actions page (the full set, as at a
+# phase end). A newer push stops the run of an older one.
 on:
   push:
     paths: ["nm/**", "standins/**", "tests/**", "tools/**", "requirements*.txt", "pyproject.toml", "docs/03_design/**", ".github/workflows/**"]
+  workflow_dispatch:
 
 concurrency:
   group: tests-${{ github.ref }}
