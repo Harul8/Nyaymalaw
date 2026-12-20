@@ -1221,7 +1221,9 @@ async function send(event) {
         if (!active() || !await bounded(signal => currentView(view, signal)) || !active()) return;
         saved = receipt;
       } catch (refused) {
-        if (refused instanceof Refused) throw refused;
+        // "Try again shortly" (503) saved nothing. The same request goes again on the usual schedule; the store answers a
+        // repeated request with its first receipt, so it can never be saved twice. The last refusal is shown as it is.
+        if (refused instanceof Refused && (refused.status !== 503 || tries + 1 === SEND_TRIES)) throw refused;
       }
       if (!saved && tries + 1 < SEND_TRIES && active()) {
         say("send-told", "Checking whether your message was saved…");

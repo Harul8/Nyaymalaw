@@ -79,6 +79,7 @@ def seen(error: BaseException) -> Seen:
 
 _KINDS = frozenset("""
     InboxChanged RequestConflict ReceiptUnverified
+    Contention ContentionLimit AnswerNotSaved NotReturned
     AccountMail AnotherAccounts AnswerNotUnderstood CannotBeRead CheckValue CodeRefused Common CostNotKnown
     Email EmailAccessForm EmailOrPassword ImportConflict KeyRefused Length MailSignIn Mismatch NoModel NoPageValue
     NotForNM NotLetIn NotReached NotSetUp NothingLeftToSpend OtherOrigin ProviderRefused RegistrationUnavailable

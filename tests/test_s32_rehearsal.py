@@ -10,16 +10,21 @@ from __future__ import annotations
 import json
 import os
 import statistics
+import sys
 import threading
 import time
 from pathlib import Path
 
+import pytest
+
 from nm import matter_store
 from nm.shared import identifiers
+from nm.shared.failures import Failure
 from nm.turn_runner.loop import TURNS_AT_ONCE, Loop
 from nm.turn_runner.runner import Runner
 from standins import matter_store as standin_store
 from standins.gateway import Scripted, hand_in
+from tests.s32_contention import contention  # noqa: F401  (pytest fixture)
 from tests.test_s11_review import OPEN, SEARCH, _engine, decision
 
 CALL_SECONDS = 0.05
@@ -33,6 +38,7 @@ class Ledger:
     def __init__(self):
         self.lock = threading.Lock()
         self.sent, self.active, self.peak, self.calls, self.paused = {}, 0, 0, 0, []
+        self.refused, self.resent, self.continued = [], 0, []
 
     def note_sent(self, account, matter, tag):
         with self.lock:
@@ -57,7 +63,10 @@ def _lead(ledger):
         ledger.enter()
         try:
             time.sleep(CALL_SECONDS)
-            tag = next(word for word in material.split() if word.startswith("LOAD-"))
+            # A matter's material holds its earlier messages and replies too: answer the newest message, the one with the
+            # highest number. Message tags end with a full stop; tags quoted in replies do not.
+            tag = max((word for word in material.split() if word.startswith("LOAD-") and word.endswith(".")),
+                      key=lambda word: int(word.rstrip(".").rsplit("-", 1)[1]))
             return hand_in(f"Reply for {tag.rstrip('.')} only.", form="short answer")
         finally:
             ledger.leave()
@@ -79,10 +88,20 @@ def _report(name, values):
     print(name, json.dumps(values, default=str))
 
 
-def test_reh1_load_rotation_ledger_and_fair_wait_at_one_fifth_scale(tmp_path, monkeypatch):
+@pytest.mark.parametrize("repeat", [1, 2, 3])
+def test_reh1_load_rotation_ledger_and_fair_wait_at_one_fifth_scale(contention, tmp_path, monkeypatch, repeat):
     monkeypatch.setenv("NM_P6_REPORT", str(tmp_path))
-    store = matter_store.asked_by_card(standin_store.make())
+    kept = standin_store.make()
+    store = matter_store.asked_by_card(kept)
     ledger = Ledger()
+    pause_kinds, plain_set = {}, store.set
+
+    def set_and_note(**given):
+        # The worker pauses inside its handler, so the error being handled is the reason for the pause.
+        if given.get("state") == "paused":
+            pause_kinds[given["turn"]] = getattr(sys.exc_info()[1], "kind", None)
+        return plain_set(**given)
+    store.set = set_and_note
     lead = Scripted(_lead(ledger))
     reader = Scripted(_reader, identity="stand-in-review")
     runner = Runner(store, _engine(store, lead, reader), wait=0)
@@ -98,14 +117,37 @@ def test_reh1_load_rotation_ledger_and_fair_wait_at_one_fifth_scale(tmp_path, mo
         revision = 0
         for j in range(n):
             tag = f"LOAD-{account[-6:]}-{j}"
-            sent = store.send(account=account, matter=matter, expected_revision=revision, words=f"{tag}. Invented question {j}.",
-                              request=identifiers.new("request"))
+            # As the page does (owner decision D1): a send refused as busy goes again with the same request, twice at most.
+            request = identifiers.new("request")
+            for pause in (*PAGE_RESEND_SECONDS, None):
+                try:
+                    sent = store.send(account=account, matter=matter, expected_revision=revision,
+                                      words=f"{tag}. Invented question {j}.", request=request)
+                    break
+                except Failure as error:
+                    if error.code != "store.busy" or pause is None:
+                        with ledger.lock:
+                            ledger.refused.append((tag, error.code, error.kind))
+                        return
+                    with ledger.lock:
+                        ledger.resent += 1
+                    time.sleep(pause)
             matter = sent["matter"]
             ledger.note_sent(account, matter, tag)
             # Wait for this matter's reply before the next message (a person reads before writing again).
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
                 opened = store.open(account=account, matter=matter)
+                if opened["turn"] == "paused" and tag not in ledger.continued:
+                    with kept._database.reading() as db:
+                        turn = db.execute("SELECT id FROM turn WHERE matter = ? AND state = 'paused'", (matter,)).fetchone()
+                    if turn and pause_kinds.get(turn[0]) == "AnswerNotSaved":
+                        # Owner decision D3: a clash lost a paid answer and the turn waits for the advocate. The advocate
+                        # presses Continue once, as a person would; it is counted, not hidden.
+                        ledger.continued.append(tag)
+                        store.continue_(account=account, matter=matter, request=identifiers.new("request"))
+                        time.sleep(POLL_SECONDS)
+                        continue
                 if opened["turn"] in ("paused", "failed"):
                     ledger.paused.append((tag, opened["turn"], opened.get("code")))
                     return
@@ -131,6 +173,11 @@ def test_reh1_load_rotation_ledger_and_fair_wait_at_one_fifth_scale(tmp_path, mo
     stopping.set()
     worker.join(30)
 
+    found = contention.summary()
+    print(f"REH-1-load-{repeat}-contention", json.dumps({**found, "returns": dict(runner.returned),
+                                                       "pause_kinds": pause_kinds, "continued": ledger.continued,
+                                                       "resent": ledger.resent, "refused": ledger.refused}, default=str))
+    assert not ledger.refused, f"messages refused after the page's resends: {ledger.refused}"
     assert not ledger.paused, f"turns paused under the burst instead of waiting their turn: {ledger.paused}"
     # Reconcile the window: every message the generator sent has exactly one reply, in its own matter, with its own tag.
     waits, per_account = [], {}
@@ -153,7 +200,8 @@ def test_reh1_load_rotation_ledger_and_fair_wait_at_one_fifth_scale(tmp_path, mo
     _report("REH-1", {
         "label": "rehearsal, logic only; passes no S32 clause",
         "scale": "1:5 (10 accounts, burst to 12)", "call_seconds": CALL_SECONDS, "places": TURNS_AT_ONCE,
-        "sent": len(ledger.sent), "lead_calls": ledger.calls, "peak_concurrent_lead_calls": ledger.peak,
+        "sent": len(ledger.sent), "resent_after_busy": ledger.resent, "continued_after_lost_answer": ledger.continued,
+        "lead_calls": ledger.calls, "peak_concurrent_lead_calls": ledger.peak,
         "elapsed_seconds": round(elapsed, 2), "service_rate_per_second": round(len(ledger.sent) / elapsed, 2),
         "wait_seconds": {"median": round(statistics.median(waits), 3), "max": round(max(waits), 3)},
         "per_account_mean_wait": {k: round(v, 3) for k, v in means.items()},
@@ -163,28 +211,77 @@ def test_reh1_load_rotation_ledger_and_fair_wait_at_one_fifth_scale(tmp_path, mo
     assert max(means.values()) <= 10 * max(min(means.values()), CALL_SECONDS)
 
 
-def test_reh1_burst_of_first_messages_never_pauses_on_a_transient_store_conflict():
-    """Reproducer (20 Dec 2026). Twelve accounts send their first message at once; four places, two per account. Expected:
-    every turn is answered once; a transient serialization conflict is retried or the work re-queued, never shown to the
-    person as a paused turn. Observed on the scratch base: 75 conflicts (SQLSTATE 40001) and 2-9 of 12 turns paused with
-    code store.busy, still paused 15 s later."""
+#: The page's own resend schedule for a send it could not confirm (nm.js FIRST_TRY, doubled; SEND_TRIES = 3). Owner decision D1.
+PAGE_RESEND_SECONDS = (2.0, 4.0)
+BURST = 12
+
+
+def _tagged_lead(call):
+    """Answers only for the tag it was given, so a reply placed in the wrong matter is visible."""
+    if not call["rounds"]:
+        return SEARCH
+    tag = next(word for word in "\n".join(call["material"]).split() if word.startswith("LOAD-"))
+    return hand_in(f"Reply for {tag.rstrip('.')} only.", form="short answer")
+
+
+def _tagged_reader(call):
+    return SEARCH if not call["rounds"] else OPEN if len(call["rounds"]) == 1 else decision("full")
+
+
+@pytest.mark.parametrize("repeat", [1, 2, 3])
+@pytest.mark.parametrize("setting", ["harness", "production"])
+def test_reh1_burst_of_first_messages_never_pauses_on_a_transient_store_conflict(contention, tmp_path, monkeypatch, setting, repeat):
+    """Reproducer (20 Dec 2026), amended after independent review (F-REH1-fix-expected.md, FX-1, FX-2, finding 3).
+
+    Twelve accounts send their first message at once; four places, two per account. Each send that the store refuses as busy
+    is resent with the same request, on the page's own schedule (owner decision D1). Expected: all twelve offered messages are
+    admitted exactly once; every turn ends done with [message, its own reply]; none paused or failed; contention was actually
+    present (a repeat without conflicts is inconclusive). Observed on the unfixed base: 60-96 conflicts (40001), 2-7 of the
+    accepted turns paused with store.busy, 0-3 sends refused."""
+    monkeypatch.setenv("NM_P6_REPORT", str(tmp_path))
     kept = standin_store.make()
     store = matter_store.asked_by_card(kept)
-    lead = Scripted(lambda call: SEARCH if not call["rounds"] else hand_in("Reply.", form="short answer"))
-    reader = Scripted(lambda call: SEARCH if not call["rounds"] else OPEN if len(call["rounds"]) == 1 else decision("full"),
-                      identity="stand-in-review")
-    runner = Runner(store, _engine(store, lead, reader), wait=0)
+    lead = Scripted(_tagged_lead)
+    reader = Scripted(_tagged_reader, identity="stand-in-review")
+    # Which failure each pause came from: the worker pauses inside its handler, so the error being handled is the reason.
+    pause_kinds, plain_set = {}, store.set
+
+    def set_and_note(**given):
+        if given.get("state") == "paused":
+            reason = sys.exc_info()[1]
+            pause_kinds[given["turn"]] = getattr(reason, "kind", None)
+        return plain_set(**given)
+    store.set = set_and_note
+    if setting == "harness":
+        runner = Runner(store, _engine(store, lead, reader), wait=0)
+        loop = Loop(runner.next_work, say=lambda words: None, look_every=0.01)
+    else:  # as nm/worker.py wires them
+        runner = Runner(store, _engine(store, lead, reader))
+        loop = Loop(runner.next_work, say=lambda words: None)
     stopping = threading.Event()
-    loop = Loop(runner.next_work, say=lambda words: None, look_every=0.01)
     worker = threading.Thread(target=loop.run, args=(stopping,), daemon=True)
     worker.start()
-    sent = {}
+    offered, admitted, refusals, lock = {}, {}, [], threading.Lock()
 
     def first(i):
-        account = identifiers.new("user")
-        sent[i] = (account, store.send(account=account, matter="new", expected_revision=0, words=f"LOAD-b{i}-0. Invented.",
-                                       request=identifiers.new("request"))["matter"])
-    threads = [threading.Thread(target=first, args=(i,)) for i in range(12)]
+        account, request, tag = identifiers.new("user"), identifiers.new("request"), f"LOAD-b{i}-{repeat}"
+        with lock:
+            offered[tag] = account
+        for wait in (0.0, *PAGE_RESEND_SECONDS):
+            time.sleep(wait)
+            try:
+                sent = store.send(account=account, matter="new", expected_revision=0, words=f"{tag}. Invented question.",
+                                  request=request)
+            except Failure as error:
+                with lock:
+                    refusals.append((tag, error.code, error.kind))
+                if error.code != "store.busy":
+                    return
+                continue
+            with lock:
+                admitted[tag] = (account, sent["matter"])
+            return
+    threads = [threading.Thread(target=first, args=(i,)) for i in range(BURST)]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -192,15 +289,38 @@ def test_reh1_burst_of_first_messages_never_pauses_on_a_transient_store_conflict
     deadline = time.monotonic() + 60
     states = {}
     while time.monotonic() < deadline:
-        states = {i: store.open(account=a, matter=m) for i, (a, m) in sent.items()}
+        states = {tag: store.open(account=a, matter=m) for tag, (a, m) in admitted.items()}
         if all(one["turn"] in ("done", "paused", "failed") for one in states.values()):
             break
         time.sleep(POLL_SECONDS)
     stopping.set()
-    worker.join(30)
-    conflicts = dict(getattr(kept._database, "retries", {}))
-    _report("REH-1-burst", {"label": "rehearsal, logic only", "conflicts": conflicts,
-                            "states": {i: (one["turn"], one.get("code")) for i, one in states.items()}})
-    paused = {i: one.get("code") for i, one in states.items() if one["turn"] != "done"}
-    assert not paused, f"paused or unfinished under a 12-message burst: {paused}; conflicts {conflicts}"
-    assert all([e["whose"] for e in one["entries"]] == ["message", "reply"] for one in states.values())
+    kept.stop_waiting()
+    worker.join(40)
+    returned = dict(getattr(runner, "returned", {}))
+    found = contention.summary()
+    _report(f"REH-1-burst-{setting}-{repeat}", {
+        "label": "rehearsal, logic only; passes no S32 clause", "backend": "PostgreSQL 17.12 (test cluster)", "setting": setting,
+        "offered": len(offered), "admitted": len(admitted), "refusals": refusals, **found,
+        "returns_per_turn_max": max(returned.values(), default=0), "returns_total": sum(returned.values()),
+        "paused_lost_paid_answer": sorted(turn for turn, kind in pause_kinds.items() if kind == "AnswerNotSaved"),
+        "states": {tag: (one["turn"], one.get("code")) for tag, one in states.items()}})
+    assert len(offered) == BURST
+    assert found["conflicts_total"] > 0, f"inconclusive: no contention observed in this repeat {found}"
+    assert sorted(admitted) == sorted(offered), f"offered but never admitted after the page's resends: {refusals}"
+    # Owner decision D3: a clash that loses a paid answer pauses for the advocate's Continue. It is counted, not hidden; any
+    # other pause, and any turn left unfinished, fails.
+    decided = {tag for tag, (a, m) in admitted.items()
+               if states[tag]["turn"] == "paused" and pause_kinds.get(_turn_of(kept, m)) == "AnswerNotSaved"}
+    paused = {tag: one.get("code") for tag, one in states.items() if one["turn"] != "done" and tag not in decided}
+    assert not paused, f"paused or unfinished under a {BURST}-message burst: {paused}; {found}"
+    for tag, (account, matter) in admitted.items():
+        if tag in decided:
+            continue
+        entries = store.conversation(account=account, matter=matter)["entries"]
+        assert [one["whose"] for one in entries] == ["message", "reply"], (tag, entries)
+        assert entries[0]["words"].startswith(tag + ".") and f"Reply for {tag} only." in entries[1]["words"], (tag, entries)
+
+
+def _turn_of(kept, matter):
+    with kept._database.reading() as db:
+        return db.execute("SELECT id FROM turn WHERE matter = ?", (matter,)).fetchone()[0]

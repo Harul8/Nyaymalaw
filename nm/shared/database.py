@@ -240,7 +240,8 @@ class Database:
         # SQLite's main codes. The rest of the number says more about the same fault.
         number = (getattr(error, "sqlite_errorcode", None) or 0) & 0xFF
         if number in _BUSY:
-            return Failure("store.busy")
+            # The writer lock was not had in time, or the commit could not finish: the connection is closed and nothing is saved.
+            return Failure("store.busy", kind="Contention")
         if number in _DAMAGED:
             return Failure("store.file_damaged")
         if number in _NOT_WRITTEN:

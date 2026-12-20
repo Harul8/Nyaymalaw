@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import hashlib
+import random
 import re
 import threading
+import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -20,6 +22,8 @@ from nm.shared.locking import Key
 VERSION = 170012
 AREAS = frozenset(("accounts", "matters", "records"))
 Result = TypeVar("Result")
+#: The longest wait before the second and the third try of a write that clashed, in seconds. Each wait is a random part of it.
+RETRY_SPREAD_SECONDS = (0.05, 0.2)
 
 
 @dataclass(frozen=True)
@@ -126,6 +130,10 @@ def restricted(conn: psycopg.Connection, area: str) -> bool:
 
 class Postgres:
     """One restricted application login. Only the callback form retries an entire write."""
+    #: How a retry waits and how much of its spread it uses. A test may give its own, to make the waits known in advance.
+    pause: Callable[[float], None] = staticmethod(time.sleep)
+    spread: Callable[[], float] = staticmethod(random.random)
+
     def __init__(self, target: Target, shape: Shape, key: Key | None):
         if target.area != shape.holds:
             raise Failure("store.version_unknown")
@@ -195,14 +203,18 @@ class Postgres:
                 with self._transaction("SERIALIZABLE", left) as db:
                     result = work(db)
                     if clock.running_seconds() >= end:
-                        raise Failure("store.busy")
+                        raise Failure("store.busy", kind="Contention")
                 return result
             except (psycopg.errors.SerializationFailure, psycopg.errors.DeadlockDetected) as error:
                 with self._lock:
                     self.retries[error.sqlstate] += 1
                 if attempt == 2:
-                    raise Failure("store.busy") from None
+                    raise Failure("store.busy", kind="Contention") from None
+                # Writers that clashed at once would clash again on an immediate retry. A short random wait,
+                # never past the deadline, separates them (F-REH1).
+                self.pause(min(self.spread() * RETRY_SPREAD_SECONDS[attempt], max(0.0, end - clock.running_seconds())))
             except psycopg.Error:
                 # Includes duplicate keys and uncertain commit. Do not replay either.
                 raise Failure("store.write_failed") from None
-        raise Failure("store.busy")
+        # Contention means that nothing was committed: every try above was rolled back.
+        raise Failure("store.busy", kind="Contention")

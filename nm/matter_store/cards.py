@@ -413,6 +413,11 @@ H48 = Card(
          "code": optional(failure_code(), "why it is paused"),
      }, gives={"done": required(one_of("yes", "no"), "no, if this worker no longer holds it"),
                "state": required(one_of(*_STATES), "the turn's state now")}),
+     "give_back": Task("The worker that holds a turn gives it back after storage contention. It waits again in its place in line, and its "
+                       "account goes first in the next pass, since its dispatch produced no work.", takes={
+         "account": _account, "turn": _turn, "hold": _hold,
+     }, gives={"done": required(one_of("yes", "no"), "no, if this worker no longer holds it"),
+               "state": required(one_of(*_STATES), "the turn's state now")}),
      "stop": Task("The advocate presses Stop.", takes={"account": _account, "matter": _matter, "request": _request},
                   gives={"turn": _turn, "state": required(one_of("stopped"), "the turn's state now")}),
      "continue": Task("The advocate presses Continue. The turn rejoins the line with its cumulative safety limits intact.",

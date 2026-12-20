@@ -304,7 +304,12 @@ class _Turn:
                     rounds=list(self._rounds), tools=self._using.tools.offered, shape=json.dumps(schema_of(HAND_IN), ensure_ascii=False),
                     turn=self._turn, step=step, **self._whose, **({"hold": self._hold} if self._using.before_issue else {}))
             except Exception as error:
-                self._observe_step(step, state="failed", code=seen(error).code)
+                try:
+                    self._observe_step(step, state="failed", code=seen(error).code)
+                except Failure as unsaved:
+                    # The provider's own failure decides what happens next, never a clash while recording it: a call that may
+                    # have been paid must not go back in line to be made again without a person (F-REH1, owner decision D3).
+                    raise error from unsaved
                 raise
             used = {name: answer[name] for name in ("model", "tokens_in", "tokens_out", "cost")}
             produced = {name: answer[name] for name in ("output", "asks")}
@@ -312,7 +317,13 @@ class _Turn:
                 produced["folder"] = self._folder["position"]
             saved = {"produced": json.dumps(produced, ensure_ascii=False), "working": answer["working"]}
             # Saved at once, before any tool runs: the provider has been paid, and keeps no copy.
-            result = self._observe_step(step, state="done", **saved, instructions=self._using.setting.version, **used)
+            try:
+                result = self._observe_step(step, state="done", **saved, instructions=self._using.setting.version, **used)
+            except Failure as error:
+                # A paid answer that storage could not keep is not bought again without a person (owner decision D3).
+                if error.code == "store.busy" and error.kind == "Contention":
+                    raise Failure("store.busy", kind="AnswerNotSaved") from error
+                raise
             under_way.ends(instructions=self._using.setting.version, **used)
             if result["saved"] != "saved" or not self._holds_turn():
                 return None

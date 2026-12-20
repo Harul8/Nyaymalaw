@@ -21,6 +21,7 @@ class Turns(Shared):
         self.claim_next = self._writes(H48, "claim_next", self._claim_next)
         self.renew = self._writes(H48, "renew", self._renew)
         self.set = self._writes(H48, "set", self._set)
+        self.give_back = self._writes(H48, "give_back", self._give_back)
         self.stop = self._writes(H48, "stop", self._stop)
         self.continue_ = self._writes(H48, "continue", self._continue)
         self.control = self._writes(H48, "control", self._control)
@@ -169,6 +170,18 @@ class Turns(Shared):
         self._change_turn(db, row, state=state, code=code, held_until=None, worker=None,
                           ended=moment_now() if state == "done" else None, stopped=moment_now() if state == "stopped" else row["stopped"])
         return {"done": "yes", "state": state}
+
+    def _give_back(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int) -> Answer:
+        """Back to wait in its place in line, fenced by the hold exactly as `set` is; then its account's rotation place is restored."""
+        given = self._set(db, account=account, turn=turn, hold=hold, state="waiting")
+        if given["done"] == "yes" and given["state"] == "waiting":
+            # First in the next pass: just before every other account that has work waiting (owner decision D2). Places stay
+            # above zero, so where another account already holds the first place the two tie, and the older turn in line goes first.
+            others = db.execute("SELECT min(d.last_dispatch) FROM account_dispatch d WHERE d.account <> ? AND EXISTS "
+                                "(SELECT 1 FROM turn t WHERE t.account = d.account AND t.state = 'waiting')", (account,)).fetchone()[0]
+            if others is not None:
+                db.execute("UPDATE account_dispatch SET last_dispatch = ? WHERE account = ?", (max(1, others - 1), account))
+        return given
 
     def _open_turn(self, db: sqlite3.Connection, card: str, account: str, matter: str, states: tuple[str, ...]) -> sqlite3.Row:
         self._owned(db, account, matter)

@@ -108,11 +108,23 @@ class IndependentReader:
                                              tools=self.tools.review_offered, shape=json.dumps(schema_of(ASSESSMENT)), step=step, turn=turn, **scope,
                                              **({"hold": hold} if self.protected else {}))
                     except Exception as error:
-                        save(step, "failed", code=seen(error).code)
+                        try:
+                            save(step, "failed", code=seen(error).code)
+                        except Failure as unsaved:
+                            # The provider's own failure decides what happens next, never a clash while recording it: a call that
+                            # may have been paid must not go back in line to be made again without a person (F-REH1, D3).
+                            raise error from unsaved
                         raise
                     used = {name: response[name] for name in ("model", "tokens_in", "tokens_out", "cost")}
-                    if save(step, "done", produced=json.dumps({name: response[name] for name in ("output", "asks")}),
-                            working=response["working"], instructions=self.setting.version, **used)["saved"] != "saved":
+                    try:
+                        kept_now = save(step, "done", produced=json.dumps({name: response[name] for name in ("output", "asks")}),
+                                        working=response["working"], instructions=self.setting.version, **used)
+                    except Failure as error:
+                        # A paid answer that storage could not keep is not bought again without a person (owner decision D3).
+                        if error.code == "store.busy" and error.kind == "Contention":
+                            raise Failure("store.busy", kind="AnswerNotSaved") from error
+                        raise
+                    if kept_now["saved"] != "saved":
                         return None
                     observed.ends(instructions=self.setting.version, **used)
             if response["model"] in lead_models:
