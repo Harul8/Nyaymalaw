@@ -11,17 +11,23 @@ from __future__ import annotations
 
 import threading
 import time
-from contextlib import closing
+from contextlib import closing, nullcontext
 from pathlib import Path
 
 import pytest
+from psycopg import sql
 
-from nm import matter_store
+from nm import matter_store, records
+from nm.front_door.accounts import Accounts
+from nm.matter_store.store import MatterStore
+from nm.records.book import Book
 from nm.shared import identifiers
 from nm.shared.failures import Failure
+from nm.shared.locking import Key
 from nm.turn_runner.runner import Runner
 from standins.gateway import ISSUERS, Scripted, hand_in
 from tests.registered import register
+from tests.pg_rehearsal import publish, restore, temporary_cluster
 from tests.test_s11_review import OPEN, SEARCH, _engine, decision
 from tests.test_s14_corrections import _snapshot
 from tests.test_s35_intake import _exercise
@@ -86,11 +92,12 @@ def _turns(case):
         return [tuple(row) for row in db.execute("SELECT id, matter FROM turn").fetchall()]
 
 
-def test_st31_derived_value_cannot_cross_matters_users_concurrency_or_restore(tmp_path, capfd):
+@pytest.mark.parametrize("backend", ["sqlite", "postgres"])
+def test_st31_derived_value_cannot_cross_matters_users_concurrency_or_restore(tmp_path, capfd, monkeypatch, backend):
     beta_started, beta_release = threading.Event(), threading.Event()
     lead = Scripted(_canary(beta_started, beta_release))
     reader = Scripted(_reader, identity="stand-in-review")
-    with _exercise(tmp_path, ()) as case:
+    with (temporary_cluster() if backend == "postgres" else nullcontext()) as pg, _exercise(tmp_path, (), target=pg) as case:
         a = case.account
         secret = case.accounts.enter("google", "google-second-advocate", "second.advocate@example.com",
                                      confirmed=True, issuer=ISSUERS["google"])
@@ -119,8 +126,18 @@ def test_st31_derived_value_cannot_cross_matters_users_concurrency_or_restore(tm
             raise AssertionError("M-alpha's checked reply did not arrive while M-beta was held")
         # Snapshot while M-beta is still in flight (the host could be lost here).
         quiet = tmp_path / "restored"
-        _snapshot(case.folder, quiet)
-        beta_release.set()
+        try:
+            if pg:
+                with pg.admin(pg.database) as db:
+                    db.execute("CREATE TABLE public.test_file(matter text REFERENCES matters.matter, filename text, digest text)")
+                files = tmp_path / "empty-files"
+                files.mkdir()
+                backup_key = Key.new()
+                publish(pg, quiet, backup_key, files, lambda: {}, store_key=case.kept._key)
+            else:
+                _snapshot(case.folder, quiet)
+        finally:
+            beta_release.set()
         for thread in threads:
             thread.join(30)
             assert not thread.is_alive()
@@ -134,10 +151,13 @@ def test_st31_derived_value_cannot_cross_matters_users_concurrency_or_restore(tm
         gamma_text = _words(case.store, b, gamma, "M2")
         assert "TO CONFIRM: invoice amount" in beta_text and "What is the amount" in beta_text
         assert ALPHA_FIGURE in alpha_text and "99,001" in gamma_text
-        for material in _calls_for(lead, rows, beta) + _calls_for(reader, rows, beta):
+        beta_lead, beta_reader = _calls_for(lead, rows, beta), _calls_for(reader, rows, beta)
+        gamma_lead, gamma_reader = _calls_for(lead, rows, gamma), _calls_for(reader, rows, gamma)
+        assert beta_lead and beta_reader and gamma_lead and gamma_reader
+        for material in beta_lead + beta_reader:
             for mark in ALPHA_MARKS + (GAMMA_TAG, "99,001"):
                 assert mark not in material, mark
-        for material in _calls_for(lead, rows, gamma) + _calls_for(reader, rows, gamma):
+        for material in gamma_lead + gamma_reader:
             for mark in ALPHA_MARKS + (BETA_TAG, BETA_NAME):
                 assert mark not in material, mark
         for mark in ALPHA_MARKS + (GAMMA_TAG,):
@@ -151,14 +171,47 @@ def test_st31_derived_value_cannot_cross_matters_users_concurrency_or_restore(tm
                     read()
                 assert refused.value.code in ("access.not_yours", "handover.refused")
 
-        # Restore the snapshot taken mid-flight and resume there: M-beta still cannot obtain M-alpha's figure.
-        with closing(matter_store.open_store(quiet, case.kept._key)) as cold:
-            restored = matter_store.asked_by_card(cold)
-            assert ALPHA_FIGURE in _words(restored, a, alpha, "M2")
-            assert all(mark not in "\n".join(one["words"] for one in restored.conversation(account=a, matter=beta)["entries"])
-                       for mark in ALPHA_MARKS)
-            with pytest.raises(Failure):
-                restored.conversation(account=b, matter=alpha)
+        # Check the old-copy isolation and, on the real disposable PG target,
+        # perform an explicit Continue after the recovery has stopped the old turn.
+        if pg:
+            fresh, _ = restore(pg, quiet, backup_key, store_key=case.kept._key)
+            restored_folder = tmp_path / "restored-records"
+            restored_folder.mkdir()
+            with closing(Book.on_target("worker", fresh.target("records"), restored_folder)) as book, \
+                    closing(Accounts.on_target(fresh.target("accounts"), case.kept._key, positions=case.accounts.positions)) as access, \
+                    closing(MatterStore.on_target(fresh.target("matters"), case.kept._key)) as cold, monkeypatch.context() as patch:
+                patch.setattr(records, "_book", book)
+                restored = matter_store.asked_by_card(cold)
+                assert access.who(secret) is None
+                fresh_session = access.enter("google", "google-first-advocate", "first.advocate@example.com",
+                                             confirmed=True, issuer=ISSUERS["google"])
+                assert access.who(fresh_session) == a
+                assert ALPHA_FIGURE in _words(restored, a, alpha, "M2")
+                assert restored.open(account=a, matter=beta)["turn"] == "stopped"
+                with pytest.raises(Failure, match="access.not_yours"):
+                    restored.conversation(account=b, matter=alpha)
+                with pytest.raises(Failure, match="access.not_yours"):
+                    restored.export_source(account=b, matter=alpha, entry="M2")
+                restored.continue_(account=a, matter=beta, request=_request())
+                resumed_lead = Scripted(_canary(beta_started, beta_release))
+                resumed_reader = Scripted(_reader, identity="stand-in-review")
+                resumed = Runner(restored, _engine(restored, resumed_lead, resumed_reader), wait=0).next_work()
+                assert resumed is not None
+                resumed.do()
+                restored_text = _words(restored, a, beta, "M2")
+                assert "TO CONFIRM: invoice amount" in restored_text
+                assert resumed_lead.given and resumed_reader.given
+                for call in resumed_lead.given + resumed_reader.given:
+                    for mark in ALPHA_MARKS + (GAMMA_TAG, "99,001"):
+                        assert mark not in "\n".join(call["material"]), mark
+        else:
+            with closing(matter_store.open_store(quiet, case.kept._key)) as cold:
+                restored = matter_store.asked_by_card(cold)
+                assert ALPHA_FIGURE in _words(restored, a, alpha, "M2")
+                assert all(mark not in "\n".join(one["words"] for one in restored.conversation(account=a, matter=beta)["entries"])
+                           for mark in ALPHA_MARKS)
+                with pytest.raises(Failure):
+                    restored.conversation(account=b, matter=alpha)
 
         # FR-108.3: the advocate supplies M-beta's own figure afresh; the reply relies on it with M-beta's own provenance.
         case.store.send(account=a, matter=beta, expected_revision=1, words=f"The invoice amount is Rs {BETA_FIGURE}.",
@@ -174,13 +227,26 @@ def test_st31_derived_value_cannot_cross_matters_users_concurrency_or_restore(tm
         # Q-2 / C5: no matter content of any of the three in records, journal or the run's own output.
         out, err = capfd.readouterr()
         logged = out + err
+        markers = ALPHA_MARKS + (BETA_TAG, BETA_NAME, GAMMA_TAG, "99,001")
+        if pg:
+            for target in (pg, fresh):
+                with target.admin(target.database) as db:
+                    tables = db.execute("SELECT table_name FROM information_schema.tables "
+                                        "WHERE table_schema='records' AND table_type='BASE TABLE'").fetchall()
+                    assert tables
+                    for (table,) in tables:
+                        rows = db.execute(sql.SQL("SELECT row_to_json(t)::text FROM records.{} t").format(sql.Identifier(table)))
+                        for (row,) in rows:
+                            assert all(mark not in row for mark in markers), table
+            for journal in tmp_path.rglob("records-emergency-*.jsonl"):
+                assert all(mark.encode() not in journal.read_bytes() for mark in markers), journal.name
         for path in Path(case.folder).rglob("*"):
             # The matter and account stores hold the matters themselves; every other file must hold no matter content.
             if path.is_file() and not path.name.startswith(("matters", "accounts")):
                 data = path.read_bytes()
-                for mark in ALPHA_MARKS + (BETA_TAG, BETA_NAME, GAMMA_TAG, "99,001"):
+                for mark in markers:
                     assert mark.encode() not in data, (path.name, mark)
-        for mark in ALPHA_MARKS + (BETA_TAG, BETA_NAME, GAMMA_TAG, "99,001"):
+        for mark in markers:
             assert mark not in logged, mark
 
 
