@@ -6,21 +6,34 @@ Each new behaviour has a deliberately wrong variant beside it that the same chec
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from threading import Event
+from types import SimpleNamespace
 
 import psycopg
 import pytest
 
 from nm import matter_store
+from nm.checks import Checks
+from nm.engine import Engine
+from nm.engine.instructions import LEAD, REVIEWER
+from nm.gateway import approved
 from nm.matter_store import shared as store_shared
 from nm.matter_store.shape import NAME, SHAPE
 from nm.shared import clock, database, identifiers, postgres
 from nm.shared.failures import Failure
-from nm.shared.locking import Key
+from nm.shared.locking import Key, issue_exclusion
+from nm.turn_runner import GoOn
 from nm.turn_runner import runner as runner_module
 from nm.turn_runner.runner import RETURNS_FOR_ONE_TURN, Runner
+from nm.worker import maintain
 from standins import matter_store as standin_store
 from standins.gateway import Scripted, hand_in
+from standins.library import LibraryStandIn
+from tests.front_door.test_s26_independent import case, _balance, _new, _request  # noqa: F401
+from tests.front_door.test_s43_model_exclusion import _guard
+from tests.gateway.conftest import answered, authorities, outside  # noqa: F401
 from tests.test_s11_review import OPEN, SEARCH, _engine, decision
 from tests.turn_runner.test_runner import EngineStandIn, write
 
@@ -496,4 +509,168 @@ def test_r6_a_possibly_paid_failure_is_not_called_again_when_saving_it_clashes(r
     assert clashed[1] == plain[1], "no provider call is made again because recording the failure clashed"
     assert clashed[2] == {}, "the turn did not go back in line"
     assert "FAILED gateway.provider_temporary (CostNotKnown" in told.err, "the provider's own failure is what is recorded"
+
+
+def test_s32_r9_stop_acknowledgement_during_checked_issue_contention(monkeypatch):
+    """FX-3(c): measure the actual local Stop while the issue owns its mutex."""
+    contending, stopping = Event(), Event()
+    attempts, backoffs = [], []
+    original = store_shared.Shared._writes
+
+    def writes(self, card, task, work):
+        def clash(db, **given):
+            if task == "issue_checked":
+                attempts.append(time.monotonic())
+                if len(attempts) == 1:
+                    contending.set()
+                    assert stopping.wait(10)
+                raise psycopg.errors.SerializationFailure("forced checked-issue collision")
+            return work(db, **given)
+        return original(self, card, task, clash)
+
+    monkeypatch.setattr(store_shared.Shared, "_writes", writes)
+    with closing(standin_store.make()) as kept:
+        store = matter_store.asked_by_card(kept)
+        monkeypatch.setattr(kept._database, "spread", lambda: 1.0)
+
+        def pause(seconds):
+            backoffs.append((len(attempts), seconds))
+            time.sleep(seconds)
+
+        monkeypatch.setattr(kept._database, "pause", pause)
+        account = identifiers.new("user")
+        sent = write(store, account)
+        engine = Engine(store, Scripted(lambda _: hand_in("Invented administrative summary.")), LibraryStandIn(store),
+                        Checks(store), GoOn(store), reviewer=Scripted(lambda _: decision("neutral"), identity="stand-in-review"),
+                        issue_exclusion=lambda owner: issue_exclusion(kept._key, owner))
+        runner = Runner(store, engine, wait=0)
+        working = runner.next_work()
+        assert working is not None
+
+        def stop():
+            began = time.monotonic()
+            stopping.set()
+            result = store.stop(account=account, matter=sent["matter"], request=_request())
+            return result, time.monotonic() - began, began
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            active = pool.submit(working.do)
+            assert contending.wait(20), "the issue never reached the forced conflict"
+            stopped = pool.submit(stop)
+            receipt, elapsed, began = stopped.result(timeout=10)
+            active.result(timeout=20)
+
+        # The Stop and the worker's subsequent return can also contend. Only
+        # pauses between the three issue attempts are the issue's backoffs.
+        issue_backoffs = [seconds for attempt, seconds in backoffs if 0 < attempt < 3]
+        assert len(attempts) == 3 and issue_backoffs == [0.05, 0.2]
+        assert attempts[0] <= began <= attempts[-1], "the Stop must overlap the contention"
+        assert began + elapsed >= attempts[-1], "Stop cannot acknowledge an issue still holding exclusion"
+        assert receipt == {"turn": sent["turn"], "state": "stopped"}
+        assert _row(kept, sent["turn"])["state"] == "stopped"
+        assert [entry["whose"] for entry in store.conversation(account=account, matter=sent["matter"])["entries"]] == ["message"]
+        assert runner.next_work() is None
+        print("R9 FX-3(c) local Stop acknowledgement seconds", round(elapsed, 6), "forced tries", len(attempts),
+              "issue retry sleeps", issue_backoffs, "all retry sleeps by issue-attempt count", backoffs,
+              "operational Stop threshold not yet qualified")
+
+
+def test_s32_r9_requeued_checked_issue_keeps_one_outgoing_record_for_each_local_tls_call(outside, monkeypatch):
+    """FX-11(e): count physical fixture requests, durable P12 records and the replayed result."""
+    forced = {"left": 3}
+    original = store_shared.Shared._writes
+
+    def writes(self, card, task, work):
+        def clash(db, **given):
+            if task == "issue_checked" and forced["left"]:
+                forced["left"] -= 1
+                raise psycopg.errors.SerializationFailure("forced checked-issue collision")
+            return work(db, **given)
+        return original(self, card, task, clash)
+
+    monkeypatch.setattr(store_shared.Shared, "_writes", writes)
+    for version in (LEAD, REVIEWER):
+        monkeypatch.setitem(approved.APPROVED, version.version, "invented local TLS test only")
+    outside.provider.answers += [
+        answered(hand_in("Invented administrative summary.")),
+        answered(decision("neutral"), model="gpt-6.1-terra"),
+    ]
+    # Use the actual H29 transport and records through the authorised local
+    # TLS fixture. Paid evaluation and its approval gate are separate tests.
+    transport = SimpleNamespace(call_model=outside.gateway.call_model)
+    with closing(standin_store.make()) as kept:
+        store = matter_store.asked_by_card(kept)
+        account = identifiers.new("user")
+        sent = write(store, account)
+        engine = Engine(store, transport, LibraryStandIn(store), Checks(store), GoOn(store), reviewer=transport)
+        runner = Runner(store, engine, wait=0)
+        first = runner.next_work()
+        assert first is not None
+        first.do()
+        assert forced["left"] == 0 and _row(kept, sent["turn"])["state"] == "waiting"
+        assert runner.returned[sent["turn"]] == 1
+        assert len(outside.provider.asked) == 2 and not outside.provider.answers
+        before = outside.rows("SELECT number, belongs_to, step, processor, material, size, outcome FROM outgoing ORDER BY rowid")
+        assert len(before) == len(outside.provider.asked)
+        assert len({row["number"] for row in before}) == len({row["step"] for row in before}) == 2
+        assert [row["size"] for row in before] == [len(body) for _, body in outside.provider.asked]
+        assert all(row["belongs_to"] == sent["turn"] and row["processor"] == "openai"
+                   and row["material"] == "matter text" and row["outcome"] == "done" for row in before)
+        second = runner.next_work()
+        assert second is not None
+        second.do()
+        assert _row(kept, sent["turn"])["state"] == "done" and runner.next_work() is None
+        assert len(outside.provider.asked) == 2
+        assert outside.rows("SELECT number, belongs_to, step, processor, material, size, outcome FROM outgoing ORDER BY rowid") == before
+        assert [entry["whose"] for entry in store.conversation(account=account, matter=sent["matter"])["entries"]] == ["message", "reply"]
+        print("R9 FX-11(e) local TLS physical attempts", len(outside.provider.asked), "durable outgoing", len(before),
+              "transfer bytes", [row["size"] for row in before], "after requeue unchanged")
+
+
+@pytest.mark.parametrize("case", ["postgres"], indirect=True)
+def test_s32_r9_contended_terminal_settlement_reconciles_once(case, monkeypatch):
+    """FX-7: the checked reply is terminal even if the original settlement clashes."""
+    access, store, witness = case
+    account, accepted = _new(access, store)
+    ledger, unit, matter = access.allowance, accepted["turn"], accepted["matter"]
+    attempts = []
+    original = access._database.write
+
+    def finish(owner, turn, entry):
+        def conflict(work, **options):
+            def clash(transaction):
+                attempts.append(time.monotonic())
+                raise psycopg.errors.SerializationFailure("forced terminal settlement collision")
+            return original(clash, **options)
+        with monkeypatch.context() as pause:
+            pause.setattr(access._database, "write", conflict)
+            ledger.complete_checked(owner, store.earning_origin(account=owner, turn=turn)["unit"], entry)
+
+    guard = _guard(store, ledger)
+    lead = Scripted(lambda _: hand_in("Invented reviewed result."))
+    reviewer = Scripted(lambda _: decision("neutral"), identity="stand-in-review")
+    engine = Engine(store, lead, LibraryStandIn(store), Checks(store), GoOn(store),
+                    reviewer=reviewer, before_model=guard, before_issue=guard, finish_work=finish)
+    runner = Runner(store, engine, wait=0)
+    work = runner.next_work()
+    assert work is not None
+    work.do()
+    assert len(attempts) == 3, "the original settlement actually exhausted its transactions"
+    page = store.open(account=account, matter=matter)
+    assert page["turn"] == "done" and page["entries"][-1]["whose"] == "reply"
+    assert runner.next_work() is None and not runner.returned
+    assert store.earning_witness(account=account, turn=unit) == {"entry": "M2"}
+    assert _balance(ledger, account) == (100, 30, 70)
+    for _ in range(2):
+        maintain(store, access)
+        assert _balance(ledger, account) == (91, 0, 91)
+        assert store.open(account=account, matter=matter) == page
+        assert runner.next_work() is None
+    with access._database.reading() as db:
+        assert [tuple(row) for row in db.execute("SELECT unit,state,earned FROM allowance_work WHERE account=?", (account,))] == [
+            (unit, "earned", 9)]
+    assert len(witness.history(f"allowance/{account}")) == 2
+    assert len(lead.given) == len(reviewer.given) == 1
+    print("R9 FX-7 original settlement attempts", len(attempts), "earned units", 9,
+          "maintenance reconciliations", 2, "second charge", 0)
 

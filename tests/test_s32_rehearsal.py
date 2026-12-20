@@ -13,19 +13,28 @@ import statistics
 import sys
 import threading
 import time
+from contextlib import closing
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
-from nm import matter_store
-from nm.shared import identifiers
+from nm import matter_store, records
+from nm.front_door.accounts import Accounts
+from nm.matter_store.store import MatterStore
+from nm.records.book import Book
+from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
+from nm.shared.locking import Key
 from nm.turn_runner.loop import TURNS_AT_ONCE, Loop
 from nm.turn_runner.runner import Runner
 from standins import matter_store as standin_store
 from standins.gateway import Scripted, hand_in
+from standins.gateway import ISSUERS
+from tests.pg_rehearsal import publish, restore
 from tests.s32_contention import contention  # noqa: F401  (pytest fixture)
 from tests.test_s11_review import OPEN, SEARCH, _engine, decision
+from tests.test_s40_postgres import EMAIL, MARKER, _attach, claims, cluster, target  # noqa: F401 (pytest fixtures)
 
 CALL_SECONDS = 0.05
 # A person's page waits on a stream; the generator samples each matter five times a second.
@@ -324,3 +333,76 @@ def test_reh1_burst_of_first_messages_never_pauses_on_a_transient_store_conflict
 def _turn_of(kept, matter):
     with kept._database.reading() as db:
         return db.execute("SELECT id FROM turn WHERE matter = ?", (matter,)).fetchone()[0]
+
+
+def test_reh2_local_cutoff_loss_recovery_clock_and_independent_receipt(target, tmp_path, monkeypatch):
+    """A local R1 logic rehearsal using a real sealed PostgreSQL checkpoint and fresh admitted store."""
+    cluster, key, accounts, _, _, body, receipt, old_session = target
+    monkeypatch.setenv("NM_P6_REPORT", str(tmp_path))
+    owner, matter = body["account"], receipt["matter"]
+    files, package, backup_key = tmp_path / "files", tmp_path / "cutoff", Key.new()
+    _attach(cluster, files, key, matter)
+    expected = {"body": body.copy(), "receipt": receipt.copy(), "original": MARKER}
+    # The observer's independent accepted-receipt ledger stays outside the
+    # package, never in the store being measured.
+    cutoff = clock.now()
+    with clock.set_to(cutoff):
+        publish(cluster, package, backup_key, files, lambda: {}, store_key=key)
+    sealed = json.loads(backup_key.unlock(package.read_bytes(), "synthetic-checkpoint"))
+    assert clock.read(sealed["cutoff"]) == cutoff
+    # Inject a hypothetical loss two hours later. The source is excluded from
+    # all verification after this point. Only the eligible package survives
+    # in this rehearsal, with the independently held key and positions.
+    loss = cutoff + timedelta(hours=2)
+    began = time.monotonic()
+    recovered_book = tmp_path / "restored-book"
+    recovered_book.mkdir()
+    with clock.set_to(loss):
+        with pytest.raises(Failure, match="store.key_missing"):
+            restore(cluster, package, Key.new(), store_key=key)
+        recovered, inventory = restore(cluster, package, backup_key, store_key=key)
+        assert recovered.database != cluster.database and inventory["accounts.session"][0] == 0
+        with closing(Book.on_target("worker", recovered.target("records"), recovered_book)) as book, \
+                closing(Accounts.on_target(recovered.target("accounts"), key, anyone=True, claims=claims,
+                                           positions=accounts.positions)) as access, \
+                closing(MatterStore.on_target(recovered.target("matters"), key)) as restored, monkeypatch.context() as patch:
+            patch.setattr(records, "_book", book)
+            store = matter_store.asked_by_card(restored)
+            assert access.who(old_session) is None
+            fresh = access.enter("google", "synthetic-owner", EMAIL, confirmed=True, issuer=ISSUERS["google"])
+            assert access.who(fresh) == owner
+            assert store.send(**expected["body"]) == expected["receipt"]
+            with pytest.raises(Failure, match="handover.refused"):
+                store.send(**(expected["body"] | {"words": "A different operation."}))
+            page = store.conversation(account=owner, matter=matter)
+            assert [entry["words"] for entry in page["entries"]] == [expected["original"]]
+            assert store.open(account=owner, matter=matter)["turn"] == "stopped"
+            assert not store.waiting()["turns"], "an old queue must wait for a person's Continue"
+            store.continue_(account=owner, matter=matter, request=identifiers.new("request"))
+            engine = _engine(store, Scripted(lambda _: hand_in("Invented recovered administrative result.")),
+                             Scripted(lambda _: decision("neutral"), identity="stand-in-review"))
+            runner = Runner(store, engine, wait=0)
+            work = runner.next_work()
+            assert work is not None
+            work.do()
+            reply = store.conversation(account=owner, matter=matter)["entries"]
+            assert [entry["whose"] for entry in reply] == ["message", "reply"]
+            assert store.open(account=owner, matter=matter)["turn"] == "done" and runner.next_work() is None
+            # Obtain a new independent local checkpoint before stopping this
+            # measurement. This is only a subset of operational service S.
+            observed = time.monotonic() - began
+            recovered_files = tmp_path / "recovered-files"
+            recovered_files.mkdir()
+            (recovered_files / "paper").write_bytes((tmp_path / (recovered.database + "-paper")).read_bytes())
+            with clock.set_to(loss + timedelta(seconds=observed)):
+                publish(recovered, tmp_path / "next-cutoff", backup_key, recovered_files, lambda: {}, store_key=key)
+    elapsed = time.monotonic() - began
+    local_service = loss + timedelta(seconds=elapsed)
+    _report("REH-2-local", {"label": "rehearsal, logic only; no operational qualification",
+                           "cutoff": clock.written(cutoff), "simulated_loss": clock.written(loss),
+                           "projected_local_service": clock.written(local_service),
+                           "L_minus_C_simulated_seconds": (loss - cutoff).total_seconds(),
+                           "local_restore_observation_seconds": round(elapsed, 6),
+                           "original_receipt_reconciled": True, "old_session_refused": True,
+                           "checked_reply_once": True, "second_checkpoint_written": True,
+                           "operational_clock_uncertainty_and_S_pending": True})
