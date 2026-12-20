@@ -360,9 +360,16 @@ def test_s45_browser_m1_m3_urgent_ack_retry_and_covered_correction(tmp_path,widt
             checked.value.save_as(tmp_path/"checked.docx")
             assert (tmp_path/"checked.docx").read_bytes().startswith(b"PK")
             _screenshot(second,f"S45-B-reissued-{width}")
-            first.get_by_label("Write to NM").fill("New instruction: prepare an unrelated instrument.")
-            first.get_by_role("button",name="Send").click()
-            expect(first.locator(".yours .words").last).to_have_text("New instruction: prepare an unrelated instrument.")
+            words="New instruction: prepare an unrelated instrument."
+            first.get_by_label("Write to NM").fill(words)
+            # A send may take several bounded receipt and current-view attempts on a busy runner.
+            with first.expect_response(lambda response:response.url.endswith("/api/messages")
+                                       and response.ok and response.request.post_data_json.get("words")==words,
+                                       timeout=30000):
+                first.get_by_role("button",name="Send").click()
+            expect(first.locator(".yours .words").last).to_have_text(words,timeout=30000)
+            entries=store.open(account=case.account,matter=old1)["entries"]
+            assert sum(entry.get("words")==words for entry in entries)==1
             assert accounts.allowance.balance(case.account)["available"]==0
             assert _outgoing(case.folder)==0 and not errors_a and not errors_b
             assert all(url.startswith(address+"/") for url in asked_a+asked_b)
