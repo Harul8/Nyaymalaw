@@ -13,7 +13,7 @@ import pytest
 from playwright.sync_api import expect
 
 from nm.front_door import accounts as account_rules
-from nm.shared import clock
+from nm.shared import clock, locking
 from tests.front_door.test_in_a_browser import browser  # noqa: F401 (fixture)
 from tests.registered import observe_private_document, register_if_new
 from tests.test_s2_invariants import _screenshot
@@ -82,23 +82,61 @@ def _entries(nm, matter):
 
 
 def _signed_out(page, private):
-    expect(page.get_by_role("heading", name="Sign in")).to_be_visible(timeout=20000)
+    again = page.locator("#again:visible")
+    sign_in = page.get_by_role("heading", name="Sign in", exact=True)
+    expect(again.or_(sign_in)).to_be_visible(timeout=25000)
+    if again.is_visible():
+        expect(page.locator("#work")).to_be_hidden()
+        expect(page.locator(".yours .words")).to_have_count(0)
+        expect(page.get_by_label("Write to NM")).to_have_value("")
+        expect(page.locator("body")).not_to_contain_text(private)
+        page.reload()
+    expect(sign_in).to_be_visible(timeout=20000)
     expect(page.locator("body")).not_to_contain_text(private)
+
+
+def _handover(device, first, matter, private, sign_in):
+    second = device.tab(f"/app#{matter}")
+    expect(second.locator("#starting-status")).to_contain_text("already open in another tab")
+    expect(second.locator(".yours .words")).to_have_count(0)
+    expect(second.locator("body")).not_to_contain_text(private)
+    expect(first.locator(".yours .words")).to_have_text([private])
+    # The accepted design permits one private tab at a time. The ordinary
+    # sign-out retires its authority, after which a second tab can sign in.
+    first.get_by_role("button", name="Sign out").click()
+    _signed_out(first, private)
+    second.wait_for_function('async () => !(await navigator.locks.query()).held.some(one => one.name === "nm-private-document")')
+    second.get_by_role("link", name="Retry connection").click()
+    expect(second.get_by_role("heading", name="Sign in")).to_be_visible()
+    sign_in(second)
+    second.goto(device.address + f"/app#{matter}")
+    expect(second.locator(".yours .words")).to_have_text([private], timeout=15000)
+    expect(first.locator("body")).not_to_contain_text(private)
+    return second, first
 
 
 def _every_row_text(nm):
     found = []
-    with nm.nm.accounts._database.reading() as db:
+    accounts = nm.nm.accounts
+    with accounts._database.reading() as db:
         tables = [row[0] for row in db.execute(
-            "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'")]
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'accounts' AND table_type = 'BASE TABLE'")]
+        assert "password" in tables
         for table in tables:
-            found.extend(str(row[0]) for row in db.execute(f'SELECT row_to_json(t)::text FROM "{table}" t'))
+            assert table.isidentifier()
+            found.extend(str(row[0]) for row in db.execute(f'SELECT row_to_json(t)::text FROM accounts."{table}" t'))
+        rows = db.execute("SELECT account, credential FROM accounts.password").fetchall()
+        assert len(rows) == 1
+        row = rows[0]
+        verifier = accounts._key.unlock(row["credential"], f"accounts/{row['account']}/password")
+        assert verifier.startswith("$argon2id$")
+        locking.verify_password(NEW.encode(), verifier)
     return "\n".join(found)
 
 
 @pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)], ids=["computer", "phone"])
 def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verifier(served, browser, width, height, capfd):
-    nm = served(working=False)
+    nm = served(working=False, password_only=True)
     devices = []
 
     def device():
@@ -110,26 +148,29 @@ def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verif
     google = device()
     g1 = google.tab()
     _provider(g1, "Google", "first.advocate@example.com")
-    g_matter = _send(g1, "T34-GOOGLE private note about a boundary wall.")
-    g2 = google.tab(f"/app#{g_matter}")
-    expect(g2.locator(".yours .words")).to_have_text(["T34-GOOGLE private note about a boundary wall."], timeout=15000)
+    google_note = "T34-GOOGLE private note about a boundary wall."
+    g_matter = _send(g1, google_note)
+    g1, g2 = _handover(google, g1, g_matter, google_note,
+                       lambda page: _provider(page, "Google", "first.advocate@example.com"))
 
     microsoft = device()
     m1 = microsoft.tab()
     _provider(m1, "Microsoft", "second.advocate@example.com")
-    m_matter = _send(m1, "T34-MICROSOFT private note about a lease.")
-    m2 = microsoft.tab(f"/app#{m_matter}")
-    expect(m2.locator(".yours .words")).to_have_text(["T34-MICROSOFT private note about a lease."], timeout=15000)
-    expect(m2.locator("body")).not_to_contain_text("T34-GOOGLE")
+    microsoft_note = "T34-MICROSOFT private note about a lease."
+    m_matter = _send(m1, microsoft_note)
+    m1, m2 = _handover(microsoft, m1, m_matter, microsoft_note,
+                       lambda page: _provider(page, "Microsoft", "second.advocate@example.com"))
+    expect(m1.locator("body")).not_to_contain_text("T34-GOOGLE")
 
     password = device()
     p1 = password.tab("/")
     _create_password_account(p1)
     _password_sign_in(p1, OLD)
-    p_matter = _send(p1, "T34-PASSWORD private note about a cheque.")
-    p2 = password.tab(f"/app#{p_matter}")
-    expect(p2.locator(".yours .words")).to_have_text(["T34-PASSWORD private note about a cheque."], timeout=15000)
-    _screenshot(p2, f"S31-T34-two-tabs-{width}")
+    password_note = "T34-PASSWORD private note about a cheque."
+    p_matter = _send(p1, password_note)
+    p1, p2 = _handover(password, p1, p_matter, password_note,
+                       lambda page: _password_sign_in(page, OLD))
+    _screenshot(p1, f"S31-T34-two-tabs-{width}")
 
     # Revoke one device while its stream is open; the other device stays usable.
     other = device()
@@ -137,6 +178,8 @@ def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verif
     _provider(o1, "Google", "first.advocate@example.com")
     o1.goto(nm.address + f"/app#{g_matter}")
     expect(o1.locator(".yours .words")).to_have_count(1, timeout=15000)
+    revoked_session, permitted_session = other.session(), google.session()
+    assert nm.nm.accounts.who(revoked_session) and nm.nm.accounts.who(permitted_session)
     g1.get_by_role("button", name="Profile").click()
     expect(g1.get_by_role("heading", name="Signed-in sessions")).to_be_visible()
     revoke = g1.get_by_role("button", name="Revoke other session")
@@ -145,7 +188,8 @@ def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verif
     g1.get_by_role("button", name="Revoke this session").click()
     expect(g1.locator("#account-security [role=status]")).to_contain_text("Change saved.")
     _signed_out(o1, "T34-GOOGLE")
-    assert nm.nm.accounts.who(other.session()) is None if other.session() else True
+    assert nm.nm.accounts.who(revoked_session) is None
+    assert nm.nm.accounts.who(permitted_session)
     g1.get_by_role("button", name="Back to your work").click()
     before = _entries(nm, g_matter)
     g1.goto(nm.address + f"/app#{g_matter}")
@@ -162,8 +206,15 @@ def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verif
         live = mixed.tab()
         _provider(live, live_method, live_who)
         signed = mixed.session()
-        stale.get_by_role("link", name=stale_who).click()
-        expect(stale.get_by_role("alert")).to_have_text("Signing in did not finish. Please try again.")
+        assert nm.nm.accounts.who(signed)
+        with stale.expect_response(lambda response: "/sign-in/return?" in response.url) as refusal:
+            stale.get_by_role("link", name=stale_who).click()
+        assert refusal.value.status == 303
+        assert refusal.value.headers["location"] == "/app?sign-in=did-not-finish"
+        # The live view still owns this browser's private tab. The stale
+        # callback's failure cannot open a second view merely to show its alert.
+        expect(stale.locator("#starting-status")).to_contain_text("already open in another tab")
+        expect(stale.locator(".yours .words")).to_have_count(0)
         assert mixed.session() == signed
         live.reload()
         expect(live.get_by_role("heading", name="Start a matter")).to_be_visible()
@@ -175,19 +226,25 @@ def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verif
     stale_form.get_by_label("Password", exact=True).fill(OLD)
     p1.get_by_role("button", name="Profile").click()
     p1.get_by_role("button", name="Change password").click()
-    p1.get_by_label("New password").fill(NEW)
+    p1.get_by_label("New password", exact=True).fill(NEW)
     p1.get_by_label("Repeat new password").fill(NEW)
     p1.get_by_label("Current password").fill(OLD)
     p1.get_by_role("button", name="Confirm change").click()
     expect(p1.locator("#account-security [role=status]")).to_contain_text("Change saved.")
     stale_form.get_by_role("button", name="Sign in", exact=True).click()
+    expect(stale_form.get_by_role("alert")).to_contain_text("The email address or password is incorrect.")
     expect(stale_form.get_by_role("heading", name="Start a matter")).to_have_count(0)
     expect(stale_form.locator("body")).not_to_contain_text("T34-PASSWORD")
     _password_sign_in(stale_form, NEW)
 
-    # Local state lost while the earlier screen stays visible: nothing saved, nothing disclosed, ordinary re-entry.
+    # Authentication state lost while the earlier screen stays visible:
+    # retain independent private-document context for positive retirement.
+    # Losing that continuity cookie as well must hold, not falsely clear.
     expect(m1.locator(".yours .words")).to_have_text(["T34-MICROSOFT private note about a lease."])
-    microsoft.context.clear_cookies()
+    continuity = next(one["value"] for one in microsoft.context.cookies() if one["name"] == "__Host-nm-private")
+    microsoft.context.clear_cookies(name="__Host-nm")
+    assert microsoft.session() is None
+    assert any(one["name"] == "__Host-nm-private" and one["value"] == continuity for one in microsoft.context.cookies())
     before = _entries(nm, m_matter)
     m1.get_by_label("Write to NM").fill("T34-MICROSOFT after state loss.")
     m1.get_by_role("button", name="Send").click()
@@ -201,12 +258,14 @@ def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verif
     _screenshot(m2, f"S31-T34-reentry-{width}")
 
     # Session limits: idle beyond the longest gap ends a session; the longest session ends even when used.
-    idle = password.session()
+    # A password change ends the original session. Use the fresh permitted
+    # password session rather than mistaking a revoked one for an idle timeout.
+    idle = next((one["value"] for one in stale_form.context.cookies() if one["name"] == "__Host-nm"), None)
     assert nm.nm.accounts.who(idle)
     with clock.set_to(clock.now() + account_rules.LONGEST_WITHOUT_USE + timedelta(seconds=5)):
         assert nm.nm.accounts.who(idle) is None
-        p2.reload()
-        _signed_out(p2, "T34-PASSWORD")
+        stale_form.reload()
+        _signed_out(stale_form, "T34-PASSWORD")
     used = google.session()
     start = clock.now()
     step = account_rules.LONGEST_WITHOUT_USE - timedelta(minutes=5)
