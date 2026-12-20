@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import secrets
+from collections import Counter
 from contextlib import closing
 
 from playwright.sync_api import expect
@@ -124,13 +125,16 @@ def register(accounts, secret: str, name: str = "Asha Rao", declaration: str = "
 class PrivateRegistrationEvidence:
     """Allow only a witnessed prior-view hold during the real browser transition."""
 
-    def __init__(self, home, *pages):
+    def __init__(self, home, *pages, prior_controls=()):
         self.register = home + "/api/continuity/register"
         self.home = home
         self.registered = {}
         self.private_requests = set()
         self.seen = set()
         self.pending_transition = False
+        self.prior_controls = frozenset(prior_controls)
+        self.controls = []
+        self.pending_controls = Counter()
         for index, page in enumerate(pages):
             page.on("request", lambda request, index=index: self.observe_request(index, request))
             page.on("response", lambda response, index=index: self.observe_response(index, response))
@@ -139,6 +143,14 @@ class PrivateRegistrationEvidence:
         document = request.headers.get("x-nm-document")
         if document and request.url.startswith(self.home + "/api/"):
             self.private_requests.add((index, document))
+        if request.method == "POST" and request.url.startswith(self.home + "/api/continuity/"):
+            action = request.url.removeprefix(self.home + "/api/continuity/")
+            if action in self.prior_controls:
+                # Continuity controls carry the document in the body, unlike
+                # ordinary private reads. Keep actual browser observations.
+                fields = request.post_data_json
+                if isinstance(fields, dict) and isinstance(fields.get("document"), str):
+                    self.controls.append((index, action, fields))
 
     def observe_response(self, index, response):
         if response.url == self.register and response.request.method == "POST" and response.status == 200:
@@ -151,6 +163,7 @@ class PrivateRegistrationEvidence:
         # the actual browser-issued requests and the independent retirement
         # and successor positions, not a timing-dependent HTTP status.
         key = locking.find(root / installation.KEY)
+        recovered = set()
         with closing(installation.open_rehearsal_positions(root)) as positions:
             for head in positions.heads("private-membership/"):
                 history = positions.history(head.scope)
@@ -162,17 +175,24 @@ class PrivateRegistrationEvidence:
                         hashes = {key.fingerprint("private document", document): document for document in documents}
                         previous = hashes.get(old["document"])
                         if previous and new["document"] in hashes and (index, previous) in self.private_requests:
-                            return True
-        return False
+                            recovered.add((index, previous))
+        controls = Counter("H62 " + action for index, action, fields in self.controls
+                           if (index, fields["document"]) in recovered)
+        return bool(recovered) and not (self.pending_controls - controls)
 
     def checked_log(self, log, db, table, root, *, defer_transition=False):
         source, first = inspect.getsourcelines(PrivateAccess.member)
         line = next(first + index for index, words in enumerate(source) if 'kind="PriorPrivateView"' in words)
         place = f"nm/front_door/private_access.py:{line} in member"
-        rows = [event for event, where in db.execute(f"""SELECT event,place FROM {table}
-                WHERE step IN ('H62 register','H65 issue') AND edge='end' AND outcome='failed'
+        control_steps = {"H62 " + action for action in self.prior_controls}
+        allowed_steps = {"H62 register", "H65 issue"} | control_steps
+        prior = [(event, step) for event, step, where in db.execute(f"""SELECT event,step,place FROM {table}
+                WHERE edge='end' AND outcome='failed'
                 AND code='store.busy' AND part='front door' AND error='Failure'""")
                 if where == place and event not in self.seen]
+        if self.prior_controls:
+            assert all(step in allowed_steps for _, step in prior), prior
+        rows = [(event, step) for event, step in prior if step in allowed_steps]
         expected = f"web server: FAILED store.busy (Failure at {place})"
         matched, rest = [], []
         for line in log.splitlines():
@@ -181,7 +201,10 @@ class PrivateRegistrationEvidence:
                 matched.append(portion)
             else:
                 rest.append(line)
-        assert len(matched) == len(rows), (log, rows)
+        assert len(matched) == len(rows), (log, prior)
+        if self.prior_controls and rows:
+            print("Reconciled prior-document failures:", dict(Counter(step for _, step in rows)))
+        self.pending_controls.update(step for _, step in rows if step in control_steps)
         self.pending_transition = self.pending_transition or bool(matched)
         # During controlled source shutdown the old document is retired, but
         # the successor cannot register until the restored target starts.
@@ -189,5 +212,6 @@ class PrivateRegistrationEvidence:
         if self.pending_transition and not defer_transition:
             assert self.recovered_transition(root), "The prior private document's retirement and successor were not witnessed."
             self.pending_transition = False
-        self.seen.update(rows)
+            self.pending_controls.clear()
+        self.seen.update(event for event, _ in rows)
         return "\n".join(rest)

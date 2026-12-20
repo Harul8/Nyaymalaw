@@ -735,7 +735,7 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
     with sync_playwright() as play, play.chromium.launch() as browser:
         first_context, first, first_urls, first_errors = _fresh(browser, home)
         second_context, second, second_urls, second_errors = _fresh(browser, home)
-        private = PrivateRegistrationEvidence(home, first, second)
+        private = PrivateRegistrationEvidence(home, first, second, prior_controls=("reveal", "confirm"))
         with _target_pair(cluster, root, port, alternate, private=private, busy_step="run" if force_busy else None,
                           defer_transition=True):
             for page, person in ((first, "first"), (second, "second")):
@@ -848,12 +848,27 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
                 # unreconciled private document or wait on a full load event.
                 address = page.url
                 document_key = locking.find(root / installation.KEY)
-                documents = {document_key.fingerprint("private document", document)
+                documents = {document_key.fingerprint("private document", document): document
                              for document in private.registered[index]}
                 with closing(installation.open_rehearsal_positions(root)) as positions, cluster.admin(cluster.database) as db:
                     old, = [head for head in positions.heads("private-membership/")
                             if head.payload["state"] == "active" and head.payload["document"] in documents]
                     scope = (old.scope.removeprefix("private-membership/"), old.payload["generation"], old.payload["document"])
+                    if index == 0:
+                        # Capture an actual earlier presentation for an explicit
+                        # stale-control probe after the usual browser reopen.
+                        prior = None
+                        for page_index, action, fields in reversed(private.controls):
+                            if (page_index != index or action != "reveal" or set(fields) != {"document", "delivery"}
+                                    or fields["document"] != documents[old.payload["document"]]):
+                                continue
+                            delivery = fields["delivery"]
+                            if (positions.read("private-issue/" + delivery) is not None
+                                    and db.execute("SELECT 1 FROM accounts.private_issue WHERE id=%s AND matter_issue=1",
+                                                   (delivery,)).fetchone()):
+                                prior = fields
+                                break
+                        assert prior is not None, "The earlier matter's actual reveal was not observed"
                     assert page.goto(home + "/", wait_until="domcontentloaded").ok
                     expect(page.get_by_role("heading", level=1, name="Research, advice and drafts for advocates.")).to_be_visible()
                     expect(page.locator("body")).not_to_contain_text(matter)
@@ -876,6 +891,30 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
                     assert successor.payload["document"] != old.payload["document"]
                     assert successor.payload["document"] in {document_key.fingerprint("private document", document)
                                                             for document in private.registered[index]}
+                    if index == 0:
+                        delivery = prior["delivery"]
+                        issue = positions.read("private-issue/" + delivery)
+                        outcome = positions.read("private-issue-outcome/" + delivery)
+                        assert issue is not None
+                        local = db.execute("SELECT consumed,revealed,confirmed FROM accounts.private_issue WHERE id=%s",
+                                           (delivery,)).fetchone()
+                        assert local is not None and local[:2] == (1, 1)
+                        for action in ("reveal", "confirm"):
+                            # Simulate a delayed control from the retired browser
+                            # document. Both exact failures must be recorded.
+                            response = page.evaluate("""async ({action, fields}) => {
+                                const reply = await fetch("/api/continuity/" + action, {
+                                    method: "POST", headers: {"Content-Type": "application/json"},
+                                    body: JSON.stringify(fields)
+                                });
+                                return [reply.status, await reply.json()];
+                            }""", {"action": action, "fields": prior})
+                            assert response == [503, {"told": "NM is busy. Please try again in a moment."}]
+                        assert positions.read(old.scope) == successor
+                        assert positions.read("private-issue/" + delivery) == issue
+                        assert positions.read("private-issue-outcome/" + delivery) == outcome
+                        assert db.execute("SELECT consumed,revealed,confirmed FROM accounts.private_issue WHERE id=%s",
+                                          (delivery,)).fetchone() == local
 
             reopen(first, 0, M1)
             expect(first.locator(".nms .reply")).to_have_count(1)
