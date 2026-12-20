@@ -266,3 +266,112 @@ def test_fxb3_a_turn_that_stays_contended_pauses_in_plain_words_and_continue_com
     assert seen.count("NM has paused. NM is busy. Please try again in a moment.") == 1, "one pause, at the limit"
     # Seven runs of the turn (six returns, then the pause), each ending in a reply save that tried three times.
     assert attempts == 7 * 3, attempts
+
+
+# ------------------------------------------------------------------------- FX-B4 · D5, writes take turns, M3 and M7 ---
+
+def test_fxb4_d5_two_advocates_and_a_burst_send_at_once_and_every_message_is_admitted_first_time(served, person, monkeypatch):
+    """Owner decision D5: NM's writes take turns. Two advocates send the pack's opening requests (M3, M7) through the page at
+    the same moment as ten other registered accounts; every message is admitted at its first try, nobody is told NM is busy,
+    each reply is its own, and a reload while waiting shows the one message and then its one reply.
+
+    Amended after independent review (D5-R2, S5): a test write holds the matters write turn until the ten burst sends and both
+    pages' sends are queued behind it (at most 2 s), so the page sends really meet the burst; the M7 reply is slowed so that
+    the reload comes while its turn still waits or works."""
+    def script(call):
+        material = str(call["material"])
+        if "computation worksheet" in material:
+            time.sleep(3.0)
+            return hand_in("A scripted stand-in reply for the M7 rehearsal.")
+        time.sleep(0.5)
+        if "designer" in material:
+            return hand_in("A scripted stand-in reply for the M3 rehearsal.")
+        return hand_in(REPLY)
+    nm = served(script)
+    database = nm.nm.kept._database
+    queued_by, real_turn, lock = [], database._write_turn, threading.Lock()
+
+    def write_turn(end):
+        # Who found the matters write turn taken: the burst's threads, the worker, or the web server answering a page.
+        if database._write_lock.locked() and not getattr(database._here, "write_turn", False):
+            one = threading.current_thread()
+            with lock:
+                queued_by.append("burst" if one.name.startswith("burst-") else "worker" if one is nm.nm.worker else "web")
+        return real_turn(end)
+    monkeypatch.setattr(database, "_write_turn", write_turn)
+    holding, letting_go = threading.Event(), threading.Event()
+
+    def hold(transaction):
+        transaction.execute("SELECT 1")
+        holding.set()
+        letting_go.wait(3)
+        return "held"
+    holder = threading.Thread(target=lambda: database.write(hold), daemon=True)
+    first = person(nm)
+    second = person(nm, code="second-advocate")
+    seen = {"first": [], "second": []}
+    keeps = {"first": _watch(first, seen["first"]), "second": _watch(second, seen["second"])}
+    accounts = [_registered(nm, i) for i in range(10)]
+    tries, refused = [], []
+    start = threading.Barrier(len(accounts) + 1)
+
+    def burst(i, account):
+        start.wait(10)
+        try:
+            sent = nm.nm.store.send(account=account, matter="new", expected_revision=0, request=identifiers.new("request"),
+                                    words=f"BURST-{i}. An invented question for the rehearsal.")
+            with lock:
+                tries.append((account, sent["matter"]))
+        except Failure as error:
+            with lock:
+                refused.append((i, error.code, error.kind))
+    others = [threading.Thread(target=burst, args=(i, account), name=f"burst-{i}") for i, account in enumerate(accounts)]
+    for one in others:
+        one.start()
+    first.get_by_label("Write to NM").fill(M3_ASK)
+    second.get_by_label("Write to NM").fill(M7_ASK)
+    holder.start()
+    assert holding.wait(10), "the test write never took the matters write turn"
+    start.wait(10)
+    first.get_by_role("button", name="Send").click()
+    second.get_by_role("button", name="Send").click()
+    held_from, gathered = time.perf_counter(), False
+    while time.perf_counter() - held_from < 2.0:
+        with lock:
+            gathered = queued_by.count("burst") >= 10 and queued_by.count("web") >= 2
+        if gathered:
+            break
+        time.sleep(0.02)
+    held_for = time.perf_counter() - held_from
+    letting_go.set()
+    holder.join(10)
+    with lock:
+        behind = {kind: queued_by.count(kind) for kind in ("burst", "web", "worker")}
+    counts = dict(database.write_turn_counts)
+    print("FX-B4 queued behind the held write turn", behind, "held for", round(held_for, 3), "write turn counts", counts)
+    assert gathered, f"the page sends and the burst did not all queue for the write turn within 2 s: {behind}"
+    expect(second.locator(".yours .words")).to_have_text([M7_ASK], timeout=15_000)
+    expect(second.locator(".nms .reply")).to_have_count(0)  # the reload below comes while the M7 turn still waits or works
+    second.reload()  # refresh while the turn waits or runs
+    expect(second.locator(".yours .words")).to_have_text([M7_ASK])
+    keeps["second"] = _watch(second, seen["second"])
+    expect(first.locator(".nms .reply p")).to_have_text(["A scripted stand-in reply for the M3 rehearsal."], timeout=90_000)
+    expect(second.locator(".nms .reply p")).to_have_text(["A scripted stand-in reply for the M7 rehearsal."], timeout=90_000)
+    for name, keep in keeps.items():
+        keep()
+    _shot(first, "B4-first-M3", ".nms .reply")
+    _shot(second, "B4-second-M7", ".nms .reply")
+    for one in others:
+        one.join(30)
+    for page in (first, second):
+        expect(page.locator(".yours")).to_have_count(1)
+        expect(page.locator(".nms .reply")).to_have_count(1)
+        expect(page.get_by_text("NM is busy")).to_have_count(0)
+        page.reload()
+        expect(page.locator("#conversation > li")).to_have_count(2)
+        person.check(page)
+    finished = [_settled(nm, account, matter) for account, matter in tries]
+    print("FX-B4 progress lines seen", seen, "burst admitted", len(tries), "refused", refused, "finished", finished)
+    assert not refused and len(tries) == 10, f"every burst message admitted at its first try: {refused}"
+    assert all(state == "done" for state in finished), finished
+    assert not any(line.startswith("NM has paused") for lines in seen.values() for line in lines), seen

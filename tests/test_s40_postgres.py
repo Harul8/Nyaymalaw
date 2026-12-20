@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from datetime import timedelta
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event, Thread
 
 import psycopg
 import pytest
@@ -26,7 +26,7 @@ from nm.records.journal import Journal, deadline
 from nm.shared import clock, identifiers, locking, rehearsal
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
-from nm.shared.postgres import AREAS
+from nm.shared.postgres import AREAS, Postgres
 from tests.pg_rehearsal import Cluster, _grant_runner_access, _inventory, import_synthetic, publish, restore, temporary_cluster
 from tests.pg_process import event_witness
 from tests.test_programs import a_free_port, gone
@@ -128,7 +128,16 @@ def test_restricted_login_and_wrong_key(target, monkeypatch):
         cluster.open("accounts", key)
 
 
-def test_concurrent_cards(target):
+def _write_turns(monkeypatch, mode):
+    """D5-R2 (FX-23, independent review S6): DR-038 section 4 sets two writers against each other at every step. With write
+    turns on, NM's writers take turns; with them off (a switch only a test may use) the same races meet inside PostgreSQL."""
+    if mode == "write turns off":
+        monkeypatch.setattr(Postgres, "write_turns", False)
+
+
+@pytest.mark.parametrize("mode", ["write turns on", "write turns off"])
+def test_concurrent_cards(target, mode, monkeypatch):
+    _write_turns(monkeypatch, mode)
     _, _, accounts, kept, store, body, receipt, _ = target
     actor = body["account"]
     claim = lambda _: store.claim(account=actor, turn=receipt["turn"], worker=identifiers.new("job"), seconds=60)
@@ -147,13 +156,16 @@ def test_concurrent_cards(target):
     assert len(store.waiting()["turns"]) == 2
     tokens = _race(lambda _: accounts.enter("google", "synthetic-owner", EMAIL, confirmed=True, issuer=ISSUERS["google"]))
     assert all(accounts.who(secret) == actor for secret in tokens)
-    print("Observed concurrent retry SQLSTATEs", kept._database.retries)
+    print("Observed concurrent retry SQLSTATEs", mode, kept._database.retries)
 
 
 @pytest.mark.parametrize("deadlock", [True, False])
-def test_real_serialization_and_deadlock(target, deadlock):
+def test_real_serialization_and_deadlock(target, deadlock, monkeypatch):
     _, _, _, kept, store, body, receipt, _ = target
     db = kept._database
+    # D5-R1, FX-23: correctness does not rest on write turns. With them off on this one store (a switch only a test may use), two
+    # writers meet inside one write and PostgreSQL's serializable checks alone keep the data right, as before D5.
+    monkeypatch.setattr(db, "write_turns", False)
     other = store.send(**_new(body["account"], "Opposite lock order"))
     ids = [receipt["matter"], other["matter"]]
     prior_retries = db.retries.copy()
@@ -941,7 +953,122 @@ def test_it37_target_pair_reversal_during_unacknowledged_submit(target, tmp_path
         assert db.execute("SELECT DISTINCT model FROM records.event WHERE model IS NOT NULL").fetchall() == [("stand-in",)]
 
 
-def test_race_append_reply_and_deletion(target):
+def _increments(db, ids):
+    select = "SELECT changes FROM matter WHERE id = ?"
+    with db.reading() as current:
+        return tuple(current.execute(select, (matter,)).fetchone()[0] for matter in ids)
+
+
+def test_fx23_a_writer_without_turns_clashes_with_one_holding_its_turn_and_both_commit(target):
+    """D5-R1, FX-23: a writer that takes no write turn (as an older program, an administrator or a test would) clashes with NM's
+    write holding its turn. PostgreSQL detects the clash, the loser retries, and both increments are kept."""
+    _, _, _, kept, store, body, receipt, _ = target
+    db = kept._database
+    bypass = Postgres(db._target, db._shape, db._key)
+    bypass.write_turns = False
+    try:
+        ids = [receipt["matter"]]
+        before = _increments(db, ids)
+        prior = {name: one.retries.copy() for name, one in (("turn", db), ("bypass", bypass))}
+        calls, gate = [0, 0], Barrier(2, timeout=5)
+
+        def operation(n):
+            def increment(tx):
+                calls[n] += 1
+                tx.execute("SELECT changes FROM matter WHERE id = ?", (ids[0],)).fetchone()
+                if calls[n] == 1:
+                    gate.wait()
+                tx.execute("UPDATE matter SET changes = changes + 1 WHERE id = ?", (ids[0],))
+            (db if n == 0 else bypass).write(increment)
+        _race(operation)
+        observed = {name: {code: count - prior[name][code] for code, count in one.retries.items()}
+                    for name, one in (("turn", db), ("bypass", bypass))}
+        print("FX-23 writer without turns against a write-turn holder: retries", observed, "attempts", calls)
+        assert _increments(db, ids) == (before[0] + 2,)
+        assert sum(one["40001"] for one in observed.values()) == 1, "a real clash was met and retried"
+        assert sorted(calls) == [1, 2]
+    finally:
+        bypass.close()
+
+
+@pytest.mark.parametrize("deadlock", [True, False])
+def test_fx23_with_write_turns_the_same_races_keep_the_same_outcome_without_a_clash(target, deadlock):
+    """D5-R1, FX-23: the writers of the test above, both NM's, take turns: the same increments, and no clash at all."""
+    _, _, _, kept, store, body, receipt, _ = target
+    db = kept._database
+    assert db.write_turns is True
+    other = store.send(**_new(body["account"], "Opposite lock order"))
+    ids = [receipt["matter"], other["matter"]]
+    before, prior, calls = _increments(db, ids), db.retries.copy(), [0, 0]
+    update = "UPDATE matter SET changes = changes + 1 WHERE id = ?"
+
+    def operation(n):
+        def increment(tx):
+            calls[n] += 1
+            tx.execute("SELECT changes FROM matter WHERE id = ?", (ids[0],)).fetchone()
+            if deadlock:
+                tx.execute(update, (ids[n],))
+            tx.execute(update, (ids[1 - n] if deadlock else ids[0],))
+        db.write(increment)
+    _race(operation)
+    observed = {code: count - prior[code] for code, count in db.retries.items()}
+    print("FX-23 with write turns: retries", observed, "attempts", calls, "write turns", db.write_turn_counts)
+    assert _increments(db, ids) == (before[0] + 2, before[1] + (2 if deadlock else 0))
+    assert observed == {"40001": 0, "40P01": 0} and calls == [1, 1]
+
+
+def test_fx25_a_stop_and_a_sign_in_complete_during_a_burst_of_writes(target, monkeypatch):
+    """D5-R1, FX-25: on real PostgreSQL (accounts, matters and records), while ten threads send to the matters area, a Stop is
+    acknowledged and a sign-in completes. Both take a Windows exclusion and then write; no exclusion's wait runs out (that
+    would be `store.busy` without a kind) and the longest exclusion hold is reported."""
+    cluster, key, accounts, kept, store, body, receipt, session = target
+    actor = body["account"]
+    holds, real = [], locking.issue_exclusion_for_ref
+
+    @contextmanager
+    def timed(reference):
+        with real(reference):
+            began = time.perf_counter()
+            try:
+                yield
+            finally:
+                holds.append(time.perf_counter() - began)
+    monkeypatch.setattr(locking, "issue_exclusion_for_ref", timed)
+    going, sent, refused = Event(), [], []
+
+    def burst(n):
+        while not going.is_set() and len(sent) < 200:
+            try:
+                sent.append(store.send(**_new(actor, f"Burst {n}"))["matter"])
+            except Failure as error:
+                refused.append((error.code, error.kind))
+    threads = [Thread(target=burst, args=(n,), daemon=True) for n in range(10)]
+    for one in threads:
+        one.start()
+    time.sleep(0.3)
+    before = store.open(account=actor, matter=receipt["matter"])
+    began = time.perf_counter()
+    stopped = store.control(account=actor, matter=receipt["matter"], turn=receipt["turn"], expected_change=before["turn_change"],
+                            expected_revision=1, action="stop", request=identifiers.new("request"))
+    stop_took, began = time.perf_counter() - began, time.perf_counter()
+    secret = accounts.enter("google", "synthetic-owner", EMAIL, confirmed=True, issuer=ISSUERS["google"])
+    sign_in_took = time.perf_counter() - began
+    in_burst = len(sent)
+    going.set()
+    for one in threads:
+        one.join(30)
+    print("FX-25 Stop", stopped["state"], round(stop_took, 3), "s; sign-in", round(sign_in_took, 3), "s; burst sends", in_burst,
+          "refused", refused, "exclusion holds", len(holds), "longest", round(max(holds, default=0), 3), "s; write turns",
+          {"matters": kept._database.write_turn_counts, "accounts": accounts._database.write_turn_counts})
+    assert stopped["state"] == "stopped" and accounts.who(secret) == actor
+    assert not refused, "no send in the burst was refused"
+    assert in_burst > 10 and len(holds) >= 2, "the Stop and the sign-in ran during the burst, each under its exclusion"
+    assert max(holds) < 2.0, "no exclusion was held as long as another's wait for it"
+
+
+@pytest.mark.parametrize("mode", ["write turns on", "write turns off"])
+def test_race_append_reply_and_deletion(target, mode, monkeypatch):
+    _write_turns(monkeypatch, mode)
     cluster, key, accounts, kept, store, body, receipt, session = target
     actor = body["account"]
     started = time.perf_counter()
@@ -973,7 +1100,7 @@ def test_race_append_reply_and_deletion(target):
         assert inbox(2)["entries"][0]["words"] == "Correction"
         assert store.save_reply(**_answer(actor, turn, hold, 3, "Corrected"))["entry"] == "M4"
     assert [item["label"] for item in store.conversation(**scope)["entries"]] == ["M1", "M2", "M3", "M4"]
-    print("Racing writes elapsed ms", round((time.perf_counter() - started) * 1000), "retries", kept._database.retries)
+    print("Racing writes elapsed ms", mode, round((time.perf_counter() - started) * 1000), "retries", kept._database.retries)
     target_turn = receipt["turn"]
     ticket = dict(account=actor, turn=target_turn, worker=identifiers.new("job"), seconds=60)
     active = store.claim(**ticket)["hold"]

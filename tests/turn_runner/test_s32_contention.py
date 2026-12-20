@@ -325,13 +325,31 @@ def test_fx3_three_spaced_tries_inside_the_deadline_only_for_conflicts(kept, mon
     assert len(tries) == 1, "a duplicate is never replayed"
     waits.clear()
     monkeypatch.setattr(db, "pause", lambda seconds: (waits.append(seconds), time.sleep(seconds)))
+    # D5-R2 (independent review N2): the same deadline first on NM's own clock, so that its overshoot stays pinned as bounded:
+    # a cut measured with it can be off by one Windows tick (0.016 s) at most.
     tries = []
-    began = time.monotonic()
+    began = time.perf_counter()
     with pytest.raises(Failure) as raised:
-        db.write(lambda transaction: (tries.append(1), (_ for _ in ()).throw(psycopg.errors.SerializationFailure("forced"))),
-                 seconds=0.15)
-    took = time.monotonic() - began
-    print("FX-3 deadline 0.15 s: tries", len(tries), "waits", [round(one, 3) for one in waits], "took", round(took, 3))
+        db.write(lambda transaction: (tries.append(time.perf_counter() - began),
+                                      (_ for _ in ()).throw(psycopg.errors.SerializationFailure("forced"))), seconds=0.15)
+    took = time.perf_counter() - began
+    print("FX-3 deadline 0.15 s on NM's own clock: tries", len(tries), "began at", [round(one, 3) for one in tries],
+          "waits", [round(one, 3) for one in waits], "took", round(took, 3))
+    assert (raised.value.code, raised.value.kind) == ("store.busy", "Contention")
+    assert all(one < 0.2 for one in waits[1:]) and sum(waits) <= 0.15 + 0.016, "the waits stay within one tick of the deadline"
+    assert len(tries) <= 3 and took < 0.15 + 0.25, "no wait or try goes on past the deadline"
+    waits.clear()
+    # The shared clock reads Windows' tick count, which moves in steps of about 15.6 ms, so a cut measured with it can be off by
+    # up to one step. The deadline arithmetic itself is checked here on a precise clock (D5 run p6d5a: 0.05 + 0.104 = 0.154 s).
+    monkeypatch.setattr(postgres.clock, "running_seconds", time.perf_counter)
+    tries = []
+    began = time.perf_counter()
+    with pytest.raises(Failure) as raised:
+        db.write(lambda transaction: (tries.append(time.perf_counter() - began),
+                                      (_ for _ in ()).throw(psycopg.errors.SerializationFailure("forced"))), seconds=0.15)
+    took = time.perf_counter() - began
+    print("FX-3 deadline 0.15 s: tries", len(tries), "began at", [round(one, 3) for one in tries],
+          "waits", [round(one, 3) for one in waits], "took", round(took, 3))
     assert (raised.value.code, raised.value.kind) == ("store.busy", "Contention")
     assert waits[0] == 0.05 and len(waits) == 2 and waits[1] < 0.2, "the second wait is cut to the deadline"
     assert sum(waits) <= 0.15 and len(tries) <= 3 and took < 0.15 + 0.25, "no wait or try goes on past the deadline"
@@ -344,13 +362,13 @@ def test_fx3_three_spaced_tries_inside_the_deadline_only_for_conflicts(kept, mon
         started = []
 
         def transaction(mode, remaining):
-            started.append(time.monotonic())
+            started.append(time.perf_counter())
             return real_transaction(mode, remaining)
         monkeypatch.setattr(db, "_transaction", transaction)
         with monkeypatch.context() as frozen:
             if variant != "fixed":
                 frozen.setattr(postgres.clock, "running_seconds", lambda: 0.0)
-            began = time.monotonic()
+            began = time.perf_counter()
             with pytest.raises(Failure, match="store.busy"):
                 db.write(lambda transaction: (_ for _ in ()).throw(psycopg.errors.SerializationFailure("forced")), seconds=0.5)
         late = [round(one - began, 3) for one in started if one - began >= 0.5]

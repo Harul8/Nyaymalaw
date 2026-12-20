@@ -41,6 +41,9 @@ BROKEN = {
     "another part opens the matters file": ("nm/records/book.py", "Database(folder / 'matters.db', SHAPE)"),
     "locking of its own": ("nm/engine/lead.py", "from cryptography.fernet import Fernet"),
     "a part uses a program": ("nm/engine/lead.py", "from nm.worker import work"),
+    "write turns turned off": ("nm/front_door/accounts.py", "store._database.write_turns = False"),
+    "write turns turned off by name": ("nm/worker.py", "setattr(database, 'write_turns', False)"),
+    "a second advisory lock": ("nm/matter_store/turns.py", "db.execute('SELECT pg_advisory_xact_lock(1)')"),
 }
 
 

@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from contextlib import closing
+from types import SimpleNamespace
 from datetime import timedelta
 from pathlib import Path
 
@@ -102,7 +103,7 @@ def _report(name, values):
 
 
 @pytest.mark.parametrize("repeat", [1, 2, 3])
-def test_reh1_load_rotation_ledger_and_fair_wait_at_one_fifth_scale(contention, tmp_path, monkeypatch, repeat):
+def test_reh1_load_rotation_ledger_and_fair_wait_at_one_fifth_scale(contention, pg_stores, tmp_path, monkeypatch, repeat):
     monkeypatch.setenv("NM_P6_REPORT", str(tmp_path))
     kept = standin_store.make()
     store = matter_store.asked_by_card(kept)
@@ -172,16 +173,17 @@ def test_reh1_load_rotation_ledger_and_fair_wait_at_one_fifth_scale(contention, 
                 raise AssertionError(f"no reply for {tag}")
 
     started = time.monotonic()
-    senders = [threading.Thread(target=send, args=(account, 3)) for account in accounts]
-    for thread in senders:
-        thread.start()
-    time.sleep(0.2)
-    bursting = [threading.Thread(target=send, args=(account, 2)) for account in burst]
-    for thread in bursting:
-        thread.start()
-    for thread in senders + bursting:
-        thread.join(120)
-        assert not thread.is_alive()
+    with contention.sampling_sessions(pg_stores.cluster, kept._database._target.database):
+        senders = [threading.Thread(target=send, args=(account, 3)) for account in accounts]
+        for thread in senders:
+            thread.start()
+        time.sleep(0.2)
+        bursting = [threading.Thread(target=send, args=(account, 2)) for account in burst]
+        for thread in bursting:
+            thread.start()
+        for thread in senders + bursting:
+            thread.join(120)
+            assert not thread.is_alive()
     elapsed = time.monotonic() - started
     stopping.set()
     worker.join(30)
@@ -192,6 +194,13 @@ def test_reh1_load_rotation_ledger_and_fair_wait_at_one_fifth_scale(contention, 
                                                        "resent": ledger.resent, "refused": ledger.refused}, default=str))
     assert not ledger.refused, f"messages refused after the page's resends: {ledger.refused}"
     assert not ledger.paused, f"turns paused under the burst instead of waiting their turn: {ledger.paused}"
+    # D5-R1 (FX-19): no clash at all, and no send refused as busy at any try, the first included.
+    assert found["conflicts_total"] == 0, f"D5: NM's writes take turns and never clash {found}"
+    assert ledger.resent == 0, f"sends refused as busy at their first try: {ledger.resent}"
+    # D5-R2 (FX-19, review S3 and S7): the return layer and Continue must not hide a broken write turn. No lost paid answer
+    # was continued, no turn went back in line, no write-turn wait ran out, no write ran out of tries, no write-turn
+    # connection was opened again.
+    _nothing_hidden(found, runner.returned, ledger.continued)
     # Reconcile the window: every message the generator sent has exactly one reply, in its own matter, with its own tag.
     waits, per_account = [], {}
     for tag, sent in ledger.sent.items():
@@ -219,6 +228,8 @@ def test_reh1_load_rotation_ledger_and_fair_wait_at_one_fifth_scale(contention, 
         "wait_seconds": {"median": round(statistics.median(waits), 3), "max": round(max(waits), 3)},
         "per_account_mean_wait": {k: round(v, 3) for k, v in means.items()},
         "fairness_max_over_min_mean": round(max(means.values()) / max(min(means.values()), 1e-6), 2),
+        "write_turns": found["write_turns"], "sends": found["sends"], "sessions": found["sessions"],
+        "measured": found["measured"], "conflicts_total": found["conflicts_total"],
     })
     # Fairness at rehearsal scale: no account's mean wait is far beyond another's (owner thresholds pending, P-THRESHOLDS).
     assert max(means.values()) <= 10 * max(min(means.values()), CALL_SECONDS)
@@ -241,18 +252,12 @@ def _tagged_reader(call):
     return SEARCH if not call["rounds"] else OPEN if len(call["rounds"]) == 1 else decision("full")
 
 
-@pytest.mark.parametrize("repeat", [1, 2, 3])
-@pytest.mark.parametrize("setting", ["harness", "production"])
-def test_reh1_burst_of_first_messages_never_pauses_on_a_transient_store_conflict(contention, tmp_path, monkeypatch, setting, repeat):
-    """Reproducer (20 Dec 2026), amended after independent review (F-REH1-fix-expected.md, FX-1, FX-2, finding 3).
-
-    Twelve accounts send their first message at once; four places, two per account. Each send that the store refuses as busy
-    is resent with the same request, on the page's own schedule (owner decision D1). Expected: all twelve offered messages are
-    admitted exactly once; every turn ends done with [message, its own reply]; none paused or failed; contention was actually
-    present (a repeat without conflicts is inconclusive). Observed on the unfixed base: 60-96 conflicts (40001), 2-7 of the
-    accepted turns paused with store.busy, 0-3 sends refused."""
+def _burst(contention, pg_stores, monkeypatch, tmp_path, setting, repeat, *, one_thread=False, turns=True):
+    """Twelve accounts send their first message at once (the REH-1 burst), and the worker answers them."""
     monkeypatch.setenv("NM_P6_REPORT", str(tmp_path))
     kept = standin_store.make()
+    if not turns:
+        kept._database.write_turns = False  # a wrong control only
     store = matter_store.asked_by_card(kept)
     lead = Scripted(_tagged_lead)
     reader = Scripted(_tagged_reader, identity="stand-in-review")
@@ -275,11 +280,15 @@ def test_reh1_burst_of_first_messages_never_pauses_on_a_transient_store_conflict
     worker = threading.Thread(target=loop.run, args=(stopping,), daemon=True)
     worker.start()
     offered, admitted, refusals, lock = {}, {}, [], threading.Lock()
+    # D5-R2 (FX-19, review S8): the twelve senders start together, so the guard measures the store and not thread start-up.
+    together = None if one_thread else threading.Barrier(BURST)
 
     def first(i):
         account, request, tag = identifiers.new("user"), identifiers.new("request"), f"LOAD-b{i}-{repeat}"
         with lock:
             offered[tag] = account
+        if together is not None:
+            together.wait(10)
         for wait in (0.0, *PAGE_RESEND_SECONDS):
             time.sleep(wait)
             try:
@@ -294,23 +303,68 @@ def test_reh1_burst_of_first_messages_never_pauses_on_a_transient_store_conflict
             with lock:
                 admitted[tag] = (account, sent["matter"])
             return
-    threads = [threading.Thread(target=first, args=(i,)) for i in range(BURST)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(30)
-    deadline = time.monotonic() + 60
+    if one_thread:  # a wrong control: the same sends, one after another from one thread
+        threads = [threading.Thread(target=lambda: [first(i) for i in range(BURST)])]
+    else:
+        threads = [threading.Thread(target=first, args=(i,)) for i in range(BURST)]
     states = {}
-    while time.monotonic() < deadline:
-        states = {tag: store.open(account=a, matter=m) for tag, (a, m) in admitted.items()}
-        if all(one["turn"] in ("done", "paused", "failed") for one in states.values()):
-            break
-        time.sleep(POLL_SECONDS)
+    with contention.sampling_sessions(pg_stores.cluster, kept._database._target.database):
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(30 * (BURST if one_thread else 1))
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            states = {tag: store.open(account=a, matter=m) for tag, (a, m) in admitted.items()}
+            if all(one["turn"] in ("done", "paused", "failed") for one in states.values()):
+                break
+            time.sleep(POLL_SECONDS)
     stopping.set()
     kept.stop_waiting()
     worker.join(40)
     returned = dict(getattr(runner, "returned", {}))
-    found = contention.summary()
+    return SimpleNamespace(kept=kept, store=store, found=contention.summary(), offered=offered, admitted=admitted,
+                           refusals=refusals, states=states, pause_kinds=pause_kinds, returned=returned)
+
+
+def _nothing_hidden(found, returned, lost_paid_answers):
+    """D5-R2 (FX-19, independent review S3 and S7): what the return layer, the page's resend or Continue could otherwise hide."""
+    turns = found["write_turns"]
+    hidden = {"lost paid answers": list(lost_paid_answers), "turns returned to the line": sum(dict(returned).values()),
+              "write-turn waits that ran out": turns["ran_out"], "writes out of tries": found["exhausted"],
+              "write-turn connections opened again": turns["reconnects"]}
+    assert not any(hidden.values()), f"D5: nothing may be hidden behind a retry {hidden}"
+
+
+def _inconclusive(found):
+    """D5-R1, FX-19: why a burst did not show its sends arriving at the store at once, or None when it did."""
+    turns, sends = found["write_turns"], found["sends"]
+    if turns["deepest"] < 2 or sends["queued"] < BURST // 2 or sends["in_store_at_once"] < BURST // 2:
+        return (f"inconclusive: deepest queue {turns['deepest']}, sends that queued {sends['queued']} of {sends['writes']}, "
+                f"most sends in the store at once {sends['in_store_at_once']}")
+    return None
+
+
+@pytest.mark.parametrize("repeat", [1, 2, 3])
+@pytest.mark.parametrize("setting", ["harness", "production"])
+def test_reh1_burst_of_first_messages_never_pauses_on_a_transient_store_conflict(contention, pg_stores, tmp_path, monkeypatch,
+                                                                                setting, repeat):
+    """Reproducer (20 Dec 2026), amended after independent review (F-REH1-fix-expected.md, FX-1, FX-2, finding 3).
+
+    Twelve accounts send their first message at once; four places, two per account. Each send that the store refuses as busy
+    is resent with the same request, on the page's own schedule (owner decision D1). Expected: all twelve offered messages are
+    admitted exactly once; every turn ends done with [message, its own reply]; none paused or failed; contention was actually
+    present (a repeat without conflicts is inconclusive). Observed on the unfixed base: 60-96 conflicts (40001), 2-7 of the
+    accepted turns paused with store.busy, 0-3 sends refused.
+
+    Amended by owner decision D5 (20 Dec 2026, FX-19): NM's writes take turns, so the writes no longer clash and contention
+    shows as writes that queued for their turn. A repeat in which no write queued is inconclusive.
+
+    Amended after independent review (D5-R1, FX-19): the guard uses the store's own counters, and the run also asserts no
+    clash at all and no send refused as busy at any try, the first included."""
+    run = _burst(contention, pg_stores, monkeypatch, tmp_path, setting, repeat)
+    kept, store, found, offered, admitted = run.kept, run.store, run.found, run.offered, run.admitted
+    refusals, states, pause_kinds, returned = run.refusals, run.states, run.pause_kinds, run.returned
     _report(f"REH-1-burst-{setting}-{repeat}", {
         "label": "rehearsal, logic only; passes no S32 clause", "backend": "PostgreSQL 17.12 (test cluster)", "setting": setting,
         "offered": len(offered), "admitted": len(admitted), "refusals": refusals, **found,
@@ -318,8 +372,14 @@ def test_reh1_burst_of_first_messages_never_pauses_on_a_transient_store_conflict
         "paused_lost_paid_answer": sorted(turn for turn, kind in pause_kinds.items() if kind == "AnswerNotSaved"),
         "states": {tag: (one["turn"], one.get("code")) for tag, one in states.items()}})
     assert len(offered) == BURST
-    assert found["conflicts_total"] > 0, f"inconclusive: no contention observed in this repeat {found}"
+    # D5 (FX-19): the earlier guard required conflicts_total > 0; with writes taking turns, contention is writes that queued.
+    # D5-R1 (FX-19) supersedes the D5 guard `found["turns"]["queued"] > 0`, which one waiting write could satisfy.
+    assert not _inconclusive(found), f"{_inconclusive(found)} {found}"
+    assert found["conflicts_total"] == 0, f"D5: NM's writes take turns and never clash {found}"
+    assert not refusals, f"no send refused as busy at any try, the first included: {refusals}"
     assert sorted(admitted) == sorted(offered), f"offered but never admitted after the page's resends: {refusals}"
+    lost = sorted(turn for turn, kind in pause_kinds.items() if kind == "AnswerNotSaved")
+    _nothing_hidden(found, returned, lost)
     # Owner decision D3: a clash that loses a paid answer pauses for the advocate's Continue. It is counted, not hidden; any
     # other pause, and any turn left unfinished, fails.
     decided = {tag for tag, (a, m) in admitted.items()
@@ -332,6 +392,18 @@ def test_reh1_burst_of_first_messages_never_pauses_on_a_transient_store_conflict
         entries = store.conversation(account=account, matter=matter)["entries"]
         assert [one["whose"] for one in entries] == ["message", "reply"], (tag, entries)
         assert entries[0]["words"].startswith(tag + ".") and f"Reply for {tag} only." in entries[1]["words"], (tag, entries)
+
+@pytest.mark.parametrize("control", ["one sender thread", "write turns off"])
+def test_reh1_burst_guards_catch_their_wrong_controls(contention, pg_stores, tmp_path, monkeypatch, control):
+    """D5-R1, FX-19: the same burst sent from one thread is called inconclusive; with write turns off the burst clashes, which
+    the zero-conflict assertion would catch."""
+    run = _burst(contention, pg_stores, monkeypatch, tmp_path, "harness", 1, one_thread=control == "one sender thread",
+                 turns=control != "write turns off")
+    print("REH-1 burst wrong control", control, json.dumps(run.found, default=str))
+    if control == "one sender thread":
+        assert _inconclusive(run.found), "the guard calls a burst from one thread inconclusive"
+    else:
+        assert run.found["conflicts_total"] > 0, "the zero-conflict assertion catches writes that do not take turns"
 
 
 def _turn_of(kept, matter):

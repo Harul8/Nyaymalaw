@@ -6,6 +6,8 @@
 4. No part relies on another's inside (02, Q-9): a part uses another only through what that part offers.
 5. Nothing is loaded from the archive, or by a name worked out while NM runs.
 6. Only the matter store opens the matters file (docs/03_design/data.md, section 6), one place opens databases, and one place locks.
+7. NM's PostgreSQL writes always take turns (owner decision D5): only the store's adapter names the advisory lock or the switch
+   that turns write turns off, which a test alone may use.
 """
 from __future__ import annotations
 
@@ -29,6 +31,8 @@ STARTS_PROGRAMS = {"nm/start.py": "starts NM's own two programs",
 ONE_PLACE = {"psycopg": "nm/shared/postgres.py", "pypdfium2": "nm/paper_reader/__init__.py", "sqlite3": "nm/shared/database.py", "cryptography": "nm/shared/locking.py", "ctypes": "nm/shared/locking.py"}
 MATTERS_FILE, MATTER_STORE = "matters.db", "nm/matter_store/"
 CLOCK = "nm/shared/clock.py"
+#: Words only the PostgreSQL adapter may write: the lock that orders writers, and the test-only switch that turns it off (D5).
+WRITE_TURNS = ("pg_advisory", "write_turns")
 CLOCK_CALLS = frozenset({("datetime", "now"), ("datetime", "utcnow"), ("datetime", "today"), ("date", "today"), ("time", "time"),
                          ("time", "time_ns"), ("time", "localtime"), ("time", "gmtime"), ("time", "ctime"), ("time", "strftime")})
 #: What a part offers the others: the names in its own folder's `__init__`, and its cards.
@@ -63,6 +67,10 @@ def _problems(name: str, tree: ast.AST) -> Iterator[tuple[int, str]]:
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             if MATTERS_FILE in node.value and not name.startswith(MATTER_STORE):
                 yield node.lineno, "names the matters file, which only the matter store opens"
+            if any(one in node.value for one in WRITE_TURNS) and name != ONE_PLACE["psycopg"]:
+                yield node.lineno, "names the lock that orders PostgreSQL writers, which only the store's adapter uses"
+        elif isinstance(node, ast.Attribute) and node.attr == "write_turns" and name != ONE_PLACE["psycopg"]:
+            yield node.lineno, "turns PostgreSQL write turns on or off, which only a test may do"
         elif isinstance(node, ast.Call):
             yield from ((node.lineno, what) for what in _call_problems(name, node))
 

@@ -11,6 +11,7 @@ import socket
 import sqlite3
 import subprocess
 import tempfile
+import time
 from contextlib import closing, contextmanager
 from datetime import timedelta
 from pathlib import Path
@@ -502,7 +503,30 @@ class TestStores:
         return opened
 
     def release(self):
-        for one, opened in self.active:
+        active, self.active = self.active, []
+        for one, opened in active:
             opened.close()
+        dirty = []
+        for one, opened in active:
+            try:
+                _nothing_left(one, opened._target.area)
+            except AssertionError as left:
+                dirty.append(str(left))  # that database is not used again
+                continue
             self.available.append(one)
-        self.active.clear()
+        assert not dirty, dirty
+
+
+def _nothing_left(one, area):
+    """D5-R1, FX-28: before a test database is used again, the closed store has left no session and no write turn on it."""
+    until = time.monotonic() + 3
+    while True:
+        with one.admin(one.database) as db:
+            sessions = db.execute("SELECT count(*) FROM pg_stat_activity WHERE datname=%s AND usename=%s",
+                                  (one.database, "nm_" + area)).fetchone()[0]
+            locks = db.execute("SELECT count(*) FROM pg_locks WHERE locktype='advisory'"
+                               " AND database=(SELECT oid FROM pg_database WHERE datname=%s)", (one.database,)).fetchone()[0]
+        if (sessions, locks) == (0, 0) or time.monotonic() > until:
+            break
+        time.sleep(0.05)
+    assert (sessions, locks) == (0, 0), f"a closed {area} store left {sessions} sessions and {locks} advisory locks behind"
