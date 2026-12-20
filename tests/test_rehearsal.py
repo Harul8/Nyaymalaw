@@ -247,7 +247,8 @@ class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
         super().observe_request(index, request)
         document = request.headers.get("x-nm-document")
         if request.method == "GET" and document and request.url.startswith(self.home + "/api/"):
-            self.reads[request] = {"index": index, "document": document, "path": request.url.removeprefix(self.home)}
+            self.reads[request] = {"index": index, "document": document, "path": request.url.removeprefix(self.home),
+                                   "observed_at": time.time() * 1000}
 
     def observe_response(self, index, response):
         super().observe_response(index, response)
@@ -357,24 +358,30 @@ class _RehearsalPrivateEvidence(PrivateRegistrationEvidence):
                 if read.get("neutral") or aborted or closed:
                     matched.append((index, document, path))
             if not matched and step == "H65 issue":
-                # An already-started old progress stream can contain earlier
-                # valid frames. The later durable member refusal closes the
-                # stream without a further frame, even if Playwright never
-                # reports a terminal event after navigation.
+                # Navigation can discard every later browser event for an
+                # already requested progress stream. The actual request
+                # observation alone proves no denial: require the durable H65
+                # member refusal and the exact retirement/successor witness.
                 for read in self.reads.values():
                     index, document, path = read["index"], read["document"], read["path"]
                     witness = recovered.get((index, document))
-                    timing = read.get("timing", {})
-                    if (read.get("terminal") or read.get("status") != 200 or not path.split("?", 1)[0].endswith("/progress")
+                    progress = path.split("?", 1)[0]
+                    if (read.get("terminal") or not re.fullmatch(r"/api/matters/[^/]+/progress", progress)
                             or not witness or not witness["no_new_issue"] or not witness["no_new_reveal"]
-                            or witness["successor_at"] is None or not witness["retired_at"] <= point <= witness["successor_at"]
-                            or timing.get("startTime", 0) <= 0 or timing.get("responseStart", -1) < 0
-                            or timing["startTime"] + timing["responseStart"] > witness["retired_at"]):
+                            or witness["successor_at"] is None or not witness["retired_at"] <= point <= witness["successor_at"]):
                         continue
-                    matched.append((index, document, path))
+                    timing = read.get("timing", {})
+                    status = read.get("status")
+                    prior_response = (status == 200 and timing.get("startTime", 0) > 0 and timing.get("responseStart", -1) >= 0
+                                      and timing["startTime"] + timing["responseStart"] <= witness["retired_at"])
+                    observed = read.get("observed_at", 0)
+                    prior_request = status is None and 0 < observed < witness["retired_at"]
+                    if prior_response or prior_request:
+                        matched.append((index, document, path))
             if len({one[:2] for one in matched}) != 1:
                 observed_reads = [{"page": read["index"], "path": read["path"], "status": read.get("status"),
                                    "failure": read.get("failure"), "timing": read.get("timing"), "terminal": bool(read.get("terminal")),
+                                   "observed_at": read.get("observed_at"),
                                    "retirement_witness": recovered.get((read["index"], read["document"]))}
                                   for read in self.reads.values()]
                 raise AssertionError((event, step, place, at, "No unique observed retired document and successor", observed_reads))

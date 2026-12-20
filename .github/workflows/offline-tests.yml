@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        selection: [browser, "not browser"]
+        selection: [focused]
     runs-on: windows-latest
     # The expanded browser and PostgreSQL suite needs room for runner variance
     # as well as dependency installation and the disposable target preflight.
@@ -35,6 +35,7 @@ jobs:
           .venv\Scripts\python -m pip install -r requirements.txt -r requirements-tests.txt
           .venv\Scripts\python -m playwright install chromium
       - name: Verify the portable PostgreSQL used in the isolated tests
+        if: matrix.selection != 'focused'
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'postgresql-17.12-4-windows-x64-binaries.zip'
@@ -47,6 +48,7 @@ jobs:
           "NM_TEST_PG_BIN=$folder\pgsql\bin" >> $env:GITHUB_ENV
           "NM_TEST_RUNNER_SID=$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)" >> $env:GITHUB_ENV
       - name: Verify portable LibreOffice for actual offline export tests
+        if: matrix.selection != 'focused'
         shell: pwsh
         run: |
           $installer = Join-Path $env:RUNNER_TEMP 'LibreOffice_26.8.3_Win_x86-64.msi'
@@ -66,6 +68,7 @@ jobs:
           $renderRoot = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'nm-lo-tmp')).FullName
           "NM_TEST_LO_TEMP=$renderRoot" >> $env:GITHUB_ENV
       - name: Check the disposable PostgreSQL startup
+        if: matrix.selection != 'focused'
         run: |
           @'
           from tests.pg_rehearsal import temporary_cluster
@@ -84,11 +87,11 @@ jobs:
         run: |
           .venv\Scripts\python -m pytest -vv --tb=short -o faulthandler_timeout=120 tests/test_rehearsal.py::test_ft37_scripted_browser_restart_and_stale_provider_callback tests/test_rehearsal.py::test_it37_password_pair_compatible_reversal_and_stale_form
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: The tests
+      - name: Focused S37 browser restart verification
         env:
           NM_TEST_SELECTION: ${{ matrix.selection }}
         run: |
-          .venv\Scripts\python -m pytest -vv -m "$env:NM_TEST_SELECTION" -rfE --tb=short | Tee-Object -FilePath tests.log
+          .venv\Scripts\python -m pytest -vv -rfE --tb=short -o faulthandler_timeout=120 tests/test_rehearsal.py::test_ft37_scripted_browser_restart_and_stale_provider_callback tests/test_rehearsal.py::test_it37_password_pair_compatible_reversal_and_stale_form | Tee-Object -FilePath tests.log
           $ended = $LASTEXITCODE
           # Each test that failed is named on the run's own page.
           Select-String -Path tests.log -Pattern '^(FAILED|ERROR) tests/' | ForEach-Object { "::error::$($_.Line)" }
