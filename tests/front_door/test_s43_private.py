@@ -565,6 +565,11 @@ def checked_refusals(nm, page, person, refusals, fault=()):
             assert "x-nm-private-hold" not in refusal["headers"]
             if address in (nm.address + "/api/allowance", nm.address + "/api/account-security"):
                 assert refusal["method"] == "GET" and re.fullmatch(r"[0-9a-f]{64}", refusal["document"] or "")
+            elif address == nm.address + "/api/deletion/pending":
+                # This page-proof POST is a read-only status request. A
+                # retired mode's bytes are refused and the new view may read afresh.
+                assert refusal["method"] == "POST" and refusal["request"] == {}
+                assert re.fullmatch(r"[0-9a-f]{64}", refusal["document"] or "")
             else:
                 assert address.startswith((nm.address + "/api/view", nm.address + "/api/matters", nm.address + "/api/messages"))
         else:
