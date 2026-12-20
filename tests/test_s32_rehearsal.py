@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import statistics
 import sys
 import threading
@@ -17,13 +18,14 @@ from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 
+import psycopg
 import pytest
 
 from nm import matter_store, records
 from nm.front_door.accounts import Accounts
 from nm.matter_store.store import MatterStore
 from nm.records.book import Book
-from nm.shared import clock, identifiers
+from nm.shared import clock, identifiers, rehearsal
 from nm.shared.failures import Failure
 from nm.shared.locking import Key
 from nm.turn_runner.loop import TURNS_AT_ONCE, Loop
@@ -34,7 +36,9 @@ from standins.gateway import ISSUERS
 from tests.pg_rehearsal import publish, restore
 from tests.s32_contention import contention  # noqa: F401  (pytest fixture)
 from tests.test_s11_review import OPEN, SEARCH, _engine, decision
-from tests.test_s40_postgres import EMAIL, MARKER, _attach, claims, cluster, target  # noqa: F401 (pytest fixtures)
+from tests.test_programs import a_free_port, gone
+from tests.test_s40_postgres import (EMAIL, MARKER, _attach, _target_healthy, _target_process,
+                                     claims, cluster, target)  # noqa: F401 (pytest fixtures)
 
 CALL_SECONDS = 0.05
 # A person's page waits on a stream; the generator samples each matter five times a second.
@@ -337,7 +341,7 @@ def _turn_of(kept, matter):
 
 def test_reh2_local_cutoff_loss_recovery_clock_and_independent_receipt(target, tmp_path, monkeypatch):
     """A local R1 logic rehearsal using a real sealed PostgreSQL checkpoint and fresh admitted store."""
-    cluster, key, accounts, _, _, body, receipt, old_session = target
+    cluster, key, accounts, kept, _, body, receipt, old_session = target
     monkeypatch.setenv("NM_P6_REPORT", str(tmp_path))
     owner, matter = body["account"], receipt["matter"]
     files, package, backup_key = tmp_path / "files", tmp_path / "cutoff", Key.new()
@@ -345,16 +349,63 @@ def test_reh2_local_cutoff_loss_recovery_clock_and_independent_receipt(target, t
     expected = {"body": body.copy(), "receipt": receipt.copy(), "original": MARKER}
     # The observer's independent accepted-receipt ledger stays outside the
     # package, never in the store being measured.
-    cutoff = clock.now()
-    with clock.set_to(cutoff):
-        publish(cluster, package, backup_key, files, lambda: {}, store_key=key)
+    port = a_free_port()
+    source = Path(__file__).resolve().parents[1]
+    web = _target_process(cluster, tmp_path / "source", port, "web server", source)
+    try:
+        assert _target_healthy(port) and web.poll() is None
+        with cluster.admin(cluster.database) as db:
+            rows = db.execute("SELECT number,answer FROM matters.request WHERE account=%s AND number=%s AND card='H3 send'",
+                              (owner, body["request"])).fetchall()
+            assert len(rows) == 1 and rows[0][0] == body["request"]
+            assert json.loads(rows[0][1])["result"] == expected["receipt"]
+            web_run, = db.execute("SELECT event FROM records.event WHERE part='web server' AND step='run' AND edge='start'").fetchall()
+        cutoff = clock.now()
+        with clock.set_to(cutoff):
+            publish(cluster, package, backup_key, files, lambda: {}, store_key=key)
+        assert web.poll() is None and _target_healthy(port)
+        killed_at = clock.now()
+        began = time.monotonic()
+        web.kill()
+        _, log = web.communicate(timeout=10)
+        # As in the existing launcher-kill test, allow the venv redirector's
+        # server listener a bounded interval to disappear. Measure that wait.
+        deadline = time.monotonic() + 15
+        while not gone(port) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert web.returncode != 0 and gone(port)
+        # The Windows venv launcher may have a different PID from Python
+        # running the server. Kill only our Popen, not a PID read from a log.
+        loaded = re.search(r"web server: Target rehearsal pid=(\d+) database=" + re.escape(cluster.database)
+                           + r" build=" + rehearsal.build_id(source) + r"$", log, re.MULTILINE)
+        assert loaded is not None
+        server_pid = int(loaded.group(1))
+        assert "web server: started" in log and "web server: ended" not in log
+        kill_confirmation = time.monotonic() - began
+        with cluster.admin(cluster.database) as db:
+            assert db.execute("SELECT event FROM records.event WHERE event=%s AND edge='end'",
+                              (web_run[0],)).fetchone() is None
+    finally:
+        if web.poll() is None:
+            web.kill()
+            web.communicate(timeout=10)
+    # The sacrificial source database remains allocated for forensic evidence,
+    # but this rehearsal denies all new connections before restoring the local
+    # package. This does not represent the loss of a physical host.
+    accounts.close()
+    kept.close()
+    records._book.close()
+    with cluster.admin() as db:
+        db.execute(f"ALTER DATABASE {cluster.database} ALLOW_CONNECTIONS false")
+    with pytest.raises(psycopg.OperationalError):
+        with closing(cluster.target("matters").connect()):
+            pytest.fail("the original source unexpectedly accepted a connection")
     sealed = json.loads(backup_key.unlock(package.read_bytes(), "synthetic-checkpoint"))
     assert clock.read(sealed["cutoff"]) == cutoff
     # Inject a hypothetical loss two hours later. The source is excluded from
     # all verification after this point. Only the eligible package survives
     # in this rehearsal, with the independently held key and positions.
     loss = cutoff + timedelta(hours=2)
-    began = time.monotonic()
     recovered_book = tmp_path / "restored-book"
     recovered_book.mkdir()
     with clock.set_to(loss):
@@ -402,6 +453,13 @@ def test_reh2_local_cutoff_loss_recovery_clock_and_independent_receipt(target, t
                            "cutoff": clock.written(cutoff), "simulated_loss": clock.written(loss),
                            "projected_local_service": clock.written(local_service),
                            "L_minus_C_simulated_seconds": (loss - cutoff).total_seconds(),
+                           "owned_web_launcher_killed": True, "owned_web_launcher_pid": web.pid,
+                           "observed_web_server_pid": server_pid, "web_listener_gone": True,
+                           "source_web_run_end_absent": True,
+                           "actual_kill_at": clock.written(killed_at),
+                           "actual_cutoff_to_kill_seconds": round((killed_at - cutoff).total_seconds(), 6),
+                           "actual_kill_confirmed_seconds": round(kill_confirmation, 6),
+                           "original_source_connections_refused": True,
                            "local_restore_observation_seconds": round(elapsed, 6),
                            "original_receipt_reconciled": True, "old_session_refused": True,
                            "checked_reply_once": True, "second_checkpoint_written": True,
