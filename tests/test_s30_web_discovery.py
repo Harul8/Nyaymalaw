@@ -90,7 +90,8 @@ def test_s30_m8_explicit_unavailable_and_held_law(disk,width):
     with _served(accounts,kept,store) as address, sync_playwright() as play, play.chromium.launch() as browser:
         context,page,asked,errors=_browser(browser,address)
         page.set_viewport_size({"width":width,"height":844 if width==390 else 800})
-        expect(page.locator("#web-discovery-status")).to_have_text(LIMITATION)
+        # The message box no longer carries the web-discovery line (the owner's word, 21 December 2026); the public page still says it, below.
+        expect(page.locator("#web-discovery-status")).to_have_count(0)
         _type(page,M8)
         expect(page.locator(".yours .words")).to_have_text(M8,timeout=15000)
         response=LIMITATION+" The board's own rule is missing; obtain it and proof of preservation. The invented held Act covers existing records and protected details [P1]. A new assessment is a separate question."

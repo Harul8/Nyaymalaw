@@ -185,6 +185,8 @@ def test_s19_b_m3_public_probe_recovery_after_the_omitted_checkpoint(records_boo
         records_book._database.write(lambda db: db.execute("INSERT INTO actual_reconciliation_hold VALUES (1)"))
         owner.reload()
         owner.get_by_role("button", name="Owner console").click()
+        # The accounts are a table (DR-044); an account's figures open under its row.
+        owner.get_by_role("button", name="Manage second.advocate@example.com").click()
         account = owner.locator(".owner-account").filter(has=owner.get_by_role("heading", name="second.advocate@example.com"))
         expect(account).to_contain_text("Last recorded confirmed expense (reconciliation incomplete)")
         expect(account).to_contain_text("Settled 100 \u00b7 Held 0 \u00b7 Available 100 units")

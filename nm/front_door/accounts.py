@@ -76,10 +76,28 @@ LONGEST_WITHOUT_USE = timedelta(hours=2)
 RESTRICTED_LIFE = timedelta(minutes=10)
 #: A session's last use is written at most this often, so that reading a page is not a write each time.
 USE_NOTED_EVERY = timedelta(minutes=1)
+#: How long an owner's password check before a console change holds (DR-044, from the retired Admin area's ten minutes).
+OWNER_RECHECK = timedelta(minutes=10)
+#: Units given with each dollar granted on the live route (DR-044). One piece of work reserves allowance.CAP of them.
+UNITS_PER_DOLLAR = 100
+#: The provider named on an owner's password identity (DR-044). It is no way in, and never shown as one.
+PASSWORD_OWNER = "password-owner"
 
 
 def new_secret() -> str:
     return secrets.token_urlsafe(32)
+
+
+def password_identity(key: Key, account: str) -> str:
+    """The identity an owner's email and password sessions are opened by (DR-044). It is in no provider's identity table."""
+    return key.fingerprint("password owner", account)
+
+
+def note_password_owner(db, key: Key, account: str, secret: str, now) -> None:
+    """A session opened with the designated owner's password is opened by the owner's identity, as a provider's would be."""
+    identity = password_identity(key, account)
+    if db.execute("SELECT 1 FROM owner WHERE identity = ?", (identity,)).fetchone():
+        db.execute("INSERT INTO opened_by VALUES (?, ?, ?)", (key.fingerprint("session", secret), identity, clock.written(now)))
 
 
 def write_account(db, key: Key, email: str, address: str, now: str, state: str = "registering") -> str:
@@ -183,6 +201,10 @@ class Accounts:
         self.allowance = allowance.Allowance(database, key, positions)
         self._allowance_held: set[str] = set()
         self._registration_held: set[str] = set()
+        #: Each owner session's last password check, kept only while this program runs (DR-044).
+        self._owner_rechecked: dict[str, object] = {}
+        #: The dollars each account may spend on the live route, where it is on (DR-044); set by the web server.
+        self.dollars = None
         self.private = private_access.PrivateAccess(self)
         self.closure = closure.Closure(self)
         self.closure.restore()
@@ -448,6 +470,70 @@ class Accounts:
             designated = self._database.write(designate)
         return self._owner_proof_of(designated)
 
+    def designate_password_owner(self, email: str) -> str:
+        """DR-044: the account that signs in with this email address and its password becomes the owner's, in place of any earlier owner.
+        Run on the computer itself. The console then opens from any browser where that account signs in, and asks for the password again
+        before each change once ten minutes have passed."""
+        from nm.front_door.email_access import address_of
+        address = self._key.fingerprint("email", address_of(email))
+
+        def designate(db):
+            found = db.execute("SELECT account FROM password WHERE address = ?", (address,)).fetchone()
+            if found is None:
+                raise Failure("access.not_yours", kind="NoPasswordAccount")
+            identity = password_identity(self._key, found["account"])
+            # The owner is an identity (registration.TABLES). This one is NM's own, never a provider's: unconfirmed, and not a way in.
+            if not db.execute("SELECT 1 FROM identity WHERE fingerprint = ?", (identity,)).fetchone():
+                db.execute("INSERT INTO identity VALUES (?, ?, ?, ?, 0, ?)",
+                           (identity, found["account"], PASSWORD_OWNER, "nm", clock.written(clock.now())))
+            db.execute("DELETE FROM owner")
+            db.execute("INSERT INTO owner VALUES (?, ?)", (identity, clock.written(clock.now())))
+            return identity
+        with self.private.owner_exclusion():
+            designated = self._database.write(designate)
+        return self._owner_proof_of(designated)
+
+    def account_by_email(self, email: str) -> str | None:
+        """The account that signs in with this email address and a password, or else the only account with that address."""
+        address = self._key.fingerprint("email", email)
+        with self._database.reading() as db:
+            found = db.execute("SELECT account FROM password WHERE address = ?", (address,)).fetchone()
+            if found:
+                return found["account"]
+            rows = db.execute("SELECT id FROM account WHERE email_fingerprint = ?", (address,)).fetchall()
+        return rows[0]["id"] if len(rows) == 1 else None
+
+    def grant_dollars(self, account: str, dollars: str, reason: str, *, authorize) -> dict:
+        """DR-044: dollars on the live route, with the units NM's work reserves from (UNITS_PER_DOLLAR to a dollar), so that the units never
+        stop work before the dollars do. `authorize` is the owner's proof, checked again in the write that gives the units."""
+        if self.dollars is None:
+            raise ValueError("live calls are not on for this data folder")
+        micro = self.dollars.given(dollars)
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 400:
+            raise ValueError("a grant says why, in at most 400 characters")
+        units = -(-micro * UNITS_PER_DOLLAR // 1_000_000)
+        self.allowance.adjust(account, operation=identifiers.new("request"), authorize=authorize,
+                              expected=self.allowance.balance(account)["revision"], action="grant", reason=reason.strip(), amount=units)
+        return self.dollars.grant(account, micro, reason)
+
+    def recheck_owner_password(self, secret: str | None, password: str, network: str) -> str:
+        """The retired Admin area's password check (DR-044): the designated password owner enters the password again, and console changes
+        are allowed from this session for ten minutes."""
+        account = self.who(secret)
+        if account is None:
+            raise Failure("access.not_signed_in")
+        mark = self._mark(secret)
+        identity = password_identity(self._key, account)
+        with self._database.reading() as db:
+            opened = db.execute("SELECT 1 FROM opened_by b JOIN owner o ON o.identity = b.identity WHERE b.session = ? AND b.identity = ?",
+                                (mark, identity)).fetchone()
+        if not opened:
+            raise Failure("access.not_yours", kind="NotOwner")
+        self.email_access().check_password(account, password, network)
+        until = clock.now() + OWNER_RECHECK
+        self._owner_rechecked[mark] = until
+        return clock.written(until)
+
     def owner_proof(self, secret: str | None) -> str:
         """Owner proof for this request: only while this live session was opened by the designated identity. Checked on every use."""
         if self.who(secret) is None:
@@ -485,7 +571,10 @@ class Accounts:
         if clock.read(row["ends"]) <= now or clock.read(row["last_used"]) + LONGEST_WITHOUT_USE <= now:
             raise Failure("access.not_signed_in")
         if fresh and clock.read(row["began"]) + RESTRICTED_LIFE <= now:
-            raise Failure("access.signin_failed", kind="FreshOwnerProof")
+            # A password owner may instead have entered the password again within ten minutes (DR-044).
+            rechecked = self._owner_rechecked.get(proof)
+            if not (row["identity"] == password_identity(self._key, row["account"]) and rechecked and now < rechecked):
+                raise Failure("access.signin_failed", kind="FreshOwnerProof")
         return self._owner_proof_of(row["identity"])
 
     def designated_proof(self) -> str | None:
@@ -516,14 +605,17 @@ class Accounts:
         """Only account identification, balance, plan and cost totals. No matter selector."""
         with self._database.reading() as db:
             self.owner_authority_in(db, proof)
-            found = db.execute("SELECT a.id,a.email FROM account a JOIN allowance x ON x.account=a.id WHERE a.id NOT IN "
+            found = db.execute("SELECT a.id,a.email,a.made,a.last_signed_in FROM account a JOIN allowance x ON x.account=a.id WHERE a.id NOT IN "
                                "(SELECT account FROM account_closure WHERE phase IN ('frozen','accepted')) ORDER BY a.made,a.id").fetchall()
-        result = []
+        result, now = [], clock.now()
         for row in found:
             account = row["id"]
             balance = self.allowance.balance(account)
             with self._database.reading() as db:
                 self.owner_authority_in(db, proof)
+                # The retired Users table's account facts (DR-044): when it joined, last signed in, and on how many devices now.
+                devices = sum(1 for one in db.execute("SELECT ends,last_used FROM session WHERE account=?", (account,))
+                              if clock.read(one["ends"]) > now and clock.read(one["last_used"]) + LONGEST_WITHOUT_USE > now)
                 plan = db.execute("SELECT plan,plan_begins,plan_ends FROM allowance WHERE account=?", (account,)).fetchone()
                 actual = self.allowance._expense_totals(db, account)
                 credits = [{"unit": unit["unit"], "earned": unit["earned"]} for unit in db.execute(
@@ -532,7 +624,8 @@ class Accounts:
             email = self._key.unlock(bytes(row["email"]), f"accounts/{account}/email")
             result.append({"reference": self._owner_reference(account), "email": email, "balance": balance,
                            "plan": plan["plan"], "begins": plan["plan_begins"], "ends": plan["plan_ends"], "actual": actual,
-                           "credits": credits})
+                           "credits": credits, "joined": row["made"], "last_signed_in": row["last_signed_in"], "devices": devices,
+                           **({"dollars": self.dollars.standing(account)} if self.dollars is not None else {})})
         return {"accounts": result}
 
     def _owner_proof_of(self, identity: str) -> str:

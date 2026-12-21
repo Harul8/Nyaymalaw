@@ -24,6 +24,7 @@ from tests.test_s3_invariants import _browser, _type
 from tests.test_s10_research import exact, search
 from tests.test_s11_review import decision
 from tests.test_s35_intake import _append, _digest, _exercise, _pdf, _request, _start, _stage_status
+from tests.recent_work import open_board
 
 
 M5 = _pdf("Practice order. TEST SEAL. The desk must preserve the original register.",
@@ -414,6 +415,7 @@ def test_s16_a_m5_exact_mixed_order_warning_assurance_and_historical_copy(tmp_pa
 
             _run(case, library, question, [decision("neutral")])
             _checked_result(page, case, scope, captured["warning"])
+            open_board(page)
             expect(page.get_by_role("button", name="Answer this question")).to_be_visible()
             shot("S16-A-warning")
             question_entry = case.store.conversation(**scope)["entries"][-1]["label"]

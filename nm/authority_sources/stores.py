@@ -143,6 +143,16 @@ class Store:
     def check_model(self, model: Path) -> None:
         self._check(model, self._made.get("model_sha256"))
 
+    def verify_files(self, model: Path | None) -> None:
+        """Every file the store reads checked now, and its two indexes opened: as the first search would, ahead of it."""
+        self.check_text()
+        if model is not None:
+            self.check_model(model)
+        self._check(self._words_at, self._made["bm25"].get("sha256"))
+        self._check(self._meaning_at, self._made["vector_index"].get("sha256"))
+        self._open_once("words", self._word_index)
+        self._open_once("meaning", self._meaning_index)
+
     def _open_once(self, name: str, opened: Callable[[], Any]) -> Any:
         with self._once:
             if name not in self._opened:

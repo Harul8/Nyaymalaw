@@ -235,12 +235,13 @@ def test_s29b_m4_stale_public_page_cannot_join(served,width):
         assert _effects(nm)["account"]==before["account"]
         expect(page.locator("#words")).to_be_editable()
         assert page.locator("#words").bounding_box()["width"]>width*0.45
-        assert page.locator("#web-discovery-status").bounding_box()["width"]>width*0.5
-        expect(page.locator("#web-discovery-status")).to_have_text(LIMITATION)
+        # The message box no longer carries the web-discovery line (the owner's word, 21 December 2026); the public pages still say it.
+        expect(page.locator("#web-discovery-status")).to_have_count(0)
         page.locator("#words").fill("Invented M4 chronology exercise.")
         expect(page.locator("#words")).to_have_value("Invented M4 chronology exercise.")
         page.locator("#words").fill("")
         _screenshot(page,f"S29-B-{width}-existing")
+        page.get_by_role("button", name="Settings").click()
         page.get_by_role("button",name="Sign out").click()
         qualify(nm,claims,library)
         page.goto(address+"/plans")

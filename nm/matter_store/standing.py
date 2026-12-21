@@ -32,7 +32,7 @@ class Standing(Shared):
         if row["result"]:
             saved=json.loads(self._unlock(row["result"],row["matter"],row["turn"],"standing result"))
             result |= {field:saved[field] for field in ("notice","points")}
-            if saved.get("projection",{}).get("outward",{}).get("mode") in ("same","separate"):
+            if ((saved.get("projection") or {}).get("outward") or {}).get("mode") in ("same","separate"):
                 try:
                     self._standing_export_source(db,account=row["account"],matter=row["matter"],entry=row["turn"])
                     result["export_ready"]=True
@@ -363,7 +363,7 @@ class Standing(Shared):
                                  "pages":[{"anchor":page["anchor"],"translation":page.get("translation",{}).get("version"),
                                            "revision":page.get("translation",{}).get("revision")} for page in packet["pages"]]})
         owner=db.execute("SELECT account FROM matter WHERE id=?",(matter,)).fetchone()[0]
-        for use in (projection or {}).get("folder_uses",[]):
+        for use in (projection or {}).get("folder_uses") or []:
             row=db.execute("SELECT projection,revision FROM folder_item WHERE account=? AND item=? AND revision=?",
                            (owner,use["item"],use["revision"])).fetchone()
             if row:
@@ -374,12 +374,12 @@ class Standing(Shared):
             proof=db.execute("SELECT reader,setting FROM review_assessment WHERE receipt=?",(review,)).fetchone()
             if proof:contributors.append({"review":review,"reader":proof["reader"],"setting":proof["setting"]})
         prior=set(re.findall(r"(?<![A-Za-z0-9])M[1-9][0-9]*(?![A-Za-z0-9])",words))
-        prior.update(point["entry"] for point in (projection or {}).get("comparison",[]))
+        prior.update(point["entry"] for point in (projection or {}).get("comparison") or [])
         previous=((projection or {}).get("draft") or {}).get("previous")
         if previous:
             prior.add(previous)
         actual={f"M{row['number']}" for row in self._work_rows(db,matter) if row["number"]<entry}
-        addressed={point["entry"] for point in (projection or {}).get("comparison",[]) if point["state"]!="unexamined"} if review else set()
+        addressed={point["entry"] for point in (projection or {}).get("comparison") or [] if point["state"]!="unexamined"} if review else set()
         packet={"release":stamp(library=edition),"contributors":contributors,"parents":sorted(actual),
                 "explicit_parents":sorted(actual & prior),"addressed":sorted(addressed & actual)}
         raw=json.dumps(packet,sort_keys=True,ensure_ascii=False)

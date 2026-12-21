@@ -23,6 +23,7 @@ from tests.test_s35_intake import _exercise, _query, _stage_status
 from tests.test_s7_media import AUDIO, Media
 from tests.test_s10_research import _matter_inputs
 from tests.test_s11_review import SEARCH, OPEN, decision
+from tests.recent_work import choose_matter, expect_listed, open_board
 
 
 def _upload(page, data, name, kind, words):
@@ -128,6 +129,7 @@ def test_s13_m6_reopen_question_and_exact_original_return(tmp_path):
             _screenshot(page, "S13-A-law-original")
             page.get_by_role("button", name="Close").click()
             expect(law).to_be_focused()
+            open_board(page)
             page.get_by_role("button", name="Please supply the written reasons for the enquiry.").click()
             expect(page.locator(".nms").last).to_be_focused()
             _screenshot(page, "S13-A-pending-question-return")
@@ -156,9 +158,9 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             _type(page, "S13-PRIVATE-SIBLING. Invented sibling title.")
             expect(page.locator(".yours .words")).to_have_text(["S13-PRIVATE-SIBLING. Invented sibling title."], timeout=10_000)
             sibling = page.url.partition("#")[2]
-            page.locator(f'#matters a[href="#{control}"]').click()
+            choose_matter(page, page.locator(f'#matters a[href="#{control}"]'))
             expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."], timeout=10_000)
-            expect(page.locator(f'#matters a[href="#{sibling}"]')).to_be_visible()
+            expect_listed(page, page.locator(f'#matters a[href="#{sibling}"]'))
             # Freeze a different list parent while the authorised REED view
             # remains current. A delayed response contains its real title.
             stale_lists = []
@@ -183,12 +185,12 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             page.unroute("**/api/matters")
             expect(page.locator("#matters")).not_to_contain_text("S13-PRIVATE-SIBLING")
             expect(page.locator(f'#matters a[href="#{sibling}"]')).to_have_count(0)
-            expect(page.locator(f'#matters a[href="#{control}"]')).to_be_visible()
+            expect_listed(page, page.locator(f'#matters a[href="#{control}"]'))
             expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."])
             assert page.url.endswith("#"+control)
             assert page.evaluate("headers => fetch('/api/view?position=1', {headers}).then(response => response.json())", browser_private_headers(page))["position"] != stale_position
             _screenshot(page, "S13-B-stale-sibling-refused")
-            page.locator(f'#matters a[href="#{matter}"]').click()
+            choose_matter(page, page.locator(f'#matters a[href="#{matter}"]'))
             expect(page.locator(".yours .words")).to_have_text([prompt])
             # Observe actual protected fetch/SSE bytes. The network fixture
             # can break a reader and attempt an old queued frame, without
@@ -355,7 +357,7 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
             expect(page.locator("#write")).to_be_hidden()
             assert page.title()=="Nyaymalaw"
             _screenshot(page,"S13-B-frozen-late-content-refused")
-            page.locator(f'#matters a[href="#{control}"]').click()
+            choose_matter(page, page.locator(f'#matters a[href="#{control}"]'))
             expect(page.locator(".yours .words")).to_have_text(["REED-26. Unaffected attendance enquiry."], timeout=10_000)
             assert page.url.endswith("#"+control)
             _screenshot(page,"S13-B-unaffected")

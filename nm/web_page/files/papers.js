@@ -131,13 +131,21 @@ function citation(container, pages, authorized) {
   container.append(original);
 }
 
-export function papers(page, ask, newRequest, currentView, takeWaiting) {
+export function papers(page, ask, newRequest, currentView, takeWaiting, live = false) {
   const input = at("paper-file"), stage = at("stage-paper"), cancel = at("cancel-paper"), submit = at("submit-paper");
   const question = at("paper-question"), status = at("paper-status"), evidence = at("paper-pages"), inventory = at("paper-inventory");
   const dictate = at("dictate-paper"), park = at("wait-paper");
   const rejected = "Scan refused a file. Upload discarded. Choose a safe file.";
   let upload, visit = 0, evidenceVisit = 0, working = false;
   at("papers").hidden = false;
+  if (live) {
+    // The owner's live route (21 December 2026): papers are attached with the message, from the + in the message box, and read for
+    // real. This panel then only shows their progress and the pages, under plain words.
+    at("paper-title").textContent = "Papers";
+    at("paper-exercise").hidden = true;
+    at("paper-actions").hidden = true;
+    at("papers").hidden = true;  // shown with an upload or a matter's papers, not as an empty box on the start page
+  }
 
   function controls(busy) {
     const ready = !!page.view && Number.isInteger(page.revision);
@@ -362,7 +370,7 @@ export function papers(page, ask, newRequest, currentView, takeWaiting) {
 
   const open = async (matter, preserveUpload = false) => {
     if (!preserveUpload) leave();
-    at("papers").hidden = false;
+    at("papers").hidden = live && !matter;
     const here = ++evidenceVisit, view = page.view;
     status.hidden = false;
     if (!matter) return;
@@ -384,7 +392,8 @@ export function papers(page, ask, newRequest, currentView, takeWaiting) {
         if (!waiting && !upload && status.textContent.startsWith("Cleared paper retained")) {
           status.textContent="Paper taken in. Check the original and current work.";
         }
-        evidence.textContent = papers.length ? "Cleared paper · simulated lead citations" : "No approved paper attached.";
+        evidence.textContent = live ? (papers.length ? "Papers in this matter" : "No paper attached yet.")
+          : papers.length ? "Cleared paper · simulated lead citations" : "No approved paper attached.";
         if (waiting) {
           const note=document.createElement("p"), button=document.createElement("button");
           note.textContent=waiting+" cleared paper(s) waiting. Reading starts only when you take them in or send your next message.";
@@ -422,6 +431,24 @@ export function papers(page, ask, newRequest, currentView, takeWaiting) {
     }
     await load();
   };
+  // The message box's attachments (21 December 2026): the same safe path as the panel's own buttons, one after the other. Each file is
+  // uploaded and scanned, and only then is the message sent with them. Answers whether it was sent.
+  open.sendWith = async (files, words) => {
+    if (working || upload) {
+      status.textContent = "An upload is already in progress. Wait for it, or cancel it, first.";
+      return false;
+    }
+    at("papers").hidden = false;  // its status line tells the upload's progress
+    const transfer = new DataTransfer();
+    for (const file of files) transfer.items.add(file);
+    input.files = transfer.files;
+    question.value = words;
+    await act("stage");
+    if (!upload?.cleared) return false;
+    await act("submit");
+    return !upload;
+  };
+  open.busy = () => working || !!upload;
   open.ready = () => controls(working);
   open.clear = leave;
   open.mask = mask;

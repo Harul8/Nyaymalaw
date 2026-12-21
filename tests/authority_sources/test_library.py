@@ -270,6 +270,57 @@ def test_aa5_aa6_printed_court_and_unnumbered_passage(place):
     assert "Section 12 of the Leases Act does not arise." == passage["words"]
 
 
+def test_only_an_edition_the_owner_approved_is_named_for_the_live_route(tmp_path, monkeypatch):
+    from nm.authority_sources import library
+
+    made = tmp_path / ".nm" / "retrieval"
+    made.mkdir(parents=True)
+    (made / "bare_acts.lineage.json").write_text("{}", encoding="utf-8")
+    assert library.approved_edition(made) is None
+    held = library.publication(made)[0]
+    monkeypatch.setitem(library.APPROVED_EDITIONS, held, "an invented approval")
+    assert library.approved_edition(made) == held
+    (made / "bare_acts.lineage.json").write_text('{"changed": true}', encoding="utf-8")
+    assert library.approved_edition(made) is None  # a changed index is another edition, and needs its own approval
+
+
+def test_records_without_fingerprints_are_sealed_beside_and_the_sealed_library_searches_and_checks_ahead(place, tmp_path_factory, monkeypatch):
+    """The older build's records carry no fingerprints; seal_library writes them into another folder, which the library is then given.
+    The library's own folder is not written, and a file changed after sealing is refused."""
+    from nm.authority_sources import library
+
+    made = place / ".nm" / "retrieval"
+    for name, _ in library.RECORDS:
+        record = json.loads((made / name).read_text(encoding="utf-8"))
+        for part in ("passage_store", "bm25", "vector_index"):
+            record[part].pop("sha256", None)
+        record.pop("case_index_sha256", None)
+        (made / name).write_text(json.dumps(record), encoding="utf-8")
+    model = place / library.MODEL_FOLDER
+    model.mkdir(parents=True)
+    (model / "config.json").write_text("{}", encoding="utf-8")
+    before = {path: path.read_bytes() for path in place.rglob("*") if path.is_file()}
+    sealed = tmp_path_factory.mktemp("data") / library.SEALED
+    edition = library.seal_library(place, sealed)
+    assert {path: path.read_bytes() for path in place.rglob("*") if path.is_file()} == before
+    assert library.approved_edition(sealed) is None
+    monkeypatch.setitem(library.APPROVED_EDITIONS, edition, "an invented approval")
+    reader = Reader(place)
+    reader.library = Library(reader.store, place, meaning=Meanings(), lineage=sealed, expected_edition=library.approved_edition(sealed))
+    reader.library.verify_now()
+    assert reader.search("notice ending a lease in writing", kind="Acts")["acts"]
+    with pytest.raises(Failure, match="library.unavailable"):
+        Reader(place).search("notice ending a lease in writing", kind="Acts")  # the unsealed records are refused, as on the live site before
+    rows = next(place.rglob("acts_v5.db"))
+    with closing(sqlite3.connect(rows)) as db, db:
+        db.execute("UPDATE chunks SET blob = blob WHERE pos = 0")
+        db.execute("PRAGMA user_version = 7")
+    changed = Reader(place)
+    changed.library = Library(changed.store, place, meaning=Meanings(), lineage=sealed, expected_edition=library.approved_edition(sealed))
+    with pytest.raises(Failure, match="library.unavailable"):
+        changed.search("notice ending a lease in writing", kind="Acts")  # a file changed after sealing is refused
+
+
 def test_aa7_unheld_named_instrument_and_unapproved_edition_cannot_be_used(place):
     reader = Reader(place)
     missing = reader.read(act="Unheld invented instrument, 1931", provision="12")

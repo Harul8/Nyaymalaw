@@ -82,6 +82,15 @@ def test_s14_t30_m10_checked_issue_versions_and_natural_answer(tmp_path):
             expect(board).to_contain_text("original register entry")
             expect(board.get_by_role("listitem").filter(has_text="Collection date")).to_contain_text("Priority 1")
             expect(board.get_by_role("listitem").filter(has_text="Forum identification")).to_contain_text("Priority 2")
+            # A dispute's sources are named as its reply names them, never by label, and open as the reply's do (FR-30).
+            expect(board).not_to_contain_text("[D1.1")
+            expect(board).not_to_contain_text("[M1]")
+            dated = board.get_by_role("listitem").filter(has_text="Collection date").locator(".source").first
+            expect(dated).to_have_text("your paper 1, page 1")
+            dated.click()
+            expect(page.locator("#reading-title")).to_contain_text("your paper 1, page 1")
+            page.get_by_role("button", name="Close", exact=True).click()
+            expect(dated).to_be_focused()
             board.scroll_into_view_if_needed()
             _screenshot(page, "S14-T30-current-issues")
             board.get_by_role("button", name="Collection date", exact=True).click()
@@ -153,12 +162,12 @@ def test_s14_t30_m10_checked_issue_versions_and_natural_answer(tmp_path):
             assert work
             work.do()
             expect(page.locator("#entry-8 .reply")).to_contain_text("withdrawn the provisional planning items")
-            expect(board).not_to_contain_text("Checked situation")
+            expect(board.locator(".board-situation")).to_have_count(0)
             expect(board).not_to_contain_text("complete medical proof")
             expect(board).not_to_contain_text("Confirm the governing period")
             page.reload()
             expect(page.locator("#entry-8 .reply")).to_contain_text("withdrawn the provisional planning items")
-            expect(board).not_to_contain_text("Checked situation")
+            expect(board.locator(".board-situation")).to_have_count(0)
             matter = case.store.list(account=case.account)["matters"][0]["matter"]
             assert case.store.conversation(account=case.account, matter=matter)["situation"] == {
                 "reply": 8, "earlier": False, **cleared}
@@ -167,7 +176,7 @@ def test_s14_t30_m10_checked_issue_versions_and_natural_answer(tmp_path):
 
             _type(page, "The clerk has now located a possibly different register entry; please review before reliance.")
             expect(page.locator(".yours .words")).to_have_count(5)
-            expect(board).not_to_contain_text("Checked situation")
+            expect(board.locator(".board-situation")).to_have_count(0)
             expect(board).to_contain_text("Earlier standing; later input needs review")
             board.scroll_into_view_if_needed()
             _screenshot(page, "S14-T30-newer-input-needs-review")

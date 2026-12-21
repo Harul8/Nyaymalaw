@@ -72,6 +72,36 @@ def test_both_start_together_and_stop_together(folder):
     assert runs(folder) == {"start": ["start", "end"], "worker": ["start", "end"], "web server": ["start", "end"]}
 
 
+WATCHED = """
+import sys, threading, time
+from nm.shared.input_watch import watch_input
+stopped = threading.Event()
+threading.Thread(target=watch_input, args=(stopped.set,), daemon=True).start()
+time.sleep(1)
+loading = threading.Thread(target=lambda: __import__("numpy"), daemon=True)
+loading.start()
+loading.join(60)
+print("loaded" if not loading.is_alive() else "held", flush=True)
+print("stopped" if stopped.wait(30) else "running", flush=True)
+"""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a read left waiting on a pipe holds up its other uses only on Windows")
+def test_a_program_watching_its_input_pipe_can_load_a_library_with_its_own_runtime_and_still_stops_when_the_pipe_closes():
+    """The live site, 21 December 2026: the worker's first library search loaded numpy and waited for ever, as a read was left waiting
+    on its input pipe. Its input is now looked at, not left waiting; it stops as soon as the pipe closes. The child loads nothing of
+    NM's but the watcher: NM's other modules, loaded first, change the conditions and can hide the hold."""
+    child = subprocess.Popen([sys.executable, "-c", WATCHED], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                             cwd=Path(__file__).parents[1])
+    assert child.stdout.readline().strip() == "loaded"
+    child.stdin.write("anything written is read and passed over\n")
+    child.stdin.flush()
+    time.sleep(1.5)
+    child.stdin.close()
+    assert child.stdout.readline().strip() == "stopped"
+    assert child.wait(30) == 0
+
+
 def test_when_the_one_that_started_them_is_killed_neither_stays_behind(folder):
     port = a_free_port()
     nm = started("nm.start", folder, "--port", str(port))

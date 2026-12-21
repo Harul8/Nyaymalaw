@@ -19,7 +19,7 @@ from nm import matter_store, program, web_page
 from nm.front_door import server as front_door
 from nm.front_door import accounts as account_store
 from nm.front_door.door import Parts
-from nm.gateway import Gateway, RehearsalAccess
+from nm.gateway import Gateway, RehearsalAccess, spending
 from nm.installation import ADDRESS, KEY, has_positions, joining_opened, open_rehearsal_positions
 from nm.paper_reader.live import live_reader
 from nm.records import record_failure, use_protected_positions
@@ -75,9 +75,14 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
         # An installed store's joining follows the owner's switch, read at every admission (--open-joining, --close-joining).
         installed = lambda: web_page.OWNER_OPENED if joining_opened(folder) else web_page.CLOSED
         accounts = account_store.Accounts.in_folder(folder, key, anyone=anyone, claims=(lambda: claims) if rehearsal else installed, positions=positions)
+        # DR-044: with the live route on, each account's dollars are shown and given from the console.
+        if not rehearsal and spending.limits(folder) is not None:
+            accounts.dollars = spending.Dollars(folder)
         feedback = feedback_assessor if rehearsal and rehearsal.mode == "scripted" else None
+        # With the owner's live switch allowing papers, every signed-in advocate may attach them (21 December 2026).
+        reader = None if rehearsal else live_reader(folder)
         store = matter_store.open_store(folder,key,positions=positions,folder_assessor=evaluator,
-                                        reader=None if rehearsal else live_reader(folder),
+                                        reader=reader,
                                         feedback_assessor=feedback,owner_authority=accounts.private.owner_view_authority,feedback_parent=accounts.private.feedback_parent_open)
     except Failure as error:
         if owned_positions:
@@ -96,12 +101,16 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
     app = front_door.build(Parts(store=matter_store.asked_by_card(store), accounts=accounts, who_is=gateway.who_is,
                                  sign_in_pages=sign_in_pages or gateway.sign_in_pages,
                                  own_addresses=frozenset({reached_at} if reached_at else here), email_access=email_access,
+                                 paper_evaluator=(lambda _: True) if reader is not None else (lambda _: False),
+                                 papers_live=reader is not None,
                                  standing_edition=standing_edition if rehearsal and rehearsal.mode=="scripted" else None,
                                  public_processor=(lambda:"stand-in") if rehearsal else None), stopping)
     add(app)
     program.when_asked_to_stop(stopping, store.stop_waiting)
     _serve(app, stopping)
     store.close()
+    if accounts.dollars is not None:
+        accounts.dollars.close()
     accounts.close()
     if owned_positions:
         owned_positions.close()

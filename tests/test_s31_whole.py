@@ -72,6 +72,7 @@ def _every_part(data: bytes, kind: str) -> str:
 
 def _switch_account(context, page, address, name):
     """Sign out in the visible tab, then sign in as another person in a new tab of the same browser profile."""
+    page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
     other = context.new_page()

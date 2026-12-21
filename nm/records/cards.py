@@ -16,6 +16,7 @@ _step = either(
     written_as("a numbered engine step", r"turn-[23456789abcdefghijkmnpqrstuvwxyz]{16}/(?:lead/[0-9]+|library/[0-9]+/[0-9]+|review/[0-9]+/[0-9]+|review-source/[0-9]+/[0-9]+/[0-9]+)"),
     one_of("run", "exception", "H1 start", "H1 return", "H1 session", "H1 sign_out", "H1 email_access", "H51 settle", "H56 request", "H56 overview",
            "H56 return", "H52 balance", "H59 overview", "H59 adjust", "H59 settings", "H70 reconcile", "H72 apply", "H2 send", "H3 send",
+           "H59 dollars", "H59 recheck",
            "H2 view_current", "H2 view_open", "H3 view_current", "H3 view_open", "H3 view_close", "H3 send_in_view",
            "H2 control", "H6 control", "H48 control", "H48 control_in_view", "H23 save_calculation", "H23 calculation_current", "H50 calculate",
            "H2 paper_start", "H2 paper_part", "H2 paper_finalise", "H2 paper_cancel", "H2 paper_submit",

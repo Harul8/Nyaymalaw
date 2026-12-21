@@ -183,3 +183,17 @@ def running_elevated() -> bool:
     """Whether this process holds administrator rights, which NM never needs (S17, service privilege). Asked of Windows here because this
     is the one place that speaks to Windows directly."""
     return bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
+def bytes_in_pipe(fileno: int) -> int | None:
+    """How many bytes wait in this piped input, read without waiting; None once the other end has closed it, or if it is not a pipe.
+    Asked of Windows here because this is the one place that speaks to Windows directly (nm/shared/input_watch.py)."""
+    import msvcrt
+    from ctypes import wintypes
+    peek = ctypes.WinDLL("kernel32", use_last_error=True).PeekNamedPipe
+    peek.argtypes = (wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p)
+    peek.restype = wintypes.BOOL
+    waiting = wintypes.DWORD()
+    if not peek(msvcrt.get_osfhandle(fileno), None, 0, None, ctypes.byref(waiting), None):
+        return None
+    return waiting.value

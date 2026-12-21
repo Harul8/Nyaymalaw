@@ -80,10 +80,11 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 return done if isinstance(done, Response) else JSONResponse(_plain(done))
             except Exception as error:
                 code = one.fails(error).code
-                if name == "H74 inspect" and isinstance(error, Failure) and error.kind == "FreshOwnerProof":
-                    return JSONResponse({"told": "Sign in again through the designated provider to inspect operations."}, status_code=403)
-                if name in ("H59 adjust", "H59 settings") and isinstance(error, Failure) and error.kind == "FreshOwnerProof":
-                    return JSONResponse({"told": "Sign in again through the designated provider before changing an account."}, status_code=403)
+                if isinstance(error, Failure) and error.kind == "FreshOwnerProof":
+                    # DR-044: a password owner enters the password again; a provider's owner signs in again.
+                    what = "to inspect operations" if name == "H74 inspect" else "before changing an account"
+                    return JSONResponse({"told": f"Sign in again through the designated provider, or enter your password again, {what}.",
+                                         "recheck": True}, status_code=403)
                 if name == "H2 send" and isinstance(error, Failure) and error.code == "handover.refused":
                     conflict = {
                         "RequestConflict": "This submission conflicts with one already recorded. Check the saved conversation and submit a correction intentionally.",
@@ -321,6 +322,8 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             mode = {"email_enabled": True} if access is not None else {}
             if not door.restricted(session) and door.paper_evaluator(account):
                 mode["paper_evaluation"] = True
+                if door.papers_live:
+                    mode["papers_live"] = True
             return {"signed_in": True, **door.for_the_page(session, account), **mode}
         return answer(request, "H1 session", H1.bound, look, signed_in=False)
 
@@ -428,6 +431,45 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 raise Failure("handover.refused") from None
             return door.owner_settings(request.cookies[SESSION],account,request.cookies.get(CONTEXT,""),request.headers.get(DOCUMENT,""),fields)
         return await run_sync(lambda: answer(request, "H59 settings", H59.bound, apply, change=True))
+
+    async def _small_json(request: Request, names: set[str]) -> dict[str, Any]:
+        if request.headers.get("content-type", "").split(";")[0] != "application/json":
+            raise Failure("handover.refused")
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 4096:
+                raise Failure("handover.refused")
+            raw.extend(chunk)
+        try:
+            fields = json.loads(raw, object_pairs_hook=_unique_fields)
+        except (ValueError, RecursionError):
+            raise Failure("handover.refused") from None
+        if not isinstance(fields, dict) or set(fields) != names or not all(isinstance(value, str) for value in fields.values()):
+            raise Failure("handover.refused")
+        return fields
+
+    @router.post("/api/owner/dollars")
+    async def owner_dollars(request: Request) -> Response:
+        """DR-044: the retired Admin area's dollar allowance, given from the console."""
+        try:
+            fields = await _small_json(request, {"target", "dollars", "reason"})
+        except Failure as error:
+            records.record_failure(error, part="front door", step="H59 dollars")
+            return Response(status_code=400)
+        return await run_sync(lambda: answer(request, "H59 dollars", H59.bound, lambda account: door.owner_dollars(
+            request.cookies[SESSION], account, request.cookies.get(CONTEXT, ""), request.headers.get(DOCUMENT, ""), fields), change=True))
+
+    @router.post("/api/owner/recheck")
+    async def owner_recheck(request: Request) -> Response:
+        """DR-044: the owner's password again, so that console changes are allowed for ten minutes."""
+        try:
+            fields = await _small_json(request, {"password"})
+        except Failure as error:
+            records.record_failure(error, part="front door", step="H59 recheck")
+            return Response(status_code=400)
+        network = request.client.host if request.client else ""
+        return await run_sync(lambda: answer(request, "H59 recheck", 30, lambda _: door.owner_recheck(
+            request.cookies[SESSION], fields["password"], network), change=True))
 
     @router.get("/api/account-security")
     def security_overview(request: Request) -> Response:

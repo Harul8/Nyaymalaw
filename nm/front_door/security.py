@@ -154,8 +154,9 @@ class Security:
         return self._key.fingerprint("account method reference", mark)
 
     def _methods(self, db, account):
+        # An owner's password identity (DR-044) is no way in: it is the password, listed below.
         methods = [(row["fingerprint"], row["provider"]) for row in db.execute(
-            "SELECT fingerprint,provider FROM identity WHERE account=? ORDER BY made,fingerprint", (account,))]
+            "SELECT fingerprint,provider FROM identity WHERE account=? AND provider<>'password-owner' ORDER BY made,fingerprint", (account,))]
         if db.execute("SELECT 1 FROM password WHERE account=?", (account,)).fetchone():
             methods.append(("password", "password"))
         return methods
@@ -561,7 +562,9 @@ class Security:
     def _remove(self, db, account, session, method, serial, available):
         target = self._remove_target(db, account, method, available)
         opened = db.execute("SELECT identity FROM opened_by WHERE session=?", (session,)).fetchone()
-        opened = opened[0] if opened else "password"
+        # A password owner's session is opened by an identity that is no provider's (DR-044): it was opened with the password.
+        opened = opened[0] if opened and db.execute("SELECT 1 FROM identity WHERE fingerprint=? AND provider<>'password-owner'",
+                                                     (opened[0],)).fetchone() else "password"
         if target == "password":
             db.execute("DELETE FROM password WHERE account=?", (account,))
         else:

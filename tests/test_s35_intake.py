@@ -27,6 +27,7 @@ from tests.test_s2_invariants import _served
 from tests.test_s3_invariants import _browser
 from tests.registered import register_by_page, register_if_new, register_private, retire_private
 from standins.gateway import ISSUERS
+from tests.recent_work import choose_matter
 
 
 def _pdf(first, second, *more, covered=False):
@@ -384,7 +385,7 @@ def _walk(case, paper, page_number, fact, *, shots=lambda label, page: None):
             select()
             _stage_status(status, "Scan cleared", paper)
             with page.expect_response("**/api/papers/cancel") as cancelled:
-                page.locator("#matters a").first.click()
+                choose_matter(page, page.locator("#matters a").first)
             assert cancelled.value.ok or cancelled.value.status == 404  # already retired by the new view
             expect(page.locator(".yours .words")).to_have_text([QUESTION], timeout=15_000)
             assert page.url.partition("#")[2] == prior
@@ -392,6 +393,7 @@ def _walk(case, paper, page_number, fact, *, shots=lambda label, page: None):
             assert _query(case, "SELECT count(*) FROM paper_intake WHERE state='cancelled' AND packet IS NULL") == [(2,)]
             # Different signed-in person sees no evaluator controls, no matter and no source pages.
             old_address = page.url
+            page.get_by_role("button", name="Settings").click()
             page.get_by_role("button", name="Sign out").click()
             page.get_by_role("link", name="Continue with Google").click()
             page.get_by_role("link", name="second.advocate@example.com").click()
@@ -570,7 +572,7 @@ def test_s35_covered_text_and_replaced_view_are_held_on_postgres(tmp_path):
             old = old_request.value
             body = old.post_data_json | {"request": _request(), "words": QUESTION}
             page.route("**/api/papers/cancel", lambda route: route.abort("failed"))
-            page.locator("#matters a").first.click()
+            choose_matter(page, page.locator("#matters a").first)
             expect(page.locator(".yours .words")).to_have_text(["Unrelated control"], timeout=10_000)
             assert page.url.partition("#")[2] == control["matter"]
             expect(page.locator("#matter-name")).to_contain_text("Matter " + control["matter"][-6:])

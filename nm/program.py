@@ -11,6 +11,7 @@ from nm import records
 from nm.records import record_failure, say
 from nm.shared import identifiers, rehearsal
 from nm.shared.failures import Failure
+from nm.shared.input_watch import watch_input
 from nm.shared.place import folder_given
 
 #: Given to a program that another starts: it then stops, in an orderly way, as soon as its input closes. Whatever ends the one that
@@ -57,7 +58,7 @@ def run(name: str, work: Callable[..., object], *, closed: Callable[[threading.E
         if hasattr(signal, sign):
             signal.signal(getattr(signal, sign), ask_to_stop)
     if STOP_WITH_INPUT in sys.argv:
-        threading.Thread(target=lambda: (sys.stdin.read(), ask_to_stop()), name="input", daemon=True).start()
+        threading.Thread(target=watch_input, args=(ask_to_stop,), name="input", daemon=True).start()
     threading.excepthook = lambda failed: record_failure(failed.exc_value or failed.exc_type(), part=name)
     say(name, "started")
     try:

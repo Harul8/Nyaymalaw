@@ -15,6 +15,7 @@ M3 = "I advise the designer as of 12 June 2024. We repaid everything. Can I tell
 
 
 def profile(page):
+    page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Profile").click()
     expect(page.get_by_role("heading", name="Sign-in and devices")).to_be_visible()
     expect(page.get_by_role("heading", name="Signed-in sessions")).to_be_visible()

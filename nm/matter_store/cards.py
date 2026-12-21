@@ -234,8 +234,17 @@ H45 = Card(
                "translation": required(TRANSLATION, "current English rendering")})},
     failures=ALWAYS + PAPER_FAILURES, side_effects="Append a scoped reading version", bound=1)
 
+#: What the reply behind a board item cites, each once in that reply's own order (the store's side), and the same named to a reader
+#: (the page's side): a board item's words then carry the numbers of its sources, as a reply's do, and open them as the reply does.
+BOARD_CITES = optional(many(group(label=required(label("M", "P", "J", "X", "C", "D", "S"), "the label"),
+                                  called=required(words(), "where it points, as it is named to a reader"))),
+                       "what the supporting reply cites, each once, in that reply's order")
+BOARD_SOURCES = optional(many(words()), "what the supporting reply cites, each as it is named to a reader, in that reply's order")
+
 SITUATION = group(
     reply=required(whole_number(1), "supporting checked reply"),
+    cites=BOARD_CITES,
+    sources=BOARD_SOURCES,
     earlier=required(yes_or_no(), "later input requires renewed checks"),
     stage=optional(words(), "recorded procedural or matter stage"),
     urgent=optional(words(), "checked urgent matters needing attention"),
@@ -487,10 +496,13 @@ BOARD = group(
     intent=required(group(number=required(whole_number(1), "original conversation item"),
                           words=required(words(), "the advocate's original request")), "saved request"),
     questions=required(many(group(number=required(whole_number(1), "unanswered item"),
-                                   words=required(words(), "saved question"))), "unanswered saved questions"),
+                                   words=required(words(), "saved question"),
+                                   cites=BOARD_CITES, sources=BOARD_SOURCES)), "unanswered saved questions"),
     issues=required(many(group(name=required(words(), "checked issue"),
                                standing=optional(words(), "recorded standing"),
                                reply=required(whole_number(1), "saved supporting reply"),
+                               cites=BOARD_CITES,
+                               sources=BOARD_SOURCES,
                                state=required(one_of("current", "removed"), "recorded issue standing"),
                                earlier=required(yes_or_no(), "later input requires renewed checks"),
                                priority=optional(whole_number(1), "checked priority"))), "checked current or closed issues"),

@@ -36,6 +36,81 @@ export function ownerPanel({ ask, newRequest, Refused, retireFeedback }) {
     return node;
   }
 
+  // DR-044: the retired Admin area's password check. A change refused for want of it asks for the password here, once, for ten minutes.
+  function recheck(error) {
+    if (!error?.recheck) return false;
+    const area = at("owner-recheck");
+    area.replaceChildren();
+    const form = document.createElement("form");
+    paragraph(form, "Enter your password again to make changes. It holds for ten minutes.");
+    const field = control(form, "Password", "password", "password");
+    field.autocomplete = "current-password";
+    const confirm = document.createElement("button");
+    confirm.type = "submit";
+    confirm.className = "button";
+    confirm.textContent = "Confirm password";
+    form.append(confirm);
+    const said = document.createElement("p");
+    said.setAttribute("role", "status");
+    form.append(said);
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      confirm.disabled = true;
+      try {
+        await ask("/api/owner/recheck", { password: field.value });
+        area.replaceChildren();
+        at("owner-status").textContent = "Password confirmed for ten minutes. Confirm your change again.";
+      } catch (failure) {
+        said.textContent = failure.told ?? "The password could not be checked. Try again.";
+      } finally {
+        field.value = "";
+        confirm.disabled = false;
+      }
+    };
+    area.append(form);
+    field.focus();
+    return true;
+  }
+
+  function dollarsLine(d) {
+    const money = (micro) => "$" + (micro / 1000000).toFixed(2);
+    return `Dollar allowance: ${money(d.granted)} granted \u00b7 ${money(d.spent)} spent \u00b7 ${d.left}% remaining`;
+  }
+
+  function giveDollars(form, account) {
+    form.replaceChildren();
+    const amount = control(form, "Dollars to grant", "dollars", "number");
+    amount.min = 0.01; amount.step = 0.01; amount.max = 1000;
+    control(form, "Reason for change", "reason", "textarea");
+    const confirm = document.createElement("button");
+    confirm.type = "submit";
+    confirm.className = "button";
+    confirm.textContent = "Confirm grant";
+    form.append(confirm);
+    button(form, "Cancel", () => form.replaceChildren());
+    amount.focus();
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (busy) return;
+      const given = Object.fromEntries(new FormData(form));
+      const current = generation;
+      busy = true;
+      confirm.disabled = true;
+      try {
+        await ask("/api/owner/dollars", { target: account.reference, dollars: String(given.dollars), reason: given.reason });
+        if (current !== generation) return;
+        await show("Dollars granted.");
+      } catch (error) {
+        if (current !== generation) return;
+        if (!recheck(error)) at("owner-status").textContent = error.told ?? "Could not confirm the grant. Check the balance before trying again.";
+        at("owner-status").scrollIntoView({ block: "center" });
+      } finally {
+        busy = false;
+        confirm.disabled = false;
+      }
+    };
+  }
+
   function edit(form, account, action, credit) {
     form.replaceChildren();
     if (action === "grant" || action === "plan") control(form, action === "plan" ? "Monthly plan amount" : "Grant amount", "amount", "number");
@@ -73,7 +148,7 @@ export function ownerPanel({ ask, newRequest, Refused, retireFeedback }) {
       } catch (error) {
         if (current !== generation) return;
         if (error instanceof Refused) pending = null;
-        at("owner-status").textContent = error.told ?? "Could not confirm the change. Retry the same operation.";
+        if (!recheck(error)) at("owner-status").textContent = error.told ?? "Could not confirm the change. Retry the same operation.";
         at("owner-status").scrollIntoView({ block: "center" });
       } finally {
         busy = false;
@@ -154,32 +229,135 @@ export function ownerPanel({ ask, newRequest, Refused, retireFeedback }) {
     }
   }
 
-  function draw(found) {
-    at("owner-accounts").replaceChildren();
-    for (const account of found.accounts) {
-      const section = document.createElement("section");
-      section.className = "owner-account";
-      const heading = document.createElement("h2");
-      heading.textContent = account.email;
-      section.append(heading);
-      const balance = account.balance;
-      paragraph(section, `Settled ${balance.settled} \u00b7 Held ${balance.held} \u00b7 Available ${balance.available} units`);
-      paragraph(section, balance.suspended ? "Suspended" : "Active");
-      if (account.begins) paragraph(section, `Monthly plan ${account.plan} \u00b7 ${account.begins} to ${account.ends}`);
-      const total = account.actual.known;
-      const qualification = found.actual_reconciled ? "Recorded confirmed expense" : "Last recorded confirmed expense (reconciliation incomplete)";
-      paragraph(section, `${qualification} USD ${Math.floor(total / 1000000)}.${String(total % 1000000).padStart(6, "0")} \u00b7 pending ${account.actual.pending} \u00b7 disputed ${account.actual.disputed}`);
-      const form = document.createElement("form");
-      button(section, "Give allowance", () => edit(form, account, "grant"));
-      button(section, "Set individual plan", () => edit(form, account, "plan"));
-      button(section, balance.suspended ? "Lift suspension" : "Suspend account",
-        () => edit(form, account, balance.suspended ? "lift" : "suspend"));
-      for (const [index, credit] of account.credits.entries()) {
-        button(section, `Credit earning ${index + 1} (${credit.earned} units)`, () => edit(form, account, "credit", credit));
-      }
-      section.append(form);
-      at("owner-accounts").append(section);
+  // The accounts as one table, after the retired Admin area's Users page (DR-044): find by email, sort by any column, the dollars left
+  // as a bar, and each account's controls opened under its own row.
+  let accountsFound = null, accountFilter = "", accountSort = { key: "joined", dir: 1 }, openAccount = null;
+  const element = (name, attributes = {}, ...children) => {
+    const node = document.createElement(name);
+    for (const [key, value] of Object.entries(attributes)) {
+      if (value === null || value === undefined) continue;
+      if (key === "text") node.textContent = value; else if (key === "class") node.className = value; else node.setAttribute(key, value);
     }
+    node.append(...children.flat().filter((child) => child !== null && child !== undefined));
+    return node;
+  };
+  const shortDate = (written, withTime) => {
+    if (!written) return "\u2014";
+    const when = new Date(written);
+    if (Number.isNaN(when.getTime())) return written;
+    return when.toLocaleString("en-IN", withTime ? { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }
+      : { day: "numeric", month: "short", year: "numeric" });
+  };
+  const money = (micro) => "$" + (micro / 1000000).toFixed(2);
+  const ACCOUNT_COLUMNS = [
+    ["email", "Account", (a) => a.email.toLowerCase()],
+    ["status", "Status", (a) => (a.balance.suspended ? 1 : 0)],
+    ["left", "Dollars left", (a) => (a.dollars ? a.dollars.left : -1)],
+    ["spent", "Spent", (a) => (a.dollars ? a.dollars.spent : a.actual.known)],
+    ["units", "Units available", (a) => a.balance.available],
+    ["joined", "Joined", (a) => a.joined || ""],
+    ["signin", "Last sign-in", (a) => a.last_signed_in || ""],
+    ["devices", "Devices", (a) => a.devices ?? 0],
+  ];
+  const NUMERIC = new Set(["spent", "units", "devices"]);
+
+  function meter(account) {
+    if (!account.dollars) return element("span", { class: "quiet", text: "Live route off" });
+    const d = account.dollars, left = Math.max(0, Math.min(100, d.left)), low = d.granted > 0 && left <= 10;
+    const fill = element("span", { class: "owner-meter-fill" + (low ? " owner-low" : "") });
+    fill.style.width = `${left}%`;  // set directly, never as a style attribute, which the page's policy refuses
+    return element("div", { class: "owner-meter", title: `${money(d.granted)} granted, ${money(d.spent)} spent` },
+      element("span", { class: "owner-meter-bar", "aria-hidden": "true" }, fill),
+      element("span", { class: "owner-meter-text", text: d.granted > 0 ? `${d.left}% of ${money(d.granted)}` : "None granted" }));
+  }
+
+  function accountDetail(account, found) {
+    const section = element("section", { class: "owner-account owner-detail" });
+    section.append(element("h2", { text: account.email }));
+    const balance = account.balance;
+    if (account.dollars) paragraph(section, dollarsLine(account.dollars));
+    paragraph(section, `Settled ${balance.settled} \u00b7 Held ${balance.held} \u00b7 Available ${balance.available} units`);
+    paragraph(section, balance.suspended ? "Suspended" : "Active");
+    if (account.begins) paragraph(section, `Monthly plan ${account.plan} \u00b7 ${account.begins} to ${account.ends}`);
+    const total = account.actual.known;
+    const qualification = found.actual_reconciled ? "Recorded confirmed expense" : "Last recorded confirmed expense (reconciliation incomplete)";
+    paragraph(section, `${qualification} USD ${Math.floor(total / 1000000)}.${String(total % 1000000).padStart(6, "0")} \u00b7 pending ${account.actual.pending} \u00b7 disputed ${account.actual.disputed}`);
+    const form = document.createElement("form");
+    if (account.dollars) button(section, "Give dollars", () => giveDollars(form, account));
+    button(section, "Give allowance", () => edit(form, account, "grant"));
+    button(section, "Set individual plan", () => edit(form, account, "plan"));
+    button(section, balance.suspended ? "Lift suspension" : "Suspend account",
+      () => edit(form, account, balance.suspended ? "lift" : "suspend"));
+    for (const [index, credit] of account.credits.entries()) {
+      button(section, `Credit earning ${index + 1} (${credit.earned} units)`, () => edit(form, account, "credit", credit));
+    }
+    section.append(form);
+    return section;
+  }
+
+  function drawAccounts() {
+    const found = accountsFound, area = at("owner-accounts");
+    if (!found) return;
+    const needle = accountFilter.trim().toLowerCase();
+    const column = ACCOUNT_COLUMNS.find((one) => one[0] === accountSort.key) ?? ACCOUNT_COLUMNS[0];
+    const rows = found.accounts.filter((a) => !needle || a.email.toLowerCase().includes(needle))
+      .sort((x, y) => (column[2](x) > column[2](y) ? 1 : column[2](x) < column[2](y) ? -1 : 0) * accountSort.dir);
+    const suspended = found.accounts.filter((a) => a.balance.suspended).length;
+    const summary = element("p", { class: "quiet", text: `${found.accounts.length} ${found.accounts.length === 1 ? "account" : "accounts"}`
+      + (suspended ? `, ${suspended} suspended` : "") + ". The console shows account facts and allowance only, never matters." });
+    const search = element("input", { type: "search", placeholder: "Find by email", "aria-label": "Find an account" });
+    search.value = accountFilter;
+    search.addEventListener("input", () => {
+      accountFilter = search.value;
+      const at_ = search.selectionStart;
+      drawAccounts();
+      const again = area.querySelector("input[type=search]");
+      again.focus();
+      again.setSelectionRange(at_, at_);
+    });
+    const heads = ACCOUNT_COLUMNS.map(([key, words]) => {
+      const sort = element("button", { type: "button", class: "owner-sort", text: words });
+      sort.addEventListener("click", () => {
+        accountSort = { key, dir: accountSort.key === key ? -accountSort.dir : 1 };
+        drawAccounts();
+      });
+      return element("th", { scope: "col", class: NUMERIC.has(key) ? "owner-num" : null,
+        "aria-sort": accountSort.key === key ? (accountSort.dir === 1 ? "ascending" : "descending") : null }, sort);
+    });
+    heads.push(element("th", { scope: "col" }, element("span", { class: "visually-hidden", text: "Actions" })));
+    const body = element("tbody");
+    for (const account of rows) {
+      const open = openAccount === account.reference;
+      const manage = element("button", { type: "button", class: "text-button", "aria-expanded": String(open),
+        "aria-label": `${open ? "Close" : "Manage"} ${account.email}`, text: open ? "Close" : "Manage" });
+      manage.addEventListener("click", () => { openAccount = open ? null : account.reference; drawAccounts(); });
+      const status = element("span", { class: "owner-chip " + (account.balance.suspended ? "owner-bad" : "owner-ok"),
+        text: account.balance.suspended ? "Suspended" : "Active" });
+      const spent = account.dollars ? account.dollars.spent : account.actual.known;
+      body.append(element("tr", open ? { class: "owner-open" } : {},
+        element("th", { scope: "row", class: "owner-who", text: account.email }),
+        element("td", {}, status),
+        element("td", {}, meter(account)),
+        element("td", { class: "owner-num", text: money(spent) }),
+        element("td", { class: "owner-num", text: String(account.balance.available) }),
+        element("td", { class: "owner-nowrap", text: shortDate(account.joined, false) }),
+        element("td", { class: "owner-nowrap", text: shortDate(account.last_signed_in, true) }),
+        element("td", { class: "owner-num", text: String(account.devices ?? 0) }),
+        element("td", {}, manage)));
+      if (open) body.append(element("tr", { class: "owner-detail-row" },
+        element("td", { colspan: String(ACCOUNT_COLUMNS.length + 1) }, accountDetail(account, found))));
+    }
+    const table = rows.length
+      ? element("div", { class: "owner-scroll" }, element("table", { class: "owner-table" },
+        element("caption", { class: "visually-hidden", text: "Accounts" }), element("thead", {}, element("tr", {}, heads)), body))
+      : element("p", { class: "quiet", text: "No account matches." });
+    area.replaceChildren(summary, element("div", { class: "owner-filter" }, search), table);
+  }
+
+  function draw(found) {
+    accountsFound = found;
+    if (openAccount && !found.accounts.some((a) => a.reference === openAccount)) openAccount = null;
+    drawAccounts();
   }
 
   function changeSetting(form, settings, action) {
@@ -211,7 +389,7 @@ export function ownerPanel({ ask, newRequest, Refused, retireFeedback }) {
       } catch (error) {
         if (current !== generation) return;
         if (error instanceof Refused) pending = null;
-        at("owner-status").textContent = error.told ?? "Could not confirm the setting. Retry the same operation.";
+        if (!recheck(error)) at("owner-status").textContent = error.told ?? "Could not confirm the setting. Retry the same operation.";
       } finally {
         busy = false;
         confirm.disabled = false;

@@ -11,6 +11,7 @@ from nm.front_door.accounts import Accounts
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from tests.test_s2_invariants import _screenshot, _served
+from tests.recent_work import choose_matter, show_recent
 from tests.registered import register_if_new
 
 C = datetime(2026, 12, 18, 9, tzinfo=clock.INDIA)
@@ -132,10 +133,11 @@ def test_s42_browser_old_copy_denies_m2_and_preserves_m3(tmp_path):
             # any matter-body read. The same owner can still use the recent list.
             assert denied_views == [404] and observed == []
             survivor = page.locator(f'#matters a[href="#{control}"]')
+            show_recent(page)
             expect(survivor).to_be_visible()
             expect(page.locator("body")).not_to_contain_text("OCHRE-14")
             _screenshot(page, "S42-A-denied")
-            survivor.click()
+            choose_matter(page, survivor)
             expect(page.locator(".yours .words")).to_have_text([M3])
             assert page.url.endswith("#" + control)
             page.reload()

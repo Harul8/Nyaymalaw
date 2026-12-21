@@ -20,6 +20,12 @@ to 4). It makes a store only where there is none. Since S17 it also qualifies an
     python -m nm.installation --protected-positions --data FOLDER
                                                                 gives an installed store the protected positions its workspace needs
     python -m nm.installation --open-joining --data FOLDER      anyone with an email address may register (--close-joining stops it)
+    python -m nm.installation --designate-owner EMAIL --provider password --data FOLDER
+                                                                that email and password account is the owner's, with the console (DR-044)
+    python -m nm.installation --grant-dollars 5 --to EMAIL --reason TEXT --data FOLDER
+                                                                dollars an account may spend on the live route, while NM is stopped
+    python -m nm.installation --seal-library LIBRARY --data FOLDER
+                                                                records the fingerprint of each library index file into the data folder
     python -m nm.installation --settle-unknown CALL --cost DOLLARS --data FOLDER
                                                                 settles a lost call at the provider's figure, so its matter can go on
 """
@@ -297,14 +303,44 @@ def _value_after(words: list[str], flag: str, says: str) -> str:
 def designate_owner(folder: Path, email: str, provider: str) -> str:
     """The owner is this designation and a sign-in through that Google or Microsoft identity, checked on every console operation (4B P2).
     The identity must already have signed in once, with an address its provider confirmed."""
-    if provider not in ("google", "microsoft"):
-        raise WrongPlace("--provider is google or microsoft")
+    if provider not in ("google", "microsoft", "password"):
+        raise WrongPlace("--provider is google, microsoft or password")
     known = accounts.Accounts.in_folder(folder, locking.find(folder / KEY))
     try:
-        known.designate_owner(email, provider)
+        if provider == "password":
+            # DR-044: the account that signs in with this email address and its password.
+            known.designate_password_owner(email)
+        else:
+            known.designate_owner(email, provider)
+    except Failure as refused:
+        raise WrongPlace("no account signs in that way with that email address") from refused
     finally:
         known.close()
+    if provider == "password":
+        return ("That account is now the owner's. Sign in with its email address and password, from any browser, and the Owner console "
+                "appears. A change asks for the password again once ten minutes have passed. Restart NM if it is running")
     return "That identity is now the owner's. A console operation needs a live session it opened"
+
+
+def grant_dollars(folder: Path, email: str, dollars: str, reason: str) -> str:
+    """DR-044: dollars for one account on the live route, and the units NM's work needs, given together."""
+    if gateway.spending.limits(folder) is None:
+        raise WrongPlace("live calls are not on for this data folder: dollars are spent only on the live route")
+    known = accounts.Accounts.in_folder(folder, locking.find(folder / KEY),
+                                        positions=open_rehearsal_positions(folder) if has_positions(folder) else None)
+    known.dollars = gateway.spending.Dollars(folder)
+    try:
+        account = known.account_by_email(address_of(email))
+        if account is None:
+            raise WrongPlace("there is no account with that email address")
+        standing = known.grant_dollars(account, dollars, reason, authorize=lambda db: "owner at the computer")
+    except ValueError as wrong:
+        raise WrongPlace(str(wrong)) from None
+    finally:
+        if known.positions is not None:
+            known.positions.close()
+        known.close()
+    return f"Granted. That account has ${standing['granted'] / 1e6:.2f} in all, and {standing['left']}% left"
 
 
 def publish_notice(folder: Path, name: str, summary: str, body: str) -> str:
@@ -551,6 +587,19 @@ def work(words: list[str]) -> str:
         if "--data" not in words or not (folder / KEY).exists():
             raise WrongPlace("say which of NM's data folders with --data FOLDER")
         return protected_positions(folder)
+    if "--seal-library" in words:
+        if "--data" not in words or not (folder / KEY).exists():
+            raise WrongPlace("say which of NM's data folders with --data FOLDER")
+        from nm.authority_sources.library import APPROVED_EDITIONS, SEALED, seal_library
+        edition = seal_library(Path(_value_after(words, "--seal-library", "the folder that holds legal_database")), folder / SEALED)
+        return (f"Sealed as {edition}. " + ("The owner has approved this edition. Restart NM to use it" if edition in APPROVED_EDITIONS else
+                "The owner's approval of this edition must be recorded in APPROVED_EDITIONS before NM uses it"))
+    if "--grant-dollars" in words:
+        if "--data" not in words or not (folder / KEY).exists():
+            raise WrongPlace("say which of NM's data folders with --data FOLDER")
+        return grant_dollars(folder, _value_after(words, "--to", "the account's email address"),
+                             _value_after(words, "--grant-dollars", "the dollars to grant, such as 5"),
+                             _value_after(words, "--reason", "why, in a few words"))
     if {"--open-joining", "--close-joining"} & set(words):
         if "--data" not in words or not (folder / KEY).exists():
             raise WrongPlace("say which of NM's data folders with --data FOLDER")

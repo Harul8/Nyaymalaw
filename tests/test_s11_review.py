@@ -66,6 +66,9 @@ def test_s11_completed_assessment_cannot_be_rebound_to_unseen_words():
             account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
     assert len(reader.given) == 3
     assert all(replacement not in "\n".join(call["material"]) for call in reader.given)
+    # The reader is told the date the lead is told, so a date the lead rightly relied on is not held as unsupported (live, 21 Dec 2026).
+    today = next(line for line in turn.model.given[0]["material"] if line.startswith("Today is "))
+    assert all(today in call["material"] for call in reader.given)
     assert [entry["whose"] for entry in turn.page()["entries"]] == ["message"]
 
 

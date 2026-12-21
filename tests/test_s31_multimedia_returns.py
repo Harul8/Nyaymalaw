@@ -23,6 +23,7 @@ from tests.test_s7_media import AUDIO, RATE
 from tests.test_s21_drafts import reviewed
 from tests.test_s35_intake import _digest, _exercise, _pdf, _stage_status
 from tests.test_s46_tasks import checked_followup
+from tests.recent_work import open_board
 
 
 SIZES = [(1280, 800), (390, 844)]
@@ -128,6 +129,7 @@ def test_uj8_m6_fir_recording_names_and_clarification(tmp_path, width, height):
                                  "The NM translation of the recording reports a visit on 5 June [D2.1]. "
                                  "Is the person Reena or Reema, and does the recording refer to that person?", "question")
                 assert FIR in material and HINDI in material
+                open_board(page)
                 expect(page.get_by_role("button", name="Answer this question")).to_be_visible(timeout=15000)
                 page.get_by_role("button", name="Answer this question").click()
                 checked_followup(page, case, scope, "The name is Reema. The speaker is the person who attended the desk.", 2)

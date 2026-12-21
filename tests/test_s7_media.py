@@ -252,6 +252,7 @@ def test_s7_late_dictation_cannot_cross_browser_account(tmp_path):
                 first.wait_for_timeout(100)
             assert len(delayed) == 1
             # Retire the original document before opening another private one.
+            first.get_by_role("button", name="Settings").click()
             first.get_by_role("button", name="Sign out").click()
             expect(first.get_by_role("heading", name="Sign in")).to_be_visible()
             second = context.new_page()

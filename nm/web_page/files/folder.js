@@ -110,6 +110,7 @@ export function folderPanel({ask, newRequest, epoch}) {
   panel.addEventListener("toggle", () => {
     if (panel.open) load();
     else {
+      panel.hidden = true;  // the folder is opened from Settings and leaves the page when it is closed (21 December 2026)
       generation++;
       at("folder-items").replaceChildren();
       reset();

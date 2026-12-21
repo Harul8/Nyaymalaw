@@ -263,7 +263,8 @@ def test_s23_browser_two_matters_contaminated_example_and_withdrawal(tmp_path, w
                 sync_playwright() as play, play.chromium.launch() as browser:
             context, page, asked, errors = _browser(browser, address)
             page.set_viewport_size({"width": width, "height": height})
-            page.get_by_text("Personal folder", exact=True).click()
+            page.get_by_role("button", name="Settings").click()
+            page.get_by_role("button", name="Personal folder").click()
             page.get_by_label("Template or instruction name").fill("Common heading template")
             page.get_by_label("Use for").select_option("Notices")
             page.get_by_label("Or select a cleared PDF template").set_input_files(
@@ -285,7 +286,7 @@ def test_s23_browser_two_matters_contaminated_example_and_withdrawal(tmp_path, w
             expect(page.locator("#folder-told")).to_be_in_viewport()
             assert page.locator("#folder-told").bounding_box()["y"] >= page.locator(".top").bounding_box()["height"]
             _screenshot(page, f"S23-A-folder-{width}")
-            page.get_by_text("Personal folder", exact=True).click()
+            page.locator("#personal-folder summary").click()
             _upload(page, m1, "M1-Loom-41.pdf", "application/pdf",
                     "AMBER-41. I act for the receiving desk. Draft reply to the notice; use my heading template.")
             runner.next_work().do()
@@ -311,14 +312,15 @@ def test_s23_browser_two_matters_contaminated_example_and_withdrawal(tmp_path, w
             rendering = case.store.draft_for_render(**scope, entry="M2", **before)
             assert rendering["styles"][0]["style"] == APPLIED and PRIVATE not in json.dumps(rendering)
             _screenshot(page, f"S23-B-M2-{width}")
-            page.get_by_text("Personal folder", exact=True).click()
+            page.get_by_role("button", name="Settings").click()
+            page.get_by_role("button", name="Personal folder").click()
             page.get_by_role("button", name="Remove Shared notice headings").click()
             page.get_by_role("button", name="Confirm removal").click()
             expect(page.locator("#folder-told")).to_contain_text("Removed.")
             expect(page.locator("#folder-items")).not_to_contain_text("Shared notice headings")
             with pytest.raises(Failure):
                 case.store.draft_for_render(**scope, entry="M2", **before)
-            page.get_by_text("Personal folder", exact=True).click()
+            page.locator("#personal-folder summary").click()
             _type(page, "Regenerate with the current permitted material; the original date is unknown.")
             expect(page.locator(".yours .words")).to_have_count(2)
             runner.next_work().do()

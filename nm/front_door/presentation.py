@@ -105,7 +105,9 @@ class PrivateBoundary:
         feedback = path.removeprefix("/api/owner/feedback/") if path.startswith("/api/owner/feedback/") else None
         if path.startswith("/api/owner/faults"):
             owner_panel="settings"
-        owner_kind = ("current" if owner_panel=="accounts" and scope["method"]=="GET" else "fresh") if path.startswith("/api/owner/") else None
+        # The owner's password check (DR-044) is what makes a stale owner session fresh again, so it needs only a current one.
+        owner_kind = ("current" if (owner_panel=="accounts" and scope["method"]=="GET") or path=="/api/owner/recheck" else "fresh") \
+            if path.startswith("/api/owner/") else None
         fault_notice=path.startswith("/api/faults/")
 
         def current(candidate=None):
@@ -132,8 +134,10 @@ class PrivateBoundary:
                 if error.kind == "NotOwner":
                     return await JSONResponse({"told": told("access.not_yours")}, status_code=404)(scope, receive, send)
                 if error.kind == "FreshOwnerProof":
-                    words = "Sign in again through the designated provider to inspect operations." if owner_panel == "today" else "Sign in again through the designated provider before changing an account."
-                    return await JSONResponse({"told": words}, status_code=403)(scope, receive, send)
+                    words = ("Sign in again through the designated provider, or enter your password again, to inspect operations."
+                             if owner_panel == "today" else
+                             "Sign in again through the designated provider, or enter your password again, before changing an account.")
+                    return await JSONResponse({"told": words, "recheck": True}, status_code=403)(scope, receive, send)
                 if error.kind == "PrivateScopeNotFound":
                     return await JSONResponse({"told": told("access.not_yours")}, status_code=404)(scope, receive, send)
                 if error.kind == "PrivateModeChanged":

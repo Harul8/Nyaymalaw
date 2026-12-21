@@ -12,10 +12,17 @@
   <header class="top">
     <a id="name" class="name" href="/"><span class="mark" aria-hidden="true">NM</span> Nyaymalaw</a>
     <nav id="places" aria-label="Workspace" hidden>
+      <button id="open-recent" type="button" aria-pressed="false" aria-controls="recent" hidden>Recent work</button>
       <a id="new-matter" href="#">+ New matter</a>
-      <button id="open-profile" type="button">Profile</button>
       <button id="open-owner" type="button" hidden>Owner console</button>
-      <button id="sign-out" type="button">Sign out</button>
+      <div id="settings" class="settings">
+        <button id="settings-button" type="button" aria-expanded="false" aria-controls="settings-list">Settings</button>
+        <div id="settings-list" class="settings-list" hidden>
+          <button id="open-profile" type="button">Profile</button>
+          <button id="open-folder" type="button">Personal folder</button>
+          <button id="sign-out" type="button">Sign out</button>
+        </div>
+      </div>
     </nav>
   </header>
 
@@ -108,6 +115,7 @@
       <button type="button" data-panel="feedback">Feedback</button>
     </nav>
     <p id="owner-status" role="status"></p>
+    <div id="owner-recheck"></div>
     <section id="owner-operations" class="owner-account" aria-labelledby="owner-operations-title">
       <h2 id="owner-operations-title">Operational status</h2>
       <button id="owner-operations-refresh" class="text-button" type="button">Refresh operations</button>
@@ -147,7 +155,7 @@
       <p id="allowance-values" role="status"></p>
       <p id="allowance-reason" class="quiet" hidden></p>
     </section>
-    <details id="personal-folder" class="folder-panel">
+    <details id="personal-folder" class="folder-panel" hidden>
       <summary>Personal folder</summary>
       <p class="quiet">Reuse approved presentation guidance across your matters. Original examples stay here. Sample facts and legal assertions are excluded.</p>
       <p id="folder-told" class="told" role="status" hidden></p>
@@ -175,10 +183,15 @@
       <p>Say what has happened and what you need, as you would to a colleague.</p>
     </div>
     <div id="matter" hidden>
+      <p id="resume-bar"><button id="resume" class="button" type="button">Resume this matter</button></p>
       <h1 id="matter-name" tabindex="-1"></h1>
       <p><button id="delete-matter" class="text-button" type="button" hidden>Delete this matter</button></p>
+      <p id="board-open-bar"><button id="board-toggle" class="button" type="button" aria-controls="board" aria-expanded="false">Matter board</button></p>
       <section id="board" aria-labelledby="board-title" hidden>
-        <h2 id="board-title">Where the matter stands</h2>
+        <div class="board-top">
+          <h2 id="board-title">Matter board</h2>
+          <button id="board-close" type="button">Back to the conversation</button>
+        </div>
         <div id="board-body"></div>
       </section>
       <ol id="conversation" aria-label="The conversation"></ol>
@@ -191,7 +204,7 @@
     <p id="connection" class="told waiting" role="status" hidden></p>
     <section id="papers" hidden aria-labelledby="paper-title">
       <h2 id="paper-title">Paper evaluator</h2>
-      <p class="quiet">Isolated exercise only · simulated safety scan and scripted citations. No legal analysis.</p>
+      <p id="paper-exercise" class="quiet">Isolated exercise only · simulated safety scan and scripted citations. No legal analysis.</p>
       <div id="paper-actions">
         <label for="paper-file">Approved PDF papers, PNG images and PCM WAV recordings, each up to 64 KiB</label>
         <input id="paper-file" type="file" accept="application/pdf,image/png,audio/wav,audio/x-wav" multiple>
@@ -210,9 +223,20 @@
     <form id="write">
       <p id="answering" role="status" hidden>Answering NM's question. <button id="cancel-answer" type="button" class="text-button">Cancel answer</button></p>
       <label for="words" class="unseen">Write to NM</label>
-      <p id="web-discovery-status" class="quiet"><!-- web-discovery-status --></p>
+      <ul id="attached" class="attached" aria-label="Papers attached to this message" hidden></ul>
       <textarea id="words" rows="3" required></textarea>
-      <button id="send" type="submit">Send</button>
+      <div class="composer-tools">
+        <button id="attach" class="tool" type="button" aria-label="Attach papers" title="Attach papers (PDF)" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <input id="attach-file" type="file" accept="application/pdf,.pdf" multiple hidden>
+        <span class="tools-gap"></span>
+        <span id="usage" class="usage" role="img" hidden><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="usage-used" cx="18" cy="18" r="15.9155"/><circle id="usage-left" class="usage-left" cx="18" cy="18" r="15.9155" stroke-dasharray="100 0" transform="rotate(-90 18 18)"/></svg></span>
+        <button id="speak" class="tool" type="button" aria-label="Speak your message" aria-pressed="false" title="Speak your message" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button id="halt" type="button" aria-label="Stop NM's current work" title="Stop NM's current work" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" class="filled"/></svg></button>
+        <button id="send" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="unseen">Send</span></button>
+      </div>
     </form>
     <p id="send-told" class="told" role="alert" hidden></p>
   </main>

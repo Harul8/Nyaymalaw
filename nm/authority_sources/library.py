@@ -32,6 +32,54 @@ def _refused(field: str, problem: str, remedy: str) -> Failure:
     return Failure("handover.refused", handover="H19 and H20", field=field, problem=problem, remedy=remedy)
 
 
+#: The library editions the owner has approved for the live route, by the identity `publication` gives them. Any other edition is refused.
+APPROVED_EDITIONS = {
+    "library-0785402fd49e5456065e6f1d83b8c1031df81523eef684ce08edb041924b1860":
+        "Acts index of 9 November 2026 and judgments index of 8 November 2026, sealed into the public site's data folder: approved by the "
+        "owner, 21 December 2026",
+}
+#: Where, in a data folder, the sealed records of the library's indexes are kept (seal_library). The library's own folder is never written.
+SEALED = "library-seal"
+#: The two records of how the indexes were made, and the folder each store's files are in.
+RECORDS = (("bare_acts.lineage.json", "acts_v5"), ("judgments.lineage.json", "judgments_v4"))
+MODEL_FOLDER = Path(".nm") / "models" / "BAAI__bge-large-en-v1.5"
+
+
+def approved_edition(made: Path) -> str | None:
+    """The edition whose records are in `made`, if the owner has approved it; otherwise None, and the library refuses to be used."""
+    held = publication(made)[0]
+    return held if held in APPROVED_EDITIONS else None
+
+
+def seal_library(place: Path, into: Path) -> str:
+    """Records of the library's indexes, as the older build wrote them, with the fingerprint of each file they name: written into `into`,
+    nothing beside the library. A record names the bytes that were read, so a changed file is refused, and so is any other set of records.
+    Gives the sealed edition's identity, which takes the owner's approval in APPROVED_EDITIONS before it can be used."""
+    from nm.authority_sources.stores import artifact_digest, file_digest
+    held, made = place / "legal_database" / "vector_store", place / ".nm" / "retrieval"
+    model = artifact_digest(place / MODEL_FOLDER)
+    into.mkdir(parents=True, exist_ok=True)
+    for name, folder in RECORDS:
+        record = json.loads((made / name).read_bytes())
+        for part in ("passage_store", "bm25", "vector_index"):
+            if not (held / record[part]["path"]).resolve().is_relative_to((held / folder).resolve()):
+                raise unavailable("FilesOfTwoMakings")
+        record["passage_store"]["sha256"] = file_digest(held / record["passage_store"]["path"])
+        words = held / record["bm25"]["path"]
+        record["bm25"]["sha256"] = artifact_digest(words)
+        record["bm25"]["params_sha256"] = file_digest(words / "params.index.json")
+        meaning = held / record["vector_index"]["path"]
+        record["vector_index"]["sha256"], record["vector_index"]["bytes"] = file_digest(meaning), meaning.stat().st_size
+        if folder == "judgments_v4":
+            record["case_index_sha256"] = file_digest(held / folder / "judgments.json")
+        record["model_sha256"] = model
+        record["sealed"] = {"from": f".nm/retrieval/{name}", "from_sha256": file_digest(made / name)}
+        written = into / (name + ".new")
+        written.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+        written.replace(into / name)
+    return publication(into)[0]
+
+
 class Library:
     """`place` is the folder that holds `legal_database`, and beside it `.nm`, with the model and the records of how the indexes were made.
     `store` is the matter store as its cards give it: it gives each passage its label (H23)."""
@@ -72,6 +120,21 @@ class Library:
                 self._stores[kind] = store(self._held_in, folder, self._made / name, digest)
             self._stores[kind].check_text()
             return self._stores[kind]
+
+    def verify_now(self) -> None:
+        """Every check a first search would make, made now: the fingerprint of each file (some gigabytes, minutes of reading), the model
+        loaded and the indexes opened. Made when the worker starts, so that no turn waits on it. A failure is recorded, and each search tries
+        again as before. Without an approved edition there is nothing to check, and a search says so when one is asked for."""
+        if not self._approved_edition:
+            return
+        try:
+            for kind in (ACTS, JUDGMENTS):
+                store = self._held(kind)
+                store.verify_files(None if self._fixture_meanings else self._model)
+            if not self._fixture_meanings:
+                self._meaning.of("notice to quit a tenancy")
+        except Failure as failure:
+            records.record_failure(failure, part=PART)
 
     def _by_meaning(self, store: Store, looking_for: str, within: Any) -> list[int]:
         if not self._fixture_meanings:

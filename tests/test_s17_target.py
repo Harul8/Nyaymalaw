@@ -37,6 +37,7 @@ from tests.test_rehearsal import (ROOT, _command, _compatible_copy, _effects, _f
 from tests.test_s40_postgres import _attach, _recovered_witnesses, _target_builds, _target_process, _target_healthy, cluster, target  # noqa: F401  (fixtures)
 from tests.registered import PrivateRegistrationEvidence, register_if_new
 from tests.test_s3_invariants import _checked_original_send, _checked_open
+from tests.recent_work import choose_matter
 
 M3 = "KITE-44. I advise the designer as of 12 June 2024. We repaid everything. Can I tell the client that the case is over?"
 M4 = "INDIGO-27. I act for the supplier. Four units were delivered on 30 April and six on 2 May 2026. Compare the versions and price the deliveries."
@@ -614,7 +615,7 @@ def test_it17_s17b_restored_queued_request_is_held_then_recovered_once(target, t
             expect(studio.get_by_role("link", name="Continue with Google")).to_be_visible()
             expect(studio.locator(".yours .words")).to_have_count(0)
             _sign_in(studio, home, "second")
-            studio.locator(f'#matters a[href="#{studio_matter}"]').click()
+            choose_matter(studio, studio.locator(f'#matters a[href="#{studio_matter}"]'))
             _checked_open(studio,[M3],"S17-B-restored")
             expect(studio.get_by_role("button", name="Continue", exact=True)).to_be_enabled()
             (root / KEY).rename(tmp_path / "custody")

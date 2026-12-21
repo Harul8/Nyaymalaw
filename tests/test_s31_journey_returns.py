@@ -19,6 +19,7 @@ from tests.test_s2_invariants import _served, _screenshot
 from tests.test_s35_intake import _digest, _exercise, _pdf, _stage_status
 from tests.test_s3_invariants import _browser, _checked_original_send
 from tests.test_s46_tasks import checked_followup, m5_paper
+from tests.recent_work import choose_matter, delete_from_list, open_board
 
 
 SIZES = [(1280, 800), (390, 844)]
@@ -153,9 +154,9 @@ def test_uj13_uj9_m9_handover_chronology_and_delete(tmp_path, width, height):
             _checked_original_send(page, "Unrelated control: review a separate invented lease.", f"S31-UJ9-control-{width}")
             sibling = page.url.partition("#")[2]
             assert sibling != matter
-            page.locator(f'#matters a[href="#{matter}"]').click()
+            choose_matter(page, page.locator(f'#matters a[href="#{matter}"]'))
             expect(page.locator("#entry-4 .reply")).to_contain_text("26 February")
-            page.get_by_role("button", name="Delete this matter", exact=True).click()
+            delete_from_list(page)
             page.get_by_role("button", name="Prepare deletion", exact=True).click()
             expect(page.locator(".yours .words")).to_have_count(0)
             page.get_by_role("button", name="Confirm deletion", exact=True).click()
@@ -163,7 +164,7 @@ def test_uj13_uj9_m9_handover_chronology_and_delete(tmp_path, width, height):
             page.get_by_role("link", name="first.advocate@example.com").click()
             expect(page.locator("#deletion-receipts")).to_contain_text("Deleted from NM", timeout=15000)
             expect(page.locator(f'#matters a[href="#{matter}"]')).to_have_count(0)
-            page.locator(f'#matters a[href="#{sibling}"]').click()
+            choose_matter(page, page.locator(f'#matters a[href="#{sibling}"]'))
             expect(page.locator(".yours .words")).to_have_text(["Unrelated control: review a separate invented lease."])
             page.goto(address + "/app#" + matter)
             expect(page.locator("#matter-name")).to_have_text("This could not be found.", timeout=15000)
@@ -216,6 +217,7 @@ def test_uj3_m2_missing_service_clarification_and_continuation(tmp_path, width, 
             scope = {"account": case.account, "matter": matter}
             work(case, "The papers show a sequence of notice and cheque dates, and the actual service date remains unproved [D1.1]. "
                  "While checking liability, please provide the date the notice was received.", "question")
+            open_board(page)
             expect(page.get_by_role("button", name="Answer this question", exact=True)).to_be_visible()
             page.get_by_role("button", name="Answer this question", exact=True).click()
             checked_followup(page, case, scope, "The acknowledged notice was received on 2 June 2026; the acknowledgement is not yet supplied.", 2)
@@ -248,6 +250,7 @@ def test_uj19_similar_m1_m2_matters_and_m3_other_advocate(tmp_path, width, heigh
                                  "OCHRE-14. Similar notice question, but when did this notice arrive?")
             material = work(case, "The receipt date is missing in this matter [D1.1]. Please provide its own acknowledgement.", "question")
             assert "15 April" not in material and "AMBER-41" not in material
+            open_board(page)
             expect(page.get_by_role("button", name="Answer this question", exact=True)).to_be_visible()
             expect(page.locator("body")).not_to_contain_text("15 April")
             assert alpha != beta

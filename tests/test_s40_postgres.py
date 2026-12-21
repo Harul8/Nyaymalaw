@@ -35,6 +35,7 @@ from tests.test_s2_invariants import M1, _served, _screenshot
 from tests.test_s3_invariants import _answer, _new, _send_to, _checked_original_send, _checked_open
 from tests.registered import PrivateRegistrationEvidence, register, register_if_new
 from standins.gateway import ISSUERS
+from tests.recent_work import choose_matter
 
 MARKER = "Private test matter quartz-indigo 294628"
 EMAIL = "amber-invented-294628@example.test"
@@ -500,7 +501,7 @@ def _user(browser, address, who):
 
 def _reopen(page, words, other, label):
     expect(page.locator("#matters a")).to_have_count(1)
-    page.locator("#matters a").click()
+    choose_matter(page, page.locator("#matters a"))
     expect(page.locator(".yours .words")).to_have_text([words])
     _screenshot(page, label)
 

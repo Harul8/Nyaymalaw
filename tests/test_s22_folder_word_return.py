@@ -86,7 +86,8 @@ def test_word_folder_browser_cleared_original_not_working_projection(tmp_path,wi
         with _served(case.accounts,case.kept,case.store,paper_evaluator=lambda account: account==case.account) as address,sync_playwright() as play,play.chromium.launch() as browser:
             context,page,asked,errors=_browser(browser,address)
             page.set_viewport_size({"width":width,"height":height})
-            page.get_by_text("Personal folder",exact=True).click()
+            page.get_by_role("button", name="Settings").click()
+            page.get_by_role("button", name="Personal folder").click()
             page.get_by_label("Template or instruction name").fill("Plain Word template")
             page.get_by_label("Use for").select_option("Notices")
             page.get_by_label("Or select a cleared PDF template or simple Word document").set_input_files(

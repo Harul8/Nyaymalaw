@@ -12,12 +12,16 @@ from nm.shared.failures import Failure
 from tests.gateway.conftest import ADDRESS, answered
 
 
-def _live(outside, allowance="1", overrun="10"):
+def _live(outside, allowance="1", overrun="10", *, every_account_funded=True):
     spending.turn_on(outside.folder, allowance, overrun)
     live = Gateway(outside.folder, address=ADDRESS, tries=lambda: outside.gateway._tries)
     assert live._openai_at == openai.SERVICE and live._spending is not None
     # Only the destination is the pretend provider's, reached as the real one is: same request, same checks of what comes back.
     live._openai_at, live._connection = outside.provider.at, Connection(outside.folder, str(outside.authorities["public"].list))
+    if every_account_funded:
+        # These tests are about each matter's limit: every account has more dollars than any matter can use. The account's own grant
+        # (DR-044) is tested below with real grants.
+        live._spending.dollars.granted = lambda account: 10**12
     outside.gateway = live
     return live
 
@@ -123,6 +127,58 @@ def test_papers_are_read_only_with_the_owners_switch_and_only_once_the_scan_clea
         with pytest.raises(Failure) as refused:
             refusing.check(paper, digest)
         assert refused.value.code == code
+
+
+def test_the_retired_sites_percentage_left(outside):
+    """DR-044: Archived/nm/arrive/usage_port.py, percent_left, case for case."""
+    for granted, spent, left in ((5_000_000, 0, 100), (5_000_000, 2_500_000, 50), (1_000_000, 999_999, 1), (1_000_000, 1_000_000, 0),
+                                 (1_000_000, 1_500_000, 0), (0, 0, 0), (3, 1, 67), (1_000_000, -0, 100)):
+        assert spending.percent_left(granted, spent) == left, (granted, spent)
+    for wrong in ("0", "-1", "1000.01", "0.0000001", "five"):
+        with pytest.raises(ValueError):
+            spending.dollars_given(wrong)
+    assert spending.dollars_given("5") == 5_000_000 and spending.dollars_given("0.25") == 250_000
+
+
+def test_an_account_calls_only_within_the_dollars_the_owner_granted_it(outside):
+    live = _live(outside, allowance="10", overrun="0", every_account_funded=False)
+    dollars = live._spending.dollars
+    account, other = identifiers.new("user"), identifiers.new("user")
+    with pytest.raises(Failure) as refused:
+        outside.call(account=account)  # no answer is queued: nothing may be sent
+    assert (refused.value.code, refused.value.kind) == ("access.allowance_used", "AccountGrant") and outside.provider.asked == []
+    assert dollars.standing(account) == {"granted": 0, "spent": 0, "left": 0}
+    dollars.grant(account, 1_000_000, "the owner's own matters")
+    got = outside.call(answered(tokens=(200_000, 1_000_000)), account=account)  # $0.52 at Luna's prices
+    standing = dollars.standing(account)
+    assert standing["spent"] == got["cost"] == 520_000 and standing["left"] == 48
+    # What is left, $0.48, cannot hold another call's most possible cost of the same size: it is not sent.
+    with pytest.raises(Failure) as refused:
+        outside.call(account=account, material=["x" * 5_000_000])  # at most $0.50 in and $0.016 out: more than is left
+    assert refused.value.kind == "AccountGrant" and len(outside.provider.asked) == 1
+    outside.call(answered(), account=account)  # a small call still fits
+    with pytest.raises(Failure):
+        outside.call(account=other)  # another account's grant is its own
+    assert dollars.standing(other)["granted"] == 0
+
+
+def test_a_paper_is_scanned_once_when_uploaded_and_not_again(tmp_path, monkeypatch):
+    """The owner's word, 21 December 2026: the scan is made at upload only. A clean scan is noted on the disk, so the other program (web
+    server or worker) and a restart take it too. A refused or unfinished check is not noted, and the next check scans again."""
+    from nm.paper_reader import Clearance, live
+
+    written, verdicts = [], iter(["unknown", "infected", "clean"])
+    monkeypatch.setattr(live, "_scan_once", lambda place, data, digest: (written.append(digest), Clearance(digest, live.SCANNER,
+                        live.POLICY, next(verdicts)))[1])
+    scan = live.scan_on_access(tmp_path)
+    assert scan(b"%PDF a paper").verdict == "unknown" and len(written) == 1
+    assert scan(b"%PDF a paper").verdict == "infected" and len(written) == 2
+    assert scan(b"%PDF a paper").verdict == "clean" and len(written) == 3  # the upload's own scan
+    assert scan(b"%PDF a paper").verdict == "clean" and len(written) == 3  # opening the matter: not scanned again
+    another_program = live.scan_on_access(tmp_path)
+    assert another_program(b"%PDF a paper").verdict == "clean" and len(written) == 3  # reading it in the worker: not again either
+    with pytest.raises(StopIteration):
+        another_program(b"%PDF a different paper")  # different bytes are scanned
 
 
 def test_a_matter_that_has_used_its_allowance_starts_nothing_more(outside):

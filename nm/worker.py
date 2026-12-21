@@ -16,6 +16,7 @@ from typing import Any
 
 from nm import matter_store, program
 from nm.authority_sources import Library
+from nm.authority_sources.library import SEALED, approved_edition
 from nm.checks import Checks
 from nm.engine import Engine
 from nm.front_door.accounts import Accounts, upgrade
@@ -58,7 +59,14 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
     allowance = access.allowance
     origin = H26.uses("earning_origin", store.earning_origin)
 
-    actual_library=library(store) if library else Library(store,library_place())
+    if library:
+        actual_library = library(store)
+    else:
+        # The sealed records in the data folder, where seal_library made them; without them the library's own, which carry no fingerprints.
+        sealed = folder / SEALED if (folder / SEALED).is_dir() else None
+        actual_library = Library(store, library_place(), lineage=sealed,
+                                 expected_edition=approved_edition(sealed or library_place() / ".nm" / "retrieval"))
+        threading.Thread(target=actual_library.verify_now, name="library check", daemon=True).start()
 
     allowance.bind_standing_verifier(store.standing_position,store.standing_witness)
 

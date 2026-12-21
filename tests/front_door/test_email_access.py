@@ -160,6 +160,49 @@ def test_owner_opened_joining_cannot_be_claimed_with_anything_else():
         assert not public.verified(wrong, public.read_pages()), wrong
 
 
+def test_the_owner_designated_by_email_and_password_opens_the_console_and_is_asked_again_before_changes(whole):
+    """DR-044: the owner's own password account, designated on the computer, is the owner on any browser; a change needs the session to have
+    begun within ten minutes or the password entered again within ten minutes."""
+    nm = whole(HOME, working=False, password_only=True)
+    salt = bytes(range(16))
+    digest = hashlib.scrypt(PASSWORD.encode(), salt=salt, n=16384, r=8, p=1, dklen=32).hex()
+    assert nm.accounts.email_access().import_legacy(EMAIL, f"scrypt:{salt.hex()}:{digest}")
+    before = Browser(nm.app)
+    assert before.post("sign-in", password=PASSWORD).json()["signed_in"] and not before.me().get("owner")
+    nm.accounts.designate_password_owner(EMAIL.upper())
+    assert not before.me().get("owner"), "a session opened before the designation is not the owner's"
+    page = Browser(nm.app)
+    assert page.post("sign-in", password=PASSWORD).json()["signed_in"] and page.me().get("owner") is True
+    secret = page.client.cookies[SESSION]
+    proof = nm.accounts.owner_proof(secret)
+    nm.accounts.owner_authority(proof, fresh=True)  # just signed in: a change is allowed
+    an_hour_ago = clock.written(clock.now() - timedelta(hours=1))
+    nm.accounts._database.write(lambda db: db.execute("UPDATE session SET began = ? WHERE secret_fingerprint = ?", (an_hour_ago, proof)))
+    nm.accounts.owner_authority(proof)  # reading needs no check
+    with pytest.raises(Failure, match="access.signin_failed") as stale:
+        nm.accounts.owner_authority(proof, fresh=True)
+    assert stale.value.kind == "FreshOwnerProof"
+    with pytest.raises(Failure, match="access.signin_failed"):
+        nm.accounts.recheck_owner_password(secret, NEW_PASSWORD, "network")
+    with pytest.raises(Failure):
+        nm.accounts.owner_authority(proof, fresh=True)
+    nm.accounts.recheck_owner_password(secret, PASSWORD, "network")
+    nm.accounts.owner_authority(proof, fresh=True)  # within ten minutes of the password
+    nm.accounts._owner_rechecked[proof] = clock.now() - timedelta(seconds=1)
+    with pytest.raises(Failure):
+        nm.accounts.owner_authority(proof, fresh=True)  # and not after
+    # Another password account can neither check a password as the owner nor be the owner.
+    other_email = "another.advocate@example.test"
+    other = Browser(nm.app)
+    assert other.post("register", email=other_email, password=NEW_PASSWORD, password_again=NEW_PASSWORD).status_code == 201
+    assert other.post("sign-in", email=other_email, password=NEW_PASSWORD).json()["signed_in"]
+    assert not other.me().get("owner")
+    with pytest.raises(Failure, match="access.not_yours"):
+        nm.accounts.recheck_owner_password(other.client.cookies[SESSION], NEW_PASSWORD, "network")
+    with pytest.raises(Failure, match="access.not_yours"):
+        nm.accounts.designate_password_owner("nobody@example.test")
+
+
 def test_public_registration_cannot_replace_an_imported_or_reserved_account(whole):
     nm = whole(HOME, working=False, password_only=True)
     salt = bytes(range(16))

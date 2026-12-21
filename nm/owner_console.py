@@ -113,6 +113,19 @@ class Console:
         return self._accounts.allowance.adjust(account, authorize=lambda db: self._accounts.private.owner_view_authority_in(db,proof,owner_view),
                                                invalidate=self._accounts.security.invalidate_all, **fields)
 
+    def grant_dollars(self, *, proof, owner_view, target, dollars, reason):
+        """DR-044: the retired Admin area's dollar allowance, given from the console under fresh owner proof."""
+        with self._accounts.private.owner_exclusion():
+            self._accounts.private.owner_view_authority(proof,owner_view)
+            account = self._accounts.owner_target(proof,target)
+            if self._accounts.positions is None:
+                raise Failure("access.keeping_failed", kind="AllowanceProtection")
+            try:
+                return self._accounts.grant_dollars(account, dollars, reason,
+                                                    authorize=lambda db: self._accounts.private.owner_view_authority_in(db,proof,owner_view))
+            except ValueError as wrong:
+                raise Failure("handover.refused", kind="DollarGrant") from wrong
+
     def _reviewed_settings(self, *, proof, owner_view, **fields):
         with self._accounts.private.owner_exclusion():
             self._accounts.private.owner_view_authority(proof,owner_view)

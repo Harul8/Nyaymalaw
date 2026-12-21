@@ -193,7 +193,9 @@ class _Turn:
                             # A correction committed after the final read. The old answer
                             # stays in its saved step. Read the new input for the next round.
                             new = self._inbox(number + 1)
-                            if not new:
+                            # Nothing new at a next step done before the turn was run again: that step is replayed, and what came since
+                            # is read at the first step not yet done. Nothing new at a step not yet done is refused, as it always was.
+                            if not new and self._store.find_step(**self._about, step=self._step(number + 1))["state"] != "done":
                                 raise Failure("handover.refused")
                             then = [_as_read("The advocate", entry) for entry in new]
                             current = originals(self._store, self._whose)

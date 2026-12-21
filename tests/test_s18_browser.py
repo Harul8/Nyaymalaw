@@ -17,6 +17,7 @@ from standins.gateway import ISSUERS
 from tests.test_s2_invariants import disk, _served, _screenshot, _rows, _outgoing  # noqa: F401
 from tests.test_s3_invariants import _browser, _type
 from tests.registered import register
+from tests.recent_work import choose_matter, delete_from_list, expect_listed
 
 M2 = "OCHRE-14: I act for the payee. Give me the documents we need for this cheque."
 M4 = "INDIGO-27: I advise the supplier. Can we rely on the signed rate and what should we ask for first?"
@@ -50,10 +51,10 @@ def test_s18_archive_preview_cancel_confirm_then_old_restore_preserves_sibling(d
             store = matter_store.asked_by_card(kept)
             with _served(accounts, kept, store) as address, sync_playwright() as play, play.chromium.launch() as browser:
                 context, page, asked, errors = _browser(browser, address)
-                page.locator(f'#matters a[href="#{old["matter"]}"]').click()
+                choose_matter(page, page.locator(f'#matters a[href="#{old["matter"]}"]'))
                 expect(page.locator(".yours .words")).to_have_text([M2])
                 expect(page.locator("#board")).to_contain_text("Archived")
-                page.get_by_role("button", name="Delete this matter", exact=True).click()
+                delete_from_list(page)
                 expect(page.locator("#delete-dialog")).to_contain_text("Matter " + old["matter"][-6:])
                 page.get_by_role("button", name="Prepare deletion", exact=True).click()
                 expect(page.get_by_role("button", name="Confirm deletion", exact=True)).to_be_visible()
@@ -61,7 +62,7 @@ def test_s18_archive_preview_cancel_confirm_then_old_restore_preserves_sibling(d
                 _screenshot(page, "S18-A-neutral-preview")
                 page.get_by_role("button", name="Cancel", exact=True).click()
                 expect(page.locator(".yours .words")).to_have_text([M2])
-                page.get_by_role("button", name="Delete this matter", exact=True).click()
+                delete_from_list(page)
                 page.get_by_role("button", name="Prepare deletion", exact=True).click()
                 expect(page.get_by_label("Confirm your identity")).to_be_visible()
                 page.get_by_role("button", name="Confirm deletion", exact=True).click()
@@ -77,14 +78,14 @@ def test_s18_archive_preview_cancel_confirm_then_old_restore_preserves_sibling(d
                 _screenshot(page, "S18-A-lost-reply-recovered-receipt" if lost_ack else "S18-A-confirmed")
                 if lost_ack:
                     page.unroute("**/sign-in/return?*", lose_reply)
-                page.locator(f'#matters a[href="#{other["matter"]}"]').click()
+                choose_matter(page, page.locator(f'#matters a[href="#{other["matter"]}"]'))
                 expect(page.locator(".yours .words")).to_have_text([M4])
                 with page.expect_response(lambda response: response.url.endswith("/api/view") and response.request.method == "POST") as refused:
                     page.goto(address + "/app#" + old["matter"])
                 assert refused.value.status == 404
                 expect(page.locator("#matter-name")).to_have_text("This could not be found.")
                 expect(page.locator(".yours .words")).to_have_count(0)
-                expect(page.locator(f'#matters a[href="#{other["matter"]}"]')).to_be_visible()
+                expect_listed(page, page.locator(f'#matters a[href="#{other["matter"]}"]'))
                 _screenshot(page, "S18-A-old-link-denied")
                 assert all(url.startswith(address + "/") for url in asked) and not errors
                 context.close()
@@ -96,7 +97,7 @@ def test_s18_archive_preview_cancel_confirm_then_old_restore_preserves_sibling(d
             store = matter_store.asked_by_card(kept)
             with _served(accounts, kept, store) as address, sync_playwright() as play, play.chromium.launch() as browser:
                 context, page, asked, errors = _browser(browser, address)
-                page.locator(f'#matters a[href="#{other["matter"]}"]').click()
+                choose_matter(page, page.locator(f'#matters a[href="#{other["matter"]}"]'))
                 expect(page.locator(".yours .words")).to_have_text([M4])
                 expect(page.locator(f'#matters a[href="#{old["matter"]}"]')).to_have_count(0)
                 _screenshot(page, "S18-B-unrelated-agreement")
@@ -105,7 +106,7 @@ def test_s18_archive_preview_cancel_confirm_then_old_restore_preserves_sibling(d
                 assert refused.value.status == 404
                 expect(page.locator("#matter-name")).to_have_text("This could not be found.")
                 expect(page.locator(".yours .words")).to_have_count(0)
-                expect(page.locator(f'#matters a[href="#{other["matter"]}"]')).to_be_visible()
+                expect_listed(page, page.locator(f'#matters a[href="#{other["matter"]}"]'))
                 _screenshot(page, "S18-B-old-deleted-link-denied")
                 assert all(url.startswith(address + "/") for url in asked) and not errors
                 context.close()

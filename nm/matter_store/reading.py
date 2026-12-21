@@ -342,6 +342,20 @@ class Reading(Labels):
                                **({"priority": one["priority"]} if "priority" in one else {})})
         issues.sort(key=lambda one: (one["state"] == "removed", one.get("priority", float("inf"))))
         situation = self._situation(db, matter, revision, earlier)
+        # Each board item's words cite the sources of the reply behind it (H26 admits no other); give that reply's own list, so its
+        # sources are named and opened exactly as the reply's are.
+        cited = {}
+        def reply_cites(number):
+            if number not in cited:
+                entry = db.execute("SELECT words FROM entry WHERE matter=? AND number=?", (matter, number)).fetchone()
+                cited[number] = self._display_cites(db, matter, "reply", self._unlock(entry["words"], matter, "entry", number, "words")) if entry else []
+            return cited[number]
+        for one in issues:
+            one["cites"] = reply_cites(one["reply"])
+        for one in questions:
+            one["cites"] = self._display_cites(db, matter, "question", one["words"])
+        if situation:
+            situation["cites"] = reply_cites(situation["reply"])
         held, gaps = False, []
         try:
             gaps = self._paper_pages(db, account=account, matter=matter)["gaps"]

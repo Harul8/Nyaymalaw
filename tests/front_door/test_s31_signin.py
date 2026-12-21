@@ -102,6 +102,7 @@ def _handover(device, first, matter, private, sign_in):
     expect(first.locator(".yours .words")).to_have_text([private])
     # The accepted design permits one private tab at a time. The ordinary
     # sign-out retires its authority, after which a second tab can sign in.
+    first.get_by_role("button", name="Settings").click()
     first.get_by_role("button", name="Sign out").click()
     _signed_out(first, private)
     second.wait_for_function('async () => !(await navigator.locks.query()).held.some(one => one.name === "nm-private-document")')
@@ -188,6 +189,7 @@ def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verif
     expect(o1.locator(".yours .words")).to_have_count(1, timeout=15000)
     revoked_session, permitted_session = other.session(), google.session()
     assert nm.nm.accounts.who(revoked_session) and nm.nm.accounts.who(permitted_session)
+    g1.get_by_role("button", name="Settings").click()
     g1.get_by_role("button", name="Profile").click()
     expect(g1.get_by_role("heading", name="Signed-in sessions")).to_be_visible()
     revoke = g1.get_by_role("button", name="Revoke other session")
@@ -232,6 +234,7 @@ def test_s31_t34_three_methods_two_tabs_revoke_stale_state_loss_limits_and_verif
     stale_form.get_by_role("link", name="Sign in", exact=True).click()
     stale_form.get_by_label("Email address").fill(EMAIL)
     stale_form.get_by_label("Password", exact=True).fill(OLD)
+    p1.get_by_role("button", name="Settings").click()
     p1.get_by_role("button", name="Profile").click()
     p1.get_by_role("button", name="Change password").click()
     p1.get_by_label("New password", exact=True).fill(NEW)

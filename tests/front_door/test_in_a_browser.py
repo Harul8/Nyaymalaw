@@ -15,6 +15,7 @@ from nm.shared.failures import Failure
 from nm.web_page import PAGES, WORKSPACE
 from standins.gateway import asks, hand_in, in_order
 from tests.registered import browser_private_headers, observe_private_document, register_if_new
+from tests.recent_work import choose_matter, hide_recent, show_recent
 
 pytestmark = pytest.mark.browser
 
@@ -174,7 +175,7 @@ def checked_reply_or_reopen(page, nm, reply, expected, messages):
         ] + [(len(messages) + 1, "reply")]
         page.get_by_role("link", name="+ New matter").click()
         expect(page.get_by_role("heading", name="Start a matter")).to_be_visible(timeout=20_000)
-        page.locator("#matters a[href='#" + matter + "']").click()
+        choose_matter(page, page.locator("#matters a[href='#" + matter + "']"))
         expect(page.locator(".yours .words")).to_have_text(messages, timeout=20_000)
         expect(reply).to_have_text(expected, timeout=20_000)
         with nm.nm.kept._database.reading() as db:
@@ -264,6 +265,7 @@ def test_signing_in(served, person):
                            "delivery": "x-nm-delivery" in response.headers})
 
     page.on("requestfinished", after_revoke)
+    page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
     assert nm.nm.accounts.who(cookies["__Host-nm"]) is None
@@ -310,9 +312,11 @@ def test_a_message_its_progress_and_its_reply(served, person):
     expect(page.get_by_role("heading", level=1)).to_have_text(re.compile(r"^Matter .*"))
     expect(page.locator(".yours .words")).to_have_text(["Can my client still sue?", "The notice was refused on 4 May 2024."])
     expect(page.locator("#doing")).to_have_text("Reading what you wrote")
+    show_recent(page)
     expect(page.locator("#matters .mark-of-work")).to_have_text("NM at work")
     assert page.evaluate("""() => { const of = (one) => document.querySelector(one).getBoundingClientRect();
         return of("#matters .mark-of-work").right <= of("#matters a").right }"""), "the neutral name leaves room for the mark"
+    hide_recent(page)
     expect(page.get_by_label("Write to NM")).to_have_value("")
     person.check(page)
     answer_now.set()

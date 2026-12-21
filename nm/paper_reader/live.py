@@ -25,23 +25,39 @@ SETTLE_SECONDS = 1.5
 QUOTE = 200
 
 
+#: Where a paper's clean scan is noted, one empty file named by its digest. The owner's word, 21 December 2026: a paper is scanned once,
+#: when it is uploaded, and not again when its matter opens or it is read. The web server and the worker are separate programs, so the
+#: note is on the disk, where both find it. Only clean is noted: a refused or unfinished check is checked again.
+CLEARED = "paper-cleared"
+
+
 def scan_on_access(folder: Path):
-    place = folder / FOLDER
+    place, cleared = folder / FOLDER, folder / CLEARED
 
     def scan(data: bytes) -> Clearance:
-        place.mkdir(exist_ok=True)
         digest = hashlib.sha256(data).hexdigest()
-        file = place / f"{identifiers.new('paper')}.pdf"
-        file.write_bytes(data)
-        try:
-            time.sleep(SETTLE_SECONDS)
-            if not file.exists():
-                return Clearance(digest, SCANNER, POLICY, "infected")
-            # A file the protection has locked cannot be opened: the reader takes that as an unfinished check, and holds the paper.
-            return Clearance(digest, SCANNER, POLICY, "clean" if file.read_bytes() == data else "unknown")
-        finally:
-            file.unlink(missing_ok=True)
+        if (cleared / digest).is_file():
+            return Clearance(digest, SCANNER, POLICY, "clean")
+        place.mkdir(exist_ok=True)
+        verdict = _scan_once(place, data, digest)
+        if verdict.verdict == "clean":
+            cleared.mkdir(exist_ok=True)
+            (cleared / digest).touch()
+        return verdict
     return scan
+
+
+def _scan_once(place: Path, data: bytes, digest: str) -> Clearance:
+    file = place / f"{identifiers.new('paper')}.pdf"
+    file.write_bytes(data)
+    try:
+        time.sleep(SETTLE_SECONDS)
+        if not file.exists():
+            return Clearance(digest, SCANNER, POLICY, "infected")
+        # A file the protection has locked cannot be opened: the reader takes that as an unfinished check, and holds the paper.
+        return Clearance(digest, SCANNER, POLICY, "clean" if file.read_bytes() == data else "unknown")
+    finally:
+        file.unlink(missing_ok=True)
 
 
 def cite(text: str) -> str:

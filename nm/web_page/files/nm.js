@@ -19,7 +19,8 @@ const NOT_SIGNED_IN = {
 };
 const DOING = { waiting: "NM at work", running: "NM at work", paused: "paused", stopped: "stopped" };
 
-const page = { value: null, matter: null, last: 0, revision: 0, stream: null, tries: 0, timer: null, sending: false, view: null, held: false };
+const page = { value: null, matter: null, last: 0, revision: 0, stream: null, tries: 0, timer: null, sending: false, view: null, held: false,
+               attached: [] };
 let balanceRequest, balanceAgain = false;
 const COMMAND_VERSION = 3;
 let serverView, viewTail = Promise.resolve(), navigation = 0;
@@ -34,7 +35,7 @@ const privacy = privateAccess({ clear: concealPrivate, waiting: privateWaiting }
 // ---------------------------------------------------------------------------------------------------------- asking the front door ---
 
 class Refused extends Error {
-  constructor(status, told) { super(told); this.status = status; this.told = told; }
+  constructor(status, told, recheck = false) { super(told); this.status = status; this.told = told; this.recheck = recheck; }
 }
 
 async function ask(address, change, keepalive = false, signal, view = null) {
@@ -61,7 +62,18 @@ async function ask(address, change, keepalive = false, signal, view = null) {
     if (privacy.active()) await privacy.retire();
   }
   if (answer.status === 401 && captured === privacy.epoch()) await revokedIdentity();
-  throw new Refused(answer.status, said.told ?? "Something went wrong.");
+  throw new Refused(answer.status, said.told ?? "Something went wrong.", said.recheck === true);
+}
+
+// The usage circle before the microphone (the owner's word, 21 December 2026): green for the share of the allowance left, grey for
+// the share used, from the same answer as the allowance line.
+function showUsage(percent) {
+  const left = Math.max(0, Math.min(100, percent)), usage = at("usage");
+  // Drawn by the ring's own length, never an inline style, which the page's content policy refuses.
+  at("usage-left").setAttribute("stroke-dasharray", `${left} ${100 - left}`);
+  usage.setAttribute("aria-label", `Allowance: ${left}% remaining`);
+  usage.title = `Allowance: ${left}% remaining`;
+  usage.hidden = false;
 }
 
 function refreshAllowance() {
@@ -70,18 +82,28 @@ function refreshAllowance() {
   if (balanceRequest) { balanceAgain = true; return balanceRequest; }
   balanceRequest = (async () => {
     try {
+      // DR-044: with the live route on, the allowance is the account's dollars, shown only as the percentage left, as the retired site did.
+      // It comes in the same answer: a second request could be overtaken by a send and refused when it arrived (21 December 2026).
       const balance = await ask("/api/allowance");
       if (page.value !== value || epoch !== privacy.epoch() || page.restricted || at("again").open || !at("owner-panel").hidden) return;
-      const percent = balance.funded > 0 ? Math.floor(balance.available * 100 / balance.funded) : 0;
-      at("allowance-values").textContent = `Allowance: ${balance.available} available · ${balance.held} held · ${balance.settled} settled units (${percent}% remaining)`;
-      const reason = balance.available === 0
+      const live = Number.isInteger(balance.dollars_left);
+      const percent = live ? balance.dollars_left : balance.funded > 0 ? Math.floor(balance.available * 100 / balance.funded) : 0;
+      at("allowance-values").textContent = live ? `Allowance: ${percent}% remaining`
+        : `Allowance: ${balance.available} available · ${balance.held} held · ${balance.settled} settled units (${percent}% remaining)`;
+      const reason = (live ? percent === 0 : balance.available === 0)
         ? "New work waits for allowance. Ask the owner for more. Covered work can continue."
         : percent <= 20 ? "Your available allowance is low. Ask the owner for more if needed." : "";
       say("allowance-reason", reason);
-      at("allowance-panel").hidden = false;
+      // With the usage circle showing it, the plain percentage line is kept for screen readers only, and the panel shows only to warn
+      // (the owner's word, 21 December 2026).
+      at("allowance-values").classList.toggle("unseen", live);
+      at("allowance-panel").hidden = live && !reason;
+      showUsage(percent);
     } catch (error) {
       if (page.value !== value || page.restricted || at("again").open) return;
       at("allowance-values").textContent = "Allowance could not be confirmed. New charges wait.";
+      at("allowance-values").classList.remove("unseen");
+      at("usage").hidden = true;
       say("allowance-reason", "Retry when the account is recovered.");
       at("allowance-panel").hidden = false;
     } finally {
@@ -231,6 +253,7 @@ function boardLink(words, number) {
   const button = made("button", words, "text-button");
   button.type = "button";
   button.onclick = () => {
+    document.body.classList.remove("board-open");
     const item = at("entry-" + number);
     if (item) {
       item.tabIndex = -1;
@@ -241,21 +264,39 @@ function boardLink(words, number) {
   return button;
 }
 
+// The matter board, its own column beside the conversation (the owner's word, 21 December 2026): where the matter stands first, then each
+// dispute and where it stands, then what waits. Each item opens the reply behind it, and its sources open as that reply's do (FR-30).
+// Words with their sources named in place, for a line that is itself a button.
+function namedInPlace(words, sources) {
+  return words.replace(/\ue000\d+\ue001(?:[\s,;]*\ue000\d+\ue001)*/g, (group) =>
+    "(" + [...group.matchAll(/\ue000(\d+)\ue001/g)].map(([, number]) => sources?.[number - 1] ?? "source").join("; ") + ")");
+}
+
+function boardWords(words, sources, reply) {
+  const held = made("div", undefined, "board-words");
+  held.append(laidOut(words, sources ?? [], (source, button) => read(reply, source, button)));
+  return held;
+}
+
 function showBoard(board) {
   const body = at("board-body");
-  body.replaceChildren(made("p", board.state === "archived" ? "Archived matter" : "Current matter", "quiet"));
-  const request = made("p");
-  request.append(boardLink("Original request", board.intent.number), " · ", board.intent.words);
-  body.append(request);
-  if (board.missing_revision) {
-    body.append(made("p", `Input M${board.missing_revision} is missing after recovery. Please resupply its original words before relying on earlier work.`, "told"));
-  }
-  function section(title, rows) {
+  body.replaceChildren();
+  function section(title, rows, name) {
     if (!rows.length) return;
-    body.append(made("h3", title));
+    const part = made("section", undefined, name);
+    part.append(made("h3", title));
     const list = made("ul");
     for (const row of rows) list.append(row);
-    body.append(list);
+    part.append(list);
+    body.append(part);
+  }
+  const stands = made("section", undefined, "board-stands");
+  stands.append(made("h3", "Where the matter stands"), made("p", board.state === "archived" ? "Archived matter" : "Current matter", "quiet"));
+  const request = made("p", undefined, "board-request");
+  request.append(boardLink("Original request", board.intent.number), " · ", board.intent.words);
+  stands.append(request);
+  if (board.missing_revision) {
+    stands.append(made("p", `Input M${board.missing_revision} is missing after recovery. Please resupply its original words before relying on earlier work.`, "told"));
   }
   const situation = board.situation;
   if (situation) {
@@ -263,26 +304,41 @@ function showBoard(board) {
     for (const [field, label] of [["urgent", "Urgent"], ["stage", "Stage"], ["next", "Next steps"], ["missing", "Missing evidence"]]) {
       if (!situation[field]) continue;
       const line = made("li");
-      line.append(boardLink(label, situation.reply), " · ", situation[field]);
+      line.append(boardLink(label, situation.reply), boardWords(situation[field], situation.sources, situation.reply));
       rows.push(line);
     }
-    if (rows.length && situation.earlier) body.append(made("p", "Earlier checked situation; later input needs review.", "quiet"));
-    section("Checked situation", rows);
+    if (rows.length) {
+      if (situation.earlier) stands.append(made("p", "Earlier checked situation; later input needs review.", "quiet"));
+      const list = made("ul", undefined, "board-situation");
+      list.append(...rows);
+      stands.append(list);
+    }
   }
+  body.append(stands);
   const selected = answerDrafts.get(page.shown);
   if (selected && !board.questions.some(one => one.number === selected) && !pendingMessages.has(page.shown)) {
     answerDrafts.delete(page.shown);
     say("send-told", "This question was already answered. You can send any correction as a new message.");
   }
   showAnswering();
+  section("Disputes", board.issues.map(one => {
+    const row = made("li", undefined, one.state === "removed" ? "dispute closed" : "dispute");
+    row.append(boardLink(one.name, one.reply));
+    const marks = [one.state === "removed" ? "Closed" : one.priority ? `Priority ${one.priority}` : "Current"];
+    if (one.earlier) marks.push("Earlier standing; later input needs review");
+    row.append(made("p", marks.join(" · "), "dispute-marks"));
+    if (one.standing) row.append(boardWords(one.standing, one.sources, one.reply));
+    return row;
+  }), "board-disputes");
   section("Questions awaiting an answer", board.questions.map(one => {
     const row = made("li");
-    row.append(boardLink(one.words, one.number));
+    row.append(boardLink(namedInPlace(one.words, one.sources), one.number));
     const answer = made("button", "Answer this question", "text-button");
     answer.type = "button";
     answer.setAttribute("aria-pressed", String(answerDrafts.get(page.shown) === one.number));
     answer.onclick = () => {
       if (!page.view || page.masked || page.sending || pendingMessages.has(page.shown)) return;
+      document.body.classList.remove("board-open");
       answerDrafts.set(page.shown, one.number);
       for (const other of body.querySelectorAll("button[aria-pressed]")) other.setAttribute("aria-pressed", String(other === answer));
       showAnswering();
@@ -291,19 +347,10 @@ function showBoard(board) {
     row.append(" ", answer);
     return row;
   }));
-  section("Recorded issues", board.issues.map(one => {
-    const row = made("li");
-    if (one.state === "removed") row.append("Closed · ");
-    else if (one.priority) row.append(`Priority ${one.priority} · `);
-    row.append(boardLink(one.name, one.reply));
-    if (one.standing) row.append(" · " + one.standing);
-    if (one.earlier) row.append(" · Earlier standing; later input needs review");
-    return row;
-  }));
   section("Papers to confirm", board.gaps.map(one => {
     const row = made("li"), button = made("button", "Possibly missing · " + one.reference, "text-button");
     button.type = "button";
-    button.onclick = () => { at(one.anchor)?.click(); at(one.anchor)?.focus(); };
+    button.onclick = () => { document.body.classList.remove("board-open"); at(one.anchor)?.click(); at(one.anchor)?.focus(); };
     row.append(button);
     return row;
   }));
@@ -316,6 +363,25 @@ function showBoard(board) {
   }));
   at("board").hidden = false;
 }
+
+// On a narrow screen the board opens over the conversation from its own button, with a way back (FR-55).
+function showBoardColumn() {
+  const shown = !at("board").hidden;
+  document.body.classList.toggle("with-board", shown);
+  if (!shown) document.body.classList.remove("board-open");
+  at("board-toggle").setAttribute("aria-expanded", String(document.body.classList.contains("board-open")));
+}
+new MutationObserver(showBoardColumn).observe(at("board"), { attributes: true, attributeFilter: ["hidden"] });
+at("board-toggle").addEventListener("click", () => {
+  document.body.classList.add("board-open");
+  showBoardColumn();
+  at("board-close").focus();
+});
+at("board-close").addEventListener("click", () => {
+  document.body.classList.remove("board-open");
+  showBoardColumn();
+  at("board-toggle").focus();
+});
 
 function showAnswering() {
   at("answering").hidden = !answerDrafts.has(page.shown);
@@ -412,6 +478,31 @@ function showProgress(news) {
     : news.state === "paused" ? "Write to NM to carry on." : "You can close this page: the reply will be here when you come back.";
 }
 
+// One small menu for a matter in the Recent work list, opened where it was asked for.
+const matterMenu = made("div", undefined, "matter-menu");
+matterMenu.setAttribute("role", "menu");
+matterMenu.hidden = true;
+function closeMatterMenus() { matterMenu.hidden = true; }
+function openMatterMenu(matter, item) {
+  const remove = made("button", "Delete", "");
+  remove.type = "button";
+  remove.setAttribute("role", "menuitem");
+  remove.setAttribute("aria-label", `Delete this matter: ${matter.name}`);
+  remove.addEventListener("click", async () => {
+    closeMatterMenus();
+    if (page.matter !== matter.matter || page.masked) await open(matter.matter);
+    if (page.matter === matter.matter && page.view && !page.masked) chooseDeletion();
+  });
+  matterMenu.replaceChildren(remove);
+  // Under the matter's name; the page's content policy refuses an inline position at the pointer.
+  item.append(matterMenu);
+  matterMenu.hidden = false;
+  remove.focus();
+}
+document.addEventListener("click", (event) => { if (!matterMenu.contains(event.target)) closeMatterMenus(); });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeMatterMenus(); });
+window.addEventListener("wheel", closeMatterMenus, { passive: true });
+
 async function showMatters() {
   if (page.restricted || page.confirmation || !at("owner-panel").hidden) return false;
   const view = page.view, value = page.value, visit = navigation;
@@ -434,6 +525,8 @@ async function showMatters() {
       continue;
     }
     at("recent").hidden = !matters.length;
+    at("open-recent").hidden = !matters.length;
+    if (!matters.length) browse(false);
     at("matters").replaceChildren(...matters.map((matter) => {
       const item = made("li"), link = made("a");
       link.append(made("span", matter.name, "matter-name"));
@@ -443,15 +536,21 @@ async function showMatters() {
       if (mark && !page.papers) link.append(" ", made("span", mark, "mark-of-work"));
       if (matter.state === "archived") link.append(" ", made("span", "Archived", "mark-of-work"));
       item.append(link);
+      // A matter's Delete opens with a right click on its name, or a long press on a phone (the owner's word, 21 December 2026).
       if (page.deletionEnabled) {
-        const remove = made("button", "Delete this matter", "text-button");
-        remove.type = "button";
-        remove.setAttribute("aria-label", `Delete this matter: ${matter.name}`);
-        remove.addEventListener("click", async () => {
-          if (page.matter !== matter.matter || page.masked) await open(matter.matter);
-          if (page.matter === matter.matter && page.view && !page.masked) chooseDeletion();
+        link.addEventListener("contextmenu", (event) => {
+          event.preventDefault();
+          openMatterMenu(matter, item);
         });
-        item.append(remove);
+        let pressed = null;
+        link.addEventListener("pointerdown", (event) => {
+          if (event.pointerType !== "touch") return;
+          pressed = setTimeout(() => { pressed = "opened"; openMatterMenu(matter, item); }, 550);
+        });
+        for (const ending of ["pointerup", "pointercancel", "pointermove"]) {
+          link.addEventListener(ending, () => { if (pressed && pressed !== "opened") clearTimeout(pressed); if (pressed !== "opened") pressed = null; });
+        }
+        link.addEventListener("click", (event) => { if (pressed === "opened") { event.preventDefault(); event.stopPropagation(); pressed = null; } });
       }
       return item;
     }));
@@ -477,7 +576,7 @@ function take(news) {
   if (news.view !== page.view || (!news.reset && !page.masked && news.last < page.last)) return;
   if (page.masked || news.reset) {
     at("conversation").replaceChildren();
-    if (page.masked) at("words").value = drafts.get(page.shown) ?? "";
+    if (page.masked) at("words").value = drafts.get(page.shown) ?? ""; showHalt();
   }
   page.masked = false;
   at("write").hidden = false;
@@ -563,7 +662,9 @@ function take(news) {
       box.append(controls);
     }
     if (news.standing.points?.some(point=>point.state!=="unchanged")) box.append(made("p","Earlier changed or unexamined instruments remain held until their own revised versions are checked.","told"));
-    at("board-body").prepend(box);
+    // Just under "Where the matter stands", which stays the board's top item (the owner's word, 21 December 2026).
+    const stands = at("board-body").querySelector(".board-stands");
+    if (stands) stands.after(box); else at("board-body").prepend(box);
   }
   showProgress(news);
   page.papers?.ready();
@@ -605,7 +706,7 @@ function maskMatter() {
   folderView.clear();
   if (!page.masked) drafts.set(page.shown, at("words").value);
   page.masked = true;
-  at("words").value = "";
+  at("words").value = ""; showHalt();
   at("write").hidden = true;
   at("delete-matter").hidden = true;
   at("send").disabled = true;
@@ -1082,6 +1183,8 @@ async function open(matter) {
   page.papers?.clear();
   for (const id of ["connection", "send-told"]) say(id);
   at("progress").hidden = true;
+  // The earlier matter's work is not this one's: its Stop must not take the place of Send here.
+  at("turn-control").hidden = true;
   closeReading(false);
   at("conversation").replaceChildren();
   at("board-body").replaceChildren();
@@ -1091,7 +1194,7 @@ async function open(matter) {
   at("start").hidden = Boolean(matter);
   at("matter").hidden = !matter;
   at("delete-matter").hidden = true;
-  at("words").value = drafts.get(page.shown) ?? "";
+  at("words").value = drafts.get(page.shown) ?? ""; showHalt();
   showAnswering();
   at("words").placeholder = matter ? "Write to NM, or correct a fact" : "What has happened, and what you need";
   at("new-matter").toggleAttribute("aria-current", !matter);
@@ -1186,6 +1289,7 @@ async function send(event) {
   const words = at("words").value;
   if (page.sending || page.paperStaged || !words.trim()) return;
   if (!Number.isInteger(page.revision) || !page.view) return say("send-told", "Wait for the current conversation to open.");
+  if (page.attached.length && page.papers) return sendWithPapers(words);
   const from = page.shown;
   const view = page.view, value = page.value;
   const active = () => page.view === view && page.value === value && !page.masked && !at("again").open;
@@ -1243,11 +1347,11 @@ async function send(event) {
     answerDrafts.delete(from);
     if (page.view === view) {
       showAnswering();
-      if (at("words").value === words) at("words").value = "";
+      if (at("words").value === words) { at("words").value = ""; showHalt(); }
       else if (from === "new") {
         // The advocate edited the box during this send; keep that unsent correction in the created matter.
         drafts.set(saved.matter, at("words").value);
-        at("words").value = "";
+        at("words").value = ""; showHalt();
       }
       if (from === "new") location.hash = saved.matter;
     }
@@ -1314,7 +1418,7 @@ function retirePrivate() {
   drafts.clear();
   answerDrafts.clear();
   showAnswering();
-  at("words").value = "";
+  at("words").value = ""; showHalt();
   page.papers?.clear();
   page.papers = null;
   closeReading(false);
@@ -1500,8 +1604,10 @@ function showWorkspace(me,changed) {
     }
     at("words").value="Take it in";
     await send({preventDefault() {}});
-  });
-  at("contact-status").hidden = !me.contact_unconfirmed;
+  }, me.papers_live === true);
+  at("attach").hidden = !(page.papers && me.papers_live === true);
+  // The unverified-email line is no longer shown (the owner's word, 21 December 2026); its words stay in the page for the record.
+  at("contact-status").hidden = true;
   at("work").hidden = at("places").hidden = false;
   if (changed) say("password-changed", `Your password was changed on ${when(changed)}.`);
   // In the workspace the name starts a matter: leaving for the public pages would lose what is being written.
@@ -1671,6 +1777,8 @@ at("owner-back").addEventListener("click", async () => {
 });
 
 async function openProfile() {
+  browse(false);
+  if (document.body.classList.contains("in-folder")) leaveFolder();
   at("fault-panel").hidden=true;
   at("fault-notices").replaceChildren();
   if (ownerView.hasFeedback() && privacy.enabled()) {
@@ -1694,6 +1802,171 @@ async function openProfile() {
   privacy.confirm(me);
 }
 
+// One Settings menu holds Profile, Personal folder and Sign out (the owner's word, 21 December 2026).
+function closeSettings(focusButton = false) {
+  at("settings-list").hidden = true;
+  at("settings-button").setAttribute("aria-expanded", "false");
+  if (focusButton) at("settings-button").focus();
+}
+at("settings-button").addEventListener("click", () => {
+  const opening = at("settings-list").hidden;
+  at("settings-list").hidden = !opening;
+  at("settings-button").setAttribute("aria-expanded", String(opening));
+  if (opening) at("open-profile").focus();
+});
+at("settings-list").addEventListener("click", (event) => { if (event.target.closest("button")) closeSettings(); });
+at("settings").addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !at("settings-list").hidden) { event.stopPropagation(); closeSettings(true); }
+});
+document.addEventListener("click", (event) => { if (!at("settings").contains(event.target)) closeSettings(); });
+at("settings").addEventListener("focusout", (event) => { if (!at("settings").contains(event.relatedTarget)) closeSettings(); });
+
+async function openFolder() {
+  if (at("work").hidden) {
+    // From the profile or the owner console, go back to the work first, by the page's own way back.
+    const back = !at("account").hidden && !at("account-back").hidden ? at("account-back")
+      : !at("owner-panel").hidden ? at("owner-back") : null;
+    if (!back) return;
+    back.click();
+    for (let waited = 0; waited < 100 && at("work").hidden; waited++) await new Promise((done) => setTimeout(done, 100));
+    if (at("work").hidden) return;
+  }
+  const folder = at("personal-folder");
+  browse(false);
+  document.body.classList.add("in-folder");
+  folder.hidden = false;
+  folder.open = true;
+  folder.scrollIntoView({ block: "start" });
+  folder.querySelector("summary").focus();
+}
+
+// The message box's tools (the owner's picture, 21 December 2026): + attaches papers, the microphone speaks into the box, and the square
+// ends NM's current work, as the Stop under "What NM is doing" does.
+const MOST_PAPERS = 8, LARGEST_PAPER = 65536;
+function showAttached() {
+  const list = at("attached");
+  list.replaceChildren(...page.attached.map((file, index) => {
+    const item = document.createElement("li"), name = document.createElement("span"), remove = document.createElement("button");
+    name.textContent = file.name;
+    remove.type = "button";
+    remove.textContent = "\u00d7";
+    remove.setAttribute("aria-label", "Remove " + file.name);
+    remove.addEventListener("click", () => { page.attached.splice(index, 1); showAttached(); at("words").focus(); });
+    item.append(name, remove);
+    return item;
+  }));
+  list.hidden = !page.attached.length;
+  showHalt();
+}
+function attachPapers(files) {
+  const refused = [];
+  for (const file of files) {
+    const pdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    if (!pdf) refused.push(`${file.name} is not a PDF`);
+    else if (!file.size || file.size > LARGEST_PAPER) refused.push(`${file.name} is larger than 64 KB`);
+    else if (page.attached.some(one => one.name === file.name && one.size === file.size)) continue;
+    else if (page.attached.length >= MOST_PAPERS) refused.push(`only ${MOST_PAPERS} papers go with one message`);
+    else page.attached.push(file);
+  }
+  showAttached();
+  say("send-told", refused.length ? "Not attached: " + refused.join("; ") + "." : "");
+}
+async function sendWithPapers(words) {
+  page.sending = at("send").disabled = true;
+  say("send-told", "Uploading and checking your papers…");
+  try {
+    if (await page.papers.sendWith(page.attached.slice(), words)) {
+      page.attached = [];
+      showAttached();
+      at("words").value = ""; showHalt();
+      say("send-told");
+    } else say("send-told", at("paper-status").textContent || "The papers could not be sent. Try again.");
+  } finally {
+    page.sending = false;
+    at("send").disabled = false;
+  }
+}
+at("attach").addEventListener("click", () => at("attach-file").click());
+at("attach-file").addEventListener("change", () => {
+  attachPapers(Array.from(at("attach-file").files));
+  at("attach-file").value = "";
+  at("words").focus();
+});
+
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+let listening = null;
+if (Speech) {
+  at("speak").hidden = false;
+  at("speak").addEventListener("click", () => {
+    if (listening) { listening.stop(); return; }
+    const hearing = new Speech();
+    hearing.lang = "en-IN";
+    hearing.continuous = true;
+    hearing.interimResults = false;
+    const before = at("words").value;
+    let heard = "";
+    hearing.onresult = (event) => {
+      for (let index = event.resultIndex; index < event.results.length; index++) {
+        if (event.results[index].isFinal) heard += event.results[index][0].transcript;
+      }
+      at("words").value = (before ? before.replace(/\s*$/, " ") : "") + heard.trim(); showHalt();
+    };
+    hearing.onerror = (event) => say("send-told", event.error === "not-allowed"
+      ? "The browser was not allowed to use the microphone." : "Speaking stopped: the browser could not hear.");
+    hearing.onend = () => { listening = null; at("speak").setAttribute("aria-pressed", "false"); at("words").focus(); };
+    listening = hearing;
+    at("speak").setAttribute("aria-pressed", "true");
+    say("send-told");
+    hearing.start();
+  });
+}
+
+// One button for Send and Stop (the owner's word, 21 December 2026). While NM works and nothing is in the box, the button stops the
+// work, as the Stop under "What NM is doing" does; once words or papers are in the box it sends them, so a message can still go in.
+function showHalt() {
+  const control = at("turn-control");
+  const working = !control.hidden && !at("progress").hidden && control.textContent === "Stop";
+  const stop = working && !at("words").value.trim() && !page.attached.length;
+  at("halt").hidden = !stop;
+  at("halt").disabled = control.disabled;
+  at("send").hidden = stop;
+}
+new MutationObserver(showHalt).observe(at("turn-control"), { attributes: true, childList: true, characterData: true, subtree: true });
+new MutationObserver(showHalt).observe(at("progress"), { attributes: true, attributeFilter: ["hidden"] });
+at("words").addEventListener("input", showHalt);
+at("halt").addEventListener("click", () => { if (!at("turn-control").disabled) at("turn-control").click(); });
+
+// Closing the folder puts the work back; it shows no matter while it is open (the owner's word, 21 December 2026).
+function leaveFolder() {
+  document.body.classList.remove("in-folder");
+  at("personal-folder").open = false;
+  at("personal-folder").hidden = true;
+}
+at("personal-folder").addEventListener("toggle", () => { if (!at("personal-folder").open) leaveFolder(); });
+window.addEventListener("hashchange", () => { if (document.body.classList.contains("in-folder")) leaveFolder(); });
+
+// Recent work, a tab (the owner's word, 21 December 2026): the matters are listed only while it is open, beside the chosen matter to
+// read; Resume returns to that matter as a conversation. Nothing else lists them.
+function browse(on) {
+  document.body.classList.toggle("browsing", on);
+  at("open-recent").setAttribute("aria-pressed", String(on));
+  if (on && document.body.classList.contains("in-folder")) leaveFolder();
+}
+at("open-recent").addEventListener("click", () => {
+  const on = !document.body.classList.contains("browsing");
+  browse(on);
+  if (!on) return;
+  const first = at("matters").querySelector("a");
+  if (!page.matter && first) location.hash = first.getAttribute("href");
+  (at("matters").querySelector("a[aria-current]") ?? first)?.focus({ preventScroll: true });
+});
+at("resume").addEventListener("click", () => {
+  browse(false);
+  at("words").focus();
+});
+at("new-matter").addEventListener("click", () => { browse(false); if (document.body.classList.contains("in-folder")) leaveFolder(); });
+at("open-owner").addEventListener("click", () => { browse(false); if (document.body.classList.contains("in-folder")) leaveFolder(); });
+at("open-folder").addEventListener("click", () => openFolder().catch(() => {}));
 at("open-profile").addEventListener("click", () => openProfile().catch(() => {}));
 at("retry-connection").addEventListener("click", event => { event.preventDefault(); begin().catch(() => privateWaiting()); });
 at("notice-review").addEventListener("click", () => openProfile().catch(() => {}));

@@ -19,6 +19,7 @@ from tests.front_door.test_signed_in import Person, HOME
 from tests.registered import browser_private_headers, private_mode, register_if_new
 from tests.front_door.test_in_a_browser import browser, person, write, checked_reply_or_reopen  # noqa: F401
 from tests.test_s2_invariants import _screenshot
+from tests.recent_work import choose_matter
 
 M1 = "I act for the receiving desk. On 16 April 2026, when was our contractual reply due? Show me the basis and what to do first."
 M3 = "I advise the designer as of 12 June 2024. We repaid everything. Can I tell the client that the case is over? Give the strongest contrary point."
@@ -445,6 +446,7 @@ def test_st43_delayed_allowance_across_mode_change_discards_old_bytes_without_re
         assert prepared.wait(10)
         before,delivery = observed[0]
         assert before.member.mode == "workspace"
+        page.get_by_role("button", name="Settings").click()
         page.get_by_role("button", name="Profile").click()
         expect(page.get_by_role("heading", name="Your profile")).to_be_visible()
         current = private.guard(cookies["__Host-nm-private"], binding["x-nm-document"], cookies["__Host-nm"])
@@ -509,6 +511,7 @@ def test_s43_a_m1_both_declaration_directions_apply_current_caution_to_repeat(se
     expect(page.locator(".issue-caution")).to_have_count(0)
     device = "phone" if page.viewport_size["width"] < 500 else "desktop"
     _screenshot(page, f"S43-A-M1-{device}-advocate")
+    page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Profile").click()
     expect(page.get_by_role("heading", name="Your profile")).to_be_visible()
     page.get_by_label("I am not an advocate and hold no legal qualification").check()
@@ -518,6 +521,7 @@ def test_s43_a_m1_both_declaration_directions_apply_current_caution_to_repeat(se
     expect(page.locator(".nms .reply")).to_contain_text("Invented checked reply", timeout=20_000)
     expect(page.locator(".issue-caution")).to_have_text(CAUTION)
     _screenshot(page, f"S43-A-M1-{device}-undeclared-repeat")
+    page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Profile").click()
     page.get_by_label("I am enrolled as an advocate").check()
     page.get_by_role("button", name="Save details").click()
@@ -636,6 +640,7 @@ def test_s43_b_m3_private_fault_hold_and_safe_reentry(served, person, monkeypatc
             raise Failure("store.busy", kind="DeclarationUnavailable")
         return original_read(scope)
     monkeypatch.setattr(nm.nm.positions, "read", read)
+    page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Profile").click()
     expect(page.get_by_role("heading", name="Your profile")).to_be_visible()
     page.get_by_role("button", name="Back to your work").click()
@@ -650,10 +655,11 @@ def test_s43_b_m3_private_fault_hold_and_safe_reentry(served, person, monkeypatc
     lookup_held[0] = False
     page.get_by_role("link", name="Retry connection").click()
     expect(page.locator("#work")).to_be_visible()
-    page.locator("#matters a").first.click()
+    choose_matter(page, page.locator("#matters a").first)
     expect(page.locator(".nms .reply")).to_contain_text("Invented checked settlement")
     _screenshot(page, f"S43-B-M3-{device}-reentered")
     signout = len(refused)
+    page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
     page.get_by_role("link", name="Continue with Google").click()
@@ -690,6 +696,7 @@ def test_st43_browser_second_document_waits_for_positive_retirement(served, pers
 
     monkeypatch.setattr(nm.nm.accounts.private, "retire", delay)
     try:
+        page.get_by_role("button", name="Settings").click()
         page.get_by_role("button", name="Sign out").click()
         assert retiring.wait(5)
         expect(page.locator("#starting")).to_be_visible()

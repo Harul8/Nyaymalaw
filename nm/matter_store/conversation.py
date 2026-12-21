@@ -337,7 +337,7 @@ class Conversation(Turns):
                     raise Failure("handover.refused", kind="ProjectionInvalid")
         if not projection:
             return
-        for point in projection.get("comparison",[]):
+        for point in projection.get("comparison") or []:
             number=labels.read(point["entry"]).number
             if not point["reason"].strip() or not db.execute("SELECT 1 FROM entry WHERE matter=? AND number=? AND whose='reply'",(matter,number)).fetchone():
                 raise Failure("handover.refused",kind="StandingScope")
@@ -466,8 +466,6 @@ class Conversation(Turns):
         matter = row["matter"]
         if not self._holds(row, hold):
             return {"assigned": "stopped"}
-        if self._inbox_revision(db, matter) != expected_revision:
-            return {"assigned": "stale"}
         try:
             belongs, role, lead_round, reading_round = step.split("/")
             if (belongs, role, reading_round) != (turn, "review", "1") or not lead_round.isdecimal():
@@ -475,6 +473,11 @@ class Conversation(Turns):
         except ValueError:
             raise Failure("handover.refused", kind="ReviewMissing") from None
         name = identifiers.step_name(turn, "review-assignment", lead_round)
+        done = db.execute("SELECT 1 FROM step WHERE turn=? AND name=? AND state='done'", (turn, name)).fetchone()
+        # An assignment already made was made at its own revision: a turn run again replays it as it was, though messages came since.
+        # Those are read at the turn's first lead step not yet done. A new assignment needs the current revision.
+        if not done and self._inbox_revision(db, matter) != expected_revision:
+            return {"assigned": "stale"}
         self._validate_projection(db, matter, expected_revision, words, form, projection)
         candidate = candidate_fingerprint(self._key, matter, turn, expected_revision, form, words, projection)
         assignment = self._key.fingerprint("independent reading", candidate, setting, name)

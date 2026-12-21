@@ -21,6 +21,7 @@ from tests.test_s13_workspace import _upload
 from tests.test_s16_supplied import _verified_pack_reader
 from tests.test_s35_intake import _exercise,_pdf
 from tests.test_s46_tasks import m5_paper
+from tests.recent_work import delete_from_list
 
 
 def assessor(calls):
@@ -280,7 +281,7 @@ def test_s28_browser_m5_m3_feedback_safe_preview_and_deleted_parent(tmp_path,wid
             owner.get_by_role("button",name="Read this feedback again").click()
             expect(owner.get_by_text("Excerpt: Settlement requires fresh authority",exact=True)).to_be_visible()
             _screenshot(owner,f"S28-B-owner-{width}")
-            advocate.get_by_role("button",name="Delete this matter",exact=True).click()
+            delete_from_list(advocate)
             advocate.get_by_role("button",name="Prepare deletion",exact=True).click()
             expect(owner.locator("#owner-feedback")).not_to_contain_text("Settlement requires fresh authority",timeout=15000)
             if advocate.get_by_role("button",name="Retry preparation",exact=True).is_visible():
@@ -314,6 +315,7 @@ def test_s28_browser_m5_m3_feedback_safe_preview_and_deleted_parent(tmp_path,wid
                 assert db.execute("SELECT matter FROM feedback WHERE state='submitted'").fetchall()[0][0]==first
                 assert db.execute("SELECT count(*) FROM feedback WHERE matter=?",(second,)).fetchone()[0]==0
             # The remaining approved parent also follows reversible account closure.
+            advocate.get_by_role("button", name="Settings").click()
             advocate.get_by_role("button",name="Profile",exact=True).click()
             advocate.get_by_role("button",name="Close my account",exact=True).click()
             expect(advocate.get_by_role("heading",name="Close your account?")).to_be_visible()

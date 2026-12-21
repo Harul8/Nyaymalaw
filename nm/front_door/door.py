@@ -47,6 +47,8 @@ class Parts:
     email_access: Callable[[], EmailAccess | None] = lambda: None
     # Only a separately authorised synthetic evaluator can use this provisional paper route.
     paper_evaluator: Callable[[str], bool] = lambda _: False
+    #: The owner's live route reads every advocate's papers for real (21 December 2026): the page then speaks of papers, not an exercise.
+    papers_live: bool = False
     # Only a named, older unit-level synthetic fixture may explicitly disable
     # the new presentation gate. Normal application entry is protected.
     protected_private: bool = True
@@ -102,6 +104,7 @@ class Door:
         self.matters = H65.provides("list", self._matters)
         self.passage = H65.provides("passage", self._passage)
         self.paper_evaluator = parts.paper_evaluator
+        self.papers_live = parts.papers_live
 
     @contextmanager
     def command(self, session: str, account: str):
@@ -203,8 +206,10 @@ class Door:
         return self._parts.accounts.restricted(session)
 
     def balance(self, account: str) -> dict[str, Any]:
+        """With the live route on (DR-044), also the percentage of the account's dollars left: in this one answer, not a second request."""
         self.allows(account, "reading")
-        return self._balance(account=account)
+        found, dollars = self._balance(account=account), self._parts.accounts.dollars
+        return found if dollars is None else found | {"dollars_left": dollars.standing(account)["left"]}
 
     def confirm_feedback(self, session, account, matter, fields):
         with self.command(session,account):
@@ -273,6 +278,17 @@ class Door:
             proof = self._parts.accounts.owner_proof(session)
             view = self.private.owner_view(self.private.member(context,document,session))
             return self._owner_adjust(proof=proof,owner_view=view,**fields)
+
+    def owner_dollars(self, session: str, account: str, context: str, document: str, fields: dict[str, Any]) -> dict[str, Any]:
+        """DR-044: a dollar grant from the console."""
+        with self.command(session, account):
+            proof = self._parts.accounts.owner_proof(session)
+            view = self.private.owner_view(self.private.member(context,document,session))
+            return self._console.grant_dollars(proof=proof,owner_view=view,**fields)
+
+    def owner_recheck(self, session: str, password: str, network: str) -> dict[str, Any]:
+        """DR-044: the owner's password again, before console changes."""
+        return {"until": self._parts.accounts.recheck_owner_password(session, password, network)}
 
     def owner_settings(self, session: str, account: str, context: str, document: str, fields: dict[str, Any]) -> dict[str, Any]:
         with self.command(session, account):
@@ -723,7 +739,7 @@ class Door:
         standing=self._parts.store.standing_status(account=account,matter=matter) if hasattr(self._parts.store,"standing_status") else {}
         if self._parts.standing_edition and not self._standing_edition():
             standing={"standing":{"state":"held","notice":"The currently held publication could not be verified. Earlier work remains historical."}}
-        return {**self._status(found, account, matter, view), "name": found["name"], "board": found["board"],
+        return {**self._status(found, account, matter, view), "name": found["name"], "board": _shown_board(found["board"]),
             **standing,
             "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _without_labels(one["words"], one["cites"]), "at": one["at"],
                          "sources": [_to_its_reader(source["called"]) for source in one["cites"]],
@@ -750,6 +766,24 @@ def _without_labels(words: str, cites: list[dict[str, str]]) -> str:
     for one in reversed(list(labels.cited_in(words)) if cites else []):
         words = words[:one.start] + "".join(f"{_OPENS}{place[label]}{_CLOSES}" for label in one.cites if label in place) + words[one.end:]
     return words
+
+
+def _shown_board(board: dict[str, Any]) -> dict[str, Any]:
+    """The board as the page is given it: each item's words carry the numbers of its reply's sources, named as that reply names them,
+    and never a label."""
+    def shown(item: dict[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:
+        cites = item.get("cites") or []
+        item = {name: value for name, value in item.items() if name != "cites"}
+        for name in fields:
+            if item.get(name):
+                item[name] = _without_labels(item[name], cites)
+        return item | {"sources": [_to_its_reader(one["called"]) for one in cites]}
+    board = dict(board)
+    board["issues"] = [shown(one, ("standing",)) for one in board["issues"]]
+    board["questions"] = [shown(one, ("words",)) for one in board["questions"]]
+    if board.get("situation"):
+        board["situation"] = shown(board["situation"], ("stage", "urgent", "next", "missing"))
+    return board
 
 
 def _to_its_reader(called: str) -> str:

@@ -20,6 +20,7 @@ from standins.gateway import Scripted, hand_in, in_order
 from standins.library import LibraryStandIn
 from tests.test_s2_invariants import disk, _entries, _outgoing, _request_receipt, _rows, _screenshot, _served
 from tests.registered import observe_private_document, register_if_new
+from tests.recent_work import choose_matter
 
 A = "AMBER-41 arrived on 5 April."
 B = "OCHRE-14 was for 24,000."
@@ -320,7 +321,7 @@ def test_s3_browser_m1_identical_retry_m2_changed_body_and_intentional_correctio
         page.unroute("**/api/messages", changed_replay)
         page.reload()
         expect(page.locator("#matters a")).to_have_count(2)
-        page.locator(f'#matters a:not([href="#{matter_a}"])').click()
+        choose_matter(page, page.locator(f'#matters a:not([href="#{matter_a}"])'))
         expect(page.locator(".yours .words")).to_have_text([B])
         matter_b = page.url.partition("#")[2]
         _screenshot(page, "S3-B-original-retained")
@@ -379,7 +380,12 @@ def test_s3_browser_slow_receipt_and_current_view_have_separate_bounds(disk):
         # exactly current matter, after the first receipt was confirmed.
         expect(page.locator(".yours .words")).to_have_text([A],timeout=20000)
         expect(page.get_by_label("Write to NM")).to_have_value("")
-        expect(page.get_by_role("button",name="Send")).to_be_enabled()
+        # One button for Send and Stop (the owner's word, 21 December 2026): while NM works and the box is empty it stops
+        # the work; words in the box make it Send again, so the new instruction can still go in.
+        if page.locator("#progress").is_visible():
+            expect(page.get_by_role("button",name="Stop NM's current work")).to_be_enabled()
+        else:
+            expect(page.get_by_role("button",name="Send")).to_be_enabled()
         assert page.url.endswith("#"+matter)
         second, observed = [], []
         def submitted(request):
@@ -567,7 +573,7 @@ def test_s3_sibling_substitution_stale_view_and_reopen_on_postgres(tmp_path):
             expect(page.locator("#send-told")).to_contain_text("Checking whether your message was saved")
             previous = held[0]
             command = previous.post_data_json
-            page.locator(f'#matters a[href="#{first}"]').click()
+            choose_matter(page, page.locator(f'#matters a[href="#{first}"]'))
             expect(page.locator(".yours .words")).to_have_text([A])
             page.unroute("**/api/messages", lose)
             # Browser fetch retains the secure loopback session cookie. The
@@ -578,7 +584,7 @@ def test_s3_sibling_substitution_stale_view_and_reopen_on_postgres(tmp_path):
             assert stale == 404
             assert _query(case, "SELECT count(*) FROM entry") == [(3,)]
             _screenshot(page, "S3-stale-denied-unaffected")
-            page.locator(f'#matters a[href="#{second}"]').click()
+            choose_matter(page, page.locator(f'#matters a[href="#{second}"]'))
             expect(page.locator(".yours .words")).to_have_text([B, CORRECTION])
             expect(page.get_by_label("Write to NM")).to_have_value(CORRECTION)
             expect(page.get_by_role("button", name="Send")).to_be_enabled()

@@ -9,7 +9,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from nm.front_door import passwords, security
-from nm.front_door.accounts import open_session, write_account
+from nm.front_door.accounts import note_password_owner, open_session, write_account
 from nm.shared import clock
 from nm.shared.database import Database
 from nm.shared.failures import Failure
@@ -123,8 +123,24 @@ class EmailAccess:
             if self._security and (self._security.held(db, account) or security.state(db, account)["revision"] != current_revision):
                 raise Failure("access.signin_failed", kind="StaleAccount")
             self._refresh_legacy(db, row, password)
-            return SignedIn(open_session(db, self._key, account, now))
+            secret = open_session(db, self._key, account, now)
+            note_password_owner(db, self._key, account, secret, now)
+            return SignedIn(secret)
         return self._db.write(authenticate)
+
+    def check_password(self, account: str, password: str, network: str) -> None:
+        """The owner's password, entered again before a console change (DR-044). It counts towards the same limits as a sign-in."""
+        now = clock.now()
+
+        def reserve(db):
+            row = db.execute("SELECT * FROM password WHERE account = ?", (account,)).fetchone()
+            if row is None:
+                raise Failure("access.signin_failed", kind="EmailOrPassword")
+            return row, self._reserve_password(db, "password", row["address"], self._network(network), now)
+        row, attempt = self._db.write(reserve)
+        if not passwords.matches(password, self._key.unlock(row["credential"], f"accounts/{account}/password")):
+            raise Failure("access.signin_failed", kind="EmailOrPassword")
+        self._db.write(lambda db: db.execute("DELETE FROM access_attempt WHERE id = ?", (attempt,)))
 
     def confirm(self, purpose: str, value: str, code: str, password: str = "", *, browser: str = "") -> SignedIn:
         """Version 1 cannot consume even a previously issued code."""

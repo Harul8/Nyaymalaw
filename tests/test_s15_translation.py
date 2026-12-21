@@ -26,6 +26,7 @@ from tests.test_s7_media import AUDIO, RATE
 from tests.test_s11_review import SEARCH, OPEN, decision
 from tests.test_s35_intake import _exercise, _query, _request
 from tests.engine.test_lead import Turn
+from tests.recent_work import open_board
 
 
 HINDI = "मैं पाँच जून को गया था।"
@@ -317,6 +318,7 @@ def test_s15_m6_original_translation_and_linked_clarification(tmp_path):
             lead = Scripted(in_order(hand_in(question, form="question")))
             reader = Scripted(in_order(decision("neutral", findings="A real material date and speaker clarification.")), identity="stand-in-review")
             _run(case.store, lead, reader)
+            open_board(page)
             expect(page.get_by_role("button", name="Answer this question", exact=True)).to_be_visible(timeout=10000)
             page.get_by_role("button", name="Answer this question", exact=True).click()
             correction = "The return date was 7 June and the witness spoke. The first line means attended the desk."

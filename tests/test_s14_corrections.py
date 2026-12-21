@@ -26,6 +26,7 @@ from tests.test_s2_invariants import _outgoing, _screenshot, _served
 from tests.test_s3_invariants import _browser, _type
 from tests.test_s11_review import OPEN, SEARCH, decision
 from tests.test_s35_intake import _exercise, _pdf
+from tests.recent_work import choose_matter, open_board
 
 
 def _request():
@@ -163,6 +164,37 @@ def test_st14_board_and_answer_projection_cannot_change_after_assessment(monkeyp
     assert held.value.kind == "ReviewMissing"
     assert [one["whose"] for one in turn.page()["entries"]] == ["message"]
     assert turn.store.disputes(account=turn.account, matter=turn.matter)["disputes"] == []
+
+
+def test_st14_a_projection_whose_optional_fields_are_null_is_saved_as_if_they_were_absent():
+    """A provider that holds its model to a schema gives each optional field as null (nm/shared/cards.py schema_of). On the live site, 21
+    December 2026, a null comparison stopped a whole turn just before its review."""
+    turn = Turn(in_order(hand_in("Unused synthetic answer.")), words="The receiving desk expects a register notice.")
+    sent = json.loads(hand_in("The register remains to be obtained [M1]."))
+    sent["projection"] = dict.fromkeys(("comparison", "draft", "title", "protection", "outward", "folder_uses", "issues", "resolutions"))
+    saved, _, _ = _run(turn, in_order(json.dumps(sent)), in_order(decision("neutral")))
+    assert saved["entry"] == "M2"
+    assert [one["whose"] for one in turn.page()["entries"]] == ["message", "reply"]
+
+
+def test_st14_a_turn_run_again_after_a_new_message_replays_its_held_reviews_and_reads_the_message_at_its_first_new_round():
+    """On the live site, 21 December 2026: two answers were held by the reviewer, the next round failed, and the advocate wrote again. When
+    the turn was run again, the first saved answer was called stale, the message was looked for at a round already done, and the turn was
+    refused. Run again, the saved rounds and reviews are replayed as they were, and the message is read at the first round not yet done."""
+    turn = Turn(in_order(hand_in("Unused synthetic answer.")), words="The receiving desk expects a register notice.")
+    held = decision("neutral", outcome="hold", findings="Name the register the desk relies on.")
+    first = ("The register remains to be obtained [M1].", "The register is still to be obtained [M1].")
+    with pytest.raises(Failure, match="gateway.provider_temporary"):
+        _run(turn, in_order(*(hand_in(words) for words in first), Failure("gateway.provider_temporary")), in_order(held, held))
+    turn.store.set(account=turn.account, turn=turn.turn, hold=turn.hold, state="paused", code="gateway.provider_temporary")
+    turn.write("The desk has now named the register of the year.")
+    turn.store.set(account=turn.account, turn=turn.turn, hold=turn.hold, state="waiting")
+    turn.claim()
+    saved, lead, reader = _run(turn, in_order(hand_in("Obtain the register of the year from the desk [M1].")), in_order(decision("neutral")))
+    assert saved["saved"] == "yes"
+    assert list(lead.calls.values()) == [1] and list(reader.calls.values()) == [1], "only the new round and its review were paid for"
+    assert "The advocate [M2]:\nThe desk has now named the register of the year." in lead.given[0]["rounds"][-1]["then"]
+    assert [one["whose"] for one in turn.page()["entries"]] == ["message", "message", "reply"]
 
 
 def test_st14_invalid_question_resolution_refused_before_reader_assignment():
@@ -320,7 +352,7 @@ def test_s14_r3_browser_warns_before_resupply_and_preserves_history(tmp_path):
             assert store.restore_text_revision(account=account, matter=matter, **proof) == {"state": "missing"}
             with _served(case.accounts, cold, store) as address, sync_playwright() as play, play.chromium.launch() as browser:
                 context, page, asked, errors = _browser(browser, address)
-                page.locator("#matters a").first.click()
+                choose_matter(page, page.locator("#matters a").first)
                 expect(page.locator("#board")).to_contain_text("Input M3 is missing after recovery")
                 expect(page.locator("#board")).to_contain_text("Earlier saved work")
                 expect(page.locator(".nms .reply")).to_have_text(old)
@@ -475,6 +507,7 @@ def test_s14_m10_after_commit_reopens_historical_chronology_and_linked_question(
             work.do()
             expect(page.locator(".nms .reply")).to_have_count(2)
             expect(page.locator("#board")).to_contain_text("Questions awaiting an answer")
+            open_board(page)
             page.get_by_role("button", name="Answer this question", exact=True).click()
             _type(page, "I cannot confirm the 3 March date; please retain both versions until I supply the register.")
             expect(page.locator(".yours .words")).to_have_count(3)

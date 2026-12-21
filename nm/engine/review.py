@@ -6,7 +6,7 @@ import json
 from nm import records
 from nm.engine.inquiry import originals, recorded, recovered, standing
 from nm.gateway.cards import H29
-from nm.shared import identifiers
+from nm.shared import clock, identifiers
 from nm.shared.cards import first_problem, label, many, one_of, optional, required, schema_of, words
 from nm.shared.failures import Failure, seen
 from nm.shared.web_discovery import MODEL_CONTEXT
@@ -55,7 +55,7 @@ class IndependentReader:
                 status = f'answered by [{answer}]' if answer else "awaiting an answer"
                 material.append(f'Earlier NM question [{entry["label"]}], {status}:\n{entry["words"]}')
             elif (form == "draft" and entry.get("draft")) or (projection and entry["label"] in
-                    {point["entry"] for point in projection.get("comparison",[])}):
+                    {point["entry"] for point in projection.get("comparison") or []}):
                 material.append(f'Earlier exact reviewed draft [{entry["label"]}], historical work to compare, not evidence:\n{entry["words"]}')
         material.extend(originals(self.store, scope))
         material.extend(standing(self.store, scope, conversation))
@@ -66,6 +66,8 @@ class IndependentReader:
         if research_limits:
             material.append("The lead's actual unqualified inquiries, to reconsider during your own inspection:\n" + "\n".join(research_limits))
         material.append(MODEL_CONTEXT)
+        # The date the lead is given (lead.py), so that the reader does not take a date the lead rightly relied on as unsupported.
+        material.append(f"Today is {clock.today():%A, %d %B %Y}, in India.")
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
         if projection and projection.get("comparison"):
             material.append("Independently compare the actual held publication for these earlier issues, including new uncited law. "

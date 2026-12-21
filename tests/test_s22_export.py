@@ -263,6 +263,7 @@ def _render_evidence(data, label):
 
 
 def _declare(page, advocate):
+    page.get_by_role("button", name="Settings").click()
     page.get_by_role("button",name="Profile").click()
     expect(page.get_by_role("heading",name="Your profile")).to_be_visible()
     label="I am enrolled as an advocate" if advocate else "I am not an advocate and hold no legal qualification"

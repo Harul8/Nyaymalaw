@@ -100,6 +100,8 @@ def test_s26_b_m10_original_continue_at_zero_extra_work_waits_owner_grant_suspen
     shot(user, "S26-B-original-continues")
     owner.reload()
     owner.get_by_role("button", name="Owner console").click()
+    # The accounts are a table (DR-044); an account's controls open under its row.
+    owner.get_by_role("row").filter(has_text="first.advocate@example.com").get_by_role("button", name="Manage first.advocate@example.com").click()
     row = owner.locator(".owner-account").filter(has=owner.get_by_role("heading", name="first.advocate@example.com"))
     expect(row).to_be_visible()
     person.check(owner)

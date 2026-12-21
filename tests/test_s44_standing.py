@@ -19,6 +19,7 @@ from tests.test_s2_invariants import disk, _outgoing, _rows, _screenshot, _serve
 from tests.test_s3_invariants import _browser, _type
 from tests.test_s35_intake import _exercise, _pdf, _query
 from tests.front_door.test_s26_independent import case, _enter, _register, _request
+from tests.recent_work import choose_matter, close_board, open_board
 
 
 E1="invented-held-E1"
@@ -114,7 +115,7 @@ def test_s44_m1_zero_comparison_and_new_instruction(disk,tmp_path,width):
             expect(page.locator("#allowance-values")).to_contain_text("Allowance could not be confirmed")
             page.get_by_role("link",name="+ New matter").click()
             expect(page.get_by_role("heading",name="Start a matter")).to_be_visible()
-            page.locator("#matters a[href='#"+matter+"']").click()
+            choose_matter(page, page.locator("#matters a[href='#"+matter+"']"))
             expect(page.locator(".nms .reply")).to_contain_text("ten days",timeout=15000)
         assert _rows(folder,"matters.db","SELECT number,whose FROM entry WHERE matter=? ORDER BY number",(matter,))==[(1,"message"),(2,"reply")]
         account=_rows(folder,"matters.db","SELECT account FROM matter")[0][0]
@@ -136,14 +137,14 @@ def test_s44_m1_zero_comparison_and_new_instruction(disk,tmp_path,width):
         library.edition=E2; library._passages=PASSAGES+(NEW,)
         page.get_by_role("link",name="+ New matter").click()
         expect(page.get_by_role("heading",name="Start a matter")).to_be_visible()
-        page.locator("#matters a[href='#"+matter+"']").click()
+        choose_matter(page, page.locator("#matters a[href='#"+matter+"']"))
         expect(page.locator("#current-standing")).to_contain_text("historical",timeout=15000)
         job=store.standing_status(**scope)["standing"]["work"]
         pending=_rows(folder,"matters.db","SELECT count(*) FROM standing_work")
         # Ordinary app reopen, same durable job and original retained text.
         page.get_by_role("link",name="+ New matter").click()
         expect(page.get_by_role("heading",name="Start a matter")).to_be_visible()
-        page.locator("#matters a[href='#"+matter+"']").click()
+        choose_matter(page, page.locator("#matters a[href='#"+matter+"']"))
         expect(page.locator("#current-standing")).to_contain_text("historical",timeout=15000)
         assert _rows(folder,"matters.db","SELECT count(*) FROM standing_work")==pending==[(1,)]
         # Actual source outage cannot advance the old edition. Resume via a
@@ -158,7 +159,7 @@ def test_s44_m1_zero_comparison_and_new_instruction(disk,tmp_path,width):
         library.unavailable=False
         page.get_by_role("link",name="+ New matter").click()
         expect(page.get_by_role("heading",name="Start a matter")).to_be_visible()
-        page.locator("#matters a[href='#"+matter+"']").click()
+        choose_matter(page, page.locator("#matters a[href='#"+matter+"']"))
         expect(page.locator("#current-standing")).to_contain_text("waiting",timeout=15000)
         assert store.standing_status(**scope)["standing"]["work"]==job
         hold=claim(store,account,job)
@@ -175,8 +176,10 @@ def test_s44_m1_zero_comparison_and_new_instruction(disk,tmp_path,width):
         assert engine(store,lead,reader,library,accounts.allowance).run_turn(**scope,turn=job,hold=hold)["saved"]=="yes"
         expect(page.locator("#current-standing")).to_contain_text("unchanged",timeout=15000)
         expect(page.locator(".nms .reply")).to_contain_text("ten days")
+        open_board(page)
         page.get_by_text("Read original · The Invented Notice Act, 2030, section 19",exact=True).click()
         expect(page.locator("#current-standing")).to_contain_text("A private agreement remains operative.")
+        close_board(page)
         manifests=[json.loads(key.unlock(packet,f"delivery/{identity}/rendition"))
                    for identity,packet in _rows(folder,"matters.db","SELECT id,rendition FROM private_delivery WHERE matter=?",(matter,))]
         assert any(value.get("standing",{}).get("work")==job and value["standing"]["entries"]==[2]
@@ -206,6 +209,7 @@ def test_s44_m1_zero_comparison_and_new_instruction(disk,tmp_path,width):
         run_next(store,lead,reader,library,accounts.allowance)
         expect(page.locator(".nms .reply")).to_have_count(2)
         expect(page.locator("#current-standing")).to_contain_text("7 April",timeout=15000)
+        open_board(page)
         page.locator("#current-standing details summary").filter(has_text="prior copies").click()
         expect(page.locator("#current-standing")).to_contain_text("word copy")
         expect(page.locator("#entry-2 .historical-work")).to_contain_text("current use held")
@@ -266,6 +270,7 @@ def test_s44_m10_wait_for_actual_instruction(tmp_path,trigger):
             expect(page.get_by_role("button",name="Take it in")).to_have_count(0)
             expect(page.locator("#paper-status")).not_to_contain_text("No reading or work started")
             _screenshot(page,"S44-B-"+trigger+"-checked")
+            open_board(page)
             page.locator("#current-standing").scroll_into_view_if_needed()
             _screenshot(page,"S44-B-"+trigger+"-standing")
             assert not errors and _outgoing(case.folder)==0 and all(url.startswith(address+"/") for url in asked)

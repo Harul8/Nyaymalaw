@@ -13,6 +13,7 @@ from nm.shared.failures import Failure
 from standins.gateway import hand_in, in_order
 from tests.front_door.test_in_a_browser import browser, person, checked_reply_or_reopen  # noqa: F401  (fixtures)
 from tests.test_s2_invariants import _screenshot
+from tests.recent_work import choose_matter
 
 pytestmark = pytest.mark.browser
 
@@ -83,6 +84,7 @@ def test_s24_a_m8_the_candidate_s_advocate_registers_accepting_each_notice_on_it
     page.get_by_label("Write to NM").fill(M8)
     page.get_by_role("button", name="Send").click()
     expect(page.locator(".yours .words")).to_have_text([M8])
+    page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Profile").click()
     expect(page.get_by_role("heading", name="Your profile")).to_be_visible()
     expect(page.get_by_label(re.compile("Accepted on"))).to_have_count(3)
@@ -126,6 +128,7 @@ def test_s24_b_m3_the_studio_user_who_declines_a_notice_reaches_no_work(served, 
     assert page.evaluate("headers => fetch('/api/matters', {headers}).then(r => r.status)", browser_private_headers(page)) == 403
     _refused_on_purpose(person, page, before)
     person.check(page)
+    # The registration form's own Sign out: the workspace header, with its Settings menu, is hidden until registration is complete.
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
     with nm.nm.accounts._database.reading() as db:
@@ -163,7 +166,7 @@ def test_s24_b_m3_a_notice_changed_while_paused_holds_continuing_until_accepted_
         assert [tuple(one) for one in entries] == [(1, "message")]
         page.get_by_role("link", name="+ New matter").click()
         expect(page.get_by_role("heading", name="Start a matter")).to_be_visible(timeout=20_000)
-        page.locator("#matters a[href='#" + matter + "']").click()
+        choose_matter(page, page.locator("#matters a[href='#" + matter + "']"))
         expect(page.locator(".yours .words")).to_have_text([M3], timeout=20_000)
         expect(page.locator("#doing")).to_have_text(paused, timeout=20_000)
     nm.nm.accounts.registration.publish("privacy", "Invented change: how long papers are kept.",
