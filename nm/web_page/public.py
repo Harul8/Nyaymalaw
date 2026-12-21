@@ -37,10 +37,13 @@ class Claims:
     joining_open: bool = False
     sign_in_mode: str | None = None
     qualification: Qualification | None = None
+    #: Joining opened by the owner's switch on an installed store (nm/installation.py, --open-joining): real accounts, not invented.
+    owner_opened: bool = False
 
 
 CLOSED = Claims()
 INVENTED_DEMONSTRATION = Claims(scripted_model=True, joining_open=True)
+OWNER_OPENED = Claims(joining_open=True, owner_opened=True)
 
 
 def read_pages() -> dict[str, bytes]:
@@ -55,6 +58,8 @@ def verified(claims: Claims | None, pages: dict[str, bytes]) -> bool:
     if not isinstance(claims, Claims) or claims.bundle != BUNDLE or claims.version != VERSION or claims.observed != OBSERVED:
         return False
     if type(claims.scripted_model) is not bool or type(claims.joining_open) is not bool or pages.keys() != NAMES:
+        return False
+    if type(claims.owner_opened) is not bool or (claims.owner_opened and claims != OWNER_OPENED):
         return False
     if claims.sign_in_mode not in (None, "scripted", "password-only") or (claims.sign_in_mode and not claims.scripted_model):
         return False
@@ -75,7 +80,7 @@ New accounts are closed. Please do not send real matter material.</p><p><a href=
 def allows_joining(state: dict | None) -> bool:
     """Only the typed effective H75 state grants admission, never raw Claims."""
     return bool(isinstance(state,dict) and state.get("verified") is True and state.get("state")=="current"
-                and state.get("scripted_model") is True and state.get("joining_open") is True)
+                and (state.get("scripted_model") is True or state.get("owner_opened") is True) and state.get("joining_open") is True)
 
 
 def rehearsal_banner(state: dict | None) -> str:
@@ -135,7 +140,9 @@ def render(name: str, state: dict | None) -> bytes:
     page=pages[name]
     if state["scripted_model"]:
         page=page.replace(b"Legal and model work is unavailable.",b"Scripted model demonstration only; real legal work and independent review are unavailable.")
-    if allows_joining(state):
+    if allows_joining(state) and state.get("owner_opened") is True:
+        page=page.replace(b"New accounts are closed.",b"New accounts are open.")
+    elif allows_joining(state):
         page=page.replace(b"New accounts are closed.",b"Joining is open for invented test accounts only.")
         page=page.replace(b'data-joining-link>Existing account sign-in',b'data-joining-link>Try the invented demonstration')
     evidence=f"Capability status, {clock.read(state['as_of']+'T00:00:00+05:30'):%d %B %Y}. "

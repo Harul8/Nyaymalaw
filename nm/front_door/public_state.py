@@ -20,6 +20,7 @@ H75 = Card("H75","Public state","front door","web page and new account admission
         {"verified":required(yes_or_no(),"public templates and current settings and notices verified"),
          "joining_open":required(yes_or_no(),"new invented account creation allowed"),
          "scripted_model":required(yes_or_no(),"current synthetic demonstration"),
+         "owner_opened":optional(yes_or_no(),"joining opened by the owner's switch on an installed store"),
          "sign_in_mode":optional(one_of("scripted","password-only"),"qualified demonstration entry"),
          "as_of":required(words(),"current local evidence date"),
          "state":required(one_of("current","held","unavailable"),"effective claim status"),
@@ -123,7 +124,9 @@ def observe(db, *, claims, positions, edition, processor, activation_available, 
     # Earlier explicitly invented account fixtures carry no real processor or
     # capacity assertion. An actual qualified observation needs an exact epoch.
     explicitly_synthetic=claims.scripted_model and (claims.sign_in_mode in ("scripted","password-only") or claims==public.INVENTED_DEMONSTRATION)
-    if claims.joining_open and not explicitly_synthetic:
+    # The owner's switch on an installed store (--open-joining; the owner's decision, 21 December 2026). It claims no capacity.
+    owner_opened=claims==public.OWNER_OPENED
+    if claims.joining_open and not (explicitly_synthetic or owner_opened):
         return result|{"state":"held"}
     if claims.qualification is not None:
         if not explicitly_synthetic or not _qualification(claims,setting,digest,current_edition,current_processor,epoch,now,faults):
@@ -137,7 +140,9 @@ def observe(db, *, claims, positions, edition, processor, activation_available, 
         return result|{"state":"held"}
     if (edition and claims.scripted_model and not current_edition) or (processor and claims.scripted_model and not current_processor):
         return result|{"state":"held"}
-    result|={"joining_open":claims.joining_open and explicitly_synthetic,"scripted_model":claims.scripted_model}
+    result|={"joining_open":claims.joining_open and (explicitly_synthetic or owner_opened),"scripted_model":claims.scripted_model}
+    if owner_opened:
+        result["owner_opened"]=True
     if current_edition:
         result["edition"]=current_edition
     if current_processor:

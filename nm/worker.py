@@ -20,8 +20,9 @@ from nm.checks import Checks
 from nm.engine import Engine
 from nm.front_door.accounts import Accounts, upgrade
 from nm.gateway import Gateway
-from nm.installation import KEY, open_rehearsal_positions
+from nm.installation import KEY, has_positions, open_rehearsal_positions
 from nm.matter_store.cards import H26
+from nm.paper_reader.live import live_reader
 from nm.records import say, watch, reconcile_actual, record_failure, use_protected_positions
 from nm.shared import identifiers, locking
 from nm.shared.failures import ROOT, Failure
@@ -43,14 +44,15 @@ def work(stopping: threading.Event, gateway: Any = None, library: Callable[[Simp
     """`gateway`, and the `library` made with the store, are given where a stand-in takes the real one's place."""
     folder = rehearsal.folder if rehearsal else folder_given(sys.argv)
     key = locking.find(folder / KEY)
-    own_positions = positions is None and rehearsal is not None
+    own_positions = positions is None and (rehearsal is not None or has_positions(folder))
     if own_positions:
         positions = open_rehearsal_positions(folder)
     if positions is not None:
         use_protected_positions(positions)
     upgrade(folder, key)
     access = Accounts.in_folder(folder, key, positions=positions)
-    kept = matter_store.open_store(folder, key, positions=positions, folder_policy=folder_policy if rehearsal and rehearsal.mode == "scripted" else None)
+    kept = matter_store.open_store(folder, key, positions=positions, folder_policy=folder_policy if rehearsal and rehearsal.mode == "scripted" else None,
+                                   reader=None if rehearsal else live_reader(folder))
     store = matter_store.asked_by_card(kept)
     program.when_asked_to_stop(stopping, kept.stop_waiting)
     allowance = access.allowance

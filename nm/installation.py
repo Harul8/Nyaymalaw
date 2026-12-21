@@ -14,6 +14,14 @@ to 4). It makes a store only where there is none. Since S17 it also qualifies an
     python -m nm.installation --allow-norton [--data FOLDER]    allows the connections that Norton opens, until the public launch (DR-026)
     python -m nm.installation --qualify [--address A] --data F  prints what this installation runs and holds, and refuses what is unsafe
     python -m nm.installation --admit-build --data FOLDER       lets this compatible build, and no other, start the stopped installation
+    python -m nm.installation --live-local --allowance 1 --overrun 10 --data FOLDER
+                                                                the owner's local live route: real model calls and papers, held per matter
+    python -m nm.installation --spending --data FOLDER          what each matter has spent on that route, and any lost call
+    python -m nm.installation --protected-positions --data FOLDER
+                                                                gives an installed store the protected positions its workspace needs
+    python -m nm.installation --open-joining --data FOLDER      anyone with an email address may register (--close-joining stops it)
+    python -m nm.installation --settle-unknown CALL --cost DOLLARS --data FOLDER
+                                                                settles a lost call at the provider's figure, so its matter can go on
 """
 from __future__ import annotations
 
@@ -26,6 +34,7 @@ import shutil
 import sys
 import sysconfig
 from contextlib import closing
+from decimal import Decimal, InvalidOperation
 from getpass import getpass
 from pathlib import Path
 
@@ -128,6 +137,41 @@ def make_rehearsal_positions(folder: Path) -> None:
     locking.keep(key, destination / POSITION_KEY)
     with closing(Positions.make(destination / POSITION_FILE, key)) as positions:
         positions.commit("private-fault-gate", 0, "synthetic-fixture-start", {"state": "clear"})
+
+
+#: The owner's switch that opens joining on an installed store to anyone with an email address (the owner's decision, 21 December
+#: 2026). It is read at every admission, so closing it takes effect at once.
+JOINING = "joining-open"
+
+
+def joining_opened(folder: Path) -> bool:
+    return (folder / JOINING).is_file()
+
+
+def set_joining(folder: Path, opened: bool) -> str:
+    if (folder / rehearsal.MANIFEST).exists():
+        raise WrongPlace("a rehearsal's joining is fixed when it is made")
+    if opened:
+        (folder / JOINING).write_text("Opened by the owner with --open-joining.\n", encoding="utf-8")
+        return "Joining is open: anyone with an email address can register. Close it with --close-joining"
+    (folder / JOINING).unlink(missing_ok=True)
+    return "Joining is closed: no new account can be made. Existing accounts sign in as before"
+
+
+def has_positions(folder: Path) -> bool:
+    """An installed store given its own protected positions on this computer (--protected-positions; the owner's live site,
+    21 December 2026). Its programs open them as a rehearsal's do: the signed-in workspace cannot open without them."""
+    return (folder / POSITION_FOLDER).is_dir()
+
+
+def protected_positions(folder: Path) -> str:
+    if (folder / rehearsal.MANIFEST).exists():
+        raise WrongPlace("a rehearsal makes its own positions when it is made")
+    if has_positions(folder):
+        raise WrongPlace("this store already has its protected positions")
+    make_rehearsal_positions(folder)
+    return ("Protected positions are made, beside the store on this computer: they are not yet the independent recovery copy "
+            "of the build plan. Restart NM to take them up")
 
 
 def open_rehearsal_positions(folder: Path) -> Positions:
@@ -433,7 +477,7 @@ def qualify(folder: Path, address: str | None = None) -> dict:
                                         else "given, this computer" if address.startswith("http://localhost:") else "given, https"),
                      "sign-in": (["invented provider (scripted rehearsal)"] if expected and expected["mode"] == "scripted"
                                  else ["email and password"] + (["google"] if google and not expected else []))},
-        "routes": dict(ROUTES_OFF) | {"basis": "held by code, not observed at run time"},
+        "routes": dict(ROUTES_OFF) | _live_routes(folder) | {"basis": "held by code, not observed at run time"},
         "restrictions": list(RESTRICTIONS),
         "checks": {name: "passed" if passed else "failed" for name, passed in checks.items()} | ({} if measurable else {"space": "not measured"}),
         # A rehearsal never starts on unconfirmed writes; an installed store takes them in when it next starts normally.
@@ -449,6 +493,47 @@ def admit_build(folder: Path) -> str:
             + (f"; {', '.join(retired)} can no longer start" if retired else "; it already was"))
 
 
+def _live_routes(folder: Path) -> dict[str, str]:
+    try:
+        given = gateway.spending.limits(folder)
+    except Failure as damaged:
+        if damaged.kind != "LiveSettingDamaged":
+            raise
+        return {"model provider": "off: the owner's live setting is damaged, so NM does not start"}
+    if given is None:
+        return {}
+    return {"model provider": (f"on, the owner's local live route: ${given.allowance / 1e6:.2f} a matter, never more than "
+                               f"${given.hard_stop / 1e6:.2f}, a lost call stops its matter until settled"),
+            "paper intake": "on: text PDFs, checked by this computer's on-access protection" if given.papers else "off"}
+
+
+def live_local(folder: Path, words: list[str]) -> str:
+    """The owner's local live route (nm/gateway/spending.py): turn it on, see what each matter has spent, or settle a lost call."""
+    if (folder / rehearsal.MANIFEST).exists():
+        raise WrongPlace("a rehearsal never calls the real model")
+    if "--live-local" in words:
+        try:
+            chosen = gateway.spending.turn_on(folder, _value_after(words, "--allowance", "dollars for each matter"),
+                                              _value_after(words, "--overrun", "a percentage") if "--overrun" in words else "0",
+                                              papers="--no-papers" not in words)
+        except ValueError as wrong:
+            raise WrongPlace(str(wrong)) from None
+        return (f"Live calls are on for this data folder: ${chosen.allowance / 1e6:.2f} a matter, never more than "
+                f"${chosen.hard_stop / 1e6:.2f}; papers {'on' if chosen.papers else 'off'}. Restart NM to take it up")
+    given = gateway.spending.limits(folder)
+    if given is None:
+        raise WrongPlace("live calls are not on for this data folder")
+    ledger = gateway.spending.Spending(folder, given)
+    if "--settle-unknown" in words:
+        try:
+            dollars = Decimal(_value_after(words, "--cost", "the dollars the provider's usage page shows for that call"))
+            settled = ledger.reconcile(_value_after(words, "--settle-unknown", "the lost call's number"), int(dollars * 1_000_000))
+        except (ValueError, InvalidOperation) as wrong:
+            raise WrongPlace(str(wrong) or "the cost is a number of dollars") from None
+        return f"Settled. That matter has now used ${settled['used'] / 1e6:.4f}"
+    return json.dumps([row | {"used": f"${row['used'] / 1e6:.4f}"} for row in ledger.report()], indent=2)
+
+
 def work(words: list[str]) -> str:
     folder = folder_given(words)
     if "--qualify" in words:
@@ -462,6 +547,18 @@ def work(words: list[str]) -> str:
         return json.dumps(qualify(folder, given), indent=2)
     if "--admit-build" in words:
         return admit_build(folder)
+    if "--protected-positions" in words:
+        if "--data" not in words or not (folder / KEY).exists():
+            raise WrongPlace("say which of NM's data folders with --data FOLDER")
+        return protected_positions(folder)
+    if {"--open-joining", "--close-joining"} & set(words):
+        if "--data" not in words or not (folder / KEY).exists():
+            raise WrongPlace("say which of NM's data folders with --data FOLDER")
+        return set_joining(folder, "--open-joining" in words)
+    if {"--live-local", "--spending", "--settle-unknown"} & set(words):
+        if "--data" not in words or not (folder / KEY).exists():
+            raise WrongPlace("say which of NM's data folders with --data FOLDER")
+        return live_local(folder, words)
     if {"--key", "--allow-norton", "--let-in", "--upgrade-accounts", "--upgrade-matters", "--upgrade-records", "--import-owner", "--designate-owner", "--publish-notice"} & set(words):
         if not (folder / KEY).exists():
             raise WrongPlace(f"there is no store of NM's in {folder}")

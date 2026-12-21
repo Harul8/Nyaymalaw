@@ -49,6 +49,11 @@ def test_home_is_the_first_page_and_each_page_is_served(whole):
             answer = web.get(address)
             assert answer.status_code == 200 and not answer.headers.get("set-cookie")
             text = answer.text
+            # Every file the page asks for is asked for at this release's own address (files.py, VERSIONED); with those put back,
+            # the page is compared exactly as before.
+            releases = set(re.findall(r'"/static/v/([0-9a-f]{16})/', text))
+            assert len(releases) == 1 and '"/static/' not in text.replace('"/static/v/', "")
+            text = text.replace(f"/static/v/{releases.pop()}/", "/static/")
             if address == "/legal":
                 index = part(text, '<section id="notice-versions"', "</section>") + "</section>"
                 assert "Current revision 1" in index and index.count("Current revision 1") == 3

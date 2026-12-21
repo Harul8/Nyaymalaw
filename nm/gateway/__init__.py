@@ -12,18 +12,24 @@ from pathlib import Path
 from typing import Any
 
 from nm import records
-from nm.gateway import google, keys, mail, openai
+from nm.gateway import google, keys, mail, openai, spending
 from nm.gateway.approved import MATTER_TEXT, check_processor, check_version
 from nm.gateway.cards import H29, H30, H33, H55, version_fingerprint
 from nm.gateway.connection import Connection, Service, allow_norton
 from nm.gateway.evaluation import Evaluation
 from nm.gateway.models import MODELS, Model
-from nm.gateway.tries import Tries
+from nm.gateway.tries import Passing, Tries
 from nm.shared import identifiers
 from nm.shared.failures import Failure, seen
 from nm.shared.web_discovery import refuse
 
-__all__ = ["Gateway", "RehearsalAccess", "allow_norton", "keys"]
+__all__ = ["Gateway", "RehearsalAccess", "allow_norton", "keys", "papers_allowed"]
+
+
+def papers_allowed(folder: Path) -> bool:
+    """Whether the owner's local live route (nm/gateway/spending.py) takes papers here: the papers' words go to the model."""
+    given = spending.limits(folder)
+    return given is not None and given.papers
 
 #: Where a sign-in provider sends people back to, at NM's own address.
 BACK = "/sign-in/return"
@@ -70,6 +76,9 @@ class Gateway:
         # independent recovery, and trial authority have been proven together.
         self._offline_model_fixture = (openai_at if public_list is not None and openai_at.host == "localhost"
                                        and 1024 <= openai_at.port <= 65535 else None)
+        # The owner's local live route (nm/gateway/spending.py): the real provider, and only with its switch and each matter's hold.
+        live = spending.limits(folder) if public_list is None and openai_at == openai.SERVICE else None
+        self._spending = spending.Spending(folder, live) if live else None
         self._connection = Connection(folder, public_list)
         if self._connection.exception:
             # The owner's exception (DR-026). It is recorded each time NM starts, so that nobody has to remember that it is there.
@@ -87,7 +96,12 @@ class Gateway:
 
     def validate_step(self, *, account: str, matter: str, turn: str, step: str, job: str) -> bool:
         if self._evaluation is None:
-            raise Failure("gateway.not_allowed")
+            stage = {"lead": "lead", "reviewer": "review"}.get(job)
+            # The live route vouches only for a step whose own call it answered, for this account and matter.
+            if (self._spending is None or not stage or not step.startswith(f"{turn}/{stage}/")
+                    or not self._spending.answered(account=account, matter=matter, step=step)):
+                raise Failure("gateway.not_allowed")
+            return True
         return self._evaluation.validate_step(account=account, matter=matter, turn=turn, step=step, job=job)
 
     def _send_access_mail(self, *, recipient: str, purpose: str, code: str | None = None, ways: list[str] | None = None) -> dict:
@@ -112,14 +126,14 @@ class Gateway:
         except Failure as refused:
             records.outgoing(**sending, size=0, outcome="refused", code=refused.code)
             raise
-        body = openai.request(model, call)
+        body = openai.request(model, call, output_tokens=self._spending.limits.output_tokens if self._spending else None)
         return self._tries.until_answered(
             lambda seconds: self._send(call, model, body, sending, seconds), bound=H29.bound, retry_unknown=False,
             failed=lambda failure: records.record_failure(failure, part="gateway", step=call["step"], belongs_to=call["turn"],
                                                           account=call["account"], matter=call["matter"], instructions=call["version"]))
 
     def _may_be_sent(self, call: dict[str, Any]) -> tuple[Model, str]:
-        if self._offline_model_fixture != self._openai_at:
+        if self._offline_model_fixture != self._openai_at and self._spending is None:
             raise Failure("gateway.not_allowed")
         model = MODELS.get(call["model"])
         if model is None:
@@ -136,6 +150,9 @@ class Gateway:
                 raise Failure("gateway.not_allowed")
             if self._before_model:
                 self._before_model(call["account"], call["turn"], call.get("hold"))
+            held = (self._spending.hold(matter=call["matter"], account=call["account"], step=call["step"], model=model.name,
+                                        most=spending.most_possible(model, body, self._spending.limits.output_tokens))
+                    if self._spending else None)
         except Failure as refused:
             records.outgoing(**sending, size=0, outcome="refused", code=refused.code)
             raise
@@ -143,6 +160,7 @@ class Gateway:
         ended: dict[str, Any] = {"outcome": "done"}
         size = len(body)
         ready_to_write, refused_at_write = False, False
+        answered: Any = None
 
         @contextmanager
         def current_right():
@@ -163,13 +181,23 @@ class Gateway:
                 raise
         try:
             right = {"request_right": current_right} if self._before_model or self._model_exclusion else {}
-            answer = self._connection.ask(self._offline_model_fixture, openai.PATH, body, openai.headers(key), seconds=seconds, **right)
+            answer = self._connection.ask(self._openai_at, openai.PATH, body, openai.headers(key), seconds=seconds, **right)
             ended["their_number"] = openai.their_number(answer)
+            answered = answer
             result = openai.read(answer, model)
+            if held:
+                self._spending.settle(held, result["cost"], answered=result["model"] == model.name)
+                held = None
             if result["model"] != model.name:
                 raise Failure("gateway.not_allowed")
             return result
         except Exception as error:
+            if held:
+                # Lost: the request went and no answer came, or an answer that says it was accepted could not be priced. The
+                # provider charges nothing for an answer that refuses the work.
+                lost = (answered.status == 200 if answered is not None
+                        else isinstance(error, Passing) and error.kind == "CostNotKnown")
+                self._spending.lost(held) if lost else self._spending.settle(held, 0, answered=False)
             ended |= {"outcome": "failed", "code": seen(error).code}
             if refused_at_write:
                 ended["outcome"] = "refused"

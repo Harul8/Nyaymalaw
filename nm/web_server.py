@@ -20,7 +20,8 @@ from nm.front_door import server as front_door
 from nm.front_door import accounts as account_store
 from nm.front_door.door import Parts
 from nm.gateway import Gateway, RehearsalAccess
-from nm.installation import ADDRESS, KEY, open_rehearsal_positions
+from nm.installation import ADDRESS, KEY, has_positions, joining_opened, open_rehearsal_positions
+from nm.paper_reader.live import live_reader
 from nm.records import record_failure, use_protected_positions
 from nm.shared import locking
 from nm.shared.failures import Failure
@@ -62,7 +63,7 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
             anyone = False
         claims = web_page.Claims(scripted_model=True, joining_open=rehearsal.joining_open, sign_in_mode=rehearsal.mode)
     try:
-        if rehearsal and positions is None:
+        if (rehearsal or has_positions(folder)) and positions is None:
             owned_positions = positions = open_rehearsal_positions(folder)
         if positions is not None:
             use_protected_positions(positions)
@@ -71,9 +72,12 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
         # Real folder model routes require separate provider and cost approval.
         # Only the explicitly admitted stand-in can inject this local adapter.
         evaluator = folder_assessor if rehearsal and rehearsal.mode == "scripted" else None
-        accounts = account_store.Accounts.in_folder(folder, key, anyone=anyone, claims=(lambda: claims) if rehearsal else None, positions=positions)
+        # An installed store's joining follows the owner's switch, read at every admission (--open-joining, --close-joining).
+        installed = lambda: web_page.OWNER_OPENED if joining_opened(folder) else web_page.CLOSED
+        accounts = account_store.Accounts.in_folder(folder, key, anyone=anyone, claims=(lambda: claims) if rehearsal else installed, positions=positions)
         feedback = feedback_assessor if rehearsal and rehearsal.mode == "scripted" else None
         store = matter_store.open_store(folder,key,positions=positions,folder_assessor=evaluator,
+                                        reader=None if rehearsal else live_reader(folder),
                                         feedback_assessor=feedback,owner_authority=accounts.private.owner_view_authority,feedback_parent=accounts.private.feedback_parent_open)
     except Failure as error:
         if owned_positions:

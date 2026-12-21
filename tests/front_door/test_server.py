@@ -89,6 +89,40 @@ def test_every_file_a_page_asks_for_is_on_the_list():
     assert all(path.suffix in web_page.KINDS for path in web_page.FILES.values())
 
 
+def test_each_release_gives_its_files_their_own_addresses(tmp_path):
+    """A proxy may make browsers keep a file for hours whatever NM says (Cloudflare did, 21 December 2026). A page must then never be
+    joined to an earlier release's scripts: each release's page names its own copies, and those name each other."""
+    (tmp_path / "nm.html").write_text('<link rel="stylesheet" href="/static/look.css"><script type="module" src="/static/a.js"></script>',
+                                      encoding="utf-8")
+    (tmp_path / "a.js").write_text('import { b } from "/static/b.js";\nnew SharedWorker("/static/b.js", "x");\n', encoding="utf-8")
+    (tmp_path / "b.js").write_text("export const b = 1;\n", encoding="utf-8")
+    (tmp_path / "look.css").write_text('@import url("/static/fonts.css");\nsrc: url(/static/font.woff2);\n', encoding="utf-8")
+    app = FastAPI()
+    app.include_router(files.routes(pages={"/app": "nm.html"}, files={name: tmp_path / name for name in ("nm.html", "a.js", "b.js", "look.css")}))
+    with TestClient(app) as client:
+        page = client.get("/app")
+        release = re.search(r'src="/static/v/([0-9a-f]{16})/a\.js"', page.text).group(1)
+        assert page.headers["cache-control"] == "no-store" and f'href="/static/v/{release}/look.css"' in page.text
+        script = client.get(f"/static/v/{release}/a.js")
+        assert script.status_code == 200 and "immutable" in script.headers["cache-control"]
+        assert script.text.count(f'"/static/v/{release}/b.js"') == 2 and '"/static/b.js"' not in script.text
+        style = client.get(f"/static/v/{release}/look.css").text
+        assert f'url("/static/v/{release}/fonts.css")' in style and f"url(/static/v/{release}/font.woff2)" in style
+        # The plain addresses still give each file as it is, asked about each time.
+        plain = client.get("/static/a.js")
+        assert plain.content == (tmp_path / "a.js").read_bytes() and plain.headers["cache-control"] == "no-cache"
+        for refused in (f"/static/v/{release}/nm.html", f"/static/v/{release}/nothing.js", f"/static/v/{release}/../a.js"):
+            assert client.get(refused, follow_redirects=False).status_code == 404, refused
+
+        (tmp_path / "b.js").write_text("export const b = 2;\n", encoding="utf-8")
+        os.utime(tmp_path / "b.js", ns=(1, 1))
+        newer = re.search(r'src="/static/v/([0-9a-f]{16})/a\.js"', client.get("/app").text).group(1)
+        assert newer != release, "a changed file gives the whole release new addresses"
+        late = client.get(f"/static/v/{release}/a.js", follow_redirects=False)
+        assert late.status_code == 307 and late.headers["location"] == f"/static/v/{newer}/a.js" and late.headers["cache-control"] == "no-store"
+        assert f'"/static/v/{newer}/b.js"' in client.get(late.headers["location"]).text
+
+
 def test_a_file_is_sent_small_and_a_changed_file_is_noticed(tmp_path):
     path = tmp_path / "look.css"
     path.write_bytes(b"a { color: red }\n" * 200)

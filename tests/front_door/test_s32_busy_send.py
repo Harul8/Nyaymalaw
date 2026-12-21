@@ -73,7 +73,7 @@ def test_d1_one_busy_send_goes_again_by_itself_and_is_saved_once(served, person,
     page = person(nm)
     if variant != "fixed":
         # The wrong variant is the shipped page with the resend taken out, served in place of it for this browser only.
-        page.route("**/static/nm.js", lambda route: route.fulfill(
+        page.route("**/nm.js", lambda route: route.fulfill(
             body=route.fetch().text().replace("refused.status !== 503 || tries + 1 === SEND_TRIES", "true"),
             content_type="text/javascript"))
         page.reload()
@@ -122,7 +122,7 @@ def test_d1_a_resend_after_a_committed_save_whose_answer_was_lost_saves_it_once(
     nm = served(lambda _: hand_in("Yes."))
     page = person(nm)
     if variant != "fixed":
-        page.route("**/static/nm.js", lambda route: route.fulfill(
+        page.route("**/nm.js", lambda route: route.fulfill(
             body=route.fetch().text().replace('ask("/api/messages", { ...message, version: COMMAND_VERSION, view }',
                                               'ask("/api/messages", { ...message, request: newRequest(), version: COMMAND_VERSION, view }'),
             content_type="text/javascript"))

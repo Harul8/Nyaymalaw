@@ -131,6 +131,35 @@ def test_the_pilot_registers_then_signs_in_without_mail(whole):
     assert not sent
 
 
+def test_the_owner_s_switch_opens_and_closes_registration_on_an_installed_store(whole):
+    """--open-joining (the owner's decision, 21 December 2026): real accounts on an installed store, closed again at once by the switch."""
+    switch = {"open": False}
+    nm = whole(HOME, working=False, password_only=True, anyone=False,
+               claims=lambda: public.OWNER_OPENED if switch["open"] else public.CLOSED)
+    page = Browser(nm.app)
+    assert page.me()["joining_open"] is False
+    assert page.post("register", password=PASSWORD, password_again=PASSWORD).status_code != 201
+    switch["open"] = True
+    state = nm.accounts.public_claims()
+    assert state["joining_open"] and state["owner_opened"] and state["state"] == "current" and not state["scripted_model"]
+    assert page.me()["joining_open"] is True
+    assert page.post("register", password=PASSWORD, password_again=PASSWORD).status_code == 201
+    assert page.post("sign-in", password=PASSWORD).json()["signed_in"]
+    assert "New accounts are open." in page.client.get("/").text and "invented test accounts" not in page.client.get("/").text
+    switch["open"] = False
+    late = Browser(nm.app)
+    assert late.post("register", email="later@example.test", password=PASSWORD, password_again=PASSWORD).status_code != 201
+    assert late.post("sign-in", password=PASSWORD).json()["signed_in"], "closing joining keeps existing accounts"
+
+
+def test_owner_opened_joining_cannot_be_claimed_with_anything_else():
+    from dataclasses import replace
+    assert public.verified(public.OWNER_OPENED, public.read_pages())
+    for wrong in (replace(public.OWNER_OPENED, scripted_model=True), replace(public.OWNER_OPENED, sign_in_mode="scripted"),
+                  replace(public.OWNER_OPENED, joining_open=False)):
+        assert not public.verified(wrong, public.read_pages()), wrong
+
+
 def test_public_registration_cannot_replace_an_imported_or_reserved_account(whole):
     nm = whole(HOME, working=False, password_only=True)
     salt = bytes(range(16))

@@ -93,9 +93,10 @@ def _translation(reading: TranslationReading, text: str, original_status: str, r
 
 
 class Reader:
-    """No default scanner or approved files. Only the isolated evaluator injects these."""
+    """No default scanner or approved files. The isolated evaluator injects these, or the owner's local live route
+    (nm/paper_reader/live.py), whose `approved` is None: any file of a kind read here, once its scan clears it."""
 
-    def __init__(self, approved: frozenset[str], scan: Callable[[bytes], Clearance], *, scanner: str, policy: str, cite: Callable[[str], str],
+    def __init__(self, approved: frozenset[str] | None, scan: Callable[[bytes], Clearance], *, scanner: str, policy: str, cite: Callable[[str], str],
                  media: Callable[[MediaInput, bytes], MediaReading] | None = None, media_revision: str | None = None,
                  segment_seconds: int = 60, overlap_ms: int = 250):
         if media is not None and (not media_revision or type(segment_seconds) is not int or not 1 <= segment_seconds <= 60
@@ -134,14 +135,14 @@ class Reader:
         proof = self._clearance(data,digest)
         pdf = data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")
         media = self.media is not None and (data.startswith(b"\x89PNG\r\n\x1a\n") or data[:4] == b"RIFF" and data[8:12] == b"WAVE")
-        if digest not in self.approved or not (pdf or media):
+        if (self.approved is not None and digest not in self.approved) or not (pdf or media):
             raise Failure("paper.kind_not_read")
         return {"digest": digest, "scanner": proof.scanner, "policy": proof.policy, "reading": reading}
 
     def check_folder_word(self, data: bytes, digest: str) -> dict[str, str]:
         self._guard_method(digest,"folder-word-text-1")
         proof = self._clearance(data,digest)
-        if digest not in self.approved or not data.startswith(b"PK\x03\x04"):
+        if (self.approved is not None and digest not in self.approved) or not data.startswith(b"PK\x03\x04"):
             raise Failure("paper.kind_not_read")
         return {"digest":digest,"scanner":proof.scanner,"policy":proof.policy,"reading":"folder-word-text-1"}
 

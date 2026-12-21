@@ -25,7 +25,8 @@ def headers(key: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
 
 
-def request(model: Model, call: dict[str, Any]) -> bytes:
+def request(model: Model, call: dict[str, Any], *, output_tokens: int | None = None) -> bytes:
+    """`output_tokens` bounds what the model may write, its thinking included, where each call's cost is held in advance."""
     items: list[dict[str, Any]] = [{"role": "system", "content": call["instructions"]}, _told(call["material"])]
     for one in call.get("rounds") or ():
         items += json.loads(one["working"])
@@ -38,6 +39,8 @@ def request(model: Model, call: dict[str, Any]) -> bytes:
         # Each round begins with all that the round before it was sent, which the provider may still have ready at a tenth of the price.
         "prompt_cache_options": {"mode": "implicit"},
     }
+    if output_tokens is not None:
+        fields["max_output_tokens"] = output_tokens
     if call.get("tools"):
         fields["tools"] = [{"type": "function", "name": tool["name"], "description": tool["means"], "parameters": json.loads(tool["takes"]),
                             "strict": True} for tool in call["tools"]]
