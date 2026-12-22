@@ -26,7 +26,7 @@ from nm.shared import clock, identifiers, labels
 from nm.shared.cards import first_problem, schema_of
 from nm.shared.failures import Failure, seen
 from nm.shared.web_discovery import MODEL_CONTEXT
-from nm.shared.projection import draft_preview, folder_use_text, projection_text
+from nm.shared.projection import draft_preview, folder_use_text, projection_text, with_note
 from nm.shared.outward import OMISSION_MARK
 from nm.turn_runner.cards import H49
 
@@ -36,6 +36,9 @@ READING_MORE = "Reading what you have added"
 CHECKING = "Putting right what NM's own checks found in the reply"
 #: How often the lead is asked to put right what code's checks found (part-07, section 6). What fails after that is withheld.
 CORRECTIONS = 2
+#: The matter board's fields that a reply or draft may propose. At the last correction, ones that still fail code's checks are left out.
+BOARD = ("issues", "resolutions", "last_days", "stage", "urgent", "next", "missing")
+UNVERIFIED_BOARD = "The proposed matter board changes need further verification."
 #: Far more than one use of the library takes, even the first, which opens it.
 TOOL_BOUND = 60
 #: What a turn gives that was stopped or paused, or that another worker has. What was done is saved.
@@ -218,7 +221,7 @@ class _Turn:
                         faults.extend(self._using.check(**self._whose, turn=self._turn, revision=self._read_revision,
                                                         words=projection_text(fields["projection"]))["faults"])
                     if not new and (not faults or corrections == CORRECTIONS):
-                        saved = self._save(fields, number, withhold=bool(faults))
+                        saved = self._save(fields, number, withhold=bool(faults), last=corrections == CORRECTIONS)
                         if saved.get("review_hold") or saved.get("question_hold"):
                             if corrections >= CORRECTIONS:
                                 if saved.get("review_hold"):
@@ -490,7 +493,7 @@ class _Turn:
                 self._using.before_issue(account, self._turn, self._hold)
             yield
 
-    def _save(self, fields: dict[str, Any], number: int, *, withhold: bool) -> dict[str, Any]:
+    def _save(self, fields: dict[str, Any], number: int, *, withhold: bool, last: bool = False) -> dict[str, Any]:
         if self._comparison:
             return self._save_comparison(fields,number,withhold)
         if withhold and fields["form"] == "draft":
@@ -506,7 +509,7 @@ class _Turn:
             if not board_cites <= reply_cites or self._using.check(**self._whose, turn=self._turn, revision=self._read_revision,
                                                                    words=board_words)["faults"]:
                 projection = None
-                words += "\n\nThe proposed matter board changes need further verification."
+                words += "\n\n" + UNVERIFIED_BOARD
         limits = self._inquiry.limits()
         common = dict(self._about, hold=self._hold, words=words, form=fields["form"], name=fields.get("name"),
                       instructions=sorted(self._versions | {self._using.setting.version}), models=sorted(self._models), request=identifiers.new("request"),
@@ -533,6 +536,10 @@ class _Turn:
                         outward["rendered"] = self._store.proposed_outward(**self._whose, words=text,
                                                                           source_names=outward.get("source_names"))["text"]
                     projection["outward"] = outward
+                elif _no_copy(projection.get("outward")):
+                    # A draft or a question has no outward copy of its own; one held with nothing in it says just that (live run, 22 December
+                    # 2026). One that gives words is still refused.
+                    projection.pop("outward")
                 projection = projection or None
             except Failure as failure:
                 if failure.kind != "ProjectionInvalid":
@@ -551,6 +558,13 @@ class _Turn:
             except Failure as failure:
                 if failure.kind != "ProjectionInvalid":
                     raise
+                proposed = fields.get("projection") or {}
+                if last and failure.field in (*BOARD, "projection") and any(proposed.get(key) for key in BOARD):
+                    # At the last correction the reply or draft is kept and the board changes that still fail are left out, as for an
+                    # ordinary reply whose checks still fail (live run, 22 December 2026). If it still fails without them, it is held.
+                    kept = {key: value for key, value in proposed.items() if key not in BOARD}
+                    return self._save(fields | {"projection": kept or None, "reply": with_note(kept.get("draft"), fields["reply"], UNVERIFIED_BOARD)},
+                                      number, withhold=withhold)
                 # Code's own reason, where it gives one, names the place that failed and never the matter's words.
                 said = f" {failure.problem}" if failure.problem else ""
                 return {"saved": "no", "review_hold": "The proposed matter standing, draft, matter name, outward copy or question link failed its checks." + said + " Correct the affected projection using real sources, protect identifying clues, and use an actual later answer for a resolved question."}
@@ -643,6 +657,11 @@ def _to_put_right(faults: list[dict[str, Any]]) -> str:
     said = "\n\n".join(f"- {one['about']}\n  {one['wrong']}" + (f"\n  What the source says: {one['source']}" if one.get("source") else "") for one in faults)
     return ("The advocate has not seen your reply yet. Checks of its sources and substance found these issues:\n\n"
             f"{said}\n\nPlease put them right, and hand in the whole reply again.")
+
+
+def _no_copy(outward: dict[str, Any] | None) -> bool:
+    """An outward copy that is held and gives no words, rendered text or source names: none at all."""
+    return bool(outward) and outward.get("mode") == "held" and not any(outward.get(field) for field in ("words", "rendered", "source_names"))
 
 
 def _fields(handed_in: str) -> dict[str, Any]:

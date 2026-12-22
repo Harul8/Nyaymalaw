@@ -100,6 +100,42 @@ def test_a_draft_with_a_separate_outward_copy_is_refused_with_its_reason():
     assert "In outward, a draft or a question carries no separate outward copy" in json.dumps(turn.model.given[-1], ensure_ascii=False)
 
 
+def test_a_draft_whose_outward_copy_is_held_and_empty_is_taken_as_having_none():
+    """Live run of 22 December 2026: the lead marked a draft's outward copy held and left it empty, which the store took for a separate copy
+    and refused until the turn paused. Held with nothing in it is no copy; the draft is reviewed at once and keeps no outward copy."""
+    instrument = "## Reply to notice\nTo the promoter\nThe instalment demanded is disputed.\nReceipt: [TO CONFIRM]"
+    held = json.loads(proposed(instrument))
+    held["projection"]["outward"] = {"mode": "held", "words": None, "source_names": None, "rendered": None}
+    turn = Turn(in_order(json.dumps(held)), words="Draft a reply to the promoter's notice.")
+    assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 1
+    assert "export_state" not in turn.page()["entries"][1]
+
+
+def test_a_draft_whose_board_changes_still_fail_at_the_last_correction_is_kept_without_them():
+    """Live run of 22 December 2026: each correction of a draft put one board change right and got another wrong, and the turn paused
+    with a sound draft unsaved. As for an ordinary reply, the last correction keeps the draft and leaves the failing board changes out,
+    saying so; the draft itself is still reviewed and must still pass its own checks."""
+    instrument = "## Reply to notice\nTo the promoter\nThe instalment demanded is disputed.\nReceipt: [TO CONFIRM]"
+    wrong = json.loads(proposed(instrument))
+    wrong["projection"]["resolutions"] = [{"question": "M1", "answer": "M1"}]
+    wrong["projection"]["next"] = "Send the reply."
+    turn = Turn(in_order(*[json.dumps(wrong)] * 3), words="Draft a reply to the promoter's notice.")
+    assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 3
+    words = turn.page()["entries"][1]["words"]
+    assert "The proposed matter board changes need further verification." in words and "To the promoter" in words
+    assert "Send the reply." not in json.dumps(turn.page(), ensure_ascii=False, default=str)
+
+
+def test_a_draft_still_held_when_its_board_changes_fail_before_the_last_correction():
+    instrument = "## Reply to notice\nTo the promoter\nThe instalment demanded is disputed.\nReceipt: [TO CONFIRM]"
+    wrong = json.loads(proposed(instrument))
+    wrong["projection"]["resolutions"] = [{"question": "M1", "answer": "M1"}]
+    turn = Turn(in_order(json.dumps(wrong), proposed(instrument)), words="Draft a reply to the promoter's notice.")
+    assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 2
+    assert "need further verification" not in turn.page()["entries"][1]["words"]
+    assert "In resolutions" in json.dumps(turn.model.given[-1], ensure_ascii=False)
+
+
 def test_independent_reader_blocks_unconfirmed_sworn_admission_and_checks_credentials():
     bad = proposed("I swear that the full sum was received.", document="Affidavit", sworn_conflicts=[
         {"fact": "the full sum was received", "prior": "M1", "wording": "I swear that the full sum was received.", "confirmation": None}])

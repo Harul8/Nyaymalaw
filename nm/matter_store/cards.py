@@ -347,9 +347,9 @@ DRAFT = group(
         wording=required(words(), "exact affirmed wording or unresolved bracketed blank in the instrument"),
         confirmation=optional(label("M"), "later actual advocate message confirming precisely this fact"))),
         "every contradicted sworn assertion, with its resolution or visible unresolved blank"),
-    previous=optional(label("M"), "earlier checked draft being revised"),
-    changes=optional(words(), "actual changed passages and reasons"),
-    checks=optional(words(), "dependencies and checks affected by the revision"),
+    previous=optional(label("M"), "earlier checked draft being revised; none for a first draft"),
+    changes=optional(words(), "only with previous: actual changed passages and reasons; none for a first draft"),
+    checks=optional(words(), "only with previous: dependencies and checks affected by the revision; none for a first draft"),
 )
 
 H44 = Card(
@@ -639,8 +639,9 @@ CHECKED_PROJECTION = optional(group(
         last_days=required(many(LAST_DAY), "every last day that now holds for this issue; empty when none does"))), "only issues that need updating"),
     last_days=optional(many(LAST_DAY), "every last day that now holds for the whole matter rather than one issue, given in full; empty when none does"),
     resolutions=optional(many(group(
-        question=required(label("M"), "earlier unanswered question"),
-        answer=required(label("M"), "actual later advocate message which answered it"))), "newly answered questions without an explicit answer link"),
+        question=required(label("M"), "the label alone, such as M3, of a question NM asked in question form that is still unanswered"),
+        answer=required(label("M"), "the label alone of the advocate's later message which answered it"))),
+        "newly answered questions without an explicit answer link; leave empty when NM asked no question in question form"),
     stage=optional(words(), "current procedural stage and relevant source"),
     urgent=optional(words(), "urgent dates or constraints with unresolved conditions"),
     next=optional(words(), "next useful action"),

@@ -36,6 +36,14 @@ def draft_preview(draft: dict, notes: str) -> str:
     return before + notes + after
 
 
+def with_note(draft: dict | None, words: str, note: str) -> str:
+    """The response with a note added to what NM says, ahead of a draft's private notes, so the draft still matches it."""
+    if not draft:
+        return words + "\n\n" + note
+    after = _draft_parts(draft)[1]
+    return words[:-len(after)] + "\n\n" + note + after
+
+
 def draft_matches(draft: dict, words: str) -> bool:
     before, after = _draft_parts(draft)
     return words.startswith(before) and words.endswith(after) and len(words) > len(before) + len(after)
