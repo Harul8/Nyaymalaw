@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
 from nm.turn_runner.runner import Runner
-from standins.gateway import Scripted, hand_in, in_order
-from tests.test_s11_review import decision
-from tests.test_s14_corrections import _engine, _practice, _upload
+from standins.gateway import Scripted, asks, hand_in, in_order
+from tests.test_s11_review import OPEN, SEARCH, decision
+from tests.test_s14_corrections import _engine, _practice, _upload, _window
 from tests.test_s2_invariants import _outgoing, _screenshot, _served
 from tests.test_s3_invariants import _browser, _type
+from tests.recent_work import close_board, open_board
 from tests.test_s35_intake import _exercise
 
 
@@ -28,9 +30,9 @@ def test_s14_t30_m10_checked_issue_versions_and_natural_answer(tmp_path):
                 "Which forum is confirmed? The applicable period remains open.")
     first = {
         "issues": [
-            {"name": "Forum identification", "state": "current", "priority": 2, "standing": "Forum unknown [M1]."},
+            {"name": "Forum identification", "state": "current", "priority": 2, "standing": "Forum unknown [M1].", "last_days": []},
             {"name": "Collection date", "state": "current", "priority": 1,
-             "standing": "Competing collection dates [D1.1, M1]."},
+             "standing": "Competing collection dates [D1.1, M1].", "last_days": []},
         ],
         "stage": "Preparing the filing chronology [M1].",
         "urgent": "Confirm the collection record [D1.1].",
@@ -45,10 +47,10 @@ def test_s14_t30_m10_checked_issue_versions_and_natural_answer(tmp_path):
     revised = {
         "issues": [
             {"label": "X1", "state": "current", "priority": 1,
-             "standing": "Forum confirmed; governing period still unverified [M5]."},
-            {"label": "X2", "state": "removed", "priority": 3, "standing": "Date confirmed as 1 March [D1.1, M5]."},
+             "standing": "Forum confirmed; governing period still unverified [M5].", "last_days": []},
+            {"label": "X2", "state": "removed", "priority": 3, "standing": "Date confirmed as 1 March [D1.1, M5].", "last_days": []},
             {"name": "Medical evidence", "state": "current", "priority": 2,
-             "standing": "Completeness of medical evidence still requires review [D1.1]."},
+             "standing": "Completeness of medical evidence still requires review [D1.1].", "last_days": []},
         ],
         "resolutions": [{"question": "M2", "answer": "M5"}],
         "stage": "Chronology ready for period review [D1.1, M5].",
@@ -180,5 +182,68 @@ def test_s14_t30_m10_checked_issue_versions_and_natural_answer(tmp_path):
             expect(board).to_contain_text("Earlier standing; later input needs review")
             board.scroll_into_view_if_needed()
             _screenshot(page, "S14-T30-newer-input-needs-review")
+            assert _outgoing(case.folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
+            context.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 900), (390, 844)])
+def test_s14_dr018_last_days_that_hold_show_with_their_working(tmp_path, width, height):
+    """DR-018 (revised 21 December 2026): the board shows each last day that still holds, nearest first, with what it is for, how code
+    counted it, and where its date and period are written; when a later reply says none holds, it leaves the board, and the earlier
+    reply that gave it is unchanged."""
+    m1, _ = _practice()
+    initial = ("I act for the receiving desk. When was the contractual reply due? The courier sheet records 5 April 2026. "
+               "The contract asks for a reply within ten days of receipt.")
+    named = {"issues": [{"name": "Reply period", "state": "current", "priority": 1, "standing": "The courier records 5 April [D1.2].",
+                         "last_days": [{"day": "2026-04-15", "start": {"text": "5 April 2026", "source": "M1"},
+                                        "period": {"text": "ten days", "source": "M1"}, "purpose": "Send the contractual reply"}]}],
+             "last_days": []}
+    none_holds = {"issues": [{"label": "X1", "state": "current", "priority": 1,
+                              "standing": "Receipt is disputed between the courier [D1.2] and your register [M3].", "last_days": []}]}
+    with _exercise(tmp_path, (m1,)) as case:
+        lead = Scripted(in_order(_with_projection("The courier records 5 April [D1.2], and you say the reply is due within ten days of "
+                                                  "receipt [M1], so it was due by 15 April.", named),
+                                 _with_projection("Your register says 7 April [M3], against the courier's 5 April [D1.2]. No last day can be "
+                                                  "relied on until the register is supplied.", none_holds)))
+        reader = Scripted(in_order(SEARCH, OPEN, decision("full"), decision("neutral")), identity="stand-in-review")
+        runner = Runner(case.store, _engine(case.store, lead, reader), wait=0)
+        with _served(case.accounts, case.kept, case.store, paper_evaluator=lambda u: u == case.account) as address, \
+                sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, asked, errors = _browser(browser, address)
+            page.set_viewport_size({"width": width, "height": height})
+            _upload(page, m1, "AMBER-41.pdf", initial, "D1.2")
+            work = runner.next_work()
+            assert work
+            work.do()
+            expect(page.locator(".nms .reply")).to_have_count(1)
+            board = page.locator("#board")
+            expect(board).to_be_visible()
+            if width < 640:
+                expect(page.locator("body")).to_have_class(re.compile(r"\bboard-folded\b"))
+            open_board(page)
+            days = board.locator(".board-last-days")
+            expect(days.locator("li")).to_have_count(1)
+            expect(days).to_contain_text("15 April 2026 · Send the contractual reply")
+            expect(days).to_contain_text("Reply period")
+            expect(days).to_contain_text("Passed")
+            assert not re.search(r"\[[MPJCDX]\d", board.inner_text()), "no label is shown on the board"
+            expect(days).to_contain_text("Ten days counted from 5 April 2026, that day itself left out")
+            period = days.get_by_role("button", name="Where the period is written")
+            period.click()
+            expect(page.locator("#reading")).to_contain_text("within ten days of receipt")
+            _screenshot(page, f"S14-DR018-working-{width}")
+            page.locator("#reading").get_by_role("button", name="Close").click()
+            close_board(page)
+            _type(page, "Our register says 7 April 2026 (2026-04-07). I will supply it.")
+            expect(page.locator(".yours .words")).to_have_count(2)
+            work = runner.next_work()
+            assert work
+            work.do()
+            expect(page.locator(".nms .reply")).to_have_count(2)
+            expect(board.locator(".board-last-days")).to_have_count(0)
+            expect(page.locator(".nms .reply").first).to_contain_text("15 April")
+            open_board(page)
+            expect(board.locator(".board-disputes")).to_contain_text("Receipt is disputed")
             assert _outgoing(case.folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
             context.close()

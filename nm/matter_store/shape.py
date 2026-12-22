@@ -190,4 +190,7 @@ FEEDBACK_TABLES = (
        operation TEXT, created TEXT NOT NULL, UNIQUE(account,operation)) STRICT""",
     "CREATE INDEX feedback_parent ON feedback(account,matter,state)",
 )
-SHAPE = Shape("matters", 13, STANDING_SHAPE.tables + ";\n".join(FEEDBACK_TABLES) + ";\n")
+FEEDBACK_SHAPE = Shape("matters", 13, STANDING_SHAPE.tables + ";\n".join(FEEDBACK_TABLES) + ";\n")
+#: The effort the advocate chose for the lead's work on a turn (the owner's word, 21 December 2026). Older turns count as medium.
+EFFORT_TABLES = ("ALTER TABLE turn ADD COLUMN effort TEXT NOT NULL DEFAULT 'medium' CHECK(effort IN ('low','medium','high'))",)
+SHAPE = Shape("matters", 14, FEEDBACK_SHAPE.tables + ";\n".join(EFFORT_TABLES) + ";\n")

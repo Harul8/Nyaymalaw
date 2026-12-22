@@ -144,9 +144,9 @@ th[aria-sort="descending"] .owner-sort::after { content: " \25BC"; font-size: .6
 #places #open-recent[aria-pressed="true"] { border-bottom: 2px solid var(--blue); border-radius: 0; color: var(--blue-dark); font-weight: 600; }
 body:not(.browsing) #recent, body:not(.browsing) #resume-bar { display: none; }
 body.browsing #write, body.browsing #send-told, body.browsing #papers, body.browsing #personal-folder { display: none; }
-#resume-bar { position: sticky; z-index: 1; top: 3.9rem; margin: 0 0 .5rem; padding: .5rem 0; background: #FFFFFF; border-bottom: 1px solid var(--rule); }
+#resume-bar { position: sticky; z-index: 1; top: var(--top); margin: 0 0 .5rem; padding: .5rem 0; background: #FFFFFF; border-bottom: 1px solid var(--rule); }
 #recent #matters a { white-space: normal; }
-#recent { position: fixed; z-index: 1; top: 3.9rem; bottom: 0; left: 0; width: 20%; min-width: 12rem; display: flex; flex-direction: column; gap: .5rem;
+#recent { position: fixed; z-index: 1; top: var(--top); bottom: 0; left: 0; width: 20%; min-width: 12rem; display: flex; flex-direction: column; gap: .5rem;
   padding: 1rem .75rem; overflow-y: auto; border-right: 1px solid var(--rule-app); background: #FBFAF6; }
 #recent h2 { flex: none; margin: 0; }
 body.browsing #work { margin-left: max(calc(20% + 1.5rem), 13.5rem); margin-right: auto; }
@@ -239,28 +239,34 @@ body.in-folder #send-told, body.in-folder #connection { display: none; }
 .board-disputes li > .text-button { padding: 0; font-weight: 600; text-decoration: none; color: var(--blue-deep); }
 .board-disputes li.closed { opacity: .7; }
 .dispute-marks { color: var(--ink-soft); font-size: .82rem; }
-#board-open-bar { display: none; margin: 0 0 .5rem; }
-#board-close { display: none; }
-@media (min-width: 62rem) {
-  #board:not([hidden]) { position: fixed; z-index: 1; top: 3.9rem; left: 0; bottom: 0; display: block; width: 22rem; padding: 1rem;
-    overflow-y: auto; border-right: 1px solid var(--rule-app); background: #F6F8FA; }
-  body.with-board:not(.browsing) #work { margin-left: max(23.5rem, calc((100vw - 51rem) / 2)); margin-right: auto; }
-  /* The reading pane opens on the right; where there is no room for three columns it lies over the conversation. */
-  body.with-board.reading:not(.browsing) #work { margin-left: max(23.5rem, calc((100vw - 51rem) / 2)); margin-right: auto; }
-}
+.board-last-days li { padding: .5rem .75rem; border-left: 3px solid var(--brass, #B08A3E); background: #FFFFFF; }
+.last-day-working { margin: .2rem 0; font-size: .875rem; color: #57606A; }
+/* The panes beside the conversation start just below the top bar, however many lines its links take (set by nm.js). */
+body { --top: 3.9rem; }
+body.top-mid { --top: 7rem; }
+body.top-tall { --top: 8.25rem; }
+body.top-taller { --top: 10.5rem; }
+#board-fold { flex: none; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--rule-app); border-radius: 8px; background: #FFFFFF;
+  color: var(--blue-deep); font-size: 1.1rem; line-height: 1; cursor: pointer; }
+#board:not([hidden]) { position: fixed; z-index: 1; top: var(--top); left: 0; bottom: 0; display: block; width: 20%; min-width: 15rem;
+  padding: 1rem; overflow-y: auto; border-right: 1px solid var(--rule-app); background: #F6F8FA; }
+body.with-board:not(.browsing) #work { margin-left: max(calc(20% + 1.5rem), 16.5rem, calc((100vw - 51rem) / 2)); margin-right: auto; }
+body.board-folded #board:not([hidden]) { width: 3rem; min-width: 0; padding: .5rem; overflow: hidden; }
+body.board-folded #board-title, body.board-folded #board-body { display: none; }
+body.board-folded.with-board:not(.browsing) #work { margin-left: max(4.5rem, calc((100vw - 51rem) / 2)); }
+/* The reading pane opens on the right; where there is no room for three columns it lies over the conversation. */
 @media (min-width: 90rem) {
-  body.with-board.reading:not(.browsing) #work { margin-left: 23.5rem; margin-right: 32rem; }
+  body.with-board.reading:not(.browsing) #work { margin-left: max(calc(20% + 1.5rem), 16.5rem); margin-right: 32rem; }
+  body.board-folded.with-board.reading:not(.browsing) #work { margin-left: 4.5rem; }
 }
-body.browsing #board:not([hidden]), body.browsing.with-board #board-open-bar { display: none; }
-@media (max-width: 61.99rem) {
-  body.with-board #board-open-bar { display: block; }
-  #board { display: none; }
-  body.board-open #board:not([hidden]) { position: fixed; z-index: 2; inset: 0; display: block; padding: 1rem; overflow-y: auto; background: #FFFFFF; }
-  body.board-open #board-close { display: inline-flex; }
+body.browsing #board:not([hidden]) { display: none; }
+@media (max-width: 39.99rem) {
+  body.with-board:not(.browsing) #work, body.board-folded.with-board:not(.browsing) #work { margin-left: 3.75rem; }
+  body:not(.board-folded) #board:not([hidden]) { z-index: 3; width: 88vw; min-width: 0; box-shadow: 4px 0 18px rgba(15, 30, 50, .18); }
 }
 #reading mark { padding: .05em .1em; border-radius: 3px; background: var(--brass-wash); color: inherit; box-shadow: 0 0 0 1px #DCC99A; }
 @media (min-width: 70rem) {
-  #reading { top: 3.9rem; box-shadow: none; }
+  #reading { top: var(--top); box-shadow: none; }
   body.reading #work { margin-right: max(32rem, calc((100vw - 51rem) / 2)); margin-left: auto; }
 }
 
@@ -297,6 +303,14 @@ body.browsing #board:not([hidden]), body.browsing.with-board #board-open-bar { d
   border: 1px solid var(--blue); border-radius: 12px; background: var(--blue); color: #FFFFFF; }
 #send[hidden], #halt[hidden] { display: none; }
 #send:disabled, #halt:disabled { opacity: .45; cursor: default; }
+/* What NM's independent check found, shown with a pause when its corrections ran out. */
+#paused-findings[hidden] { display: none; }
+#paused-findings { margin: .5rem 0; padding: .5rem .75rem; border-left: 3px solid #B08D57; background: #FFFFFF; }
+.paused-findings-title { margin: 0 0 .25rem; font-weight: 600; }
+#paused-findings-words { margin: 0; white-space: pre-wrap; }
+/* How hard NM thinks about a message, chosen before the usage circle; Medium unless the advocate picks another. */
+.effort { flex: none; height: 32px; min-height: 32px; padding: 0 .5rem; border: 1px solid #CDD2D8; border-radius: 8px;
+  background: #FFFFFF; color: var(--ink, #1F2328); font: inherit; font-size: .875rem; }
 /* How much of the allowance is left, before the microphone: green for what remains, grey for what is used. */
 .usage { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
 .usage[hidden] { display: none; }
@@ -328,7 +342,6 @@ body.browsing #board:not([hidden]), body.browsing.with-board #board-open-bar { d
   body.browsing #work { margin-left: auto; }
   #resume-bar { position: static; border-bottom: 0; }
   /* On a phone the top bar scrolls away, so it never sits over the matter's own buttons. */
-  .top:has(#places) { position: static; }
 }
 @media (max-width: 32rem) {
   body.reading .top, body.reading #recent, body.reading #work { visibility: hidden; }

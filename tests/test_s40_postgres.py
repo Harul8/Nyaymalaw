@@ -256,7 +256,7 @@ def test_checkpoint_keeps_checked_question_and_issue_links(target, tmp_path):
     answer["projection"] = {
         "resolutions": [{"question": "M2", "answer": "M3"}],
         "issues": [{"name": "Original register", "state": "current", "priority": 1,
-                    "standing": "The advocate reports where it is held [M3]."}],
+                    "standing": "The advocate reports where it is held [M3].", "last_days": []}],
     }
     run(json.dumps(answer), SEARCH, OPEN, decision("full"))
     files, package, backup_key = tmp_path / "files", tmp_path / "package", Key.new()

@@ -18,6 +18,7 @@ class Turns(Shared):
         self.waiting = self._provide(H48, "waiting", self._waiting, news=self._any)
         self.running = self._reads(H48, "running", self._running, news=self._any_run_out)
         self.claim = self._writes(H48, "claim", self._claim)
+        self.effort = self._reads(H48, "effort", self._effort)
         self.claim_next = self._writes(H48, "claim_next", self._claim_next)
         self.renew = self._writes(H48, "renew", self._renew)
         self.set = self._writes(H48, "set", self._set)
@@ -34,10 +35,15 @@ class Turns(Shared):
             return db.queue_position()
         return db.execute("SELECT coalesce(max(in_line), 0) + 1 FROM turn").fetchone()[0]
 
-    def _start_turn(self, db: sqlite3.Connection, turn: str, matter: str, account: str, entry: int, purpose: str = 'ordinary') -> None:
-        db.execute("INSERT INTO turn (id, matter, account, entry, state, queued, in_line, change, stamp, purpose) "
-                   "VALUES (?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?)",
-                   (turn, matter, account, entry, moment_now(), self._end_of_line(db), self._next_change(db, matter), stamp(), purpose))
+    def _start_turn(self, db: sqlite3.Connection, turn: str, matter: str, account: str, entry: int, purpose: str = 'ordinary',
+                    effort: str = "medium") -> None:
+        db.execute("INSERT INTO turn (id, matter, account, entry, state, queued, in_line, change, stamp, purpose, effort) "
+                   "VALUES (?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?)",
+                   (turn, matter, account, entry, moment_now(), self._end_of_line(db), self._next_change(db, matter), stamp(), purpose,
+                    effort))
+
+    def _effort(self, db: sqlite3.Connection, *, account: str, turn: str) -> Answer:
+        return {"effort": self._owned_turn(db, account, turn)["effort"]}
 
     @staticmethod
     def _turns(db: sqlite3.Connection, state: str) -> list[sqlite3.Row]:

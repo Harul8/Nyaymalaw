@@ -21,21 +21,24 @@ ASSESSMENT = {
 
 
 class IndependentReader:
-    def __init__(self, store, gateway, tools, setting, *, before_model=None, protected=False):
+    def __init__(self, store, gateway, tools, setting, *, drafting=None, before_model=None, protected=False):
         self.store = store
         self.call = H29.uses("call_model", gateway.call_model)
         self.gateway = gateway
         self.tools = tools
         self.setting = setting
+        self.drafting = drafting
         self.before_model = before_model
         self.protected = protected
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
                projection=None):
+        # DR-045 (the owner's word, 21 December 2026): a draft is read by its own model (Terra); all other work by Luna at extra high effort.
+        setting = self.drafting if form == "draft" and self.drafting is not None else self.setting
         scope = dict(account=account, matter=matter)
         about = dict(account=account, turn=turn)
         assignment = self.store.assign_review(**about, hold=hold, expected_revision=revision, words=candidate, form=form,
-                                              setting=self.setting.version, step=identifiers.step_name(turn, "review", lead_round, 1),
+                                              setting=setting.version, step=identifiers.step_name(turn, "review", lead_round, 1),
                                               projection=projection)
         if assignment["assigned"] == "stale":
             return {"stale": "yes"}
@@ -90,7 +93,7 @@ class IndependentReader:
             step = identifiers.step_name(turn, "review", lead_round, number)
             kept = self.store.find_step(**about, step=step)
             if kept["state"] == "done":
-                if kept.get("instructions") != self.setting.version:
+                if kept.get("instructions") != setting.version:
                     raise Failure("gateway.instructions_not_approved", kind="ReviewMissing")
                 validate = getattr(self.gateway, "validate_review", None)
                 if validate is not None:
@@ -105,8 +108,8 @@ class IndependentReader:
                             self.before_model(account, turn, hold)
                         if hasattr(self.store,"fault_contributor_guard") and getattr(self.gateway,"identity",None):
                             self.store.fault_contributor_guard(**scope,contributors=json.dumps({"reader":self.gateway.identity,
-                                "model":self.gateway.identity,"setting":self.setting.version,"instructions":self.setting.version}))
-                        response = self.call(**vars(self.setting), version=self.setting.version, material=material, rounds=rounds,
+                                "model":self.gateway.identity,"setting":setting.version,"instructions":setting.version}))
+                        response = self.call(**vars(setting), version=setting.version, material=material, rounds=rounds,
                                              tools=self.tools.review_offered, shape=json.dumps(schema_of(ASSESSMENT)), step=step, turn=turn, **scope,
                                              **({"hold": hold} if self.protected else {}))
                     except Exception as error:
@@ -120,7 +123,7 @@ class IndependentReader:
                     used = {name: response[name] for name in ("model", "tokens_in", "tokens_out", "cost")}
                     try:
                         kept_now = save(step, "done", produced=json.dumps({name: response[name] for name in ("output", "asks")}),
-                                        working=response["working"], instructions=self.setting.version, **used)
+                                        working=response["working"], instructions=setting.version, **used)
                     except Failure as error:
                         # A paid answer that storage could not keep is not bought again without a person (owner decision D3).
                         if error.code == "store.busy" and error.kind == "Contention":
@@ -128,8 +131,8 @@ class IndependentReader:
                         raise
                     if kept_now["saved"] != "saved":
                         return None
-                    observed.ends(instructions=self.setting.version, **used)
-            if response["model"] in lead_models:
+                    observed.ends(instructions=setting.version, **used)
+            if form == "draft" and response["model"] in lead_models:
                 raise Failure("handover.refused", kind="ReviewMissing", remedy="Use an independently approved reader.")
             answers = []
             for ordinal, ask in enumerate(response["asks"], 1):
@@ -169,7 +172,7 @@ class IndependentReader:
                     validate(**scope, turn=turn, step=step)
                 receipt = self.store.record_review(**about, hold=hold, expected_revision=revision, words=candidate,
                                                    form=form, lead_models=sorted(lead_models), reader=response["model"],
-                                                   setting=self.setting.version, step=step, mode=decision["mode"],
+                                                   setting=setting.version, step=step, mode=decision["mode"],
                                                    inspections=inspections, findings=decision["findings"], supplied=decision.get("supplied"),
                                                    projection=projection)
             except Failure:
@@ -178,5 +181,5 @@ class IndependentReader:
                 if self.store.renew(**about, hold=hold, seconds=120)["held"] != "yes":
                     return None
                 raise
-            return receipt | {"setting": self.setting.version}
+            return receipt | {"setting": setting.version}
         raise Failure("turn.safety_stop")

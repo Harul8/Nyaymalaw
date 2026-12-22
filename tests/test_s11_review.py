@@ -42,12 +42,55 @@ def test_s11_missing_or_copied_independent_proof_cannot_issue():
                                  models=["stand-in"], request=identifiers.new("request"), review="0" * 64)
 
 
-def test_s11_same_model_cannot_supply_independent_neutral_assessment():
-    turn = Turn(in_order(hand_in("Could you supply the missing page?")))
-    reader = Scripted(in_order(decision("neutral")))
-    with pytest.raises(Failure):
-        _engine(turn.store, turn.model, reader).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
+def test_s11_dr045_the_leads_own_model_may_read_ordinary_work_but_never_a_draft():
+    """Supersedes 'the same model cannot supply an independent neutral assessment' under DR-045 (the owner's decision, 21 December
+    2026): Luna reads all work but drafts, so the lead's own model may now read ordinary work. A draft must still be read by another
+    model: one read by the lead's own model is refused, and nothing is issued."""
+    from tests.test_s21_drafts import proposed
+    turn = Turn(in_order(proposed("## Demand notice\nReceipt date: [TO CONFIRM]")), words="Draft the demand notice.")
+    same = Scripted(in_order(SEARCH, OPEN, decision("full")))
+    with pytest.raises(Failure) as refused:
+        _engine(turn.store, turn.model, same).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
+    assert refused.value.kind == "ReviewMissing"
     assert len(turn.page()["entries"]) == 1
+    turn = Turn(in_order(hand_in("Could you supply the missing page?")))
+    same = Scripted(in_order(decision("neutral")))
+    saved = _engine(turn.store, turn.model, same).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
+    assert saved["entry"] == "M2" and len(turn.page()["entries"]) == 2
+
+
+def test_s11_dr045_drafts_go_to_terra_and_other_work_to_luna_at_extra_high():
+    from tests.test_s21_drafts import proposed
+    for given, model, effort in ((hand_in("Could you supply the missing page?"), "luna", "xhigh"),
+                                 (proposed("## Demand notice\nReceipt date: [TO CONFIRM]"), "terra", "medium")):
+        turn = Turn(in_order(given), words="Draft the demand notice.")
+        reader = Scripted(in_order(SEARCH, OPEN, decision("full")), identity="stand-in-review")
+        _engine(turn.store, turn.model, reader).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
+        assert {(call["model"], call["effort"]) for call in reader.given} == {(model, effort)}
+
+
+def test_s11_the_lead_reasons_at_the_effort_chosen_with_the_message():
+    """The advocate's choice beside the usage circle: Luna's low, medium or high effort for the lead. Medium when none is given; work not
+    yet under way takes the choice sent with the latest message; anything else is refused."""
+    turn = Turn(in_order(hand_in("Unused.")))
+    assert turn.store.effort(account=turn.account, turn=turn.turn) == {"effort": "medium"}
+    for effort in ("low", "high"):
+        sent = turn.store.send(account=turn.account, matter="new", words="Can my client still sue?", expected_revision=0,
+                               request=identifiers.new("request"), effort=effort)
+        assert turn.store.effort(account=turn.account, turn=sent["turn"]) == {"effort": effort}
+        lead = Scripted(in_order(hand_in("The claim is likely in time.")))
+        hold = turn.store.claim(account=turn.account, turn=sent["turn"], worker=identifiers.new("job"), seconds=120)["hold"]
+        reader = Scripted(in_order(decision("neutral")), identity="stand-in-review")
+        _engine(turn.store, lead, reader).run_turn(account=turn.account, matter=sent["matter"], turn=sent["turn"], hold=hold)
+        assert {(call["model"], call["effort"]) for call in lead.given} == {("luna", effort)}
+    waiting = turn.store.send(account=turn.account, matter="new", words="First.", expected_revision=0, request=identifiers.new("request"),
+                              effort="low")
+    turn.store.send(account=turn.account, matter=waiting["matter"], words="Second.", expected_revision=1,
+                    request=identifiers.new("request"), effort="high")
+    assert turn.store.effort(account=turn.account, turn=waiting["turn"]) == {"effort": "high"}
+    with pytest.raises(Failure, match="handover.refused"):
+        turn.store.send(account=turn.account, matter="new", words="Third.", expected_revision=0, request=identifiers.new("request"),
+                        effort="xhigh")
 
 
 def test_s11_completed_assessment_cannot_be_rebound_to_unseen_words():
@@ -205,3 +248,86 @@ def test_s11_m1_revision_during_review_and_neutral_control(disk):
         _screenshot(page, "S11-B-neutral")
         assert _outgoing(folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
         context.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 900), (390, 844)])
+def test_s11_the_effort_chosen_beside_the_usage_circle_goes_with_the_message(disk, width, height):
+    """The advocate picks Low, Medium or High before the usage circle; Medium unless changed. The choice is sent with the message, kept
+    with its work, remembered in this browser after a reload, and the lead reasons at that effort."""
+    folder, _, accounts, kept, store, _ = disk
+    lead = Scripted(in_order(hand_in("The claim is likely in time.")))
+    reader = Scripted(in_order(decision("neutral")), identity="stand-in-review")
+    with _served(accounts, kept, store) as address, sync_playwright() as play, play.chromium.launch() as browser:
+        context, page, asked, errors = _browser(browser, address)
+        page.set_viewport_size({"width": width, "height": height})
+        effort = page.get_by_label("How hard NM thinks")
+        expect(effort).to_have_value("medium")
+        expect(effort.locator("option")).to_have_text(["Low", "Medium", "High"])
+        tools = page.locator(".composer-tools > *:not([hidden])").evaluate_all("all => all.map(one => one.id || one.className)")
+        assert tools.index("effort") < tools.index("send"), tools
+        if "usage" in tools:
+            assert tools.index("effort") + 1 == tools.index("usage"), tools
+        effort.select_option("high")
+        page.reload()
+        expect(page.get_by_label("How hard NM thinks")).to_have_value("high")
+        _type(page, "KITE-45. The notice was received on 3 March. Can my client still sue?")
+        expect(page.locator(".yours .words")).to_have_count(1)
+        assert _rows(folder, "matters.db", "SELECT effort FROM turn") == [("high",)]
+        task = Runner(store, _engine(store, lead, reader), wait=0).next_work()
+        assert task
+        task.do()
+        expect(page.locator(".nms .reply")).to_contain_text("likely in time")
+        assert {(call["model"], call["effort"]) for call in lead.given} == {("luna", "high")}
+        _screenshot(page, f"S11-effort-{width}")
+        assert _outgoing(folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
+        context.close()
+
+
+def _paused(turn, error):
+    """What the runner does when work fails this way: the turn pauses, saying why."""
+    turn.store.set(account=turn.account, turn=turn.turn, hold=turn.hold, state="paused", code=error.code)
+
+
+def test_s11_continue_after_a_misfit_pause_makes_a_new_round_instead_of_replaying_the_failure():
+    """A pause must be recoverable by a person. Continue replays the saved rounds without paying for them again, but their failures no
+    longer count towards the limit, so the lead is asked once more, with what was wrong, and the reply is saved."""
+    turn = Turn(in_order("not a reply", "still not a reply", hand_in("The claim is likely in time.")))
+    reader = Scripted(in_order(decision("neutral")), identity="stand-in-review")
+    with pytest.raises(Failure) as misfit:
+        _engine(turn.store, turn.model, reader).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
+    assert misfit.value.code == "model.output_did_not_fit" and len(turn.model.given) == 2
+    _paused(turn, misfit.value)
+    assert turn.store.continue_(account=turn.account, matter=turn.matter, request=identifiers.new("request"))["state"] == "waiting"
+    turn.claim()
+    saved = _engine(turn.store, turn.model, reader).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
+    assert saved["entry"] == "M2" and len(turn.model.given) == 3
+    assert "could not be used" in json.dumps(turn.model.given[-1]["rounds"])
+
+
+@pytest.mark.parametrize("carry_on", ["continue", "message"])
+def test_s11_when_corrections_run_out_the_findings_are_shown_and_the_work_can_carry_on(carry_on):
+    """The independent reading holds the reply back more often than NM corrects: the work pauses, and what the reading found is given
+    with the paused matter instead of being lost. Continue, or the advocate's next message, starts a new round that is told the findings
+    (and reads the message); the reading then passes it, and the findings go."""
+    held = "The notice period is counted from the wrong day [M1]. Count it again from receipt."
+    turn = Turn(in_order(*(hand_in(f"Draft answer {n}.") for n in (1, 2, 3)), hand_in("Corrected: the notice period runs from receipt.")))
+    reader = Scripted(in_order(*(step for _ in range(3) for step in (SEARCH, OPEN, decision("full", "hold", held))),
+                               SEARCH, OPEN, decision("full")), identity="stand-in-review")
+    with pytest.raises(Failure) as limit:
+        _engine(turn.store, turn.model, reader).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
+    assert limit.value.kind == "ReviewMissing" and len(turn.model.given) == 3
+    _paused(turn, limit.value)
+    shown = turn.page()
+    assert shown["turn"] == "paused" and shown["findings"] == held
+    if carry_on == "continue":
+        assert turn.store.continue_(account=turn.account, matter=turn.matter, request=identifiers.new("request"))["state"] == "waiting"
+    else:
+        turn.write("Please count it from the day the notice was received.")
+    turn.claim()
+    saved = _engine(turn.store, turn.model, reader).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
+    assert saved["entry"] == ("M2" if carry_on == "continue" else "M3") and len(turn.model.given) == 4
+    asked = json.dumps(turn.model.given[-1]).lower()
+    assert "counted from the wrong day" in asked
+    assert ("count it from the day the notice was received" in asked) == (carry_on == "message")
+    assert "findings" not in turn.page()

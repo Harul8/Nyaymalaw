@@ -2,7 +2,7 @@
 // door, and what is typed is kept only in this page's memory, never in the browser's storage, because chambers share computers.
 
 import { laidOut, quotedBefore, withMarked } from "/static/reply.js";
-import { papers, originalMedia, originalNotes, retireAudio } from "/static/papers.js";
+import { papers, originalMedia, originalNotes, retireAudio, chosenEffort } from "/static/papers.js";
 import { emailAccess } from "/static/email-access.js";
 import { account } from "/static/account.js";
 import { ownerPanel } from "/static/owner.js";
@@ -253,7 +253,7 @@ function boardLink(words, number) {
   const button = made("button", words, "text-button");
   button.type = "button";
   button.onclick = () => {
-    document.body.classList.remove("board-open");
+    foldOnPhone();
     const item = at("entry-" + number);
     if (item) {
       item.tabIndex = -1;
@@ -315,6 +315,27 @@ function showBoard(board) {
     }
   }
   body.append(stands);
+  // DR-018: the last days that still hold, nearest first, each with what it is for and how code counted it; where its starting date and
+  // its period are written opens in the reading pane.
+  const today = new Date().toISOString().slice(0, 10);
+  section("Last days that hold", (board.last_days ?? []).map(one => {
+    const row = made("li", undefined, "last-day");
+    const day = new Date(one.day + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    row.append(made("strong", day), " · " + one.purpose);
+    const marks = [one.issue ?? "Whole matter"];
+    if (one.day < today) marks.push("Passed");
+    if (one.earlier) marks.push("Earlier; later input needs review");
+    row.append(made("p", marks.join(" · "), "dispute-marks"));
+    row.append(made("p", one.working, "last-day-working"));
+    const opens = [[one.start, "Where the date is written"], [one.period, "Where the period is written"]];
+    for (const [place, words] of opens.filter(([place]) => place)) {
+      const open = made("button", words, "text-button source");
+      open.type = "button";
+      open.onclick = () => read(one.reply, place, open);
+      row.append(open, " ");
+    }
+    return row;
+  }), "board-last-days");
   const selected = answerDrafts.get(page.shown);
   if (selected && !board.questions.some(one => one.number === selected) && !pendingMessages.has(page.shown)) {
     answerDrafts.delete(page.shown);
@@ -338,7 +359,7 @@ function showBoard(board) {
     answer.setAttribute("aria-pressed", String(answerDrafts.get(page.shown) === one.number));
     answer.onclick = () => {
       if (!page.view || page.masked || page.sending || pendingMessages.has(page.shown)) return;
-      document.body.classList.remove("board-open");
+      foldOnPhone();
       answerDrafts.set(page.shown, one.number);
       for (const other of body.querySelectorAll("button[aria-pressed]")) other.setAttribute("aria-pressed", String(other === answer));
       showAnswering();
@@ -350,7 +371,7 @@ function showBoard(board) {
   section("Papers to confirm", board.gaps.map(one => {
     const row = made("li"), button = made("button", "Possibly missing · " + one.reference, "text-button");
     button.type = "button";
-    button.onclick = () => { document.body.classList.remove("board-open"); at(one.anchor)?.click(); at(one.anchor)?.focus(); };
+    button.onclick = () => { foldOnPhone(); at(one.anchor)?.click(); at(one.anchor)?.focus(); };
     row.append(button);
     return row;
   }));
@@ -364,24 +385,40 @@ function showBoard(board) {
   at("board").hidden = false;
 }
 
-// On a narrow screen the board opens over the conversation from its own button, with a way back (FR-55).
-function showBoardColumn() {
-  const shown = !at("board").hidden;
-  document.body.classList.toggle("with-board", shown);
-  if (!shown) document.body.classList.remove("board-open");
-  at("board-toggle").setAttribute("aria-expanded", String(document.body.classList.contains("board-open")));
+// The matter board is always its own pane on the left, a fifth of the width, and can be collapsed to a strip (the owner's word,
+// 21 December 2026). The choice is kept on this device. A phone has no room for two columns, so there it starts collapsed and,
+// opened, lies over the conversation until something on it is chosen.
+const phone = matchMedia("(max-width: 39.99rem)");
+// The effort choice is remembered in this browser; it starts at Medium.
+at("effort").value = ["low", "medium", "high"].includes(localStorage.getItem("nm.effort")) ? localStorage.getItem("nm.effort") : "medium";
+at("effort").addEventListener("change", () => localStorage.setItem("nm.effort", chosenEffort()));
+function boardFolded(folded) {
+  document.body.classList.toggle("board-folded", folded);
+  at("board-fold").setAttribute("aria-expanded", String(!folded));
+  const says = folded ? "Expand the matter board" : "Collapse the matter board";
+  at("board-fold").setAttribute("aria-label", says);
+  at("board-fold").title = says;
+  at("board-fold").textContent = folded ? "›" : "‹";
 }
+function foldOnPhone() { if (phone.matches) boardFolded(true); }
+function showBoardColumn() { document.body.classList.toggle("with-board", !at("board").hidden); }
 new MutationObserver(showBoardColumn).observe(at("board"), { attributes: true, attributeFilter: ["hidden"] });
-at("board-toggle").addEventListener("click", () => {
-  document.body.classList.add("board-open");
-  showBoardColumn();
-  at("board-close").focus();
+boardFolded(phone.matches || localStorage.getItem("nm.board") === "folded");
+phone.addEventListener("change", () => boardFolded(phone.matches || localStorage.getItem("nm.board") === "folded"));
+at("board-fold").addEventListener("click", () => {
+  const folded = !document.body.classList.contains("board-folded");
+  boardFolded(folded);
+  if (!phone.matches) localStorage.setItem("nm.board", folded ? "folded" : "open");
 });
-at("board-close").addEventListener("click", () => {
-  document.body.classList.remove("board-open");
-  showBoardColumn();
-  at("board-toggle").focus();
-});
+// The panes beside the conversation start just below the top bar, whose height changes as its links wrap. Its height is given as a
+// class: the page's content policy refuses an inline style.
+const topBar = document.querySelector(".top");
+new ResizeObserver(() => {
+  const height = topBar.getBoundingClientRect().height;
+  for (const [name, fits] of [["top-mid", height > 70 && height <= 112], ["top-tall", height > 112 && height <= 132], ["top-taller", height > 132]]) {
+    document.body.classList.toggle(name, fits);
+  }
+}).observe(topBar);
 
 function showAnswering() {
   at("answering").hidden = !answerDrafts.has(page.shown);
@@ -476,6 +513,10 @@ function showProgress(news) {
   at("doing").textContent = doing;
   at("doing-more").textContent = news.state === "stopped" ? "Further messages are saved until work is continued."
     : news.state === "paused" ? "Write to NM to carry on." : "You can close this page: the reply will be here when you come back.";
+  // When NM's independent check held the reply back more often than NM corrects, what it found is shown with the pause.
+  const findings = news.state === "paused" ? page.pausedFindings : null;
+  at("paused-findings").hidden = !findings;
+  at("paused-findings-words").textContent = findings ?? "";
 }
 
 // One small menu for a matter in the Recent work list, opened where it was asked for.
@@ -666,6 +707,7 @@ function take(news) {
     const stands = at("board-body").querySelector(".board-stands");
     if (stands) stands.after(box); else at("board-body").prepend(box);
   }
+  page.pausedFindings = news.findings ?? null;
   showProgress(news);
   page.papers?.ready();
   refreshAllowance();
@@ -1159,7 +1201,9 @@ function follow(after = page.last) {
       const news = sent.value ?? JSON.parse(sent.data);
       if (news.view !== view) { denyMatter("This view has changed. Reopen it to continue.", false); return; }
       if (!news.reset && news.last <= page.last) return;
-      if (news.reset || news.entry_last !== page.entryLast || news.standing_change !== page.standingChange) {
+      // Work that has just paused is read again in full: what NM's independent check found comes with the matter, never with progress.
+      const paused = news.state === "paused" && page.turnState !== "paused";
+      if (news.reset || paused || news.entry_last !== page.entryLast || news.standing_change !== page.standingChange) {
         const found = await readWorkspace(matter, view, news.reset ? 0 : page.contentLast);
         if (active() && found) take(found);
         if (active()) showMatters().catch(() => {});
@@ -1300,7 +1344,7 @@ async function send(event) {
   }
   if (!message) {
     message = Object.freeze({ matter: page.matter ?? "new", words, request: newRequest(), expected_revision: page.revision,
-                              ...(answers === undefined ? {} : {answers}) });
+                              effort: chosenEffort(), ...(answers === undefined ? {} : {answers}) });
     pendingMessages.set(from, message);
   }
   page.sending = at("send").disabled = true;

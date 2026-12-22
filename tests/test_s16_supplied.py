@@ -245,7 +245,7 @@ def test_st16_checked_projection_cites_and_qualifies_exact_supplied_range(tmp_pa
         library = Library(case.store, root, meaning=holding.Meanings())
         candidate = json.loads(hand_in("The register and the order require attention [S1.1]."))
         candidate["projection"] = {"issues": [{"name": "Register", "state": "current", "priority": 1,
-                                              "standing": "The supplied order directs preservation [S1.1]."}]}
+                                              "standing": "The supplied order directs preservation [S1.1].", "last_days": []}]}
         lead = Scripted(in_order(asks(_admit("D1.1")), json.dumps(candidate)))
         reviewer = Scripted(in_order(asks(SEARCH, exact(label="S1.1")), _eligible("S1.1")), identity="stand-in-review")
         engine = Engine(case.store, lead, library, Checks(case.store), GoOn(case.store), reviewer=reviewer)

@@ -81,7 +81,8 @@ PAPER_COMMANDS = {
                               {"root": _paper, "state": required(one_of("cancelled"), "disposition")}),
     "paper_set_submit": Task("Submit only the complete ordered and currently cleared set once.",
                               {**_set_root, "papers": required(many(identifier("paper")), "ordered child handles"),
-                               "words": required(words(), "the advocate's question")},
+                               "words": required(words(), "the advocate's question"),
+                               "effort": optional(one_of("low", "medium", "high"), "how hard the lead should reason; medium if not given")},
                               {"root": _paper, "state": required(one_of("submitted", "infected"), "terminal disposition"),
                                "entry": optional(label("M"), "saved message if accepted"),
                                "matter": optional(identifier("matter"), "saved matter if accepted"),
@@ -97,7 +98,8 @@ PAPER_COMMANDS = {
                            "cost": required(whole_number(), "actual model cost in millionths of a US dollar; zero in offline evaluation")}),
     "paper_cancel": Task("Dispose of an unsubmitted upload.", _bound, _staged),
     "paper_submit": Task("Append one cleared paper and the accompanying message.", {
-        **_bound, "words": required(words(), "the advocate message")}, {
+        **_bound, "words": required(words(), "the advocate message"),
+        "effort": optional(one_of("low", "medium", "high"), "how hard the lead should reason; medium if not given")}, {
         "paper": _paper, "state": required(one_of("submitted", "infected"), "terminal disposition"),
         "entry": optional(label("M"), "saved message if accepted"),
         "matter": optional(identifier("matter"), "saved matter if accepted"),
@@ -139,6 +141,7 @@ _send_task = Task("Saves the message, and either adds it to the matter's open tu
         "words": required(words(), "the message, as the advocate wrote it"),
         "expected_revision": required(whole_number(), "last accepted advocate message number, or zero for a new matter"),
         "answers": optional(label("M"), "the question of NM's that it answers"),
+        "effort": optional(one_of("low", "medium", "high"), "how hard the lead should reason on this work; medium if not given"),
         "request": _request,
     }, gives={
         "matter": _matter,
@@ -404,6 +407,8 @@ H48 = Card(
                               "places_for_one": required(whole_number(1), "the per-account running limit"),
                               "places": required(whole_number(1), "the shared running limit")},
                        gives={"selected": optional(group(**_a_turn), "the selected turn with its new hold, if any")}),
+     "effort": Task("The effort the advocate chose for the lead's work on this turn.", takes={"account": _account, "turn": _turn},
+                    gives={"effort": required(one_of("low", "medium", "high"), "how hard the lead reasons")}),
      "claim": Task("Takes a waiting turn for one worker. Only one worker can have it.", takes={
          "account": _account, "turn": _turn,
          "worker": required(identifier("job"), "the worker's own run"),
@@ -475,6 +480,7 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
          "standing_change": optional(whole_number(1), "non-content comparison cursor"),
          "turn_change": required(whole_number(1), "the observed control position"),
          "code": optional(failure_code(), "why it is paused"),
+         "findings": optional(words(), "what NM's independent reading last found, while the work it held back is paused"),
          "ahead": required(whole_number(), "how many turns wait ahead of it")}),
      # The rest of the provision or the judgment around it comes with the reading pane, at S13.
      "passage": Task("The source behind a citation in a reply.", takes={
@@ -486,7 +492,7 @@ READ_SCOPE = {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS}
 SAFE_PROGRESS = ("Reading what you wrote", "Reading what you have added", "Searching the law", "Reading the law",
                  "Reading the judgment", "Reading more around a passage it found", "Checking the calculation",
                  "Putting right what NM's own checks found in the reply", "NM is at work")
-READ_STATUS = {name: field for name, field in _H7_TASKS["open"].gives.items() if name not in ("name", "entries", "progress")} | {
+READ_STATUS = {name: field for name, field in _H7_TASKS["open"].gives.items() if name not in ("name", "entries", "progress", "findings")} | {
     "progress": required(many(one_of(*SAFE_PROGRESS)), "safe status lines only"),
     "entry_last": required(whole_number(), "latest saved conversation item"),
     "reset": required(yes_or_no(), "whether the requested cursor cannot be continued"),
@@ -507,6 +513,15 @@ BOARD = group(
                                earlier=required(yes_or_no(), "later input requires renewed checks"),
                                priority=optional(whole_number(1), "checked priority"))), "checked current or closed issues"),
     situation=optional(SITUATION, "latest recorded situation"),
+    last_days=required(many(group(day=required(words(), "the last day, which code's own count agreed"),
+                                  purpose=required(words(), "what it is for"),
+                                  working=required(words(), "how it was counted, plainly"),
+                                  reply=required(whole_number(1), "the reply that named it"),
+                                  start=optional(whole_number(1), "where the starting date is written: its place among that reply's sources"),
+                                  period=required(whole_number(1), "where the period is written: its place among that reply's sources"),
+                                  earlier=required(yes_or_no(), "later input requires renewed checks"),
+                                  issue=optional(words(), "the issue it belongs to; none for the whole matter"))),
+                       "last days that still hold, nearest first (DR-018)"),
     work=required(many(group(number=required(whole_number(1), "saved reply"),
                              form=required(words(), "saved form"),
                              earlier=required(yes_or_no(), "later input has arrived"))), "saved prepared work"),
@@ -573,6 +588,17 @@ STANDING_STATUS = group(state=required(one_of("none","current","pending","comple
     scope=optional(many(label("M")),"historical work under assessment"),work=optional(identifier("turn"), "joined comparison work"), points=optional(many(STANDING_POINT), "ordered actual assessment"),
     notice=optional(words(), "checked side notice or pending reason"),export_ready=optional(yes_or_no(),"current separately checked comparison file"))
 
+# DR-018, as the owner revised it on 21 December 2026: the lead names each last day that still holds, with the date it counts from and
+# the period, each copied exactly from a cited source. Code reads both, counts again, and refuses a last day its own count does not give.
+_QUOTED = lambda means: group(text=required(words(), means + ", copied exactly as the source writes it"),
+                              source=required(label("M", "D", "P", "J", "S"), "the source that says so, cited in the response too"))
+LAST_DAY = group(day=required(written_as("a date written YYYY-MM-DD", r"\d{4}-\d{2}-\d{2}"), "the last day"),
+                 start=optional(_QUOTED("the date the period counts from"), "where the date it counts from is written"),
+                 after=optional(whole_number(1), "instead of start: the earlier entry in this same list, counted from 1, whose last day "
+                                                 "the period follows; it then counts from the day after that last day"),
+                 period=required(_QUOTED("the period, such as fifteen days or one month"), "where the period is written"),
+                 purpose=required(words(), "what the last day is for, plainly, without labels"))
+
 CHECKED_PROJECTION = optional(group(
     comparison=optional(many(COMPARISON_POINT), "actual effect on earlier saved work; do not claim an unexamined point still holds"),
     draft=optional(DRAFT, "exact outward draft and private review material, assessed with the response"),
@@ -586,7 +612,9 @@ CHECKED_PROJECTION = optional(group(
         name=optional(words(), "new issue name, only for a new current issue"),
         state=required(one_of("current", "removed"), "open or settled issue"),
         priority=required(whole_number(1), "priority, 1 is highest"),
-        standing=required(words(), "current standing, relevant gaps and actual source citations"))), "only issues that need updating"),
+        standing=required(words(), "current standing, relevant gaps and actual source citations"),
+        last_days=required(many(LAST_DAY), "every last day that now holds for this issue; empty when none does"))), "only issues that need updating"),
+    last_days=optional(many(LAST_DAY), "every last day that now holds for the whole matter rather than one issue, given in full; empty when none does"),
     resolutions=optional(many(group(
         question=required(label("M"), "earlier unanswered question"),
         answer=required(label("M"), "actual later advocate message which answered it"))), "newly answered questions without an explicit answer link"),

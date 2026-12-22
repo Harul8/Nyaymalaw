@@ -136,11 +136,11 @@ class Papers(Shared):
                 self._dispose(db, account, row["id"], "cancelled")
         return {"root": root, "state": "cancelled"}
 
-    def _set_submit(self, db, *, account, matter, binding, expected_revision, root, papers, words):
+    def _set_submit(self, db, *, account, matter, binding, expected_revision, root, papers, words, effort="medium"):
         rows = self._bundle(db, account, matter, binding, root)
         if list(papers) != [row["id"] for row in rows]:
             raise Failure("handover.refused")
-        return {"root": root, **self._submit_files(db, account, matter, binding, expected_revision, words, rows)}
+        return {"root": root, **self._submit_files(db, account, matter, binding, expected_revision, words, rows, effort)}
 
     def _park_waiting(self,db,*,account,matter,binding,expected_revision,root,papers):
         if matter=="new" or self._reader is None:
@@ -212,7 +212,7 @@ class Papers(Shared):
         except (ValueError, TypeError, KeyError, wave.Error, EOFError, binascii.Error):
             raise Failure("paper.unreadable_now") from None
 
-    def _submit_files(self, db, account, matter, binding, expected_revision, words, rows):
+    def _submit_files(self, db, account, matter, binding, expected_revision, words, rows, effort="medium"):
         if self._reader is None:
             raise Failure("access.not_yours")
         if expected_revision != (0 if matter == "new" else self._inbox_revision(db, matter)):
@@ -249,7 +249,8 @@ class Papers(Shared):
                     return {"state": "infected"}
                 raise
             read.append((paper, payload, pages))
-        result = self._send(db, account=account, matter=matter, words=words, expected_revision=expected_revision, with_papers=True)
+        result = self._send(db, account=account, matter=matter, words=words, expected_revision=expected_revision, with_papers=True,
+                            effort=effort)
         matter = result["matter"]
         self._attach_read_papers(db,account,matter,int(result["entry"][1:]),read)
         return {"state": "submitted", "entry": result["entry"], "matter": matter, "turn": result["turn"]}
@@ -268,7 +269,7 @@ class Papers(Shared):
 
     def _stage(self, task: str, db: sqlite3.Connection, *, account: str, matter: str, binding: str,
                expected_revision: int, length: int, digest: str, paper: str | None = None,
-               position: int | None = None, chunk: str | None = None, words: str | None = None) -> Answer:
+               position: int | None = None, chunk: str | None = None, words: str | None = None, effort: str = "medium") -> Answer:
         if self._reader is None:
             raise Failure("access.not_yours")
         scope = [account, matter, binding, expected_revision, length, digest]
@@ -339,7 +340,7 @@ class Papers(Shared):
             elif task == "paper_submit" and row["state"] == "cleared":
                 if row["bundle"] != paper:
                     raise Failure("handover.refused")
-                return {"paper": paper, **self._submit_files(db, account, matter, binding, expected_revision, words, [row])}
+                return {"paper": paper, **self._submit_files(db, account, matter, binding, expected_revision, words, [row], effort)}
             else:
                 raise Failure("handover.refused")
         packet = self._lock(json.dumps(payload), account, paper, "quarantine")

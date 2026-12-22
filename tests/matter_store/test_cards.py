@@ -289,7 +289,7 @@ def _right(kind):
     turn = identifiers.new("turn")
     for value in ("some words", identifiers.new("paper"), identifiers.new("user"), identifiers.new("matter"), turn, identifiers.new("request"), identifiers.new("job"), identifiers.new("event"), identifiers.new("entry"), identifiers.new("folder"), identifiers.new("file"), identifiers.new("feedback"), "word", "pdf", "All work", "helpful", clock.now(),
                   identifiers.step_name(turn, "lead", 1), "M1", "P1", "X1", "C1", "S1.1", "D1.1", 1, True, ["M1"], "new", "P", "waiting",
-                  "store.busy", "17", "short answer", "started", "stop", "neutral", "a" * 64, ["a" * 64], ["a-model"],
+                  "store.busy", "17", "medium", "short answer", "started", "stop", "neutral", "a" * 64, ["a" * 64], ["a-model"],
                   [identifiers.step_name(turn, "review-source", 1, 1, 1)], [A_SECTION],
                   [{"length": 1, "digest": "a" * 64}], {"name":"invented.docx","data":"AA==","digest":"a"*64}, [{"source":"P1","name":"invented source"}], [identifiers.new("paper")], "question", "seal", [{"anchor": "D1.1"}], ["S1.1"], {}):
         if kind.problem(value) is None:

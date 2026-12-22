@@ -682,13 +682,14 @@ class Door:
         return sealed | {"caution":caution,"entry":number,**({"comparison_scope":[int(label[1:]) for label in source["comparison_scope"]]} if source.get("comparison_scope") else {})}
 
     def _send(self, *, account: str, matter: str, words: str, request: str, expected_revision: int,
-              answers: int | None = None, browser: str | None = None, view: str | None = None) -> dict[str, Any]:
+              answers: int | None = None, browser: str | None = None, view: str | None = None,
+              effort: str = "medium") -> dict[str, Any]:
         if not browser or not view:
             raise Failure("access.not_yours")
         self.check_view(account, {"browser": browser, "view": view, "matter": matter})
         sent = self._parts.store.send_in_view(account=account, matter=matter, words=words, request=request,
                                       expected_revision=expected_revision, answers=f"M{answers}" if answers is not None else None,
-                                      browser=browser, view=view)
+                                      browser=browser, view=view, effort=effort)
         return {"matter": sent["matter"], "number": _place(sent["entry"]), "request": request, "ahead": sent["ahead"]}
 
     def read_scope(self, session: str, account: str, matter: str, view: str | None = None) -> dict[str, Any]:
@@ -740,6 +741,7 @@ class Door:
         if self._parts.standing_edition and not self._standing_edition():
             standing={"standing":{"state":"held","notice":"The currently held publication could not be verified. Earlier work remains historical."}}
         return {**self._status(found, account, matter, view), "name": found["name"], "board": _shown_board(found["board"]),
+            **({"findings": _labels_left_out(found["findings"])} if found.get("findings") else {}),
             **standing,
             "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _without_labels(one["words"], one["cites"]), "at": one["at"],
                          "sources": [_to_its_reader(source["called"]) for source in one["cites"]],
@@ -758,6 +760,13 @@ class Door:
 
 #: Two characters that stand for nothing in any writing. Between them is the number of the source that a reply cites there.
 _OPENS, _CLOSES = "\ue000", "\ue001"
+
+
+def _labels_left_out(words: str) -> str:
+    """Words with every citation of a label taken out, for text that comes with no sources of its own to open."""
+    for one in reversed(list(labels.cited_in(words))):
+        words = words[:one.start].rstrip(" ") + words[one.end:]
+    return words
 
 
 def _without_labels(words: str, cites: list[dict[str, str]]) -> str:

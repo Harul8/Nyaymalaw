@@ -8,11 +8,11 @@ import sqlite3
 from nm.matter_store.cards import H7, H44, PAPER_FAILURES, SAFE_PROGRESS
 from nm.matter_store.labels import Labels
 from nm.matter_store.shared import Answer, moment_now, refused
-from nm.shared import clock
+from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
 from nm.shared.labels import read as label_of
-from nm.shared.projection import candidate_fingerprint, draft_matches
+from nm.shared.projection import candidate_fingerprint, draft_matches, last_days_counted
 from nm.shared.outward import clear_projection, omission_note, safe_title
 
 class Reading(Labels):
@@ -266,8 +266,10 @@ class Reading(Labels):
     def _since(self, db, account, matter, after):
         row = self._owned(db, account, matter)
         entries = db.execute("SELECT * FROM entry WHERE matter = ? AND change > ? ORDER BY number", (matter, after)).fetchall()
-        return {**self._turn_status(db, row, after), "name": self._name(db, row),
-                "entries": [self._as_shown(db, matter, one) for one in entries]}
+        status = self._turn_status(db, row, after)
+        findings = self._paused_findings(db, matter, status) if status["turn"] == "paused" else None
+        return {**status, "name": self._name(db, row), "entries": [self._as_shown(db, matter, one) for one in entries],
+                **({"findings": findings} if findings else {})}
 
     def _checked_scope(self, db, account, matter, browser, view):
         self._check_view(db, dict(account=account, matter=matter, browser=browser, view=view))
@@ -314,6 +316,37 @@ class Reading(Labels):
                 return {"reply": one["number"], "earlier": bool(missing) or one["number"] < revision, **fields}
         return None
 
+    def _last_days(self, db, matter, issues, reply_cites, earlier, revision):
+        """DR-018: the last days that still hold, nearest first. Each dispute's come from the reply that last updated it; those of the
+        whole matter from the latest reply that named them. Each was counted again by code when the reply was saved; the board shows that
+        working, and where its date and period are written opens from the reply's cites."""
+        def projection_of(number):
+            found = db.execute("SELECT projection FROM reply WHERE matter=? AND number=?", (matter, number)).fetchone()
+            return json.loads(self._unlock(found["projection"], matter, "reply", number, "projection")) if found and found["projection"] else {}
+        def named(given, reply, issue=None):
+            place = [cite["label"] for cite in reply_cites(reply)]
+            counted = last_days_counted(given, lambda label, text: label in place) or []
+            return [{"day": day, "purpose": one["purpose"], "working": working, "reply": reply,
+                     **({"start": place.index(one["start"]["source"]) + 1} if one.get("start") else {}),
+                     "period": place.index(one["period"]["source"]) + 1,
+                     "earlier": earlier or reply < revision, **({"issue": issue} if issue else {})}
+                    for one, (day, working) in zip(given, counted)]
+        days = []
+        for one in issues:
+            if one["state"] == "removed":
+                continue
+            plain = " ".join(one["name"].split())
+            for issue in projection_of(one["reply"]).get("issues") or []:
+                if issue.get("label") == one.get("label") or " ".join((issue.get("name") or "").split()) == plain:
+                    days += named(issue.get("last_days") or [], one["reply"], one["name"])
+                    break
+        for one in db.execute("SELECT number FROM reply WHERE matter=? AND projection IS NOT NULL ORDER BY number DESC", (matter,)):
+            given = projection_of(one["number"]).get("last_days")
+            if given is not None:
+                days += named(given, one["number"])
+                break
+        return sorted(days, key=lambda one: one["day"])
+
     def _earlier_work(self, db, matter):
         recovery = getattr(self, "_recovery", None)
         return bool(self._missing_revision(db, matter) or recovery is not None and recovery.pending_text(matter))
@@ -337,7 +370,7 @@ class Reading(Labels):
                 continue
             reply = label_of(one["reply"]).number
             if reply in issued:
-                issues.append({"name": one["name"], "standing": one["standing"], "reply": reply,
+                issues.append({"label": one["label"], "name": one["name"], "standing": one["standing"], "reply": reply,
                                "state": one["state"], "earlier": earlier or reply < revision,
                                **({"priority": one["priority"]} if "priority" in one else {})})
         issues.sort(key=lambda one: (one["state"] == "removed", one.get("priority", float("inf"))))
@@ -356,6 +389,9 @@ class Reading(Labels):
             one["cites"] = self._display_cites(db, matter, "question", one["words"])
         if situation:
             situation["cites"] = reply_cites(situation["reply"])
+        last_days = self._last_days(db, matter, issues, reply_cites, earlier, revision)
+        for one in issues:
+            del one["label"]
         held, gaps = False, []
         try:
             gaps = self._paper_pages(db, account=account, matter=matter)["gaps"]
@@ -364,7 +400,7 @@ class Reading(Labels):
                 raise
             held = True
         return {"state": row["state"], "intent": intent, "questions": questions, "issues": issues,
-                "work": work, "gaps": gaps, "papers_held": held,
+                "work": work, "gaps": gaps, "papers_held": held, "last_days": last_days,
                 **({"situation": situation} if situation else {}),
                 **({"missing_revision": missing["revision"]} if missing else {})}
 
@@ -373,8 +409,21 @@ class Reading(Labels):
         status = self._scoped_status(db, row, after)
         entries = db.execute("SELECT * FROM entry WHERE matter=? AND change>? ORDER BY number",
                              (matter, 0 if status["reset"] else after)).fetchall()
+        findings = self._paused_findings(db, matter, status) if status["turn"] == "paused" else None
         return {**status, "name": self._name(db, row), "entries": [self._as_shown(db, matter, one) for one in entries],
-                "board": self._board(db, account, row, status["revision"])}
+                "board": self._board(db, account, row, status["revision"]), **({"findings": findings} if findings else {})}
+
+    def _paused_findings(self, db, matter, status):
+        """What the independent reading found when its corrections ran out, while that work is paused, so the advocate is not left
+        with a bare pause. Only the findings of the lead's latest round count: later work has moved past earlier ones."""
+        turn = status["turn_id"]
+        rounds = [int(name.rsplit("/", 1)[1]) for (name,) in db.execute(
+            "SELECT name FROM step WHERE turn=? AND name LIKE ? AND state='done'", (turn, turn + "/lead/%"))]
+        if not rounds:
+            return None
+        name = identifiers.step_name(turn, "review-findings", max(rounds))
+        found = db.execute("SELECT produced FROM step WHERE turn=? AND name=? AND state='done'", (turn, name)).fetchone()
+        return self._unlock(found["produced"], matter, "step", name, "produced") if found and found["produced"] else None
 
     def _passage_in_view(self, db, *, account, matter, browser, view, entry, source):
         self._checked_scope(db, account, matter, browser, view)

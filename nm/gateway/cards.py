@@ -11,7 +11,7 @@ from nm.shared.cards import (Card, Task, fingerprint, group, identifier, many, o
                              written_as, yes_or_no)
 
 JOBS = ("lead", "reviewer")
-EFFORTS = ("low", "medium", "high")
+EFFORTS = ("low", "medium", "high", "xhigh")
 PROVIDERS = ("google", "microsoft")
 MODEL_NAMES = frozenset(model.name for model in MODELS.values())
 _model_name = written_as("a model's name", r"[a-z0-9][a-z0-9.:_-]{0,63}")

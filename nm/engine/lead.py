@@ -16,7 +16,7 @@ from nm import records
 from nm.checks.cards import H24
 from nm.checks import Calculations
 from nm.engine.cards import H15, HAND_IN
-from nm.engine.instructions import LEAD, REVIEWER
+from nm.engine.instructions import DRAFT_REVIEWER, LEAD, LEADS, REVIEWER
 from nm.engine.inquiry import Inquiry, originals, recorded, recovered, standing
 from nm.engine.review import IndependentReader
 from nm.engine.tools import Answer, Tools
@@ -46,15 +46,15 @@ class Engine:
     and `go_on` says whether the next step may start."""
 
     def __init__(self, store: SimpleNamespace, gateway: Any, library: Any, checks: Any, go_on: Any,
-                 *, reviewer: Any = None, review_setting=REVIEWER, lead_setting=LEAD,
+                 *, reviewer: Any = None, review_setting=REVIEWER, draft_review_setting=DRAFT_REVIEWER, lead_setting=None,
                  before_model=None, before_issue=None, finish_work=None, issue_exclusion=None):
         tools = Tools(library, Calculations(store), store)
         self._with = SimpleNamespace(
             store=store, tools=tools, call_model=H29.uses("call_model", gateway.call_model), check=H24.uses("check", checks.check),
             withhold=H24.uses("withhold", checks.withhold), may_i_go_on=H49.uses("may_i_go_on", go_on.may_i_go_on),
-            reader=IndependentReader(store, reviewer, tools, review_setting, before_model=before_model,
+            reader=IndependentReader(store, reviewer, tools, review_setting, drafting=draft_review_setting, before_model=before_model,
                                      protected=bool(before_model or before_issue)) if reviewer is not None else None,
-            setting=lead_setting, validate_step=getattr(gateway, "validate_step", None),
+            setting=lead_setting or LEAD, settings=None if lead_setting else LEADS, validate_step=getattr(gateway, "validate_step", None),
             edition=getattr(library,"current_edition",lambda: None),
             synthetic=getattr(gateway, "synthetic", False), gateway_identity=getattr(gateway,"identity",None),before_model=before_model,
             before_issue=before_issue or before_model, finish_work=finish_work, issue_exclusion=issue_exclusion)
@@ -63,6 +63,9 @@ class Engine:
 
 class _Turn:
     def __init__(self, using: SimpleNamespace, *, account: str, matter: str, turn: str, hold: int):
+        if using.settings:
+            # The effort the advocate chose with the message; a setting given to the engine itself (as tests do) holds for every turn.
+            using = SimpleNamespace(**vars(using) | {"setting": using.settings[using.store.effort(account=account, turn=turn)["effort"]]})
         self._using, self._store = using, using.store
         self._matter, self._turn, self._hold = matter, turn, hold
         self._about = {"account": account, "turn": turn}
@@ -80,6 +83,8 @@ class _Turn:
         self._folder = None
         self._comparison = None
         self._prior_title = None
+        #: Whether the round in hand was made in this run, rather than replayed from its saved step.
+        self._fresh = True
 
     def run(self) -> dict[str, Any]:
         start=1
@@ -157,7 +162,9 @@ class _Turn:
                     fields = _fields(output)
                 except Failure as misfit:
                     records.record_failure(misfit, part="engine", step=self._step(number), belongs_to=self._turn, **self._whose)
-                    misfits += 1
+                    # A round saved before this run is replayed, not made again: only rounds made now count towards the limit, so a
+                    # person's Continue or new message is never answered by the same saved failure alone.
+                    misfits += 1 if self._fresh else 0
                     if misfits > 1:
                         raise
                     then.append(f"What you handed in could not be used. {misfit.field or 'As a whole'}: {misfit.problem}. Please hand it in again.")
@@ -186,6 +193,10 @@ class _Turn:
                         saved = self._save(fields, number, withhold=bool(faults))
                         if saved.get("review_hold") or saved.get("question_hold"):
                             if corrections >= CORRECTIONS:
+                                if saved.get("review_hold"):
+                                    # What the independent reading found is kept, so the advocate sees it with the pause.
+                                    self._observe_step(identifiers.step_name(self._turn, "review-findings", number), state="done",
+                                                       produced=saved["review_hold"])
                                 raise Failure("model.output_did_not_fit", kind="ReviewMissing")
                             faults = [{"about": "Question already asked" if saved.get("question_hold") else "Independent assessment",
                                        "wrong": saved.get("question_hold") or saved["review_hold"], "source": None}]
@@ -206,7 +217,7 @@ class _Turn:
                         else:
                             return saved
                     if faults:
-                        corrections, line = corrections + 1, CHECKING
+                        corrections, line = corrections + (1 if self._fresh else 0), CHECKING
                         then.append(_to_put_right(faults))
             self._portable.append("Earlier saved model work (context, subject to current checks):\n" +
                                   json.dumps({"output": output, "requests": asks, "answers": answers, "then": then}, ensure_ascii=False))
@@ -239,6 +250,7 @@ class _Turn:
         step = self._step(number)
         saved = self._store.find_step(**self._about, step=step)
         current = True
+        self._fresh = saved["state"] != "done"
         if saved["state"] != "done":
             if not self._may_start(step):
                 return None
@@ -434,7 +446,8 @@ class _Turn:
             except Failure as failure:
                 if failure.kind != "ProjectionInvalid":
                     raise
-                return {"saved": "no", "review_hold": "The outward source names or protection are invalid. Correct the exact projection."}
+                said = f" {failure.problem}" if failure.problem else ""
+                return {"saved": "no", "review_hold": "The outward source names or protection are invalid." + said + " Correct the exact projection."}
             if self._using.before_issue:
                 self._using.before_issue(self._about["account"], self._turn, self._hold)
             if self._using.validate_step is not None:
@@ -447,7 +460,9 @@ class _Turn:
             except Failure as failure:
                 if failure.kind != "ProjectionInvalid":
                     raise
-                return {"saved": "no", "review_hold": "The proposed matter standing, draft, matter name, outward copy or question link failed its checks. Correct the affected projection using real sources, protect identifying clues, and use an actual later answer for a resolved question."}
+                # Code's own reason, where it gives one, names the place that failed and never the matter's words.
+                said = f" {failure.problem}" if failure.problem else ""
+                return {"saved": "no", "review_hold": "The proposed matter standing, draft, matter name, outward copy or question link failed its checks." + said + " Correct the affected projection using real sources, protect identifying clues, and use an actual later answer for a resolved question."}
             if reviewed is None:
                 return ENDED_EARLY
             if reviewed.get("stale"):

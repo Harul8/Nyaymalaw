@@ -151,7 +151,7 @@ def test_st14_board_and_answer_projection_cannot_change_after_assessment(monkeyp
     turn = Turn(in_order(hand_in("Unused synthetic answer.")), words="The receiving desk expects a register notice.")
     sent = json.loads(hand_in("The register remains to be obtained [M1]."))
     sent["projection"] = {"issues": [{"name": "Register", "state": "current", "priority": 1,
-                                     "standing": "The register remains to be obtained [M1]."}]}
+                                     "standing": "The register remains to be obtained [M1].", "last_days": []}]}
     issue = turn.store.issue_checked
 
     def alter(**given):
@@ -213,9 +213,59 @@ def test_st14_invalid_question_resolution_refused_before_reader_assignment():
     for source in ("M1", "M99"):
         with pytest.raises(Failure, match="handover.refused") as held:
             turn.store.assign_review(**common, projection={"issues": [{"name": "Desk", "state": "current", "priority": 1,
-                                                                        "standing": f"Still disputed [{source}]."}]})
+                                                                        "standing": f"Still disputed [{source}].", "last_days": []}]})
         assert held.value.kind == "ProjectionInvalid"
     assert turn.store.list(account=turn.account)["matters"][0]["question_waiting"]
+
+
+def test_st14_dr018_a_last_day_is_counted_again_by_code_from_its_cited_words():
+    """DR-018, as the owner revised it on 21 December 2026: the lead names each last day with the date it counts from and the period,
+    each in the exact words of a cited source, or after an earlier last day in the same list. Code reads both, counts again, and refuses
+    a last day its own count does not give. Each wrong way is refused before review, with a reason for the lead that names the place
+    and never the matter's words; the right way is accepted. A source's lines wrap where its page ends, so the exact words may run over
+    a line break (found in the live run of 21 December 2026)."""
+    words = ("When is the reply due? The courier delivered our notice on 5\nApril 2026. The contract says the reply is due within "
+             "ten\r\ndays of receipt, and any complaint must be filed within one month after that.")
+    turn = Turn(in_order(hand_in("Unused synthetic answer.")), words=words)
+    saved, _, _ = _run(turn, in_order(hand_in("The reply is due by 15 April 2026 [M1].")), in_order(SEARCH, OPEN, decision("full")))
+    assert saved["entry"] == "M2"
+    _next(turn, "Please confirm the last day.")
+    common = dict(account=turn.account, turn=turn.turn, hold=turn.hold, expected_revision=3, form="short answer", setting="a"*64,
+                  step=identifiers.step_name(turn.turn, "review", 1, 1))
+    cited = "The reply is still due by 15 April, ten days from delivery [M1]."
+    right = {"day": "2026-04-15", "start": {"text": "5 April 2026", "source": "M1"}, "period": {"text": "ten days", "source": "M1"},
+             "purpose": "Send the reply"}
+    after = {"day": "2026-05-16", "after": 1, "period": {"text": "one month", "source": "M1"}, "purpose": "File the complaint"}
+    refused = (
+        ("The reply is due soon [M3].", [right]),                                     # its sources are not cited by the reply
+        (cited, [right | {"day": "2026-04-16"}]),                                     # not the day code counts
+        (cited, [right | {"start": {"text": "6 April 2026", "source": "M1"}}]),       # the source does not write that date
+        (cited, [right | {"period": {"text": "eleven days", "source": "M1"}}]),       # nor that period
+        (cited, [right | {"period": {"text": "within", "source": "M1"}}]),            # words that give no period
+        (cited, [right | {"after": 1}]),                                              # both a date and an earlier last day
+        (cited, [{key: value for key, value in right.items() if key != "start"}]),    # neither
+        (cited, [right, after | {"after": 2}]),                                       # not an earlier entry
+        (cited, [right, after | {"day": "2026-05-15"}]),                              # a month counted from the wrong day
+        (cited, [right | {"purpose": "Send the reply [M1]"}]),                        # a label in the purpose
+        (cited, [right | {"purpose": "  "}]),
+        ("The reply is due by 15 April 2026 [M2], as you said [M1].",                 # NM's own earlier reply is not a source
+         [right | {"start": {"text": "15 April 2026", "source": "M2"}, "period": {"text": "ten days", "source": "M1"},
+                   "day": "2026-04-25"}]),
+    )
+    for said, days in refused:
+        for projection in ({"last_days": days}, {"issues": [{"name": "Reply period", "state": "current", "priority": 1,
+                                                             "standing": "Receipt given [M1].", "last_days": days}]}):
+            with pytest.raises(Failure, match="handover.refused") as held:
+                turn.store.assign_review(**common, words=said, projection=projection)
+            assert held.value.kind == "ProjectionInvalid", projection
+            if said == cited:
+                assert held.value.problem.startswith("In the list for ") and "April" not in held.value.problem, held.value.problem
+    with pytest.raises(Failure):
+        turn.store.assign_review(**common, words=cited, projection={"issues": [{"name": "Reply period", "state": "current",
+                                                                               "priority": 1, "standing": "Receipt given [M1]."}]})
+    assert turn.store.assign_review(**common, words=cited, projection={
+        "issues": [{"name": "Reply period", "state": "current", "priority": 1, "standing": "Receipt given [M1].",
+                    "last_days": [right]}], "last_days": [right, after]})["assigned"] == "yes"
 
 
 def _first_store(folder):

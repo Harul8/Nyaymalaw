@@ -10,6 +10,7 @@ from typing import Any
 
 from nm.checks.cards import H50
 from nm.shared.failures import Failure
+from nm.shared.projection import written_word_for_word
 
 
 def _incomplete() -> Failure:
@@ -49,7 +50,7 @@ class Calculations:
                 found = self._store.resolve(account=account, matter=matter, label=operand["source"])
                 text = operand["text"]
                 if (not text or len(text) > 2000 or found["points_to"] in ("NM's reply", "NM's question", "a dispute")
-                        or not re.search(r"(?<![\w.,])" + re.escape(text) + r"(?!\w|\.\d|,\d)", found["words"])):
+                        or not written_word_for_word(text, found["words"])):
                     raise _incomplete()
                 seen.append(f'{text} [{operand["source"]}]')
                 return text

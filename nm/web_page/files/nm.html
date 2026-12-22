@@ -186,11 +186,10 @@
       <p id="resume-bar"><button id="resume" class="button" type="button">Resume this matter</button></p>
       <h1 id="matter-name" tabindex="-1"></h1>
       <p><button id="delete-matter" class="text-button" type="button" hidden>Delete this matter</button></p>
-      <p id="board-open-bar"><button id="board-toggle" class="button" type="button" aria-controls="board" aria-expanded="false">Matter board</button></p>
       <section id="board" aria-labelledby="board-title" hidden>
         <div class="board-top">
           <h2 id="board-title">Matter board</h2>
-          <button id="board-close" type="button">Back to the conversation</button>
+          <button id="board-fold" type="button" aria-controls="board-body" aria-expanded="true" aria-label="Collapse the matter board" title="Collapse the matter board">‹</button>
         </div>
         <div id="board-body"></div>
       </section>
@@ -199,6 +198,10 @@
     <section id="progress" aria-label="What NM is doing" role="status" hidden>
       <p id="doing"></p>
       <p id="doing-more" class="quiet"></p>
+      <div id="paused-findings" hidden>
+        <p class="paused-findings-title">What NM's independent check found, which NM has not yet put right:</p>
+        <p id="paused-findings-words"></p>
+      </div>
         <button id="turn-control" type="button" hidden>Stop</button>
     </section>
     <p id="connection" class="told waiting" role="status" hidden></p>
@@ -230,6 +233,9 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         <input id="attach-file" type="file" accept="application/pdf,.pdf" multiple hidden>
         <span class="tools-gap"></span>
+        <label for="effort" class="unseen">How hard NM thinks</label>
+        <select id="effort" class="effort" title="How hard NM thinks about this message: Low is quicker and cheaper, High is slower and more thorough">
+          <option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
         <span id="usage" class="usage" role="img" hidden><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="usage-used" cx="18" cy="18" r="15.9155"/><circle id="usage-left" class="usage-left" cx="18" cy="18" r="15.9155" stroke-dasharray="100 0" transform="rotate(-90 18 18)"/></svg></span>
         <button id="speak" class="tool" type="button" aria-label="Speak your message" aria-pressed="false" title="Speak your message" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>

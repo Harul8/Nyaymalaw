@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from nm.engine.instructions import LEAD, REVIEWER
+from nm.engine.instructions import DRAFT_REVIEWER, LEAD, LEADS, REVIEWER
 from nm.gateway import allow_norton, approved
 from nm.gateway.cards import version_fingerprint
 from nm.gateway.models import MODELS
@@ -30,14 +30,18 @@ def test_the_list_of_who_may_be_sent_what_is_the_architecture_s():
     assert approved.MAY_RECEIVE == {"openai": frozenset({"matter text", "page images", "a recording"})}
 
 
-def test_changed_phase_three_instructions_require_new_owner_approval():
-    # The historical owner approval remains exact. Phase 3 introduces new
-    # instructions for the isolated exercises; real dispatch requires its
-    # own current approval for the changed lead and reviewer.
+def test_changed_instructions_require_new_owner_approval():
+    # The historical owner approval remains exact. The owner approved the current lead and reviewer instructions in conversation
+    # (21 December 2026; superseding the Phase 3 expectation that they were not yet approved). Any change to their words needs its own
+    # approval again.
     historical = "efbfd0df9edca88d435ddb6e0f710abc836da450430caffba9a711bd9141fd00"
     approved.check_version(historical, historical)
-    for setting in (LEAD, REVIEWER):
-        assert code_of(approved.check_version, setting.version, setting.version) == "gateway.instructions_not_approved"
+    # DR-045: the lead at each effort the advocate may choose, Luna reading all work but drafts, and Terra reading drafts.
+    for setting in (LEAD, *LEADS.values(), REVIEWER, DRAFT_REVIEWER):
+        approved.check_version(setting.version, setting.version)
+        changed = version_fingerprint(job=setting.job, model=setting.model, effort=setting.effort,
+                                      instructions=setting.instructions + " Keep every answer to one line.")
+        assert code_of(approved.check_version, changed, changed) == "gateway.instructions_not_approved"
 
 
 def test_one_call_what_it_sends_and_what_it_gives_back(outside):

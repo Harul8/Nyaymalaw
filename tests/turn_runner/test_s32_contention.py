@@ -611,7 +611,8 @@ def test_s32_r9_requeued_checked_issue_keeps_one_outgoing_record_for_each_local_
         monkeypatch.setitem(approved.APPROVED, version.version, "invented local TLS test only")
     outside.provider.answers += [
         answered(hand_in("Invented administrative summary.")),
-        answered(decision("neutral"), model="gpt-6.1-terra"),
+        # Under DR-045 ordinary work is read by Luna at extra high effort; only a draft goes to Terra.
+        answered(decision("neutral")),
     ]
     # Use the actual H29 transport and records through the authorised local
     # TLS fixture. Paid evaluation and its approval gate are separate tests.

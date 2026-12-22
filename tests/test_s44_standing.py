@@ -322,6 +322,35 @@ def test_shape11_upgrade_preserves_existing_pending_work_and_original_clock(tmp_
     finally:
         kept.close()
 
+def test_shape14_upgrade_keeps_every_turn_and_counts_it_as_medium_effort(tmp_path):
+    """The effort chosen with each message (the owner's word, 21 December 2026): a matters file of shape 13 is upgraded in place, its
+    turns kept as they were and counted as Medium, and a second upgrade changes nothing."""
+    from nm import installation,matter_store
+    from nm.matter_store.shape import FEEDBACK_SHAPE,NAME,SHAPE
+    from nm.shared import clock,database,locking
+    from nm.shared.stamps import Stamp
+    key=locking.Key.new()
+    locking.keep(key,tmp_path/installation.KEY)
+    database.create(tmp_path/NAME,FEEDBACK_SHAPE,key)
+    original=database.Database(tmp_path/NAME,FEEDBACK_SHAPE,key=key)
+    account,matter,turn=(identifiers.new(kind) for kind in ("user","matter","turn"))
+    when=clock.written(clock.now())
+    def seed(db):
+        db.execute("INSERT INTO matter(id,account,began,last_message,state,stamp) VALUES (?,?,?,?,'current',?)",
+                   (matter,account,when,when,Stamp(format=1).text()))
+        db.execute("INSERT INTO turn(id,matter,account,entry,state,queued,in_line,change,stamp) VALUES (?,?,?,1,'waiting',?,4,1,?)",
+                   (turn,matter,account,when,Stamp(format=1).text()))
+    original.write(seed);original.close()
+    assert installation.work(["installation","--upgrade-matters","--data",str(tmp_path)])=="The matters file was updated"
+    assert installation.work(["installation","--upgrade-matters","--data",str(tmp_path)])=="The matters file is already current"
+    assert database.matches_shape(tmp_path/NAME,SHAPE,key)
+    kept=matter_store.open_store(tmp_path,key)
+    try:
+        with kept._database.reading() as db:
+            assert tuple(db.execute("SELECT id,purpose,queued,in_line,effort FROM turn").fetchone())==(turn,"ordinary",when,4,"medium")
+    finally:
+        kept.close()
+
 def test_h70_reconciles_terminal_unearned_standing_without_debit(case):
     accounts,store,_=case
     account=_enter(accounts,"invented-s44","s44@example.test")

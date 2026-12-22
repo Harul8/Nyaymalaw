@@ -26,4 +26,8 @@ def _words(job: str) -> str:
 
 
 LEAD = Version("lead", "luna", "medium", _words("lead"))
-REVIEWER = Version("reviewer", "terra", "medium", _words("reviewer"))
+#: The advocate chooses how hard the lead reasons for each message: Luna's low, medium or high effort (the owner's word, 21 December 2026).
+LEADS = {effort: Version("lead", "luna", effort, LEAD.instructions) for effort in ("low", "medium", "high")}
+#: DR-045 (the owner's word, 21 December 2026): Luna at extra high effort reads all work but drafts; Terra reads drafts.
+REVIEWER = Version("reviewer", "luna", "xhigh", _words("reviewer"))
+DRAFT_REVIEWER = Version("reviewer", "terra", "medium", _words("reviewer"))

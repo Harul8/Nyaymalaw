@@ -152,6 +152,7 @@ H2 = Card(
         "words": required(words(), "the message"),
         "expected_revision": required(whole_number(), "last accepted advocate message number, or zero for a new matter"),
         "answers": optional(whole_number(1), "the question this message answers"),
+        "effort": optional(one_of("low", "medium", "high"), "how hard the lead should reason on this work"),
         "request": required(identifier("request"), "the page's own number for this message: sent again, it is saved once"),
     }, gives={
         "matter": _matter,
@@ -201,7 +202,8 @@ H65 = Card(
           {**READ_SCOPE, "after": H7.tasks["open"].takes["after"]},
           {**_status, "name": required(words(), "matter name"),
            "entries": required(many(group(**_entry)), "saved entries in order"),
-           "board": required(BOARD, "checked board projection"),"standing": optional(STANDING_STATUS,"separate historical-work assessment")}),
+           "board": required(BOARD, "checked board projection"),"standing": optional(STANDING_STATUS,"separate historical-work assessment"),
+           "findings": optional(words(), "what NM's independent reading last found, without labels, while the work it held back is paused")}),
      "passage": Task("Read the exact original behind a saved citation.",
           {**READ_SCOPE, "number": required(whole_number(1), "saved conversation item"),
            "source": required(whole_number(1), "its cited source")},

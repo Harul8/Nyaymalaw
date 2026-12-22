@@ -42,15 +42,14 @@ def delete_from_list(page: Page) -> None:
 
 
 def open_board(page: Page) -> None:
-    """On a narrow screen the matter board opens from its own button; on a wide one it is already beside the conversation."""
-    if page.viewport_size["width"] < 992:
-        if not page.evaluate("document.body.classList.contains('board-open')"):
-            page.locator("#board-toggle").click()
-    expect(page.locator("#board")).to_be_visible()
+    """The matter board is always the left pane; where it is collapsed, expand it as a person would."""
+    if page.evaluate("document.body.classList.contains('board-folded')"):
+        page.get_by_role("button", name="Expand the matter board").click()
+    expect(page.locator("#board-body")).to_be_visible()
 
 
 def close_board(page: Page) -> None:
-    """Back to the conversation from the board, where it lies over the conversation on a narrow screen."""
-    if page.evaluate("document.body.classList.contains('board-open')"):
-        page.get_by_role("button", name="Back to the conversation").click()
+    """On a phone the expanded board lies over the conversation: collapse it to get back."""
+    if page.viewport_size["width"] < 640 and not page.evaluate("document.body.classList.contains('board-folded')"):
+        page.get_by_role("button", name="Collapse the matter board").click()
     expect(page.get_by_label("Write to NM")).to_be_visible()

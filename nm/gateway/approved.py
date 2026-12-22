@@ -13,6 +13,12 @@ MAY_RECEIVE = {"openai": frozenset({MATTER_TEXT, PAGE_IMAGES, RECORDING})}
 APPROVED = {"efbfd0df9edca88d435ddb6e0f710abc836da450430caffba9a711bd9141fd00": "The lead's first instructions, 16 December 2026",
             "b43f0ca66d5f5b79e4e2b9e11555a088619d7c8d81bfb98545f21e317defd136":
                 "The lead's current instructions (lead.md), Luna at medium effort: approved by the owner, 21 December 2026",
+            "eed25e93f101efe9ac7878058d5cd3420df7d4ae6f4fa90e7a0491a8034ec7a4": "The lead's instructions with last days counted again by code (DR-045), Luna at low effort: approved by the owner to run, 21 December 2026",
+    "75d947accc8dbf800c770cb160352531d92f764adfc1e6600daccad2f4b3e3dc": "The lead's instructions with last days counted again by code (DR-045), Luna at medium effort: approved by the owner to run, 21 December 2026",
+    "05f8eadd4d3a02330f2d9c258c1400533c34df19f74a8341a4b0aa287e0ab65b": "The lead's instructions with last days counted again by code (DR-045), Luna at high effort: approved by the owner to run, 21 December 2026",
+    "14cd65400310c1c868a3d99ed64a924ac7b1752efa5fa68c1ebf21815b1446da": "The reviewer's instructions, Luna at extra high effort, reading all work but drafts (DR-045): approved by the owner, 21 December 2026",
+    "11c2fab27a05428a324cdfe1e2bb630d24c5180f4a81e0a5ec3a7a626af0904f":
+                "The lead's instructions with the last days that hold (DR-018), Luna at medium effort: approved by the owner, 21 December 2026",
             "16a3f7214652cf41c82027120a347280b72403a9af84f871112f6da6da615ad3":
                 "The independent reviewer's current instructions (reviewer.md), Terra at medium effort: approved by the owner, 21 December 2026"}
 

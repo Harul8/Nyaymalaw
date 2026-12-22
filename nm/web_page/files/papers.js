@@ -2,6 +2,12 @@
 const at = (id) => document.getElementById(id);
 const valid = (value, kind) => typeof value === "string" && new RegExp("^" + kind + "-[23456789abcdefghijkmnpqrstuvwxyz]{16}$").test(value);
 
+/* How hard the lead reasons on the work this message starts: the advocate's choice beside the usage circle, Medium by default. */
+export function chosenEffort() {
+  const value = document.getElementById("effort")?.value;
+  return ["low", "medium", "high"].includes(value) ? value : "medium";
+}
+
 export function retireAudio(container) {
   for (const player of container.querySelectorAll("audio[data-object-url]")) {
     player.pause();
@@ -332,7 +338,8 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
         upload.sending ??= question.value;
         status.textContent = "Confirming clearance and submission…";
         const saved = await command(single ? "submit" : "set_submit", "submitted",
-          single ? {words: upload.sending} : {words: upload.sending, papers: upload.items.map(one => one.paper)}, single ? first : null);
+          single ? {words: upload.sending, effort: chosenEffort()}
+                 : {words: upload.sending, effort: chosenEffort(), papers: upload.items.map(one => one.paper)}, single ? first : null);
         if (saved.state === "infected") {
           if (single) reset(rejected);
           else {

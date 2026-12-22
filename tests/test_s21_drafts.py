@@ -76,6 +76,30 @@ def test_draft_requires_exact_outward_projection_and_new_review():
     assert len({first["key"], second["key"], third["key"]}) == 3
 
 
+def test_a_refused_draft_tells_the_lead_why_and_the_corrected_draft_is_reviewed():
+    """Live run of 22 December 2026: a first draft named its own coming label as the earlier draft it revised. Code refuses that, and now
+    says which rule failed, by place and never in the matter's words, so the lead can put it right; the corrected draft is reviewed."""
+    instrument = "## Reply to notice\nTo the promoter\nThe stage 5 instalment was paid on the date shown in our records.\nReceipt: [TO CONFIRM]"
+    turn = Turn(in_order(proposed(instrument, previous="M2", changes="First version.", checks="Checked."), proposed(instrument)),
+                words="Draft a reply to the promoter's notice. The receipt number is not in the record.")
+    saved = run(turn, reviewed(decision("full")))
+    assert saved["entry"] == "M2" and len(turn.model.given) == 2
+    told = json.dumps(turn.model.given[-1], ensure_ascii=False)
+    assert "In the draft, previous names a label that is not an earlier message in this conversation" in told
+    assert "stage 5" not in told.split("In the draft,")[1].split(".")[0]
+
+
+def test_a_draft_with_a_separate_outward_copy_is_refused_with_its_reason():
+    """Live run of 22 December 2026: after its first correction the lead attached a separate outward copy to a draft, which only an
+    ordinary reply may carry. The refusal now says so, and the draft handed in again without it is reviewed."""
+    instrument = "## Reply to notice\nTo the promoter\nThe instalment demanded is disputed.\nReceipt: [TO CONFIRM]"
+    with_copy = json.loads(proposed(instrument))
+    with_copy["projection"]["outward"] = {"mode": "same"}
+    turn = Turn(in_order(json.dumps(with_copy), proposed(instrument)), words="Draft a reply to the promoter's notice.")
+    assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 2
+    assert "In outward, a draft or a question carries no separate outward copy" in json.dumps(turn.model.given[-1], ensure_ascii=False)
+
+
 def test_independent_reader_blocks_unconfirmed_sworn_admission_and_checks_credentials():
     bad = proposed("I swear that the full sum was received.", document="Affidavit", sworn_conflicts=[
         {"fact": "the full sum was received", "prior": "M1", "wording": "I swear that the full sum was received.", "confirmation": None}])
