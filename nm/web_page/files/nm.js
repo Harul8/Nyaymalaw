@@ -2,7 +2,7 @@
 // door, and what is typed is kept only in this page's memory, never in the browser's storage, because chambers share computers.
 
 import { laidOut, quotedBefore, withMarked } from "/static/reply.js";
-import { papers, originalMedia, originalNotes, retireAudio, chosenEffort } from "/static/papers.js";
+import { papers, originalMedia, originalNotes, retireAudio, chosenEffort, LARGEST_PAPER, LARGEST_MESSAGE } from "/static/papers.js";
 import { emailAccess } from "/static/email-access.js";
 import { account } from "/static/account.js";
 import { ownerPanel } from "/static/owner.js";
@@ -1886,7 +1886,8 @@ async function openFolder() {
 
 // The message box's tools (the owner's picture, 21 December 2026): + attaches papers, the microphone speaks into the box, and the square
 // ends NM's current work, as the Stop under "What NM is doing" does.
-const MOST_PAPERS = 8, LARGEST_PAPER = 65536;
+// DR-046: PDFs (text or scanned), Word, plain text, photographs, recordings and video, 10 MB each and 25 MB with one message.
+const MOST_PAPERS = 8, PAPER_KINDS = /\.(pdf|docx|txt|jpe?g|png|mp3|m4a|wav|ogg|mp4|mov)$/i;
 function showAttached() {
   const list = at("attached");
   list.replaceChildren(...page.attached.map((file, index) => {
@@ -1905,11 +1906,12 @@ function showAttached() {
 function attachPapers(files) {
   const refused = [];
   for (const file of files) {
-    const pdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-    if (!pdf) refused.push(`${file.name} is not a PDF`);
-    else if (!file.size || file.size > LARGEST_PAPER) refused.push(`${file.name} is larger than 64 KB`);
+    const together = page.attached.reduce((total, one) => total + one.size, 0);
+    if (!PAPER_KINDS.test(file.name)) refused.push(`${file.name} is not a kind NM reads (PDF, Word .docx, text, photograph, recording or video)`);
+    else if (!file.size || file.size > LARGEST_PAPER) refused.push(`${file.name} is larger than 10 MB`);
     else if (page.attached.some(one => one.name === file.name && one.size === file.size)) continue;
     else if (page.attached.length >= MOST_PAPERS) refused.push(`only ${MOST_PAPERS} papers go with one message`);
+    else if (together + file.size > LARGEST_MESSAGE) refused.push(`${file.name} would take this message's papers past 25 MB`);
     else page.attached.push(file);
   }
   showAttached();

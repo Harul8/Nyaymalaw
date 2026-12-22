@@ -1,5 +1,6 @@
-"""The paper reader for the owner's local live route (nm/gateway/spending.py): text PDFs that any advocate uploads, not a list of approved
-files. It is made only when the owner's switch allows papers.
+"""The paper reader for the owner's local live route (nm/gateway/spending.py): the papers any advocate uploads, not a list of approved
+files. It is made only when the owner's switch allows papers. DR-046: PDFs, Word, plain text, photographs, recordings and video; code
+reads what it can at once, and the worker has a model read the rest before the lead starts.
 
 The safety check is this computer's own on-access protection (Norton, the owner's). The file is written into a folder of its own, closed,
 and opened again: the protection inspects it as it is opened and takes away or locks a file it finds harmful. Only a file that comes back
@@ -14,11 +15,18 @@ from pathlib import Path
 
 from nm.gateway import papers_allowed
 from nm.paper_reader import Clearance, Reader
+from nm.paper_reader.formats import Ffmpeg, kind_of
 from nm.shared import identifiers
 
 SCANNER = "norton-on-access"
 POLICY = "write-close-reopen-1"
 FOLDER = "paper-scan"
+#: Where ffmpeg is given a recording to read, a file at a time, removed at once.
+WORK = "paper-work"
+#: DR-046: ffmpeg is held in the project's own folder, not installed across the computer.
+FFMPEG = Path(__file__).resolve().parents[2] / ".tools" / "ffmpeg" / "ffmpeg.exe"
+#: Each kind is written for the protection to inspect under the name such a file usually has.
+_ENDINGS = {"pdf": "pdf", "picture": "jpg", "wav": "wav", "sound": "mp3", "video": "mp4", "word": "docx", "text": "txt"}
 #: Long enough for the on-access protection to have acted on the closed file before it is opened again.
 SETTLE_SECONDS = 1.5
 #: How long a quotation from a page may be.
@@ -48,7 +56,7 @@ def scan_on_access(folder: Path):
 
 
 def _scan_once(place: Path, data: bytes, digest: str) -> Clearance:
-    file = place / f"{identifiers.new('paper')}.pdf"
+    file = place / f"{identifiers.new('paper')}.{_ENDINGS.get(kind_of(data) or '', 'bin')}"
     file.write_bytes(data)
     try:
         time.sleep(SETTLE_SECONDS)
@@ -69,4 +77,5 @@ def cite(text: str) -> str:
 def live_reader(folder: Path) -> Reader | None:
     if not papers_allowed(folder):
         return None
-    return Reader(None, scan_on_access(folder), scanner=SCANNER, policy=POLICY, cite=cite)
+    return Reader(None, scan_on_access(folder), scanner=SCANNER, policy=POLICY, cite=cite, deferred=True,
+                  ffmpeg=Ffmpeg(FFMPEG, folder / WORK) if FFMPEG.is_file() else None)

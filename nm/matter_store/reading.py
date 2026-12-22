@@ -3,9 +3,10 @@ section 2.2)."""
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 
-from nm.matter_store.cards import H7, H44, PAPER_FAILURES, SAFE_PROGRESS
+from nm.matter_store.cards import H7, H44, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
 from nm.matter_store.labels import Labels
 from nm.matter_store.shared import Answer, moment_now, refused
 from nm.shared import clock, identifiers
@@ -281,7 +282,7 @@ class Reading(Labels):
 
     @staticmethod
     def _safe_line(line):
-        if line in SAFE_PROGRESS:
+        if line in SAFE_PROGRESS or re.fullmatch(PAPERS_READ, line):
             return line
         for known in ("Searching the law", "Reading the law", "Reading the judgment"):
             if line.startswith(known + ":"):

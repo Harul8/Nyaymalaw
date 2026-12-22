@@ -26,7 +26,8 @@ CONNECTS_BY_CALL = frozenset({"open_connection", "create_connection", "start_tls
 GATEWAY = "nm/gateway/"
 #: Starting another program is a way out too, so each file that does it is named, with why.
 STARTS_PROGRAMS = {"nm/start.py": "starts NM's own two programs",
-                   "nm/export/render.py": "runs the approved local LibreOffice converter (DR-017)"}
+                   "nm/export/render.py": "runs the approved local LibreOffice converter (DR-017)",
+                   "nm/paper_reader/formats.py": "runs the project's own ffmpeg on cleared papers (DR-046)"}
 #: What only one place in NM's code may use.
 ONE_PLACE = {"psycopg": "nm/shared/postgres.py", "pypdfium2": "nm/paper_reader/__init__.py", "sqlite3": "nm/shared/database.py", "cryptography": "nm/shared/locking.py", "ctypes": "nm/shared/locking.py"}
 MATTERS_FILE, MATTER_STORE = "matters.db", "nm/matter_store/"

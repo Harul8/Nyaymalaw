@@ -5,8 +5,12 @@ kept ready for the next one, were measured on it in December 2026.
 """
 from __future__ import annotations
 
+import base64
+import io
 import json
 import re
+import secrets
+import wave
 from typing import Any
 
 from nm.gateway.connection import Answer, Service
@@ -16,6 +20,8 @@ from nm.shared.failures import Failure
 
 SERVICE = Service("api.openai.com")
 PATH = "/v1/responses"
+#: DR-046: where a recording is written out.
+TRANSCRIBE = "/v1/audio/transcriptions"
 #: What the provider calls an account that has nothing left to spend. It answers as if it were busy, and waiting does not help.
 NOTHING_LEFT = frozenset({"insufficient_quota", "credit_balance_exhausted", "billing_hard_limit_reached"})
 _ONE_WORD = re.compile(r"[a-z][a-z_]{0,59}")
@@ -28,6 +34,10 @@ def headers(key: str) -> dict[str, str]:
 def request(model: Model, call: dict[str, Any], *, output_tokens: int | None = None) -> bytes:
     """`output_tokens` bounds what the model may write, its thinking included, where each call's cost is held in advance."""
     items: list[dict[str, Any]] = [{"role": "system", "content": call["instructions"]}, _told(call["material"])]
+    if call.get("image"):
+        # DR-046: the page reader is shown the page itself, at the detail its words need.
+        kind = "jpeg" if call["image"].startswith("/9j/") else "png"
+        items[1]["content"].append({"type": "input_image", "image_url": f"data:image/{kind};base64,{call['image']}", "detail": "high"})
     for one in call.get("rounds") or ():
         items += json.loads(one["working"])
         items += [{"type": "function_call_output", "call_id": answer["asking"], "output": answer["words"]} for answer in one["answers"]]
@@ -47,6 +57,47 @@ def request(model: Model, call: dict[str, Any], *, output_tokens: int | None = N
     if call.get("shape"):
         fields["text"] = {"format": {"type": "json_schema", "name": call["job"], "strict": True, "schema": json.loads(call["shape"])}}
     return json.dumps(fields, ensure_ascii=False).encode("utf-8")
+
+
+def recording_seconds(recording: str) -> float:
+    """How long a part of a recording lasts, read from its own WAV header."""
+    try:
+        with wave.open(io.BytesIO(base64.b64decode(recording, validate=True)), "rb") as sound:
+            return sound.getnframes() / sound.getframerate()
+    except (wave.Error, EOFError, ValueError, ZeroDivisionError):
+        raise Failure("gateway.not_allowed") from None
+
+
+def transcription(model: Model, call: dict[str, Any]) -> tuple[bytes, str]:
+    """The form that sends one part of a recording to be written out, and the line that divides its fields. The instructions go as the
+    words that tell the model what the recording is."""
+    boundary = "nm-" + secrets.token_hex(16)
+    fields = b"".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode("utf-8")
+                      for name, value in (("model", model.name), ("prompt", call["instructions"])))
+    sound = base64.b64decode(call["recording"], validate=True)
+    body = (fields + f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="part.wav"\r\nContent-Type: audio/wav\r\n\r\n'
+            .encode("ascii") + sound + f"\r\n--{boundary}--\r\n".encode("ascii"))
+    return body, boundary
+
+
+def form_headers(key: str, boundary: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {key}", "Content-Type": f"multipart/form-data; boundary={boundary}"}
+
+
+def heard(answer: Answer, model: Model, seconds: float) -> dict[str, Any]:
+    """What the transcriber wrote, priced by the seconds it heard."""
+    try:
+        body = json.loads(answer.body)
+    except ValueError as error:
+        if answer.status == 200:
+            raise Passing("CostNotKnown") from error
+        raise _why_not(answer, {}) from error
+    if answer.status != 200:
+        raise _why_not(answer, body if isinstance(body, dict) else {})
+    if not isinstance(body, dict) or not isinstance(body.get("text"), str):
+        raise Failure("gateway.provider_refused", kind="AnswerNotUnderstood")
+    return {"output": body["text"], "asks": [], "working": "[]", "model": model.name, "tokens_in": 0, "tokens_out": 0,
+            "cost": model.heard(seconds)}
 
 
 def _told(words: list[str]) -> dict[str, Any]:

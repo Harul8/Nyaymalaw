@@ -14,12 +14,21 @@ from contextlib import closing
 from dataclasses import dataclass
 from typing import Any
 
+from nm.paper_reader.formats import NEEDS_FFMPEG, PAGES, PDF, PICTURE, RATE, LONGEST, SIDE, TEXT, WAV, WORD, Ffmpeg, kind_of, plain_text, \
+    text_pages, word_text
 from nm.shared.failures import Failure
 
 # PDFium is process-global. Do not use separate instances concurrently.
 _RENDER = threading.Lock()
-LIMIT = 65536
-PART = 2048
+#: DR-046: a paper may be up to 10 MB, the papers of one message up to 25 MB, and each is sent up in pieces of 512 KiB.
+LIMIT = 10 * 1024 * 1024
+MESSAGE = 25 * 1024 * 1024
+PART = 512 * 1024
+#: The longest words a model may write out for one page or one part of a recording.
+MODEL_WORDS = 12000
+#: What a page or a part of a recording says until the worker has read it (DR-046).
+WAITING = {"page": "Waiting to be read: NM reads this page from its picture before the work starts.",
+           "recording": "Waiting to be heard: NM writes out this part of the recording before the work starts."}
 
 
 @dataclass(frozen=True)
@@ -98,10 +107,15 @@ class Reader:
 
     def __init__(self, approved: frozenset[str] | None, scan: Callable[[bytes], Clearance], *, scanner: str, policy: str, cite: Callable[[str], str],
                  media: Callable[[MediaInput, bytes], MediaReading] | None = None, media_revision: str | None = None,
-                 segment_seconds: int = 60, overlap_ms: int = 250):
+                 segment_seconds: int = 60, overlap_ms: int = 250, deferred: bool = False, ffmpeg: Ffmpeg | None = None):
         if media is not None and (not media_revision or type(segment_seconds) is not int or not 1 <= segment_seconds <= 60
                                 or type(overlap_ms) is not int or not 0 <= overlap_ms <= 500):
             raise ValueError("A media evaluator must bind its revision and segment settings")
+        if deferred and media is not None:
+            raise ValueError("A deferred reader leaves the model's reading to the worker")
+        #: DR-046: the live route reads by code what code can, and leaves each page or part of a recording that needs a model waiting
+        #: for the worker, which reads it before the lead starts.
+        self.deferred, self.ffmpeg = deferred, ffmpeg
         self.cite = cite
         self.approved, self.scan, self.scanner, self.policy = approved, scan, scanner, policy
         self.media, self.media_revision = media, media_revision
@@ -130,6 +144,16 @@ class Reader:
         return proof
 
     def check(self, data: bytes, digest: str) -> dict[str, str]:
+        if self.deferred:
+            # A PDF keeps the label it had before DR-046, so that papers cleared then are still found to be the same.
+            kind = kind_of(data)
+            reading = "visible-text-2" if kind == PDF else f"{kind}-1"
+            self._guard_method(digest, reading)
+            proof = self._clearance(data, digest)
+            if ((self.approved is not None and digest not in self.approved)
+                    or (kind not in (PDF, WORD, TEXT) and not (kind in NEEDS_FFMPEG | {WAV} and self.ffmpeg is not None))):
+                raise Failure("paper.kind_not_read")
+            return {"digest": digest, "scanner": proof.scanner, "policy": proof.policy, "reading": reading}
         reading = "visible-text-2" if self.media is None else f"visible-media-1/{self.media_revision}/{self.segment_seconds}/{self.overlap_ms}"
         self._guard_method(digest,reading)
         proof = self._clearance(data,digest)
@@ -158,7 +182,9 @@ class Reader:
         with _RENDER:
             if self.check(data, proof["digest"]) != proof:
                 raise Failure("upload.unchecked")
-            if data.startswith(b"%PDF-"):
+            if self.deferred:
+                pages = self._read_by_code(data)
+            elif data.startswith(b"%PDF-"):
                 pages = _render(data) if self.media is None else _render(data, self._read_image)
             elif data.startswith(b"\x89PNG"):
                 pages = [self._read_image(_clean_png(data))]
@@ -189,6 +215,74 @@ class Reader:
             self._finish_page(page, proof["digest"], index)
             return page
 
+    def _read_by_code(self, data: bytes) -> list[dict[str, Any]]:
+        """Every page, what code reads of it, and each that needs a model left waiting for the worker (DR-046)."""
+        kind = kind_of(data)
+        if kind == PDF:
+            return _render(data, waiting=self._waiting_page, most=PAGES)
+        if kind == WORD:
+            return [{"text": words, "status": "read"} for words in text_pages(word_text(data))]
+        if kind == TEXT:
+            return [{"text": words, "status": "read"} for words in text_pages(plain_text(data) or "")]
+        if kind == PICTURE:
+            return [self._waiting_page(None)]
+        samples = self.ffmpeg.sound(data)
+        total = len(samples) // 2
+        if not total or total > LONGEST * RATE:
+            raise Failure("paper.unreadable_now")
+        size, overlap = RATE * self.segment_seconds, RATE * self.overlap_ms // 1000
+        return [{"text": "", "status": "unread", "reason": WAITING["recording"], "waiting": "recording", "start_frame": start,
+                 "end_frame": min(start + size, total), "sample_rate": RATE, "context_start": max(0, start - overlap),
+                 "context_end": min(total, start + size + overlap)} for start in range(0, total, size)]
+
+    @staticmethod
+    def _waiting_page(page) -> dict[str, Any]:
+        """A page that shows no words code can trust, left for the worker, which makes its picture when it has it read."""
+        return {"text": "", "status": "unread", "reason": WAITING["page"], "waiting": "page"}
+
+    def picture(self, data: bytes, proof: dict[str, str], index: int) -> bytes:
+        """A waiting page's picture, for the model and for the advocate: a grey JPEG, its longest side at most SIDE pixels."""
+        if not self.deferred or self.ffmpeg is None or self.check(data, proof["digest"]) != proof:
+            raise Failure("upload.unchecked")
+        if kind_of(data) == PICTURE:
+            return self.ffmpeg.picture(data) if index == 0 else _refused()
+        import pypdfium2 as pdf
+        with _RENDER:
+            try:
+                with closing(pdf.PdfDocument(data)) as doc, closing(doc[index]) as page:
+                    scale = min(2.0, SIDE / max(page.get_size()))
+                    with closing(page.render(scale=scale, grayscale=True)) as bitmap:
+                        width, height, stride, pixels = bitmap.width, bitmap.height, bitmap.stride, bytes(bitmap.buffer)
+            except (pdf.PdfiumError, ValueError, OverflowError, IndexError):
+                raise Failure("paper.unreadable_now") from None
+        rows = b"".join(pixels[row * stride:row * stride + width] for row in range(height))
+        return self.ffmpeg.grey_jpeg(rows, width, height)
+
+    def recording(self, data: bytes, proof: dict[str, str], page: dict[str, Any]) -> bytes:
+        """One waiting part of a recording, with its context either side, as WAV for the model that writes it out."""
+        if not self.deferred or self.ffmpeg is None or page.get("waiting") != "recording" or self.check(data, proof["digest"]) != proof:
+            raise Failure("upload.unchecked")
+        start, end = page["context_start"], page["context_end"]
+        samples = self.ffmpeg.sound(data, start=start / RATE, seconds=(end - start) / RATE)
+        return _wav(samples[:(end - start) * 2], 1, 2, RATE)
+
+    def fill(self, page: dict[str, Any], reading: MediaReading, digest: str, index: int, image: str | None = None) -> None:
+        """What the worker's model read of one waiting page or part of a recording, checked as any reading is, put in its place, with
+        the picture it read where it was a page."""
+        if not self.deferred or "waiting" not in page or (image is None) != (page["waiting"] != "page"):
+            raise Failure("handover.refused")
+        read = self._checked(reading, MODEL_WORDS)
+        page.pop("waiting")
+        page.update(read)
+        if image is not None:
+            page["image"] = image
+        for name in ("reason", "speaker"):
+            if page.get(name) is None:
+                page.pop(name, None)
+        if not page.get("alternatives"):
+            page.pop("alternatives", None)
+        self._finish_page(page, digest, index)
+
     def _finish_page(self, page, digest, index):
         if "translation" not in page and _foreign_script(page["text"]):
             page["translation"] = _translation(
@@ -203,20 +297,24 @@ class Reader:
                 raise Failure("paper.unreadable_now")
     def _observation(self, position, data):
         result = self.media(position, data)
+        page = self._checked(result, 6000)
+        if result.translation is not None:
+            page["translation"] = _translation(result.translation, result.text, result.status, self.media_revision,
+                                               [position.digest, position.start, position.end, position.sample_rate])
+        return page
+
+    @staticmethod
+    def _checked(result, most):
         if (not isinstance(result, MediaReading) or result.status not in ("read", "uncertain", "unread")
-                or not isinstance(result.text, str) or len(result.text) > 6000 or (result.status == "read" and not result.text)
+                or not isinstance(result.text, str) or len(result.text) > most or (result.status == "read" and not result.text)
                 or (result.status != "read" and not result.reason)
                 or (result.reason is not None and (not isinstance(result.reason, str) or len(result.reason) > 1000))
                 or (result.speaker is not None and (not isinstance(result.speaker, str) or len(result.speaker) > 200))
                 or not isinstance(result.alternatives, tuple) or len(result.alternatives) > 10
                 or any(not isinstance(one, str) or len(one) > 1000 for one in result.alternatives)):
             raise Failure("paper.unreadable_now")
-        page = {"text": result.text, "status": result.status, "reason": result.reason,
+        return {"text": result.text, "status": result.status, "reason": result.reason,
                 "speaker": result.speaker, "alternatives": list(result.alternatives)}
-        if result.translation is not None:
-            page["translation"] = _translation(result.translation, result.text, result.status, self.media_revision,
-                                               [position.digest, position.start, position.end, position.sample_rate])
-        return page
 
     def _read_image(self, data):
         position = MediaInput("image", hashlib.sha256(data).hexdigest(), 0, 1, 0, 1)
@@ -366,7 +464,11 @@ def _simple_text_page(page, raw) -> None:
         raise Failure("paper.unreadable_now")
 
 
-def _visible(raw, text, bitmap) -> str:
+def _refused():
+    raise Failure("handover.refused")
+
+
+def _visible(raw, text, bitmap, scale=1.5) -> str:
     # The only admitted fixtures have opaque, solid foreground text on plain white.
     # Ignore white, hidden and transparent glyphs. No OCR, forms or active PDF actions.
     if not 0 < text.count_chars() <= 6000:
@@ -388,8 +490,8 @@ def _visible(raw, text, bitmap) -> str:
         if alpha != 255 or max(red, green, blue) >= 230:
             continue
         left, bottom, right, top = text.get_charbox(i)
-        x, y = int(left * 1.5), bitmap.height - int(top * 1.5 + 0.99)
-        end, base = int(right * 1.5 + 0.99), bitmap.height - int(bottom * 1.5)
+        x, y = int(left * scale), bitmap.height - int(top * scale + 0.99)
+        end, base = int(right * scale + 0.99), bitmap.height - int(bottom * scale)
         if 0 <= x < end <= bitmap.width and 0 <= y < base <= bitmap.height:
             if any(min(pixels[row * bitmap.stride + x:row * bitmap.stride + end]) < 230 for row in range(y, base)):
                 out.append(letter)
@@ -399,27 +501,33 @@ def _visible(raw, text, bitmap) -> str:
     return result
 
 
-def _render(data: bytes, image_read=None, *, only=None) -> list[dict[str, Any]]:
+def _render(data: bytes, image_read=None, *, only=None, waiting=None, most=16) -> list[dict[str, Any]]:
+    """`waiting`, given by the live route's reader (DR-046), takes each page that shows no words code can trust and leaves it for a model."""
     import pypdfium2 as pdf
 
     try:
         with closing(pdf.PdfDocument(data)) as doc:
-            if not 1 <= len(doc) <= 16:
+            if not 1 <= len(doc) <= most:
                 raise Failure("paper.unreadable_now")
             pages = []
             if only is not None and not 0 <= only < len(doc):
                 raise Failure("paper.unreadable_now")
             for index in range(len(doc)) if only is None else (only,):
                 with closing(doc[index]) as page:
-                    if not all(0 < value <= 1200 for value in page.get_size()):
+                    largest = 14400 if waiting else 1200
+                    if not all(0 < value <= largest for value in page.get_size()):
                         raise Failure("paper.unreadable_now")
-                    with closing(page.render(scale=1.5, grayscale=True)) as bitmap:
-                        image = _preview(bitmap)
+                    scale = min(1.5, 1800 / max(page.get_size()))
+                    with closing(page.render(scale=scale, grayscale=True)) as bitmap:
+                        image = _preview(bitmap) if waiting is None else None
                         try:
                             _simple_text_page(page, pdf.raw)
                             with closing(page.get_textpage()) as text:
-                                visible = _visible(pdf.raw, text, bitmap)
+                                visible = _visible(pdf.raw, text, bitmap, scale)
                         except Failure:
+                            if waiting is not None:
+                                pages.append(waiting(page))
+                                continue
                             if image_read is None:
                                 raise
                             pages.append(image_read(base64.b64decode(image)))
@@ -436,7 +544,7 @@ def _render(data: bytes, image_read=None, *, only=None) -> list[dict[str, Any]]:
                                                   "reason": "The visible native and image readings disagree.",
                                                   "alternatives": [observed["text"]]})
                             else:
-                                pages.append({"image": image, "text": visible, "status": "read"})
+                                pages.append({"image": image or _preview(bitmap), "text": visible, "status": "read"})
             return pages
     except (pdf.PdfiumError, ValueError, OverflowError):
         raise Failure("paper.unreadable_now") from None

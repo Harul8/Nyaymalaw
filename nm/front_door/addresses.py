@@ -615,7 +615,8 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
         if request.headers.get("content-type", "").split(";")[0] != "application/json":
             return Response(status_code=415)
         async for chunk in request.stream():
-            if len(data) + len(chunk) > 8192:
+            # DR-046: one piece of a paper is 512 KiB, which is about 700 KB written in base64, with room for the rest of the request.
+            if len(data) + len(chunk) > (720_000 if action == "part" else 8192):
                 return Response(status_code=413)
             data.extend(chunk)
 

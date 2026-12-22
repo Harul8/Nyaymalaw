@@ -38,7 +38,18 @@ async function readWithRetry(read, current) {
   return null;
 }
 
+// DR-046: a paper may be up to 10 MB, the papers of one message up to 25 MB, and each is sent up in pieces of 512 KiB.
+export const LARGEST_PAPER = 10 * 1024 * 1024, LARGEST_MESSAGE = 25 * 1024 * 1024;
+const PIECE = 512 * 1024;
+function asBase64(bytes) {
+  let text = "";
+  for (let start = 0; start < bytes.length; start += 8192) text += String.fromCharCode.apply(null, bytes.subarray(start, start + 8192));
+  return btoa(text);
+}
+
 export function originalMedia(page, index) {
+  // A page of Word or plain text, and a part of a recording read on the live route (DR-046), has its words and no picture.
+  if (!page.audio && !page.image) return document.createElement("span");
   const media = document.createElement(page.audio ? "audio" : "img");
   if (page.audio) {
     media.controls = true;
@@ -48,9 +59,14 @@ export function originalMedia(page, index) {
     media.setAttribute("aria-label", "Original recording interval " + index);
   } else {
     media.alt = "Original page " + index;
-    media.src = "data:image/png;base64," + page.image;
+    media.src = (page.image.startsWith("/9j/") ? "data:image/jpeg;base64," : "data:image/png;base64,") + page.image;
   }
   return media;
+}
+
+function clock(seconds) {
+  const whole = Math.floor(seconds), minutes = Math.floor(whole / 60);
+  return minutes + ":" + String(whole % 60).padStart(2, "0");
 }
 
 export function originalNotes(page, includeText = true) {
@@ -61,6 +77,7 @@ export function originalNotes(page, includeText = true) {
   original.textContent = [
     page.speaker ? "Speaker: " + page.speaker : "",
     page.audio ? "Original frames " + page.start_frame + " to " + page.end_frame + " (exclusive), " + page.sample_rate + " Hz" : "",
+    !page.audio && page.sample_rate ? "Recording, " + clock(page.start_frame / page.sample_rate) + " to " + clock(page.end_frame / page.sample_rate) : "",
     includeText ? page.text : "", page.status === "read" ? "" : "Reading uncertain or unavailable: " + page.reason,
     page.alternatives?.length ? "Possible readings: " + page.alternatives.join(" / ") : ""
   ].filter(Boolean).join("\n");
@@ -247,8 +264,9 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
 
   async function selected(here) {
     const files = Array.from(input.files);
-    if (!files.length || files.length > 8 || files.some(file => !file.size || file.size > 65536)) {
-      status.textContent = "Choose up to eight approved papers, each up to 64 KiB.";
+    if (!files.length || files.length > 8 || files.some(file => !file.size || file.size > LARGEST_PAPER)
+        || files.reduce((total, file) => total + file.size, 0) > LARGEST_MESSAGE) {
+      status.textContent = "Choose up to eight papers, each up to 10 MB, and 25 MB together.";
       return;
     }
     const items = [];
@@ -310,10 +328,12 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
           if (item.state === "cleared") continue;
           item.state = "quarantined";
           controls(true);
-          while (item.index * 2048 < item.data.length) {
-            const start = item.index * 2048;
-            status.textContent = "Uploading paper " + (index + 1) + ", part " + (item.index + 1) + "…";
-            const chunk = btoa(String.fromCharCode(...item.data.slice(start, start + 2048)));
+          const pieces = Math.ceil(item.data.length / PIECE);
+          while (item.index * PIECE < item.data.length) {
+            const start = item.index * PIECE;
+            status.textContent = "Uploading paper " + (index + 1) + " of " + upload.items.length
+              + (pieces > 1 ? ", " + Math.floor(100 * item.index / pieces) + "%" : "") + "…";
+            const chunk = asBase64(item.data.subarray(start, start + PIECE));
             await command("part", "received", { position: item.index, chunk }, item);
             item.index++;
           }

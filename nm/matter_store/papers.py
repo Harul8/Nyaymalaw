@@ -14,7 +14,7 @@ from functools import partial
 
 from nm.matter_store.cards import H3, H7, H44, H45, PAPER_COMMANDS
 from nm.matter_store.shared import Answer, Shared, moment_now
-from nm.paper_reader import PART, Reader
+from nm.paper_reader import MESSAGE, PART, MediaReading, Reader
 from nm.shared import clock, identifiers
 from nm.shared.cards import Card
 from nm.shared.failures import Failure
@@ -34,6 +34,9 @@ class Papers(Shared):
         self.paper_pages = self._reads(H7, "paper_pages", self._paper_pages)
         self.paper_originals = self._reads(H44, "paper_originals", self._paper_pages)
         self.reread_translation = self._writes(H45, "reread_translation", self._reread_translation)
+        self.papers_waiting = self._reads(H45, "papers_waiting", self._papers_waiting)
+        self.paper_waiting_item = self._reads(H45, "paper_waiting_item", self._paper_waiting_item)
+        self.papers_read = self._writes(H45, "papers_read", self._papers_read)
 
     @staticmethod
     def _view_current(db, *, account, browser):
@@ -104,7 +107,8 @@ class Papers(Shared):
             raise Failure("access.not_yours")
         if expected_revision != (0 if matter == "new" else self._inbox_revision(db, matter)):
             raise Failure("handover.refused", kind="InboxChanged")
-        if not 1 <= len(files) <= 8 or len({one["digest"] for one in files}) != len(files):
+        if (not 1 <= len(files) <= 8 or len({one["digest"] for one in files}) != len(files)
+                or sum(one["length"] for one in files) > MESSAGE):
             raise Failure("handover.refused")
         db.execute("DELETE FROM paper_intake WHERE state NOT IN ('submitted','waiting') AND expires<=?", (moment_now(),))
         self._retire_uploads(db, account, binding)
@@ -184,7 +188,8 @@ class Papers(Shared):
         return read
 
     def _check_audio_ranges(self, data, pages):
-        if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        # A recording read on the live route (DR-046) keeps no copy of each part's sound to check against its original.
+        if data[:4] != b"RIFF" or data[8:12] != b"WAVE" or not any("audio" in page for page in pages):
             return
         try:
             with wave.open(io.BytesIO(data), "rb") as original:
@@ -409,6 +414,60 @@ class Papers(Shared):
             raise Failure("upload.unchecked")
         self._check_audio_ranges(data, saved["pages"])
         return saved
+
+    def _held_matter(self, db, account, turn, hold):
+        row = self._owned_turn(db, account, turn)
+        if not self._holds(row, hold):
+            raise Failure("handover.refused", kind="InboxChanged")
+        return row["matter"]
+
+    def _submitted(self, db, account, matter, paper):
+        row = db.execute("SELECT id,packet FROM paper_intake WHERE id=? AND account=? AND matter=? AND state='submitted'",
+                         (paper, account, matter)).fetchone()
+        if not row:
+            raise Failure("access.not_yours")
+        return self._current_paper(row, account, matter)
+
+    def _papers_waiting(self, db, *, account, turn, hold):
+        matter = self._held_matter(db, account, turn, hold)
+        waiting = []
+        if self._reader is None or not self._reader.deferred:
+            return {"waiting": waiting}
+        for row in db.execute("SELECT id,packet FROM paper_intake WHERE account=? AND matter=? AND state='submitted' ORDER BY order_no",
+                              (account, matter)):
+            saved = self._current_paper(row, account, matter)
+            waiting += [{"paper": row["id"], "anchor": page["anchor"], "kind": page["waiting"]} for page in saved["pages"] if "waiting" in page]
+        return {"waiting": waiting}
+
+    def _paper_waiting_item(self, db, *, account, turn, hold, paper, anchor):
+        saved = self._submitted(db, account, self._held_matter(db, account, turn, hold), paper)
+        index, page = next(((index, page) for index, page in enumerate(saved["pages"]) if page["anchor"] == anchor), (None, None))
+        if page is None or "waiting" not in page:
+            raise Failure("handover.refused", kind="InboxChanged")
+        data = base64.b64decode(saved["data"], validate=True)
+        if page["waiting"] == "page":
+            return {"image": base64.b64encode(self._reader.picture(data, saved["clearance"], index)).decode("ascii")}
+        return {"recording": base64.b64encode(self._reader.recording(data, saved["clearance"], page)).decode("ascii")}
+
+    def _papers_read(self, db, *, account, turn, hold, paper, readings):
+        matter = self._held_matter(db, account, turn, hold)
+        saved = self._submitted(db, account, matter, paper)
+        places = {page["anchor"]: (index, page) for index, page in enumerate(saved["pages"])}
+        data = base64.b64decode(saved["data"], validate=True)
+        for reading in readings:
+            index, page = places.get(reading["anchor"], (None, None))
+            if page is None or "waiting" not in page:
+                raise Failure("handover.refused", kind="InboxChanged")
+            # The page's picture is made again here from its original, rather than taken from the worker, so that it is the page's own.
+            image = (base64.b64encode(self._reader.picture(data, saved["clearance"], index)).decode("ascii")
+                     if page["waiting"] == "page" else None)
+            self._reader.fill(page, MediaReading(reading["text"], reading["status"], reading.get("reason") or None),
+                              saved["clearance"]["digest"], index, image)
+            if "translation" in page:
+                page["translation"]["revision"] = saved["submitted_revision"]
+        locked = self._lock(json.dumps(saved), account, matter, paper, "evidence")
+        db.execute("UPDATE paper_intake SET packet=? WHERE id=?", (locked, paper))
+        return {"read": len(readings)}
 
     def _reread_translation(self, db, *, account, turn, hold, step, expected_revision, label, expected_version):
         row = self._owned_turn(db, account, turn)

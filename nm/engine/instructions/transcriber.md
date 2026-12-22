@@ -1,0 +1,1 @@
+A recording that an advocate in India has given for a legal matter: a call, a meeting, a hearing or a voice note. It may be in English, Hindi, Marathi or another Indian language, or move between them. The names of people, places, courts and laws, dates and sums of money matter most.

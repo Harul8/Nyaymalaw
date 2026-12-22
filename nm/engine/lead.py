@@ -16,7 +16,8 @@ from nm import records
 from nm.checks.cards import H24
 from nm.checks import Calculations
 from nm.engine.cards import H15, HAND_IN
-from nm.engine.instructions import DRAFT_REVIEWER, LEAD, LEADS, REVIEWER
+from nm.engine.instructions import DRAFT_REVIEWER, LEAD, LEADS, PAGE_READER, REVIEWER, TRANSCRIBER
+from nm.paper_reader import MODEL_WORDS
 from nm.engine.inquiry import Inquiry, originals, recorded, recovered, standing
 from nm.engine.review import IndependentReader
 from nm.engine.tools import Answer, Tools
@@ -55,10 +56,35 @@ class Engine:
             reader=IndependentReader(store, reviewer, tools, review_setting, drafting=draft_review_setting, before_model=before_model,
                                      protected=bool(before_model or before_issue)) if reviewer is not None else None,
             setting=lead_setting or LEAD, settings=None if lead_setting else LEADS, validate_step=getattr(gateway, "validate_step", None),
+            page_reader=PAGE_READER, transcriber=TRANSCRIBER,
             edition=getattr(library,"current_edition",lambda: None),
             synthetic=getattr(gateway, "synthetic", False), gateway_identity=getattr(gateway,"identity",None),before_model=before_model,
             before_issue=before_issue or before_model, finish_work=finish_work, issue_exclusion=issue_exclusion)
         self.run_turn = H15.provides("run_turn", lambda **turn: _Turn(self._with, **turn).run())
+
+
+def _reading(output: str, page: bool) -> dict[str, str]:
+    """What a page reader or transcriber wrote, as a reading the paper can keep: never longer than a page may be, and never 'read'
+    without words, nor less than 'read' without its reason."""
+    if page:
+        try:
+            given = json.loads(output)
+            text, status, reason = given["text"], given["status"], given["reason"]
+            if not (isinstance(text, str) and status in ("read", "uncertain", "unread") and isinstance(reason, str)):
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            raise Failure("paper.unreadable_now") from None
+    else:
+        text = output.strip()
+        status, reason = ("read", "") if text else ("unread", "No speech was heard in this part of the recording.")
+    text, reason = text.strip(), reason.strip()[:1000]
+    if len(text) > MODEL_WORDS:
+        text, status, reason = text[:MODEL_WORDS], "uncertain", "The words run beyond what NM keeps for one page; the rest is not written out."
+    if status == "read" and not text:
+        status, reason = "unread", reason or "No words could be read."
+    if status != "read" and not reason:
+        reason = "Part of it could not be read."
+    return {"text": text, "status": status, **({"reason": reason} if status != "read" else {})}
 
 
 class _Turn:
@@ -87,6 +113,8 @@ class _Turn:
         self._fresh = True
 
     def run(self) -> dict[str, Any]:
+        if not self._read_papers():
+            return ENDED_EARLY
         start=1
         if hasattr(self._store,"standing_context"):
             self._comparison=self._store.standing_context(**self._about,hold=self._hold).get("context")
@@ -240,6 +268,69 @@ class _Turn:
         entries = self._store.read_inbox(**self._about, hold=self._hold, step=self._step(number))["entries"]
         self._read_revision = max([self._read_revision, *(labels.read(entry["label"]).number for entry in entries)])
         return entries
+
+    def _read_papers(self) -> bool:
+        """DR-046: before the lead starts, a model reads each page or part of a recording that code could not. Each answer is saved as its
+        own step at once, since it has been paid for, and goes into its paper when that paper's last waiting page is read. False where the
+        turn may not go on."""
+        if not hasattr(self._store, "papers_waiting"):
+            return True
+        waiting = self._store.papers_waiting(**self._about, hold=self._hold)["waiting"]
+        readings: list[dict[str, Any]] = []
+        for number, item in enumerate(waiting, 1):
+            reading = self._read_one(item, f"Reading your papers: {number} of {len(waiting)}")
+            if reading is None:
+                return False
+            readings.append(reading)
+            if number == len(waiting) or waiting[number]["paper"] != item["paper"]:
+                self._store.papers_read(**self._about, hold=self._hold, paper=item["paper"], readings=readings)
+                readings = []
+        return True
+
+    def _read_one(self, item: dict[str, str], line: str) -> dict[str, Any] | None:
+        step = identifiers.step_name(self._turn, "reading", *item["anchor"][1:].split("."))
+        saved = self._store.find_step(**self._about, step=step)
+        if saved["state"] != "done":
+            if not self._may_start(step):
+                return None
+            page = item["kind"] == "page"
+            with records.step(step, part="engine", agent="reading" if page else "speech", bound=round(H29.bound), belongs_to=self._turn,
+                              **self._whose) as under_way:
+                started = self._observe_step(step, state="started", line=line, event=under_way.event)
+                if started["saved"] != "saved" or not self._holds_turn():
+                    return None
+                given = self._store.paper_waiting_item(**self._about, hold=self._hold, paper=item["paper"], anchor=item["anchor"])
+                setting = self._using.page_reader if page else self._using.transcriber
+                shape = {"type": "object", "additionalProperties": False, "required": ["text", "status", "reason"],
+                         "properties": {"text": {"type": "string"}, "status": {"type": "string", "enum": ["read", "uncertain", "unread"]},
+                                        "reason": {"type": "string"}}}
+                try:
+                    answer = self._using.call_model(
+                        **vars(setting), version=setting.version, material=["Write out this page."] if page else [],
+                        **({"image": given["image"], "shape": json.dumps(shape)} if page else {"recording": given["recording"]}),
+                        turn=self._turn, step=step, **self._whose, **({"hold": self._hold} if self._using.before_issue else {}))
+                except Exception as error:
+                    try:
+                        self._observe_step(step, state="failed", code=seen(error).code)
+                    except Failure as unsaved:
+                        raise error from unsaved
+                    raise
+                try:
+                    reading = _reading(answer["output"], page)
+                except Failure as unread:
+                    # A cut-off or misshapen answer has still been paid for: the page is kept as not read, with why.
+                    records.record_failure(unread, part="engine", step=step, belongs_to=self._turn, **self._whose, instructions=setting.version)
+                    reading = {"text": "", "status": "unread", "reason": "NM could not read this page from its picture."}
+                used = {name: answer[name] for name in ("model", "tokens_in", "tokens_out", "cost")}
+                try:
+                    saved = self._observe_step(step, state="done", produced=json.dumps(reading, ensure_ascii=False),
+                                               instructions=setting.version, **used)
+                except Failure as error:
+                    if error.code == "store.busy" and error.kind == "Contention":
+                        raise Failure("store.busy", kind="AnswerNotSaved") from error
+                    raise
+                return {"anchor": item["anchor"], **reading}
+        return {"anchor": item["anchor"], **json.loads(saved["produced"])}
 
     def _may_start(self, step: str) -> bool:
         return self._using.may_i_go_on(**self._about, hold=self._hold, step=step)["answer"] == "go on"

@@ -287,7 +287,9 @@ class Conversation(Turns):
                     stamp(instructions=instructions, model=model), turn, step))
         if tokens_in or tokens_out or cost:
             # What the safety stops are measured by, in the same transaction as the step that spent it (data.md, section 5.1).
-            db.execute("UPDATE turn SET calls = calls + 1, cost = cost + ?, total_cost = total_cost + ? WHERE id = ?", (cost, cost, turn))
+            # A paper's pages read by a model (DR-046) count in the cost, and not towards the calls a turn may make while it reasons.
+            calls = 0 if step.split("/")[1] == "reading" else 1
+            db.execute("UPDATE turn SET calls = calls + ?, cost = cost + ?, total_cost = total_cost + ? WHERE id = ?", (calls, cost, cost, turn))
         if line is not None:
             change = self._next_change(db, matter)
             db.execute("INSERT INTO progress VALUES (?, ?, ?, ?, ?, ?, ?)",

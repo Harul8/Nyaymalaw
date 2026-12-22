@@ -63,7 +63,8 @@ _scope = {"account": _account, "request": _request,
           **BOUND_VIEW_FIELDS,
           "binding": required(fingerprint(), "session and volatile document binding"),
           "expected_revision": required(whole_number(), "observed message revision"),
-          "length": required(whole_number(1, 65536), "total bytes in the single document"),
+          # DR-046: 10 MB a paper (nm/paper_reader LIMIT).
+          "length": required(whole_number(1, 10 * 1024 * 1024), "total bytes in the single document"),
           "digest": required(fingerprint(), "digest over the complete ordered bytes")}
 _bound = {**_scope, "paper": _paper}
 _set_scope = {key: value for key, value in _scope.items() if key not in ("length", "digest")}
@@ -127,7 +128,8 @@ PAPER_PAGE = group(
     context_start=optional(whole_number(), "contextual interval start"),
     context_end=optional(whole_number(1), "contextual interval end"),
     translation=optional(TRANSLATION, "English rendering attributed to NM"),
-    prior_translations=optional(many(TRANSLATION), "historical renderings of this exact original")
+    prior_translations=optional(many(TRANSLATION), "historical renderings of this exact original"),
+    waiting=optional(one_of("page", "recording"), "what waits for the worker's model to read it (DR-046)")
 )
 PAPER_PAGES = Task("Open the original cleared evaluator pages.", {"account": _account, "matter": _matter},
                    {"papers": required(many(group(paper=_paper, pages=required(many(PAPER_PAGE), "ordered pages and intervals"))), "cleared papers"),
@@ -234,8 +236,25 @@ H45 = Card(
         gives={"label": required(label("D"), "unchanged original page or interval"),
                "version": required(fingerprint(), "current translation version"),
                "checked_revision": required(whole_number(1), "advocate message revision at which rereading was checked"),
-               "translation": required(TRANSLATION, "current English rendering")})},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="Append a scoped reading version", bound=1)
+               "translation": required(TRANSLATION, "current English rendering")}),
+     # DR-046: the worker has a model read each page or part of a recording that code could not, before the lead starts.
+     "papers_waiting": Task("List what waits for a model to read it in this turn's matter, in the papers' order.",
+        takes={"account": _account, "turn": _turn, "hold": _hold},
+        gives={"waiting": required(many(group(paper=_paper, anchor=required(label("D"), "the page or part of a recording"),
+                                              kind=required(one_of("page", "recording"), "what waits"))), "what waits, in order")}),
+     "paper_waiting_item": Task("Give what the model is to read of one waiting page or part of a recording.",
+        takes={"account": _account, "turn": _turn, "hold": _hold, "paper": _paper,
+               "anchor": required(label("D"), "the waiting page or part of a recording")},
+        gives={"image": optional(words(), "the page's picture, a grey JPEG in base64"),
+               "recording": optional(words(), "the part with a moment either side, WAV in base64")}),
+     "papers_read": Task("Put what the model read in place of one paper's waiting pages and parts of recordings.",
+        takes={"account": _account, "turn": _turn, "hold": _hold, "paper": _paper,
+               "readings": required(many(group(
+                   anchor=required(label("D"), "the page or part read"), text=required(words(), "the words read, as written or spoken"),
+                   status=required(one_of("read", "uncertain", "unread"), "how well it could be read"),
+                   reason=optional(words(), "what could not be read, and why"))), "what was read, page by page")},
+        gives={"read": required(whole_number(), "pages and parts put in place")})},
+    failures=ALWAYS + PAPER_FAILURES, side_effects="Append a scoped reading version; put a model's reading in place of a waiting page", bound=1)
 
 #: What the reply behind a board item cites, each once in that reply's own order (the store's side), and the same named to a reader
 #: (the page's side): a board item's words then carry the numbers of its sources, as a reply's do, and open them as the reply does.
@@ -489,11 +508,15 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
      }, gives={"called": required(words(), "where it points, as it is named to a reader"), "words": required(words(), "its exact words"),
                "edition": optional(_library_name, "recorded edition of the held passage")})}
 READ_SCOPE = {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS}
+#: DR-046: how far the worker has got in having the papers read, in figures only.
+PAPERS_READ = r"Reading your papers: [0-9]{1,4} of [0-9]{1,4}"
 SAFE_PROGRESS = ("Reading what you wrote", "Reading what you have added", "Searching the law", "Reading the law",
                  "Reading the judgment", "Reading more around a passage it found", "Checking the calculation",
                  "Putting right what NM's own checks found in the reply", "NM is at work")
+#: One safe progress line: a fixed one, or how far NM has read the papers (DR-046). The front door checks the same.
+SAFE_LINE = either(one_of(*SAFE_PROGRESS), written_as("how far NM has read the papers", PAPERS_READ))
 READ_STATUS = {name: field for name, field in _H7_TASKS["open"].gives.items() if name not in ("name", "entries", "progress", "findings")} | {
-    "progress": required(many(one_of(*SAFE_PROGRESS)), "safe status lines only"),
+    "progress": required(many(SAFE_LINE), "safe status lines only"),
     "entry_last": required(whole_number(), "latest saved conversation item"),
     "reset": required(yes_or_no(), "whether the requested cursor cannot be continued"),
 }

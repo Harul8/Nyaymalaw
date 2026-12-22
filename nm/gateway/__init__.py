@@ -9,11 +9,12 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from nm import records
 from nm.gateway import google, keys, mail, openai, spending
-from nm.gateway.approved import MATTER_TEXT, check_processor, check_version
+from nm.gateway.approved import MATTER_TEXT, PAGE_IMAGES, RECORDING, check_processor, check_version
 from nm.gateway.cards import H29, H30, H33, H55, version_fingerprint
 from nm.gateway.connection import Connection, Service, allow_norton
 from nm.gateway.evaluation import Evaluation
@@ -120,17 +121,30 @@ class Gateway:
                 self._before_model(call["account"], call["turn"], call.get("hold"))
             return self._evaluation.call(fault_guard=self._fault_guard,fault_exclusion=self._model_exclusion,
                                          **{name: value for name, value in call.items() if name != "hold"})
-        sending = {"belongs_to": call["turn"], "step": call["step"], "processor": "openai", "material": MATTER_TEXT, "instructions": call["version"]}
+        material = PAGE_IMAGES if call.get("image") else RECORDING if call.get("recording") else MATTER_TEXT
+        sending = {"belongs_to": call["turn"], "step": call["step"], "processor": "openai", "material": material, "instructions": call["version"]}
         try:
             model, _ = self._may_be_sent(call)
+            way = self._way(model, call)
         except Failure as refused:
             records.outgoing(**sending, size=0, outcome="refused", code=refused.code)
             raise
-        body = openai.request(model, call, output_tokens=self._spending.limits.output_tokens if self._spending else None)
         return self._tries.until_answered(
-            lambda seconds: self._send(call, model, body, sending, seconds), bound=H29.bound, retry_unknown=False,
+            lambda seconds: self._send(call, model, way, sending, seconds), bound=H29.bound, retry_unknown=False,
             failed=lambda failure: records.record_failure(failure, part="gateway", step=call["step"], belongs_to=call["turn"],
                                                           account=call["account"], matter=call["matter"], instructions=call["version"]))
+
+    def _way(self, model: Model, call: dict[str, Any]) -> SimpleNamespace:
+        """Where the call goes, what is sent, the most it can cost, and how its answer is read."""
+        if call.get("recording"):
+            seconds = openai.recording_seconds(call["recording"])
+            body, boundary = openai.transcription(model, call)
+            return SimpleNamespace(path=openai.TRANSCRIBE, body=body, headers=lambda key: openai.form_headers(key, boundary),
+                                   most=model.heard(seconds), read=lambda answer: openai.heard(answer, model, seconds))
+        output_tokens = self._spending.limits.output_tokens if self._spending else None
+        body = openai.request(model, call, output_tokens=output_tokens)
+        return SimpleNamespace(path=openai.PATH, body=body, headers=openai.headers, read=lambda answer: openai.read(answer, model),
+                               most=spending.most_possible(model, body, output_tokens) if self._spending else 0)
 
     def _may_be_sent(self, call: dict[str, Any]) -> tuple[Model, str]:
         if self._offline_model_fixture != self._openai_at and self._spending is None:
@@ -138,11 +152,16 @@ class Gateway:
         model = MODELS.get(call["model"])
         if model is None:
             raise Failure("gateway.not_allowed")
-        check_processor(model.processor, MATTER_TEXT)
+        # DR-046: a picture goes only to the page reader, and a recording only to the transcriber, which is given nothing else.
+        hearing = call["job"] == "transcriber"
+        if (bool(call.get("image")) != (call["job"] == "page_reader") or bool(call.get("recording")) != hearing
+                or hearing != (model.per_minute is not None) or (hearing and (call.get("tools") or call.get("rounds")))):
+            raise Failure("gateway.not_allowed")
+        check_processor(model.processor, PAGE_IMAGES if call.get("image") else RECORDING if hearing else MATTER_TEXT)
         check_version(call["version"], version_fingerprint(**{name: call[name] for name in ("job", "model", "effort", "instructions")}))
         return model, keys.find(self._folder, model.processor)
 
-    def _send(self, call: dict[str, Any], model: Model, body: bytes, sending: dict[str, Any], seconds: float) -> dict[str, Any]:
+    def _send(self, call: dict[str, Any], model: Model, way: SimpleNamespace, sending: dict[str, Any], seconds: float) -> dict[str, Any]:
         """One try, and its line in the log of what left NM, however it ends."""
         try:
             current, key = self._may_be_sent(call)
@@ -151,13 +170,13 @@ class Gateway:
             if self._before_model:
                 self._before_model(call["account"], call["turn"], call.get("hold"))
             held = (self._spending.hold(matter=call["matter"], account=call["account"], step=call["step"], model=model.name,
-                                        most=spending.most_possible(model, body, self._spending.limits.output_tokens))
-                    if self._spending else None)
+                                        most=way.most) if self._spending else None)
         except Failure as refused:
             records.outgoing(**sending, size=0, outcome="refused", code=refused.code)
             raise
         intent = records.begin_outgoing(**sending)
         ended: dict[str, Any] = {"outcome": "done"}
+        body = way.body
         size = len(body)
         ready_to_write, refused_at_write = False, False
         answered: Any = None
@@ -181,10 +200,10 @@ class Gateway:
                 raise
         try:
             right = {"request_right": current_right} if self._before_model or self._model_exclusion else {}
-            answer = self._connection.ask(self._openai_at, openai.PATH, body, openai.headers(key), seconds=seconds, **right)
+            answer = self._connection.ask(self._openai_at, way.path, body, way.headers(key), seconds=seconds, **right)
             ended["their_number"] = openai.their_number(answer)
             answered = answer
-            result = openai.read(answer, model)
+            result = way.read(answer)
             if held:
                 self._spending.settle(held, result["cost"], answered=result["model"] == model.name)
                 held = None

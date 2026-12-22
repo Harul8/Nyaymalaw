@@ -13,7 +13,7 @@ OUTCOMES = ("done", "paused", "refused", "stopped", "failed")
 _belongs_to = identifier("turn", "job", "request")
 #: A step of a turn or job by its stable name; a call to a card by its number and task; a program's own work by one word.
 _step = either(
-    written_as("a numbered engine step", r"turn-[23456789abcdefghijkmnpqrstuvwxyz]{16}/(?:lead/[0-9]+|library/[0-9]+/[0-9]+|review/[0-9]+/[0-9]+|review-source/[0-9]+/[0-9]+/[0-9]+)"),
+    written_as("a numbered engine step", r"turn-[23456789abcdefghijkmnpqrstuvwxyz]{16}/(?:lead/[0-9]+|library/[0-9]+/[0-9]+|review/[0-9]+/[0-9]+|review-source/[0-9]+/[0-9]+/[0-9]+|reading/[0-9]+/[0-9]+)"),
     one_of("run", "exception", "H1 start", "H1 return", "H1 session", "H1 sign_out", "H1 email_access", "H51 settle", "H56 request", "H56 overview",
            "H56 return", "H52 balance", "H59 overview", "H59 adjust", "H59 settings", "H70 reconcile", "H72 apply", "H2 send", "H3 send",
            "H59 dollars", "H59 recheck",
@@ -22,7 +22,7 @@ _step = either(
            "H2 paper_start", "H2 paper_part", "H2 paper_finalise", "H2 paper_cancel", "H2 paper_submit",
            "H3 paper_start", "H3 paper_part", "H3 paper_finalise", "H3 paper_cancel", "H3 paper_submit",
            "H2 paper_wait", "H3 paper_wait", "H2 paper_set_start", "H2 paper_set_cancel", "H2 paper_set_submit",
-           "H3 paper_set_start", "H3 paper_set_cancel", "H3 paper_set_submit", "H44 paper_originals", "H45 reread_translation",
+           "H3 paper_set_start", "H3 paper_set_cancel", "H3 paper_set_submit", "H44 paper_originals", "H45 reread_translation", "H45 papers_waiting", "H45 paper_waiting_item", "H45 papers_read",
            "H53 paper_dictate", "H3 paper_dictate",
            "H7 paper_pages", "H65 paper_pages",
            "H5 follow", "H7 list", "H7 list_position", "H7 open", "H7 passage", "H7 check_read_view", "H7 status_in_view", "H7 open_in_view",

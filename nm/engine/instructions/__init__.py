@@ -31,3 +31,7 @@ LEADS = {effort: Version("lead", "luna", effort, LEAD.instructions) for effort i
 #: DR-045 (the owner's word, 21 December 2026): Luna at extra high effort reads all work but drafts; Terra reads drafts.
 REVIEWER = Version("reviewer", "luna", "xhigh", _words("reviewer"))
 DRAFT_REVIEWER = Version("reviewer", "terra", "medium", _words("reviewer"))
+#: DR-046 (the owner's word, 22 December 2026): Luna writes out a page that code cannot read from its picture; OpenAI's transcription model
+#: writes out what a recording says. Both read before the lead starts.
+PAGE_READER = Version("page_reader", "luna", "low", _words("page_reader"))
+TRANSCRIBER = Version("transcriber", "transcribe", "low", _words("transcriber"))

@@ -9,7 +9,7 @@ from nm.front_door.registration import DECLARATIONS, NOTICES
 from nm.front_door.security import ACTIONS
 from nm.gateway.cards import PROVIDERS
 from nm.matter_store.cards import (H7, H42, PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS,
-                                  TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_PROGRESS, BOARD, DELETION_STATUS, H8)
+                                  TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_LINE, BOARD, DELETION_STATUS, H8)
 from nm.shared.cards import (Card, Task, either, fingerprint, group, identifier, many, moment, one_of, optional, required, whole_number, words,
                              written_as, yes_or_no)
 
@@ -180,7 +180,7 @@ _status = {
     "revision": required(whole_number(), "last accepted advocate message"),
     "entry_last": required(whole_number(), "latest saved conversation item"),
     "reset": H7.tasks["status_in_view"].gives["reset"],
-    "progress": required(many(one_of(*SAFE_PROGRESS)), "safe status changes only"),
+    "progress": required(many(SAFE_LINE), "safe status changes only"),
     "state": required(one_of(*_TURN), "current work state"),
     "control": required(fingerprint(), "opaque current control reference"),
     "standing_change": optional(whole_number(1),"safe comparison cursor"),

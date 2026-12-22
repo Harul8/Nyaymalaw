@@ -20,7 +20,11 @@ APPROVED = {"efbfd0df9edca88d435ddb6e0f710abc836da450430caffba9a711bd9141fd00": 
     "11c2fab27a05428a324cdfe1e2bb630d24c5180f4a81e0a5ec3a7a626af0904f":
                 "The lead's instructions with the last days that hold (DR-018), Luna at medium effort: approved by the owner, 21 December 2026",
             "16a3f7214652cf41c82027120a347280b72403a9af84f871112f6da6da615ad3":
-                "The independent reviewer's current instructions (reviewer.md), Terra at medium effort: approved by the owner, 21 December 2026"}
+                "The independent reviewer's current instructions (reviewer.md), Terra at medium effort: approved by the owner, 21 December 2026",
+            "786be29361b34b37a25cd214503c2912e1856833e915fc749e7bb25b2bd47d96":
+                "The page reader's instructions (page_reader.md), Luna at low effort (DR-046): approved by the owner, 22 December 2026",
+            "d3053f87a11ef1b77b7b27ac89e9433aac71f0c4b25659d199936be438d844c7":
+                "The transcriber's words of context (transcriber.md), gpt-transcribe (DR-046): approved by the owner, 22 December 2026"}
 
 
 def check_processor(processor: str, material: str) -> None:

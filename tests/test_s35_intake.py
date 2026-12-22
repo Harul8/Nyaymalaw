@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import sys
 import threading
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -194,8 +195,12 @@ def test_submit_rechecks_scan_before_read_and_reopens_identical_original_pages(e
     assert len(case.calls) == 1
 
 
-def test_replacement_order_scope_changed_part_cancellation_and_infection(exercise):
+def test_replacement_order_scope_changed_part_cancellation_and_infection(exercise, monkeypatch):
     case = exercise
+    # Since DR-046 a piece is 512 KiB, larger than these fixtures; ordered pieces are checked here at the earlier 2 KiB.
+    import nm.matter_store.papers
+    monkeypatch.setattr(nm.matter_store.papers, "PART", 2048)
+    monkeypatch.setattr(sys.modules[__name__], "PART", 2048)
     scope = _start(case, NOTICE)
     piece = dict(scope, request=_request(), position=0, chunk=base64.b64encode(NOTICE[:PART]).decode())
     for change in (dict(account=identifiers.new("user")), dict(binding="e" * 64), dict(digest=_digest(TWIN)),

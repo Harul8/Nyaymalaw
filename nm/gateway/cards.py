@@ -10,7 +10,8 @@ from nm.gateway.models import MODELS
 from nm.shared.cards import (Card, Task, fingerprint, group, identifier, many, one_of, optional, required, step_name, whole_number, words,
                              written_as, yes_or_no)
 
-JOBS = ("lead", "reviewer")
+#: DR-046: the page reader writes out what a picture of a page shows, and the transcriber what a recording says.
+JOBS = ("lead", "reviewer", "page_reader", "transcriber")
 EFFORTS = ("low", "medium", "high", "xhigh")
 PROVIDERS = ("google", "microsoft")
 MODEL_NAMES = frozenset(model.name for model in MODELS.values())
@@ -53,6 +54,8 @@ H29 = Card(
             name=required(_tool_name, "the tool's name"), means=required(words(), "what it is for, as the model reads it"),
             takes=required(words(), "what it is given, as a JSON Schema"))), "the tools it may use"),
         "shape": optional(words(), "where code acts on the output, the shape it must have, as a JSON Schema"),
+        "image": optional(words(), "for the page reader, the picture of one page, a JPEG or PNG in base64 (DR-046)"),
+        "recording": optional(words(), "for the transcriber, one part of a recording, WAV in base64 (DR-046)"),
         "turn": required(identifier("turn"), "the turn"),
         "step": required(step_name(), "the step's stable name"),
         "account": required(identifier("user"), "the account"),

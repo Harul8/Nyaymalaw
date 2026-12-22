@@ -118,8 +118,10 @@ def test_papers_are_read_only_with_the_owners_switch_and_only_once_the_scan_clea
     pages = reader.read(paper, proof)
     assert [page["text"] for page in pages] == ["A notice that is on no list of approved files.", "Its second page."]
     assert all(page["quote"] and page["quote"] in page["text"] for page in pages)
+    # Plain words were refused here until DR-046 (22 December 2026), which takes plain text; bytes of no kind NM reads still are.
+    assert reader.check(b"plain words, not a PDF", hashlib.sha256(b"plain words, not a PDF").hexdigest())["reading"] == "text-1"
     with pytest.raises(Failure) as kind:
-        reader.check(b"plain words, not a PDF", hashlib.sha256(b"plain words, not a PDF").hexdigest())
+        reader.check(b"MZ\x90\x00 a program", hashlib.sha256(b"MZ\x90\x00 a program").hexdigest())
     assert kind.value.code == "paper.kind_not_read"
     for verdict, code in (("infected", "upload.malware"), ("unknown", "upload.unchecked")):
         refusing = Reader(None, lambda data, verdict=verdict: Clearance(digest, live.SCANNER, live.POLICY, verdict),
@@ -190,3 +192,58 @@ def test_a_matter_that_has_used_its_allowance_starts_nothing_more(outside):
     with pytest.raises(Failure) as refused:
         outside.call(answered(), matter=matter)
     assert refused.value.kind == "MatterLimit" and len(outside.provider.asked) == 2
+
+
+def _approved(monkeypatch, version):
+    from nm.gateway import approved
+    monkeypatch.setitem(approved.APPROVED, version.version, "approved for a test")
+    return {"version": version.version, "job": version.job, "model": version.model, "effort": version.effort,
+            "instructions": version.instructions}
+
+
+def _wav(seconds, rate=16000):
+    import base64
+    import io
+    import wave
+    made = io.BytesIO()
+    with wave.open(made, "wb") as sound:
+        sound.setnchannels(1)
+        sound.setsampwidth(2)
+        sound.setframerate(rate)
+        sound.writeframes(b"\x00\x00" * int(seconds * rate))
+    return base64.b64encode(made.getvalue()).decode("ascii")
+
+
+def test_a_page_is_shown_to_the_page_reader_and_a_recording_heard_by_the_transcriber_each_at_its_own_price(outside, monkeypatch):
+    """DR-046: a picture goes in the page reader's call; a part of a recording goes to the transcription address, priced by the second."""
+    from nm.engine.instructions import PAGE_READER, TRANSCRIBER
+    live = _live(outside)
+    matter, account, turn = identifiers.new("matter"), identifiers.new("user"), identifiers.new("turn")
+    picture = "/9j/" + "A" * 40
+    read = outside.call(answered('{"text": "RECEIPT", "status": "read", "reason": ""}'), **_approved(monkeypatch, PAGE_READER),
+                        material=["Write out this page."], image=picture, matter=matter, account=account, turn=turn, step=f"{turn}/reading/1/1")
+    shown = outside.provider.sent()["input"][1]["content"]
+    assert shown[-1] == {"type": "input_image", "image_url": "data:image/jpeg;base64," + picture, "detail": "high"}
+    assert outside.provider.asked[-1][0] == openai.PATH and read["output"].startswith('{"text"')
+    heard = outside.call((200, {}, {"text": "The tenant said the keys were returned."}), **_approved(monkeypatch, TRANSCRIBER),
+                         material=[], recording=_wav(61.2), matter=matter, account=account, turn=turn, step=f"{turn}/reading/2/1")
+    path, body = outside.provider.asked[-1]
+    assert path == openai.TRANSCRIBE and b'name="model"\r\n\r\ngpt-transcribe' in body and b'filename="part.wav"' in body
+    assert TRANSCRIBER.instructions.encode("utf-8") in body and outside.provider.headers[-1]["Content-Type"].startswith("multipart/form-data")
+    # 62 seconds begun, at $0.0045 a minute: 4,650 millionths of a dollar.
+    assert heard == {"output": "The tenant said the keys were returned.", "asks": [], "working": "[]", "model": "gpt-transcribe",
+                     "tokens_in": 0, "tokens_out": 0, "cost": 4650}
+    assert live._spending.report() == [{"matter": matter, "used": read["cost"] + 4650, "calls": 2, "lost": []}]
+
+
+def test_a_picture_or_a_recording_goes_to_no_other_job(outside, monkeypatch):
+    from nm.engine.instructions import LEAD, PAGE_READER, TRANSCRIBER
+    _live(outside)
+    lead, reader, hearer = (_approved(monkeypatch, version) for version in (LEAD, PAGE_READER, TRANSCRIBER))
+    for wrong in ({**lead, "image": "/9j/AAAA"}, {**lead, "recording": _wav(1)}, {**reader},  {**reader, "recording": _wav(1)},
+                  {**hearer}, {**hearer, "image": "/9j/AAAA", "recording": _wav(1)}, {**hearer, "recording": "not a recording"},
+                  {**hearer, "model": "luna", "recording": _wav(1)}):
+        with pytest.raises(Failure) as refused:
+            outside.call(**wrong)
+        assert refused.value.code in ("gateway.not_allowed", "gateway.instructions_not_approved", "handover.refused")
+    assert outside.provider.asked == []
