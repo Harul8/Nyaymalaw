@@ -13,7 +13,8 @@ from nm.matter_store.shared import Answer, moment_now, refused, stamp
 from nm.matter_store.turns import Turns
 from nm.shared import clock, identifiers, labels
 from nm.shared.failures import Failure
-from nm.shared.projection import candidate_fingerprint, draft_matches, last_day_problem, projection_text, written_word_for_word
+from nm.shared.projection import (READINGS, candidate_fingerprint, draft_matches, holds, last_day_problem, open_objections, projection_text,
+                                  written_word_for_word)
 from nm.shared.outward import OMISSION_MARK, clear_projection, safe_title
 
 
@@ -373,7 +374,9 @@ class Conversation(Turns):
         for point in projection.get("comparison") or []:
             number=labels.read(point["entry"]).number
             if not point["reason"].strip() or not db.execute("SELECT 1 FROM entry WHERE matter=? AND number=? AND whose='reply'",(matter,number)).fetchone():
-                raise Failure("handover.refused",kind="StandingScope")
+                # Told to the lead like every other board refusal, so a slip is put right rather than ending the turn (live run, 22 December 2026).
+                raise _projection_refused("comparison", "each point names an earlier saved reply of NM's by its label and gives its reason; "
+                                                        "leave comparison empty when no earlier reply of NM's is affected")
         self._projection_issues(db, matter, projection)
         existing = self._answer_links(db, matter)
         for link in projection.get("resolutions") or []:
@@ -388,12 +391,12 @@ class Conversation(Turns):
         reply_cites = {label for point in labels.cited_in(words) for label in point.cites}
         for point in labels.cited_in(projection_text(projection | {"resolutions": []})):
             if point.misread or any(label not in reply_cites or self._stands_for(db, matter, label) is None for label in point.cites):
-                raise _projection_refused("projection", "the board fields cite only sources that the response itself cites, by their correct labels")
+                raise _projection_refused("projection", "the board fields cite only sources that the response itself cites, by their correct labels in square brackets")
         self._validate_last_days(db, matter, projection, reply_cites)
         for issue in projection.get("issues") or []:
             if not any(label[0] != "X" and self._stands_for(db, matter, label)["points_to"] not in ("NM's reply", "NM's question")
                        for point in labels.cited_in(issue["standing"]) for label in point.cites):
-                raise _projection_refused("issues", "each issue's standing cites at least one paper, message or law, not only NM's own replies or issues")
+                raise _projection_refused("issues", "each issue's standing cites at least one paper, message or law in square brackets, such as [D1.2], not only NM's own replies or issues; a label named without brackets is not a citation")
 
     def _validate_draft(self, db, matter, revision, words, draft):
         if not all(draft[field].strip() for field in ("document", "audience", "instrument", "blanks", "conflicts")):
@@ -534,7 +537,7 @@ class Conversation(Turns):
     def _record_review(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int,
                        words: str, form: str, lead_models: list[str], reader: str, setting: str,
                        step: str, mode: str, inspections: list[str], findings: str, supplied: list[str] | None = None,
-                       projection: dict | None = None) -> Answer:
+                       projection: dict | None = None, outcome: str = "pass", objections: list[dict] | None = None) -> Answer:
         row = self._owned_turn(db, account, turn)
         matter = row["matter"]
         if self._holds(row,hold) and self._registry()["faults"]:
@@ -563,10 +566,14 @@ class Conversation(Turns):
                 raise ValueError
             raw = json.loads(self._unlock(review["produced"], matter, "step", step, "produced"))
             decision = json.loads(raw["output"])
-            expected_decision = {"mode": mode, "outcome": "pass", "findings": findings}
+            expected_decision = {"mode": mode, "outcome": outcome, "findings": findings, "objections": objections or []}
             if "supplied" in decision:
                 expected_decision["supplied"] = supplied
             if raw["asks"] or decision != expected_decision:
+                raise ValueError
+            # DR-047: a reading that still holds the candidate back is recorded only as the turn's last, after the earlier ones held it.
+            released = holds(decision)
+            if released and self._held_readings(db, matter, turn, lead_round) < READINGS - 1:
                 raise ValueError
             kinds = set()
             exact_supplied = set()
@@ -614,13 +621,31 @@ class Conversation(Turns):
                 raise ValueError
         except (ValueError, TypeError, KeyError, IndexError):
             raise Failure("handover.refused", kind="ReviewMissing") from None
+        shown = open_objections(decision)
         evidence = json.dumps({"step": step, "inspections": inspections, "findings": findings, "lead_models": sorted(actual_leads),
-                               "mode": mode, "hold": hold, "supplied": sorted(eligible)})
+                               "mode": mode, "hold": hold, "supplied": sorted(eligible),
+                               **({"objections": shown} if shown else {}), **({"released": True} if released else {})})
         receipt = self._key.fingerprint("review", candidate, reader, setting, evidence)
         db.execute("INSERT INTO review_assessment VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                    (receipt, matter, turn, expected_revision, candidate, reader, setting,
                     self._lock(evidence, matter, turn, receipt), moment_now()))
         return {"receipt": receipt}
+
+    def _held_readings(self, db: sqlite3.Connection, matter: str, turn: str, lead_round: str) -> int:
+        """How many of the turn's other lead rounds had their candidate held back by the independent reading's decision."""
+        last: dict[str, tuple[int, str, bytes]] = {}
+        for one in db.execute("SELECT name, produced FROM step WHERE turn=? AND name LIKE ? AND state='done'", (turn, turn + "/review/%")):
+            _, role, round_name, number = one["name"].rsplit("/", 3)
+            if role == "review" and round_name != lead_round and number.isdecimal() and int(number) >= last.get(round_name, (0,))[0]:
+                last[round_name] = (int(number), one["name"], one["produced"])
+        held = 0
+        for _, name, produced in last.values():
+            # A round's last reading either asked for more or decided; a decision saved that cannot be read could never have let the
+            # round end, so it is not passed over here.
+            raw = json.loads(self._unlock(produced, matter, "step", name, "produced"))
+            decision = json.loads(raw["output"]) if not raw.get("asks") else None
+            held += bool(isinstance(decision, dict) and decision.get("outcome") in ("pass", "hold") and holds(decision))
+        return held
 
     def _issue_checked(self, db: sqlite3.Connection, *, review: str, question: bool = False,
                        projection: dict | None = None, **fields: Any) -> Answer:

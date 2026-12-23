@@ -9,6 +9,7 @@ from nm.gateway.cards import H29
 from nm.shared import clock, identifiers
 from nm.shared.cards import first_problem, label, many, one_of, optional, required, schema_of, words
 from nm.shared.failures import Failure, seen
+from nm.shared.projection import OBJECTIONS, READINGS, holds, open_objections
 from nm.shared.web_discovery import MODEL_CONTEXT
 
 
@@ -17,6 +18,7 @@ ASSESSMENT = {
     "outcome": required(one_of("pass", "hold"), "whether the candidate is supported with any explicit limitations"),
     "findings": required(words(), "actual inspected evidence, omissions, disagreements and reasons"),
     "supplied": optional(many(label("S")), "every cited supplied-law range independently read and qualified as eligible; empty when there is none"),
+    "objections": OBJECTIONS,
 }
 
 
@@ -32,7 +34,9 @@ class IndependentReader:
         self.protected = protected
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
-               projection=None):
+               projection=None, reading=1, earlier=None):
+        """`reading` counts this turn's readings, this one included; `earlier` is what the last reading held back, with its objections
+        (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them."""
         # DR-045 (the owner's word, 21 December 2026): a draft is read by its own model (Terra); all other work by Luna at extra high effort.
         setting = self.drafting if form == "draft" and self.drafting is not None else self.setting
         scope = dict(account=account, matter=matter)
@@ -72,6 +76,13 @@ class IndependentReader:
         # The date the lead is given (lead.py), so that the reader does not take a date the lead rightly relied on as unsupported.
         material.append(f"Today is {clock.today():%A, %d %B %Y}, in India.")
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
+        if earlier:
+            # DR-047: a later reading checks whether each earlier objection is put right, and the passages that changed.
+            before = set(_passages(earlier["words"]))
+            changed = [one for one in _passages(candidate) if one not in before]
+            material.append(f"This is reading {reading} of at most {READINGS}. Your earlier objections to the previous version:\n" +
+                            json.dumps(earlier["objections"], ensure_ascii=False))
+            material.append("Passages new or changed since that version:\n" + ("\n\n".join(changed) if changed else "None."))
         if projection and projection.get("comparison"):
             material.append("Independently compare the actual held publication for these earlier issues, including new uncited law. "
                             "Require actual search and original reading; distinguish checked unchanged and unexamined. No new advice.")
@@ -81,6 +92,10 @@ class IndependentReader:
                 examined = projection | {"outward": {**outward, "rendered": "Identical to the exact proposed response above."}}
             material.append("Proposed checked matter board, title, exact outward copy and other changes, for independent assessment with the response:\n" +
                             json.dumps(examined, sort_keys=True, ensure_ascii=False))
+        notes = self.store.notes_on_board(account=account, turn=turn)["notes"] if hasattr(self.store, "notes_on_board") else []
+        if notes:
+            material.append("Entries put on the matter board during this work, which the advocate sees as not yet reviewed until this response "
+                            "is saved. Assess them with the response:\n" + json.dumps(notes, ensure_ascii=False))
         rounds, inspections = [], []
 
         def save(step, state, **fields):
@@ -160,8 +175,9 @@ class IndependentReader:
                     raise ValueError
             except (ValueError, TypeError):
                 raise Failure("model.output_did_not_fit", kind="ReviewMissing") from None
-            if decision["outcome"] == "hold":
-                return {"findings": decision["findings"]}
+            held = holds(decision)
+            if held and reading < READINGS:
+                return {"findings": decision["findings"], "objections": open_objections(decision)}
             if self.store.open(**scope)["revision"] != revision:
                 return {"stale": "yes"}
             if self.store.renew(**about, hold=hold, seconds=120)["held"] != "yes":
@@ -174,12 +190,16 @@ class IndependentReader:
                                                    form=form, lead_models=sorted(lead_models), reader=response["model"],
                                                    setting=setting.version, step=step, mode=decision["mode"],
                                                    inspections=inspections, findings=decision["findings"], supplied=decision.get("supplied"),
-                                                   projection=projection)
+                                                   projection=projection, outcome=decision["outcome"], objections=decision["objections"])
             except Failure:
                 if self.store.open(**scope)["revision"] != revision:
                     return {"stale": "yes"}
                 if self.store.renew(**about, hold=hold, seconds=120)["held"] != "yes":
                     return None
                 raise
-            return receipt | {"setting": setting.version}
+            return receipt | {"setting": setting.version, **({"released": open_objections(decision)} if held else {})}
         raise Failure("turn.safety_stop")
+
+
+def _passages(words: str) -> list[str]:
+    return [one.strip() for one in words.split("\n\n") if one.strip()]

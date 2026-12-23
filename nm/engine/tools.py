@@ -13,7 +13,7 @@ from typing import Any
 from nm import records
 from nm.authority_sources.cards import ACTS, H19, H20, H22, JUDGMENTS
 from nm.checks.cards import H50
-from nm.matter_store.cards import H45
+from nm.matter_store.cards import H45, H90
 from nm.shared.cards import Card, schema_of
 from nm.shared.failures import Failure
 from nm.shared.web_discovery import LIMITATION
@@ -68,8 +68,12 @@ class Tools:
             self._all["reread_translation"] = Tool("reread_translation", H45, "reread_translation",
                 H45.uses("reread_translation", translations.reread_translation),
                 lambda asked: "Re-reading the translation at " + asked["label"], _rendering)
+        if translations is not None and hasattr(translations, "put_on_board"):
+            # DR-047: the board filled in steps while the lead works. The reader reads what was put; it puts nothing.
+            self._all["put_on_board"] = Tool("put_on_board", H90, "put_on_board", H90.uses("put_on_board", translations.put_on_board),
+                                             lambda asked: "Updating the matter board", _put)
         self.offered = [one.offered for one in self._all.values()]
-        self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45)]
+        self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45, H90)]
 
     def line(self, name: str, given: str) -> str | None:
         """What the advocate is told of it; nothing, where what was asked cannot be read."""
@@ -110,6 +114,8 @@ class Tools:
             raise
         if one.card is H45:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
+        if one.card is H90:
+            return Answer(one.told(asked, answer), (), True, "complete")
         if one.card is H50:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
         if one.card is H22:
@@ -126,6 +132,11 @@ class Tools:
             status = "complete" if shown else "missing"
         return Answer(one.told(asked, answer), tuple(passage["label"] for passage in shown), status == "complete",
                       status, answer["library"], coverage, tuple(answer.get("not_searched") or ()))
+
+
+def _put(asked: dict[str, Any], answer: dict[str, Any]) -> str:
+    return (f"On the board as entry {answer['put']} of this turn, marked not yet reviewed until your reviewed reply is saved: "
+            f"{asked['words']}")
 
 
 def _rendering(asked: dict[str, Any], answer: dict[str, Any]) -> str:

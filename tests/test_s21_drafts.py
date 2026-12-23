@@ -404,3 +404,17 @@ def test_s21_browser_m4_amendment_unsigned_then_confirmed(s21_papers, width, hei
         assert _rows(folder, "matters.db", "SELECT count(*) FROM review_assessment") == [(3,)]
         assert _outgoing(folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
         context.close()
+
+
+def test_a_revised_advice_that_marks_itself_as_reopening_is_saved_with_those_marks_set_aside():
+    """Live run of 22 December 2026: the lead marked a revised full advice as reopening the advocate's earlier message, twice,
+    and the turn paused. Only a renewed question uses those two fields, so on any other reply they are set aside."""
+    from nm.engine.lead import _fields
+    from standins.gateway import hand_in
+    handed = json.loads(hand_in("The notice is due by 2 January 2027 [M1].", form="full advice")) | {"reopens": "Earlier advice said 3 January.", "conflict": "M1"}
+    fields = _fields(json.dumps(handed))
+    assert fields["form"] == "full advice" and fields["reopens"] is None and fields["conflict"] is None
+    question = json.loads(hand_in("Which date did the bank's message arrive [M1]?", form="question")) | {"reopens": "M1", "conflict": None}
+    with pytest.raises(Failure) as told:
+        _fields(json.dumps(question))
+    assert told.value.field == "reopens"

@@ -141,7 +141,7 @@ def test_the_tools_are_described_by_their_cards_and_say_nothing_of_whose_matter_
     turn.run()
     tools = {one["name"]: json.loads(one["takes"]) for one in turn.model.given[0]["tools"]}
     assert set(tools) == {"search_the_library", "read_exactly", "calculate_arithmetic", "calculate_line_total", "calculate_window",
-                          "calculate_interest", "reread_translation"}
+                          "calculate_interest", "reread_translation", "put_on_board"}
     for takes in tools.values():
         assert takes["required"] == list(takes["properties"]) and not {"account", "matter", "turn", "step", "hold", "expected_revision"} & set(takes["properties"])
         assert all(one["description"] for one in takes["properties"].values())

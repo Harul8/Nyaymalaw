@@ -92,6 +92,7 @@ class Door:
         self.delete_pending = H85.provides("pending", self._delete_pending)
         self.send = H2.provides("send", self._send)
         self.export_file = H2.provides("export", self._export_file)
+        self.acknowledge = H2.provides("acknowledge", self._acknowledge)
         self._control_turn = H6.uses("control", H6.provides("control", H48.uses("control_in_view", parts.store.control_in_view)))
         self._compare_on_open=H69.uses("compare_on_open",H69.provides("compare_on_open",parts.store.plan_standing)) if hasattr(parts.store,"plan_standing") else None
         self.control = H2.provides("control", self._apply_control)
@@ -681,6 +682,11 @@ class Door:
             raise Failure("handover.refused",kind="ExportChanged")
         return sealed | {"caution":caution,"entry":number,**({"comparison_scope":[int(label[1:]) for label in source["comparison_scope"]]} if source.get("comparison_scope") else {})}
 
+    def _acknowledge(self, *, account, matter, browser, view, number):
+        self._parts.store.check_read_view(account=account, matter=matter, browser=browser, view=view)
+        return self._parts.store.acknowledge_objections(account=account, matter=matter, browser=browser, view=view, entry=f"M{number}",
+                                                        request=identifiers.new("request"))
+
     def _send(self, *, account: str, matter: str, words: str, request: str, expected_revision: int,
               answers: int | None = None, browser: str | None = None, view: str | None = None,
               effort: str = "medium") -> dict[str, Any]:
@@ -725,6 +731,7 @@ class Door:
     def _status(self, found, account, matter, view):
         return {
             **({"standing_change":found["standing_change"]} if found.get("standing_change") else {}),
+            **({"board_steps":found["board_steps"]} if found.get("board_steps") else {}),
             "view": view, "last": found["last"], "revision": found["revision"], "entry_last": found["entry_last"],
             "reset": found["reset"], "progress": found["progress"], "state": found["turn"], "ahead": found["ahead"],
             "control": self._parts.accounts.control_reference(account, matter, found["turn_id"]), "turn_change": found["turn_change"],
@@ -750,7 +757,8 @@ class Door:
                                        **({"incomplete": True} if one["draft"].get("incomplete") else {})}}
                             if one.get("draft") else {}),
                          **({"export_state": one["export_state"]} if one.get("export_state") else {}),
-                         **({"fault_held":True} if one.get("fault_held") else {})} for one in found["entries"]],
+                         **({"fault_held":True} if one.get("fault_held") else {}),
+                         **({"objections": _shown_objections(one["objections"])} if one.get("objections") else {})} for one in found["entries"]],
         }
 
     def _passage(self, *, account: str, matter: str, browser: str, view: str, number: int, source: int) -> dict[str, Any]:
@@ -760,6 +768,12 @@ class Door:
 
 #: Two characters that stand for nothing in any writing. Between them is the number of the source that a reply cites there.
 _OPENS, _CLOSES = "\ue000", "\ue001"
+
+
+def _shown_objections(objections: dict[str, Any]) -> dict[str, Any]:
+    """The objections as the page shows them: faults first, with no label in their words, since they come with no sources of their own."""
+    points = sorted(objections["points"], key=lambda one: one["weight"] != "must fix")
+    return objections | {"points": [one | {"about": _labels_left_out(one["about"]), "wrong": _labels_left_out(one["wrong"])} for one in points]}
 
 
 def _labels_left_out(words: str) -> str:
@@ -792,6 +806,8 @@ def _shown_board(board: dict[str, Any]) -> dict[str, Any]:
     board["questions"] = [shown(one, ("words",)) for one in board["questions"]]
     if board.get("situation"):
         board["situation"] = shown(board["situation"], ("stage", "urgent", "next", "missing"))
+    if board.get("in_steps"):
+        board["in_steps"] = [one | {"source": _to_its_reader(one["source"])} for one in board["in_steps"]]
     return board
 
 

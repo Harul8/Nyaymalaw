@@ -22,7 +22,7 @@ def independent(call):
         return asks(("search_the_library", {"looking_for": "notice ending lease in writing"}))
     if len(call["rounds"]) == 1:
         return asks(("read_exactly", {"act": "The Leases Act", "provision": "section 12"}))
-    return json.dumps({"mode": "full", "outcome": "pass", "findings": "Scripted synthetic review only; not legal evaluation."})
+    return json.dumps({"mode": "full", "outcome": "pass", "findings": "Scripted synthetic review only; not legal evaluation.", "objections": []})
 
 if __name__ == "__main__":
     sys.exit(program.run(worker.NAME, partial(worker.work, gateway=Scripted(takes=ONE_CALL_TAKES_SECONDS), library=LibraryStandIn,

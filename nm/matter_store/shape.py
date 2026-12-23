@@ -193,4 +193,15 @@ FEEDBACK_TABLES = (
 FEEDBACK_SHAPE = Shape("matters", 13, STANDING_SHAPE.tables + ";\n".join(FEEDBACK_TABLES) + ";\n")
 #: The effort the advocate chose for the lead's work on a turn (the owner's word, 21 December 2026). Older turns count as medium.
 EFFORT_TABLES = ("ALTER TABLE turn ADD COLUMN effort TEXT NOT NULL DEFAULT 'medium' CHECK(effort IN ('low','medium','high'))",)
-SHAPE = Shape("matters", 14, FEEDBACK_SHAPE.tables + ";\n".join(EFFORT_TABLES) + ";\n")
+EFFORT_SHAPE = Shape("matters", 14, FEEDBACK_SHAPE.tables + ";\n".join(EFFORT_TABLES) + ";\n")
+#: DR-047: the advocate's acknowledgement of a draft's open faults, before it may be downloaded; and what the lead puts on the board while
+#: it works, shown as not yet reviewed until its turn's reply is saved.
+REVIEW_LIMIT_TABLES = (
+    """CREATE TABLE objections_acknowledged (
+       matter TEXT NOT NULL REFERENCES matter, number INTEGER NOT NULL, at TEXT NOT NULL,
+       PRIMARY KEY (matter, number)) STRICT""",
+    """CREATE TABLE board_pending (
+       matter TEXT NOT NULL REFERENCES matter, turn TEXT NOT NULL REFERENCES turn, number INTEGER NOT NULL,
+       item BLOB NOT NULL, at TEXT NOT NULL, PRIMARY KEY (turn, number)) STRICT""",
+)
+SHAPE = Shape("matters", 15, EFFORT_SHAPE.tables + ";\n".join(REVIEW_LIMIT_TABLES) + ";\n")

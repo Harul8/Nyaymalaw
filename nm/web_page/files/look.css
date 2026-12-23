@@ -208,6 +208,19 @@ body.in-folder #send-told, body.in-folder #connection { display: none; }
 .source:hover { text-decoration-color: currentcolor; }
 .source[aria-current] { background: var(--blue-wash); }
 .withheld { padding: .1rem .4rem; border-radius: 5px; background: var(--red-wash); color: var(--red); }
+/* DR-047: what NM's independent reading left open, red for a fault and amber for a point to add. */
+.objections { margin: .5rem 0; display: flex; flex-direction: column; gap: .35rem; }
+.objections-heading { margin: 0; font-weight: 600; }
+.objections-heading.fault { color: var(--red); }
+.objections-heading.to-add { color: var(--amber); }
+.objections ul { margin: 0; padding: .55rem .9rem .55rem 1.8rem; border-radius: 8px; }
+.objections ul.fault { background: var(--red-wash); color: var(--red); border-left: 4px solid var(--red); }
+.objections ul.to-add { background: var(--amber-wash); color: var(--amber); border-left: 4px solid var(--amber); }
+.reply.held-copy { user-select: none; -webkit-user-select: none; }
+.board-step .step-mark { display: inline-block; margin: .2rem 0; padding: .05rem .45rem; border-radius: 5px; font-size: .8rem;
+  background: var(--amber-wash); color: var(--amber); }
+.board-step .step-mark.unverified { background: var(--red-wash); color: var(--red); }
+.board-step-quote { color: var(--ink-soft); font-size: .85rem; }
 
 /* ------------------------------------------------------------------------------------------------------------- the reading pane --- */
 #reading { position: fixed; z-index: 2; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; width: min(32rem, 100vw);

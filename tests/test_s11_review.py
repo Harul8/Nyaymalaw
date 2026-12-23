@@ -22,8 +22,9 @@ SEARCH = asks(("search_the_library", {"looking_for": "notice ending lease in wri
 OPEN = asks(("read_exactly", {"act": "The Leases Act", "provision": "section 12"}))
 
 
-def decision(mode, outcome="pass", findings="Original evidence inspected. The limitations are explicit."):
-    return json.dumps(dict(mode=mode, outcome=outcome, findings=findings))
+def decision(mode, outcome="pass", findings="Original evidence inspected. The limitations are explicit.", objections=()):
+    """A stand-in reader's decision. DR-047: a hold that names no objection holds as one fault to put right."""
+    return json.dumps(dict(mode=mode, outcome=outcome, findings=findings, objections=list(objections)))
 
 
 def _engine(store, lead, reader, library=None):
@@ -305,29 +306,151 @@ def test_s11_continue_after_a_misfit_pause_makes_a_new_round_instead_of_replayin
     assert "could not be used" in json.dumps(turn.model.given[-1]["rounds"])
 
 
-@pytest.mark.parametrize("carry_on", ["continue", "message"])
-def test_s11_when_corrections_run_out_the_findings_are_shown_and_the_work_can_carry_on(carry_on):
-    """The independent reading holds the reply back more often than NM corrects: the work pauses, and what the reading found is given
-    with the paused matter instead of being lost. Continue, or the advocate's next message, starts a new round that is told the findings
-    (and reads the message); the reading then passes it, and the findings go."""
-    held = "The notice period is counted from the wrong day [M1]. Count it again from receipt."
-    turn = Turn(in_order(*(hand_in(f"Draft answer {n}.") for n in (1, 2, 3)), hand_in("Corrected: the notice period runs from receipt.")))
-    reader = Scripted(in_order(*(step for _ in range(3) for step in (SEARCH, OPEN, decision("full", "hold", held))),
-                               SEARCH, OPEN, decision("full")), identity="stand-in-review")
-    with pytest.raises(Failure) as limit:
-        _engine(turn.store, turn.model, reader).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
-    assert limit.value.kind == "ReviewMissing" and len(turn.model.given) == 3
-    _paused(turn, limit.value)
-    shown = turn.page()
-    assert shown["turn"] == "paused" and shown["findings"] == held
-    if carry_on == "continue":
-        assert turn.store.continue_(account=turn.account, matter=turn.matter, request=identifiers.new("request"))["state"] == "waiting"
-    else:
-        turn.write("Please count it from the day the notice was received.")
+FAULT = {"weight": "must fix", "about": "The notice period", "wrong": "It is counted from the wrong day [M1]; count it from receipt."}
+TO_ADD = {"weight": "should add", "about": "Remedies", "wrong": "The alternative of monthly interest is not covered."}
+
+
+def _run(turn, reader):
+    return _engine(turn.store, turn.model, reader).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
+
+
+def test_s11_dr047_after_three_readings_the_reply_is_shown_with_its_open_objections():
+    """DR-047 (22 December 2026) replaces DR-045's pause: then, a reading that still held the reply after two corrections paused the
+    work and showed only its findings, and Continue began two corrections afresh. Now a reply is read three times at most; the lead is
+    given each reading's objections to put right, a later reading is given its earlier objections and what changed, and after the third
+    the reply is saved with what is still open, faults and points to add. No fourth reading is made."""
+    held = decision("full", "hold", "The period is miscounted.", objections=[FAULT])
+    turn = Turn(in_order(*(hand_in(f"Answer {n}: the notice is in time.") for n in (1, 2, 3))))
+    reader = Scripted(in_order(SEARCH, OPEN, held, SEARCH, OPEN, held, SEARCH, OPEN,
+                               decision("full", "hold", "Still miscounted.", objections=[FAULT, TO_ADD])), identity="stand-in-review")
+    assert _run(turn, reader) == {"saved": "yes", "entry": "M2"}
+    assert len(turn.model.given) == 3 and len(reader.given) == 9
+    told = json.dumps(turn.model.given[1]["rounds"], ensure_ascii=False)
+    assert "The notice period (must fix)" in told and "count it from receipt" in told
+    second = json.dumps(reader.given[3]["material"], ensure_ascii=False)
+    assert "This is reading 2 of at most 3" in second and "count it from receipt" in second and "Answer 2: the notice is in time." in second
+    shown = turn.page()["entries"][-1]
+    assert shown["words"] == "Answer 3: the notice is in time." and shown["objections"]["open"] is True
+    assert [one["weight"] for one in shown["objections"]["points"]] == ["must fix", "should add"]
+    assert "findings" not in turn.page() and turn.page()["turn"] == "done"
+
+
+def test_s11_dr047_continue_does_not_renew_the_readings():
+    """Two readings hold the reply; the lead then hands in nothing usable twice and the work pauses. Continue replays the two readings
+    from their saved steps, so the next reading is the third and last: the reply is shown with its fault rather than read again."""
+    held = decision("full", "hold", "The period is miscounted.", objections=[FAULT])
+    turn = Turn(in_order(hand_in("Answer 1."), hand_in("Answer 2."), "not a reply", "still not a reply", hand_in("Answer 3.")))
+    reader = Scripted(in_order(*(step for _ in range(3) for step in (SEARCH, OPEN, held))), identity="stand-in-review")
+    with pytest.raises(Failure) as misfit:
+        _run(turn, reader)
+    assert misfit.value.code == "model.output_did_not_fit" and len(reader.given) == 6
+    _paused(turn, misfit.value)
+    assert turn.store.continue_(account=turn.account, matter=turn.matter, request=identifiers.new("request"))["state"] == "waiting"
     turn.claim()
-    saved = _engine(turn.store, turn.model, reader).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
-    assert saved["entry"] == ("M2" if carry_on == "continue" else "M3") and len(turn.model.given) == 4
-    asked = json.dumps(turn.model.given[-1]).lower()
-    assert "counted from the wrong day" in asked
-    assert ("count it from the day the notice was received" in asked) == (carry_on == "message")
-    assert "findings" not in turn.page()
+    assert _run(turn, reader)["entry"] == "M2" and len(reader.given) == 9
+    assert turn.page()["entries"][-1]["objections"]["open"] is True
+
+
+def test_s11_dr047_a_point_to_add_alone_never_holds_the_reply():
+    """The reader holds the reply for an omission only: it is shown at the first reading, with the point in amber and nothing open."""
+    turn = Turn(in_order(hand_in("The claim is in time.")))
+    reader = Scripted(in_order(SEARCH, OPEN, decision("full", "hold", "An alternative is not covered.", objections=[TO_ADD])),
+                      identity="stand-in-review")
+    assert _run(turn, reader)["entry"] == "M2" and len(turn.model.given) == 1
+    shown = turn.page()["entries"][-1]["objections"]
+    assert shown == {"points": [TO_ADD]}
+
+
+def test_s11_dr047_the_store_refuses_a_held_reply_before_the_last_reading():
+    """The release is the store's to check, not the engine's word: a reading that holds the reply is refused as its record while the
+    turn's earlier readings have not held it twice."""
+    turn = Turn(in_order(hand_in("The claim is in time.")))
+    reader = Scripted(in_order(SEARCH, OPEN, decision("full", "hold", "Miscounted.", objections=[FAULT])), identity="stand-in-review")
+    engine = _engine(turn.store, turn.model, reader)
+    from nm.engine import review
+    original = review.READINGS
+    review.READINGS = 1  # an engine that would release at once
+    try:
+        with pytest.raises(Failure) as refused:
+            engine.run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
+    finally:
+        review.READINGS = original
+    assert (refused.value.code, refused.value.kind) == ("handover.refused", "ReviewMissing")
+
+
+def _held_three_times(*answers, form_answer=None):
+    held = decision("full", "hold", "The period is miscounted.", objections=[FAULT])
+    return Scripted(in_order(*(step for _ in range(3) for step in (SEARCH, OPEN, held))), identity="stand-in-review")
+
+
+def test_s11_dr047_a_draft_shown_with_a_fault_open_is_downloaded_only_after_the_advocate_says_they_read_it():
+    """A draft still faulted after its third reading is saved with the fault in red. It is refused for download until the advocate
+    acknowledges the red points; an acknowledgement is refused where there is nothing open, and a second one changes nothing."""
+    from tests.test_s21_drafts import proposed
+    words = "## Demand notice\nTo the drawer\nPlease pay the outstanding 24,000 credits.\nReceipt date: [TO CONFIRM]"
+    turn = Turn(in_order(proposed(words), proposed(words.replace("pay", "settle")), proposed(words.replace("pay", "clear"))),
+                words="Draft a demand for 24,000 credits. No receipt date appears in the record.")
+    assert _run(turn, _held_three_times())["entry"] == "M2"
+    scope = dict(account=turn.account, matter=turn.matter)
+    shown = turn.page()["entries"][-1]
+    assert shown["objections"]["open"] is True and "acknowledged" not in shown["objections"]
+    with pytest.raises(Failure) as held:
+        turn.store.export_source(**scope, entry="M2")
+    assert held.value.kind == "ObjectionsOpen"
+    browser = "a" * 64
+    view = turn.store.view_open(**scope, browser=browser, operation=identifiers.new("request"))["view"]
+    with pytest.raises(Failure) as nothing:
+        turn.store.acknowledge_objections(**scope, browser=browser, view=view, entry="M1", request=identifiers.new("request"))
+    assert nothing.value.kind == "NoOpenObjections"
+    for _ in range(2):
+        assert turn.store.acknowledge_objections(**scope, browser=browser, view=view, entry="M2",
+                                                 request=identifiers.new("request")) == {"acknowledged": "yes"}
+    assert turn.page()["entries"][-1]["objections"]["acknowledged"] is True
+    assert turn.store.export_source(**scope, entry="M2")["draft"] is True
+
+
+def test_s11_dr047_a_reply_that_is_not_a_draft_downloads_with_its_open_points_in_it():
+    turn = Turn(in_order(*(hand_in(f"Answer {n}: the notice is in time.") for n in (1, 2, 3))))
+    assert _run(turn, _held_three_times())["entry"] == "M2"
+    text = turn.store.export_source(account=turn.account, matter=turn.matter, entry="M2")["text"]
+    assert text.startswith("Not cleared by NM's independent reading.") and "Red: The notice period." in text
+    assert text.rstrip().endswith("Answer 3: the notice is in time.")
+
+
+QUOTED = {"text": "my client still sue", "source": "M1"}
+
+
+def _board(turn):
+    """The board as a freshly opened page of this matter is given it."""
+    browser = __import__("secrets").token_hex(32)
+    view = turn.store.view_open(account=turn.account, matter=turn.matter, browser=browser, operation=identifiers.new("request"))["view"]
+    return turn.store.open_in_view(account=turn.account, matter=turn.matter, browser=browser, view=view)["board"]
+
+
+def test_s11_dr047_the_board_fills_in_steps_and_entries_settle_with_the_reviewed_reply():
+    """The lead puts an entry on the board with its tool before it hands in; the entry is shown as not yet reviewed while the turn works,
+    the reader is given it, and once the reviewed reply is saved it stands settled. An entry whose quote the source does not write is
+    refused to the lead, who goes on."""
+    note = {"kind": "fact", "words": "The client wants to know whether a suit is still possible.", "quote": QUOTED}
+    wrong = note | {"quote": {"text": "my client may not sue", "source": "M1"}}
+    turn = Turn(in_order(asks(("put_on_board", note)), asks(("put_on_board", wrong)), hand_in("Yes, the suit is in time.")))
+    reader = Scripted(in_order(decision("neutral")), identity="stand-in-review")
+    assert turn.store.notes_on_board(account=turn.account, turn=turn.turn) == {"notes": []}
+    assert _run(turn, reader)["entry"] == "M2"
+    told = json.dumps(turn.model.given[-1]["rounds"], ensure_ascii=False)
+    assert "marked not yet reviewed" in told and "not written in exactly those words" in told
+    assert "Entries put on the matter board during this work" in json.dumps(reader.given[0]["material"], ensure_ascii=False)
+    steps = _board(turn)["in_steps"]
+    assert [(one["words"], one["status"], one["quote"]) for one in steps] == [(note["words"], "settled", QUOTED["text"])]
+
+
+def test_s11_dr047_an_entry_shows_as_not_yet_reviewed_while_the_turn_works_and_unverified_after_a_release_with_a_fault():
+    turn = Turn(in_order(*(hand_in(f"Answer {n}.") for n in (1, 2, 3))))
+    note = {"kind": "dispute", "words": "Whether the suit is in time", "quote": QUOTED}
+    assert turn.store.put_on_board(account=turn.account, turn=turn.turn, hold=turn.hold, **note) == {"put": 1}
+    assert turn.store.put_on_board(account=turn.account, turn=turn.turn, hold=turn.hold, **note) == {"put": 1}
+    assert _board(turn)["in_steps"][0]["status"] == "not yet reviewed"
+    with pytest.raises(Failure):
+        turn.store.put_on_board(account=turn.account, turn=turn.turn, hold=turn.hold + 1, **note)
+    assert _run(turn, _held_three_times())["entry"] == "M2"
+    assert _board(turn)["in_steps"][0]["status"] == "unverified"

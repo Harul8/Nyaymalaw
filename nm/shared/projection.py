@@ -5,7 +5,47 @@ import json
 import calendar
 import re
 from datetime import date, timedelta
+from nm.shared.cards import group, many, one_of, required, words
 from nm.shared.outward import omission_note
+
+#: DR-047: a reply is read independently three times at most in one turn, the first reading and two after corrections; Continue does not
+#: renew them. After the third, the reply is shown with the reader's open objections.
+READINGS = 3
+#: An objection's weight. A fault to put right holds the reply and is shown in red; a point to add is shown in amber and holds nothing.
+MUST, SHOULD = "must fix", "should add"
+OBJECTION = group(
+    weight=required(one_of(MUST, SHOULD), "must fix: a wrong date, section or fact, or a contrary authority not dealt with; should add: an "
+                                          "angle or remedy not covered"),
+    about=required(words(), "the point or passage it concerns"),
+    wrong=required(words(), "what is wrong or missing, and why"))
+OBJECTIONS = required(many(OBJECTION),
+                      "each open objection; none when the candidate stands; a gap the candidate already states is not an objection")
+
+
+def holds(decision: dict) -> bool:
+    """Whether a reader's decision holds the candidate back: a fault to put right, or a hold that names no objection. A point to add alone
+    never holds (DR-047)."""
+    objections = decision.get("objections") or []
+    return any(one["weight"] == MUST for one in objections) or (decision["outcome"] == "hold" and not objections)
+
+
+def open_objections(decision: dict) -> list[dict]:
+    """The objections a reply is shown with: those the reader gave, or its findings as one fault where it held and named none."""
+    objections = [dict(one) for one in decision.get("objections") or []]
+    if decision["outcome"] == "hold" and not objections:
+        objections = [{"weight": MUST, "about": "NM's independent reading", "wrong": decision["findings"]}]
+    return objections
+
+
+def objections_text(objections: list[dict], released: bool) -> str:
+    """The objections as words, for a download: faults first."""
+    if not objections:
+        return ""
+    heading = ("Not cleared by NM's independent reading. These points are still open:" if released
+               else "NM's independent reading suggests adding:")
+    lines = [f"- {'Red' if one['weight'] == MUST else 'Amber'}: {one['about']}. {one['wrong']}"
+             for one in sorted(objections, key=lambda one: one["weight"] != MUST)]
+    return heading + "\n" + "\n".join(lines)
 
 
 def folder_use_text(uses: list[dict] | None) -> str:

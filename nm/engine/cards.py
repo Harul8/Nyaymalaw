@@ -24,7 +24,7 @@ HAND_IN = {
     "reply": required(words(), "Your reply to the advocate, in your own words."),
     "form": required(one_of(*FORMS), "What kind of reply it is."),
     "name": optional(words(), "With your first reply in a matter: a few words the advocate will know the matter by. Otherwise null."),
-    "reopens": optional(label("M"), "Only for a question about an earlier answered premise with a genuinely new conflict."),
-    "conflict": optional(label("M"), "For such a renewed question: cite the later advocate message creating the conflict in the question itself."),
+    "reopens": optional(label("M"), "Question form only: the label alone of NM's earlier answered question whose premise a genuinely new message conflicts with; none in any other form, including when revising earlier advice."),
+    "conflict": optional(label("M"), "Question form only, with reopens: the label alone of the later advocate message creating the conflict, also cited in the question itself; none in any other form."),
     "projection": CHECKED_PROJECTION,
 }

@@ -755,6 +755,29 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             return result
         return await run_sync(lambda: answer(request,"H2 export",60,render,change=True,need="reading"))
 
+    @router.post("/api/matters/{matter}/entries/{number}/acknowledge")
+    async def acknowledge(request: Request, matter: str, number: int) -> Response:
+        """DR-047: the advocate has read a draft's open faults."""
+        if request.headers.get("content-type", "").split(";",1)[0] != "application/json":
+            return Response(status_code=415)
+        raw = bytearray()
+        async for part in request.stream():
+            if len(raw)+len(part)>4096:
+                return Response(status_code=413)
+            raw.extend(part)
+        def apply(account):
+            try:
+                given = json.loads(raw,object_pairs_hook=_unique_fields)
+                if not isinstance(given,dict) or set(given)!={"version","view"}:
+                    raise ValueError
+            except (ValueError,RecursionError):
+                raise Failure("handover.refused") from None
+            session = request.cookies[SESSION]
+            scoped = door.view_fields(session,given)
+            door.verify_read(session,dict(account=account,matter=matter,browser=scoped["browser"],view=scoped["view"]))
+            return door.acknowledge(account=account,matter=matter,number=number,**scoped)
+        return await run_sync(lambda: answer(request,"H2 acknowledge",5,apply,change=True,need="new"))
+
     @router.get("/api/matters/{matter}/feedback/source")
     def feedback_source(request: Request, matter: str, entry: str) -> Response:
         def read(account):

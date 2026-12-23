@@ -197,8 +197,44 @@ function showEntry(entry) {
       if (entry.draft.previous) whose.append(" · ", boardLink(`Open draft M${entry.draft.previous}`, entry.draft.previous));
     }
     reply.append(laidOut(entry.words, entry.sources, (source, button) => read(entry.number, source, button)));
-    one.append(whose, reply);
-    if (entry.fault_held) {
+    // DR-047: what NM's independent reading raised and the reply was shown with. A draft with a fault still open is not to be sent, and is
+    // neither copied nor downloaded until the advocate says they have read the red points.
+    const objections = entry.objections, faults = (objections?.points || []).filter((point) => point.weight === "must fix");
+    const heldCopy = Boolean(entry.draft && objections?.open && faults.length && !objections.acknowledged);
+    one.append(whose);
+    if (objections) one.append(objectionsShown(entry, objections, faults, heldCopy));
+    if (heldCopy) {
+      reply.classList.add("held-copy");
+      reply.addEventListener("copy", (event) => event.preventDefault());
+    }
+    one.append(reply);
+    if (heldCopy) {
+      const status = made("p", "", "told");
+      status.setAttribute("role", "status");
+      const seen = made("button", "I have read the red points", "text-button");
+      seen.type = "button";
+      seen.onclick = async () => {
+        const view = page.view, matter = page.matter;
+        seen.disabled = true;
+        try {
+          await ask(`/api/matters/${matter}/entries/${entry.number}/acknowledge`, {version: COMMAND_VERSION, view});
+          if (page.view !== view || page.matter !== matter || !one.isConnected) return;
+          const after = one.nextSibling;
+          one.remove();
+          showEntry({...entry, objections: {...objections, acknowledged: true}});
+          const shown = at(`entry-${entry.number}`);
+          at("conversation").insertBefore(shown, after);
+          shown.tabIndex = -1;
+          shown.focus({preventScroll: true});
+        } catch (error) {
+          status.textContent = error.told || error.message || "That could not be recorded. Retry.";
+          seen.disabled = false;
+        }
+      };
+      const held = made("div", undefined, "export-controls");
+      held.append(made("p", "Copy and download open once you say you have read the red points.", "told"), seen, status);
+      one.append(held);
+    } else if (entry.fault_held) {
       one.append(made("p","Earlier work needs checking after a product fault. Do not rely on it or download it as current.","told"));
       const notice=made("button","Review product notices","text-button"); notice.type="button";
       notice.onclick=()=>showFaultNotices(); one.append(notice);
@@ -247,6 +283,31 @@ function showEntry(entry) {
     }
   }
   at("conversation").append(one);
+}
+
+function objectionsShown(entry, objections, faults, heldCopy) {
+  const block = made("div", undefined, "objections");
+  block.setAttribute("role", "note");
+  const toAdd = objections.points.filter((point) => point.weight !== "must fix");
+  const list = (points, name) => {
+    const items = made("ul", undefined, name);
+    for (const point of points) {
+      const item = made("li");
+      item.append(made("strong", point.about + ". "), point.wrong);
+      items.append(item);
+    }
+    return items;
+  };
+  if (faults.length) {
+    const opening = objections.open
+      ? (entry.draft ? "Do not send until the red points are resolved. NM's independent reading did not clear this draft after three readings:"
+                     : "Not cleared by NM's independent reading after three readings. These points are still open:")
+      : "NM's independent reading raised:";
+    block.append(made("p", opening, "objections-heading fault"), list(faults, "fault"));
+  }
+  if (toAdd.length) block.append(made("p", "NM's independent reading suggests adding:", "objections-heading to-add"), list(toAdd, "to-add"));
+  if (heldCopy) block.classList.add("held");
+  return block;
 }
 
 function boardLink(words, number) {
@@ -336,6 +397,24 @@ function showBoard(board) {
     }
     return row;
   }), "board-last-days");
+  // DR-047: what NM put on the board as it read and worked, before its reply. Each entry shows the words it rests on and where they are
+  // written; it is marked until NM's independent reading has read the reply it belongs to.
+  const kinds = {"party": "Party", "paper": "Paper", "date": "Date", "amount": "Amount", "fact": "Fact", "dispute": "Dispute",
+                 "last day": "Last day"};
+  section("From the papers and the work so far", (board.in_steps ?? []).map(one => {
+    const row = made("li", undefined, "board-step");
+    row.append(made("strong", (kinds[one.kind] ?? "Entry") + " · "), one.words);
+    if (one.day) {
+      const day = new Date(one.day + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+      row.append(" · ", made("strong", day));
+    }
+    if (one.status !== "settled") {
+      row.append(made("p", one.status === "unverified" ? "Unverified: NM's independent reading left a fault open in that reply"
+                                                         : "Not yet reviewed", one.status === "unverified" ? "step-mark unverified" : "step-mark"));
+    }
+    row.append(made("p", `“${one.quote}” · ${one.source}`, "board-step-quote"));
+    return row;
+  }), "board-in-steps");
   const selected = answerDrafts.get(page.shown);
   if (selected && !board.questions.some(one => one.number === selected) && !pendingMessages.has(page.shown)) {
     answerDrafts.delete(page.shown);
@@ -639,6 +718,7 @@ function take(news) {
   }
   showBoard(news.board);
   page.standingChange = news.standing_change;
+  page.boardSteps = news.board_steps;
   const historical=new Map();
   const assessment=news.standing;
   if (assessment?.state==="pending" || assessment?.state==="held") {
@@ -1203,7 +1283,8 @@ function follow(after = page.last) {
       if (!news.reset && news.last <= page.last) return;
       // Work that has just paused is read again in full: what NM's independent check found comes with the matter, never with progress.
       const paused = news.state === "paused" && page.turnState !== "paused";
-      if (news.reset || paused || news.entry_last !== page.entryLast || news.standing_change !== page.standingChange) {
+      if (news.reset || paused || news.entry_last !== page.entryLast || news.standing_change !== page.standingChange ||
+          news.board_steps !== page.boardSteps) {
         const found = await readWorkspace(matter, view, news.reset ? 0 : page.contentLast);
         if (active() && found) take(found);
         if (active()) showMatters().catch(() => {});

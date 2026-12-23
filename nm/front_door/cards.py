@@ -140,6 +140,10 @@ H2 = Card(
          "comparison_scope": optional(many(whole_number(1)), "exact earlier work scope of this comparison")}),
      "feedback_preview": H8.tasks["feedback_preview"],
      "feedback_commit": H8.tasks["feedback_commit"],
+     # DR-047: the advocate has read a draft's open faults, so it may be downloaded and copied.
+     "acknowledge": Task("Record that the advocate has read a reply's open faults.",
+          {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS, "number": required(whole_number(1), "the reply")},
+          {"acknowledged": required(one_of("yes"), "recorded")}),
      "control": Task("Apply the observed Stop or Continue.",
           {**{name: field for name, field in TURN_COMMAND.items() if name != "turn"}, **BOUND_VIEW_FIELDS,
            "control": required(fingerprint(), "the opaque current control reference")},
@@ -172,6 +176,12 @@ _entry = {
                             incomplete=optional(yes_or_no(), "incomplete checked draft")), "checked draft history"),
     "export_state": optional(one_of("ready", "separate", "held"), "ordinary reply outward projection"),
     "fault_held":optional(yes_or_no(),"earlier work affected by a product fault"),
+    "objections": optional(group(points=required(many(group(weight=required(one_of("must fix", "should add"), "red or amber"),
+                                                            about=required(words(), "what it concerns"),
+                                                            wrong=required(words(), "what is wrong or missing"))), "the points"),
+                                 open=optional(yes_or_no(), "shown after the last reading with these open"),
+                                 acknowledged=optional(yes_or_no(), "open faults acknowledged")),
+                           "what NM's independent reading raised with this reply (DR-047)"),
 }
 
 _status = {
@@ -184,6 +194,7 @@ _status = {
     "state": required(one_of(*_TURN), "current work state"),
     "control": required(fingerprint(), "opaque current control reference"),
     "standing_change": optional(whole_number(1),"safe comparison cursor"),
+    "board_steps": optional(whole_number(1),"entries put on the board while NM works (DR-047)"),
     "turn_change": required(whole_number(1), "the observed control position"),
     "ahead": required(whole_number(), "turns waiting ahead"),
     "told": optional(words(), "safe reason for pause"),

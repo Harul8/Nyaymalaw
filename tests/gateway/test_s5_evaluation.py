@@ -442,7 +442,7 @@ def test_s5_browser_evaluation_held_then_scoped_approval(disk, marker, adapter_t
     monkeypatch.setattr(adapter, "result", lambda: result)
     reader = (AdapterB if adapter_type is AdapterA else AdapterA)(book._database)
     assessment = reader.result() | {"output": json.dumps(dict(mode="neutral", outcome="pass",
-                                        findings="A request to identify and obtain a missing record; no substantive conclusion."))}
+                                        findings="A request to identify and obtain a missing record; no substantive conclusion.", objections=[]))}
     monkeypatch.setattr(reader, "result", lambda: assessment)
     with _served(accounts, kept, store) as address, sync_playwright() as play, play.chromium.launch() as browser:
         context, page, outside, errors = browser_sign_in(address, browser)

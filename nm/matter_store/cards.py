@@ -8,6 +8,7 @@ from __future__ import annotations
 from nm.authority_sources.cards import ADMISSION_FIELDS, ADMISSION_RESULT, SUPPLIED_PASSAGE
 from nm.shared.folder_style import PURPOSES, STYLE
 from nm.shared.feedback import FEEDBACK_PROJECTION
+from nm.shared.projection import OBJECTION, OBJECTIONS
 from nm.shared.cards import (Card, Task, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
                              required, step_name, whole_number, words, written_as, yes_or_no)
 
@@ -157,7 +158,12 @@ _send_task = Task("Saves the message, and either adds it to the matter's open tu
 H3 = Card(
     "H3", "Add to the conversation", "matter store", "front door",
     "Save what the advocate sent. The message and its turn are saved together, so neither is ever without the other.",
-    {**VIEW_COMMANDS, **PAPER_COMMANDS, "send": _send_task, "send_in_view": Task(_send_task.does, takes={**_send_task.takes, **BOUND_VIEW_FIELDS}, gives=_send_task.gives)},
+    {**VIEW_COMMANDS, **PAPER_COMMANDS, "send": _send_task, "send_in_view": Task(_send_task.does, takes={**_send_task.takes, **BOUND_VIEW_FIELDS}, gives=_send_task.gives),
+     # DR-047: a draft shown with open faults is downloaded and copied only after the advocate acknowledges them.
+     "acknowledge_objections": Task("Record that the advocate has read a reply's open faults.",
+          takes={"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS, "entry": required(label("M"), "the reply"),
+                 "request": _request},
+          gives={"acknowledged": required(one_of("yes"), "recorded")})},
     failures=ALWAYS + PAPER_FAILURES, side_effects="The entry and its turn are saved", bound=1, version=3)
 
 H23 = Card(
@@ -490,6 +496,10 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
                                   incomplete=optional(yes_or_no(), "deliberate omission of a required item")), "this checked draft's history"),
              export_state=optional(one_of("ready", "separate", "held"), "ordinary reply outward projection"),
              fault_held=optional(yes_or_no(),"withdrawn contributor: earlier work needs review"),
+             objections=optional(group(points=required(many(OBJECTION), "the independent reading's objections, faults and points to add"),
+                                       open=optional(yes_or_no(), "shown after the last reading with these still open (DR-047)"),
+                                       acknowledged=optional(yes_or_no(), "the advocate has acknowledged its open faults")),
+                                 "what the independent reading raised that the reply was shown with"),
              cites=required(many(group(label=required(label("M", "P", "J", "X", "C", "D", "S"), "the label"),
                                        called=required(words(), "where it points, as it is named to a reader"))),
                             "what a reply of NM's cites, each once"))), "the entries, in order"),
@@ -497,6 +507,7 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
          "turn": required(one_of(*_STATES), "the latest turn's state"),
          "turn_id": _turn,
          "standing_change": optional(whole_number(1), "non-content comparison cursor"),
+         "board_steps": optional(whole_number(1), "how many entries the lead has put on the board (DR-047)"),
          "turn_change": required(whole_number(1), "the observed control position"),
          "code": optional(failure_code(), "why it is paused"),
          "findings": optional(words(), "what NM's independent reading last found, while the work it held back is paused"),
@@ -512,7 +523,7 @@ READ_SCOPE = {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS}
 PAPERS_READ = r"Reading your papers: [0-9]{1,4} of [0-9]{1,4}"
 SAFE_PROGRESS = ("Reading what you wrote", "Reading what you have added", "Searching the law", "Reading the law",
                  "Reading the judgment", "Reading more around a passage it found", "Checking the calculation",
-                 "Putting right what NM's own checks found in the reply", "NM is at work")
+                 "Putting right what NM's own checks found in the reply", "Updating the matter board", "NM is at work")
 #: One safe progress line: a fixed one, or how far NM has read the papers (DR-046). The front door checks the same.
 SAFE_LINE = either(one_of(*SAFE_PROGRESS), written_as("how far NM has read the papers", PAPERS_READ))
 READ_STATUS = {name: field for name, field in _H7_TASKS["open"].gives.items() if name not in ("name", "entries", "progress", "findings")} | {
@@ -551,6 +562,13 @@ BOARD = group(
     gaps=PAPER_PAGES.gives["gaps"],
     papers_held=required(yes_or_no(), "whether original documentary coverage is unavailable"),
     missing_revision=optional(whole_number(1), "acknowledged text revision missing after recovery"),
+    in_steps=optional(many(group(kind=required(words(), "party, paper, date, amount, fact, dispute or last day"),
+                                 words=required(words(), "the entry"),
+                                 quote=required(words(), "the exact words it rests on"),
+                                 source=required(words(), "where they are written, as named to a reader"),
+                                 status=required(one_of("not yet reviewed", "settled", "unverified"), "how far it has been read"),
+                                 day=optional(words(), "a last day, counted by code"))),
+                      "what the lead put on the board while it worked (DR-047)"),
 )
 H7 = Card(
     "H7", "Matters and the board", "matter store", "front door",
@@ -595,7 +613,7 @@ H16 = Card(
 
 FORMS = ("read-back", "short answer", "full advice", "chronology", "draft", "brief", "hearing note", "draft examination", "question")
 
-COMPARISON_POINT = group(entry=required(label("M"), "earlier saved work"),topic=optional(words(),"distinct issue within the work"),
+COMPARISON_POINT = group(entry=required(label("M"), "the label of an earlier saved reply of NM's; none when NM has saved no reply"),topic=optional(words(),"distinct issue within the work"),
     state=required(one_of("changed","unchanged","unexamined"), "actually checked effect or unexamined"),
     reason=required(words(), "what changed, basis, or what is still unexamined"),
     action=required(words(), "urgent consequence or next check, empty if none"),
@@ -718,8 +736,10 @@ H68 = Card(
         "findings": required(words(), "reader's actual reason and findings"),
         "supplied": optional(many(label("S")), "each cited supplied range independently established as eligible authority"),
         "projection": CHECKED_PROJECTION,
+        "outcome": required(one_of("pass", "hold"), "the reader's own outcome"),
+        "objections": OBJECTIONS,
     }, gives={"receipt": required(fingerprint(), "scoped assessment receipt")})},
-    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=6)
+    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=7)
 
 H28 = Card(
     "H28", "Save a step", "matter store", "the engine and the turn runner",
@@ -943,4 +963,29 @@ H89=Card("H89","Fault owner status","matter store","owner console","One fault's 
          "limit":optional(whole_number(1,100),"bounded page")},
         {"summary":required(words(),"opaque notice rows and provisional or complete counts")})},
     failures=ALWAYS,side_effects="No matter content",bound=30)
-ALL = (H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)
+# DR-047 (the owner's word, 22 December 2026): the board is filled in steps. While it works, the lead puts what the papers show, a dispute
+# or a last day on the board; each entry is checked as it comes, and is shown as not yet reviewed until the turn's reviewed reply is saved.
+BOARD_NOTE_FIELDS = dict(
+    kind=required(one_of("party", "paper", "date", "amount", "fact", "dispute", "last day"), "what sort of entry it is"),
+    words=required(words(), "the entry as the advocate should read it on the board, short and plain, without labels"),
+    quote=required(group(text=required(words(), "the exact words it rests on, copied as the source writes them"),
+                         source=required(label("M", "D", "P", "J", "S"), "the paper page, advocate message or passage that writes them")),
+                   "where the board can show it comes from"),
+    last_day=optional(LAST_DAY, "with a last day only: its day, with the date it counts from and the period, each quoted exactly, which "
+                                "code counts again"))
+BOARD_NOTE = group(**BOARD_NOTE_FIELDS)
+H90 = Card(
+    "H90", "Put on the board", "matter store", "the lead, as a tool",
+    "Put what the papers show (a party, a paper, a key date or amount, a fact), a dispute, or a last day on the matter board while you "
+    "work, so the advocate sees it before your reply comes. Each entry quotes the exact words it rests on from one source and is checked "
+    "when it comes. It is shown as not yet reviewed until your reviewed reply is saved; your reply's own statement of the issues still "
+    "settles the disputes.",
+    {"put_on_board": Task("Put one entry on the board, marked not yet reviewed.",
+        takes={"account": _account, "turn": _turn, "hold": _hold, **BOARD_NOTE_FIELDS},
+        gives={"put": required(whole_number(1), "the entry's place among this turn's entries")}),
+     "notes_on_board": Task("This turn's entries put on the board, for the independent reading.",
+        takes={"account": _account, "turn": _turn},
+        gives={"notes": required(many(BOARD_NOTE), "in the order they were put")})},
+    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=1)
+
+ALL = (H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)

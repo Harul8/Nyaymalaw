@@ -26,7 +26,7 @@ from nm.shared import clock, identifiers, labels
 from nm.shared.cards import first_problem, schema_of
 from nm.shared.failures import Failure, seen
 from nm.shared.web_discovery import MODEL_CONTEXT
-from nm.shared.projection import draft_preview, folder_use_text, projection_text, with_note
+from nm.shared.projection import READINGS, draft_preview, folder_use_text, projection_text, with_note
 from nm.shared.outward import OMISSION_MARK
 from nm.turn_runner.cards import H49
 
@@ -37,7 +37,7 @@ CHECKING = "Putting right what NM's own checks found in the reply"
 #: How often the lead is asked to put right what code's checks found (part-07, section 6). What fails after that is withheld.
 CORRECTIONS = 2
 #: The matter board's fields that a reply or draft may propose. At the last correction, ones that still fail code's checks are left out.
-BOARD = ("issues", "resolutions", "last_days", "stage", "urgent", "next", "missing")
+BOARD = ("issues", "resolutions", "last_days", "stage", "urgent", "next", "missing", "comparison")
 UNVERIFIED_BOARD = "The proposed matter board changes need further verification."
 #: Far more than one use of the library takes, even the first, which opens it.
 TOOL_BOUND = 60
@@ -142,6 +142,9 @@ class _Turn:
             new = self._inbox(1)
             self._opening = self._view(new)
         corrections, misfits, line = 0, 0, READING_FIRST
+        # DR-047: the independent readings of this turn's reply, replayed ones included, so that Continue does not renew them; and what
+        # the last of them held back, for the next to check.
+        readings, earlier = 0, None
         stalled = False
         for number in itertools.count(start):
             handed_back = self._round(number, line)
@@ -221,8 +224,14 @@ class _Turn:
                         faults.extend(self._using.check(**self._whose, turn=self._turn, revision=self._read_revision,
                                                         words=projection_text(fields["projection"]))["faults"])
                     if not new and (not faults or corrections == CORRECTIONS):
-                        saved = self._save(fields, number, withhold=bool(faults), last=corrections == CORRECTIONS)
-                        if saved.get("review_hold") or saved.get("question_hold"):
+                        saved = self._save(fields, number, withhold=bool(faults),
+                                           last=corrections == CORRECTIONS or readings == READINGS - 1, reading=readings + 1, earlier=earlier)
+                        if saved.get("held"):
+                            # The reading held the reply back: the lead puts right what it found, and the next reading checks that.
+                            readings, earlier, faults, line = readings + 1, saved["held"], [], CHECKING
+                            then.append(_to_put_right([{"about": f"{one['about']} ({one['weight']})", "wrong": one["wrong"]}
+                                                       for one in saved["held"]["objections"]]))
+                        elif saved.get("review_hold") or saved.get("question_hold"):
                             if corrections >= CORRECTIONS:
                                 if saved.get("review_hold"):
                                     # What the independent reading found is kept, so the advocate sees it with the pause.
@@ -493,7 +502,8 @@ class _Turn:
                 self._using.before_issue(account, self._turn, self._hold)
             yield
 
-    def _save(self, fields: dict[str, Any], number: int, *, withhold: bool, last: bool = False) -> dict[str, Any]:
+    def _save(self, fields: dict[str, Any], number: int, *, withhold: bool, last: bool = False, reading: int = 1,
+              earlier: dict[str, Any] | None = None) -> dict[str, Any]:
         if self._comparison:
             return self._save_comparison(fields,number,withhold)
         if withhold and fields["form"] == "draft":
@@ -554,7 +564,7 @@ class _Turn:
                 reviewed = self._using.reader.assess(**self._whose, turn=self._turn, hold=self._hold, revision=self._read_revision,
                                                      lead_round=number, candidate=words, form=fields["form"],
                                                      lead_models=self._models, may_start=self._may_start, research_limits=limits,
-                                                     projection=projection)
+                                                     projection=projection, reading=reading, earlier=earlier)
             except Failure as failure:
                 if failure.kind != "ProjectionInvalid":
                     raise
@@ -564,7 +574,7 @@ class _Turn:
                     # ordinary reply whose checks still fail (live run, 22 December 2026). If it still fails without them, it is held.
                     kept = {key: value for key, value in proposed.items() if key not in BOARD}
                     return self._save(fields | {"projection": kept or None, "reply": with_note(kept.get("draft"), fields["reply"], UNVERIFIED_BOARD)},
-                                      number, withhold=withhold)
+                                      number, withhold=withhold, reading=reading, earlier=earlier)
                 # Code's own reason, where it gives one, names the place that failed and never the matter's words.
                 said = f" {failure.problem}" if failure.problem else ""
                 return {"saved": "no", "review_hold": "The proposed matter standing, draft, matter name, outward copy or question link failed its checks." + said + " Correct the affected projection using real sources, protect identifying clues, and use an actual later answer for a resolved question."}
@@ -573,7 +583,7 @@ class _Turn:
             if reviewed.get("stale"):
                 return {"saved": "no", "stale": "yes"}
             if "findings" in reviewed:
-                return {"saved": "no", "review_hold": reviewed["findings"]}
+                return {"saved": "no", "review_hold": reviewed["findings"], "held": {"objections": reviewed["objections"], "words": words}}
             if self._using.validate_step is not None:
                 self._using.validate_step(**self._whose, turn=self._turn, step=self._step(number), job="lead")
             common["instructions"].append(reviewed["setting"])
@@ -670,9 +680,12 @@ def _fields(handed_in: str) -> dict[str, Any]:
         fields = json.loads(handed_in)
     except ValueError as error:
         raise Failure("model.output_did_not_fit", handover="H15 hand-in", problem="it is not JSON") from error
+    if isinstance(fields, dict) and fields.get("form") != "question":
+        # Only a renewed question uses these two; any other reply that marks them (as revising earlier advice, live run of
+        # 22 December 2026) has them set aside rather than refused, as nothing else reads them.
+        fields.update(reopens=None, conflict=None)
     wrong = first_problem(HAND_IN, fields) or (("reply", "it is empty") if not fields["reply"].strip() else None)
-    if not wrong and (bool(fields.get("reopens")) != bool(fields.get("conflict")) or
-                      (fields["form"] != "question" and (fields.get("reopens") or fields.get("conflict")))):
+    if not wrong and bool(fields.get("reopens")) != bool(fields.get("conflict")):
         wrong = ("reopens", "only a renewed question has both the earlier question and the actual conflicting message")
     if not wrong and bool((fields.get("projection") or {}).get("draft")) != (fields["form"] == "draft"):
         wrong = ("projection", "only a draft has an exact outward instrument and its private review material")

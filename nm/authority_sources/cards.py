@@ -101,7 +101,7 @@ H20 = Card(
         "account": _account, "matter": _matter,
         "label": optional(label("P", "J", "S"), "The label of a passage you have been given, or null.", "J4.17"),
         "act": optional(words(), "The Act's title, or null.", "Transfer of Property Act, 1882"),
-        "provision": optional(words(), "With an Act: the provision.", "section 106"),
+        "provision": optional(words(), "With an Act: one provision; ask for each provision with its own request.", "section 106"),
         "judgment": optional(words(), "The judgment, by its parties' names, or null.", "Satyabrata Ghose v. Mugneeram Bangur"),
         "paragraph": optional(words(), "With a judgment: the paragraph, or null to begin at its beginning.", "17"),
         "around": optional(whole_number(), "How many paragraphs, or sections, to read before it and after it as well. Null for none.", 2),

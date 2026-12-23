@@ -6,14 +6,15 @@ import json
 import re
 import sqlite3
 
-from nm.matter_store.cards import H7, H44, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
+from nm.matter_store.cards import H3, H7, H44, H90, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
 from nm.matter_store.labels import Labels
 from nm.matter_store.shared import Answer, moment_now, refused
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
 from nm.shared.labels import read as label_of
-from nm.shared.projection import candidate_fingerprint, draft_matches, last_days_counted
+from nm.shared.projection import (MUST, candidate_fingerprint, draft_matches, last_day_problem, last_days_counted, objections_text,
+                                  written_word_for_word)
 from nm.shared.outward import clear_projection, omission_note, safe_title
 
 class Reading(Labels):
@@ -35,6 +36,9 @@ class Reading(Labels):
         self.open_in_view = self._reads(H7, "open_in_view", self._open_in_view)
         self.passage_in_view = self._reads(H7, "passage_in_view", self._passage_in_view)
         self.paper_pages_in_view = self._reads(H7, "paper_pages_in_view", self._paper_pages_in_view)
+        self.acknowledge_objections = self._writes(H3, "acknowledge_objections", self._acknowledge_objections)
+        self.put_on_board = self._writes(H90, "put_on_board", self._put_on_board)
+        self.notes_on_board = self._reads(H90, "notes_on_board", self._notes_on_board)
 
     def _conversation(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
         self._owned(db, account, matter)
@@ -104,6 +108,8 @@ class Reading(Labels):
         if row is None or self._missing_revision(db, matter):
             raise Failure("handover.refused", kind="ExportChanged")
         if row["form"] == "draft":
+            if self._faults_unacknowledged(db, matter, number):
+                raise Failure("handover.refused", kind="ObjectionsOpen")
             position, _, _, _, proof = self._draft_record(db, matter, number)
             source = self._draft_for_render(db, account=account, matter=matter, entry=entry, **position)
             styles = source.get("styles", [])
@@ -130,6 +136,12 @@ class Reading(Labels):
         protection = projection.get("protection") or []
         if text != outward["rendered"] or not clear_projection(protection, projection.get("title"), text):
             raise Failure("handover.refused", kind="ProtectionChanged")
+        # DR-047: a reply shown after its last reading downloads with its open objections in it, protected as the reply is.
+        review = json.loads(self._unlock(proof["evidence"], matter, row["turn"], proof["receipt"]))
+        if review.get("released"):
+            text = objections_text(review.get("objections") or [], True) + "\n\n" + text
+            if not clear_projection(protection, projection.get("title"), text):
+                raise Failure("handover.refused", kind="ProtectionChanged")
         key = self._key.fingerprint("export reply", candidate, text)
         review=proof["receipt"]
         if fault_proof:
@@ -293,7 +305,8 @@ class Reading(Labels):
         reset = after > row["changes"]
         status = self._turn_status(db, row, 0 if reset else after)
         change=db.execute("SELECT max(change) FROM turn WHERE matter=? AND purpose='standing'",(row["id"],)).fetchone()[0]
-        return {**status, **({"standing_change":change} if change else {}), "progress": [self._safe_line(line) for line in status["progress"]],
+        steps = db.execute("SELECT count(*) FROM board_pending WHERE matter=?", (row["id"],)).fetchone()[0]
+        return {**status, **({"standing_change":change} if change else {}), **({"board_steps": steps} if steps else {}), "progress": [self._safe_line(line) for line in status["progress"]],
                 "entry_last": db.execute("SELECT coalesce(max(number),0) FROM entry WHERE matter=?", (row["id"],)).fetchone()[0],
                 "reset": reset}
 
@@ -400,8 +413,9 @@ class Reading(Labels):
             if error.code not in PAPER_FAILURES:
                 raise
             held = True
+        steps = self._board_in_steps(db, matter)
         return {"state": row["state"], "intent": intent, "questions": questions, "issues": issues,
-                "work": work, "gaps": gaps, "papers_held": held, "last_days": last_days,
+                "work": work, "gaps": gaps, "papers_held": held, "last_days": last_days, **({"in_steps": steps} if steps else {}),
                 **({"situation": situation} if situation else {}),
                 **({"missing_revision": missing["revision"]} if missing else {})}
 
@@ -443,11 +457,129 @@ class Reading(Labels):
         draft, outward = projection.get("draft"), projection.get("outward")
         fault_held=one["whose"]=="reply" and self._fault_standing(db,matter,f"M{one['number']}")[0]
         cites = self._display_cites(db, matter, one["whose"], words)
+        review = self._review_evidence(db, matter, one["number"], one["turn"], row["form"], words, projection) if row else None
+        points = (review or {}).get("objections") or []
+        objections = {"points": points, **({"open": True} if review.get("released") else {}),
+                      **({"acknowledged": True} if self._acknowledged(db, matter, one["number"]) else {})} if points else None
         return {"label": f"M{one['number']}", "whose": one["whose"], "at": clock.read(one["at"]), "words": words,
+                **({"objections": objections} if objections else {}),
                 "answers": f"M{one['answers']}" if one["answers"] else None,
                 "cites": cites, **({"draft": {"previous": draft.get("previous"), **({"incomplete": True} if draft.get("omissions") else {})}} if draft else {}),
                 **({"export_state": "ready" if outward["mode"] == "same" else outward["mode"]} if outward else {}),
                 **({"fault_held":True} if fault_held else {})}
+
+    def _review_evidence(self, db, matter, number, turn, form, words, projection):
+        """The independent reading recorded for a saved reply: what it found, and any objections it was shown with (DR-047)."""
+        revision = db.execute("SELECT max(number) FROM entry WHERE matter=? AND number<? AND whose='message'", (matter, number)).fetchone()[0]
+        if not revision:
+            return None
+        candidate = candidate_fingerprint(self._key, matter, turn, revision, form, words, projection or None)
+        proof = db.execute("SELECT receipt,reader,setting,evidence FROM review_assessment WHERE matter=? AND turn=? AND revision=? AND candidate=? "
+                           "ORDER BY at DESC LIMIT 1", (matter, turn, revision, candidate)).fetchone()
+        if not proof:
+            return None
+        evidence = self._unlock(proof["evidence"], matter, turn, proof["receipt"])
+        if self._key.fingerprint("review", candidate, proof["reader"], proof["setting"], evidence) != proof["receipt"]:
+            return None
+        return json.loads(evidence)
+
+    @staticmethod
+    def _acknowledged(db, matter, number) -> bool:
+        return db.execute("SELECT 1 FROM objections_acknowledged WHERE matter=? AND number=?", (matter, number)).fetchone() is not None
+
+    def _faults_unacknowledged(self, db, matter, number) -> bool:
+        """Whether a reply was shown after its last reading with a fault still open, which the advocate has not yet acknowledged."""
+        row = db.execute("SELECT e.words,e.turn,r.form,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number "
+                         "WHERE e.matter=? AND e.number=?", (matter, number)).fetchone()
+        if not row:
+            return False
+        projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection")) if row["projection"] else None
+        review = self._review_evidence(db, matter, number, row["turn"], row["form"],
+                                       self._unlock(row["words"], matter, "entry", number, "words"), projection) or {}
+        return (bool(review.get("released")) and any(one["weight"] == MUST for one in review.get("objections") or [])
+                and not self._acknowledged(db, matter, number))
+
+    def _acknowledge_objections(self, db, *, account, matter, entry):
+        """DR-047: the advocate has read a reply's open faults; its draft may now be downloaded and copied. The page's own request, and
+        its current view of this matter, were checked before this is reached."""
+        self._owned(db, account, matter)
+        number = label_of(entry).number
+        if not self._faults_unacknowledged(db, matter, number):
+            if self._acknowledged(db, matter, number):
+                return {"acknowledged": "yes"}
+            raise Failure("handover.refused", kind="NoOpenObjections")
+        db.execute("INSERT INTO objections_acknowledged VALUES (?,?,?)", (matter, number, moment_now()))
+        return {"acknowledged": "yes"}
+
+    def _put_on_board(self, db, *, account, turn, hold, **note):
+        """DR-047: one entry on the board while the lead works, checked now: its words written in the source it names, and a last day
+        counted again by code. NM's own replies, questions and arithmetic are not sources for it."""
+        row = self._owned_turn(db, account, turn)
+        if row["state"] != "running" or row["hold"] != hold:
+            raise Failure("access.not_yours", kind="NotHeld")
+        matter = row["matter"]
+        def written_in(label, text):
+            source = self._stands_for(db, matter, label)
+            return bool(source and text.strip() and source["points_to"] not in ("NM's reply", "NM's question", "a dispute",
+                                                                                 "NM's checked arithmetic")
+                        and written_word_for_word(text, source["words"]))
+        quote = note["quote"]
+        if not written_in(quote["source"], quote["text"]):
+            raise refused("H90 put_on_board", "quote", "these words are not written in exactly those words in the source named",
+                          "Copy the words exactly as that paper page, message or passage writes them, and name the source that does.")
+        if bool(note.get("last_day")) != (note["kind"] == "last day"):
+            raise refused("H90 put_on_board", "last_day", "a last day comes with its day, and only a last day does",
+                          "Give the last day's day, start and period with kind 'last day', and none with any other kind.")
+        if note.get("last_day"):
+            problem = last_day_problem([note["last_day"]], written_in)
+            if problem:
+                raise refused("H90 put_on_board", "last_day", problem.removeprefix("last day 1: "),
+                              "Put it on the board only when code's count gives that day; otherwise leave it for your reply.")
+        if any(point.cites or point.misread for point in cited_in(note["words"])):
+            raise refused("H90 put_on_board", "words", "the entry's own words cite a label",
+                          "Write the entry plainly; the source goes in quote.")
+        kept = [json.loads(self._unlock(one["item"], matter, "board", turn, one["number"]))
+                for one in db.execute("SELECT number,item FROM board_pending WHERE turn=? ORDER BY number", (turn,))]
+        clean = {name: value for name, value in note.items() if value is not None}
+        if clean in kept:
+            return {"put": kept.index(clean) + 1}
+        number = len(kept) + 1
+        db.execute("INSERT INTO board_pending VALUES (?,?,?,?,?)",
+                   (matter, turn, number, self._lock(json.dumps(clean, ensure_ascii=False), matter, "board", turn, number), moment_now()))
+        self._next_change(db, matter)
+        return {"put": number}
+
+    def _notes_on_board(self, db, *, account, turn):
+        row = self._owned_turn(db, account, turn)
+        return {"notes": self._board_notes(db, row["matter"], turn)}
+
+    def _board_notes(self, db, matter, turn):
+        return [json.loads(self._unlock(one["item"], matter, "board", turn, one["number"]))
+                for one in db.execute("SELECT number,item FROM board_pending WHERE turn=? ORDER BY number", (turn,))]
+
+    def _board_in_steps(self, db, matter):
+        """What the lead put on the board, each turn's in its order: not yet reviewed while its turn works; settled once a reviewed reply
+        of that turn is saved; unverified if that reply was shown with a fault still open (DR-047)."""
+        shown = []
+        for turn in db.execute("SELECT turn, min(at) AS first FROM board_pending WHERE matter=? GROUP BY turn ORDER BY first",
+                               (matter,)).fetchall():
+            reply = db.execute("SELECT e.number,e.words,e.turn,r.form,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND "
+                               "r.number=e.number WHERE e.matter=? AND e.turn=? ORDER BY e.number DESC LIMIT 1",
+                               (matter, turn["turn"])).fetchone()
+            status = "not yet reviewed"
+            if reply:
+                projection = json.loads(self._unlock(reply["projection"], matter, "reply", reply["number"], "projection")) if reply["projection"] else None
+                review = self._review_evidence(db, matter, reply["number"], reply["turn"], reply["form"],
+                                               self._unlock(reply["words"], matter, "entry", reply["number"], "words"), projection)
+                if review is not None:
+                    faults = any(one["weight"] == MUST for one in review.get("objections") or [])
+                    status = "unverified" if review.get("released") and faults else "settled"
+            for note in self._board_notes(db, matter, turn["turn"]):
+                source = self._stands_for(db, matter, note["quote"]["source"])
+                shown.append({"kind": note["kind"], "words": note["words"], "quote": note["quote"]["text"],
+                              "source": source["points_to"] if source else note["quote"]["source"], "status": status,
+                              **({"day": note["last_day"]["day"]} if note.get("last_day") else {})})
+        return shown
 
     def _display_cites(self, db, matter, whose, words):
         cites = []

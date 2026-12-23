@@ -247,3 +247,31 @@ def test_s14_dr018_last_days_that_hold_show_with_their_working(tmp_path, width, 
             expect(board.locator(".board-disputes")).to_contain_text("Receipt is disputed")
             assert _outgoing(case.folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
             context.close()
+
+
+def test_an_issue_standing_that_names_labels_without_brackets_is_told_how_to_cite():
+    """Live run of 22 December 2026: an issue's standing named its papers in prose ("are in D1.2") and was refused three times as
+    citing nothing, because the refusal never said a citation goes in square brackets. It now says so, and the cited one is saved."""
+    from tests.engine.test_lead import Turn
+    from tests.test_s21_drafts import reviewed, run
+    words = "The delay is not force majeure [M1]."
+    issue = {"name": "Refund", "state": "current", "priority": 1, "standing": "The possession terms are in M1.", "last_days": []}
+    bare = _with_projection(words, {"issues": [issue]}, form="full advice")
+    cited = _with_projection(words, {"issues": [issue | {"standing": "The possession terms are in [M1]."}]}, form="full advice")
+    turn = Turn(in_order(bare, cited), words="The builder says the delay was force majeure. Advise.")
+    assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 2
+    told = json.dumps(turn.model.given[-1], ensure_ascii=False)
+    assert "in square brackets, such as [D1.2]" in told and "a label named without brackets is not a citation" in told
+
+
+def test_a_comparison_with_no_earlier_reply_is_told_to_the_lead_and_does_not_end_the_turn():
+    """Live run of 22 December 2026: the lead compared its answer with an earlier reply of NM's when none had been saved, and code's
+    refusal ended the turn. It is now told to the lead, which hands in again without it."""
+    from tests.engine.test_lead import Turn
+    from tests.test_s21_drafts import reviewed, run
+    words = "The delay is not force majeure [M1]."
+    point = {"entry": "M1", "topic": None, "state": "unchanged", "reason": "Still holds.", "action": "", "priority": 1}
+    turn = Turn(in_order(_with_projection(words, {"comparison": [point]}, form="full advice"), hand_in(words, form="full advice")),
+                words="The builder says the delay was force majeure. Advise.")
+    assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 2
+    assert "In comparison, each point names an earlier saved reply of NM's" in json.dumps(turn.model.given[-1], ensure_ascii=False)
