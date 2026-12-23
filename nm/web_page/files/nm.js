@@ -6,7 +6,6 @@ import { papers, originalMedia, originalNotes, retireAudio, chosenEffort, LARGES
 import { emailAccess } from "/static/email-access.js";
 import { account } from "/static/account.js";
 import { ownerPanel } from "/static/owner.js";
-import { feedbackControl } from "/static/feedback.js";
 import { folderPanel } from "/static/folder.js";
 import { privateAccess, privateStream } from "/static/private-access.js";
 
@@ -238,14 +237,11 @@ function showEntry(entry) {
       one.append(made("p","Earlier work needs checking after a product fault. Do not rely on it or download it as current.","told"));
       const notice=made("button","Review product notices","text-button"); notice.type="button";
       notice.onclick=()=>showFaultNotices(); one.append(notice);
-    } else if (entry.whose === "reply" && (entry.draft || ["ready", "separate"].includes(entry.export_state))) {
+    } else if (entry.draft) {
+      // Only a draft can be downloaded (the owner's word, 23 December 2026).
       const controls = made("div", undefined, "export-controls");
-      if (entry.draft) {
-        controls.append(made("p", "Check every fact and authority before you use this. A court may require you to declare that AI was used.", "told"));
-        if (entry.draft.incomplete) controls.append(made("p", "Incomplete draft. Review the separate omission note before use.", "told"));
-      } else if (entry.export_state === "separate") {
-        controls.append(made("p", "The downloads contain a reviewed outward copy. Private context stays in this matter.", "told"));
-      }
+      controls.append(made("p", "Check every fact and authority before you use this. A court may require you to declare that AI was used.", "told"));
+      if (entry.draft.incomplete) controls.append(made("p", "Incomplete draft. Review the separate omission note before use.", "told"));
       const status = made("p", "", "told");
       status.setAttribute("role", "status");
       const download = async (format, button) => {
@@ -259,7 +255,7 @@ function showEntry(entry) {
             status.textContent = "Your lawyer declaration has changed. Return to the matter and check the current caution before downloading.";
             return;
           }
-          await privacy.download(file, (entry.draft ? "draft" : "reply") + (format === "word" ? ".docx" : ".pdf"));
+          await privacy.download(file, "draft" + (format === "word" ? ".docx" : ".pdf"));
           status.textContent = "The inspected file was given to your browser." + (file.omission_notice ? " " + file.omission_notice : "");
         } catch (error) {
           status.textContent = error.told || error.message || "The file could not be checked. Retry.";
@@ -273,13 +269,6 @@ function showEntry(entry) {
       }
       controls.append(status);
       one.append(controls);
-    } else if (entry.whose === "reply" && entry.export_state === "held") {
-      one.append(made("p", "The private response is available. Ask NM to check a safe outward copy before downloading.", "told"));
-    }
-    if (entry.whose === "reply" && !entry.fault_held) {
-      one.append(feedbackControl({entry:entry.number,ask,newRequest,Refused,
-        scope:()=>({matter:page.matter,view:page.view,version:COMMAND_VERSION,epoch:privacy.epoch()}),
-        current:captured=>captured.matter===page.matter && captured.view===page.view && captured.epoch===privacy.epoch()}));
     }
   }
   at("conversation").append(one);
@@ -580,10 +569,10 @@ function showProgress(news) {
   page.turnId = news.control;
   page.turnChange = news.turn_change;
   const control = pendingControls.get(page.matter);
+  // Here a button stands only to continue, or to try either again: work is stopped from the message box (the owner's word, 23 December 2026).
   const button = at("turn-control");
-  button.hidden = !doing && !control;
-  button.textContent = control ? "Retry " + (control.action === "stop" ? "Stop" : "Continue")
-    : ["paused", "stopped"].includes(news.state) ? "Continue" : "Stop";
+  button.hidden = !control && !["paused", "stopped"].includes(news.state);
+  button.textContent = control ? "Retry " + (control.action === "stop" ? "Stop" : "Continue") : "Continue";
   // Continuing paused work waits for the current notices (FR-70.3); Stop never does.
   button.disabled = !!page.controlling || !page.view || (page.held && button.textContent.endsWith("Continue"));
   at("progress").hidden = !doing && !control;
@@ -716,7 +705,12 @@ function take(news) {
       reply.insertBefore(caution, reply.querySelector(".export-controls"));
     }
   }
-  showBoard(news.board);
+  // The conversation stands alone until NM has taken something in it for legal work: from then on its board and papers show beside it
+  // (the owner's word, 23 December 2026).
+  const begins = !page.legal && Boolean(news.legal);
+  page.legal = Boolean(news.legal);
+  if (page.legal) showBoard(news.board); else at("board").hidden = true;
+  if (begins && page.stream) page.papers?.refresh(page.matter);
   page.standingChange = news.standing_change;
   page.boardSteps = news.board_steps;
   const historical=new Map();
@@ -1233,7 +1227,10 @@ async function controlTurn() {
     if (page.view === view) {
       const button = at("turn-control");
       button.disabled = false;
-      if (pendingControls.has(matter)) button.textContent = command.action === "stop" ? "Retry Stop" : "Retry Continue";
+      if (pendingControls.has(matter)) {
+        button.textContent = command.action === "stop" ? "Retry Stop" : "Retry Continue";
+        button.hidden = false;
+      }
     }
   }
 }
@@ -1284,7 +1281,7 @@ function follow(after = page.last) {
       // Work that has just paused is read again in full: what NM's independent check found comes with the matter, never with progress.
       const paused = news.state === "paused" && page.turnState !== "paused";
       if (news.reset || paused || news.entry_last !== page.entryLast || news.standing_change !== page.standingChange ||
-          news.board_steps !== page.boardSteps) {
+          news.board_steps !== page.boardSteps || Boolean(news.legal) !== page.legal) {
         const found = await readWorkspace(matter, view, news.reset ? 0 : page.contentLast);
         if (active() && found) take(found);
         if (active()) showMatters().catch(() => {});
@@ -1304,12 +1301,10 @@ async function open(matter) {
   if (page.shown !== undefined && !page.masked) drafts.set(page.shown, at("words").value);
   stopFollowing();
   Object.assign(page, { matter, shown: matter ?? "new", last: 0, contentLast: 0, entryLast: 0, masked: false,
-    revision: matter ? null : 0, tries: 0, doing: "", view: null, turnId: null, turnChange: null });
+    revision: matter ? null : 0, tries: 0, doing: "", view: null, turnId: null, turnChange: null, legal: false });
   page.papers?.clear();
   for (const id of ["connection", "send-told"]) say(id);
   at("progress").hidden = true;
-  // The earlier matter's work is not this one's: its Stop must not take the place of Send here.
-  at("turn-control").hidden = true;
   closeReading(false);
   at("conversation").replaceChildren();
   at("board-body").replaceChildren();
@@ -2049,19 +2044,19 @@ if (Speech) {
 }
 
 // One button for Send and Stop (the owner's word, 21 December 2026). While NM works and nothing is in the box, the button stops the
-// work, as the Stop under "What NM is doing" does; once words or papers are in the box it sends them, so a message can still go in.
+// work; once words or papers are in the box it sends them, so a message can still go in, and it stops again once the box is emptied.
 function showHalt() {
-  const control = at("turn-control");
-  const working = !control.hidden && !at("progress").hidden && control.textContent === "Stop";
+  const working = !at("progress").hidden && ["waiting", "running"].includes(page.turnState)
+    && (page.controlling || !pendingControls.has(page.matter));
   const stop = working && !at("words").value.trim() && !page.attached.length;
   at("halt").hidden = !stop;
-  at("halt").disabled = control.disabled;
+  at("halt").disabled = !!page.controlling || !page.view;
   at("send").hidden = stop;
 }
 new MutationObserver(showHalt).observe(at("turn-control"), { attributes: true, childList: true, characterData: true, subtree: true });
 new MutationObserver(showHalt).observe(at("progress"), { attributes: true, attributeFilter: ["hidden"] });
 at("words").addEventListener("input", showHalt);
-at("halt").addEventListener("click", () => { if (!at("turn-control").disabled) at("turn-control").click(); });
+at("halt").addEventListener("click", () => controlTurn().catch(() => {}));
 
 // Closing the folder puts the work back; it shows no matter while it is open (the owner's word, 21 December 2026).
 function leaveFolder() {

@@ -1,4 +1,6 @@
 """Each check catches its fault, and correct replies pass (docs/03_design/part-08-checks.md, section 7)."""
+from types import SimpleNamespace
+
 import pytest
 
 from nm import matter_store
@@ -114,3 +116,26 @@ def test_a_store_that_cannot_be_read_is_not_taken_for_a_fault(matter):
 def test_what_was_checked_is_counted(matter):
     answer = matter.checks.check(**matter.whose, words='It "must be in writing" [P1], says the Court [J1.17]. See again [P1].')
     assert (answer["labels"], answer["quotations"]) == (2, 1)
+
+
+OWN = SimpleNamespace(resolve=lambda *, label, **_: {"points_to": "NM's reply", "words": "The count ends on 5 March."} if label.startswith("M") else
+                      {"points_to": "your paper 1, page 1", "words": "Received on 2 March."})
+
+
+@pytest.mark.parametrize("words, changed, stands", [
+    ("The count ends on 5 March [M2].", [], False),
+    ("The count ends on 5 March [M2].", ["M4"], False),
+    ("My earlier answer had 5 March [M2].", [], True),
+    ("NM's earlier reply had 5 March [M2].", [], True),
+    ("The previous work [M2] had 5 March.", [], True),
+    # CR-04: this reply says that it changes that one, so any words may name it.
+    ("The count of 5 March [M2] was wrong: the paper has 2 March [D1.1].", ["M2"], True),
+    ("These dates replace those in [M2] and in [M4].", ["M2"], False),
+    ("These dates replace those in [M2] and in [M4].", ["M2", "M4"], True),
+])
+def test_an_earlier_reply_is_no_evidence_but_can_be_named_where_it_is_changed(words, changed, stands):
+    checks, whose = Checks(OWN), {"account": identifiers.new("user"), "matter": identifiers.new("matter")}
+    given = {"changed": changed} if changed else {}
+    faults = checks.check(**whose, words=words, **given)["faults"]
+    assert (not faults) is stands and all("not evidence of a fact" in one["wrong"] for one in faults)
+    assert (checks.withhold(**whose, words=words, **given)["words"] == words) is stands

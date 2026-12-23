@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from nm.matter_store.cards import ALWAYS
-from nm.shared.cards import Card, Task, group, identifier, label, many, optional, required, step_name, one_of, whole_number, words
+from nm.shared.cards import (Card, Task, group, identifier, label, many, optional, required, step_name, one_of, whole_number, words,
+                             yes_or_no)
 
 _takes = {
     "account": required(identifier("user"), "the account"),
@@ -10,13 +11,16 @@ _takes = {
     "words": required(words(), "the reply's words"),
     "turn": optional(identifier("turn"), "current turn whose calculation is being checked"),
     "revision": optional(whole_number(), "current source revision"),
+    "changed": optional(many(label("M")), "the earlier replies of NM's that this one says it changes (CR-04)"),
 }
 
 H24 = Card(
     "H24", "Check a reply", "code's checks", "the engine",
     "Check a reply or draft before it can be shown.",
     # Dates and amounts come with S9, the review with S11, drafts with S21, and the notes code adds with the slices they speak of.
-    {"check": Task("Looks at every label and every quotation in the reply.", takes=_takes, gives={
+    {"check": Task("Looks at every label and every quotation in the reply.", takes={
+        **_takes, "conversation": optional(yes_or_no(), "yes for an answer to a message that is not about law or a matter (CR-02), "
+                                                        "whose quotation marks quote no source")}, gives={
         "faults": required(many(group(
             about=required(words(), "the words it is about, as they stand in the reply"),
             wrong=required(words(), "what is wrong, in plain words that the lead can act on"),
@@ -28,10 +32,13 @@ H24 = Card(
         "words": required(words(), "the reply, with its gaps marked"),
         "withheld": required(whole_number(), "how many points were taken out"),
     })},
-    failures=ALWAYS, side_effects="None", bound=1, version=2)
+    failures=ALWAYS, side_effects="None", bound=1, version=3)
 
-_source = group(source=required(label("M", "D", "P", "J", "S"), "original source label"),
-                text=required(words(), "exact visible operand or rule text in that source"))
+_given = dict(source=required(label("M", "D", "P", "J", "S"), "original source label"),
+              text=required(words(), "the words that give it, copied exactly from that source with nothing added"))
+_source = group(**_given)
+#: People write and say a date without its year, and which one is meant takes a reading of the whole.
+_date = group(**_given, year=optional(whole_number(1), "the year that is meant, only where those words leave it out"))
 _bound = {"account": _takes["account"], "matter": _takes["matter"],
           "turn": required(identifier("turn"), "current turn"),
           "hold": required(whole_number(1), "worker's fence"),
@@ -51,20 +58,20 @@ H50 = Card(
      "line_total": Task("Add quantity times price for each line.", {**_bound, **_rounding,
          "lines": required(many(group(quantity=required(_source, "quantity"), price=required(_source, "unit price"))), "ordered source lines")}, _result),
      "window": Task("Count days under an explicit rule and calendar.", {**_bound,
-         "trigger": required(_source, "the event date"),
-         "first": required(_source, "first counted day"),
-         "last": required(_source, "last counted day"),
-         "rule": required(_source, "the source governing inclusivity and exclusions"),
+         "trigger": required(_date, "the date that time runs from"),
+         "first": optional(_source, "the number of the first day counted, only where the window does not open on day 1"),
+         "last": required(_source, "the length of time, such as 'within fifteen days', or the number of the last day counted"),
+         "rule": required(_source, "the words that show how the time is counted"),
          "include_trigger": required(one_of("yes", "no"), "count the triggering day"),
-         "excluded": required(many(_source), "individual excluded calendar dates"),
+         "excluded": required(many(_date), "individual excluded calendar dates"),
          "shift": required(one_of("yes", "no"), "apply the stated last-day shift"),
-         "closed": required(many(_source), "known closed dates"),
+         "closed": required(many(_date), "known closed dates"),
          "calendar": optional(_source, "source proving the applicable calendar")}, _result),
      "interest": Task("Calculate accrual by half-open intervals with explicit capitalisation.", {**_bound, **_rounding,
          "principal": required(_source, "original principal"),
          "basis": required(one_of("365", "366"), "the explicit day-count denominator"),
          "rule": required(_source, "source of day-count and capitalisation conventions"),
-         "intervals": required(many(group(start=required(_source, "first day"), end=required(_source, "exclusive end"),
+         "intervals": required(many(group(start=required(_date, "first day"), end=required(_date, "exclusive end"),
                                          rate=required(_source, "annual percentage rate"))), "ordered, contiguous rate intervals"),
-         "capitalise": required(many(_source), "dates when accrued interest is added to principal")}, _result)},
-    failures=ALWAYS, side_effects="One immutable calculation trace in P5", bound=1)
+         "capitalise": required(many(_date), "dates when accrued interest is added to principal")}, _result)},
+    failures=ALWAYS, side_effects="One immutable calculation trace in P5", bound=1, version=2)

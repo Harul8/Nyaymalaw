@@ -12,7 +12,10 @@
 }
 
 * { box-sizing: border-box; }
-#papers { margin: 1rem 0; padding: 1rem; background: var(--shade); border: 1px solid var(--rule); }
+/* Everything stands on white, NM's replies, the papers and the board alike: only the advocate's own messages have a tint of their own. In
+   the chat area nothing has a line round it or beside it, but for a table's own lines and what can be pressed or typed in; what needs notice
+   says so in coloured words (the owner's word, 23 December 2026). */
+#papers { margin: 1rem 0; }
 #papers textarea { width: 100%; font: inherit; padding: .5rem; border: 1px solid #8D8670; border-radius: 8px; }
 .folder-panel { margin: 0 0 1rem; padding: .6rem 1rem; border: 1px solid #d1d7dc; border-radius: 6px; }
 .folder-panel summary { cursor: pointer; color: #18447e; font-weight: 600; }
@@ -20,7 +23,7 @@
 .folder-panel textarea, .folder-panel input, .folder-panel select { border: 1px solid #8d8670; padding: .5rem; border-radius: 6px; }
 .folder-panel article { padding: .7rem 0; border-bottom: 1px solid #d1d7dc; overflow-wrap: anywhere; }
 .folder-panel button { margin-right: .45rem; margin-top: .35rem; }
-#papers blockquote { margin: 0 0 1rem; padding-left: .85rem; border-left: 3px solid var(--blue-edge); }
+#papers blockquote { margin: 0 0 1rem; padding-left: 1rem; }
 #papers input, #papers button { max-width: 100%; display: block; margin: .6rem 0; }
 #paper-pages img { display: block; max-width: 100%; height: auto; }
 #paper-pages pre, #reading-original pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
@@ -47,8 +50,9 @@ button, .button { min-height: 44px; padding: .5rem 1rem; border: 1px solid #8D86
 .button:hover { background: var(--blue-dark); }
 .button.wide { width: 100%; max-width: 24rem; }
 button:disabled { opacity: .6; cursor: default; }
-.told { margin: 0; padding: .65rem .9rem; border-radius: 8px; background: var(--red-wash); color: var(--red); }
-.told.waiting { background: var(--amber-wash); color: var(--amber); }
+.told { margin: 0; padding: .3rem 0 .3rem .8rem; border-left: 3px solid var(--red); color: var(--red); }
+.told.waiting { border-color: var(--amber); color: var(--amber); }
+#work .told { padding-left: 0; border-left: 0; }
 #email-access { max-width: 24rem; margin-block: 1.25rem; }
 #email-form, #email-form > div { display: grid; gap: .45rem; }
 #email-form { gap: .8rem; }
@@ -70,12 +74,6 @@ button:disabled { opacity: .6; cursor: default; }
 .allowance-panel { border-bottom: 1px solid #E5E0D2; margin-bottom: 1rem; padding-bottom: .7rem; }
 .allowance-panel p { margin: .25rem 0; }
 .owner-account { border-top: 1px solid #E5E0D2; padding-block: 1rem; overflow-wrap: anywhere; }
-.feedback-control { margin-block: .75rem; }
-.feedback-control form { display: grid; gap: .55rem; max-width: 46rem; }
-.feedback-control label, .feedback-control textarea, .feedback-control select { display: block; width: 100%; font: inherit; }
-.feedback-control textarea, .feedback-control select { border: 1px solid #8d8670; border-radius: 6px; padding: .5rem; margin-top: .25rem; }
-.feedback-control textarea { resize: vertical; }
-.feedback-control .button, .feedback-control .text-button { justify-self: start; }
 #owner-panels { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
 #owner-feedback button.text-button { margin: .35rem 1rem .4rem 0; }
 #owner-feedback { overflow-wrap: anywhere; }
@@ -147,7 +145,7 @@ body.browsing #write, body.browsing #send-told, body.browsing #papers, body.brow
 #resume-bar { position: sticky; z-index: 1; top: var(--top); margin: 0 0 .5rem; padding: .5rem 0; background: #FFFFFF; border-bottom: 1px solid var(--rule); }
 #recent #matters a { white-space: normal; }
 #recent { position: fixed; z-index: 1; top: var(--top); bottom: 0; left: 0; width: 20%; min-width: 12rem; display: flex; flex-direction: column; gap: .5rem;
-  padding: 1rem .75rem; overflow-y: auto; border-right: 1px solid var(--rule-app); background: #FBFAF6; }
+  padding: 1rem .75rem; overflow-y: auto; border-right: 1px solid var(--rule-app); background: #FFFFFF; }
 #recent h2 { flex: none; margin: 0; }
 body.browsing #work { margin-left: max(calc(20% + 1.5rem), 13.5rem); margin-right: auto; }
 @media (min-width: 70rem) { body.browsing.reading #work { margin-left: max(calc(20% + 1.5rem), 13.5rem); margin-right: 32rem; } }
@@ -169,8 +167,8 @@ body.in-folder #send-told, body.in-folder #connection { display: none; }
 /* The matter's own Delete button gives way to the list's right-click menu (the owner's word, 21 December 2026). */
 #delete-matter { display: none; }
 #matters .matter-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#matters a[aria-current] { border-color: var(--blue-edge); background: var(--blue-wash); color: var(--blue-dark); font-weight: 600; }
-.mark-of-work { flex: none; padding: 0 .5rem; border-radius: 999px; background: #EEF1F5; color: var(--ink-soft); font-size: .81rem; font-weight: 600; }
+#matters a[aria-current] { border-color: var(--blue); color: var(--blue-dark); font-weight: 600; }
+.mark-of-work { flex: none; padding: 0 .5rem; border: 1px solid var(--rule-strong); border-radius: 999px; color: var(--ink-soft); font-size: .81rem; font-weight: 600; }
 
 /* ---------------------------------------------------------------------------------------------------------- the conversation --- */
 #work { display: flex; flex-direction: column; gap: 1.1rem; max-width: 51rem; margin: 0 auto; padding: 2rem 1.25rem 2.5rem; }
@@ -198,28 +196,30 @@ body.in-folder #send-told, body.in-folder #connection { display: none; }
 .reply ol { list-style: decimal; }
 .reply li { margin: .3rem 0; }
 .reply li > :is(ul, ol) { margin: .3rem 0; }
-.reply blockquote { margin: 0 0 1rem; padding: .1rem 0 .1rem 1rem; border-left: 3px solid var(--blue-edge); color: var(--ink); }
+.reply blockquote { margin: 0 0 1rem; padding: .1rem 0 .1rem 1rem; color: var(--ink); }
 .reply .table { margin: 0 0 1rem; overflow-x: auto; }
 .reply table { border-collapse: collapse; font-size: .97rem; }
 .reply :is(td, th) { padding: .45rem .7rem; border: 1px solid var(--rule); text-align: left; vertical-align: top; overflow-wrap: normal; }
-.reply th { background: #F7F9FC; font-weight: 600; }
+.reply th { font-weight: 600; }
 .source { border-radius: 3px; color: var(--blue); cursor: pointer; text-decoration: underline; text-decoration-color: var(--blue-edge);
   text-underline-offset: .18em; }
 .source:hover { text-decoration-color: currentcolor; }
-.source[aria-current] { background: var(--blue-wash); }
-.withheld { padding: .1rem .4rem; border-radius: 5px; background: var(--red-wash); color: var(--red); }
+.source[aria-current] { box-shadow: 0 0 0 2px var(--blue-edge); }
+.withheld { color: var(--red); }
+.withheld::before { content: "["; }
+.withheld::after { content: "]"; }
 /* DR-047: what NM's independent reading left open, red for a fault and amber for a point to add. */
 .objections { margin: .5rem 0; display: flex; flex-direction: column; gap: .35rem; }
 .objections-heading { margin: 0; font-weight: 600; }
 .objections-heading.fault { color: var(--red); }
 .objections-heading.to-add { color: var(--amber); }
-.objections ul { margin: 0; padding: .55rem .9rem .55rem 1.8rem; border-radius: 8px; }
-.objections ul.fault { background: var(--red-wash); color: var(--red); border-left: 4px solid var(--red); }
-.objections ul.to-add { background: var(--amber-wash); color: var(--amber); border-left: 4px solid var(--amber); }
+.objections ul { margin: 0; padding: .3rem 0 .3rem 1.8rem; }
+.objections ul.fault { color: var(--red); }
+.objections ul.to-add { color: var(--amber); }
 .reply.held-copy { user-select: none; -webkit-user-select: none; }
-.board-step .step-mark { display: inline-block; margin: .2rem 0; padding: .05rem .45rem; border-radius: 5px; font-size: .8rem;
-  background: var(--amber-wash); color: var(--amber); }
-.board-step .step-mark.unverified { background: var(--red-wash); color: var(--red); }
+.board-step .step-mark { display: inline-block; margin: .2rem 0; padding: .05rem .45rem; border: 1px solid; border-radius: 5px; font-size: .8rem;
+  color: var(--amber); }
+.board-step .step-mark.unverified { color: var(--red); }
 .board-step-quote { color: var(--ink-soft); font-size: .85rem; }
 
 /* ------------------------------------------------------------------------------------------------------------- the reading pane --- */
@@ -243,7 +243,7 @@ body.in-folder #send-told, body.in-folder #connection { display: none; }
 #board ul { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: .5rem; }
 #board p { margin: .25rem 0; }
 #board .text-button { text-align: left; }
-.board-stands { padding: .75rem; border: 1px solid var(--blue-edge); border-radius: 10px; background: var(--blue-wash); }
+.board-stands { padding: .75rem; border: 1px solid var(--blue-edge); border-radius: 10px; }
 .board-situation li > .text-button { font-weight: 600; }
 .board-request { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
 .board-words { font-size: .95rem; }
@@ -262,7 +262,7 @@ body.top-taller { --top: 10.5rem; }
 #board-fold { flex: none; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--rule-app); border-radius: 8px; background: #FFFFFF;
   color: var(--blue-deep); font-size: 1.1rem; line-height: 1; cursor: pointer; }
 #board:not([hidden]) { position: fixed; z-index: 1; top: var(--top); left: 0; bottom: 0; display: block; width: 20%; min-width: 15rem;
-  padding: 1rem; overflow-y: auto; border-right: 1px solid var(--rule-app); background: #F6F8FA; }
+  padding: 1rem; overflow-y: auto; border-right: 1px solid var(--rule-app); background: #FFFFFF; }
 body.with-board:not(.browsing) #work { margin-left: max(calc(20% + 1.5rem), 16.5rem, calc((100vw - 51rem) / 2)); margin-right: auto; }
 body.board-folded #board:not([hidden]) { width: 3rem; min-width: 0; padding: .5rem; overflow: hidden; }
 body.board-folded #board-title, body.board-folded #board-body { display: none; }
@@ -283,12 +283,11 @@ body.browsing #board:not([hidden]) { display: none; }
   body.reading #work { margin-right: max(32rem, calc((100vw - 51rem) / 2)); margin-left: auto; }
 }
 
-#progress { padding: .75rem 1rem; border: 1px solid var(--blue-edge); border-radius: 10px; background: #F4F7FB; }
 #progress p { margin: 0; }
 #doing { color: var(--ink); font-weight: 600; }
 #progress[data-state="running"] #doing::before, #progress[data-state="waiting"] #doing::before { content: ""; display: inline-block; width: .6rem; height: .6rem;
   margin-right: .6rem; border-radius: 50%; background: var(--blue); animation: at-work 1.4s ease-in-out infinite; }
-#progress[data-state="paused"], #progress[data-state="stopped"] { border-color: #DCC99A; background: var(--amber-wash); }
+#progress[data-state="paused"] #doing, #progress[data-state="stopped"] #doing { color: var(--amber); }
 @keyframes at-work { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { #doing::before { animation: none !important; } }
 
@@ -318,7 +317,7 @@ body.browsing #board:not([hidden]) { display: none; }
 #send:disabled, #halt:disabled { opacity: .45; cursor: default; }
 /* What NM's independent check found, shown with a pause when its corrections ran out. */
 #paused-findings[hidden] { display: none; }
-#paused-findings { margin: .5rem 0; padding: .5rem .75rem; border-left: 3px solid #B08D57; background: #FFFFFF; }
+#paused-findings { margin: .5rem 0; }
 .paused-findings-title { margin: 0 0 .25rem; font-weight: 600; }
 #paused-findings-words { margin: 0; white-space: pre-wrap; }
 /* How hard NM thinks about a message, chosen before the usage circle; Medium unless the advocate picks another. */
@@ -333,7 +332,7 @@ body.browsing #board:not([hidden]) { display: none; }
 .usage-left { stroke: #7CC79A; }
 .attached { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .attached li { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; padding: .15rem .25rem .15rem .6rem; border: 1px solid var(--rule-strong);
-  border-radius: 999px; background: var(--shade); font-size: .88rem; }
+  border-radius: 999px; font-size: .88rem; }
 .attached li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16rem; }
 .attached li button { min-height: 28px; width: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); font-size: 1rem; line-height: 1; }
 .attached li button:hover { background: var(--rule); }

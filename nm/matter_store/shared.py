@@ -12,6 +12,7 @@ from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 
 from nm import records
+from nm.matter_store.cards import CONVERSATION
 from nm.shared import clock, identifiers
 from nm.shared.cards import Card
 from nm.shared.database import Database
@@ -236,6 +237,24 @@ class Shared:
     @staticmethod
     def _inbox_revision(db: sqlite3.Connection, matter: str) -> int:
         return db.execute("SELECT coalesce(max(number), 0) FROM entry WHERE matter = ? AND whose = 'message'", (matter,)).fetchone()[0]
+
+    @staticmethod
+    def _legal_work(db: sqlite3.Connection, matter: str) -> bool:
+        """Whether the lead has taken anything in this conversation for legal work: it has given a reply that is not a natural answer
+        (CR-02), or, in work still under way, has used its tools, or handed in an answer whose papers are looked at again (CR-05) or that is
+        read independently. The page shows the conversation alone until then: no board, no papers' panel (the owner's word, 23 December
+        2026)."""
+        return bool(db.execute("SELECT EXISTS (SELECT 1 FROM reply WHERE matter = ? AND form <> ?) OR EXISTS (SELECT 1 FROM step WHERE "
+                               "matter = ? AND (name LIKE ? OR name LIKE ? OR name LIKE ?))",
+                               (matter, CONVERSATION, matter, "%/library/%", "%/look/%", "%/review-assignment/%")).fetchone()[0])
+
+    @staticmethod
+    def _matter_revision(db: sqlite3.Connection, matter: str) -> int:
+        """The latest message that bears on the matter. One that NM answered as conversation (CR-02) changes nothing in it, so work done
+        before it is as current as it was."""
+        return db.execute("SELECT coalesce(max(number), 0) FROM entry WHERE matter = ? AND whose = 'message' AND turn NOT IN "
+                          "(SELECT e.turn FROM entry e JOIN reply r ON r.matter = e.matter AND r.number = e.number "
+                          "WHERE e.matter = ? AND r.form = ?)", (matter, matter, CONVERSATION)).fetchone()[0]
 
     @staticmethod
     def _missing_revision(db: sqlite3.Connection, matter: str) -> sqlite3.Row | None:

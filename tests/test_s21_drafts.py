@@ -6,7 +6,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from nm.shared import identifiers
 from nm.shared.failures import Failure
-from standins.gateway import Scripted, in_order
+from standins.gateway import Scripted, compared, in_order
 from nm.turn_runner.runner import Runner
 from tests.engine.test_lead import Turn
 from tests.test_s11_review import SEARCH, OPEN, decision, _engine
@@ -67,7 +67,9 @@ def test_draft_requires_exact_outward_projection_and_new_review():
     second = turn.store.draft_position(**scope, entry="M4")
     assert second["key"] != first["key"]
     assert turn.store.draft_for_render(**scope, entry="M4", **second)["instrument"] == revised
-    assert any("Earlier exact reviewed draft [M2]" in material for call in reader.given for material in call["material"])
+    # CR-04: the earlier draft is given to the reader for comparison at its second look, and no longer at its first.
+    assert not any("Earlier exact reviewed draft [M2]" in material for call in reader.given for material in call["material"])
+    assert any("Earlier exact reviewed draft [M2]" in words for call in reader.given for one in call["rounds"] for words in one["then"])
     next_turn(turn, "Request a reconciliation instead.")
     assert run(turn, reader)["entry"] == "M6"
     third = turn.store.draft_position(**scope, entry="M6")
@@ -94,18 +96,20 @@ def test_a_draft_with_a_separate_outward_copy_is_refused_with_its_reason():
     ordinary reply may carry. The refusal now says so, and the draft handed in again without it is reviewed."""
     instrument = "## Reply to notice\nTo the promoter\nThe instalment demanded is disputed.\nReceipt: [TO CONFIRM]"
     with_copy = json.loads(proposed(instrument))
-    with_copy["projection"]["outward"] = {"mode": "same"}
+    with_copy["projection"]["outward"] = {"mode": "separate", "words": "To the promoter\nThe instalment demanded is disputed."}
     turn = Turn(in_order(json.dumps(with_copy), proposed(instrument)), words="Draft a reply to the promoter's notice.")
     assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 2
     assert "In outward, a draft or a question carries no separate outward copy" in json.dumps(turn.model.given[-1], ensure_ascii=False)
 
 
-def test_a_draft_whose_outward_copy_is_held_and_empty_is_taken_as_having_none():
+@pytest.mark.parametrize("mark", [{"mode": "held"}, {"mode": "same"}, {"mode": "same", "rendered": "The same words as the reply."}])
+def test_an_outward_copy_that_asks_for_nothing_of_its_own_is_taken_as_none(mark):
     """Live run of 22 December 2026: the lead marked a draft's outward copy held and left it empty, which the store took for a separate copy
-    and refused until the turn paused. Held with nothing in it is no copy; the draft is reviewed at once and keeps no outward copy."""
+    and refused until the turn paused. The same happened on 23 December to one marked the same as the reply. Neither asks for a copy; the
+    draft is reviewed at once and keeps no outward copy."""
     instrument = "## Reply to notice\nTo the promoter\nThe instalment demanded is disputed.\nReceipt: [TO CONFIRM]"
     held = json.loads(proposed(instrument))
-    held["projection"]["outward"] = {"mode": "held", "words": None, "source_names": None, "rendered": None}
+    held["projection"]["outward"] = {"words": None, "source_names": None, "rendered": None} | mark
     turn = Turn(in_order(json.dumps(held)), words="Draft a reply to the promoter's notice.")
     assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 1
     assert "export_state" not in turn.page()["entries"][1]
@@ -209,12 +213,14 @@ def test_revision_reader_can_find_prior_version_even_if_lead_omits_it():
     omitted = proposed("Demand 20,000 credits.")
     corrected = proposed("Demand 20,000 credits.", previous="M2", changes="Deduct 4,000 credits.", checks="Balance rechecked.")
     turn = Turn(in_order(first, omitted, corrected), words="Draft demand for 24,000 credits.")
-    reader = reviewed(decision("full"), decision("full", "hold", "The requested revision lacks the exact previous version link."),
-                      decision("full"))
+    # CR-04: the reader finds it at its second look, when it is given what NM said earlier.
+    reader = Scripted(in_order(SEARCH, OPEN, decision("full"), SEARCH, OPEN, decision("full"),
+                               compared(decision("full", "hold", "The requested revision lacks the exact previous version link.")),
+                               SEARCH, OPEN, decision("full")), identity="stand-in-review")
     assert run(turn, reader)["entry"] == "M2"
     next_turn(turn, "Revise the demand to 20,000 credits.")
     assert run(turn, reader)["entry"] == "M4"
-    assert any("Earlier exact reviewed draft [M2]" in material for material in reader.given[3]["material"])
+    assert any("Earlier exact reviewed draft [M2]" in words for words in reader.given[6]["rounds"][-1]["then"])
     assert "Previous draft: M2" in turn.reply().replace("**", "")
 
 

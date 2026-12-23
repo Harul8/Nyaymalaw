@@ -8,13 +8,13 @@ import secrets
 import sqlite3
 from typing import Any
 
-from nm.matter_store.cards import H3, H16, H26, H27, H28, H68
+from nm.matter_store.cards import CONVERSATION, H3, H16, H26, H27, H28, H68
 from nm.matter_store.shared import Answer, moment_now, refused, stamp
 from nm.matter_store.turns import Turns
 from nm.shared import clock, identifiers, labels
 from nm.shared.failures import Failure
 from nm.shared.projection import (READINGS, candidate_fingerprint, draft_matches, holds, last_day_problem, open_objections, projection_text,
-                                  written_word_for_word)
+                                  reading_lacks, supplied_law, supplied_opened)
 from nm.shared.outward import OMISSION_MARK, clear_projection, safe_title
 
 
@@ -288,8 +288,9 @@ class Conversation(Turns):
                     stamp(instructions=instructions, model=model), turn, step))
         if tokens_in or tokens_out or cost:
             # What the safety stops are measured by, in the same transaction as the step that spent it (data.md, section 5.1).
-            # A paper's pages read by a model (DR-046) count in the cost, and not towards the calls a turn may make while it reasons.
-            calls = 0 if step.split("/")[1] == "reading" else 1
+            # A paper's pages read by a model (DR-046), or looked at again (CR-05), count in the cost, and not towards the calls a turn may
+            # make while it reasons.
+            calls = 0 if step.split("/")[1] in ("reading", "look") else 1
             db.execute("UPDATE turn SET calls = calls + ?, cost = cost + ?, total_cost = total_cost + ? WHERE id = ?", (calls, cost, cost, turn))
         if line is not None:
             change = self._next_change(db, matter)
@@ -338,10 +339,7 @@ class Conversation(Turns):
         """DR-018 (revised 21 December 2026): each last day named for the board rests on a date and a period that cited sources write in
         those words, and code's own count gives that very day."""
         def written_in(label: str, text: str) -> bool:
-            source = self._stands_for(db, matter, label) if label in reply_cites else None
-            return bool(source and text.strip() and len(text) <= 2000
-                        and source["points_to"] not in ("NM's reply", "NM's question", "a dispute", "NM's checked arithmetic")
-                        and written_word_for_word(text, source["words"]))
+            return label in reply_cites and len(text) <= 2000 and self._written_in(db, matter, label, text)
         lists = [(f"issue {at}", issue["last_days"]) for at, issue in enumerate(projection.get("issues") or [], 1)]
         for where, days in lists + [("the matter", projection.get("last_days") or [])]:
             problem = last_day_problem(days, written_in) or next(
@@ -530,6 +528,8 @@ class Conversation(Turns):
                 raise Failure("handover.refused", kind="ReviewMissing")
         else:
             now = moment_now()
+            if not self._legal_work(db, matter):
+                self._next_change(db, matter)  # The page is told at once that legal work has begun here.
             db.execute("INSERT INTO step (turn,name,matter,attempt,state,produced,began,ended,stamp) VALUES (?,?,?,?,?,?,?,?,?)",
                        (turn, name, matter, 1, "done", self._lock(assignment, matter, "step", name, "produced"), now, now, stamp()))
         return {"assigned": "yes"}
@@ -602,22 +602,14 @@ class Conversation(Turns):
                     raise ValueError
                 if answer.get("complete") is True:
                     kinds.add(ask["tool"])
-                    if ask["tool"] == "read_exactly":
-                        selected = json.loads(ask["given"]).get("label")
-                        if selected and selected.startswith("S") and selected in answer["labels"]:
-                            exact_supplied.update(label for label in answer["labels"] if label.startswith("S"))
-            all_words = words + "\n\n" + projection_text(projection)
-            cited_supplied = {label for point in labels.cited_in(all_words) for label in point.cites if label.startswith("S")}
+                    exact_supplied |= supplied_opened(ask["tool"], ask["given"], answer["labels"])
+            cited_supplied = supplied_law(words, projection)
             eligible = supplied or []
             if set(eligible) != cited_supplied or len(eligible) != len(cited_supplied) or (eligible and "supplied" not in decision):
                 raise ValueError
-            if cited_supplied and (mode != "full" or not cited_supplied <= exact_supplied
-                                   or any((found := self._stands_for(db, matter, label)) is None or found["historical"]
-                                          for label in cited_supplied)):
+            if any((found := self._stands_for(db, matter, label)) is None or found["historical"] for label in cited_supplied):
                 raise ValueError
-            if mode == "full" and not {"search_the_library", "read_exactly"} <= kinds:
-                raise ValueError
-            if mode == "neutral" and (form in ("full advice", "chronology", "draft", "brief", "hearing note", "draft examination") or "[C" in all_words or (projection or {}).get("comparison")):
+            if reading_lacks(mode, kinds, exact_supplied, form, words, projection):
                 raise ValueError
         except (ValueError, TypeError, KeyError, IndexError):
             raise Failure("handover.refused", kind="ReviewMissing") from None
@@ -669,8 +661,7 @@ class Conversation(Turns):
         if (self._key.fingerprint("review", candidate, proof["reader"], proof["setting"], evidence) != review
                 or actual.get("hold") != fields["hold"] or actual.get("lead_models") != sorted(fields["models"])):
             raise Failure("handover.refused", kind="ReviewMissing")
-        all_words = fields["words"] + "\n\n" + projection_text(projection)
-        cited_supplied = {label for point in labels.cited_in(all_words) for label in point.cites if label.startswith("S")}
+        cited_supplied = supplied_law(fields["words"], projection)
         if (set(actual.get("supplied", [])) != cited_supplied
                 or any((found := self._stands_for(db, row["matter"], label)) is None or found["historical"] for label in cited_supplied)):
             raise Failure("handover.refused", kind="ReviewMissing")
@@ -752,6 +743,10 @@ class Conversation(Turns):
             raise Failure("handover.refused", kind="ReviewMissing")
         row = self._owned_turn(db, account, turn)
         matter = row["matter"]
+        # CR-02: an answer that no independent reading has read rests on nothing: it cites no source and comes from no research.
+        if form == CONVERSATION and (projection or name or title_receipt or any(point.cites or point.misread for point in labels.cited_in(words))
+                                     or db.execute("SELECT 1 FROM step WHERE turn=? AND name LIKE ?", (turn, turn + "/library/%")).fetchone()):
+            raise Failure("handover.refused", kind="ReviewMissing")
         if self._missing_revision(db, matter):
             raise Failure("handover.refused", kind="MissingRevision")
         if not words.strip():
@@ -775,7 +770,8 @@ class Conversation(Turns):
         if projection:
             self._commit_projection(db, account, matter, number, projection)
             self._record_changes(db,matter,turn,projection.get("comparison"))
-        self._record_work_provenance(db,matter,number,turn,library,title_receipt,projection,words)
+        if form != CONVERSATION:
+            self._record_work_provenance(db,matter,number,turn,library,title_receipt,projection,words)
         if title_receipt and name:
             title = {"name": name, "revision": expected_revision, "entry": number, "review": title_receipt,
                      "proof": self._key.fingerprint("checked title", matter, name, str(expected_revision), str(number), title_receipt)}

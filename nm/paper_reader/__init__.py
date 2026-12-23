@@ -14,6 +14,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from typing import Any
 
+from nm.paper_reader.again import Settled, compared_page, compared_recording, put_right, read_by_model, spelt
 from nm.paper_reader.formats import NEEDS_FFMPEG, PAGES, PDF, PICTURE, RATE, LONGEST, SIDE, TEXT, WAV, WORD, Ffmpeg, kind_of, plain_text, \
     text_pages, word_text
 from nm.shared.failures import Failure
@@ -259,8 +260,8 @@ class Reader:
         return self.ffmpeg.grey_jpeg(rows, width, height)
 
     def recording(self, data: bytes, proof: dict[str, str], page: dict[str, Any]) -> bytes:
-        """One waiting part of a recording, with its context either side, as WAV for the model that writes it out."""
-        if not self.deferred or self.ffmpeg is None or page.get("waiting") != "recording" or self.check(data, proof["digest"]) != proof:
+        """One part of a recording, with its context either side, as WAV for the model that writes it out."""
+        if not self.deferred or self.ffmpeg is None or "context_start" not in page or self.check(data, proof["digest"]) != proof:
             raise Failure("upload.unchecked")
         start, end = page["context_start"], page["context_end"]
         samples = self.ffmpeg.sound(data, start=start / RATE, seconds=(end - start) / RATE)
@@ -281,6 +282,18 @@ class Reader:
                 page.pop(name, None)
         if not page.get("alternatives"):
             page.pop("alternatives", None)
+        self._finish_page(page, digest, index)
+
+    def replace(self, page: dict[str, Any], text: str, digest: str, index: int) -> None:
+        """CR-05: a second look found that a model had read a page or part of a recording wrongly. The reading that was borne out takes its
+        place, and the first is kept as history. An English rendering of the first goes with it."""
+        if not self.deferred or not read_by_model(page):
+            raise Failure("handover.refused")
+        read = self._checked(MediaReading(text, "read"), MODEL_WORDS)
+        page.setdefault("prior_readings", []).append({name: page[name] for name in ("text", "status", "reason") if page.get(name) is not None})
+        for name in ("reason", "speaker", "alternatives", "translation"):
+            page.pop(name, None)
+        page.update({name: read[name] for name in ("text", "status")})
         self._finish_page(page, digest, index)
 
     def _finish_page(self, page, digest, index):

@@ -397,7 +397,7 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
 
   const open = async (matter, preserveUpload = false) => {
     if (!preserveUpload) leave();
-    at("papers").hidden = live && !matter;
+    at("papers").hidden = live && !(matter && page.legal);
     const here = ++evidenceVisit, view = page.view;
     status.hidden = false;
     if (!matter) return;
@@ -465,7 +465,7 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
       status.textContent = "An upload is already in progress. Wait for it, or cancel it, first.";
       return false;
     }
-    at("papers").hidden = false;  // its status line tells the upload's progress
+    at("papers").hidden = !page.legal;  // its status line tells the upload's progress; before legal work, the line by the message does
     const transfer = new DataTransfer();
     for (const file of files) transfer.items.add(file);
     input.files = transfer.files;

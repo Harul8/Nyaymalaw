@@ -24,7 +24,19 @@ APPROVED = {"efbfd0df9edca88d435ddb6e0f710abc836da450430caffba9a711bd9141fd00": 
             "786be29361b34b37a25cd214503c2912e1856833e915fc749e7bb25b2bd47d96":
                 "The page reader's instructions (page_reader.md), Luna at low effort (DR-046): approved by the owner, 22 December 2026",
             "d3053f87a11ef1b77b7b27ac89e9433aac71f0c4b25659d199936be438d844c7":
-                "The transcriber's words of context (transcriber.md), gpt-transcribe (DR-046): approved by the owner, 22 December 2026"}
+                "The transcriber's words of context (transcriber.md), gpt-transcribe (DR-046): approved by the owner, 22 December 2026",
+            "5084fbe86c09fbab6b65e22ae4a08416657324b100b299dca49f920be9e6309c":
+                "The lead's instructions with CR-01 to CR-05 (lead.md), Luna at low effort: approved by the owner, 23 December 2026",
+            "ade57e1a375ab19ce9ff2b9d3cb381a54679e65f73f8b942f759025b8335caf6":
+                "The lead's instructions with CR-01 to CR-05 (lead.md), Luna at medium effort: approved by the owner, 23 December 2026",
+            "7d8df238489db30b53f764ae7fd1499ee371482bdc00ddbbb29bac1ae910ff64":
+                "The lead's instructions with CR-01 to CR-05 (lead.md), Luna at high effort: approved by the owner, 23 December 2026",
+            "a95e3b8f45eb232914d22d39ef41a1153f80888672fd50ae925a20642e65ebaf":
+                "The independent reader's instructions with DR-047 and CR-01 to CR-05 (reviewer.md), Luna at extra high effort, reading all work but drafts: approved by the owner, 23 December 2026",
+            "a538467bd13a582b27476806580b5e89ec8a51e6638440747a5542d416da6d78":
+                "The independent reader's instructions with DR-047 and CR-01 to CR-05 (reviewer.md), Terra at medium effort, reading drafts: approved by the owner, 23 December 2026",
+            "0b23415838e79fcb55002e5f9fdb0c88e544d0f7f90101ace5f604f3729a71a5":
+                "The instructions for looking at a page again (page_look.md), Luna at medium effort (CR-05): approved by the owner, 23 December 2026"}
 
 
 def check_processor(processor: str, material: str) -> None:

@@ -130,7 +130,12 @@ PAPER_PAGE = group(
     context_end=optional(whole_number(1), "contextual interval end"),
     translation=optional(TRANSLATION, "English rendering attributed to NM"),
     prior_translations=optional(many(TRANSLATION), "historical renderings of this exact original"),
-    waiting=optional(one_of("page", "recording"), "what waits for the worker's model to read it (DR-046)")
+    waiting=optional(one_of("page", "recording"), "what waits for the worker's model to read it (DR-046)"),
+    looked=optional(yes_or_no(), "whether the original was looked at again before NM relied on what a model read (CR-05)"),
+    by_hand=optional(many(words()), "each date, number and name written by hand here, and what it is (CR-05)"),
+    prior_readings=optional(many(group(text=required(words(), "the words"), status=required(words(), "how well it was thought to be read"),
+                                       reason=optional(words(), "what was then uncertain"))),
+                            "what NM had read here before it looked at the original again")
 )
 PAPER_PAGES = Task("Open the original cleared evaluator pages.", {"account": _account, "matter": _matter},
                    {"papers": required(many(group(paper=_paper, pages=required(many(PAPER_PAGE), "ordered pages and intervals"))), "cleared papers"),
@@ -200,6 +205,7 @@ H23 = Card(
          "assurance_message": optional(label("M"), "the actual express assurance"),
          "basis": optional(words(), "the recorded limited basis of supplied admission"),
          "version_digest": optional(fingerprint(), "the exact cleared original digest"),
+         "readings": optional(many(words()), "what a place on this page, or in this recording, may also say (CR-05)"),
          "translation": optional(TRANSLATION, "the current English rendering of this original"),
          "reading_status": optional(one_of("read", "uncertain", "unread"), "original reading qualification"),
          "submitted_revision": optional(whole_number(1), "advocate revision in which this paper was submitted"),
@@ -228,7 +234,7 @@ H23 = Card(
          "revision": required(whole_number(), "current inbox revision"),
          "label": required(label("C"), "calculation reference"),
      }, gives={"current": required(yes_or_no(), "this lead actually inspected the current calculation")})},
-    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=4)
+    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=5)
 
 H45 = Card(
     "H45", "Save a translation rereading", "matter store", "paper reader and runner",
@@ -245,12 +251,14 @@ H45 = Card(
                "translation": required(TRANSLATION, "current English rendering")}),
      # DR-046: the worker has a model read each page or part of a recording that code could not, before the lead starts.
      "papers_waiting": Task("List what waits for a model to read it in this turn's matter, in the papers' order.",
-        takes={"account": _account, "turn": _turn, "hold": _hold},
+        takes={"account": _account, "turn": _turn, "hold": _hold,
+               "again": optional(yes_or_no(), "to list instead what a model has read, and whose original was not looked at again since (CR-05)")},
         gives={"waiting": required(many(group(paper=_paper, anchor=required(label("D"), "the page or part of a recording"),
                                               kind=required(one_of("page", "recording"), "what waits"))), "what waits, in order")}),
      "paper_waiting_item": Task("Give what the model is to read of one waiting page or part of a recording.",
         takes={"account": _account, "turn": _turn, "hold": _hold, "paper": _paper,
-               "anchor": required(label("D"), "the waiting page or part of a recording")},
+               "anchor": required(label("D"), "the waiting page or part of a recording"),
+               "again": optional(yes_or_no(), "that a model has read it already, and its original is to be looked at again (CR-05)")},
         gives={"image": optional(words(), "the page's picture, a grey JPEG in base64"),
                "recording": optional(words(), "the part with a moment either side, WAV in base64")}),
      "papers_read": Task("Put what the model read in place of one paper's waiting pages and parts of recordings.",
@@ -259,8 +267,17 @@ H45 = Card(
                    anchor=required(label("D"), "the page or part read"), text=required(words(), "the words read, as written or spoken"),
                    status=required(one_of("read", "uncertain", "unread"), "how well it could be read"),
                    reason=optional(words(), "what could not be read, and why"))), "what was read, page by page")},
-        gives={"read": required(whole_number(), "pages and parts put in place")})},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="Append a scoped reading version; put a model's reading in place of a waiting page", bound=1)
+        gives={"read": required(whole_number(), "pages and parts put in place")}),
+     # CR-05: before NM relies on what a model read, the original is looked at again.
+     "paper_looked": Task("Keep what a second look at one page's or part's original came to. Nothing changes where it was looked at before.",
+        takes={"account": _account, "turn": _turn, "hold": _hold, "paper": _paper,
+               "anchor": required(label("D"), "the page or part"),
+               "text": optional(words(), "the reading that takes the first one's place, where the first was wrong"),
+               "doubts": optional(many(words()), "what can still be read in more than one way"),
+               "by_hand": optional(many(words()), "each date, number and name written by hand there, and what it is")},
+        gives={"looked": required(yes_or_no(), "that it has been looked at again")})},
+    failures=ALWAYS + PAPER_FAILURES, side_effects="Append a scoped reading version; put a model's reading in place of a waiting page, or of one that was wrong", bound=1,
+    version=2)
 
 #: What the reply behind a board item cites, each once in that reply's own order (the store's side), and the same named to a reader
 #: (the page's side): a board item's words then carry the numbers of its sources, as a reply's do, and open them as the reply does.
@@ -369,7 +386,8 @@ H44 = Card(
             words=required(words(), "its words"),
             at=required(moment(), "when"),
             answers=optional(label("M"), "the question it answers"),
-            draft=optional(yes_or_no(), "whether this entry is a structured checked draft"))), "the entries"),
+            draft=optional(yes_or_no(), "whether this entry is a structured checked draft"),
+            conversation=optional(yes_or_no(), "whether it answers a message that is not about law or a matter (CR-02)"))), "the entries"),
         "resolved": optional(many(group(question=required(label("M"), "earlier question"),
                                         answer=required(label("M"), "later ordinary answer"))), "checked links to ordinary answers"),
         "situation": optional(SITUATION, "latest recorded checked situation")}),
@@ -409,7 +427,7 @@ H44 = Card(
              standing=optional(words(), "where it now stands"),
              priority=optional(whole_number(1), "checked priority"),
              reply=optional(label("M"), "the reply that said so"))), "the disputes")})},
-    failures=ALWAYS, side_effects="None", bound=1, version=5)
+    failures=ALWAYS, side_effects="None", bound=1, version=6)
 
 _STATES = ("waiting", "running", "paused", "stopped", "done")
 _a_turn = {
@@ -508,6 +526,7 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
          "turn_id": _turn,
          "standing_change": optional(whole_number(1), "non-content comparison cursor"),
          "board_steps": optional(whole_number(1), "how many entries the lead has put on the board (DR-047)"),
+         "legal": optional(yes_or_no(), "whether the lead has taken anything here for legal work; the board and papers show from then on"),
          "turn_change": required(whole_number(1), "the observed control position"),
          "code": optional(failure_code(), "why it is paused"),
          "findings": optional(words(), "what NM's independent reading last found, while the work it held back is paused"),
@@ -520,10 +539,11 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
                "edition": optional(_library_name, "recorded edition of the held passage")})}
 READ_SCOPE = {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS}
 #: DR-046: how far the worker has got in having the papers read, in figures only.
-PAPERS_READ = r"Reading your papers: [0-9]{1,4} of [0-9]{1,4}"
+PAPERS_READ = r"(?:Reading your papers|Checking your papers against the originals): [0-9]{1,4} of [0-9]{1,4}"
 SAFE_PROGRESS = ("Reading what you wrote", "Reading what you have added", "Searching the law", "Reading the law",
                  "Reading the judgment", "Reading more around a passage it found", "Checking the calculation",
-                 "Putting right what NM's own checks found in the reply", "Updating the matter board", "NM is at work")
+                 "Putting right what NM's own checks found in the reply", "Checking the reply independently", "Updating the matter board",
+                 "NM is at work")
 #: One safe progress line: a fixed one, or how far NM has read the papers (DR-046). The front door checks the same.
 SAFE_LINE = either(one_of(*SAFE_PROGRESS), written_as("how far NM has read the papers", PAPERS_READ))
 READ_STATUS = {name: field for name, field in _H7_TASKS["open"].gives.items() if name not in ("name", "entries", "progress", "findings")} | {
@@ -584,7 +604,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=10)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=11)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),
@@ -612,6 +632,8 @@ H16 = Card(
     failures=ALWAYS, side_effects="Read only for its current worker; a missing verified input blocks renewed work", bound=1, version=3)
 
 FORMS = ("read-back", "short answer", "full advice", "chronology", "draft", "brief", "hearing note", "draft examination", "question")
+#: CR-02: a natural answer to a message that is not about law or a matter. Code gives this form; the lead does not choose it.
+CONVERSATION = "conversation"
 
 COMPARISON_POINT = group(entry=required(label("M"), "the label of an earlier saved reply of NM's; none when NM has saved no reply"),topic=optional(words(),"distinct issue within the work"),
     state=required(one_of("changed","unchanged","unexamined"), "actually checked effect or unexamined"),
@@ -685,7 +707,10 @@ _reply_task = Task("Adds the reply and marks the turn done only if the accepted 
 H26 = Card(
     "H26", "Save the reply", "matter store", "the engine",
     "Save NM's reply, and what it changes, after current checks.",
-    {"save_reply": _reply_task,
+    {"save_reply": Task(_reply_task.does, {**_reply_task.takes,
+                                           "form": required(one_of(*FORMS, CONVERSATION), "the reply's form, as the lead gives it, or an answer "
+                                                                                          "to a message that is not about law or a matter")},
+                        _reply_task.gives),
      "issue_checked": Task("Commit only the exactly assessed candidate.",
                            {**_reply_task.takes, "review": required(fingerprint(), "current candidate assessment receipt"),
                             "projection": CHECKED_PROJECTION}, _reply_task.gives),
@@ -694,7 +719,7 @@ H26 = Card(
                              {"entry": optional(label("M"), "completed original reply, or nothing if uncertain")}),
      "earning_origin": Task("Find the original entitlement across an explicit linked clarification, without content.",
                             {"account": _account, "turn": _turn}, {"unit": _turn})},
-    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=7)
+    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=8)
 
 H27 = Card(
     "H27", "Ask a checked question", "matter store", "engine",
@@ -973,7 +998,7 @@ BOARD_NOTE_FIELDS = dict(
                    "where the board can show it comes from"),
     last_day=optional(LAST_DAY, "with a last day only: its day, with the date it counts from and the period, each quoted exactly, which "
                                 "code counts again"))
-BOARD_NOTE = group(**BOARD_NOTE_FIELDS)
+BOARD_NOTE = group(entry=required(whole_number(1), "the entry's place among this turn's entries"), **BOARD_NOTE_FIELDS)
 H90 = Card(
     "H90", "Put on the board", "matter store", "the lead, as a tool",
     "Put what the papers show (a party, a paper, a key date or amount, a fact), a dispute, or a last day on the matter board while you "
@@ -981,11 +1006,13 @@ H90 = Card(
     "when it comes. It is shown as not yet reviewed until your reviewed reply is saved; your reply's own statement of the issues still "
     "settles the disputes.",
     {"put_on_board": Task("Put one entry on the board, marked not yet reviewed.",
-        takes={"account": _account, "turn": _turn, "hold": _hold, **BOARD_NOTE_FIELDS},
+        takes={"account": _account, "turn": _turn, "hold": _hold, **BOARD_NOTE_FIELDS,
+               "instead_of": optional(whole_number(1), "the place of an earlier entry of this turn's that this one corrects and replaces; "
+                                                       "leave it out for a new entry")},
         gives={"put": required(whole_number(1), "the entry's place among this turn's entries")}),
      "notes_on_board": Task("This turn's entries put on the board, for the independent reading.",
         takes={"account": _account, "turn": _turn},
         gives={"notes": required(many(BOARD_NOTE), "in the order they were put")})},
-    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=1)
+    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=2)
 
 ALL = (H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)

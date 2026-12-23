@@ -35,3 +35,5 @@ DRAFT_REVIEWER = Version("reviewer", "terra", "medium", _words("reviewer"))
 #: writes out what a recording says. Both read before the lead starts.
 PAGE_READER = Version("page_reader", "luna", "low", _words("page_reader"))
 TRANSCRIBER = Version("transcriber", "transcribe", "low", _words("transcriber"))
+#: CR-05: before NM relies on what was read from a page's picture, the picture is looked at again for the details that matter.
+PAGE_LOOK = Version("page_reader", "luna", "medium", _words("page_look"))

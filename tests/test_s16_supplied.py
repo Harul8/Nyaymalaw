@@ -227,11 +227,12 @@ def test_st16_independent_general_search_and_other_open_cannot_qualify_unopened_
         library = Library(case.store, root, meaning=holding.Meanings())
         lead = Scripted(in_order(asks(_admit("D1.1")), hand_in("The practice order is authority for production [S1.1].")))
         reviewer = Scripted(in_order(asks(SEARCH, exact(act="The Courts Code, 1908", provision="Order 39, Rule 1")),
-                                     _eligible("S1.1")), identity="stand-in-review")
+                                     *[_eligible("S1.1")] * 3), identity="stand-in-review")
         engine = Engine(case.store, lead, library, Checks(case.store), GoOn(case.store), reviewer=reviewer)
         with pytest.raises(Failure) as held:
             engine.run_turn(**scope, turn=current["turn"], hold=current["hold"])
         assert held.value.kind == "ReviewMissing"
+        assert "It still lacks: [S1.1] opened and read exactly. Do that now" in json.dumps(reviewer.given[-1]["rounds"])
         assert [one["whose"] for one in case.store.conversation(**scope)["entries"]] == ["message"]
         assert not case.store.supplied_current(**scope)["passages"]
 

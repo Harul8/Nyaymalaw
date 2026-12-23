@@ -17,6 +17,7 @@ from standins.gateway import ISSUERS
 from tests.test_s2_invariants import disk, _served, _screenshot, _rows, _outgoing  # noqa: F401
 from tests.test_s3_invariants import _browser, _type
 from tests.registered import register
+from tests.legal_work import begun
 from tests.recent_work import choose_matter, delete_from_list, expect_listed
 
 M2 = "OCHRE-14: I act for the payee. Give me the documents we need for this cheque."
@@ -41,6 +42,7 @@ def test_s18_archive_preview_cancel_confirm_then_old_restore_preserves_sibling(d
             store = matter_store.asked_by_card(kept)
             with clock.set_to(datetime(2024, 2, 29, 12, 0, tzinfo=clock.INDIA)):
                 old = store.send(account=owner, matter="new", words=M2, expected_revision=0, request=identifiers.new("request"))
+            begun(kept, old["matter"])
             assert store.archive_due(due=identifiers.new("job"))["archived"] == 1
             other = store.send(account=owner, matter="new", words=M4, expected_revision=0, request=identifiers.new("request"))
             kept.close()

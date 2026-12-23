@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 
-from nm.matter_store.cards import H3, H7, H44, H90, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
+from nm.matter_store.cards import CONVERSATION, H3, H7, H44, H90, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
 from nm.matter_store.labels import Labels
 from nm.matter_store.shared import Answer, moment_now, refused
 from nm.shared import clock, identifiers
@@ -44,12 +44,13 @@ class Reading(Labels):
         self._owned(db, account, matter)
         resolved = [{"question": f"M{one['question']}", "answer": f"M{one['answer']}"}
                     for one in db.execute("SELECT question,answer FROM checked_answer WHERE matter=? ORDER BY question", (matter,))]
-        situation = self._situation(db, matter, self._inbox_revision(db, matter), self._earlier_work(db, matter))
+        situation = self._situation(db, matter, self._matter_revision(db, matter), self._earlier_work(db, matter))
         return {"entries": [{
             "label": f"M{row['number']}", "whose": row["whose"], "at": clock.read(row["at"]),
             "words": self._unlock(row["words"], matter, "entry", row["number"], "words"),
             "answers": f"M{row['answers']}" if row["answers"] else None,
             **({"draft": True} if row["form"] == "draft" and row["structured"] else {}),
+            **({"conversation": True} if row["form"] == CONVERSATION else {}),
         } for row in db.execute("SELECT e.*,r.form,r.projection IS NOT NULL AS structured FROM entry e LEFT JOIN reply r "
                                 "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? ORDER BY e.number", (matter,))],
                 **({"resolved": resolved} if resolved else {}), **({"situation": situation} if situation else {})}
@@ -86,7 +87,7 @@ class Reading(Labels):
         self._fault_material_guard(db,account=account,matter=matter,entry=entry)
         position, draft, projection, words, _ = self._draft_record(db, matter, label_of(entry).number)
         if (self._missing_revision(db, matter) or position != dict(key=key, revision=revision, audience=audience, document=document)
-                or revision != self._inbox_revision(db, matter)):
+                or revision != self._matter_revision(db, matter)):
             raise Failure("handover.refused", kind="DraftStale")
         styles = self._validate_folder_use(db, account, words, projection, current_snapshot=False)
         protection = projection.get("protection") or []
@@ -129,7 +130,7 @@ class Reading(Labels):
                                              self._unlock(proof["evidence"], matter, row["turn"], proof["receipt"])) != proof["receipt"]:
             raise Failure("handover.refused", kind="ReviewMissing")
         outward = (projection or {}).get("outward")
-        if not outward or outward["mode"] == "held" or revision != self._inbox_revision(db, matter):
+        if not outward or outward["mode"] == "held" or revision != self._matter_revision(db, matter):
             raise Failure("handover.refused", kind="ExportChanged")
         words = original if outward["mode"] == "same" else outward["words"]
         text = self._outward_text(db, matter, words, outward.get("source_names"))
@@ -216,7 +217,7 @@ class Reading(Labels):
 
     def _name(self, db: sqlite3.Connection, matter: sqlite3.Row) -> str:
         title = self._title_record(db, matter)
-        if title and not self._missing_revision(db, matter["id"]) and title["revision"] == self._inbox_revision(db, matter["id"]):
+        if title and not self._missing_revision(db, matter["id"]) and title["revision"] == self._matter_revision(db, matter["id"]):
             return title["name"]
         # A user's initial words and a legacy title may contain protected people;
         # only the ordinary independent reader can approve their presentation.
@@ -306,7 +307,8 @@ class Reading(Labels):
         status = self._turn_status(db, row, 0 if reset else after)
         change=db.execute("SELECT max(change) FROM turn WHERE matter=? AND purpose='standing'",(row["id"],)).fetchone()[0]
         steps = db.execute("SELECT count(*) FROM board_pending WHERE matter=?", (row["id"],)).fetchone()[0]
-        return {**status, **({"standing_change":change} if change else {}), **({"board_steps": steps} if steps else {}), "progress": [self._safe_line(line) for line in status["progress"]],
+        return {**status, **({"standing_change":change} if change else {}), **({"board_steps": steps} if steps else {}),
+                **({"legal": True} if self._legal_work(db, row["id"]) else {}), "progress": [self._safe_line(line) for line in status["progress"]],
                 "entry_last": db.execute("SELECT coalesce(max(number),0) FROM entry WHERE matter=?", (row["id"],)).fetchone()[0],
                 "reset": reset}
 
@@ -369,14 +371,18 @@ class Reading(Labels):
         matter = row["id"]
         missing = self._missing_revision(db, matter)
         earlier = self._earlier_work(db, matter)
-        first = db.execute("SELECT number,words FROM entry WHERE matter=? AND number=1", (matter,)).fetchone()
+        # What the matter began with: its first message about it, where some talk came before (CR-02).
+        first = db.execute("SELECT number,words FROM entry WHERE matter=? AND whose='message' ORDER BY turn IN (SELECT e.turn FROM entry e "
+                           "JOIN reply r ON r.matter=e.matter AND r.number=e.number WHERE e.matter=? AND r.form=?),number LIMIT 1",
+                           (matter, matter, CONVERSATION)).fetchone()
         intent = {"number": first["number"], "words": self._unlock(first["words"], matter, "entry", first["number"], "words")}
         answered = self._answer_links(db, matter)
         questions = [{"number": one["number"], "words": self._unlock(one["words"], matter, "entry", one["number"], "words")}
                      for one in db.execute("SELECT q.number,q.words FROM entry q WHERE q.matter=? AND q.whose='question' "
                                            "ORDER BY q.number", (matter,)) if one["number"] not in answered]
         work = [{"number": one["number"], "form": one["form"], "earlier": earlier or one["number"] < revision}
-                 for one in db.execute("SELECT number,form FROM reply WHERE matter=? AND form<>'question' ORDER BY number DESC", (matter,))]
+                 for one in db.execute("SELECT number,form FROM reply WHERE matter=? AND form NOT IN ('question',?) ORDER BY number DESC",
+                                       (matter, CONVERSATION))]
         issued = {one["number"] for one in db.execute("SELECT number FROM reply WHERE matter=?", (matter,))}
         issues = []
         for one in self._disputes(db, account=account, matter=matter)["disputes"]:
@@ -426,7 +432,7 @@ class Reading(Labels):
                              (matter, 0 if status["reset"] else after)).fetchall()
         findings = self._paused_findings(db, matter, status) if status["turn"] == "paused" else None
         return {**status, "name": self._name(db, row), "entries": [self._as_shown(db, matter, one) for one in entries],
-                "board": self._board(db, account, row, status["revision"]), **({"findings": findings} if findings else {})}
+                "board": self._board(db, account, row, self._matter_revision(db, matter)), **({"findings": findings} if findings else {})}
 
     def _paused_findings(self, db, matter, status):
         """What the independent reading found when its corrections ran out, while that work is paused, so the advocate is not left
@@ -511,7 +517,7 @@ class Reading(Labels):
         db.execute("INSERT INTO objections_acknowledged VALUES (?,?,?)", (matter, number, moment_now()))
         return {"acknowledged": "yes"}
 
-    def _put_on_board(self, db, *, account, turn, hold, **note):
+    def _put_on_board(self, db, *, account, turn, hold, instead_of=None, **note):
         """DR-047: one entry on the board while the lead works, checked now: its words written in the source it names, and a last day
         counted again by code. NM's own replies, questions and arithmetic are not sources for it."""
         row = self._owned_turn(db, account, turn)
@@ -519,10 +525,7 @@ class Reading(Labels):
             raise Failure("access.not_yours", kind="NotHeld")
         matter = row["matter"]
         def written_in(label, text):
-            source = self._stands_for(db, matter, label)
-            return bool(source and text.strip() and source["points_to"] not in ("NM's reply", "NM's question", "a dispute",
-                                                                                 "NM's checked arithmetic")
-                        and written_word_for_word(text, source["words"]))
+            return self._written_in(db, matter, label, text)
         quote = note["quote"]
         if not written_in(quote["source"], quote["text"]):
             raise refused("H90 put_on_board", "quote", "these words are not written in exactly those words in the source named",
@@ -541,21 +544,36 @@ class Reading(Labels):
         kept = [json.loads(self._unlock(one["item"], matter, "board", turn, one["number"]))
                 for one in db.execute("SELECT number,item FROM board_pending WHERE turn=? ORDER BY number", (turn,))]
         clean = {name: value for name, value in note.items() if value is not None}
-        if clean in kept:
+        if instead_of is None and clean in kept:
             return {"put": kept.index(clean) + 1}
-        number = len(kept) + 1
-        db.execute("INSERT INTO board_pending VALUES (?,?,?,?,?)",
-                   (matter, turn, number, self._lock(json.dumps(clean, ensure_ascii=False), matter, "board", turn, number), moment_now()))
+        if instead_of is not None and instead_of > len(kept):
+            raise refused("H90 put_on_board", "instead_of", "this turn has put no entry at that place",
+                          "Give the place NM named when you put the entry, or leave it out for a new one.")
+        number = instead_of or len(kept) + 1
+        item = self._lock(json.dumps(clean, ensure_ascii=False), matter, "board", turn, number)
+        if instead_of is None:
+            db.execute("INSERT INTO board_pending VALUES (?,?,?,?,?)", (matter, turn, number, item, moment_now()))
+        else:
+            db.execute("UPDATE board_pending SET item=?,at=? WHERE turn=? AND number=?", (item, moment_now(), turn, number))
         self._next_change(db, matter)
         return {"put": number}
 
     def _notes_on_board(self, db, *, account, turn):
         row = self._owned_turn(db, account, turn)
-        return {"notes": self._board_notes(db, row["matter"], turn)}
+        return {"notes": [{"entry": number} | note for number, note, _ in self._board_notes(db, row["matter"], turn)]}
 
     def _board_notes(self, db, matter, turn):
-        return [json.loads(self._unlock(one["item"], matter, "board", turn, one["number"]))
-                for one in db.execute("SELECT number,item FROM board_pending WHERE turn=? ORDER BY number", (turn,))]
+        """A turn's entries, each with its place and its source. One whose page no longer writes its words is left out: a second look at
+        the original found that the page says something else (CR-05). So is one that says again what an earlier one says."""
+        given = []
+        for one in db.execute("SELECT number,item FROM board_pending WHERE turn=? ORDER BY number", (turn,)).fetchall():
+            note = json.loads(self._unlock(one["item"], matter, "board", turn, one["number"]))
+            quote = note["quote"]
+            source = self._stands_for(db, matter, quote["source"])
+            if note in given or (source and quote["source"].startswith("D") and not written_word_for_word(quote["text"], source["words"])):
+                continue
+            given.append(note)
+            yield one["number"], note, source
 
     def _board_in_steps(self, db, matter):
         """What the lead put on the board, each turn's in its order: not yet reviewed while its turn works; settled once a reviewed reply
@@ -574,8 +592,7 @@ class Reading(Labels):
                 if review is not None:
                     faults = any(one["weight"] == MUST for one in review.get("objections") or [])
                     status = "unverified" if review.get("released") and faults else "settled"
-            for note in self._board_notes(db, matter, turn["turn"]):
-                source = self._stands_for(db, matter, note["quote"]["source"])
+            for _, note, source in self._board_notes(db, matter, turn["turn"]):
                 shown.append({"kind": note["kind"], "words": note["words"], "quote": note["quote"]["text"],
                               "source": source["points_to"] if source else note["quote"]["source"], "status": status,
                               **({"day": note["last_day"]["day"]} if note.get("last_day") else {})})

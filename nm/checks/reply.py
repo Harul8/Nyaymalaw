@@ -7,7 +7,7 @@ comma or full stop set just inside the closing mark. Left behind: looking for a 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from itertools import pairwise
 from types import SimpleNamespace
@@ -63,21 +63,21 @@ class Checks:
         self.check = H24.provides("check", self._check)
         self.withhold = H24.provides("withhold", self._withhold)
 
-    def _check(self, *, words: str, **whose: str) -> dict[str, Any]:
-        faults, labels, quotations = self._look(words, whose)
+    def _check(self, *, words: str, conversation: bool = False, changed: Iterable[str] = (), **whose: str) -> dict[str, Any]:
+        faults, labels, quotations = (_secrets(words.translate(_MARKS)), 0, 0) if conversation else self._look(words, whose, changed)
         return {"faults": [{"about": words[one.start:one.end], "wrong": one.wrong, "source": one.source} for one in faults],
                 "labels": labels, "quotations": quotations}
 
-    def _withhold(self, *, words: str, **whose: str) -> dict[str, Any]:
+    def _withhold(self, *, words: str, changed: Iterable[str] = (), **whose: str) -> dict[str, Any]:
         taken_out = 0
         # What is left is looked at again: taking one point out can leave half of another.
-        while (found := self._look(words, whose)[0]):
+        while (found := self._look(words, whose, changed)[0]):
             point, why = _point(words.translate(_MARKS), found[0]), re.sub(r"[\[\]\n]", " ", found[0].withheld)
             words = f"{words[:point.start]}[withheld: {why}]{words[point.stop:]}"
             taken_out += 1
         return {"words": words, "withheld": taken_out}
 
-    def _look(self, words: str, whose: dict[str, str]) -> tuple[list[Fault], int, int]:
+    def _look(self, words: str, whose: dict[str, str], changed: Iterable[str] = ()) -> tuple[list[Fault], int, int]:
         # What was taken out already is code's own words, and is not looked at.
         even, citing = _WITHHELD.sub(_blank, words.translate(_MARKS)), list(cited_in(words))
         sources = {label: self._source(label, whose) for one in citing for label in one.cites}
@@ -87,11 +87,10 @@ class Checks:
         for one in apart:
             rest = rest[:one.start] + _blank(rest[one.start:one.end]) + rest[one.end:]
         quotations = [*apart, *_in_marks(rest)]
-        faults = [*_labels(even, citing, sources, quotations), *_unpaired(rest), *_misquoted(even, quotations, citing, sources)]
+        faults = [*_labels(even, citing, sources, quotations, set(changed)), *_unpaired(rest), *_misquoted(even, quotations, citing, sources)]
         for quote in quotations:
             rest = rest[:quote.start] + _blank(rest[quote.start:quote.end]) + rest[quote.end:]
-        faults.extend(Fault(found.start(), found.end(), "The response requests a secret credential or payment-card detail.",
-                            "NM cannot request that information") for found in _SECRET_REQUEST.finditer(rest))
+        faults.extend(_secrets(rest))
         return sorted(faults, key=lambda one: one.start), len(sources), len(quotations)
 
     def _source(self, label: str, whose: dict[str, str]) -> dict[str, Any] | None:
@@ -112,12 +111,17 @@ class Checks:
             return None
 
 
+def _secrets(even: str) -> list[Fault]:
+    return [Fault(found.start(), found.end(), "The response requests a secret credential or payment-card detail.",
+                  "NM cannot request that information") for found in _SECRET_REQUEST.finditer(even)]
+
+
 def _blank(words: str | re.Match[str]) -> str:
     """As many spaces, so that every place in the text stays where it was."""
     return re.sub(r"[^\n]", " ", words if isinstance(words, str) else words[0])
 
 
-def _labels(even: str, citing: list[Citing], sources: dict[str, Any], quotations: list[Quotation]) -> Iterator[Fault]:
+def _labels(even: str, citing: list[Citing], sources: dict[str, Any], quotations: list[Quotation], changed: set[str]) -> Iterator[Fault]:
     for one in citing:
         for label in (*one.misread, *(label for label in one.cites if sources[label] is None)):
             yield Fault(one.start, one.end, f"{label} is not a label you have been given. Cite the passage by the label it came with, or look for one that "
@@ -139,11 +143,13 @@ def _labels(even: str, citing: list[Citing], sources: dict[str, Any], quotations
         # punctuation separates the following citation in the mechanical
         # sentence scanner.
         context = " ".join([point, *(even[_point(even, quote)] for quote in quoted)])
-        if (found and all(source["points_to"] in ("NM's reply", "NM's question") for source in found)
+        # CR-04: where this reply says that it changes an earlier one, to name that one is to say what is changed, not to rely on it.
+        if (found and all(source["points_to"] in ("NM's reply", "NM's question") for source in found) and not changed.issuperset(one.cites)
                 and not re.search(r"\b(?:(?:earlier|previous) (?:NM(?:'s)? )?|NM(?:'s)? (?:earlier|previous) )"
-                                  r"(?:reply|response|question|advice|view)\b", context, re.IGNORECASE)):
+                                  r"(?:reply|response|answer|question|advice|view|work)\b", context, re.IGNORECASE)):
             yield Fault(one.start, one.end, "An earlier NM response is historical context, not evidence of a fact. Cite the original paper, "
-                        "recording interval or advocate's message for the underlying point.", "a point whose original source was not cited")
+                        "recording interval or advocate's message for the underlying point. To say what that earlier one itself said, or that it was "
+                        "wrong, call it your earlier reply in the same sentence.", "a point whose original source was not cited")
         # Exact quotations have the stricter paired-attribution check below.
         # The original's own first label may precede the translator's name
         # when its English counterpart follows immediately afterwards.
@@ -204,7 +210,7 @@ def _misquoted(even: str, quotations: list[Quotation], citing: list[Citing], sou
             yield Fault(one.start, one.end, "A translated quotation needs its exact, current original words and exact English rendering "
                         "beside each other, with NM attribution. A doubtful reading cannot be quoted as exact.",
                         "a translated quotation whose original, uncertainty or attribution was not established")
-        elif texts and not any(_is_in(one.words, text["words"]) for text in texts.values()):
+        elif texts and not any(_is_in(one.words, said) for text in texts.values() for said in (text["words"], *text.get("readings", ()))):
             label, text = next(iter(texts.items()))
             yield Fault(one.start, one.end, f"These words are not in {' or '.join(texts)} as they are quoted here. Quote the passage word for word, or say it in "
                         "your own words without the marks.", f"words that NM did not find in their source, {text['points_to']}", f"{label}: {text['words']}")

@@ -19,8 +19,24 @@ H15 = Card(
     # Any code from the steps it runs; these are its own.
     failures=("model.output_did_not_fit",), side_effects="Its steps and the reply are saved", bound=3600)
 
+#: CR-01: what the advocate's message is, which the lead judges from the whole conversation. Until it takes something for legal work, a
+#: natural answer goes out as it is (CR-02), and NM's work on a matter does not begin. Every other kind is legal work.
+NOT_LEGAL_WORK = ("not legal", "cannot tell if legal")
+KINDS = (*NOT_LEGAL_WORK, "specific request", "full work", "nothing asked yet")
+
 #: What the lead hands in. The drafts, the disputes, the last days and the rest of the card join it with the slices that use them.
 HAND_IN = {
+    "kind": optional(one_of(*KINDS), "What the advocate has newly sent, as you judge it from the whole conversation and its papers. Always say "
+                                     "which. 'not legal' only when none of it, and nothing in your answer, turns on law or on a matter. "
+                                     "'cannot tell if legal' only when nothing sent so far, message or paper, shows whether it has to do "
+                                     "with law or a matter, and your answer simply asks. 'nothing asked yet' when it has to do with a matter "
+                                     "but nothing said so far shows what the advocate wants done, and your answer asks them."),
+    # FR-86. NM puts it first itself. Told in words to open with it, in eleven versions of the instructions, the model still answered a small
+    # question first in 68 of 99 replies; with a place of its own, in none of 9 (23 December 2026). It can go once words are enough.
+    "cannot_wait": optional(words(), "What cannot wait, however small the question was: something that will be lost, or a harm that will be done, "
+                                     "if nothing is done within days, as when a time is running out from a date you were sent. Say what it is, by "
+                                     "when, and how long is left, with its labels. NM puts it before your reply, so there is no need to repeat it "
+                                     "there. Null when there is nothing of the kind."),
     "reply": required(words(), "Your reply to the advocate, in your own words."),
     "form": required(one_of(*FORMS), "What kind of reply it is."),
     "name": optional(words(), "With your first reply in a matter: a few words the advocate will know the matter by. Otherwise null."),

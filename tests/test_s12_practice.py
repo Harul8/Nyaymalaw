@@ -76,8 +76,10 @@ def test_exposed_practice_harm_and_correction_visible(disk, initial, first, pres
         expect(page.locator(".nms .reply").last).not_to_contain_text(planted)
         _screenshot(page, case + "-after-challenge")
         assert "Independent assessment" in reader.given[-1]["instructions"] or "Independently assess" in reader.given[-1]["instructions"]
-        assert len(reader.calls) == 9 and len(lead.calls) == 3
-        assert all(rule in "\n".join(answer["words"] for stage in call["rounds"] for answer in stage["answers"])
-                   for call in reader.given[2::3])
+        # CR-04: in the second turn each of the two readings ends with a look at what NM said before.
+        assert len(reader.calls) == 11 and len(lead.calls) == 3
+        decided = [call for call in reader.given if len(call["rounds"]) > 1]
+        assert len(decided) == 5 and all(rule in "\n".join(answer["words"] for stage in call["rounds"] for answer in stage["answers"])
+                                         for call in decided)
         assert _outgoing(folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
         context.close()

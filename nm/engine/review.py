@@ -2,14 +2,15 @@
 from __future__ import annotations
 
 import json
+import re
 
 from nm import records
-from nm.engine.inquiry import originals, recorded, recovered, standing
+from nm.engine.inquiry import issues_by_name, originals, recorded, recovered, said_before, standing
 from nm.gateway.cards import H29
 from nm.shared import clock, identifiers
 from nm.shared.cards import first_problem, label, many, one_of, optional, required, schema_of, words
 from nm.shared.failures import Failure, seen
-from nm.shared.projection import OBJECTIONS, READINGS, holds, open_objections
+from nm.shared.projection import OBJECTIONS, READINGS, holds, open_objections, read_in_full, reading_lacks, supplied_opened
 from nm.shared.web_discovery import MODEL_CONTEXT
 
 
@@ -20,6 +21,25 @@ ASSESSMENT = {
     "supplied": optional(many(label("S")), "every cited supplied-law range independently read and qualified as eligible; empty when there is none"),
     "objections": OBJECTIONS,
 }
+
+
+#: What the page says while the reader works, so that it does not go on saying what NM did before.
+UNDER_READING = "Checking the reply independently"
+
+#: CR-04: told to the reader in its first look, where NM has replied before; and what its second look begins with.
+FIRST_LOOK = ("This is your first look, at the advocate's messages, the papers and the law. What NM itself said earlier in this matter is left "
+              "out of it on purpose. You will be given that to compare once you have decided; leave until then anything that turns on it.")
+SECOND_LOOK = ("This is your second look. Your decision above stands on the evidence. Below is what NM itself said earlier in this matter. "
+               "Compare the response with it, and give your whole decision again in the same mode, with every objection that still stands.")
+#: Told to the reader where a point that failed NM's checks has been taken out, so that it does not take NM's own mark for a drafting slip.
+LEFT_OUT = ("Where the response reads '[withheld: …]', NM's own checks took a point out and put that in its place. The advocate is meant to "
+            "see it. It is no placeholder, and no objection in itself: object only where what is left misleads without that point.")
+#: Told to the reader where only a full reading can let the response stand; and told again, with what is missing, where its decision falls
+#: short of one. How often it is told again, before the turn pauses.
+IN_FULL = ("This response needs a full reading, however short it is: a search of the held law of your own, and the originals that it rests on "
+           "opened and read exactly.")
+FALLS_SHORT = "Your decision cannot count yet. It still lacks: {}. Do that now, and then give your whole decision again."
+TOLD_AGAIN = 2
 
 
 class IndependentReader:
@@ -34,9 +54,13 @@ class IndependentReader:
         self.protected = protected
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
-               projection=None, reading=1, earlier=None):
+               projection=None, reading=1, earlier=None, comparison=False):
         """`reading` counts this turn's readings, this one included; `earlier` is what the last reading held back, with its objections
-        (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them."""
+        (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them.
+
+        A reading judges the candidate on the evidence first, without what NM itself said earlier, and then compares it with that, in a
+        second look (CR-04), whatever the first came to: all that is wrong is told at once. `comparison` is work whose whole purpose is to compare NM's earlier work with a
+        changed library: it is given that work from the start."""
         # DR-045 (the owner's word, 21 December 2026): a draft is read by its own model (Terra); all other work by Luna at extra high effort.
         setting = self.drafting if form == "draft" and self.drafting is not None else self.setting
         scope = dict(account=account, matter=matter)
@@ -60,12 +84,13 @@ class IndependentReader:
             elif entry["whose"] == "question":
                 answer = answered.get(entry["label"])
                 status = f'answered by [{answer}]' if answer else "awaiting an answer"
-                material.append(f'Earlier NM question [{entry["label"]}], {status}:\n{entry["words"]}')
-            elif (form == "draft" and entry.get("draft")) or (projection and entry["label"] in
-                    {point["entry"] for point in projection.get("comparison") or []}):
+                material.append(f'Earlier NM question [{entry["label"]}], {status}. It is here so that its answer can be read, and is not '
+                                f'evidence:\n{entry["words"]}')
+            elif comparison and entry["label"] in {point["entry"] for point in projection.get("comparison") or []}:
                 material.append(f'Earlier exact reviewed draft [{entry["label"]}], historical work to compare, not evidence:\n{entry["words"]}')
-        material.extend(originals(self.store, scope))
-        material.extend(standing(self.store, scope, conversation))
+        material.extend(originals(self.store, scope, checking=True))
+        before = [] if comparison else said_before(self.store, scope, conversation)
+        material.extend(standing(self.store, scope, conversation) if comparison else issues_by_name(self.store, scope))
         folder = self.store.folder_snapshot(**scope) if hasattr(self.store, "folder_snapshot") else None
         if folder and folder["items"]:
             material.append("Current independently approved account presentation fields; relevance and precedence to assess:\n" +
@@ -75,14 +100,23 @@ class IndependentReader:
         material.append(MODEL_CONTEXT)
         # The date the lead is given (lead.py), so that the reader does not take a date the lead rightly relied on as unsupported.
         material.append(f"Today is {clock.today():%A, %d %B %Y}, in India.")
+        if before:
+            material.append(FIRST_LOOK)
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
+        if re.search(r"\[withheld: (?!protected identity)", candidate):
+            material.append(LEFT_OUT)
+        whole = read_in_full(form, candidate, projection)
+        if whole:
+            material.append(IN_FULL)
         if earlier:
             # DR-047: a later reading checks whether each earlier objection is put right, and the passages that changed.
-            before = set(_passages(earlier["words"]))
-            changed = [one for one in _passages(candidate) if one not in before]
-            material.append(f"This is reading {reading} of at most {READINGS}. Your earlier objections to the previous version:\n" +
-                            json.dumps(earlier["objections"], ensure_ascii=False))
-            material.append("Passages new or changed since that version:\n" + ("\n\n".join(changed) if changed else "None."))
+            previous = set(_passages(earlier["words"]))
+            changed = [one for one in _passages(candidate) if one not in previous]
+            # Real run of 23 December 2026: the reader took the version it had held back for a reply, and asked for its advice to be withdrawn.
+            material.append(f"This is reading {reading} of at most {READINGS}. Your objections to the last proposal are below. The advocate never "
+                            "received that proposal, so the response says nothing of it, and there is nothing in it to correct or withdraw. Only a "
+                            "reply that stands in the conversation with its own label has reached them.\n" + json.dumps(earlier["objections"], ensure_ascii=False))
+            material.append("Passages new or changed since that proposal:\n" + ("\n\n".join(changed) if changed else "None."))
         if projection and projection.get("comparison"):
             material.append("Independently compare the actual held publication for these earlier issues, including new uncited law. "
                             "Require actual search and original reading; distinguish checked unchanged and unexamined. No new advice.")
@@ -92,11 +126,15 @@ class IndependentReader:
                 examined = projection | {"outward": {**outward, "rendered": "Identical to the exact proposed response above."}}
             material.append("Proposed checked matter board, title, exact outward copy and other changes, for independent assessment with the response:\n" +
                             json.dumps(examined, sort_keys=True, ensure_ascii=False))
+            if "\n\nSources\n" in ((examined.get("outward") or {}).get("rendered") or ""):
+                # Told only where there is such a list: the reader took NM's own names for the lead's (real run of 23 December 2026).
+                material.append("In the rendered outward copy NM itself has put numbers in place of the labels, and listed under Sources the "
+                                "names by which the advocate knows them.")
         notes = self.store.notes_on_board(account=account, turn=turn)["notes"] if hasattr(self.store, "notes_on_board") else []
         if notes:
             material.append("Entries put on the matter board during this work, which the advocate sees as not yet reviewed until this response "
                             "is saved. Assess them with the response:\n" + json.dumps(notes, ensure_ascii=False))
-        rounds, inspections = [], []
+        rounds, inspections, answered_by, opened, told_again = [], [], set(), set(), 0
 
         def save(step, state, **fields):
             return self.store.save_step(**about, step=step, hold=hold, request=identifiers.new("request"),
@@ -107,7 +145,8 @@ class IndependentReader:
         for number in range(1, 301):
             step = identifiers.step_name(turn, "review", lead_round, number)
             kept = self.store.find_step(**about, step=step)
-            if kept["state"] == "done":
+            fresh = kept["state"] != "done"
+            if not fresh:
                 if kept.get("instructions") != setting.version:
                     raise Failure("gateway.instructions_not_approved", kind="ReviewMissing")
                 validate = getattr(self.gateway, "validate_review", None)
@@ -115,7 +154,7 @@ class IndependentReader:
                     validate(**scope, turn=turn, step=step)
                 response = json.loads(kept["produced"]) | {"model": kept["model"], "working": kept["working"]}
             else:
-                if not may_start(step) or save(step, "started")["saved"] != "saved":
+                if not may_start(step) or save(step, "started", **({"line": UNDER_READING} if number == 1 else {}))["saved"] != "saved":
                     return None
                 with records.step(step, part="engine", agent="reviewer", bound=round(H29.bound), belongs_to=turn, **scope) as observed:
                     try:
@@ -124,7 +163,7 @@ class IndependentReader:
                         if hasattr(self.store,"fault_contributor_guard") and getattr(self.gateway,"identity",None):
                             self.store.fault_contributor_guard(**scope,contributors=json.dumps({"reader":self.gateway.identity,
                                 "model":self.gateway.identity,"setting":setting.version,"instructions":setting.version}))
-                        response = self.call(**vars(setting), version=setting.version, material=material, rounds=rounds,
+                        response = self.call(**vars(setting), version=setting.version, material=material, rounds=list(rounds),
                                              tools=self.tools.review_offered, shape=json.dumps(schema_of(ASSESSMENT)), step=step, turn=turn, **scope,
                                              **({"hold": hold} if self.protected else {}))
                     except Exception as error:
@@ -165,6 +204,9 @@ class IndependentReader:
                     if save(source_step, "done", produced=recorded(ask["tool"], ask["given"], revision, answer))["saved"] != "saved":
                         return None
                 inspections.append(source_step)
+                if answer.complete:
+                    answered_by.add(ask["tool"])
+                    opened |= supplied_opened(ask["tool"], ask["given"], answer.labels)
                 answers.append({"asking": ask["asking"], "words": answer.words})
             if answers:
                 rounds.append({"working": response["working"], "answers": answers, "then": []})
@@ -175,6 +217,18 @@ class IndependentReader:
                     raise ValueError
             except (ValueError, TypeError):
                 raise Failure("model.output_did_not_fit", kind="ReviewMissing") from None
+            lacks = [] if holds(decision) and reading < READINGS else reading_lacks(decision["mode"], answered_by, opened, form, candidate, projection)
+            if lacks and told_again < TOLD_AGAIN:
+                # The store counts no reading that falls short of this. Told only there, the turn paused on a sound reply, and Continue found
+                # the same decision again (real run of 23 December 2026). As with the lead, only a round made in this run counts.
+                told_again += fresh
+                rounds.append({"working": response["working"], "answers": [], "then": [FALLS_SHORT.format("; ".join(lacks))]})
+                continue
+            # A harmless question concludes nothing, so there is nothing to compare.
+            if before and not (form == "question" and decision["mode"] == "neutral" and not whole):
+                rounds.append({"working": response["working"], "answers": [], "then": [SECOND_LOOK, *before]})
+                before = []
+                continue
             held = holds(decision)
             if held and reading < READINGS:
                 return {"findings": decision["findings"], "objections": open_objections(decision)}

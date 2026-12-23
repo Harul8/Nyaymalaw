@@ -14,8 +14,10 @@ from nm import records
 from nm.authority_sources.cards import ACTS, H19, H20, H22, JUDGMENTS
 from nm.checks.cards import H50
 from nm.matter_store.cards import H45, H90
+from nm.shared import labels
 from nm.shared.cards import Card, schema_of
 from nm.shared.failures import Failure
+from nm.shared.projection import days_as_kept
 from nm.shared.web_discovery import LIMITATION
 
 #: What code puts in itself, and tells no model.
@@ -32,6 +34,9 @@ class Answer:
     edition: str | None = None
     coverage: tuple[tuple[str, str, str, int], ...] = ()
     gaps: tuple[str, ...] = ()
+    #: What each passage it gave is, by the library's own name for it; and the names the library offered for one that it did not find.
+    passages: tuple[str, ...] = ()
+    near: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -101,16 +106,19 @@ class Tools:
         except Failure as failure:
             if failure.code == "handover.refused":
                 records.record_failure(failure, part="engine", **diagnostic)
-                return Answer(" ".join(part for part in ("This could not be done.", failure.field and f"{failure.field}:", f"{failure.problem}.",
+                return Answer(" ".join(part for part in ("This could not be done.", failure.field and f"{failure.field}:", failure.problem and f"{failure.problem}.",
                                                          failure.remedy) if part), status="refused",
                               gaps=(failure.problem or "request refused",))
             if failure.code == "library.unavailable":
                 records.record_failure(failure, part="engine", **diagnostic)
                 return Answer("The library could not be read just now, so this was not looked up. That does not mean that the library holds nothing on it.")
-            if name == "reread_translation" and failure.code in ("paper.unreadable_now", "upload.unchecked", "upload.malware", "paper.kind_not_read"):
+            if failure.code in ("paper.unreadable_now", "upload.unchecked", "upload.malware", "paper.kind_not_read"):
                 records.record_failure(failure, part="engine", **diagnostic)
-                return Answer("This original could not be re-read using a qualified route. Keep the previous rendering and unresolved points.",
-                              status="unresolved", gaps=("translation rereading unavailable",))
+                if name == "reread_translation":
+                    return Answer("This original could not be re-read using a qualified route. Keep the previous rendering and unresolved points.",
+                                  status="unresolved", gaps=("translation rereading unavailable",))
+                return Answer("This could not be done. An original named here could not be read well enough to be used as exact evidence.",
+                              status="refused", gaps=("an original could not be read well enough",))
             raise
         if one.card is H45:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
@@ -131,7 +139,8 @@ class Tools:
         else:
             status = "complete" if shown else "missing"
         return Answer(one.told(asked, answer), tuple(passage["label"] for passage in shown), status == "complete",
-                      status, answer["library"], coverage, tuple(answer.get("not_searched") or ()))
+                      status, answer["library"], coverage, tuple(answer.get("not_searched") or ()),
+                      tuple(passage["points_to"] for passage in shown), tuple(answer.get("near") or ()))
 
 
 def _put(asked: dict[str, Any], answer: dict[str, Any]) -> str:
@@ -159,7 +168,16 @@ def _asked(given: str) -> dict[str, Any]:
         raise Failure("handover.refused", problem="what was given is not JSON", remedy="Ask again.") from error
     if not isinstance(asked, dict) or set(asked) & set(_OURS):
         raise Failure("handover.refused", problem="what was given is not the tool's own fields", remedy="Ask again, with those fields only.")
-    return {name: value for name, value in asked.items() if value is not None}
+    return {name: _bare(value) for name, value in days_as_kept(asked).items() if value is not None}
+
+
+def _bare(value: Any) -> Any:
+    """What was asked, with each label out of the brackets that every label is shown in."""
+    if isinstance(value, dict):
+        return {name: _bare(one) for name, one in value.items()}
+    if isinstance(value, list):
+        return [_bare(one) for one in value]
+    return value[1:-1] if isinstance(value, str) and value[:1] + value[-1:] == "[]" and labels.read(value[1:-1]) else value
 
 
 def _reading(asked: dict[str, Any]) -> str:

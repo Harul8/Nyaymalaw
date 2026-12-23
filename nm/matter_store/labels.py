@@ -9,7 +9,7 @@ from nm.matter_store.cards import H23, PAPER_FAILURES
 from nm.matter_store.shared import Answer, Shared, moment_now, refused, stamp
 from nm.shared import labels
 from nm.shared.failures import Failure
-from nm.shared.projection import candidate_fingerprint
+from nm.shared.projection import candidate_fingerprint, written_word_for_word
 
 SUPPLIED = "supplied-v1"
 
@@ -255,6 +255,18 @@ class Labels(Shared):
         one = labels.read(label)
         return {"M": self._an_entry, "X": self._a_dispute, "D": self._paper_label}.get(one.kind, self._a_passage)(db, matter, one)
 
+    def _written_in(self, db: sqlite3.Connection, matter: str, label: str, text: str) -> bool:
+        """Whether an original source of this matter writes these exact words. What NM itself said is no source, and neither is an original
+        that could not be read."""
+        try:
+            source = self._stands_for(db, matter, label)
+        except Failure as failure:
+            if failure.code not in PAPER_FAILURES:
+                raise
+            return False
+        return bool(source and text.strip() and source["points_to"] not in ("NM's reply", "NM's question", "a dispute", "NM's checked arithmetic")
+                    and written_word_for_word(text, source["words"]))
+
     def _an_entry(self, db: sqlite3.Connection, matter: str, one: labels.Label) -> Answer | None:
         row = db.execute("SELECT whose, words FROM entry WHERE matter = ? AND number = ?", (matter, one.number)).fetchone()
         return row and {"points_to": {"message": "the advocate's message", "reply": "NM's reply", "question": "NM's question"}[row["whose"]],
@@ -280,7 +292,10 @@ class Labels(Shared):
                 original = db.execute("SELECT id,account,packet FROM paper_intake WHERE matter=? AND id=? AND state='submitted'",
                                       (matter, metadata["paper"])).fetchone()
                 try:
-                    historical = not original or self._current_paper(original, original["account"], matter)["clearance"]["digest"] != metadata["digest"]
+                    paper = self._current_paper(original, original["account"], matter) if original else None
+                    historical = not paper or paper["clearance"]["digest"] != metadata["digest"] or not any(
+                        # CR-05: a page may since have been found to say something else.
+                        page["anchor"] == metadata["locations"][one.place] and source["words"] in page["text"] for page in paper["pages"])
                 except Failure as failure:
                     if failure.code not in PAPER_FAILURES:
                         raise

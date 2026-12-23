@@ -33,7 +33,7 @@ def _engine(store, lead, reader, library=None):
 
 def test_s11_missing_or_copied_independent_proof_cannot_issue():
     turn = Turn(in_order(hand_in("Could the case be conceded?", form="short answer")))
-    reader = Scripted(in_order(decision("full")), identity="stand-in-review")
+    reader = Scripted(in_order(*[decision("full")] * 3), identity="stand-in-review")
     with pytest.raises(Failure):
         _engine(turn.store, turn.model, reader).run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)
     assert [entry["whose"] for entry in turn.page()["entries"]] == ["message"]
@@ -245,7 +245,8 @@ def test_s11_m1_revision_during_review_and_neutral_control(disk):
         assert task
         task.do()
         expect(page.locator(".nms .reply").last).to_contain_text("delivery register page")
-        assert len(neutral_reader.calls) == 1
+        # CR-04: one look at the request itself, and one to compare it with NM's earlier reply. Neither searches or reads.
+        assert len(neutral_reader.calls) == 2
         _screenshot(page, "S11-B-neutral")
         assert _outgoing(folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
         context.close()
@@ -454,3 +455,23 @@ def test_s11_dr047_an_entry_shows_as_not_yet_reviewed_while_the_turn_works_and_u
         turn.store.put_on_board(account=turn.account, turn=turn.turn, hold=turn.hold + 1, **note)
     assert _run(turn, _held_three_times())["entry"] == "M2"
     assert _board(turn)["in_steps"][0]["status"] == "unverified"
+
+
+def test_an_entry_on_the_board_can_be_put_in_place_of_an_earlier_one():
+    """Real run of 23 December 2026: the reader faulted an entry, and the lead could only put another beside it, so the fault stayed."""
+    turn = Turn(in_order(hand_in("Yes.")))
+    scope = dict(account=turn.account, turn=turn.turn)
+
+    def put(words, **more):
+        return turn.store.put_on_board(**scope, hold=turn.hold, kind="fact", words=words, quote=QUOTED, **more)["put"]
+
+    def stand():
+        return [(one["entry"], one["words"]) for one in turn.store.notes_on_board(**scope)["notes"]]
+
+    assert (put("Too much said."), put("Rightly said.")) == (1, 2)
+    assert put("What the words bear out.", instead_of=1) == 1 and stand() == [(1, "What the words bear out."), (2, "Rightly said.")]
+    assert put("Rightly said.", instead_of=1) == 1 and stand() == [(1, "Rightly said.")], "said twice, it is shown once"
+    assert [one["words"] for one in _board(turn)["in_steps"]] == ["Rightly said."]
+    with pytest.raises(Failure) as refused:
+        put("Nothing stands there.", instead_of=3)
+    assert refused.value.field == "instead_of"

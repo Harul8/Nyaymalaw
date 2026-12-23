@@ -23,6 +23,7 @@ from tests.test_s35_intake import _exercise, _query, _stage_status
 from tests.test_s7_media import AUDIO, Media
 from tests.test_s10_research import _matter_inputs
 from tests.test_s11_review import SEARCH, OPEN, decision
+from tests.legal_work import begun
 from tests.recent_work import choose_matter, expect_listed, open_board
 
 
@@ -380,6 +381,9 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
                        for row in listed["matters"])
             assert [row["matter"] for row in listed["matters"]] == [control]
 
+            # No lead has begun legal work in this conversation, so no board stands beside it.
+            expect(page.locator("#board")).to_be_hidden()
+            begun(case.kept, control)
             # The archive here is a synthetic pre-existing state; S18 owns
             # the real inactivity and retention operation.
             case.kept._database.write(lambda db: db.execute("UPDATE matter SET state='archived' WHERE id=?", (control,)))
@@ -412,9 +416,9 @@ def test_s13_m2_reconnect_then_withdraw_discards_late_content_and_cursor(tmp_pat
                 window.s13HoldAfter = after;
                 window.s13HoldStatus = true; window.s13HoldClosure = true;
                 window.s13SawStop = false;
-                const button = document.getElementById('turn-control');
+                const button = document.getElementById('halt');
                 window.s13Observer = new MutationObserver(() => {
-                    if (!button.hidden && !button.disabled && button.textContent === 'Stop') window.s13SawStop = true;
+                    if (!button.hidden && !button.disabled) window.s13SawStop = true;
                 });
                 window.s13Observer.observe(button, {attributes:true,childList:true,subtree:true,characterData:true});
             }""", stopped_control["last"])

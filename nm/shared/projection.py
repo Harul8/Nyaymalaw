@@ -5,6 +5,9 @@ import json
 import calendar
 import re
 from datetime import date, timedelta
+from typing import Any
+
+from nm.shared import labels
 from nm.shared.cards import group, many, one_of, required, words
 from nm.shared.outward import omission_note
 
@@ -16,8 +19,8 @@ MUST, SHOULD = "must fix", "should add"
 OBJECTION = group(
     weight=required(one_of(MUST, SHOULD), "must fix: a wrong date, section or fact, or a contrary authority not dealt with; should add: an "
                                           "angle or remedy not covered"),
-    about=required(words(), "the point or passage it concerns"),
-    wrong=required(words(), "what is wrong or missing, and why"))
+    about=required(words(), "the point or passage it concerns, in words: the advocate never sees a source's label"),
+    wrong=required(words(), "what is wrong or missing, and why, with each source named in words too"))
 OBJECTIONS = required(many(OBJECTION),
                       "each open objection; none when the candidate stands; a gap the candidate already states is not an objection")
 
@@ -110,6 +113,41 @@ def projection_text(projection: dict | None) -> str:
     return "\n\n".join(words)
 
 
+#: Work that is always read in full, however little of it there is.
+READ_IN_FULL = ("full advice", "chronology", "draft", "brief", "hearing note", "draft examination")
+#: What a reader must have done itself for its reading to be a full one.
+FULL_READING = {"search_the_library": "a search of the held law", "read_exactly": "an original opened and read exactly"}
+
+
+def supplied_law(words: str, projection: dict | None) -> set[str]:
+    """The labels of the supplied instruments that a response and its board cite."""
+    return {label for point in labels.cited_in(words + "\n\n" + projection_text(projection)) for label in point.cites if label.startswith("S")}
+
+
+def read_in_full(form: str, words: str, projection: dict | None) -> bool:
+    """Whether only a full independent reading can let this response stand: for what it is, for a day or a sum that code worked out in it,
+    for supplied law that it cites, and for a comparison with earlier work."""
+    return (form in READ_IN_FULL or "[C" in words + "\n\n" + projection_text(projection) or bool((projection or {}).get("comparison"))
+            or bool(supplied_law(words, projection)))
+
+
+def supplied_opened(tool: str, given: str, shown: tuple[str, ...] | list[str]) -> set[str]:
+    """The supplied law that one look-up opened by its label, with whatever of the same instrument came with it."""
+    named = json.loads(given).get("label") if tool == "read_exactly" else None
+    return {label for label in shown if label.startswith("S")} if named in shown and named.startswith("S") else set()
+
+
+def reading_lacks(mode: str, used: set[str], opened: set[str], form: str, words: str, projection: dict | None) -> list[str]:
+    """What an independent reading still lacks before it can count for this response. The store holds to it, and the reader is told of it while
+    it can still be done. `used` is each tool that gave the reader a whole answer, `opened` the supplied law it opened by its label. What was
+    done makes a reading a full one, and not the name the reader gives it: told that its decision had to be in full mode, a reader that had
+    searched, opened and rightly passed a short reply went on to ask for advice that nobody wanted (real run of 23 December 2026)."""
+    if mode == "neutral" and not read_in_full(form, words, projection):
+        return []
+    return [*(said for tool, said in FULL_READING.items() if tool not in used),
+            *(f"[{one}] opened and read exactly" for one in sorted(supplied_law(words, projection) - opened))]
+
+
 # DR-018 as the owner revised it on 21 December 2026: the lead names each last day with the date it counts from and the period, both
 # copied from the matter or the law, and code counts again. A last day code's own count does not reach is refused.
 _MONTHS = {name: number for number, names in enumerate((("january", "jan"), ("february", "feb"), ("march", "mar"), ("april", "apr"),
@@ -118,11 +156,20 @@ _MONTHS = {name: number for number, names in enumerate((("january", "jan"), ("fe
                                                         ("december", "dec")), 1) for name in names}
 _MONTH = "(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\.?"
 _DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
+#: What stands between a day and its month: 9 December, 9th day of December, 9-DEC.
+_TO_MONTH = r"(?:\s*[./-]\s*|\s+(?:(?:day\s+)?of\s+)?)"
 _DATES = ((re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)"), lambda m: (int(m[1]), int(m[2]), int(m[3]))),
-          (re.compile(rf"(?<![\w]){_DAY}(?:\s+(?:day\s+)?of)?\s+{_MONTH},?\s+(\d{{4}})(?!\d)", re.I),
+          (re.compile(rf"(?<![\w]){_DAY}{_TO_MONTH}{_MONTH}(?:\s*[,./-]\s*|\s+)(\d{{4}})(?!\d)", re.I),
            lambda m: (int(m[3]), _MONTHS[m[2].lower()], int(m[1]))),
+          # A year in two figures follows a month's name only behind a mark of its own: '10 December 12 noon' gives no year.
+          (re.compile(rf"(?<![\w]){_DAY}{_TO_MONTH}{_MONTH}\s*[/'\u2019-]\s*(\d{{2}})(?!\d)", re.I),
+           lambda m: (int(m[3]) + 2000, _MONTHS[m[2].lower()], int(m[1]))),
           (re.compile(rf"(?<![\w]){_MONTH}\s+{_DAY},?\s+(\d{{4}})(?!\d)", re.I), lambda m: (int(m[3]), _MONTHS[m[1].lower()], int(m[2]))),
-          (re.compile(r"(?<![\d.\/-])(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?![\d])"), lambda m: (int(m[3]), int(m[2]), int(m[1]))))
+          (re.compile(r"(?<![\d.\/-])(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{4}|\d{2})(?![\d])"),
+           lambda m: (int(m[3]) + (2000 if len(m[3]) == 2 else 0), int(m[2]), int(m[1]))))
+#: A day and a month alone, as most people write and say a date.
+_NO_YEAR = ((re.compile(rf"(?<![\w]){_DAY}{_TO_MONTH}{_MONTH}(?!\w)", re.I), lambda m: (_MONTHS[m[2].lower()], int(m[1]))),
+            (re.compile(rf"(?<![\w]){_MONTH}\s+{_DAY}(?!\w)", re.I), lambda m: (_MONTHS[m[1].lower()], int(m[2]))))
 _ONES = {word: number for number, word in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
                                                     "fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 _TENS = {word: number * 10 for number, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
@@ -139,6 +186,33 @@ def date_written(text: str) -> date | None:
                 return None
             found.add(date(year, month, day))
     return found.pop() if len(found) == 1 else None
+
+
+def days_as_kept(given: Any) -> Any:
+    """What a model handed in, with the day of each last day in the one form that NM keeps, in whatever common way it was written there."""
+    if isinstance(given, list):
+        return [days_as_kept(one) for one in given]
+    if not isinstance(given, dict):
+        return given
+    kept = {name: days_as_kept(one) for name, one in given.items()}
+    found = date_written(kept["day"]) if {"day", "period"} <= kept.keys() and isinstance(kept["day"], str) else None
+    return kept | {"day": found.isoformat()} if found else kept
+
+
+def date_in_year(text: str, year: int) -> date | None:
+    """The one day and month a piece of text gives with no year, in the year that is meant; or None."""
+    found = {parts(match) for pattern, parts in _NO_YEAR for match in pattern.finditer(text)}
+    if len(found) != 1 or not 1 <= year <= 9999:
+        return None
+    month, day = found.pop()
+    return date(year, month, day) if 1 <= day <= calendar.monthrange(year, month)[1] else None
+
+
+def _date_without_year(text: str, length: tuple[int, str], day: str) -> date | None:
+    """The one day and month a piece of text gives with no year, in the year for which the count comes to the day given; or None."""
+    latest = date.fromisoformat(day).year
+    return next((found for year in range(latest, max(latest - 100, 0), -1)
+                 if (found := date_in_year(text, year)) and counted_on(found, length).isoformat() == day), None)
 
 
 def _number(tokens: list[str]) -> int | None:
@@ -222,10 +296,14 @@ def _count_last_days(days: list[dict], written_in) -> tuple[list[tuple[str, str]
         if start is not None:
             if not written_in(start["source"], start["text"]):
                 return counted, f"last day {at}: the words given for its start are not written in exactly those words in the source named"
-            begins = date_written(start["text"])
+            begins, unsaid = date_written(start["text"]), ""
             if begins is None:
-                return counted, f"last day {at}: the words given for its start do not write exactly one date"
-            working = f"{period['text'].strip()} counted from {begins.day} {begins:%B %Y}, that day itself left out"
+                # The year is taken from the day the lead gives, which the count must still reach; the board says that nobody wrote it.
+                begins, unsaid = _date_without_year(start["text"], length, one["day"]), " (its year is not written there)"
+            if begins is None:
+                return counted, (f"last day {at}: the words given for its start do not write exactly one date from which its period "
+                                 "comes to the day given")
+            working = f"{period['text'].strip()} counted from {begins.day} {begins:%B %Y}{unsaid}, that day itself left out"
         else:
             if not 1 <= after <= len(counted):
                 return counted, f"last day {at}: it follows a last day that is not earlier in the same list"

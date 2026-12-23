@@ -8,6 +8,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from nm.paper_reader import PART
 from nm.shared.failures import Failure
+from tests.legal_work import begun
 from tests.pg_rehearsal import temporary_cluster
 from tests.test_s2_invariants import _served, _screenshot
 from tests.test_s3_invariants import _browser
@@ -139,6 +140,10 @@ def test_s6_m4_ordered_upload_and_m1_missing_annexure(tmp_path):
             page.get_by_role("button", name="Submit paper").click()
             expect(page.locator(".yours .words")).to_have_text(["AMBER-41. The annexure has not been supplied."], timeout=10_000)
             expect(page.locator("#paper-pages")).to_contain_text("Possibly missing · Annexure Q", timeout=10_000)
+            # No lead has answered here, so nothing has begun legal work and no board stands beside the conversation.
+            expect(page.locator("#board")).to_be_hidden()
+            begun(case.kept, page.url.partition("#")[2])
+            page.reload()
             expect(page.locator("#board").get_by_role("button", name="Possibly missing · Annexure Q", exact=True)).to_be_visible()
             page.locator("#paper-pages p").filter(has_text="Possibly missing · Annexure Q").scroll_into_view_if_needed()
             _screenshot(page, "S6-B-missing-annexure")

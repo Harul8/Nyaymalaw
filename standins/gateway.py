@@ -23,8 +23,8 @@ ISSUERS = {"google": "https://pretend-google.example.test", "microsoft": "https:
 Script = Callable[[dict[str, Any]], "str | list[dict[str, str]]"]
 
 
-def hand_in(reply: str, form: str = "short answer", name: str | None = None) -> str:
-    return json.dumps({"reply": reply, "form": form, "name": name}, ensure_ascii=False)
+def hand_in(reply: str, form: str = "short answer", name: str | None = None, kind: str | None = None) -> str:
+    return json.dumps({"reply": reply, "form": form, "name": name, **({"kind": kind} if kind else {})}, ensure_ascii=False)
 
 
 def asks(*tools: tuple[str, dict[str, Any]]) -> list[dict[str, str]]:
@@ -33,15 +33,33 @@ def asks(*tools: tuple[str, dict[str, Any]]) -> list[dict[str, str]]:
 
 
 def in_order(*outputs: str | list | Exception) -> Script:
-    """A script that gives each output in turn, whichever step asks. An exception is raised."""
-    left = list(outputs)
+    """A script that gives each output in turn, whichever step asks. An exception is raised. At its second look (CR-04) a reader gives the
+    decision of its first again, unless the next output is one that `compared` marks as meant for it."""
+    left, before = list(outputs), []
 
-    def give(_: dict[str, Any]) -> str | list:
-        one = left.pop(0)
+    def give(call: dict[str, Any]) -> str | list:
+        comparing = bool(before) and second_look(call)
+        if not comparing:
+            one = left.pop(0)
+        else:
+            one = left.pop(0)[1] if left and isinstance(left[0], tuple) else before[-1]
         if isinstance(one, Exception):
             raise one
+        if not comparing:
+            before.append(one)
         return one
     return give
+
+
+def compared(output: str | list) -> tuple[str, str | list]:
+    """What a scripted reader answers when it compares the response with what NM said earlier."""
+    return "second look", output
+
+
+def second_look(call: dict[str, Any]) -> bool:
+    """Whether the reader is being asked to compare what it has already passed with what NM said earlier."""
+    then = call["rounds"][-1].get("then") if call.get("rounds") else None
+    return bool(then) and then[0].startswith("This is your second look")
 
 
 def pretend(call: dict[str, Any]) -> str | list:

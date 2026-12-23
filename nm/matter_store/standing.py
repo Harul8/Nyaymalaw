@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from nm.matter_store.cards import H82
+from nm.matter_store.cards import CONVERSATION, H82
 from nm.matter_store.shared import Shared, moment_now, stamp
 from nm.shared import identifiers, labels
 from nm.shared.failures import Failure
@@ -22,8 +22,8 @@ class Standing(Shared):
 
     def _work_rows(self,db,matter):
         return db.execute("SELECT e.number,e.id,e.turn,r.library,r.stamp,r.form FROM entry e JOIN reply r "
-                          "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? AND e.whose='reply' AND r.form<>'read-back' ORDER BY e.number",
-                          (matter,)).fetchall()
+                          "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? AND e.whose='reply' AND r.form NOT IN ('read-back',?) ORDER BY e.number",
+                          (matter,CONVERSATION)).fetchall()
 
     def _standing_result(self,db,row):
         if row is None:
@@ -56,7 +56,7 @@ class Standing(Shared):
                               WHERE w.matter=? AND t.purpose='ordinary' GROUP BY w.checked_by ORDER BY position DESC LIMIT 1""",(matter,)).fetchone()
         if ordinary and (not row or ordinary["position"]>row["position"]):
             current=db.execute("SELECT max(number) FROM entry WHERE turn=? AND whose='reply'",(ordinary["checked_by"],)).fetchone()[0]
-            if current and current>self._inbox_revision(db,matter):
+            if current and current>self._matter_revision(db,matter):
                 proposed=[]
                 for item in db.execute("SELECT entry,finding FROM work_change WHERE matter=? AND checked_by=?",
                                        (matter,ordinary["checked_by"])):
@@ -69,7 +69,7 @@ class Standing(Shared):
                 return {"standing":{"state":"complete","notice":"The latest checked input changes earlier work. Earlier wording remains saved.",
                                     "work":ordinary["checked_by"],"scope":sorted({point["entry"] for point in proposed}),
                                     "points":sorted(findings,key=lambda point:(point["priority"],point["entry"]))}}
-        if row and row["revision"] != self._inbox_revision(db,matter):
+        if row and self._matter_revision(db,matter) > row["revision"]:
             return {"standing":{"state":"held","notice":"A later input requires checking before earlier work can be treated as current."}}
         return {"standing":self._standing_result(db,row)}
 
@@ -94,7 +94,7 @@ class Standing(Shared):
             return {"standing":{"state":"current","edition":edition}}
         scope=[f"M{row['number']}" for row in stale]
         prior=", ".join(sorted({row["library"] or "unestablished" for row in stale}))
-        key=self._key.fingerprint("standing comparison",account,matter,str(revision),prior,edition,
+        key=self._key.fingerprint("standing comparison",account,matter,str(self._matter_revision(db,matter)),prior,edition,
                                   str(epoch),stamp(),json.dumps(scope))
         current=db.execute("SELECT * FROM standing_work WHERE key=?",(key,)).fetchone()
         if current:
@@ -259,7 +259,7 @@ class Standing(Shared):
 
     def _standing_export_source(self,db,*,account,matter,entry):
         row=db.execute("SELECT * FROM standing_work WHERE turn=? AND account=? AND matter=? AND state='complete'",(entry,account,matter)).fetchone()
-        if (not row or row["revision"]!=self._inbox_revision(db,matter) or self._missing_revision(db,matter)
+        if (not row or self._matter_revision(db,matter)>row["revision"] or self._missing_revision(db,matter)
                 or row["epoch"]!=self._registry()["epoch"]):
             raise Failure("handover.refused",kind="StandingChanged")
         receipt=self._standing_witness(db,account=account,turn=entry).get("receipt")

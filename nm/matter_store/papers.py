@@ -14,7 +14,7 @@ from functools import partial
 
 from nm.matter_store.cards import H3, H7, H44, H45, PAPER_COMMANDS
 from nm.matter_store.shared import Answer, Shared, moment_now
-from nm.paper_reader import MESSAGE, PART, MediaReading, Reader
+from nm.paper_reader import MESSAGE, PART, MediaReading, Reader, read_by_model
 from nm.shared import clock, identifiers
 from nm.shared.cards import Card
 from nm.shared.failures import Failure
@@ -37,6 +37,7 @@ class Papers(Shared):
         self.papers_waiting = self._reads(H45, "papers_waiting", self._papers_waiting)
         self.paper_waiting_item = self._reads(H45, "paper_waiting_item", self._paper_waiting_item)
         self.papers_read = self._writes(H45, "papers_read", self._papers_read)
+        self.paper_looked = self._writes(H45, "paper_looked", self._paper_looked)
 
     @staticmethod
     def _view_current(db, *, account, browser):
@@ -428,7 +429,7 @@ class Papers(Shared):
             raise Failure("access.not_yours")
         return self._current_paper(row, account, matter)
 
-    def _papers_waiting(self, db, *, account, turn, hold):
+    def _papers_waiting(self, db, *, account, turn, hold, again=False):
         matter = self._held_matter(db, account, turn, hold)
         waiting = []
         if self._reader is None or not self._reader.deferred:
@@ -436,16 +437,18 @@ class Papers(Shared):
         for row in db.execute("SELECT id,packet FROM paper_intake WHERE account=? AND matter=? AND state='submitted' ORDER BY order_no",
                               (account, matter)):
             saved = self._current_paper(row, account, matter)
-            waiting += [{"paper": row["id"], "anchor": page["anchor"], "kind": page["waiting"]} for page in saved["pages"] if "waiting" in page]
+            waiting += [{"paper": row["id"], "anchor": page["anchor"], "kind": kind} for page in saved["pages"]
+                        if (kind := (None if page.get("looked") else read_by_model(page)) if again else page.get("waiting"))]
         return {"waiting": waiting}
 
-    def _paper_waiting_item(self, db, *, account, turn, hold, paper, anchor):
+    def _paper_waiting_item(self, db, *, account, turn, hold, paper, anchor, again=False):
         saved = self._submitted(db, account, self._held_matter(db, account, turn, hold), paper)
-        index, page = next(((index, page) for index, page in enumerate(saved["pages"]) if page["anchor"] == anchor), (None, None))
-        if page is None or "waiting" not in page:
+        index, page = next(((index, page) for index, page in enumerate(saved["pages"]) if page["anchor"] == anchor), (None, {}))
+        kind = read_by_model(page) if again else page.get("waiting")
+        if not kind:
             raise Failure("handover.refused", kind="InboxChanged")
         data = base64.b64decode(saved["data"], validate=True)
-        if page["waiting"] == "page":
+        if kind == "page":
             return {"image": base64.b64encode(self._reader.picture(data, saved["clearance"], index)).decode("ascii")}
         return {"recording": base64.b64encode(self._reader.recording(data, saved["clearance"], page)).decode("ascii")}
 
@@ -468,6 +471,28 @@ class Papers(Shared):
         locked = self._lock(json.dumps(saved), account, matter, paper, "evidence")
         db.execute("UPDATE paper_intake SET packet=? WHERE id=?", (locked, paper))
         return {"read": len(readings)}
+
+    def _paper_looked(self, db, *, account, turn, hold, paper, anchor, text=None, doubts=None, by_hand=None):
+        """CR-05: what a second look at a page or part of a recording came to, kept with it, so that it is not looked at again. A first
+        reading that was unsure of something on the page is then no longer unusable as a whole: what is still in doubt is told by its place."""
+        matter = self._held_matter(db, account, turn, hold)
+        saved = self._submitted(db, account, matter, paper)
+        index, page = next(((index, page) for index, page in enumerate(saved["pages"]) if page["anchor"] == anchor), (None, {}))
+        if not read_by_model(page):
+            raise Failure("handover.refused", kind="InboxChanged")
+        if page.get("looked"):
+            return {"looked": True}
+        if text or (page["status"] == "uncertain" and page["text"].strip()):
+            self._reader.replace(page, text or page["text"], saved["clearance"]["digest"], index)
+            if "translation" in page:
+                page["translation"]["revision"] = saved["submitted_revision"]
+        if doubts:
+            page["alternatives"] = [*page.get("alternatives", []), *doubts]
+        if by_hand:
+            page["by_hand"] = by_hand
+        page["looked"] = True
+        db.execute("UPDATE paper_intake SET packet=? WHERE id=?", (self._lock(json.dumps(saved), account, matter, paper, "evidence"), paper))
+        return {"looked": True}
 
     def _reread_translation(self, db, *, account, turn, hold, step, expected_revision, label, expected_version):
         row = self._owned_turn(db, account, turn)
@@ -538,9 +563,14 @@ class Papers(Shared):
                         raise Failure("paper.unreadable_now")
                     if "audio" in page:
                         place = f"recording frames {page['start_frame']} to {page['end_frame']} (exclusive) at {page['sample_rate']} Hz"
+                    elif "start_frame" in page:
+                        place = "recording, " + " to ".join(f"{at // 60}:{at % 60:02}" for at in
+                                                            (page[end] // page["sample_rate"] for end in ("start_frame", "end_frame")))
                     else:
                         place = f"page {one.place}"
                     result = {"points_to": f"the advocate's paper {one.number}, {place}", "words": page["text"]}
+                    if page.get("alternatives"):
+                        result["readings"] = page["alternatives"]
                     if "submitted_revision" in saved:
                         result["submitted_revision"] = saved["submitted_revision"]
                     if "translation" in page:

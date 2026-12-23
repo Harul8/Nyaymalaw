@@ -383,7 +383,7 @@ def test_s3_browser_slow_receipt_and_current_view_have_separate_bounds(disk):
         # One button for Send and Stop (the owner's word, 21 December 2026): while NM works and the box is empty it stops
         # the work; words in the box make it Send again, so the new instruction can still go in.
         if page.locator("#progress").is_visible():
-            expect(page.get_by_role("button",name="Stop NM's current work")).to_be_enabled()
+            expect(page.get_by_role("button",name="Stop",exact=True)).to_be_enabled()
         else:
             expect(page.get_by_role("button",name="Send")).to_be_enabled()
         assert page.url.endswith("#"+matter)

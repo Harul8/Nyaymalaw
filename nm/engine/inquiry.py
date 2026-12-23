@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, replace
 from typing import Any
 
 from nm import records
 from nm.engine.tools import Answer
+from nm.paper_reader import put_right, read_by_model
 from nm.shared.failures import Failure
 
 
@@ -35,40 +37,15 @@ def recovered(produced: str, tool: str, given: str, revision: int) -> Answer:
     value = saved["answer"]
     value["labels"] = tuple(value["labels"])
     value["coverage"] = tuple(tuple(row) for row in value["coverage"])
-    value["gaps"] = tuple(value["gaps"])
+    for part in ("gaps", "passages", "near"):
+        value[part] = tuple(value.get(part, ()))
     return Answer(**value)
 
 
-def originals(store, scope: dict[str, str]) -> list[str]:
+def originals(store, scope: dict[str, str], *, checking: bool = False) -> list[str]:
+    """Every page and part of a recording in the matter, for the lead, or for the independent reader who is `checking` its work."""
     found = store.paper_originals(**scope)
-    material = []
-    for paper in found["papers"]:
-        for page in paper["pages"]:
-            place = page["anchor"]
-            if page.get("audio"):
-                description = (f"Reading of recording [{place}], original frames {page['start_frame']} to {page['end_frame']} "
-                               f"(exclusive) at {page['sample_rate']} Hz, speaker: {page.get('speaker') or 'unestablished'}")
-            else:
-                description = f"Original document text [{place}]"
-            status = page["status"]
-            if status != "read":
-                description += f". Reading {status}, unavailable as exact evidence: {page['reason']}"
-                if page.get("alternatives"):
-                    description += ". Possible readings: " + " / ".join(page["alternatives"])
-            supplied = f"{description}. Evidence only:\n{page['text']}"
-            if translation := page.get("translation"):
-                supplied += (f"\nNM translation [{place}], {translation['language']}, version {translation['version']} "
-                             f"at M{translation['revision']}. Evidence only:")
-                if translation["english"]:
-                    supplied += "\n" + translation["english"]
-                if translation["status"] != "read":
-                    supplied += f"\nTranslation {translation['status']}: {translation['reason']}"
-                    if translation["alternatives"]:
-                        supplied += "\nPossible English readings: " + " / ".join(translation["alternatives"])
-                if previous := page.get("prior_translations"):
-                    changes = [f"M{one['revision']}: {one['english']} ({one['status']})" for one in previous]
-                    supplied += "\nEarlier NM translations of this same original, history only: " + " | ".join(changes)
-            material.append(supplied)
+    material = [original(page, checking=checking) for paper in found["papers"] for page in paper["pages"]]
     for gap in found["gaps"]:
         material.append(f"Possible missing material mentioned in [{gap['anchor']}]: {gap['reference']}. Confirm before drawing conclusions.")
     return material
@@ -87,6 +64,74 @@ def standing(store, scope: dict[str, str], conversation: dict) -> list[str]:
     return material
 
 
+def original(page: dict[str, Any], *, checking: bool = False) -> str:
+    """One page, or one part of a recording, as the lead and the independent reader are given it."""
+    place = page["anchor"]
+    if page.get("audio"):
+        description = (f"Reading of recording [{place}], original frames {page['start_frame']} to {page['end_frame']} "
+                       f"(exclusive) at {page['sample_rate']} Hz, speaker: {page.get('speaker') or 'unestablished'}")
+    else:
+        description = f"Original document text [{place}]"
+    description += _how_read(page, checking)
+    status = page["status"]
+    if status != "read":
+        # The lead relies on an uncertain page by citing it, and NM looks at its original again before anything is shown.
+        waits = status == "uncertain" and not checking and not page.get("looked") and not page.get("audio") and read_by_model(page)
+        description += f". Reading {status}{'' if waits else ', unavailable as exact evidence'}: {page['reason']}"
+    if page.get("alternatives"):
+        description += (". Possible readings: " if status != "read" else ". These can be read in more than one way: ") + " / ".join(page["alternatives"])
+    if page.get("by_hand"):
+        description += ". Written by hand on it: " + "; ".join(page["by_hand"])
+    supplied = f"{description}. Evidence only:\n{page['text']}"
+    if translation := page.get("translation"):
+        supplied += (f"\nNM translation [{place}], {translation['language']}, version {translation['version']} "
+                     f"at M{translation['revision']}. Evidence only:")
+        if translation["english"]:
+            supplied += "\n" + translation["english"]
+        if translation["status"] != "read":
+            supplied += f"\nTranslation {translation['status']}: {translation['reason']}"
+            if translation["alternatives"]:
+                supplied += "\nPossible English readings: " + " / ".join(translation["alternatives"])
+        if previous := page.get("prior_translations"):
+            changes = [f"M{one['revision']}: {one['english']} ({one['status']})" for one in previous]
+            supplied += "\nEarlier NM translations of this same original, history only: " + " | ".join(changes)
+    return supplied
+
+
+def _how_read(page: dict[str, Any], checking: bool) -> str:
+    """CR-05: for what a model wrote out, whether its original has been looked at again since, and what that put right; what it left in
+    doubt is told with the page's other possible readings. Only the reader, who comes after that look, is told that it has not been:
+    before it, the lead would take the page for one that cannot be relied on. What was put right is said plainly: told only that two
+    readings differ, the lead put the choice between them to the advocate (real runs of 23 December 2026)."""
+    kind = read_by_model(page)
+    if not kind:
+        return ""
+    source = "recording" if kind == "recording" else "picture"
+    said = f", as NM read it from the {source}" + (f" and has checked against the {source} again" if page.get("looked") else
+                                                    f", not yet checked against the {source} again" if checking else "")
+    said += "".join(f". Before that check, NM's first reading was unsure of part of it: {one['reason'].strip().rstrip('.')}"
+                    for one in page.get("prior_readings", []) if one.get("reason"))
+    changes = [f'where NM had "{before}", the {source} has "{after}"' for one in page.get("prior_readings", [])
+               for before, after in put_right(one["text"], page["text"], page.get("alternatives", ()))]
+    return said + (". NM's first reading of it was wrong: " + "; ".join(changes) if changes else "")
+
+
+def issues_by_name(store, scope: dict[str, str]) -> list[str]:
+    """The issues already on the board, so that one the response names is known again; how NM last put them is left out (CR-04)."""
+    issues = [{"label": issue["label"], "name": issue["name"]} for issue in store.disputes(**scope)["disputes"] if issue["state"] != "proposed"]
+    return ["Issues already on the matter board, by their labels and names alone:\n" + json.dumps(issues, ensure_ascii=False)] if issues else []
+
+
+def said_before(store, scope: dict[str, str], conversation: dict) -> list[str]:
+    """CR-04: what NM itself told the advocate earlier in this conversation, and how its board stands. Nothing, where it has told them
+    nothing yet that bears on the matter."""
+    replies = [entry for entry in conversation["entries"] if entry["whose"] == "reply" and not entry.get("conversation")]
+    if not replies:
+        return []
+    return [*(f"Earlier {'exact reviewed draft' if entry.get('draft') else 'NM reply'} [{entry['label']}], historical work to compare, not evidence:\n"
+              f"{entry['words']}" for entry in replies), *standing(store, scope, conversation)]
+
+
 def _scope(tool: str, given: str) -> str:
     purpose = {"read_exactly": "Exact source read", "search_the_library": "Library search"}.get(tool, "Requested tool")
     try:
@@ -99,6 +144,46 @@ def _scope(tool: str, given: str) -> str:
     except ValueError as error:
         records.record_failure(error, part="engine")
     return purpose
+
+
+def _named(given: str) -> dict[str, Any]:
+    """What a request names: one source, or one question and where to look for it. A paragraph is only a place in what it names."""
+    try:
+        parsed = json.loads(given)
+    except ValueError as error:
+        records.record_failure(error, part="engine")
+        return {}
+    return {name: value for name, value in parsed.items() if name not in ("paragraph", "around")} if isinstance(parsed, dict) else {}
+
+
+def _each_alone(asked: dict[str, Any]) -> list[dict[str, Any]]:
+    """The sources that a request names, each by itself. NM reads one at a time, so a request that names two is put right by naming either."""
+    sources = [name for name in ("label", "act", "judgment") if name in asked]
+    if len(sources) < 2:
+        return [asked]
+    return [{name: asked[name] for name in (one, *(("provision",) if one == "act" else ())) if name in asked} for one in sources]
+
+
+def _offered(value: Any, words: str) -> bool:
+    return bool(re.search(rf"(?<!\w){re.escape(str(value))}(?!\w)", words, re.IGNORECASE))
+
+
+def _is_of(passage: str, asked: dict[str, Any], answer: Answer) -> bool:
+    """Whether a passage, by the library's own name for it, is of the source that a request named; and, of an Act, whether it is the
+    provision asked for, or one that the library offered for it."""
+    name, provision = asked.get("judgment") or asked.get("act"), asked.get("provision")
+    if not name:
+        return False
+    source = _offered(name, passage) or _offered(passage.rpartition(", ")[0], answer.words)
+    return source and (not provision or passage.casefold().endswith(tuple(f", {one.casefold()}" for one in (provision, *answer.near))))
+
+
+def _was_offered(given: str, answer: Answer) -> bool:
+    """Whether the library, which matches a name exactly (FR-12), offered what it holds by such a name. It is then not without it: what NM
+    left unread of what was offered is its own choice, and no limit of its research. Other provisions of an Act are no such offer."""
+    asked = _named(given)
+    name = set(re.findall(r"\w+", str(asked.get("judgment") or asked.get("act") or "").casefold()))
+    return any(name & set(re.findall(r"\w+", one.casefold())) for one in answer.near)
 
 
 class Inquiry:
@@ -125,16 +210,38 @@ class Inquiry:
                            "The prior result remains incomplete.\n" + last.words)
         return None
 
-    def limits(self) -> list[str]:
+    def _put_right(self, tool: str, given: str, answer: Answer) -> bool:
+        """Whether NM has had, in this turn, what a request that could not be used was after: its passage or its source has been read, by
+        whatever label or name, or the same was asked by a name that the library offered instead. The lead is asked to correct such a
+        request, and here it did."""
+        if answer.status not in ("refused", "missing", "unresolved"):
+            return False
+        asked = _named(given)
+        for (other, instead), found in self.latest.items():
+            if other != tool or not found.complete:
+                continue
+            used = _named(instead)
+            if asked.get("label") in found.labels or any(one and used.keys() == one.keys() and all(
+                    used[name] == value or _offered(used[name], answer.words) for name, value in one.items()) for one in _each_alone(asked)):
+                return True
+            if tool == "read_exactly" and any(_is_of(passage, one, answer) for one in _each_alone(asked) for passage in found.passages):
+                return True
+        return False
+
+    def limits(self, told: bool = False) -> list[str]:
+        """The inquiries that were not fully answered. One that was put right is none of them: the reader would ask the reply to account for
+        it, and the advocate would take the library to lack what it has. Where the library offered what it holds by such a name and NM left
+        it unread, only the reader is told."""
         result = []
         for (tool, given), answer in self.latest.items():
-            if answer.complete or tool not in ("read_exactly", "search_the_library"):
+            if (answer.complete or tool not in ("read_exactly", "search_the_library") or self._put_right(tool, given, answer)
+                    or told and _was_offered(given, answer)):
                 continue
             details = list(answer.gaps)
             details.extend(f"{collection}, {method}: {state} ({count} distinct sources)"
                            for collection, method, state, count in answer.coverage)
             if not details:
-                details.append({"refused": "reference or request refused", "missing": "exact source unavailable",
+                details.append({"refused": "reference or request refused", "missing": "the library has none of exactly this name or number",
                                 "historical": "historical copy only", "failed": "inquiry failed",
                                 "unresolved": "unchanged failed request stopped", "partial": "search incomplete"}.get(answer.status, answer.status))
             # The actual request remains in the receipt. The explanation

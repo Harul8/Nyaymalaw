@@ -76,6 +76,27 @@ def test_s9_calendar_exclusions_and_last_day_shift():
     assert "Final window 2026-03-06 to 2026-03-10" in outcome["words"]
 
 
+def test_dates_periods_and_sums_are_read_as_papers_and_laws_write_them_and_a_refusal_says_why():
+    turn = Turn(hand_in, words="Date of delivery: 09 / 12 / 2026. Pay within fifteen days of the receipt of the said notice. File within one month of "
+                               "25 December 2026. The cheque is for Rs. 4,85,000/- and Rs. 1,44,000 was paid on 3 December.")
+    calc, plain = Calculations(turn.store), dict(include_trigger="no", excluded=[], shift="no", closed=[])
+    fifteen, month = _operand("within fifteen days of the receipt"), _operand("within one month of")
+    paid = calc.window(**_scope(turn), **plain, trigger=_operand("Date of delivery: 09 / 12 / 2026"), last=fifteen, rule=fifteen)
+    assert "Final window 2026-12-10 to 2026-12-24" in paid["words"]
+    filed = calc.window(**_scope(turn, ordinal=2), **plain, trigger=_operand("25 December 2026"), last=month, rule=month)
+    assert "Final window 2026-12-26 to 2027-01-25" in filed["words"]
+    left = calc.arithmetic(**_scope(turn, ordinal=3), operands=[_operand("Rs. 4,85,000/-"), _operand("Rs. 1,44,000")], operation="subtract", rounding="half_up", places=0)
+    assert "Result 341000" in left["words"]
+    spoken = calc.window(**_scope(turn, ordinal=5), **plain, trigger=_operand("3 December") | {"year": 2026}, last=fifteen, rule=fifteen)
+    assert "Final window 2026-12-04 to 2026-12-18" in spoken["words"] and "3 December [M1], its year taken to be 2026" in spoken["words"]
+    written = calc.window(**_scope(turn, ordinal=6), **plain, trigger=_operand("25 December 2026") | {"year": 2025}, last=month, rule=month)
+    assert "Trigger 2026-12-25" in written["words"] and "taken to be" not in written["words"]
+    for trigger, why in (("3 December", "leave out only its year"), ("9 December 2026", "exactly those words")):
+        with pytest.raises(Failure) as refused:
+            calc.window(**_scope(turn, ordinal=4), **plain, trigger=_operand(trigger), last=fifteen, rule=fifteen)
+        assert why in refused.value.problem
+
+
 def _worker(store, script):
     model = Scripted(script)
     worker = Runner(store, Engine(store, model, LibraryStandIn(store), Checks(store), GoOn(store)), wait=0)

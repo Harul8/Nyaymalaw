@@ -85,8 +85,11 @@ def test_shared_advocate_task(case, prompt, reply, checks):
 @pytest.mark.parametrize("form", ["brief","hearing note","draft examination"])
 def test_declared_required_work_cannot_use_neutral_review(form):
     turn = Turn(in_order(hand_in("Substantive work needing independent inspection.",form=form)))
-    with pytest.raises(Failure):
-        run(turn,Scripted(in_order(decision("neutral")),identity="stand-in-review"))
+    # A reader whose work falls short is told what it lacks (23 December 2026). This one never does it.
+    reader = Scripted(lambda _: decision("neutral"),identity="stand-in-review")
+    with pytest.raises(Failure) as refused:
+        run(turn,reader)
+    assert refused.value.kind == "ReviewMissing" and "It still lacks: a search of the held law" in json.dumps(reader.given[-1]["rounds"])
     assert [one["whose"] for one in turn.page()["entries"]] == ["message"]
 
 
@@ -112,7 +115,8 @@ def test_fr26_readback_short_and_full_use_existing_depth_selection():
     assert run(turn, reader)["saved"] == "yes" and "timing remains open" in turn.reply()
     next_turn(turn, "Give full advice, receipt remains disputed.")
     assert run(turn, reader)["saved"] == "yes" and "Opponent" in turn.reply()
-    assert len(turn.model.calls) == 3 and len(reader.calls) == 7
+    # CR-04: the second and the third reply are each compared with what NM said before, a step of the reader's more for each (7 before it).
+    assert len(turn.model.calls) == 3 and len(reader.calls) == 9
 
 
 def draft(instrument, *, title=None, protection=None, omissions=None, **fields):

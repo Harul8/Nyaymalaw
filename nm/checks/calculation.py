@@ -10,26 +10,38 @@ from typing import Any
 
 from nm.checks.cards import H50
 from nm.shared.failures import Failure
-from nm.shared.projection import written_word_for_word
+from nm.shared.projection import counted_on, date_in_year, date_written, period_written, written_word_for_word
+
+#: One amount or rate as papers write it: 10000, Rs. 4,85,000/-, 36.5%. Commas stand where India or the rest of the world puts them.
+_AMOUNT = re.compile(r"(?:(?:Rs\.?|INR|₹)\s*)?(-?(?:\d{1,3}(?:,\d{2,3})*,\d{3}|\d+)(?:\.\d+)?)\s*(?:/-|%|per cent)?", re.IGNORECASE)
 
 
-def _incomplete() -> Failure:
-    return Failure("handover.refused", kind="CalculationIncomplete", remedy="Check the original operand and state the applicable rule or convention.")
+def _incomplete(problem: str = "the inputs do not make a calculation") -> Failure:
+    return Failure("handover.refused", kind="CalculationIncomplete", problem=problem,
+                   remedy="Check the original operand and state the applicable rule or convention.")
 
 
 def _decimal(text: str) -> Decimal:
-    if not re.fullmatch(r"-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?", text) or len(text) > 25:
-        raise _incomplete()
-    return Decimal(text.replace(",", ""))
+    found = _AMOUNT.fullmatch(text)
+    if found is None or len(text) > 25:
+        raise _incomplete("the words given for an amount or a rate are not that one figure alone")
+    return Decimal(found[1].replace(",", ""))
 
 
-def _date(text: str) -> date:
-    try:
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
-            raise ValueError
-        return date.fromisoformat(text)
-    except ValueError:
-        raise _incomplete() from None
+def _date(original, operand: dict[str, Any]) -> date:
+    text = original(operand)
+    found = date_written(text) or (date_in_year(text, operand["year"]) if operand.get("year") else None)
+    if found is None:
+        raise _incomplete("the words given for a date do not write one full date. Where they leave out only its year, give the year that is meant beside them")
+    return found
+
+
+def _length(text: str) -> tuple[int, str]:
+    """A length of time as a law or a paper writes it. A figure alone is a number of days."""
+    found = (int(text), "day") if re.fullmatch(r"\d{1,5}", text) else period_written(text)
+    if found is None or not 1 <= found[0] <= 10000:
+        raise _incomplete("the words given for a length of time do not hold one plain number of days, weeks, months or years")
+    return found
 
 
 def _round(value: Decimal, places: int, rounding: str) -> Decimal:
@@ -49,17 +61,19 @@ class Calculations:
             def original(operand):
                 found = self._store.resolve(account=account, matter=matter, label=operand["source"])
                 text = operand["text"]
-                if (not text or len(text) > 2000 or found["points_to"] in ("NM's reply", "NM's question", "a dispute")
-                        or not written_word_for_word(text, found["words"])):
-                    raise _incomplete()
-                seen.append(f'{text} [{operand["source"]}]')
+                if not text or len(text) > 2000 or found["points_to"] in ("NM's reply", "NM's question", "a dispute"):
+                    raise _incomplete("an input does not come from a message, a paper or the law")
+                if not written_word_for_word(text, found["words"]):
+                    raise _incomplete("the words given for an input are not written in exactly those words in the source named")
+                meant = f", its year taken to be {operand['year']}" if operand.get("year") and not date_written(text) else ""
+                seen.append(f'{text} [{operand["source"]}]{meant}')
                 return text
 
             try:
                 with localcontext() as context:
                     context.prec = 80
                     trace = getattr(self, "_" + task)(original, **inputs)
-            except (InvalidOperation, ZeroDivisionError, OverflowError):
+            except (InvalidOperation, ZeroDivisionError, OverflowError, ValueError):
                 raise _incomplete() from None
             return self._store.save_calculation(account=account, matter=matter, turn=turn, hold=hold, step=step,
                                                 expected_revision=expected_revision, trace="Inputs\n" + "\n".join(seen) + "\n" + trace)
@@ -90,47 +104,53 @@ class Calculations:
         return "\n".join(trace)
 
     @staticmethod
-    def _window(original, *, trigger, first, last, rule, include_trigger, excluded, shift, closed, calendar=None):
-        start = _date(original(trigger))
-        a, b = _decimal(original(first)), _decimal(original(last))
+    def _window(original, *, trigger, last, rule, include_trigger, excluded, shift, closed, first=None, calendar=None):
+        start = _date(original, trigger)
+        a, (number, unit) = _decimal(original(first)) if first else 1, _length(original(last))
         original(rule)
-        if a != int(a) or b != int(b) or not 1 <= a <= b <= 10000 or len(excluded) > 10000 or len(closed) > 10000:
+        if a != int(a) or not 1 <= a <= 10000 or len(excluded) > 10000 or len(closed) > 10000:
             raise _incomplete()
-        skipped = {_date(original(one)) for one in excluded}
-        closures = {_date(original(one)) for one in closed}
+        if excluded and unit in ("month", "year"):
+            raise _incomplete("single days are left out only of a time counted in days or weeks")
+        skipped = {_date(original, one) for one in excluded}
+        closures = {_date(original, one) for one in closed}
         if shift == "yes" and calendar is None:
             raise _incomplete()
         if calendar is not None:
             original(calendar)
-        day = start if include_trigger == "yes" else start + timedelta(days=1)
-        counted = 0
-        earliest = day
-        while counted < b:
-            if day not in skipped:
-                counted += 1
-                if counted == a:
-                    earliest = day
-            if counted < b:
+        begins = start if include_trigger == "yes" else start + timedelta(days=1)
+
+        def counted_day(left):
+            day = begins
+            while left := left - (day not in skipped):
                 day += timedelta(days=1)
-        unadjusted = day
+            return day
+
+        # A month or a year ends as the board counts it, from the day before the first day counted.
+        day = unadjusted = (counted_on(begins - timedelta(days=1), (number, unit)) if unit in ("month", "year")
+                            else counted_day(number * (7 if unit == "week" else 1)))
+        earliest = counted_day(int(a))
+        if earliest > unadjusted:
+            raise _incomplete("the window would end before it opens")
+        span = f"Counted days {int(a)} to {number}" if unit == "day" else f"Counted from day {int(a)} for {number} {unit}{'s' * (number > 1)}"
         if shift == "yes":
             while day in closures:
                 day += timedelta(days=1)
-        return (f"Trigger {start}. Include trigger {include_trigger}. Counted days {int(a)} to {int(b)}. "
+        return (f"Trigger {start}. Include trigger {include_trigger}. {span}. "
                 f"Excluded dates {', '.join(map(str, sorted(skipped)))}. Unadjusted window {earliest} to {unadjusted}. Final window {earliest} to {day} under the supplied rule.")
 
     @staticmethod
     def _interest(original, *, principal, basis, rule, intervals, capitalise, rounding, places):
         amount = _decimal(original(principal))
         original(rule)
-        boundaries = {_date(original(one)) for one in capitalise}
+        boundaries = {_date(original, one) for one in capitalise}
         if amount < 0 or not 1 <= len(intervals) <= 64 or len(boundaries) > 64:
             raise _incomplete()
         base, accrued, prior = amount, Decimal(0), None
         trace = []
         start_date = None
         for one in intervals:
-            start, end, rate = _date(original(one["start"])), _date(original(one["end"])), _decimal(original(one["rate"]))
+            start, end, rate = _date(original, one["start"]), _date(original, one["end"]), _decimal(original(one["rate"]))
             if end <= start or rate < 0 or (prior is not None and prior != start):
                 raise _incomplete()
             start_date = start if start_date is None else start_date
