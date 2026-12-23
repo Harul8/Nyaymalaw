@@ -83,7 +83,9 @@ def test_it31_corrected_deadline_lost_response_declaration_withdrawals_and_decoy
 
             # 2. Changed declaration, then the corrected deadline (unaffected reader).
             _declare(first, False)
-            expect(first.locator(".issue-caution")).to_have_text(CAUTION)
+            # What NM is stands once under the box, not in the replies (the owner, 23 December 2026); the file still carries it.
+            expect(first.locator("#entry-2 .reply")).to_be_visible()
+            expect(first.locator("#conversation")).not_to_contain_text(CAUTION)
             checked_followup(first, case, dict(account=case.account, matter=m1_matter),
                              "Correction: the courier record shows receipt on 7 April, not 5 April.", 2)
             _turn(store, accounts.allowance, library, CORRECTED, "gpt-6.1-terra", form="short answer")

@@ -1,6 +1,6 @@
-"""What the page shows beside a conversation: nothing until the lead has taken something in it for legal work; and on a reply: no feedback
-button, downloads on a draft alone, and no tint but on the advocate's own messages (the owner's words, 23 December 2026). With scripted
-models."""
+"""What the page shows beside a conversation: nothing until the lead has taken something in it for legal work; on a reply: no feedback
+button, downloads on a draft alone, and no tint but on the advocate's own messages; and what NM is, once, under the message box (the owner's
+words, 23 December 2026). With scripted models."""
 import functools
 
 import pytest
@@ -18,6 +18,10 @@ from tests.test_s35_intake import _exercise
 
 GREETING = hand_in("Good morning! What can I do for you today?", kind="not legal")
 UNCLEAR = hand_in("Happy to. What is it about?", kind="cannot tell if legal")
+
+
+NOTICE = ("Nyaymalaw is built for advocates and it can make mistakes. Do not act on its advice or documents without a professional advocate's "
+          "guidance.")
 
 
 def _served_live(case, monkeypatch):
@@ -144,20 +148,21 @@ def test_they_begin_while_nm_still_works_even_where_it_looks_nothing_up(tmp_path
 @pytest.mark.parametrize("width,height", [(1280, 900), (390, 844)])
 def test_a_draft_alone_can_be_downloaded_and_the_advocates_messages_alone_stand_on_a_tint(tmp_path, monkeypatch, width, height):
     with _exercise(tmp_path) as case:
-        held = decision("neutral", "hold", "Two points.", [FAULT, TO_ADD])
-        lead = Scripted(in_order(SEARCH, *[hand_in(f"Answer {n}: a notice sent by email will do [P1].", kind="specific request") for n in (1, 2, 3)],
+        held = decision("neutral", "hold", "Two points.", [FAULT, TO_ADD | {"wrong": "The alternative of *monthly* interest is not covered."}])
+        lead = Scripted(in_order(SEARCH, *[hand_in(f"Answer {n}: a notice sent by email will do.[P1]", kind="specific request") for n in (1, 2, 3)],
                                  proposed("## Notice\nTo the tenant\nDate: [TO CONFIRM]", document="Notice", audience="Tenant")))
         reader = Scripted(in_order(held, held, held, SEARCH, OPEN, decision("full")), identity="stand-in-review")
         runner = Runner(case.store, _engine(case.store, lead, reader), wait=0)
         with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
             context, page, _, errors = _browser(browser, address)
             page.set_viewport_size({"width": width, "height": height})
+            expect(page.get_by_text(NOTICE, exact=True)).to_be_visible()
             _type(page, "Can a notice ending a lease be sent by email?")
             expect(page.locator(".yours .words")).to_have_count(1)
             runner.next_work().do()
-            expect(page.locator("#entry-2 .reply")).to_contain_text("Answer 3")
+            expect(page.locator("#entry-2 .reply")).to_contain_text("Answer 3: a notice sent by email will do. (")
             expect(page.locator("#entry-2 .objections ul.fault")).to_contain_text("count it from receipt")
-            expect(page.locator("#entry-2 .objections ul.to-add")).to_contain_text("monthly interest")
+            expect(page.locator("#entry-2 .objections ul.to-add")).to_have_text("Remedies. The alternative of monthly interest is not covered.")
             _nothing_to_press_on(page)
             _type(page, "Then draft it.")
             expect(page.locator(".yours .words")).to_have_count(2)
@@ -172,6 +177,15 @@ def test_a_draft_alone_can_be_downloaded_and_the_advocates_messages_alone_stand_
             page.evaluate(SELDOM)
             assert page.evaluate(TINTED) == [] and page.evaluate(LINED) == []
             _screenshot(page, f"CR-white-{width}")
+            # What NM is, once: below the box, in smaller letters than what is typed there, and gone where there is no box.
+            notice = page.get_by_text(NOTICE, exact=True)
+            expect(notice).to_have_count(1)
+            assert notice.evaluate("""one => { const box = document.getElementById("write"), size = of => parseFloat(getComputedStyle(of).fontSize);
+                return one.getBoundingClientRect().top >= box.getBoundingClientRect().bottom && size(one) < size(document.getElementById("words")); }""")
+            if page.locator("#reading-close").is_visible():
+                page.locator("#reading-close").click()
+            page.get_by_role("button", name="Recent work").click()
+            expect(notice).to_be_hidden()
             assert not errors
             context.close()
 

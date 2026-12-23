@@ -477,6 +477,8 @@ def test_st43_delayed_allowance_across_mode_change_discards_old_bytes_without_re
 
 @pytest.mark.browser
 def test_s43_a_m1_both_declaration_directions_apply_current_caution_to_repeat(served, person):
+    """The page itself says what NM is once, under the message box, whoever reads (the owner's word, 23 December 2026, in place of FR-58's
+    note in each reply). Each delivery still keeps the caution that its reader's declaration calls for."""
     nm = served(in_order(hand_in("Invented checked reply. Please verify the original private notice.")))
     page = person(nm)
     refusals, stop_refusals = capture_refusals(page, nm)
@@ -508,7 +510,8 @@ def test_s43_a_m1_both_declaration_directions_apply_current_caution_to_repeat(se
     saved = json.loads(receipts[0]["answer"])["result"]
     assert saved["entry"] == "M1" and saved["matter"] == matter
     assert [tuple(one) for one in entries] == [(1, "message", saved["turn"]), (2, "reply", saved["turn"])]
-    expect(page.locator(".issue-caution")).to_have_count(0)
+    expect(page.locator("#conversation")).not_to_contain_text(CAUTION)
+    expect(page.locator("#write-notice")).to_be_visible()
     device = "phone" if page.viewport_size["width"] < 500 else "desktop"
     _screenshot(page, f"S43-A-M1-{device}-advocate")
     page.get_by_role("button", name="Settings").click()
@@ -519,7 +522,8 @@ def test_s43_a_m1_both_declaration_directions_apply_current_caution_to_repeat(se
     expect(page.locator("#account-status")).to_contain_text("Saved")
     page.get_by_role("button", name="Back to your work").click()
     expect(page.locator(".nms .reply")).to_contain_text("Invented checked reply", timeout=20_000)
-    expect(page.locator(".issue-caution")).to_have_text(CAUTION)
+    expect(page.locator("#conversation")).not_to_contain_text(CAUTION)
+    expect(page.locator("#write-notice")).to_be_visible()
     _screenshot(page, f"S43-A-M1-{device}-undeclared-repeat")
     page.get_by_role("button", name="Settings").click()
     page.get_by_role("button", name="Profile").click()
@@ -528,7 +532,8 @@ def test_s43_a_m1_both_declaration_directions_apply_current_caution_to_repeat(se
     expect(page.locator("#account-status")).to_contain_text("Saved")
     page.get_by_role("button", name="Back to your work").click()
     expect(page.locator(".nms .reply")).to_contain_text("Invented checked reply", timeout=20_000)
-    expect(page.locator(".issue-caution")).to_have_count(0)
+    expect(page.locator("#conversation")).not_to_contain_text(CAUTION)
+    expect(page.locator("#write-notice")).to_be_visible()
     _screenshot(page, f"S43-A-M1-{device}-advocate-repeat")
     with nm.nm.kept._database.reading() as db:
         assert CAUTION in {row[0] for row in db.execute("SELECT caution FROM private_delivery")}

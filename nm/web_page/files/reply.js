@@ -35,7 +35,10 @@ export function laidOut(words, sources, open) {
     for (const found of text.matchAll(INSIDE)) {
       if (found.index > from) parts.push(text.slice(from, found.index));
       const [all, cited, withheld, bold, italic] = found;
-      if (cited) parts.push(citation(cited));
+      if (cited) {
+        if (/[^\s(\[]/.test(text[found.index - 1] ?? " ")) parts.push(" ");   // a source stands apart from the word before it
+        parts.push(citation(cited));
+      }
       else if (withheld) parts.push(made("span", "withheld", withheld.slice(1, -1)));
       else parts.push(made(bold ? "strong" : "em", "", ...inline(bold ?? italic)));
       from = found.index + all.length;

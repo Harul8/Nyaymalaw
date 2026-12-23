@@ -308,7 +308,9 @@ def test_s22_declaration_change_while_rendering_refuses_old_document(tmp_path,mo
                 # The old response is still inside P4, without a prepared
                 # H65 exposure. A real profile change retires old authority.
                 _declare(page,False)
-                expect(page.locator(".issue-caution")).to_have_text(CAUTION)
+                # What NM is stands once under the box, not in the replies (the owner, 23 December 2026); the file still carries it.
+                expect(page.locator(".nms .reply").first).to_be_visible()
+                expect(page.locator("#conversation")).not_to_contain_text(CAUTION)
             finally:
                 release.set()
             monkeypatch.setattr(render,"word_bytes",original)
@@ -393,7 +395,9 @@ def test_s22_browser_downloads_actual_inspected_file(tmp_path,width,height,matte
             _screenshot(page,f"S22-{matter}-{width}-first-word")
             if matter=="M5":
                 _declare(page,False)
-                expect(page.locator(".issue-caution")).to_have_text(CAUTION)
+                # What NM is stands once under the box, not in the replies (the owner, 23 December 2026); the file still carries it.
+                expect(page.locator(".nms .reply").first).to_be_visible()
+                expect(page.locator("#conversation")).not_to_contain_text(CAUTION)
             # Lost acknowledgement after actual first response: no file may be
             # claimed by this browser, but the transfer remains possible.
             lost=[]
@@ -418,7 +422,7 @@ def test_s22_browser_downloads_actual_inspected_file(tmp_path,width,height,matte
             _screenshot(page,f"S22-{matter}-{width}-repeated")
             if matter=="M5":
                 _declare(page,True)
-                expect(page.locator(".issue-caution")).to_have_count(0)
+                expect(page.locator(".nms .reply").first).to_be_visible()
                 last=_download(page,"Download Word",tmp_path/"last.docx")
                 assert inspect(last,text,"word")["inspection"]
             with case.kept._database.reading() as db:

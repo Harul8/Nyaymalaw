@@ -141,7 +141,7 @@ th[aria-sort="descending"] .owner-sort::after { content: " \25BC"; font-size: .6
    width, with the chosen matter beside it to read; Resume returns to it as a conversation. Profile and the personal folder show none. */
 #places #open-recent[aria-pressed="true"] { border-bottom: 2px solid var(--blue); border-radius: 0; color: var(--blue-dark); font-weight: 600; }
 body:not(.browsing) #recent, body:not(.browsing) #resume-bar { display: none; }
-body.browsing #write, body.browsing #send-told, body.browsing #papers, body.browsing #personal-folder { display: none; }
+body.browsing #write, body.browsing #send-told, body.browsing #write-notice, body.browsing #papers, body.browsing #personal-folder { display: none; }
 #resume-bar { position: sticky; z-index: 1; top: var(--top); margin: 0 0 .5rem; padding: .5rem 0; background: #FFFFFF; border-bottom: 1px solid var(--rule); }
 #recent #matters a { white-space: normal; }
 #recent { position: fixed; z-index: 1; top: var(--top); bottom: 0; left: 0; width: 20%; min-width: 12rem; display: flex; flex-direction: column; gap: .5rem;
@@ -155,7 +155,7 @@ body.browsing #work { margin-left: max(calc(20% + 1.5rem), 13.5rem); margin-righ
   border-radius: 8px; color: var(--ink); font-size: .94rem; text-decoration: none; white-space: nowrap; }
 /* The personal folder opens on its own: no matter's conversation shows with it. */
 body.in-folder #start, body.in-folder #matter, body.in-folder #progress, body.in-folder #papers, body.in-folder #write,
-body.in-folder #send-told, body.in-folder #connection { display: none; }
+body.in-folder #send-told, body.in-folder #write-notice, body.in-folder #connection { display: none; }
 #personal-folder { scroll-margin-top: 4.5rem; }
 #matters li { position: relative; flex-direction: row; align-items: center; gap: .15rem; }
 #matters li > a { flex: 1; min-width: 0; }
@@ -214,6 +214,7 @@ body.in-folder #send-told, body.in-folder #connection { display: none; }
 .objections-heading.fault { color: var(--red); }
 .objections-heading.to-add { color: var(--amber); }
 .objections ul { margin: 0; padding: .3rem 0 .3rem 1.8rem; }
+.objections li p { margin: 0; }
 .objections ul.fault { color: var(--red); }
 .objections ul.to-add { color: var(--amber); }
 .reply.held-copy { user-select: none; -webkit-user-select: none; }
@@ -293,6 +294,8 @@ body.browsing #board:not([hidden]) { display: none; }
 
 #write { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; padding: .6rem .6rem .6rem 1rem; border: 1px solid #8D8670; border-radius: 18px;
   box-shadow: 0 1px 3px rgb(27 32 41 / .07); }
+#write-notice { margin: .5rem .25rem 0; color: var(--ink-quiet); font-size: .8rem; line-height: 1.45; text-align: center; }
+#write[hidden] ~ #write-notice { display: none; }
 #answering, #web-discovery-status { flex: 0 0 100%; margin: 0; }
 #write:focus-within { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue); }
 #words { flex: 1; min-width: 0; max-height: 45vh; padding: .35rem 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; resize: none;

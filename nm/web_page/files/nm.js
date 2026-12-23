@@ -282,7 +282,7 @@ function objectionsShown(entry, objections, faults, heldCopy) {
     const items = made("ul", undefined, name);
     for (const point of points) {
       const item = made("li");
-      item.append(made("strong", point.about + ". "), point.wrong);
+      item.append(laidOut(`**${point.about}.** ${point.wrong}`, [], () => {}));   // the reader marks its words as a reply does
       items.append(item);
     }
     return items;
@@ -696,15 +696,10 @@ function take(news) {
   at("matter-name").textContent = news.name;
   at("delete-matter").hidden = !page.deletionEnabled;
   document.title = "Nyaymalaw";
+  // What a downloaded file says at its top. The page says what NM is once, under the message box, and in no reply (the owner's word,
+  // 23 December 2026).
   page.issueCaution = news.issue_caution || "";
   news.entries.forEach(showEntry);
-  for (const earlier of at("conversation").querySelectorAll(".issue-caution")) earlier.remove();
-  if (news.issue_caution) {
-    for (const reply of at("conversation").querySelectorAll(".nms")) {
-      const caution = made("p", news.issue_caution, "issue-caution told");
-      reply.insertBefore(caution, reply.querySelector(".export-controls"));
-    }
-  }
   // The conversation stands alone until NM has taken something in it for legal work: from then on its board and papers show beside it
   // (the owner's word, 23 December 2026).
   const begins = !page.legal && Boolean(news.legal);
