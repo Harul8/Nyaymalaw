@@ -171,7 +171,10 @@ def test_ft38_public_claims_are_independent_and_static_aliases_agree(whole, scri
             answer = web.get(address)
             alias = web.get("/static/" + PAGES[address])
             assert answer.text == alias.text and answer.headers["cache-control"] == alias.headers["cache-control"] == "no-store"
-            assert "Scripted model demonstration only" in answer.text if scripted else "Legal and model work is unavailable" in answer.text
+            # The owner, 23 December 2026: the pages no longer say that legal and model work is unavailable. A demonstration says what it is.
+            assert "Legal and model work is unavailable" not in answer.text
+            assert ("Scripted model demonstration only" in answer.text) is scripted
+            assert answer.text.count('id="model-status"') == scripted
             assert "Joining is open for invented test accounts only" in answer.text if joining and scripted else "New accounts are closed" in answer.text
             assert f"Capability status, {clock.now():%d %B %Y}." in answer.text
             assert "site.js" not in answer.text and not answer.headers.get("set-cookie")

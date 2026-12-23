@@ -11,9 +11,9 @@ from nm.shared.web_discovery import LIMITATION, AVAILABLE
 from nm.shared import clock
 
 NAMES = frozenset(name for address, name in web_page.PAGES.items() if address != web_page.WORKSPACE)
-VERSION = "S29-1"
+VERSION = "S29-2"
 OBSERVED = "2026-12-18"
-BUNDLE = "6d41425cc9ab1651f4e2e64c293e3712dadb1be34c8efc159cf01fb1448a02f3"
+BUNDLE = "a24a52aedf6a2a7ed20dc3a79d4b8d0f9e656dd5d407cadc2cabd55d9c10b2ef"
 
 @dataclass(frozen=True)
 class Qualification:
@@ -128,6 +128,13 @@ CLAIM_FIELDS={
 }
 
 
+#: Said by a demonstration with invented model answers, and by nothing else. The owner took "Legal and model work is unavailable" off the
+#: public pages on 23 December 2026.
+_BEING_BUILT=b"<strong>NM is still being built.</strong>"
+_DEMONSTRATION=(b' <span id="model-status">Scripted model demonstration only; real legal work and independent review are unavailable.'
+                b"</span>")
+
+
 def _text(page, key, value):
     return page.replace(f"<!-- h75:{key} -->".encode("ascii"),escape(value).encode("utf-8"),1)
 
@@ -139,7 +146,7 @@ def render(name: str, state: dict | None) -> bytes:
         return _UNAVAILABLE
     page=pages[name]
     if state["scripted_model"]:
-        page=page.replace(b"Legal and model work is unavailable.",b"Scripted model demonstration only; real legal work and independent review are unavailable.")
+        page=page.replace(_BEING_BUILT,_BEING_BUILT+_DEMONSTRATION,1)
     if allows_joining(state) and state.get("owner_opened") is True:
         page=page.replace(b"New accounts are closed.",b"New accounts are open.")
     elif allows_joining(state):
