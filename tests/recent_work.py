@@ -35,9 +35,9 @@ def expect_listed(page: Page, link: Locator) -> None:
 
 
 def delete_from_list(page: Page) -> None:
-    """Right-click the matter open now and choose Delete."""
+    """Right-click the matter open now and choose Delete. It is found by its address: the list takes a moment to mark it as the open one."""
     show_recent(page)
-    page.locator("#matters a[aria-current]").click(button="right")
+    page.locator(f'#matters a[href="{page.evaluate("location.hash")}"]').click(button="right")
     page.get_by_role("menuitem", name="Delete this matter").click()
 
 
