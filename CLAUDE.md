@@ -17,6 +17,19 @@ Follow [source precedence](docs/build_pass/5h/README.md#authority). Read the app
 - Never load from `Archived/`. Never write, move, rename, delete or track anything in `legal_database/`. S1 has no library access. Where later reading is authorised, identify the store and measurement date.
 - Preserve unrelated work. Never force-push, discard uncommitted work with checkout or stash, or stop a program you did not start.
 
+## Model or NM: find what holds quality back
+
+**Owner's standing instruction, 23 December 2026. Every time something is built, test how good NM's work is and what holds it back: the model, or NM itself. Do the same for every quality issue. Never assume which it is.** NM itself means its instructions and other wording, its notes, the material it gives, its limits, its order of work and its code.
+
+1. **See what the model saw.** Read everything NM gave it, as well as its answer. Look for words that are vague, that disagree with each other or that pull away from the right answer, and for logic that changed or stopped a right one.
+2. **Test the model alone.** Give the same model the same material and the bare question, without NM's words, often enough to tell a cause from chance. Before calling anything the model's limit, try plain direct words and more reasoning, and a stronger model where one is permitted.
+3. **Test NM's part.** Change one thing at a time and compare on the same cases. Include cases whose right answers differ, cases not used to choose the change, and a control that must not get worse.
+4. **Improve what the figures show.** Where NM is in the way, take away or reword what causes it, as a general principle and never for one case. Where the model is the limit, say so, add only help that measures better, and mark it removable.
+5. **Confirm it in NM itself,** as a user would, and check what else changed.
+6. **Record and report** the issue, its cause, the figures, the cost and what is still weak.
+
+The limits on paid runs, the owner's approval of exact instruction words and the rule that answer keys stay out of prompts all still hold. Where a test is not permitted, record the cause as **not yet tested** instead of guessing. [Section 9.6 of the guidelines](docs/guidelines.md#96-every-time-is-it-the-model-or-nm-itself) gives the reasons and a worked example.
+
 ## Every authorised slice, in order
 
 ### Efficient development and evidence
@@ -64,7 +77,7 @@ Follow [model work](docs/build_pass/5h/standards.md#model-work). Give NM natural
 | IT · Integration | Check both contract ends, incompatible inputs, interruption, retries and recovery. Exercise the real connection when due. |
 | UAT · User or operator | The named participant performs the task. Record outcome, effort, help, errors and time. UI work requires the owner's browser demonstration. A screenshot or model's prediction cannot stand in for the participant. |
 
-Run the focused cases, affected regressions and applicable engineering and security checks on the exact candidate. Apply the phase-batched standard-suite procedure above while retaining the 5H repository and phase gates. Use the project's virtual environment and run `python tools/code_rules.py` before a commit. Follow the [S1 procedure](docs/build_pass/5h/s1.md#work-sequence-after-authority) for the baseline. Record actual selection, environment, skips, failures, calls, elapsed time and cost or verified zero. Preserve first failures, fixes and linked reruns. Never claim a check was run without its evidence.
+Run the focused cases, affected regressions and applicable engineering and security checks on the exact candidate. Apply [Model or NM](#model-or-nm-find-what-holds-quality-back) to the quality of any work a model does. Apply the phase-batched standard-suite procedure above while retaining the 5H repository and phase gates. Use the project's virtual environment and run `python tools/code_rules.py` before a commit. Follow the [S1 procedure](docs/build_pass/5h/s1.md#work-sequence-after-authority) for the baseline. Record actual selection, environment, skips, failures, calls, elapsed time and cost or verified zero. Preserve first failures, fixes and linked reruns. Never claim a check was run without its evidence.
 
 ### 5. Use the browser as a real user on every slice
 
@@ -103,7 +116,7 @@ Keep one record per slice with linked observations. Use it for handover and resu
 | Identity | Baseline ID, phase, slice, authority, operator, date, starting and candidate revisions, environment and scoped diff |
 | Observation | Case and variant, clause or rule, fixture, expected and actual effects, result, proof link, reviewer and date |
 | Browser | User task and role, candidate, browser, steps, visible result, adverse path and recovery, evidence link and verdict |
-| Exceptions | First failure, fix, retest, omissions, risks, unresolved decisions, affected checks and named returns |
+| Exceptions | First failure, its cause (the model or NM itself, with the test that shows it), fix, retest, omissions, risks, unresolved decisions, affected checks and named returns |
 | Decision | Independent challenge, human acceptance, calls, time, costs, reversal evidence, commit, hosted run and dated log |
 
 Report **local**, **browser**, **integrated**, **legal**, **target** and **repository** status separately. Distinguish what passed, failed, remains pending or is outside scope with its reason. State what the user can do, what remains unverified and the next permitted action. Reserve **slice complete** for a reviewed candidate with a passed browser walkthrough, every condition due now met, no unresolved critical loss, required approvals, recorded evidence and repository completion. Name all later returns alongside that verdict. Stop at the authority boundary.
