@@ -14,7 +14,7 @@ from tests.test_s14_corrections import _engine
 from tests.test_s2_invariants import _screenshot, _served
 from tests.test_s21_drafts import proposed
 from tests.test_s3_invariants import _browser, _type
-from tests.test_s35_intake import _exercise
+from tests.test_s35_intake import NOTICE as PAPER, _exercise
 
 GREETING = hand_in("Good morning! What can I do for you today?", kind="not legal")
 UNCLEAR = hand_in("Happy to. What is it about?", kind="cannot tell if legal")
@@ -249,5 +249,46 @@ def test_nm_is_stopped_from_the_message_box_alone(tmp_path, monkeypatch):
                 expect(stop).to_have_count(0)
                 expect(page.locator("#progress").locator(carry_on)).to_be_enabled()
                 carry_on.click()
+            assert not errors
+            context.close()
+
+
+@pytest.mark.browser
+def test_a_paper_waits_in_the_box_of_the_matter_it_was_attached_in(tmp_path, monkeypatch):
+    """As the words typed there do. A paper picked for one client is never sent in another client's matter (FR-101)."""
+    with _exercise(tmp_path) as case:
+        runner = Runner(case.store, _engine(case.store, Scripted(in_order(GREETING)), Scripted(in_order(), identity="stand-in-review")), wait=0)
+        with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, _, errors = _browser(browser, address)
+            box, waiting, sent = page.get_by_label("Write to NM"), page.locator("#attached li span"), page.locator(".yours .words")
+
+            def attach(words):
+                page.locator("#attach-file").set_input_files({"name": "Notice.pdf", "mimeType": "application/pdf", "buffer": PAPER})
+                expect(waiting).to_have_text(["Notice.pdf"])
+                box.fill(words)
+
+            def new_matter():
+                page.get_by_role("link", name="New matter").click()
+                expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+                expect(waiting).to_have_count(0)
+                expect(box).to_have_value("")
+
+            _type(page, "Good morning!")
+            expect(sent).to_have_count(1)
+            runner.next_work().do()
+            expect(page.locator("#entry-2 .reply")).to_contain_text("What can I do for you")
+            attach("Here is the notice.")
+            new_matter()
+            page.go_back()
+            expect(waiting).to_have_text(["Notice.pdf"])
+            expect(box).to_have_value("Here is the notice.")
+            page.get_by_role("button", name="Send").click()
+            expect(sent).to_have_text(["Good morning!", "Here is the notice."], timeout=20_000)
+            expect(waiting).to_have_count(0)
+            new_matter()
+            attach("Please read this one.")
+            page.get_by_role("button", name="Send").click()
+            expect(sent).to_have_text(["Please read this one."], timeout=20_000)
+            new_matter()
             assert not errors
             context.close()

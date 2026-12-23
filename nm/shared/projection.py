@@ -88,8 +88,10 @@ def with_note(draft: dict | None, words: str, note: str) -> str:
 
 
 def draft_matches(draft: dict, words: str) -> bool:
+    """Whether a response holds the draft exactly as it was handed in. Only what cannot wait may stand before it (FR-86)."""
     before, after = _draft_parts(draft)
-    return words.startswith(before) and words.endswith(after) and len(words) > len(before) + len(after)
+    _, found, rest = words.partition(before)
+    return bool(found) and rest.endswith(after) and len(rest) > len(after)
 
 
 def candidate_fingerprint(key, matter: str, turn: str, revision: int, form: str, words: str,
@@ -170,6 +172,10 @@ _DATES = ((re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)"), lambda m: (int(m
 #: A day and a month alone, as most people write and say a date.
 _NO_YEAR = ((re.compile(rf"(?<![\w]){_DAY}{_TO_MONTH}{_MONTH}(?!\w)", re.I), lambda m: (_MONTHS[m[2].lower()], int(m[1]))),
             (re.compile(rf"(?<![\w]){_MONTH}\s+{_DAY}(?!\w)", re.I), lambda m: (_MONTHS[m[1].lower()], int(m[2]))))
+#: A day alone, as people say it of a month that both sides know: 'on the 17th'. Only with its ending: a bare figure can be anything.
+_DAY_ALONE = re.compile(r"(?<![\w.,/-])(\d{1,2})(?:st|nd|rd|th)(?!\w)", re.I)
+#: A month's name with no day beside it. 'may' in small letters is mostly the other word.
+_MONTH_ALONE = re.compile(rf"(?<!\w)(?!may(?!\w)){_MONTH}(?!\w)|(?<!\w)(?-i:May|MAY)(?!\w)", re.I)
 _ONES = {word: number for number, word in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
                                                     "fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 _TENS = {word: number * 10 for number, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
@@ -208,11 +214,36 @@ def date_in_year(text: str, year: int) -> date | None:
     return date(year, month, day) if 1 <= day <= calendar.monthrange(year, month)[1] else None
 
 
-def _date_without_year(text: str, length: tuple[int, str], day: str) -> date | None:
-    """The one day and month a piece of text gives with no year, in the year for which the count comes to the day given; or None."""
-    latest = date.fromisoformat(day).year
-    return next((found for year in range(latest, max(latest - 100, 0), -1)
-                 if (found := date_in_year(text, year)) and counted_on(found, length).isoformat() == day), None)
+def _starts(length: tuple[int, str], last: date) -> list[date]:
+    """Each day from which a period comes to this last day: one, but where the end of a month takes in more."""
+    number, unit = length
+    if unit in ("day", "week"):
+        first = last.toordinal() - number * (7 if unit == "week" else 1)
+        return [date.fromordinal(first)] if first >= 1 else []
+    months = last.year * 12 + last.month - 1 - number * (12 if unit == "year" else 1)
+    year, month = months // 12, months % 12 + 1
+    days = range(calendar.monthrange(year, month)[1], 0, -1) if year >= 1 else ()
+    return [date(year, month, day) for day in days if counted_on(date(year, month, day), length) == last]
+
+
+def _start_read(text: str, length: tuple[int, str], day: str) -> tuple[date | None, str]:
+    """The day a period runs from, where the words quoted for it do not write one full date, and what they leave out; or None. What such words
+    mean, 'the 17th' or 'yesterday', the lead reads from the whole matter when it gives the last day, and the independent reader after it.
+    Code has these few words alone, so it refuses only what they themselves speak against, and has the board say what they leave out."""
+    last = date_written(day)
+    starts = _starts(length, last) if last else []
+    dates = {parts(match) for pattern, parts in _NO_YEAR for match in pattern.finditer(text)}
+    alone = {int(match[1]) for match in _DAY_ALONE.finditer(text)}
+    # More than one date, one that does not exist, or a month with no day: the words themselves leave the day open.
+    if any(pattern.search(text) for pattern, _ in _DATES) or len(dates) > 1 or not dates and (len(alone) > 1 or _MONTH_ALONE.search(text)):
+        return None, ""
+    if dates:
+        starts, left_out = [one for one in starts if (one.month, one.day) in dates], "its year is not written there"
+    elif alone:
+        starts, left_out = [one for one in starts if one.day in alone], "its month and year are not written there"
+    else:
+        left_out = "the date itself is not written there, and this is how NM reads those words"
+    return (starts[0], left_out) if starts else (None, "")
 
 
 def _number(tokens: list[str]) -> int | None:
@@ -298,8 +329,9 @@ def _count_last_days(days: list[dict], written_in) -> tuple[list[tuple[str, str]
                 return counted, f"last day {at}: the words given for its start are not written in exactly those words in the source named"
             begins, unsaid = date_written(start["text"]), ""
             if begins is None:
-                # The year is taken from the day the lead gives, which the count must still reach; the board says that nobody wrote it.
-                begins, unsaid = _date_without_year(start["text"], length, one["day"]), " (its year is not written there)"
+                # What is left out is taken from the day the lead gives, which the count must still reach; the board says what nobody wrote.
+                begins, left_out = _start_read(start["text"], length, one["day"])
+                unsaid = f" ({left_out})"
             if begins is None:
                 return counted, (f"last day {at}: the words given for its start do not write exactly one date from which its period "
                                  "comes to the day given")

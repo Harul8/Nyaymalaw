@@ -219,7 +219,7 @@ def test_s7_return_h44_media_uncertainty_reaches_both_model_roles(tmp_path):
 
 def _upload(page, data, name, what):
     expect(page.get_by_role("button", name="Stage paper")).to_be_enabled()
-    page.get_by_label("Approved PDF papers").set_input_files({"name": name, "mimeType": "application/pdf", "buffer": data})
+    page.get_by_label("PDFs, Word, text").set_input_files({"name": name, "mimeType": "application/pdf", "buffer": data})
     page.get_by_label("What should the evaluator look for?").fill(what)
     page.get_by_role("button", name="Stage paper").click()
     expect(page.locator("#paper-status")).to_contain_text("Scan cleared")

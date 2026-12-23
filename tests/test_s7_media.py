@@ -114,7 +114,7 @@ def test_s7_m6_original_audio_m5_uncertain_image_and_discarded_dictation(tmp_pat
                 sync_playwright() as play, play.chromium.launch() as browser:
             context, page, asked, errors = _browser(browser, address)
             page.set_viewport_size({"width": 390, "height": 844})
-            field = page.get_by_label("Approved PDF papers")
+            field = page.get_by_label("PDFs, Word, text")
             stage_button = page.get_by_role("button", name="Stage paper")
             question = page.get_by_label("What should the evaluator look for?")
             status = page.locator("#paper-status")
@@ -233,7 +233,7 @@ def test_s7_late_dictation_cannot_cross_browser_account(tmp_path):
                 sync_playwright() as play, play.chromium.launch() as browser:
             context, first, asked, errors = _browser(browser, address)
             first_id = first.evaluate("headers => fetch('/api/me', {headers}).then(r => r.json()).then(row => row.person)", browser_private_headers(first))
-            field = first.get_by_label("Approved PDF papers")
+            field = first.get_by_label("PDFs, Word, text")
             expect(field).to_be_enabled()
             field.set_input_files({"name": "Invented.wav", "mimeType": "audio/wav", "buffer": AUDIO})
             first.get_by_label("What should the evaluator look for?").fill("First advocate's private exercise")

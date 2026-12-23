@@ -431,7 +431,7 @@ def test_s14_r3_browser_warns_before_resupply_and_preserves_history(tmp_path):
 
 def _upload(page, data, name, words, anchor):
     expect(page.get_by_role("button", name="Stage paper")).to_be_enabled()
-    page.get_by_label("Approved PDF papers").set_input_files({"name": name, "mimeType": "application/pdf", "buffer": data})
+    page.get_by_label("PDFs, Word, text").set_input_files({"name": name, "mimeType": "application/pdf", "buffer": data})
     page.get_by_label("What should the evaluator look for?").fill(words)
     page.get_by_role("button", name="Stage paper").click()
     expect(page.locator("#paper-status")).to_contain_text("Scan cleared")

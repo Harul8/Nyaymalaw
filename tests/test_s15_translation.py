@@ -225,7 +225,7 @@ def _upload(page, data, filename, mime, words):
     # Its initial activation can otherwise clear a premature selection.
     stage_button = page.get_by_role("button", name="Stage paper")
     expect(stage_button).to_be_enabled(timeout=10000)
-    page.get_by_label("Approved PDF papers").set_input_files({"name": filename, "mimeType": mime, "buffer": data})
+    page.get_by_label("PDFs, Word, text").set_input_files({"name": filename, "mimeType": mime, "buffer": data})
     page.get_by_label("What should the evaluator look for?").fill(words)
     expect(stage_button).to_be_enabled()
     stage_button.click()

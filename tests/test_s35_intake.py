@@ -273,7 +273,7 @@ def _walk(case, paper, page_number, fact, *, shots=lambda label, page: None):
         if not first:
             page.set_viewport_size({"width": 390, "height": 840})
         expect(page.get_by_role("button", name="Send", exact=True)).to_be_visible()  # S6 explicitly supports a text-only matter
-        field = page.get_by_label("Approved PDF papers")
+        field = page.get_by_label("PDFs, Word, text")
         question = page.get_by_label("What should the evaluator look for?")
         status = page.locator("#paper-status")
 
@@ -288,7 +288,7 @@ def _walk(case, paper, page_number, fact, *, shots=lambda label, page: None):
             click("Stage paper")
 
         click("Stage paper")
-        expect(status).to_contain_text("Choose up to eight approved")
+        expect(status).to_contain_text("Choose up to eight papers")
         if first:
             pieces = _drop_ack(page, "part")
             select()
@@ -550,7 +550,7 @@ def test_s35_covered_text_and_replaced_view_are_held_on_postgres(tmp_path):
                 sync_playwright() as play, play.chromium.launch() as browser:
             context, page, asked, errors = _browser(browser, address)
             page.set_viewport_size({"width": 390, "height": 840})
-            field = page.get_by_label("Approved PDF papers")
+            field = page.get_by_label("PDFs, Word, text")
             question = page.get_by_label("What should the evaluator look for?")
             status = page.locator("#paper-status")
             stage = page.get_by_role("button", name="Stage paper")

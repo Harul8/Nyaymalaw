@@ -95,7 +95,7 @@ def test_s6_m4_ordered_upload_and_m1_missing_annexure(tmp_path):
         with _served(case.accounts, case.kept, case.store, paper_evaluator=lambda u: u == case.account) as address, \
                 sync_playwright() as play, play.chromium.launch() as browser:
             context, page, asked, errors = _browser(browser, address)
-            field = page.get_by_label("Approved PDF papers")
+            field = page.get_by_label("PDFs, Word, text")
             question = page.get_by_label("What should the evaluator look for?")
             stage_button = page.get_by_role("button", name="Stage paper")
             status = page.locator("#paper-status")

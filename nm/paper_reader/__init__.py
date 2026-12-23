@@ -14,7 +14,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from typing import Any
 
-from nm.paper_reader.again import Settled, compared_page, compared_recording, put_right, read_by_model, spelt
+from nm.paper_reader.again import Settled, as_typed, compared_page, compared_recording, put_right, read_by_model, spelt
 from nm.paper_reader.formats import NEEDS_FFMPEG, PAGES, PDF, PICTURE, RATE, LONGEST, SIDE, TEXT, WAV, WORD, Ffmpeg, kind_of, plain_text, \
     text_pages, word_text
 from nm.shared.failures import Failure
@@ -284,6 +284,35 @@ class Reader:
             page.pop("alternatives", None)
         self._finish_page(page, digest, index)
 
+    def hold_to_file(self, page: dict[str, Any], data: bytes, proof: dict[str, str], index: int) -> None:
+        """CR-05 is about scans, photographs and recordings. A typed page with a table on it is read from its picture as well, though the file
+        itself holds its words. Where those bear the reading out, it is the file's own text, and the picture needs no second look. A page that
+        bears anything else, a stamp, a signature or a logo, does: a first reading that left it out would agree with the typed words too."""
+        typed = self._typed(data, proof, index) if read_by_model(page) == "page" and kind_of(data) == PDF else None
+        words = as_typed(page["text"], typed) if typed else None
+        if words is None:
+            return
+        if words != page["text"] or page["status"] != "read":
+            self.replace(page, words, proof["digest"], index)
+        page["typed"] = True
+
+    def _typed(self, data: bytes, proof: dict[str, str], index: int) -> str | None:
+        """The words typed into the file itself that show on one page of it; None where there are none, or more than code reads, or where
+        they are not all that there is to read on it."""
+        if self.check(data, proof["digest"]) != proof:
+            raise Failure("upload.unchecked")
+        import pypdfium2 as pdf
+        with _RENDER:
+            try:
+                with closing(pdf.PdfDocument(data)) as doc, closing(doc[index]) as page:
+                    if not _typed_alone(page, pdf.raw):
+                        return None
+                    scale = min(1.5, 1800 / max(page.get_size()))
+                    with closing(page.render(scale=scale, grayscale=True)) as bitmap, closing(page.get_textpage()) as text:
+                        return _shown(pdf.raw, text, bitmap, scale)
+            except (pdf.PdfiumError, ValueError, OverflowError, IndexError):
+                raise Failure("paper.unreadable_now") from None
+
     def replace(self, page: dict[str, Any], text: str, digest: str, index: int) -> None:
         """CR-05: a second look found that a model had read a page or part of a recording wrongly. The reading that was borne out takes its
         place, and the first is kept as history. An English rendering of the first goes with it."""
@@ -477,15 +506,68 @@ def _simple_text_page(page, raw) -> None:
         raise Failure("paper.unreadable_now")
 
 
+def _typed_alone(page, raw) -> bool:
+    """Whether plain dark letters, and level or upright rules as a table has, are all that is drawn on a page. Whatever else it bears could
+    be something to read: a picture, a note put on it later, a line drawn by hand, or words in white, in outline or faint."""
+    if raw.FPDFPage_GetAnnotCount(page) != 0:
+        return False
+    for obj in page.get_objects():
+        if obj.type == raw.FPDF_PAGEOBJ_PATH:
+            if not _ruled(obj, raw):
+                return False
+        elif obj.type != raw.FPDF_PAGEOBJ_TEXT:
+            return False
+        elif raw.FPDFTextObj_GetTextRenderMode(obj) != raw.FPDF_TEXTRENDERMODE_INVISIBLE:
+            channels = [raw.c_uint() for _ in range(4)]
+            if raw.FPDFTextObj_GetTextRenderMode(obj) != raw.FPDF_TEXTRENDERMODE_FILL or not raw.FPDFPageObj_GetFillColor(obj, *channels):
+                return False
+            *colours, alpha = (one.value for one in channels)
+            if alpha != 255 or max(colours) >= 230:
+                return False
+    return True
+
+
+def _ruled(path, raw) -> bool:
+    """Whether a drawn line or box runs only level and upright."""
+    x, y = raw.c_float(), raw.c_float()
+    began = last = None
+    for number in range(raw.FPDFPath_CountSegments(path)):
+        segment = raw.FPDFPath_GetPathSegment(path, number)
+        kind = raw.FPDFPathSegment_GetType(segment)
+        if kind not in (raw.FPDF_SEGMENT_MOVETO, raw.FPDF_SEGMENT_LINETO) or not raw.FPDFPathSegment_GetPoint(segment, x, y):
+            return False
+        at = x.value, y.value
+        if kind == raw.FPDF_SEGMENT_MOVETO:
+            began = at
+        elif last is None or not _straight(last, at):
+            return False
+        if raw.FPDFPathSegment_GetClose(segment) and not _straight(at, began or at):
+            return False
+        last = at
+    return True
+
+
+def _straight(one: tuple[float, float], other: tuple[float, float]) -> bool:
+    return min(abs(one[0] - other[0]), abs(one[1] - other[1])) < 0.1
+
+
 def _refused():
     raise Failure("handover.refused")
 
 
 def _visible(raw, text, bitmap, scale=1.5) -> str:
+    shown = _shown(raw, text, bitmap, scale)
+    if not shown:
+        raise Failure("paper.unreadable_now")
+    return shown
+
+
+def _shown(raw, text, bitmap, scale) -> str | None:
+    """The typed letters of a page that show on it. None where there are more than code reads, or code cannot tell which show."""
     # The only admitted fixtures have opaque, solid foreground text on plain white.
     # Ignore white, hidden and transparent glyphs. No OCR, forms or active PDF actions.
-    if not 0 < text.count_chars() <= 6000:
-        raise Failure("paper.unreadable_now")
+    if text.count_chars() > 6000:
+        return None
     out = []
     pixels = bytes(bitmap.buffer)
     for i in range(text.count_chars()):
@@ -498,7 +580,7 @@ def _visible(raw, text, bitmap, scale=1.5) -> str:
             continue
         channels = [raw.c_uint() for _ in range(4)]
         if not raw.FPDFPageObj_GetFillColor(obj, *channels):
-            raise Failure("paper.unreadable_now")
+            return None
         red, green, blue, alpha = (value.value for value in channels)
         if alpha != 255 or max(red, green, blue) >= 230:
             continue
@@ -508,10 +590,7 @@ def _visible(raw, text, bitmap, scale=1.5) -> str:
         if 0 <= x < end <= bitmap.width and 0 <= y < base <= bitmap.height:
             if any(min(pixels[row * bitmap.stride + x:row * bitmap.stride + end]) < 230 for row in range(y, base)):
                 out.append(letter)
-    result = "".join(out).strip().replace("\r\n", "\n")
-    if not result:
-        raise Failure("paper.unreadable_now")
-    return result
+    return "".join(out).strip().replace("\r\n", "\n")
 
 
 def _render(data: bytes, image_read=None, *, only=None, waiting=None, most=16) -> list[dict[str, Any]]:

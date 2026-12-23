@@ -91,6 +91,22 @@ def test_a_refused_draft_tells_the_lead_why_and_the_corrected_draft_is_reviewed(
     assert "stage 5" not in told.split("In the draft,")[1].split(".")[0]
 
 
+def test_what_cannot_wait_stands_before_a_draft_and_never_goes_into_the_letter():
+    """FR-86. Live run of 23 December 2026: NM put it with the private notes, after the letter. The reader is told to hold a response that
+    puts it later, so it held the draft at all three readings for something that the lead could not change."""
+    instrument = "## Reply to notice\nTo the promoter\nThe instalment was paid on 5 December 2026.\nReceipt: [TO CONFIRM]"
+    handed = json.loads(proposed(instrument, document="Reply to notice")) | {"cannot_wait": "The ten days they give end on 27 December 2026 [M1]."}
+    turn = Turn(in_order(json.dumps(handed)), words="Their letter came on 17 December 2026 and gives us ten days. Draft a short reply.")
+    checked = reviewed(decision("full"))
+    assert run(turn, checked)["entry"] == "M2" and len(turn.model.given) == 1
+    shown = turn.reply()
+    assert shown.startswith("The ten days they give end on 27 December 2026 [M1].\n\n## Reviewed draft: Reply to notice\n\n")
+    assert shown.count("27 December 2026") == 1 and "## Private notes for the advocate\n\nCheck the record before use." in shown
+    assert any(shown in one for one in checked.given[0]["material"]), "the reader reads it as the advocate will"
+    scope = dict(account=turn.account, matter=turn.matter)
+    assert turn.store.draft_for_render(**scope, entry="M2", **turn.store.draft_position(**scope, entry="M2")) == {"instrument": instrument}
+
+
 def test_a_draft_with_a_separate_outward_copy_is_refused_with_its_reason():
     """Live run of 22 December 2026: after its first correction the lead attached a separate outward copy to a draft, which only an
     ordinary reply may carry. The refusal now says so, and the draft handed in again without it is reviewed."""

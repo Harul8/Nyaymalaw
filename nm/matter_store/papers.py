@@ -466,6 +466,7 @@ class Papers(Shared):
                      if page["waiting"] == "page" else None)
             self._reader.fill(page, MediaReading(reading["text"], reading["status"], reading.get("reason") or None),
                               saved["clearance"]["digest"], index, image)
+            self._reader.hold_to_file(page, data, saved["clearance"], index)
             if "translation" in page:
                 page["translation"]["revision"] = saved["submitted_revision"]
         locked = self._lock(json.dumps(saved), account, matter, paper, "evidence")

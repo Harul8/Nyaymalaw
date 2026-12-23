@@ -18,8 +18,7 @@ const NOT_SIGNED_IN = {
 };
 const DOING = { waiting: "NM at work", running: "NM at work", paused: "paused", stopped: "stopped" };
 
-const page = { value: null, matter: null, last: 0, revision: 0, stream: null, tries: 0, timer: null, sending: false, view: null, held: false,
-               attached: [] };
+const page = { value: null, matter: null, last: 0, revision: 0, stream: null, tries: 0, timer: null, sending: false, view: null, held: false };
 let balanceRequest, balanceAgain = false;
 const COMMAND_VERSION = 3;
 let serverView, viewTail = Promise.resolve(), navigation = 0;
@@ -27,6 +26,7 @@ let deletionAttempt = null, closureAttempt = null, confirmationTransition = fals
 const pendingMessages = new Map();
 const pendingControls = new Map();
 const drafts = new Map();   // what is typed in each matter's box, and in a new one's
+const waitingPapers = new Map();   // the papers attached there and not sent yet: never another matter's
 const answerDrafts = new Map(); // the selected question, bound to its unsent matter
 const authSignals = typeof BroadcastChannel === "function" ? new BroadcastChannel("nm-session-change") : null; // no account details or content
 const privacy = privateAccess({ clear: concealPrivate, waiting: privateWaiting });
@@ -685,7 +685,8 @@ function take(news) {
   if (news.view !== page.view || (!news.reset && !page.masked && news.last < page.last)) return;
   if (page.masked || news.reset) {
     at("conversation").replaceChildren();
-    if (page.masked) at("words").value = drafts.get(page.shown) ?? ""; showHalt();
+    if (page.masked) at("words").value = drafts.get(page.shown) ?? "";
+    showAttached();
   }
   page.masked = false;
   at("write").hidden = false;
@@ -818,6 +819,7 @@ function maskMatter() {
   if (!page.masked) drafts.set(page.shown, at("words").value);
   page.masked = true;
   at("words").value = ""; showHalt();
+  at("attached").replaceChildren();
   at("write").hidden = true;
   at("delete-matter").hidden = true;
   at("send").disabled = true;
@@ -841,6 +843,7 @@ function denyMatter(message = "This could not be found.", permanent = true) {
   maskMatter();
   if (permanent) {
     drafts.delete(page.shown);
+    waitingPapers.delete(page.shown);
     answerDrafts.delete(page.shown);
     pendingMessages.delete(page.shown);
     pendingControls.delete(page.matter);
@@ -1309,7 +1312,8 @@ async function open(matter) {
   at("start").hidden = Boolean(matter);
   at("matter").hidden = !matter;
   at("delete-matter").hidden = true;
-  at("words").value = drafts.get(page.shown) ?? ""; showHalt();
+  at("words").value = drafts.get(page.shown) ?? "";
+  showAttached();
   showAnswering();
   at("words").placeholder = matter ? "Write to NM, or correct a fact" : "What has happened, and what you need";
   at("new-matter").toggleAttribute("aria-current", !matter);
@@ -1404,7 +1408,7 @@ async function send(event) {
   const words = at("words").value;
   if (page.sending || page.paperStaged || !words.trim()) return;
   if (!Number.isInteger(page.revision) || !page.view) return say("send-told", "Wait for the current conversation to open.");
-  if (page.attached.length && page.papers) return sendWithPapers(words);
+  if (attached().length && page.papers) return sendWithPapers(words);
   const from = page.shown;
   const view = page.view, value = page.value;
   const active = () => page.view === view && page.value === value && !page.masked && !at("again").open;
@@ -1531,9 +1535,11 @@ function retirePrivate() {
   pendingMessages.clear();
   pendingControls.clear();
   drafts.clear();
+  waitingPapers.clear();
   answerDrafts.clear();
   showAnswering();
-  at("words").value = ""; showHalt();
+  at("words").value = "";
+  showAttached();
   page.papers?.clear();
   page.papers = null;
   closeReading(false);
@@ -1959,45 +1965,53 @@ async function openFolder() {
 // ends NM's current work, as the Stop under "What NM is doing" does.
 // DR-046: PDFs (text or scanned), Word, plain text, photographs, recordings and video, 10 MB each and 25 MB with one message.
 const MOST_PAPERS = 8, PAPER_KINDS = /\.(pdf|docx|txt|jpe?g|png|mp3|m4a|wav|ogg|mp4|mov)$/i;
+const attached = () => waitingPapers.get(page.shown) ?? [];
 function showAttached() {
-  const list = at("attached");
-  list.replaceChildren(...page.attached.map((file, index) => {
+  const list = at("attached"), papers = attached();
+  list.replaceChildren(...papers.map((file) => {
     const item = document.createElement("li"), name = document.createElement("span"), remove = document.createElement("button");
     name.textContent = file.name;
     remove.type = "button";
     remove.textContent = "\u00d7";
     remove.setAttribute("aria-label", "Remove " + file.name);
-    remove.addEventListener("click", () => { page.attached.splice(index, 1); showAttached(); at("words").focus(); });
+    remove.addEventListener("click", () => {
+      waitingPapers.set(page.shown, papers.filter((one) => one !== file));
+      showAttached();
+      at("words").focus();
+    });
     item.append(name, remove);
     return item;
   }));
-  list.hidden = !page.attached.length;
+  list.hidden = !papers.length;
   showHalt();
 }
 function attachPapers(files) {
-  const refused = [];
+  const refused = [], papers = [...attached()];
   for (const file of files) {
-    const together = page.attached.reduce((total, one) => total + one.size, 0);
+    const together = papers.reduce((total, one) => total + one.size, 0);
     if (!PAPER_KINDS.test(file.name)) refused.push(`${file.name} is not a kind NM reads (PDF, Word .docx, text, photograph, recording or video)`);
     else if (!file.size || file.size > LARGEST_PAPER) refused.push(`${file.name} is larger than 10 MB`);
-    else if (page.attached.some(one => one.name === file.name && one.size === file.size)) continue;
-    else if (page.attached.length >= MOST_PAPERS) refused.push(`only ${MOST_PAPERS} papers go with one message`);
+    else if (papers.some(one => one.name === file.name && one.size === file.size)) continue;
+    else if (papers.length >= MOST_PAPERS) refused.push(`only ${MOST_PAPERS} papers go with one message`);
     else if (together + file.size > LARGEST_MESSAGE) refused.push(`${file.name} would take this message's papers past 25 MB`);
-    else page.attached.push(file);
+    else papers.push(file);
   }
+  waitingPapers.set(page.shown, papers);
   showAttached();
   say("send-told", refused.length ? "Not attached: " + refused.join("; ") + "." : "");
 }
 async function sendWithPapers(words) {
+  const from = page.shown;
   page.sending = at("send").disabled = true;
   say("send-told", "Uploading and checking your papers…");
   try {
-    if (await page.papers.sendWith(page.attached.slice(), words)) {
-      page.attached = [];
+    if (await page.papers.sendWith(attached(), words)) {
+      waitingPapers.delete(from);
+      drafts.delete(from);
+      if (at("words").value === words) at("words").value = "";
       showAttached();
-      at("words").value = ""; showHalt();
       say("send-told");
-    } else say("send-told", at("paper-status").textContent || "The papers could not be sent. Try again.");
+    } else if (page.shown === from) say("send-told", at("paper-status").textContent || "The papers could not be sent. Try again.");
   } finally {
     page.sending = false;
     at("send").disabled = false;
@@ -2043,7 +2057,7 @@ if (Speech) {
 function showHalt() {
   const working = !at("progress").hidden && ["waiting", "running"].includes(page.turnState)
     && (page.controlling || !pendingControls.has(page.matter));
-  const stop = working && !at("words").value.trim() && !page.attached.length;
+  const stop = working && !at("words").value.trim() && !attached().length;
   at("halt").hidden = !stop;
   at("halt").disabled = !!page.controlling || !page.view;
   at("send").hidden = stop;

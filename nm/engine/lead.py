@@ -627,6 +627,9 @@ class _Turn:
             if draft.get("omissions") and not draft["instrument"].startswith(OMISSION_MARK + "\n"):
                 draft["instrument"] = OMISSION_MARK + "\n\n" + draft["instrument"]
             fields["reply"] = draft_preview(draft, fields["reply"])
+        # FR-86, and before a draft too: put with the private notes after a letter, it had the reader hold every such draft for where NM
+        # itself had put it (live run of 23 December 2026).
+        fields["reply"] = _with_first(fields, fields["reply"])
 
     def _for_checks(self, fields: dict[str, Any]) -> dict[str, Any]:
         """Whose words these are, and which of NM's earlier replies they say they change."""
@@ -847,9 +850,15 @@ def _no_copy(outward: dict[str, Any] | None) -> bool:
 
 
 def _wording(fields: dict[str, Any]) -> str:
-    """All that a hand-in says to the advocate: its reply, and a draft's own words where the reply leaves them out."""
+    """All that a hand-in says to the advocate: what cannot wait, its reply, and a draft's own words where the reply leaves them out."""
     draft = (((fields.get("projection") or {}).get("draft") or {}).get("instrument") or "").strip()
-    return fields["reply"] if draft in fields["reply"] else fields["reply"] + "\n\n" + draft
+    return _with_first(fields, fields["reply"] if draft in fields["reply"] else fields["reply"] + "\n\n" + draft)
+
+
+def _with_first(fields: dict[str, Any], words: str) -> str:
+    """These words, with what cannot wait before them."""
+    first = (fields.get("cannot_wait") or "").strip()
+    return f"{first}\n\n{words}" if first else words
 
 
 def _draft_is_whole(fields: dict[str, Any]) -> None:
@@ -874,5 +883,4 @@ def _fields(handed_in: str) -> dict[str, Any]:
         wrong = ("reopens", "only a renewed question has both the earlier question and the actual conflicting message")
     if wrong:
         raise Failure("model.output_did_not_fit", handover="H15 hand-in", field=wrong[0] or None, problem=wrong[1])
-    first = (fields.pop("cannot_wait", None) or "").strip()
-    return fields | {"reply": f"{first}\n\n{fields['reply']}"} if first else fields
+    return fields

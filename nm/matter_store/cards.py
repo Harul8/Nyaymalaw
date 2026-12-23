@@ -132,6 +132,7 @@ PAPER_PAGE = group(
     prior_translations=optional(many(TRANSLATION), "historical renderings of this exact original"),
     waiting=optional(one_of("page", "recording"), "what waits for the worker's model to read it (DR-046)"),
     looked=optional(yes_or_no(), "whether the original was looked at again before NM relied on what a model read (CR-05)"),
+    typed=optional(yes_or_no(), "whether the words typed into the file itself bear out all that a model read from the page's picture"),
     by_hand=optional(many(words()), "each date, number and name written by hand here, and what it is (CR-05)"),
     prior_readings=optional(many(group(text=required(words(), "the words"), status=required(words(), "how well it was thought to be read"),
                                        reason=optional(words(), "what was then uncertain"))),

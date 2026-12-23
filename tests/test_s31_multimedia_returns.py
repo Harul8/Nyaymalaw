@@ -42,7 +42,7 @@ def _submit(page, files, words):
     status = page.locator("#paper-status")
     stage = page.get_by_role("button", name="Stage paper")
     expect(stage).to_be_enabled()
-    page.get_by_label("Approved PDF papers").set_input_files([
+    page.get_by_label("PDFs, Word, text").set_input_files([
         {"name": name, "mimeType": kind, "buffer": data} for name, kind, data in files
     ])
     page.get_by_label("What should the evaluator look for?").fill(words)

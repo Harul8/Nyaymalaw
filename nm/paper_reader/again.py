@@ -15,6 +15,7 @@ from typing import Any
 
 #: The page reader's own marks for what it could not read, or was not sure of (page_reader.md).
 _MARKS = re.compile(r"\[(?:\?|unreadable)\]")
+_DOUBT = re.compile(r"[ \t]*\[\?\]")
 #: A hyphen that breaks a word at a line's end, and a comma inside a figure (4,85,000), are no part of either.
 _BROKEN = re.compile(r"(?<=[^\W\d_])-[ \t]*\n\s*(?=[^\W\d_])")
 _INSIDE = re.compile(r"(?<=\d),(?=\d)")
@@ -44,8 +45,9 @@ def _is_one(piece: str) -> bool:
 
 
 def read_by_model(page: dict[str, Any]) -> str | None:
-    """The kind of original that a model wrote this out from: a page's picture, or a recording. None where code read the words itself."""
-    if "waiting" in page:
+    """The kind of original that a model wrote this out from: a page's picture, or a recording. None where code read the words itself, or
+    where the words typed into the file bear out all that was read."""
+    if "waiting" in page or page.get("typed"):
         return None
     return "recording" if "start_frame" in page else "page" if (page.get("image") or "").startswith("/9j/") else None
 
@@ -66,6 +68,39 @@ def compared_page(kept: str, seen: list[dict[str, str]], fresh: str | None = Non
                             # The look bears a change out where the first reading, with that change alone, comes closer to it.
                             *(either(*one.shown) for one in _changed(kept, now)
                               if _apart(one.alone, seen) >= apart or _written_so(one.gone - one.new, one.new - one.gone, known))))
+
+
+def as_typed(reading: str, typed: str) -> str | None:
+    """A model's reading of a page's picture, where `typed`, the words that the file itself holds for that page, bears out all of it; a word
+    that the model misread is put as the file writes it. None where the two are further apart than that. Something on the page may then be
+    written by hand or stamped, something typed may be covered, or a figure may differ: only another look at the picture can settle those.
+
+    Of 34 real readings of typed pages, 24 were the file's own words throughout, and the other 10 differed in one name, which the file had
+    right each time. A second look at such pages raised three doubts, all of them false (measured on 23 December 2026)."""
+    ours, theirs = _words_of(reading), _words_of(typed)
+    now, from_file = reading, []
+    for what, first, last, start, end in SequenceMatcher(None, [one[2] for one in ours], [one[2] for one in theirs], autojunk=False).get_opcodes():
+        if what != "replace":
+            continue
+        here, there = (ours[first][0], ours[last - 1][1]), typed[theirs[start][0]:theirs[end - 1][1]]
+        gone, new = _parts(reading[slice(*here)]), _parts(there)
+        # A word may be spelt or broken otherwise. The same letters and figures only marked otherwise are no difference.
+        if "".join(gone) != "".join(new) and any(one.isdecimal() for one in gone + new):
+            return None
+        if gone != new:
+            from_file.append((*here, there))
+    for begins, ends, words in reversed(from_file):
+        now = now[:begins] + words + now[ends:]
+    # Every word is there by now, and the reader's doubt of one with it. What it could not read at all stays marked, and needs the picture.
+    now = _DOUBT.sub("", now)
+    line = _Line(list(_runs(now)))
+    whole = Counter(_parts(now)) == Counter(_parts(typed)) and all(line.places(one) for one in map(list, map(_runs, typed.splitlines())) if one)
+    return now if whole and not _MARKS.search(now) else None
+
+
+def _words_of(text: str) -> list[tuple[int, int, tuple[str, ...]]]:
+    """Each word or figure of a text as it stands there: where it begins and ends, and its letters and figures alone."""
+    return [(one.start(), one.end(), parts) for one in re.finditer(r"\S+", text) if (parts := tuple(_parts(one[0])))]
 
 
 def compared_recording(kept: str, heard: str, fresh: str | None = None) -> Settled | None:

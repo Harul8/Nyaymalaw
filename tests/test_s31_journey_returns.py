@@ -48,7 +48,7 @@ def pack(name):
 
 def submit_papers(page, papers, words):
     status = page.locator("#paper-status")
-    field = page.get_by_label("Approved PDF papers")
+    field = page.get_by_label("PDFs, Word, text")
     stage = page.get_by_role("button", name="Stage paper")
     expect(field).to_be_enabled()
     expect(stage).to_be_enabled()

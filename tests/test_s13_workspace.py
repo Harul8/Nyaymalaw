@@ -28,7 +28,7 @@ from tests.recent_work import choose_matter, expect_listed, open_board
 
 
 def _upload(page, data, name, kind, words):
-    field = page.get_by_label("Approved PDF papers")
+    field = page.get_by_label("PDFs, Word, text")
     expect(field).to_be_enabled()
     field.set_input_files({"name": name, "mimeType": kind, "buffer": data})
     page.get_by_label("What should the evaluator look for?").fill(words)

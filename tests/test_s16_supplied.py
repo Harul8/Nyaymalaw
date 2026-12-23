@@ -312,7 +312,7 @@ def test_st16_interrupted_issue_cannot_be_recovered_as_a_qualified_range(tmp_pat
 
 def _upload(page, data, name, question, last_anchor):
     expect(page.get_by_role("button", name="Stage paper")).to_be_enabled()
-    page.get_by_label("Approved PDF papers").set_input_files({"name": name, "mimeType": "application/pdf", "buffer": data})
+    page.get_by_label("PDFs, Word, text").set_input_files({"name": name, "mimeType": "application/pdf", "buffer": data})
     page.get_by_label("What should the evaluator look for?").fill(question)
     page.get_by_role("button", name="Stage paper").click()
     _stage_status(page.locator("#paper-status"), "Scan cleared", data)

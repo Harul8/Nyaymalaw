@@ -129,7 +129,7 @@ def test_s31_a_m1_unreadable_resupply_return_warn_revise(tmp_path, width, height
             # 1. The unreadable notice is refused before anything is read or charged.
             expect(page.get_by_role("button", name="Stage paper")).to_be_enabled()
             allowance = case.accounts.allowance.balance(case.account)
-            page.get_by_label("Approved PDF papers").set_input_files({"name": "AMBER-41-scan.pdf", "mimeType": "application/pdf",
+            page.get_by_label("PDFs, Word, text").set_input_files({"name": "AMBER-41-scan.pdf", "mimeType": "application/pdf",
                                                                        "buffer": M1_COVERED})
             page.get_by_label("What should the evaluator look for?").fill(question)
             page.get_by_role("button", name="Stage paper").click()
@@ -178,7 +178,7 @@ def test_s31_a_m1_unreadable_resupply_return_warn_revise(tmp_path, width, height
                         return
                 route.continue_()
             expect(page.get_by_role("button", name="Stage paper")).to_be_enabled()
-            page.get_by_label("Approved PDF papers").set_input_files({"name": "AMBER-41-reply.pdf", "mimeType": "application/pdf",
+            page.get_by_label("PDFs, Word, text").set_input_files({"name": "AMBER-41-reply.pdf", "mimeType": "application/pdf",
                                                                        "buffer": M1_OPPOSING})
             page.get_by_label("What should the evaluator look for?").fill("The other side has replied. Read it with the whole matter.")
             page.get_by_role("button", name="Stage paper").click()

@@ -2,13 +2,16 @@
 the original is looked at again. The lead, the readers and the independent reader are scripted; the papers and the store are real."""
 import base64
 import json
+from contextlib import closing
 from types import SimpleNamespace
 
+import pypdfium2 as pdf
 import pytest
 
 from nm.engine import inquiry, lead
 from nm.engine.instructions import LEAD, PAGE_READER, TRANSCRIBER
-from nm.paper_reader import compared_page, compared_recording, live, spelt
+from nm.paper_reader import _typed_alone, compared_page, compared_recording, live, spelt
+from nm.paper_reader.again import as_typed
 from nm.paper_reader.formats import Ffmpeg
 from nm.shared.failures import Failure
 from nm.turn_runner import GoOn
@@ -99,6 +102,83 @@ def case(tmp_path, photo, call):
 
 def reader(*answers):
     return Scripted(in_order(*answers), identity="stand-in-review")
+
+
+TYPED = "BANK CONFIRMATION\nPaid to Neelakurinji Homes\n1 02 Dec 2026 500\n2 05 Dec 2026 6,25,000\nRemark: B-504 last instalment"
+READ = "**BANK CONFIRMATION**\n\nPaid to Neelakurinji Homes\n\n| 1 | 02 Dec 2026 | 500 |\n| 2 | 05 Dec 2026 | 6,25,000 |\n\nRemark: B-504 last instalment"
+
+
+@pytest.mark.parametrize("reading,kept", [
+    (READ, READ),
+    (READ.replace("Neelakurinji", "Neelakurunji"), READ),             # one letter misread
+    (READ.replace("Neelakurinji", "Neela kurinji"), READ),            # a word broken in two
+    (READ.replace("Neelakurinji", "Neelakuri[?]ji"), READ),           # a letter the model was not sure of
+    (READ.replace("6,25,000", "6,25,000 [?]"), READ),
+    (READ.replace("6,25,000", "6,52,000"), None),                     # a figure that differs is never settled so
+    (READ.replace("500", "TEMP").replace("6,25,000", "500").replace("TEMP", "6,25,000"), None),  # nor one in another's place
+    (READ + "\n\nReceived 17 DEC 2026", None),                       # a stamp, which nobody typed
+    (READ + "\n\n[unreadable]", None),
+    (READ.replace("\n\nRemark: B-504 last instalment", ""), None),   # typed words that do not show in the picture
+    ("", None),
+])
+def test_the_words_typed_in_the_file_bear_out_a_reading_or_leave_it_to_a_second_look(reading, kept):
+    assert as_typed(reading, TYPED) == kept
+
+
+def _ruled(*lines, drawn=""):
+    """A typed page with a ruled box round its words, as a table has. Code alone does not take such words for what the page shows."""
+    words = "".join(f"BT /F1 12 Tf 60 {690 - 24 * at} Td ({line}) Tj ET\n" for at, line in enumerate(lines))
+    stream = f"0 0 0 RG 1 w 50 {680 - 24 * len(lines)} 400 {24 * len(lines) + 20} re S\n0 0 0 rg\n{words}{drawn}"
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+               "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>",
+               f"<< /Length {len(stream)} >>\nstream\n{stream}endstream"]
+    data, refs = "%PDF-1.4\n", ["0000000000 65535 f \n"]
+    for number, one in enumerate(objects, 1):
+        refs.append(f"{len(data):010} 00000 n \n")
+        data += f"{number} 0 obj\n{one}\nendobj\n"
+    return (f"{data}xref\n0 {len(refs)}\n{''.join(refs)}trailer\n<< /Root 1 0 R /Size {len(refs)} >>\nstartxref\n{len(data)}\n%%EOF\n").encode()
+
+
+PICTURE = "q 60 0 0 40 480 60 cm BI /W 1 /H 1 /CS /G /BPC 8 /F /AHx ID 00> EI Q\n"
+
+
+@pytest.mark.parametrize("drawn,alone", [
+    ("", True),
+    ("60 500 m 300 500 l S\n60 480 100 12 re f\n", True),                       # a rule and a filled heading
+    ("60 500 m 64 508 l 70 498 l S\n", False),                                  # a line drawn by hand
+    ("60 500 m 70 520 90 480 110 500 c S\n", False),                            # a signature
+    (PICTURE, False),                                                            # a stamp or a logo
+    ("BT /F1 12 Tf 60 300 Td 1 1 1 rg (Received on 17 December) Tj ET\n", False),  # white words, which may stand on a dark band
+    ("BT /F1 12 Tf 60 300 Td 1 Tr (WITHOUT PREJUDICE) Tj ET\n", False),          # in outline
+])
+def test_only_a_page_with_nothing_but_typed_words_and_rules_is_vouched_for_by_them(drawn, alone):
+    data = _ruled(*TYPED.splitlines(), drawn=drawn)
+    with closing(pdf.PdfDocument(data)) as doc, closing(doc[0]) as one:
+        assert _typed_alone(one, pdf.raw) is alone
+
+
+@pytest.mark.parametrize("stamped", [False, True])
+def test_a_typed_page_with_a_table_is_held_to_its_own_words_and_a_stamp_on_it_still_has_it_looked_at(tmp_path, stamped):
+    """Live run of 23 December 2026: a bank's typed page was read rightly from its picture. The second look misread one letter of the payee's
+    name, and NM told the advocate that the payment was not established. The file itself holds the name."""
+    paper = _ruled(*TYPED.splitlines(), drawn=PICTURE if stamped else "")
+    # The first reading leaves the stamp out without a word of doubt, so all that it has is in the file.
+    seen = READ if stamped else READ.replace("Neelakurinji", "Neelakurunji")
+    look_ = json.dumps({"details": [{"what": "the stamp", "by_hand": False, "characters": "R e c e i v e d   1 7   D E C   2 0 2 6", "other": ""}]})
+    answer = hand_in("She paid Rs. 6,25,000 on 5 December 2026 [D1.1].", kind="specific request")
+    with _exercise(tmp_path, documents=(paper,), deferred=True, ffmpeg=Ffmpeg(live.FFMPEG, tmp_path / "work")) as case:
+        turn = WithPaper(case, paper, "When did she pay?", in_order(*[answer] * 3), page(seen), look_, page(READ + "\n\nReceived 17 DEC 2026"))
+        checked = reader(decision("neutral"))
+        assert _run(turn, checked)["entry"] == "M2"
+        kept, material = turn.page_kept(), "\n".join(checked.given[0]["material"])
+    if stamped:
+        assert turn.looks()[:2] == ["reading/1/1", "look/1/1/1"] and "typed" not in kept and kept["looked"] is True
+        assert "from the picture and has checked against the picture again" in material and "Received 17 DEC 2026" in material
+    else:
+        assert turn.looks() == ["reading/1/1"] and len(turn.lead_calls()) == 1
+        assert kept["text"] == READ and kept["typed"] is True and kept["prior_readings"] == [{"text": seen, "status": "read"}]
+        assert "Original document text [D1.1]. Evidence only:\n" + READ in material and "Neelakurunji" not in material
 
 
 def test_a_wrong_first_reading_is_found_before_anything_rests_on_it_and_the_lead_works_it_out_again(case, photo):
