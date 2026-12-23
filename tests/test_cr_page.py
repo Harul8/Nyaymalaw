@@ -1,6 +1,6 @@
 """What the page shows beside a conversation: nothing until the lead has taken something in it for legal work; on a reply: no feedback
-button, downloads on a draft alone, and no tint but on the advocate's own messages; and what NM is, once, under the message box (the owner's
-words, 23 December 2026). With scripted models."""
+button, downloads on a draft alone, what the reader raised below it, and no tint but on the advocate's own messages; and what NM is, once,
+under the message box (the owner's words, 23 December 2026). With scripted models."""
 import functools
 
 import pytest
@@ -42,6 +42,11 @@ def _nothing_to_press_on(page, *, but=0):
     expect(page.get_by_role("button", name="Give feedback")).to_have_count(0)
     for download in ("Download Word", "Download PDF"):
         expect(page.get_by_role("button", name=download)).to_have_count(but)
+
+
+def _parts(page, number):
+    """What one of NM's replies is made of on the page, from the top."""
+    return page.locator(f"#entry-{number} > *").evaluate_all("all => all.map(one => one.classList[0])")
 
 
 #: Whatever stands on a colour of its own outside the advocate's messages, but for what is pressed or typed in.
@@ -163,6 +168,11 @@ def test_a_draft_alone_can_be_downloaded_and_the_advocates_messages_alone_stand_
             expect(page.locator("#entry-2 .reply")).to_contain_text("Answer 3: a notice sent by email will do. (")
             expect(page.locator("#entry-2 .objections ul.fault")).to_contain_text("count it from receipt")
             expect(page.locator("#entry-2 .objections ul.to-add")).to_have_text("Remedies. The alternative of monthly interest is not covered.")
+            assert _parts(page, 2) == ["whose", "reply", "objections"]
+            for kind, colour in (("fault", "--red"), ("to-add", "--amber")):   # every word of a point has its colour (DR-047)
+                assert page.locator(f"#entry-2 .objections ul.{kind}").evaluate("""(list, colour) => { const like = document.createElement("i");
+                    like.style.color = `var(${colour})`; list.after(like); const wanted = getComputedStyle(like).color; like.remove();
+                    return [...list.querySelectorAll("*")].every(one => getComputedStyle(one).color === wanted); }""", colour)
             _nothing_to_press_on(page)
             _type(page, "Then draft it.")
             expect(page.locator(".yours .words")).to_have_count(2)
@@ -186,6 +196,31 @@ def test_a_draft_alone_can_be_downloaded_and_the_advocates_messages_alone_stand_
                 page.locator("#reading-close").click()
             page.get_by_role("button", name="Recent work").click()
             expect(notice).to_be_hidden()
+            assert not errors
+            context.close()
+
+
+@pytest.mark.browser
+def test_a_red_point_stands_below_its_draft_and_the_downloads_open_once_it_is_read(tmp_path, monkeypatch):
+    with _exercise(tmp_path) as case:
+        words, parts = "## Demand notice\nTo the drawer\nPlease pay 24,000 credits.\nDate: [TO CONFIRM]", ["whose", "reply", "objections", "export-controls"]
+        lead = Scripted(in_order(*[proposed(words.replace("pay", verb)) for verb in ("pay", "settle", "clear")]))
+        held = decision("full", "hold", "The period is miscounted.", [FAULT])
+        reader = Scripted(in_order(*[SEARCH, OPEN, held] * 3), identity="stand-in-review")
+        runner = Runner(case.store, _engine(case.store, lead, reader), wait=0)
+        with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, _, errors = _browser(browser, address)
+            _type(page, "Draft a demand for 24,000 credits. No date appears in the papers.")
+            expect(page.locator(".yours .words")).to_have_count(1)
+            runner.next_work().do()
+            expect(page.locator("#entry-2 .reply")).to_contain_text("Please clear 24,000 credits.")
+            expect(page.locator("#entry-2 .objections ul.fault")).to_contain_text("count it from receipt")
+            assert _parts(page, 2) == parts
+            _nothing_to_press_on(page)
+            page.get_by_role("button", name="I have read the red points").click()
+            expect(page.get_by_role("button", name="Download Word")).to_be_visible()
+            _nothing_to_press_on(page, but=1)
+            assert _parts(page, 2) == parts
             assert not errors
             context.close()
 

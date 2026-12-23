@@ -196,17 +196,17 @@ function showEntry(entry) {
       if (entry.draft.previous) whose.append(" · ", boardLink(`Open draft M${entry.draft.previous}`, entry.draft.previous));
     }
     reply.append(laidOut(entry.words, entry.sources, (source, button) => read(entry.number, source, button)));
-    // DR-047: what NM's independent reading raised and the reply was shown with. A draft with a fault still open is not to be sent, and is
-    // neither copied nor downloaded until the advocate says they have read the red points.
+    // DR-047: what NM's independent reading raised and the reply was shown with, below the reply (the owner's word, 23 December 2026). A
+    // draft with a fault still open is not to be sent, and is neither copied nor downloaded until the advocate says they have read the red
+    // points.
     const objections = entry.objections, faults = (objections?.points || []).filter((point) => point.weight === "must fix");
     const heldCopy = Boolean(entry.draft && objections?.open && faults.length && !objections.acknowledged);
-    one.append(whose);
-    if (objections) one.append(objectionsShown(entry, objections, faults, heldCopy));
     if (heldCopy) {
       reply.classList.add("held-copy");
       reply.addEventListener("copy", (event) => event.preventDefault());
     }
-    one.append(reply);
+    one.append(whose, reply);
+    if (objections) one.append(objectionsShown(entry, objections, faults, heldCopy));
     if (heldCopy) {
       const status = made("p", "", "told");
       status.setAttribute("role", "status");

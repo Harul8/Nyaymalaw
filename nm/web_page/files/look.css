@@ -209,12 +209,12 @@ body.in-folder #send-told, body.in-folder #write-notice, body.in-folder #connect
 .withheld::before { content: "["; }
 .withheld::after { content: "]"; }
 /* DR-047: what NM's independent reading left open, red for a fault and amber for a point to add. */
-.objections { margin: .5rem 0; display: flex; flex-direction: column; gap: .35rem; }
+.objections { margin: 1rem 0 .5rem; display: flex; flex-direction: column; gap: .35rem; }
 .objections-heading { margin: 0; font-weight: 600; }
 .objections-heading.fault { color: var(--red); }
 .objections-heading.to-add { color: var(--amber); }
 .objections ul { margin: 0; padding: .3rem 0 .3rem 1.8rem; }
-.objections li p { margin: 0; }
+#work .objections li p { margin: 0; color: inherit; }
 .objections ul.fault { color: var(--red); }
 .objections ul.to-add { color: var(--amber); }
 .reply.held-copy { user-select: none; -webkit-user-select: none; }
