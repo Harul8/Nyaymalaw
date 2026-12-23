@@ -34,6 +34,14 @@ SECOND_LOOK = ("This is your second look. Your decision above stands on the evid
 #: Told to the reader where a point that failed NM's checks has been taken out, so that it does not take NM's own mark for a drafting slip.
 LEFT_OUT = ("Where the response reads '[withheld: …]', NM's own checks took a point out and put that in its place. The advocate is meant to "
             "see it. It is no placeholder, and no objection in itself: object only where what is left misleads without that point.")
+#: CR-06: what NM's own checks found, told to the reader where they found something.
+STILL_OPEN = ("NM's own checks are certain of these faults in the response, and the lead has not put them right. Each is wrong unless you show where "
+              "the source or the words are: open it, and NM will look there again. The advocate is told of each that remains. Object to one only where "
+              "the response should be changed because of it.")
+IN_DOUBT = ("NM's own checks could not tell whether these are right: they have the words alone, and you have the whole matter. Decide each of them "
+            "yourself. One that is right needs no mention.")
+FOUND_EARLIER = ("NM's own checks found these faults in earlier versions of this response, which have since been changed. See that what is left of each "
+                 "point is true and has its source, that no true point was given up because of it, and that nothing false took its place.")
 #: Told to the reader where only a full reading can let the response stand; and told again, with what is missing, where its decision falls
 #: short of one. How often it is told again, before the turn pauses.
 IN_FULL = ("This response needs a full reading, however short it is: a search of the held law of your own, and the originals that it rests on "
@@ -54,13 +62,16 @@ class IndependentReader:
         self.protected = protected
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
-               projection=None, reading=1, earlier=None, comparison=False):
+               projection=None, reading=1, earlier=None, comparison=False, still_open=(), doubts=(), found_earlier=(), look_again=None):
         """`reading` counts this turn's readings, this one included; `earlier` is what the last reading held back, with its objections
         (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them.
 
         A reading judges the candidate on the evidence first, without what NM itself said earlier, and then compares it with that, in a
         second look (CR-04), whatever the first came to: all that is wrong is told at once. `comparison` is work whose whole purpose is to compare NM's earlier work with a
-        changed library: it is given that work from the start."""
+        changed library: it is given that work from the start.
+
+        `still_open`, `doubts` and `found_earlier` are what code's own checks made of the candidate, and `look_again` what they are still certain
+        of when the reading is done, which the advocate is told below the reply (CR-06)."""
         # DR-045 (the owner's word, 21 December 2026): a draft is read by its own model (Terra); all other work by Luna at extra high effort.
         setting = self.drafting if form == "draft" and self.drafting is not None else self.setting
         scope = dict(account=account, matter=matter)
@@ -108,6 +119,10 @@ class IndependentReader:
         whole = read_in_full(form, candidate, projection)
         if whole:
             material.append(IN_FULL)
+        for said, found in ((STILL_OPEN, still_open), (IN_DOUBT, doubts), (FOUND_EARLIER, found_earlier)):
+            if found:
+                material.append(said + "\n" + json.dumps([{name: one[name] for name in ("about", "wrong", "source") if one.get(name)} for one in found],
+                                                         ensure_ascii=False))
         if earlier:
             # DR-047: a later reading checks whether each earlier objection is put right, and the passages that changed.
             previous = set(_passages(earlier["words"]))
@@ -244,7 +259,8 @@ class IndependentReader:
                                                    form=form, lead_models=sorted(lead_models), reader=response["model"],
                                                    setting=setting.version, step=step, mode=decision["mode"],
                                                    inspections=inspections, findings=decision["findings"], supplied=decision.get("supplied"),
-                                                   projection=projection, outcome=decision["outcome"], objections=decision["objections"])
+                                                   projection=projection, outcome=decision["outcome"], objections=decision["objections"],
+                                                   **({"checks": remain} if (remain := look_again() if look_again else []) else {}))
             except Failure:
                 if self.store.open(**scope)["revision"] != revision:
                     return {"stale": "yes"}

@@ -224,16 +224,34 @@ def test_a_last_day_may_be_given_in_any_common_way_of_writing_a_date(day):
 @pytest.mark.parametrize("form,outward", [("question", None), ("question", {"mode": "held"}), ("question", {"mode": "same"}),
                                           ("short answer", {"mode": "held"}), ("short answer", {"mode": "same"}),
                                           ("short answer", {"mode": "separate", "words": "A copy for the client."})])
-def test_an_answer_that_still_fails_a_check_is_shown_without_that_point_and_nothing_of_it_goes_out(form, outward):
-    """Real run of 23 December 2026: twelve minutes of sound advice ended in a pause, because the lead had said that no copy was to go out."""
-    again = json.dumps({"kind": "full work", "form": form, "name": None, "projection": outward and {"outward": outward},
-                        "reply": 'The suit is in time [M1]. The Act says "nothing of the kind" [M1].'})
+def test_an_answer_that_still_fails_a_check_is_shown_whole_with_what_is_wrong_below_it(form, outward):
+    """Real run of 23 December 2026: twelve minutes of sound advice ended in a pause, because the lead had said that no copy was to go out.
+
+    CR-06 (C3, the owner, 23 December 2026): the point used to be taken out and every copy held. The answer is whole now, the advocate reads what is
+    wrong below it, and only a copy that has the fault itself is held."""
+    words = 'The suit is in time [M1]. The Act says "nothing of the kind" [M1].'
+    again = json.dumps({"kind": "full work", "form": form, "name": None, "projection": outward and {"outward": outward}, "reply": words})
     turn, checked = Turn(in_order(again, again, again)), reader(decision("neutral"))
     assert _run(turn, checked)["entry"] == "M2" and len(turn.model.given) == 3
-    assert "The suit is in time" in turn.reply() and "nothing of the kind" not in turn.reply() and "withheld" in turn.reply()
+    entry = turn.page()["entries"][-1]
+    assert entry["words"] == words
+    assert entry["objections"]["checks"] == [{"about": '"nothing of the kind"', "wrong": "These words are given as a quotation from the advocate's message. "
+                                              "They are not written there, nor in anything else that NM was given or has read."}]
     if form == "short answer":
         beside = next(one for one in checked.given[0]["material"] if one.startswith("Proposed checked matter board"))
-        assert json.loads(beside.split(":\n", 1)[1])["outward"] == {"mode": "held"}
+        assert json.loads(beside.split(":\n", 1)[1])["outward"]["mode"] == ("separate" if outward["mode"] == "separate" else "held")
+
+
+@pytest.mark.parametrize("copy, mode", [('The Act says "nothing of the kind" [M1].', "held"), ("A copy for the client.", "separate")])
+def test_a_copy_for_others_that_still_has_a_certain_fault_is_held_and_the_reply_is_shown(copy, mode):
+    """CR-06: before, a copy that still failed at the last correction paused the whole work."""
+    again = json.dumps({"kind": "full work", "form": "short answer", "name": None, "projection": {"outward": {"mode": "separate", "words": copy}},
+                        "reply": "The suit is in time [M1]."})
+    turn, checked = Turn(in_order(again, again, again)), reader(decision("neutral"))
+    assert _run(turn, checked)["entry"] == "M2" and turn.reply() == "The suit is in time [M1]."
+    assert len(turn.model.given) == (3 if mode == "held" else 1)
+    beside = next(one for one in checked.given[0]["material"] if one.startswith("Proposed checked matter board"))
+    assert json.loads(beside.split(":\n", 1)[1])["outward"]["mode"] == mode
 
 
 # ---------------------------------------------------------------------------------------------------- CR-04, NM's own earlier words ---

@@ -56,8 +56,10 @@ def test_s9_interest_exact_intervals_and_wrong_operand():
     assert not Checks(turn.store).check(account=turn.account, matter=turn.matter, turn=turn.turn,
                                        revision=1, words=f"The result [{simple['label']}].")["faults"]
     turn.write("The principal is disputed and changed to 12000.")
-    assert Checks(turn.store).check(account=turn.account, matter=turn.matter, turn=turn.turn,
-                                   revision=2, words=f"The result [{simple['label']}].")["faults"]
+    # CR-06 (the owner, 23 December 2026) governs: code cannot tell whether what came since matters to it, so the independent reader is told.
+    overtaken = Checks(turn.store).check(account=turn.account, matter=turn.matter, turn=turn.turn,
+                                         revision=2, words=f"The result [{simple['label']}].")
+    assert overtaken["faults"] == [] and "before the advocate's latest message" in overtaken["doubts"][0]["wrong"]
     with pytest.raises(Failure):
         calc.interest(**scope, **args, capitalise=[])
 
@@ -87,14 +89,80 @@ def test_dates_periods_and_sums_are_read_as_papers_and_laws_write_them_and_a_ref
     assert "Final window 2026-12-26 to 2027-01-25" in filed["words"]
     left = calc.arithmetic(**_scope(turn, ordinal=3), operands=[_operand("Rs. 4,85,000/-"), _operand("Rs. 1,44,000")], operation="subtract", rounding="half_up", places=0)
     assert "Result 341000" in left["words"]
-    spoken = calc.window(**_scope(turn, ordinal=5), **plain, trigger=_operand("3 December") | {"year": 2026}, last=fifteen, rule=fifteen)
-    assert "Final window 2026-12-04 to 2026-12-18" in spoken["words"] and "3 December [M1], its year taken to be 2026" in spoken["words"]
-    written = calc.window(**_scope(turn, ordinal=6), **plain, trigger=_operand("25 December 2026") | {"year": 2025}, last=month, rule=month)
-    assert "Trigger 2026-12-25" in written["words"] and "taken to be" not in written["words"]
-    for trigger, why in (("3 December", "leave out only its year"), ("9 December 2026", "exactly those words")):
+    spoken = calc.window(**_scope(turn, ordinal=5), **plain, trigger=_operand("3 December") | {"meant": "2026-12-03"}, last=fifteen, rule=fifteen)
+    assert "Final window 2026-12-04 to 2026-12-18" in spoken["words"] and "3 December [M1], taken to mean 3 December 2026\n" in spoken["words"]
+    written = calc.window(**_scope(turn, ordinal=6), **plain, trigger=_operand("25 December 2026") | {"meant": "2025-12-25"}, last=month, rule=month)
+    assert "Trigger 2026-12-25" in written["words"] and "taken to mean" not in written["words"]
+    for trigger, why in (("3 December", "leave part of it out"), ("9 December 2026", "in nothing that you have been given")):
         with pytest.raises(Failure) as refused:
             calc.window(**_scope(turn, ordinal=4), **plain, trigger=_operand(trigger), last=fifteen, rule=fifteen)
         assert why in refused.value.problem
+
+
+def test_a_date_is_counted_from_what_its_words_mean_in_the_whole_matter_and_refused_only_where_they_speak_against_it():
+    # "some time in December" was refused before CR-06 (C1, the owner, 23 December 2026): code cannot tell what it means, so the lead's reading stands.
+    """Live runs of 23 December 2026: "My client got it on the 17th". The calculator wanted one full date in those words, and NM passed its
+    doubt on to the advocate, who had said it plainly for anyone who has the whole matter in view."""
+    turn = Turn(hand_in, words="My client got it on the 17th. The reply went out yesterday. The rest came some time in December. Pay within ten days.")
+    calc, ten = Calculations(turn.store), _operand("within ten days")
+    plain = dict(include_trigger="no", excluded=[], shift="no", closed=[], last=ten, rule=ten)
+    for ordinal, (said, meant, last, read) in enumerate((("the 17th", "2026-12-17", "2026-12-27", "17 December 2026"),
+                                                         ("My client got it on the 17th", "17 December 2026", "2026-12-27", "17 December 2026"),
+                                                         ("yesterday", "22.12.2026", "2027-01-01", "22 December 2026"),
+                                                         ("some time in December", "2026-12-10", "2026-12-20", "10 December 2026")), 1):
+        made = calc.window(**_scope(turn, ordinal=ordinal), **plain, trigger=_operand(said) | {"meant": meant})
+        assert f"to {last} under" in made["words"] and f"{said} [M1], taken to mean {read}\n" in made["words"]
+    for said, meant, why in (("the 17th", "2026-12-18", "speak against"), ("some time in December", "2026-11-10", "speak against"),
+                             ("the 17th", "the 17th", "give the whole date that is meant"), ("the 17th", None, "give the whole date that is meant")):
+        with pytest.raises(Failure) as refused:
+            calc.window(**_scope(turn, ordinal=5), **plain, trigger=_operand(said) | ({"meant": meant} if meant else {}))
+        assert why in refused.value.problem
+
+
+def test_a_source_named_among_other_words_or_beside_another_is_the_one_that_holds_the_words_copied():
+    """Real runs of 23 December 2026: "D2.1, clause 3" and "D1.1; P1" were refused though the words copied stood in the source named."""
+    turn = Turn(hand_in, words="Pay within ten days of receiving this. The rest is Rs. 5,000.")
+    turn.write("It came on 17 December 2026. She has paid Rs. 2,000.")
+    calc, plain = Calculations(turn.store), dict(include_trigger="no", excluded=[], shift="no", closed=[])
+    ten = _operand("within ten days", "M1, its first line")
+    for ordinal, source in enumerate(("M2", "[M2]", "M1; M2", "what they said later (M2), read with M1"), 1):
+        made = calc.window(**_scope(turn, 2, ordinal), **plain, trigger=_operand("17 December 2026", source), last=ten, rule=ten)
+        assert "to 2026-12-27 under" in made["words"] and "17 December 2026 [M2]\n" in made["words"] and "within ten days [M1]\n" in made["words"]
+    made = calc.arithmetic(**_scope(turn, 2, 5), operands=[_operand("Rs. 5,000", "M1 and M2"), _operand("Rs. 2,000", "M1 and M2")],
+                           operation="subtract", rounding="half_up", places=0)
+    assert "Rs. 5,000 [M1]\nRs. 2,000 [M2]\n" in made["words"] and "Result 3000" in made["words"]
+    # CR-06 (C1 and C4): words that stand in another source than the one named are taken from there, and that source is the one that is shown.
+    for ordinal, source in enumerate(("M1", "M2; M9"), 6):
+        made_there = calc.window(**_scope(turn, 2, ordinal), **plain, trigger=_operand("17 December 2026", source), last=ten, rule=ten)
+        assert "17 December 2026 [M2]\n" in made_there["words"]
+    for text, source in (("18 December 2026", "M1; M2"), ("17 December 2026", "her second message"), ("Result 3000", f"M1 and {made['label']}")):
+        with pytest.raises(Failure) as refused:
+            calc.window(**_scope(turn, 2, 8), **plain, trigger=_operand(text, source) | {"meant": "2026-12-17"}, last=ten, rule=ten)
+        assert refused.value.code == "handover.refused"
+
+
+def _one_sum(words):
+    turn = Turn(hand_in, words=f"{words}\nAnd 0 beside it.")
+    return Calculations(turn.store).arithmetic(**_scope(turn), operands=[_operand(words), _operand("0")], operation="sum", rounding="half_up", places=2)["words"]
+
+
+@pytest.mark.parametrize("words, gives", [
+    ("Rs. 24,000 a month", "24000"), ("The Tenant has paid the Owner Rs. 1,44,000 as a security deposit", "144000"), ("The arrears are Rs. 96,000.", "96000"),
+    ("Rs. 24,000 payable by the 5th of each month from August 2026", "24000"), ("Rs.4,85,000/- (Rupees Four Lakhs Eighty Five Thousand only)", "485000"),
+    ("Rs. 5 lakh", "500000"), ("a deposit of Rs. 2.5 crore was paid", "25000000"), ("₹50k", "50000"), ("1,44,000 was paid", "144000"),
+    ("with 18% interest a year", "18"), ("10.5 per cent for any delay", "10.5"), ("Rs. 10,000, and again Rs. 10,000", "10000"), ("Rs. 5 lakh, that is Rs. 5,00,000", "500000")])
+def test_an_amount_is_taken_from_the_words_that_write_it(words, gives):
+    """Real runs of 23 December 2026: "Rs. 24,000 a month" was refused until the model cut the figure out of it."""
+    assert f"Result {float(gives):.2f}." in _one_sum(words)
+
+
+@pytest.mark.parametrize("words", [
+    "August, September, October and November 2026", "four months", "the 5th of each month", "clause 3", "Rs. 6,25,000 with 18% interest", "Rs. 10,000 to Rs. 20,000",
+    "Rs. 10,000-20,000", "Rs. 24,000 or 25,000", "10% of Rs. 62,50,000", "Rs. 1,2345", "about Rs. 1.2.3", "reference N339260077145"])
+def test_words_that_write_no_amount_or_more_than_one_are_refused(words):
+    with pytest.raises(Failure) as refused:
+        _one_sum(words)
+    assert "do not write exactly one" in refused.value.problem
 
 
 def _worker(store, script):

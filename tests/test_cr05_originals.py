@@ -19,7 +19,7 @@ from standins.gateway import Scripted, asks, hand_in, in_order
 from standins.library import LibraryStandIn
 from tests.engine.test_lead import Turn, read
 from tests.test_dr046_formats import _made
-from tests.test_s11_review import _board, _run, decision
+from tests.test_s11_review import OPEN, SEARCH, _board, _run, decision
 from tests.test_s35_intake import _append, _digest, _exercise, _request, _scope
 
 
@@ -212,6 +212,11 @@ def test_a_wrong_first_reading_is_found_before_anything_rests_on_it_and_the_lead
     assert turn.looks() == ["reading/1/1", "look/1/1/1", "look/1/1/2"] and turn.reads == []
 
 
+def test_a_run_of_pages_relies_on_those_in_the_middle_of_it_too():
+    """CR-06: a run was known by its two ends alone, and a page inside it was never looked at again."""
+    assert lead._pages('As the deed says [D1.2\u2013D1.4], "source": "D2.1" and [M3, P1].') == {"D1.2", "D1.3", "D1.4", "D2.1"}
+
+
 def test_a_right_first_reading_costs_one_look_and_no_further_round(case, photo):
     turn = WithPaper(case, photo, "What is our last day to reply?", in_order(last_day(13), last_day(13)), page(SLIP), look())
     checked = reader(decision("neutral"), decision("neutral"))
@@ -261,14 +266,18 @@ def test_a_detail_that_can_honestly_be_read_two_ways_is_put_to_the_lead_and_stay
         assert "These can be read in more than one way: the day it was delivered: 13 December 2026 or 18 December 2026" in given
 
 
-def test_either_possible_reading_can_be_quoted_from_the_page_and_nothing_else_can(case, photo):
-    """Real run of 23 December 2026: the check that a quotation is in its source knew only the page's first reading, and withheld the other."""
-    both = hand_in('The slip\'s day can be read as "13 December 2026" or "18 December 2026" [D1.1]. Which is it?', form="question", kind="specific request")
-    neither = hand_in('The slip says "21 December 2026" [D1.1].', kind="specific request")
-    turn = WithPaper(case, photo, "What is our last day to reply?", in_order(last_day(13), neither, both), page(SLIP), look(other="18 December 2026"))
-    assert _run(turn, reader(decision("neutral")))["entry"] == "M2" and len(turn.lead_calls()) == 3
-    assert '"13 December 2026" or "18 December 2026"' in turn.reply() and "withheld" not in turn.reply()
-    assert "These words are not in D1.1" in "\n".join(turn.lead_calls()[2]["rounds"][-1]["then"])
+@pytest.mark.parametrize("answer, doubted", [
+    (hand_in('The slip\'s day can be read as "13 December 2026" or "18 December 2026" [D1.1]. Which is it?', form="question", kind="specific request"), False),
+    (hand_in('The slip says "21 December 2026" [D1.1].', kind="specific request"), True)])
+def test_either_possible_reading_can_be_quoted_from_the_page_and_anything_else_is_put_to_the_reader(case, photo, answer, doubted):
+    """Real run of 23 December 2026: the check that a quotation is in its source knew only the page's first reading, and withheld the other.
+
+    CR-06 (C4, the owner, 23 December 2026): words that the page does not have in any reading used to go back to the lead, and then be withheld. NM can
+    have misread the page, so that is a doubt now, and the independent reader's to settle."""
+    turn = WithPaper(case, photo, "What is our last day to reply?", in_order(last_day(13), answer), page(SLIP), look(other="18 December 2026"))
+    checked = reader(decision("neutral"))
+    assert _run(turn, checked)["entry"] == "M2" and len(turn.lead_calls()) == 2 and turn.reply() == json.loads(answer)["reply"]
+    assert ("21 December 2026" in next((one for one in checked.given[0]["material"] if "could not tell whether these are right" in one), "")) is doubted
 
 
 def test_where_no_two_readings_agree_with_the_look_the_first_stands_and_the_doubt_is_shown(case, photo):
@@ -300,14 +309,20 @@ def test_a_page_that_was_first_read_with_a_small_doubt_can_be_relied_on_once_it_
     assert "first reading of it was wrong" not in told
 
 
-def test_an_original_that_cannot_be_used_is_an_answer_to_whoever_names_it_and_never_ends_the_turn(case, photo):
+def test_a_count_from_an_original_that_stays_uncertain_says_so_and_the_reader_is_told(case, photo):
+    """CR-06 (C1 and C4, the owner, 23 December 2026): the calculator used to refuse such a page, "could not be read well enough to be used as exact
+    evidence". Code cannot tell there, so it counts from the lead's own reading, says that it did, and leaves it to the reader. The turn goes on."""
     count = ("calculate_window", dict(trigger=dict(source="D1.1", text="13 December 2026"), last=dict(source="M1", text="fifteen days"),
                                       rule=dict(source="M1", text="fifteen days"), include_trigger="no", excluded=[], shift="no", closed=[]))
     turn = WithPaper(case, photo, "It gives us fifteen days. What is our last day to reply?",
-                     in_order(asks(count), hand_in("Please send a clearer photograph of the slip.", form="question", kind="specific request")),
+                     in_order(asks(count), hand_in("If the slip says 13 December, the last day is 28 December 2026 [C1]. Please send a clearer photograph of it.",
+                                                   form="question", kind="specific request")),
                      page(SLIP, "uncertain", FAINT), '{"details": [{"words"')
-    assert _run(turn, reader(decision("neutral")))["entry"] == "M2"
-    assert "could not be read well enough to be used as exact evidence" in json.dumps(turn.lead_calls()[1]["rounds"])
+    checked = reader(SEARCH, OPEN, decision("full"))
+    assert _run(turn, checked)["entry"] == "M2"
+    counted = "13 December 2026 [D1.1], where the reading is uncertain"
+    assert counted in turn.lead_calls()[1]["rounds"][0]["answers"][0]["words"]
+    assert f"[C1]\", \"wrong\": \"This was worked out from words that code could not check by itself: {counted}." in "\n".join(checked.given[0]["material"])
 
 
 def test_the_look_comes_before_a_date_is_put_on_the_board_and_the_board_never_shows_the_wrong_one(case, photo):
@@ -320,6 +335,35 @@ def test_the_look_comes_before_a_date_is_put_on_the_board_and_the_board_never_sh
     assert refused.startswith("A note from NM, not from the advocate. ") and "NM looked again at the original" in refused and "13 December 2026" in refused and "could not be done" in refused
     assert [one["words"] for one in _board(turn)["in_steps"]] == ["Notice delivered on 13 December 2026"]
     assert len(turn.lead_calls()) == 3 and turn.looks() == ["reading/1/1", "look/1/1/1", "look/1/1/2"]
+
+
+@pytest.mark.parametrize("crash", [False, True])
+def test_all_that_a_round_asked_for_from_a_corrected_page_is_handed_back_and_can_be_asked_for_again_as_it_was(case, photo, crash):
+    """CR-06: only the first request was handed back, so that a second one of the same round put the wrong date on the board, with no more than a
+    doubt. And where the correction had left its words alone, asking again was refused as a failed request repeated."""
+    def entry(kind, words, text):
+        return "put_on_board", {"kind": kind, "words": words, "quote": {"text": text, "source": "D1.1"}}
+    sent = entry("fact", "The notice went as article EN 482 115 907 IN", "Article EN 482 115 907 IN")
+    wrong = entry("date", "Notice delivered on 18 December 2026", "Delivered on 18 December 2026")
+    turn = WithPaper(case, photo, "What is our last day to reply?", in_order(asks(sent, wrong), asks(sent), last_day(13)), page(WRONG), look(), page(SLIP))
+    if crash:
+        # Between the two requests: what the first was answered is saved by then, and the second is not.
+        save, saved = turn.store.save_step, []
+        def stops(**step):
+            saved.append(step["step"].split("/", 1)[1])
+            if saved[-1] == "library/1/2":
+                raise Failure("store.busy")
+            return save(**step)
+        turn.store.save_step = stops
+        with pytest.raises(Failure):
+            _run(turn, reader(decision("neutral")))
+        assert "library/1/1" in saved
+        turn.store.save_step = save
+        turn.crashed()
+    _run(turn, reader(decision("neutral")))
+    [round_one] = turn.lead_calls()[1]["rounds"]
+    assert all("could not be done" in one["words"] for one in round_one["answers"]) and "could not be used" not in "\n".join(round_one["then"])
+    assert [one["words"] for one in _board(turn)["in_steps"]] == ["The notice went as article EN 482 115 907 IN"]
 
 
 def test_a_turn_run_again_neither_buys_a_look_twice_nor_loses_what_it_showed(case, photo):

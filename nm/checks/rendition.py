@@ -16,7 +16,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 import pypdfium2 as pdf
 
 from nm.checks.folder import H76_FOLDER
-from nm.checks.reply import _SECRET_REQUEST, _MARKS, _WITHHELD, _SET_APART, _blank, _in_marks
+from nm.checks.reply import _SECRET_REQUEST, _MARKS, _WITHHELD, _SET_APART, _blank, _in_marks, _without
 from nm.shared.failures import Failure
 from nm.shared.rendering import visible_text
 from nm.shared.outward import clear_projection
@@ -230,8 +230,7 @@ class RenditionCheck:
         expected = (caution+"\n" if caution else "")+visible_text(text)
         try:
             ordinary = _SET_APART.sub(_blank, _WITHHELD.sub(_blank, text.translate(_MARKS)))
-            for quote in _in_marks(ordinary):
-                ordinary = ordinary[:quote.start] + _blank(ordinary[quote.start:quote.end]) + ordinary[quote.end:]
+            ordinary = _without(ordinary, _in_marks(ordinary)[0])
             if not review or _SECRET_REQUEST.search(ordinary) or _EXTERNAL.search(text) or not clear_projection(
                     json.loads(protection) if protection else [], expected, "draft.docx" if format == "word" else "reply.pdf"):
                 raise ValueError("unsafe projection")

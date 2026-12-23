@@ -749,9 +749,9 @@ class Door:
         if self._parts.standing_edition and not self._standing_edition():
             standing={"standing":{"state":"held","notice":"The currently held publication could not be verified. Earlier work remains historical."}}
         return {**self._status(found, account, matter, view), "name": found["name"], "board": _shown_board(found["board"]),
-            **({"findings": _labels_left_out(found["findings"])} if found.get("findings") else {}),
+            **({"findings": labels.left_out(found["findings"])} if found.get("findings") else {}),
             **standing,
-            "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _without_labels(one["words"], one["cites"]), "at": one["at"],
+            "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _its_words(one), "at": one["at"],
                          "sources": [_to_its_reader(source["called"]) for source in one["cites"]],
                          "answers": _place(one["answers"]) if one.get("answers") else None,
                          **({"draft": {"previous": _place(one["draft"]["previous"]) if one["draft"].get("previous") else None,
@@ -772,24 +772,27 @@ _OPENS, _CLOSES = "\ue000", "\ue001"
 
 
 def _shown_objections(objections: dict[str, Any]) -> dict[str, Any]:
-    """The objections as the page shows them: faults first, with no label in their words, since they come with no sources of their own."""
+    """The objections as the page shows them: faults first, with no label in their words, since they come with no sources of their own. What
+    code's own checks could not confirm (CR-06) is kept apart from what the independent reading raised."""
+    def plain(one: dict[str, Any]) -> dict[str, Any]:
+        return one | {"about": labels.left_out(one["about"]), "wrong": _to_its_reader(labels.left_out(one["wrong"]))}
     points = sorted(objections["points"], key=lambda one: one["weight"] != "must fix")
-    return objections | {"points": [one | {"about": _labels_left_out(one["about"]), "wrong": _labels_left_out(one["wrong"])} for one in points]}
+    return objections | {"points": [plain(one) for one in points], **({"checks": [plain(one) for one in objections["checks"]]} if objections.get("checks") else {})}
 
 
-def _labels_left_out(words: str) -> str:
-    """Words with every citation of a label taken out, for text that comes with no sources of its own to open."""
-    for one in reversed(list(labels.cited_in(words))):
-        words = words[:one.start].rstrip(" ") + words[one.end:]
-    return words
+def _its_words(entry: dict[str, Any]) -> str:
+    """What stands in the conversation: the advocate's words as they were typed, and NM's with their sources in place of the labels."""
+    return _unmarked(entry["words"]) if entry["whose"] == "message" else _without_labels(entry["words"], entry["cites"])
+
+
+def _unmarked(words: str) -> str:
+    return words.replace(_OPENS, " ").replace(_CLOSES, " ")
 
 
 def _without_labels(words: str, cites: list[dict[str, str]]) -> str:
+    """NM's words with the number of its source wherever a label stands. A label that stands for nothing is left out: NM's own checks say so below."""
     place = {one["label"]: at for at, one in enumerate(cites, 1)}
-    words = words.replace(_OPENS, " ").replace(_CLOSES, " ")
-    for one in reversed(list(labels.cited_in(words)) if cites else []):
-        words = words[:one.start] + "".join(f"{_OPENS}{place[label]}{_CLOSES}" for label in one.cites if label in place) + words[one.end:]
-    return words
+    return labels.rewritten(_unmarked(words), lambda label: f"{_OPENS}{place[label]}{_CLOSES}" if label in place else "")
 
 
 def _shown_board(board: dict[str, Any]) -> dict[str, Any]:
@@ -807,6 +810,7 @@ def _shown_board(board: dict[str, Any]) -> dict[str, Any]:
     board["questions"] = [shown(one, ("words",)) for one in board["questions"]]
     if board.get("situation"):
         board["situation"] = shown(board["situation"], ("stage", "urgent", "next", "missing"))
+    board["last_days"] = [one | {name: labels.left_out(one[name]) for name in ("purpose", "working")} for one in board["last_days"]]
     if board.get("in_steps"):
         board["in_steps"] = [one | {"source": _to_its_reader(one["source"])} for one in board["in_steps"]]
     return board

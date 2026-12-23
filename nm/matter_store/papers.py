@@ -553,14 +553,15 @@ class Papers(Shared):
         db.execute("UPDATE paper_intake SET packet=? WHERE id=?", (packet, paper["id"]))
         return {"label": label, "version": page["translation"]["version"], "checked_revision": expected_revision, "translation": page["translation"]}
 
-    def _paper_label(self, db, matter, one):
+    def _paper_label(self, db, matter, one, to_open=False):
+        """What a page of the advocate's papers stands for. One whose reading is uncertain is no evidence, but it can still be named and opened."""
         row = db.execute("SELECT id,account,packet FROM paper_intake WHERE matter=? AND state='submitted' AND order_no=?",
                          (matter, one.number)).fetchone()
         if row:
             saved = self._current_paper(row, row["account"], matter)
             for page in saved["pages"]:
                 if page["anchor"] == str(one):
-                    if page["status"] != "read" and "translation" not in page:
+                    if page["status"] != "read" and "translation" not in page and not to_open:
                         raise Failure("paper.unreadable_now")
                     if "audio" in page:
                         place = f"recording frames {page['start_frame']} to {page['end_frame']} (exclusive) at {page['sample_rate']} Hz"
@@ -569,15 +570,18 @@ class Papers(Shared):
                                                             (page[end] // page["sample_rate"] for end in ("start_frame", "end_frame")))
                     else:
                         place = f"page {one.place}"
-                    result = {"points_to": f"the advocate's paper {one.number}, {place}", "words": page["text"]}
-                    if page.get("alternatives"):
-                        result["readings"] = page["alternatives"]
+                    result = {"points_to": f"the advocate's paper {one.number}, {place}", **self._page_words(page)}
                     if "submitted_revision" in saved:
                         result["submitted_revision"] = saved["submitted_revision"]
-                    if "translation" in page:
-                        result.update(translation=page["translation"], reading_status=page["status"])
                     return result
         return None
+
+    @staticmethod
+    def _page_words(page):
+        """What a page, or a part of a recording, says, and whether that is a model's reading of it rather than words typed there."""
+        return {"words": page["text"], **({"readings": page["alternatives"]} if page.get("alternatives") else {}),
+                **({"translation": page["translation"], "reading_status": page["status"]} if "translation" in page else {}),
+                **({"read_by_model": True} if read_by_model(page) else {})}
 
     def _paper_page(self, db, account, matter, one):
         row = db.execute("SELECT id,packet FROM paper_intake WHERE account=? AND matter=? AND state='submitted' AND order_no=?",

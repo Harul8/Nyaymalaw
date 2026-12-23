@@ -1,17 +1,27 @@
 """The card code's checks provides (docs/03_design/part-08-checks.md, section 2)."""
 from __future__ import annotations
 
-from nm.matter_store.cards import ALWAYS
-from nm.shared.cards import (Card, Task, group, identifier, label, many, optional, required, step_name, one_of, whole_number, words,
-                             yes_or_no)
+from nm.matter_store.cards import ALWAYS, CHECKED_PROJECTION
+from nm.shared.cards import (Card, Task, group, identifier, label, many, named_by_label, optional, required, step_name, one_of, whole_number,
+                             words, yes_or_no)
+from nm.shared.projection import CHECK_LEFT
 
 _takes = {
     "account": required(identifier("user"), "the account"),
     "matter": required(identifier("matter"), "the matter"),
-    "words": required(words(), "the reply's words"),
     "turn": optional(identifier("turn"), "current turn whose calculation is being checked"),
     "revision": optional(whole_number(), "current source revision"),
-    "changed": optional(many(label("M")), "the earlier replies of NM's that this one says it changes (CR-04)"),
+}
+_words = {"words": required(words(), "the reply's words")}
+_found = dict(about=required(words(), "the words it is about, as they stand there"),
+              wrong=required(words(), "what is wrong, or what code cannot tell, in plain words that a model can act on"))
+#: CR-06: what code is certain of goes to the lead at once, and what it only doubts to the independent reader alone.
+_checked = {
+    "faults": required(many(group(
+        **_found, source=optional(words(), "what the source says"),
+        told=optional(CHECK_LEFT, "what the advocate reads below the reply if it stays; none with a point that is never shown"))),
+        "what code is certain is wrong, in its own order; none, if it passed"),
+    "doubts": required(many(group(**_found)), "what code cannot tell by itself"),
 }
 
 H24 = Card(
@@ -19,26 +29,25 @@ H24 = Card(
     "Check a reply or draft before it can be shown.",
     # Dates and amounts come with S9, the review with S11, drafts with S21, and the notes code adds with the slices they speak of.
     {"check": Task("Looks at every label and every quotation in the reply.", takes={
-        **_takes, "conversation": optional(yes_or_no(), "yes for an answer to a message that is not about law or a matter (CR-02), "
-                                                        "whose quotation marks quote no source")}, gives={
-        "faults": required(many(group(
-            about=required(words(), "the words it is about, as they stand in the reply"),
-            wrong=required(words(), "what is wrong, in plain words that the lead can act on"),
-            source=optional(words(), "what the source says"))), "what is wrong, in the reply's own order. None, if it passed"),
-        "labels": required(whole_number(), "how many labels were checked"),
-        "quotations": required(whole_number(), "how many quotations were checked"),
-    }),
-     "withhold": Task("Takes out each point that still fails, and says in its place what was withheld and why.", takes=_takes, gives={
+        **_takes, **_words, "conversation": optional(yes_or_no(), "yes for an answer to a message that is not about law or a matter (CR-02), "
+                                                                  "whose quotation marks quote no source")}, gives={
+        **_checked, "labels": required(whole_number(), "how many labels were checked"),
+        "quotations": required(whole_number(), "how many quotations were checked")}),
+     "check_board": Task("Looks at every label and quotation in what a reply puts on the matter board, at each issue's sources, and counts each last day "
+                         "again.", takes={**_takes, "board": required(CHECKED_PROJECTION.kind, "what the reply puts on the board")}, gives=_checked),
+     "withhold": Task("Takes out each point that is never shown, and says in its place what was withheld and why.", takes={**_takes, **_words}, gives={
         "words": required(words(), "the reply, with its gaps marked"),
         "withheld": required(whole_number(), "how many points were taken out"),
     })},
-    failures=ALWAYS, side_effects="None", bound=1, version=3)
+    failures=ALWAYS, side_effects="None", bound=1, version=4)
 
-_given = dict(source=required(label("M", "D", "P", "J", "S"), "original source label"),
+#: A source is often named as a person would, "D2.1, clause 3", or two together. The words copied from it settle which one is meant.
+ORIGINALS = ("M", "D", "P", "J", "S")
+_given = dict(source=required(named_by_label(*ORIGINALS), "original source label"),
               text=required(words(), "the words that give it, copied exactly from that source with nothing added"))
 _source = group(**_given)
-#: People write and say a date without its year, and which one is meant takes a reading of the whole.
-_date = group(**_given, year=optional(whole_number(1), "the year that is meant, only where those words leave it out"))
+#: People leave out of a date what both sides know: '9 December', 'the 17th', 'yesterday'. Which day is meant takes a reading of the whole.
+_date = group(**_given, meant=optional(words(), "the whole date that is meant, only where those words leave part of it out"))
 _bound = {"account": _takes["account"], "matter": _takes["matter"],
           "turn": required(identifier("turn"), "current turn"),
           "hold": required(whole_number(1), "worker's fence"),
@@ -74,4 +83,4 @@ H50 = Card(
          "intervals": required(many(group(start=required(_date, "first day"), end=required(_date, "exclusive end"),
                                          rate=required(_source, "annual percentage rate"))), "ordered, contiguous rate intervals"),
          "capitalise": required(many(_date), "dates when accrued interest is added to principal")}, _result)},
-    failures=ALWAYS, side_effects="One immutable calculation trace in P5", bound=1, version=2)
+    failures=ALWAYS, side_effects="One immutable calculation trace in P5", bound=1, version=3)

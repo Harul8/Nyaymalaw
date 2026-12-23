@@ -149,7 +149,10 @@ def test_ft16_noncontiguous_qualification_binds_original_and_refuses_other_range
         assert library.read(**scope, label="S1.3")["passages"][0]["words"] == admitted[1]["words"]
         assert [one["label"] for one in library.read(**scope, label="S1.1", around=2)["passages"]] == ["S1.1", "S1.3"]
         assert not case.store.supplied_current(**scope)["passages"]
-        assert Checks(case.store).check(**scope, words='"Private memo" [S1.1]')["faults"]
+        # CR-06 (C4): the words are real and stand elsewhere in the matter, so the independent reader is told where. Before, this was a fault.
+        misplaced = Checks(case.store).check(**scope, words='"Private memo" [S1.1]')
+        assert misplaced["faults"] == [] and "They are in D1.2." in misplaced["doubts"][0]["wrong"]
+        assert Checks(case.store).check(**scope, words='"Private invented memo" [S1.1]')["faults"]
         assert not Checks(case.store).check(**scope, words='"Private memo" [D1.2]')["faults"]
         for basis in ("issuing site", "signature"):
             # A missing exact visible cue supplies no qualifying evidence.

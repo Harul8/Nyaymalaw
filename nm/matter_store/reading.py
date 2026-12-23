@@ -11,11 +11,12 @@ from nm.matter_store.labels import Labels
 from nm.matter_store.shared import Answer, moment_now, refused
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
-from nm.shared.labels import cited_in
+from nm.shared.labels import cited_in, left_out, rewritten
 from nm.shared.labels import read as label_of
-from nm.shared.projection import (MUST, candidate_fingerprint, draft_matches, last_day_problem, last_days_counted, objections_text,
-                                  written_word_for_word)
+from nm.shared.projection import (MUST, all_last_days, candidate_fingerprint, draft_matches, last_days_counted, objections_text,
+                                  projection_text)
 from nm.shared.outward import clear_projection, omission_note, safe_title
+from nm.shared.wording import writes
 
 class Reading(Labels):
     def __init__(self, database, key):
@@ -137,10 +138,11 @@ class Reading(Labels):
         protection = projection.get("protection") or []
         if text != outward["rendered"] or not clear_projection(protection, projection.get("title"), text):
             raise Failure("handover.refused", kind="ProtectionChanged")
-        # DR-047: a reply shown after its last reading downloads with its open objections in it, protected as the reply is.
+        # DR-047: a reply shown after its last reading downloads with its open objections in it, protected as the reply is. One that code's
+        # checks are certain of a fault in has no copy to leave the advocate's hands (CR-06).
         review = json.loads(self._unlock(proof["evidence"], matter, row["turn"], proof["receipt"]))
         if review.get("released"):
-            text = objections_text(review.get("objections") or [], True) + "\n\n" + text
+            text = "\n\n".join(filter(None, (objections_text(review.get("objections") or [], True), text)))
             if not clear_projection(protection, projection.get("title"), text):
                 raise Failure("handover.refused", kind="ProtectionChanged")
         key = self._key.fingerprint("export reply", candidate, text)
@@ -156,18 +158,14 @@ class Reading(Labels):
         return {"text": self._outward_text(db, matter, words, source_names)}
 
     def _outward_text(self, db, matter, words, source_names):
-        cites = self._display_cites(db, matter, "reply", words)
+        cites = self._called(self._cited(db, matter, words))
         names = {one["source"]: one["name"] for one in source_names or []}
         places = {cite["label"]: str(index) for index, cite in enumerate(cites, 1)}
         if len(names) != len(source_names or []) or not set(names) <= places.keys():
             raise Failure("handover.refused", kind="ProjectionInvalid")
         if any("[withheld: protected identity]" not in name for name in names.values()):
             raise Failure("handover.refused", kind="ProjectionInvalid")
-        text = words
-        for one in reversed(list(cited_in(words))):
-            if one.misread or any(label not in places for label in one.cites):
-                raise Failure("handover.refused", kind="ProjectionInvalid")
-            text = text[:one.start] + " ".join(f"[{places[label]}]" for label in one.cites) + text[one.end:]
+        text = rewritten(words, lambda label: f"[{places[label]}]" if label in places else "", " ")
         if cites:
             text += "\n\nSources\n" + "\n".join(f"[{index}] {names.get(cite['label'], cite['called'])}" for index, cite in enumerate(cites, 1))
         return text
@@ -332,21 +330,24 @@ class Reading(Labels):
                 return {"reply": one["number"], "earlier": bool(missing) or one["number"] < revision, **fields}
         return None
 
-    def _last_days(self, db, matter, issues, reply_cites, earlier, revision):
+    def _last_days(self, db, matter, issues, reply_sources, earlier, revision):
         """DR-018: the last days that still hold, nearest first. Each dispute's come from the reply that last updated it; those of the
-        whole matter from the latest reply that named them. Each was counted again by code when the reply was saved; the board shows that
-        working, and where its date and period are written opens from the reply's cites."""
+        whole matter from the latest reply that named them. Code counts each again here: the board shows that working, and marks a day that it
+        does not come to, or whose words were in nothing NM has (CR-06). Where its date and its period are written opens from what the reply rests on."""
         def projection_of(number):
             found = db.execute("SELECT projection FROM reply WHERE matter=? AND number=?", (matter, number)).fetchone()
             return json.loads(self._unlock(found["projection"], matter, "reply", number, "projection")) if found and found["projection"] else {}
+        def written(part, reply):
+            """Where the source named for these words stands among those of the reply, if it writes them."""
+            return next((at for at, (label, source) in enumerate(reply_sources(reply), 1)
+                         if part and label == part["source"] and writes(source, part["text"])), None)
         def named(given, reply, issue=None):
-            place = [cite["label"] for cite in reply_cites(reply)]
-            counted = last_days_counted(given, lambda label, text: label in place) or []
-            return [{"day": day, "purpose": one["purpose"], "working": working, "reply": reply,
-                     **({"start": place.index(one["start"]["source"]) + 1} if one.get("start") else {}),
-                     "period": place.index(one["period"]["source"]) + 1,
+            left = [check.get("last_day") for check in (self._reading_of(db, matter, reply).get("checks") or [] if given else [])]
+            return [{"day": one["day"], "purpose": one["purpose"], "working": count.working, "reply": reply,
+                     **({"counted": count.gives.isoformat()} if count.gives else {"unconfirmed": True} if {"day": one["day"], "purpose": one["purpose"]} in left else {}),
+                     **{part: place for part in ("start", "period") if (place := written(one.get(part), reply))},
                      "earlier": earlier or reply < revision, **({"issue": issue} if issue else {})}
-                    for one, (day, working) in zip(given, counted)]
+                    for one, count in zip(given, last_days_counted(given), strict=True)]
         days = []
         for one in issues:
             if one["state"] == "removed":
@@ -395,21 +396,19 @@ class Reading(Labels):
                                **({"priority": one["priority"]} if "priority" in one else {})})
         issues.sort(key=lambda one: (one["state"] == "removed", one.get("priority", float("inf"))))
         situation = self._situation(db, matter, revision, earlier)
-        # Each board item's words cite the sources of the reply behind it (H26 admits no other); give that reply's own list, so its
-        # sources are named and opened exactly as the reply's are.
-        cited = {}
-        def reply_cites(number):
-            if number not in cited:
-                entry = db.execute("SELECT words FROM entry WHERE matter=? AND number=?", (matter, number)).fetchone()
-                cited[number] = self._display_cites(db, matter, "reply", self._unlock(entry["words"], matter, "entry", number, "words")) if entry else []
-            return cited[number]
+        # Each board item's sources are among those of the reply behind it, and are named and opened from that one list.
+        rests_on = {}
+        def reply_sources(number):
+            if number not in rests_on:
+                rests_on[number] = self._rests_on(db, matter, number)
+            return rests_on[number]
         for one in issues:
-            one["cites"] = reply_cites(one["reply"])
+            one["cites"] = self._called(reply_sources(one["reply"]))
         for one in questions:
-            one["cites"] = self._display_cites(db, matter, "question", one["words"])
+            one["cites"] = self._called(self._cited(db, matter, one["words"]))
         if situation:
-            situation["cites"] = reply_cites(situation["reply"])
-        last_days = self._last_days(db, matter, issues, reply_cites, earlier, revision)
+            situation["cites"] = self._called(reply_sources(situation["reply"]))
+        last_days = self._last_days(db, matter, issues, reply_sources, earlier, revision)
         for one in issues:
             del one["label"]
         held, gaps = False, []
@@ -456,17 +455,19 @@ class Reading(Labels):
 
     def _as_shown(self, db: sqlite3.Connection, matter: str, one: sqlite3.Row) -> Answer:
         words = self._unlock(one["words"], matter, "entry", one["number"], "words")
+        # A question of NM's is read independently as a reply is, and shows what was found in it as a reply does (CR-06).
         row = db.execute("SELECT form,projection FROM reply WHERE matter=? AND number=?",
-                         (matter, one["number"])).fetchone() if one["whose"] == "reply" else None
+                         (matter, one["number"])).fetchone() if one["whose"] != "message" else None
         projection = (json.loads(self._unlock(row["projection"], matter, "reply", one["number"], "projection"))
                       if row and row["projection"] else {})
         draft, outward = projection.get("draft"), projection.get("outward")
         fault_held=one["whose"]=="reply" and self._fault_standing(db,matter,f"M{one['number']}")[0]
-        cites = self._display_cites(db, matter, one["whose"], words)
-        review = self._review_evidence(db, matter, one["number"], one["turn"], row["form"], words, projection) if row else None
-        points = (review or {}).get("objections") or []
-        objections = {"points": points, **({"open": True} if review.get("released") else {}),
-                      **({"acknowledged": True} if self._acknowledged(db, matter, one["number"]) else {})} if points else None
+        # What the advocate types is theirs, even where it looks like a label.
+        cites = self._called(self._cited(db, matter, words)) if one["whose"] != "message" else []
+        review = (self._review_evidence(db, matter, one["number"], one["turn"], row["form"], words, projection) if row else None) or {}
+        points, checks = review.get("objections") or [], review.get("checks")
+        objections = {"points": points, **({"open": True} if review.get("released") else {}), **({"checks": checks} if checks else {}),
+                      **({"acknowledged": True} if self._acknowledged(db, matter, one["number"]) else {})} if points or checks else None
         return {"label": f"M{one['number']}", "whose": one["whose"], "at": clock.read(one["at"]), "words": words,
                 **({"objections": objections} if objections else {}),
                 "answers": f"M{one['answers']}" if one["answers"] else None,
@@ -493,17 +494,25 @@ class Reading(Labels):
     def _acknowledged(db, matter, number) -> bool:
         return db.execute("SELECT 1 FROM objections_acknowledged WHERE matter=? AND number=?", (matter, number)).fetchone() is not None
 
-    def _faults_unacknowledged(self, db, matter, number) -> bool:
-        """Whether a reply was shown after its last reading with a fault still open, which the advocate has not yet acknowledged."""
+    @staticmethod
+    def _shown_with_faults(review) -> bool:
+        """Whether a reply was shown with a fault still open: one that its last independent reading held to, or that code's own checks were
+        certain of (CR-06)."""
+        return bool(review.get("checks")) or bool(review.get("released")) and any(one["weight"] == MUST for one in review.get("objections") or [])
+
+    def _reading_of(self, db, matter, number) -> dict:
+        """The independent reading recorded for a saved reply or question, by its number; nothing where there is none."""
         row = db.execute("SELECT e.words,e.turn,r.form,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number "
                          "WHERE e.matter=? AND e.number=?", (matter, number)).fetchone()
         if not row:
-            return False
+            return {}
         projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection")) if row["projection"] else None
-        review = self._review_evidence(db, matter, number, row["turn"], row["form"],
-                                       self._unlock(row["words"], matter, "entry", number, "words"), projection) or {}
-        return (bool(review.get("released")) and any(one["weight"] == MUST for one in review.get("objections") or [])
-                and not self._acknowledged(db, matter, number))
+        return self._review_evidence(db, matter, number, row["turn"], row["form"],
+                                     self._unlock(row["words"], matter, "entry", number, "words"), projection) or {}
+
+    def _faults_unacknowledged(self, db, matter, number) -> bool:
+        """Whether a reply was shown with a fault still open, which the advocate has not yet acknowledged."""
+        return self._shown_with_faults(self._reading_of(db, matter, number)) and not self._acknowledged(db, matter, number)
 
     def _acknowledge_objections(self, db, *, account, matter, entry):
         """DR-047: the advocate has read a reply's open faults; its draft may now be downloaded and copied. The page's own request, and
@@ -518,37 +527,51 @@ class Reading(Labels):
         return {"acknowledged": "yes"}
 
     def _put_on_board(self, db, *, account, turn, hold, instead_of=None, **note):
-        """DR-047: one entry on the board while the lead works, checked now: its words written in the source it names, and a last day
-        counted again by code. NM's own replies, questions and arithmetic are not sources for it."""
+        """DR-047: one entry on the board while the lead works, checked now. CR-06: words that another source writes go up with that source, and
+        a slip of form is taken as it is meant. What code cannot check goes up too, and the independent reader is told. Nothing goes up only
+        where the words are in nothing that NM was given, or the count comes to another day: the lead is told which, at once. NM's own
+        replies, questions and arithmetic are not sources for it."""
         row = self._owned_turn(db, account, turn)
         if row["state"] != "running" or row["hold"] != hold:
             raise Failure("access.not_yours", kind="NotHeld")
-        matter = row["matter"]
-        def written_in(label, text):
-            return self._written_in(db, matter, label, text)
-        quote = note["quote"]
-        if not written_in(quote["source"], quote["text"]):
-            raise refused("H90 put_on_board", "quote", "these words are not written in exactly those words in the source named",
-                          "Copy the words exactly as that paper page, message or passage writes them, and name the source that does.")
-        if bool(note.get("last_day")) != (note["kind"] == "last day"):
-            raise refused("H90 put_on_board", "last_day", "a last day comes with its day, and only a last day does",
-                          "Give the last day's day, start and period with kind 'last day', and none with any other kind.")
-        if note.get("last_day"):
-            problem = last_day_problem([note["last_day"]], written_in)
-            if problem:
-                raise refused("H90 put_on_board", "last_day", problem.removeprefix("last day 1: "),
-                              "Put it on the board only when code's count gives that day; otherwise leave it for your reply.")
-        if any(point.cites or point.misread for point in cited_in(note["words"])):
-            raise refused("H90 put_on_board", "words", "the entry's own words cite a label",
-                          "Write the entry plainly; the source goes in quote.")
+        matter, last_day, named = row["matter"], note.get("last_day"), note["quote"]["source"]
+        wrong, doubts = [], []
+        for part in (note["quote"], *(last_day[name] for name in ("start", "period") if last_day and last_day.get(name))):
+            if self._written_in(db, matter, part["source"], part["text"]):
+                continue
+            others = self._where_written(db, account=account, matter=matter, texts=[part["text"]])
+            [elsewhere], [over] = others["found"], others["runs_over"]
+            if part["source"] in elsewhere:
+                doubts.append(f"The reading of {part['source']} is uncertain.")
+            elif elsewhere:
+                part["source"] = elsewhere[0]
+            elif over:
+                doubts.append(f"The words \u201c{part['text']}\u201d do not stand together in anything that NM has. They may run over from one page to the next.")
+            elif self._is_typed(db, matter, part["source"]):
+                wrong.append(f"The words \u201c{part['text']}\u201d are in nothing that you have been given. Copy them from the message, the paper or the "
+                             "law that writes them.")
+            else:
+                doubts.append(f"The words \u201c{part['text']}\u201d are not in {part['source']} as it was read, and that reading can itself be wrong.")
+        if last_day:
+            note["kind"] = "last day"
+            [count] = last_days_counted([last_day])
+            if count.gives:
+                wrong.append(f"NM's own count does not give this day. It gives {count.gives.day} {count.gives:%B %Y}: {count.working[:1].lower()}"
+                             f"{count.working[1:]}. If it counts from another date than those words write, give only the words that write that date. If "
+                             "the law counts it in another way here, explain that in your reply.")
+            elif count.doubt:
+                doubts.append(f"NM's own count could not check this day: {count.doubt}.")
+        if wrong:
+            return {"wrong": " ".join(wrong)}
         kept = [json.loads(self._unlock(one["item"], matter, "board", turn, one["number"]))
                 for one in db.execute("SELECT number,item FROM board_pending WHERE turn=? ORDER BY number", (turn,))]
+        note |= {"words": left_out(note["words"]), "doubt": " ".join(doubts) or None}
         clean = {name: value for name, value in note.items() if value is not None}
+        source = {"source": clean["quote"]["source"]} if clean["quote"]["source"] != named else {}
         if instead_of is None and clean in kept:
-            return {"put": kept.index(clean) + 1}
-        if instead_of is not None and instead_of > len(kept):
-            raise refused("H90 put_on_board", "instead_of", "this turn has put no entry at that place",
-                          "Give the place NM named when you put the entry, or leave it out for a new one.")
+            return {"put": kept.index(clean) + 1, **source}
+        if instead_of and instead_of > len(kept):
+            instead_of = None  # What it was to replace was itself never put up.
         number = instead_of or len(kept) + 1
         item = self._lock(json.dumps(clean, ensure_ascii=False), matter, "board", turn, number)
         if instead_of is None:
@@ -556,7 +579,7 @@ class Reading(Labels):
         else:
             db.execute("UPDATE board_pending SET item=?,at=? WHERE turn=? AND number=?", (item, moment_now(), turn, number))
         self._next_change(db, matter)
-        return {"put": number}
+        return {"put": number, **source}
 
     def _notes_on_board(self, db, *, account, turn):
         row = self._owned_turn(db, account, turn)
@@ -564,13 +587,14 @@ class Reading(Labels):
 
     def _board_notes(self, db, matter, turn):
         """A turn's entries, each with its place and its source. One whose page no longer writes its words is left out: a second look at
-        the original found that the page says something else (CR-05). So is one that says again what an earlier one says."""
+        the original found that the page says something else (CR-05). One that the page never wrote as it was read stays, with that doubt. One
+        that says again what an earlier one says is left out."""
         given = []
         for one in db.execute("SELECT number,item FROM board_pending WHERE turn=? ORDER BY number", (turn,)).fetchall():
             note = json.loads(self._unlock(one["item"], matter, "board", turn, one["number"]))
             quote = note["quote"]
-            source = self._stands_for(db, matter, quote["source"])
-            if note in given or (source and quote["source"].startswith("D") and not written_word_for_word(quote["text"], source["words"])):
+            source = self._to_open(db, matter, quote["source"])
+            if note in given or (source and quote["source"].startswith("D") and not note.get("doubt") and not writes(source, quote["text"])):
                 continue
             given.append(note)
             yield one["number"], note, source
@@ -581,26 +605,21 @@ class Reading(Labels):
         shown = []
         for turn in db.execute("SELECT turn, min(at) AS first FROM board_pending WHERE matter=? GROUP BY turn ORDER BY first",
                                (matter,)).fetchall():
-            reply = db.execute("SELECT e.number,e.words,e.turn,r.form,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND "
-                               "r.number=e.number WHERE e.matter=? AND e.turn=? ORDER BY e.number DESC LIMIT 1",
-                               (matter, turn["turn"])).fetchone()
-            status = "not yet reviewed"
-            if reply:
-                projection = json.loads(self._unlock(reply["projection"], matter, "reply", reply["number"], "projection")) if reply["projection"] else None
-                review = self._review_evidence(db, matter, reply["number"], reply["turn"], reply["form"],
-                                               self._unlock(reply["words"], matter, "entry", reply["number"], "words"), projection)
-                if review is not None:
-                    faults = any(one["weight"] == MUST for one in review.get("objections") or [])
-                    status = "unverified" if review.get("released") and faults else "settled"
+            reply = db.execute("SELECT max(r.number) FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number WHERE e.matter=? AND e.turn=?",
+                               (matter, turn["turn"])).fetchone()[0]
+            review = self._reading_of(db, matter, reply)
+            status = "not yet reviewed" if not review else "unverified" if self._shown_with_faults(review) else "settled"
             for _, note, source in self._board_notes(db, matter, turn["turn"]):
                 shown.append({"kind": note["kind"], "words": note["words"], "quote": note["quote"]["text"],
                               "source": source["points_to"] if source else note["quote"]["source"], "status": status,
                               **({"day": note["last_day"]["day"]} if note.get("last_day") else {})})
         return shown
 
-    def _display_cites(self, db, matter, whose, words):
+    @staticmethod
+    def _called(cited: list[tuple[str, Answer]]) -> list[dict[str, str]]:
+        """These sources as they are named to a reader."""
         cites = []
-        for label, found in self._cited(db, matter, whose, words):
+        for label, found in cited:
             called = found["points_to"]
             if label.startswith("S") and found.get("instrument") and found.get("original_anchor"):
                 status = "earlier supplied" if found.get("historical") else "supplied"
@@ -608,19 +627,32 @@ class Reading(Labels):
             cites.append({"label": label, "called": called})
         return cites
 
-    def _cited(self, db: sqlite3.Connection, matter: str, whose: str, words: str) -> list[tuple[str, Answer]]:
-        """The sources that NM's words cite, each once, in the order it first cites them. What the advocate types is theirs, even where it looks
-        like a label. Code's checks have seen that each label is real (H24); one that is not would stand for nothing here."""
-        if whose == "message":
+    def _to_open(self, db: sqlite3.Connection, matter: str, label: str) -> Answer | None:
+        """What a label stands for, to be named and opened: a page whose reading is uncertain too, which the advocate can look at for themselves."""
+        one = label_of(label)
+        return self._paper_label(db, matter, one, to_open=True) if one.kind == "D" else self._stands_for(db, matter, label)
+
+    def _cited(self, db: sqlite3.Connection, matter: str, words: str, beside: tuple[str, ...] = ()) -> list[tuple[str, Answer]]:
+        """The sources that NM's words cite, each once, in the order it first cites them, and then those `beside`. One that stands for nothing is
+        left out: the note below the reply says so (H24)."""
+        given = dict.fromkeys((*(label for citing in cited_in(words) for label in citing.labels), *beside))
+        return [(label, found) for label in given if (found := self._to_open(db, matter, label))]
+
+    def _rests_on(self, db: sqlite3.Connection, matter: str, number: int) -> list[tuple[str, Answer]]:
+        """What a saved reply or question rests on: the sources of its own words first, by the places that its reader is given, and then those of
+        what it put on the board."""
+        entry = db.execute("SELECT e.whose,e.words,r.projection FROM entry e LEFT JOIN reply r ON r.matter=e.matter AND r.number=e.number "
+                           "WHERE e.matter=? AND e.number=?", (matter, number)).fetchone()
+        if not entry or entry["whose"] == "message":
             return []
-        given = dict.fromkeys(label for citing in cited_in(words) for label in citing.cites)
-        return [(label, found) for label in given if (found := self._stands_for(db, matter, label))]
+        projection = json.loads(self._unlock(entry["projection"], matter, "reply", number, "projection")) if entry["projection"] else {}
+        return self._cited(db, matter, self._unlock(entry["words"], matter, "entry", number, "words") + "\n\n" + projection_text(projection),
+                           tuple(one[part]["source"] for one in all_last_days(projection) for part in ("start", "period") if one.get(part)))
 
     def _passage(self, db: sqlite3.Connection, *, account: str, matter: str, entry: str, source: int, include_original=False) -> Answer:
         self._owned(db, account, matter)
         number = label_of(entry).number
-        one = db.execute("SELECT whose, words FROM entry WHERE matter = ? AND number = ?", (matter, number)).fetchone()
-        cited = self._cited(db, matter, one["whose"], self._unlock(one["words"], matter, "entry", number, "words")) if one else []
+        cited = self._rests_on(db, matter, number)
         if source > len(cited):
             raise refused("H7 passage", "source", "nothing is cited there", "Use a place that opening the matter gave.")
         label, found = cited[source - 1]

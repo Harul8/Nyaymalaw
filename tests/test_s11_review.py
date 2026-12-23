@@ -430,8 +430,8 @@ def _board(turn):
 
 def test_s11_dr047_the_board_fills_in_steps_and_entries_settle_with_the_reviewed_reply():
     """The lead puts an entry on the board with its tool before it hands in; the entry is shown as not yet reviewed while the turn works,
-    the reader is given it, and once the reviewed reply is saved it stands settled. An entry whose quote the source does not write is
-    refused to the lead, who goes on."""
+    the reader is given it, and once the reviewed reply is saved it stands settled. An entry whose quote is in nothing NM was given does not
+    go up: the lead is told, and goes on (CR-06: before it, one whose quote stood in another source was refused as well)."""
     note = {"kind": "fact", "words": "The client wants to know whether a suit is still possible.", "quote": QUOTED}
     wrong = note | {"quote": {"text": "my client may not sue", "source": "M1"}}
     turn = Turn(in_order(asks(("put_on_board", note)), asks(("put_on_board", wrong)), hand_in("Yes, the suit is in time.")))
@@ -439,7 +439,7 @@ def test_s11_dr047_the_board_fills_in_steps_and_entries_settle_with_the_reviewed
     assert turn.store.notes_on_board(account=turn.account, turn=turn.turn) == {"notes": []}
     assert _run(turn, reader)["entry"] == "M2"
     told = json.dumps(turn.model.given[-1]["rounds"], ensure_ascii=False)
-    assert "marked not yet reviewed" in told and "not written in exactly those words" in told
+    assert "marked not yet reviewed" in told and "Nothing was put on the board." in told and "are in nothing that you have been given" in told
     assert "Entries put on the matter board during this work" in json.dumps(reader.given[0]["material"], ensure_ascii=False)
     steps = _board(turn)["in_steps"]
     assert [(one["words"], one["status"], one["quote"]) for one in steps] == [(note["words"], "settled", QUOTED["text"])]
@@ -472,6 +472,5 @@ def test_an_entry_on_the_board_can_be_put_in_place_of_an_earlier_one():
     assert put("What the words bear out.", instead_of=1) == 1 and stand() == [(1, "What the words bear out."), (2, "Rightly said.")]
     assert put("Rightly said.", instead_of=1) == 1 and stand() == [(1, "Rightly said.")], "said twice, it is shown once"
     assert [one["words"] for one in _board(turn)["in_steps"]] == ["Rightly said."]
-    with pytest.raises(Failure) as refused:
-        put("Nothing stands there.", instead_of=3)
-    assert refused.value.field == "instead_of"
+    # CR-06: refused before it, at the cost of a round. The entry meant was itself never put up, so this is a new one.
+    assert put("Nothing stands there.", instead_of=9) == 3 and stand()[-1] == (3, "Nothing stands there.")

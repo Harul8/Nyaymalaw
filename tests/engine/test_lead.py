@@ -185,11 +185,25 @@ def test_a_wrong_quotation_goes_back_with_what_the_source_says_and_is_never_show
     assert '"must be on paper"' in told and "What the source says: P1: 12. Ending a lease." in told
 
 
-def test_what_is_still_wrong_after_two_corrections_is_withheld():
+def test_what_is_still_wrong_after_two_corrections_is_shown_whole_with_a_note_below_it():
+    """CR-06 (C3, the owner, 23 December 2026). Before it, "[withheld: words that NM did not find in their source, \u2026]" stood in place of the sentence."""
+    from tests.test_s11_review import OPEN as opened, SEARCH as searched, decision
+    from tests.test_s21_drafts import run
     turn = Turn(in_order(asks(SEARCH), *[hand_in(f"Send it today. {WRONG}")] * 3))
-    turn.run()
-    assert sum(turn.model.calls.values()) == 4
-    assert turn.reply() == "Send it today. [withheld: words that NM did not find in their source, The Leases Act, 1901, section 12]"
+    reader = Scripted(in_order(searched, opened, decision("full")), identity="stand-in-review")
+    assert run(turn, reader)["saved"] == "yes" and sum(turn.model.calls.values()) == 4
+    entry = turn.page()["entries"][-1]
+    assert entry["words"] == f"Send it today. {WRONG}" and entry["objections"]["points"] == []
+    [left] = entry["objections"]["checks"]
+    assert left["about"] == '"must be on paper"' and "The Leases Act, 1901, section 12" in left["wrong"] and "P1" not in left["wrong"]
+    # The reader was told that code is certain of it, what the source says, and how it can be cleared.
+    told = next(one for one in reader.given[0]["material"] if one.startswith("NM's own checks are certain"))
+    assert "must be on paper" in told and "12. Ending a lease." in told
+    # Without an independent reading there is nowhere to keep the note, so nothing with such a fault is released.
+    turn = Turn(in_order(asks(SEARCH), *[hand_in(f"Send it today. {WRONG}")] * 3))
+    with pytest.raises(Failure, match="gateway.instructions_not_approved"):
+        turn.run()
+    assert [one["whose"] for one in turn.page()["entries"]] == ["message"]
 
 
 def test_a_message_that_comes_during_a_correction_makes_a_new_reply_with_its_own_corrections():
@@ -243,7 +257,9 @@ def test_a_crash_at_any_save_ends_in_the_same_reply_with_no_call_made_twice(pg_s
         pass
 
     def run(cut_at=None, after=False):
-        turn = Turn(in_order(asks(SEARCH), hand_in(WRONG), hand_in(GOOD), hand_in(GOOD)))
+        # Answered by its step, so that the one call that may be made again is answered as it was.
+        answers = {"1": asks(SEARCH), "2": hand_in(WRONG)}
+        turn = Turn(lambda call: answers.get(call["step"].rsplit("/", 1)[1], hand_in(GOOD)))
         turn.write("The notice was on 4 May.")  # read by the first round, beside the first message
         saves, real = [], turn.store.__dict__.copy()
 
@@ -276,8 +292,8 @@ def test_a_crash_at_any_save_ends_in_the_same_reply_with_no_call_made_twice(pg_s
     whole, number = run()
     wanted = [one["words"] for one in whole.page()["entries"]]
     assert wanted[-1] == GOOD
-    # Retain the original save points plus the explicit before/after fence checks.
-    assert number == 4 + 3 * 5 + 8 + 1
+    # Retain the original save points plus the explicit before/after fence checks, and (CR-06) what code found in each of the two hand-ins.
+    assert number == 4 + 3 * 5 + 8 + 1 + 2
     for cut_at in range(1, number + 1):
         for after in (False, True):
             pg_stores.release()  # The preceding trial is finished. Reuse only its emptied test database.

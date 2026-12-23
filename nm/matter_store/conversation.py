@@ -13,8 +13,7 @@ from nm.matter_store.shared import Answer, moment_now, refused, stamp
 from nm.matter_store.turns import Turns
 from nm.shared import clock, identifiers, labels
 from nm.shared.failures import Failure
-from nm.shared.projection import (READINGS, candidate_fingerprint, draft_matches, holds, last_day_problem, open_objections, projection_text,
-                                  reading_lacks, supplied_law, supplied_opened)
+from nm.shared.projection import READINGS, candidate_fingerprint, draft_matches, holds, open_objections, reading_lacks, supplied_law, supplied_opened
 from nm.shared.outward import OMISSION_MARK, clear_projection, safe_title
 
 
@@ -335,20 +334,9 @@ class Conversation(Turns):
             updates.append((issue, row))
         return updates
 
-    def _validate_last_days(self, db: sqlite3.Connection, matter: str, projection: dict, reply_cites: set[str]) -> None:
-        """DR-018 (revised 21 December 2026): each last day named for the board rests on a date and a period that cited sources write in
-        those words, and code's own count gives that very day."""
-        def written_in(label: str, text: str) -> bool:
-            return label in reply_cites and len(text) <= 2000 and self._written_in(db, matter, label, text)
-        lists = [(f"issue {at}", issue["last_days"]) for at, issue in enumerate(projection.get("issues") or [], 1)]
-        for where, days in lists + [("the matter", projection.get("last_days") or [])]:
-            problem = last_day_problem(days, written_in) or next(
-                (f"last day {at}: say plainly what it is for, citing no source in that line" for at, one in enumerate(days, 1)
-                 if not one["purpose"].strip() or any(point.cites or point.misread for point in labels.cited_in(one["purpose"]))), None)
-            if problem:
-                raise Failure("handover.refused", kind="ProjectionInvalid", field="last_days", problem=f"In the list for {where}, {problem}.")
-
     def _validate_projection(self, db: sqlite3.Connection, matter: str, revision: int, words: str, form: str, projection: dict | None) -> None:
+        """What the store holds to for the matter's own sake: whose draft, copy, issue and answer each is. Whether a source is there, and whether a
+        last day comes out, is for code's checks and the independent reader (H24, CR-06)."""
         account = db.execute("SELECT account FROM matter WHERE id=?", (matter,)).fetchone()["account"]
         self._validate_folder_use(db, account, words, projection)
         draft = (projection or {}).get("draft")
@@ -386,15 +374,6 @@ class Conversation(Turns):
             if not asked or asked["whose"] != "question" or not given or given["whose"] != "message":
                 raise _projection_refused("resolutions", "a resolution's question must be a question NM asked and its answer a later message of the advocate's; leave resolutions out when NM asked no question")
             existing[question] = answer
-        reply_cites = {label for point in labels.cited_in(words) for label in point.cites}
-        for point in labels.cited_in(projection_text(projection | {"resolutions": []})):
-            if point.misread or any(label not in reply_cites or self._stands_for(db, matter, label) is None for label in point.cites):
-                raise _projection_refused("projection", "the board fields cite only sources that the response itself cites, by their correct labels in square brackets")
-        self._validate_last_days(db, matter, projection, reply_cites)
-        for issue in projection.get("issues") or []:
-            if not any(label[0] != "X" and self._stands_for(db, matter, label)["points_to"] not in ("NM's reply", "NM's question")
-                       for point in labels.cited_in(issue["standing"]) for label in point.cites):
-                raise _projection_refused("issues", "each issue's standing cites at least one paper, message or law in square brackets, such as [D1.2], not only NM's own replies or issues; a label named without brackets is not a citation")
 
     def _validate_draft(self, db, matter, revision, words, draft):
         if not all(draft[field].strip() for field in ("document", "audience", "instrument", "blanks", "conflicts")):
@@ -470,8 +449,8 @@ class Conversation(Turns):
             if (outward["mode"] == "same") != (copy is None):
                 raise _projection_refused("outward", "an outward copy in mode same gives no words of its own, and in any other shown mode it gives them")
             text = words if copy is None else copy
-            private = {label for point in labels.cited_in(words) for label in point.cites}
-            if not {label for point in labels.cited_in(text) for label in point.cites} <= private:
+            private = {label for point in labels.cited_in(words) for label in point.labels}
+            if not {label for point in labels.cited_in(text) for label in point.labels} <= private:
                 raise _projection_refused("outward", "the outward copy cites only sources that the response cites")
             if self._outward_text(db, matter, text, outward.get("source_names")) != outward.get("rendered"):
                 raise _projection_refused("outward", "the outward copy's rendered text is not what NM renders from its words and source names")
@@ -537,7 +516,8 @@ class Conversation(Turns):
     def _record_review(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int,
                        words: str, form: str, lead_models: list[str], reader: str, setting: str,
                        step: str, mode: str, inspections: list[str], findings: str, supplied: list[str] | None = None,
-                       projection: dict | None = None, outcome: str = "pass", objections: list[dict] | None = None) -> Answer:
+                       projection: dict | None = None, outcome: str = "pass", objections: list[dict] | None = None,
+                       checks: list[dict] | None = None) -> Answer:
         row = self._owned_turn(db, account, turn)
         matter = row["matter"]
         if self._holds(row,hold) and self._registry()["faults"]:
@@ -616,7 +596,8 @@ class Conversation(Turns):
         shown = open_objections(decision)
         evidence = json.dumps({"step": step, "inspections": inspections, "findings": findings, "lead_models": sorted(actual_leads),
                                "mode": mode, "hold": hold, "supplied": sorted(eligible),
-                               **({"objections": shown} if shown else {}), **({"released": True} if released else {})})
+                               **({"objections": shown} if shown else {}), **({"released": True} if released else {}),
+                               **({"checks": checks} if checks else {})})
         receipt = self._key.fingerprint("review", candidate, reader, setting, evidence)
         db.execute("INSERT INTO review_assessment VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                    (receipt, matter, turn, expected_revision, candidate, reader, setting,
@@ -723,7 +704,7 @@ class Conversation(Turns):
             later = labels.read(conflict).number
             answer = self._answer_links(db, matter).get(previous)
             evidence = db.execute("SELECT 1 FROM entry WHERE matter=? AND number=? AND whose='message'", (matter, later)).fetchone()
-            cited = {label for group in labels.cited_in(fields["words"]) for label in group.cites}
+            cited = {label for group in labels.cited_in(fields["words"]) for label in group.labels}
             if not answer or not evidence or not answer < later <= fields["expected_revision"] or not {reopens, conflict} <= cited:
                 raise refused("H27 ask_question", "conflict", "no later cited advocate message reopens an answered question",
                               "Use the existing answer or identify the new conflicting input in the question.")

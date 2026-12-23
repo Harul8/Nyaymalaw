@@ -134,15 +134,20 @@ def test_an_outward_copy_that_asks_for_nothing_of_its_own_is_taken_as_none(mark)
 def test_a_draft_whose_board_changes_still_fail_at_the_last_correction_is_kept_without_them():
     """Live run of 22 December 2026: each correction of a draft put one board change right and got another wrong, and the turn paused
     with a sound draft unsaved. As for an ordinary reply, the last correction keeps the draft and leaves the failing board changes out,
-    saying so; the draft itself is still reviewed and must still pass its own checks."""
+    saying so; the draft itself is still reviewed and must still pass its own checks.
+
+    CR-06 (the owner, 23 December 2026): it is said below the draft, no longer in it ("The proposed matter board changes need further
+    verification.")."""
     instrument = "## Reply to notice\nTo the promoter\nThe instalment demanded is disputed.\nReceipt: [TO CONFIRM]"
     wrong = json.loads(proposed(instrument))
     wrong["projection"]["resolutions"] = [{"question": "M1", "answer": "M1"}]
     wrong["projection"]["next"] = "Send the reply."
     turn = Turn(in_order(*[json.dumps(wrong)] * 3), words="Draft a reply to the promoter's notice.")
     assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 3
-    words = turn.page()["entries"][1]["words"]
-    assert "The proposed matter board changes need further verification." in words and "To the promoter" in words
+    entry = turn.page()["entries"][1]
+    assert "need further verification" not in entry["words"] and "To the promoter" in entry["words"]
+    assert entry["objections"]["checks"] == [{"about": "The matter board", "wrong": "NM could not confirm what this reply would have changed there, so "
+                                                                                    "the board stays as it was."}]
     assert "Send the reply." not in json.dumps(turn.page(), ensure_ascii=False, default=str)
 
 
@@ -152,7 +157,7 @@ def test_a_draft_still_held_when_its_board_changes_fail_before_the_last_correcti
     wrong["projection"]["resolutions"] = [{"question": "M1", "answer": "M1"}]
     turn = Turn(in_order(json.dumps(wrong), proposed(instrument)), words="Draft a reply to the promoter's notice.")
     assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 2
-    assert "need further verification" not in turn.page()["entries"][1]["words"]
+    assert "objections" not in turn.page()["entries"][1]
     assert "In resolutions" in json.dumps(turn.model.given[-1], ensure_ascii=False)
 
 

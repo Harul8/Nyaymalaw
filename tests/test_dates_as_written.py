@@ -8,8 +8,9 @@ from nm.shared.projection import days_as_kept, last_days_counted
 
 
 def counted(start, day, period="fifteen days"):
-    given = {"day": day, "start": {"text": start, "source": "M1"}, "period": {"text": period, "source": "M2"}, "purpose": "Reply"}
-    return last_days_counted([given], lambda label, text: True)
+    """The day and its working where code's own count comes to it, and None where it does not or cannot."""
+    [one] = last_days_counted([{"day": day, "start": {"text": start, "source": "M1"}, "period": {"text": period, "source": "M2"}, "purpose": "Reply"}])
+    return None if one.gives or one.doubt else [(day, one.working)]
 
 
 @pytest.mark.parametrize("start,day,period,first", [

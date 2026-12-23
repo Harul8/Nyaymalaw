@@ -8,7 +8,7 @@ from __future__ import annotations
 from nm.authority_sources.cards import ADMISSION_FIELDS, ADMISSION_RESULT, SUPPLIED_PASSAGE
 from nm.shared.folder_style import PURPOSES, STYLE
 from nm.shared.feedback import FEEDBACK_PROJECTION
-from nm.shared.projection import OBJECTION, OBJECTIONS
+from nm.shared.projection import CHECKS_LEFT, OBJECTION, OBJECTIONS
 from nm.shared.cards import (Card, Task, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
                              required, step_name, whole_number, words, written_as, yes_or_no)
 
@@ -207,10 +207,17 @@ H23 = Card(
          "basis": optional(words(), "the recorded limited basis of supplied admission"),
          "version_digest": optional(fingerprint(), "the exact cleared original digest"),
          "readings": optional(many(words()), "what a place on this page, or in this recording, may also say (CR-05)"),
+         "read_by_model": optional(yes_or_no(), "whether a model read these words from a picture or a recording, and nobody typed them there (CR-06)"),
          "translation": optional(TRANSLATION, "the current English rendering of this original"),
          "reading_status": optional(one_of("read", "uncertain", "unread"), "original reading qualification"),
          "submitted_revision": optional(whole_number(1), "advocate revision in which this paper was submitted"),
      }),
+     "where_written": Task("Finds each original of this matter that writes the words given: a message of the advocate's, a page of their papers, or a "
+                           "passage opened in the library (CR-06).", takes={
+         "account": _account, "matter": _matter, "texts": required(many(words()), "the words to look for, each on its own"),
+     }, gives={"found": required(many(many(label("M", "D", "P", "J", "S"))), "for each of them in turn, every original that writes it"),
+               "runs_over": required(many(yes_or_no()), "for each of them in turn, whether it is in none, and can begin in one page or paragraph and "
+                                                        "go on in the next")}),
      "admit_supplied": Task("Records qualification against cleared originals and the exact scoped proof.",
                             ADMISSION_FIELDS, ADMISSION_RESULT),
      "supplied_current": Task("Lists current supplied qualifications separately from the held library.",
@@ -235,7 +242,7 @@ H23 = Card(
          "revision": required(whole_number(), "current inbox revision"),
          "label": required(label("C"), "calculation reference"),
      }, gives={"current": required(yes_or_no(), "this lead actually inspected the current calculation")})},
-    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=5)
+    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=6)
 
 H45 = Card(
     "H45", "Save a translation rereading", "matter store", "paper reader and runner",
@@ -517,8 +524,9 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
              fault_held=optional(yes_or_no(),"withdrawn contributor: earlier work needs review"),
              objections=optional(group(points=required(many(OBJECTION), "the independent reading's objections, faults and points to add"),
                                        open=optional(yes_or_no(), "shown after the last reading with these still open (DR-047)"),
+                                       checks=CHECKS_LEFT,
                                        acknowledged=optional(yes_or_no(), "the advocate has acknowledged its open faults")),
-                                 "what the independent reading raised that the reply was shown with"),
+                                 "what the independent reading raised that the reply was shown with, and what code's own checks were still certain of"),
              cites=required(many(group(label=required(label("M", "P", "J", "X", "C", "D", "S"), "the label"),
                                        called=required(words(), "where it points, as it is named to a reader"))),
                             "what a reply of NM's cites, each once"))), "the entries, in order"),
@@ -568,12 +576,14 @@ BOARD = group(
                                earlier=required(yes_or_no(), "later input requires renewed checks"),
                                priority=optional(whole_number(1), "checked priority"))), "checked current or closed issues"),
     situation=optional(SITUATION, "latest recorded situation"),
-    last_days=required(many(group(day=required(words(), "the last day, which code's own count agreed"),
+    last_days=required(many(group(day=required(words(), "the last day, as the reply gives it"),
                                   purpose=required(words(), "what it is for"),
                                   working=required(words(), "how it was counted, plainly"),
+                                  counted=optional(words(), "the day that code's own count gives, where that is another one: this one is then wrong (CR-06)"),
+                                  unconfirmed=optional(yes_or_no(), "code was certain that what this day is counted from is not there (CR-06)"),
                                   reply=required(whole_number(1), "the reply that named it"),
                                   start=optional(whole_number(1), "where the starting date is written: its place among that reply's sources"),
-                                  period=required(whole_number(1), "where the period is written: its place among that reply's sources"),
+                                  period=optional(whole_number(1), "where the period is written: its place among that reply's sources"),
                                   earlier=required(yes_or_no(), "later input requires renewed checks"),
                                   issue=optional(words(), "the issue it belongs to; none for the whole matter"))),
                        "last days that still hold, nearest first (DR-018)"),
@@ -605,7 +615,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=11)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=12)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),
@@ -653,7 +663,7 @@ STANDING_STATUS = group(state=required(one_of("none","current","pending","comple
     notice=optional(words(), "checked side notice or pending reason"),export_ready=optional(yes_or_no(),"current separately checked comparison file"))
 
 # DR-018, as the owner revised it on 21 December 2026: the lead names each last day that still holds, with the date it counts from and
-# the period, each copied exactly from a cited source. Code reads both, counts again, and refuses a last day its own count does not give.
+# the period, each copied exactly from its source. Code reads both and counts again (CR-06: nm/checks/reply.py).
 _QUOTED = lambda means: group(text=required(words(), means + ", copied exactly as the source writes it"),
                               source=required(label("M", "D", "P", "J", "S"), "the source that says so, cited in the response too"))
 LAST_DAY = group(day=required(written_as("a date written YYYY-MM-DD", r"\d{4}-\d{2}-\d{2}"), "the last day"),
@@ -764,8 +774,9 @@ H68 = Card(
         "projection": CHECKED_PROJECTION,
         "outcome": required(one_of("pass", "hold"), "the reader's own outcome"),
         "objections": OBJECTIONS,
+        "checks": CHECKS_LEFT,
     }, gives={"receipt": required(fingerprint(), "scoped assessment receipt")})},
-    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=7)
+    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=8)
 
 H28 = Card(
     "H28", "Save a step", "matter store", "the engine and the turn runner",
@@ -999,7 +1010,8 @@ BOARD_NOTE_FIELDS = dict(
                    "where the board can show it comes from"),
     last_day=optional(LAST_DAY, "with a last day only: its day, with the date it counts from and the period, each quoted exactly, which "
                                 "code counts again"))
-BOARD_NOTE = group(entry=required(whole_number(1), "the entry's place among this turn's entries"), **BOARD_NOTE_FIELDS)
+BOARD_NOTE = group(entry=required(whole_number(1), "the entry's place among this turn's entries"), **BOARD_NOTE_FIELDS,
+                   doubt=optional(words(), "what code could not check of it"))
 H90 = Card(
     "H90", "Put on the board", "matter store", "the lead, as a tool",
     "Put what the papers show (a party, a paper, a key date or amount, a fact), a dispute, or a last day on the matter board while you "
@@ -1010,10 +1022,12 @@ H90 = Card(
         takes={"account": _account, "turn": _turn, "hold": _hold, **BOARD_NOTE_FIELDS,
                "instead_of": optional(whole_number(1), "the place of an earlier entry of this turn's that this one corrects and replaces; "
                                                        "leave it out for a new entry")},
-        gives={"put": required(whole_number(1), "the entry's place among this turn's entries")}),
+        gives={"put": optional(whole_number(1), "the entry's place among this turn's entries; none where nothing was put up"),
+               "source": optional(label("M", "D", "P", "J", "S"), "the source that writes the words, where it is not the one named (CR-06)"),
+               "wrong": optional(words(), "what code is certain is wrong with it, for which nothing was put up")}),
      "notes_on_board": Task("This turn's entries put on the board, for the independent reading.",
         takes={"account": _account, "turn": _turn},
         gives={"notes": required(many(BOARD_NOTE), "in the order they were put")})},
-    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=2)
+    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=3)
 
 ALL = (H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)

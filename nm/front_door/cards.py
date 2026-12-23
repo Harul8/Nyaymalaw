@@ -10,6 +10,7 @@ from nm.front_door.security import ACTIONS
 from nm.gateway.cards import PROVIDERS
 from nm.matter_store.cards import (H7, H42, PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS,
                                   TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_LINE, BOARD, DELETION_STATUS, H8)
+from nm.shared.projection import CHECKS_LEFT
 from nm.shared.cards import (Card, Task, either, fingerprint, group, identifier, many, moment, one_of, optional, required, whole_number, words,
                              written_as, yes_or_no)
 
@@ -179,6 +180,7 @@ _entry = {
     "objections": optional(group(points=required(many(group(weight=required(one_of("must fix", "should add"), "red or amber"),
                                                             about=required(words(), "what it concerns"),
                                                             wrong=required(words(), "what is wrong or missing"))), "the points"),
+                                 checks=CHECKS_LEFT,
                                  open=optional(yes_or_no(), "shown after the last reading with these open"),
                                  acknowledged=optional(yes_or_no(), "open faults acknowledged")),
                            "what NM's independent reading raised with this reply (DR-047)"),
@@ -220,7 +222,7 @@ H65 = Card(
           {**READ_SCOPE, "number": required(whole_number(1), "saved conversation item"),
            "source": required(whole_number(1), "its cited source")},
           H7.tasks["passage_in_view"].gives)},
-    failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES, side_effects="None", bound=1, version=7)
+    failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES, side_effects="None", bound=1, version=8)
 
 H53 = Card("H53", "Local dictation evaluation", "front door", "web page",
            "Return a scoped offline reading draft before any submission.",

@@ -81,11 +81,11 @@ class Feedback:
         context = [self._unlock(one["words"],matter,"entry",one["number"],"words")
                    for one in db.execute("SELECT number,words FROM entry WHERE matter=? AND whose='message' ORDER BY number",(matter,))]
         context.append(original)
-        relevant = {label for point in labels.cited_in(original) for label in point.cites}
+        relevant = {label for point in labels.cited_in(original) for label in point.labels}
         relevant.update(one["source"] for one in protection)
         for label in sorted(relevant):
-            found = self._stands_for(db,matter,label)
-            if found and found.get("words") and not found.get("unavailable"):
+            found = self._to_open(db,matter,label)
+            if found and found.get("words"):
                 context.append(f"Original {label}: {found['words']}")
         papers=self._paper_pages(db,account=account,matter=matter)
         if papers.get("waiting"):

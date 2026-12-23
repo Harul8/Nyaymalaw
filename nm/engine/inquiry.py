@@ -7,7 +7,7 @@ from dataclasses import asdict, replace
 from typing import Any
 
 from nm import records
-from nm.engine.tools import Answer
+from nm.engine.tools import HANDED_BACK, Answer
 from nm.paper_reader import put_right, read_by_model
 from nm.shared.failures import Failure
 
@@ -192,6 +192,9 @@ class Inquiry:
         self.latest: dict[tuple[str, str], Answer] = {}
 
     def remember(self, tool: str, given: str, revision: int, answer: Answer) -> None:
+        if answer.status == HANDED_BACK:
+            # Nothing was looked for. The very same can be asked next, and the research lacks nothing by it.
+            return
         key = question(tool, given)
         self.attempts.setdefault((*key, revision), []).append(answer)
         self.latest[key] = answer

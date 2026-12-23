@@ -3,13 +3,16 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
 
 from nm import records
 from nm.matter_store.cards import H23, PAPER_FAILURES
 from nm.matter_store.shared import Answer, Shared, moment_now, refused, stamp
+from nm.paper_reader import read_by_model
 from nm.shared import labels
 from nm.shared.failures import Failure
-from nm.shared.projection import candidate_fingerprint, written_word_for_word
+from nm.shared.projection import candidate_fingerprint
+from nm.shared.wording import Wording, runs_over, wordings, writes
 
 SUPPLIED = "supplied-v1"
 
@@ -20,6 +23,7 @@ class Labels(Shared):
         self.give_out = self._writes(H23, "give_out", self._give_out)
         self.name_dispute = self._writes(H23, "name_dispute", self._name_dispute)
         self.resolve = self._reads(H23, "resolve", self._resolve)
+        self.where_written = self._reads(H23, "where_written", self._where_written)
         self.shown = self._writes(H23, "shown", self._shown)
         self.save_calculation = self._writes(H23, "save_calculation", self._save_calculation)
         self.calculation_current = self._reads(H23, "calculation_current", self._calculation_current)
@@ -256,8 +260,8 @@ class Labels(Shared):
         return {"M": self._an_entry, "X": self._a_dispute, "D": self._paper_label}.get(one.kind, self._a_passage)(db, matter, one)
 
     def _written_in(self, db: sqlite3.Connection, matter: str, label: str, text: str) -> bool:
-        """Whether an original source of this matter writes these exact words. What NM itself said is no source, and neither is an original
-        that could not be read."""
+        """Whether an original source of this matter writes these words. What NM itself said is no source, and neither is an original that
+        could not be read."""
         try:
             source = self._stands_for(db, matter, label)
         except Failure as failure:
@@ -265,7 +269,41 @@ class Labels(Shared):
                 raise
             return False
         return bool(source and text.strip() and source["points_to"] not in ("NM's reply", "NM's question", "a dispute", "NM's checked arithmetic")
-                    and written_word_for_word(text, source["words"]))
+                    and writes(source, text))
+
+    def _is_typed(self, db: sqlite3.Connection, matter: str, label: str) -> bool:
+        """Whether code can hold this source to its words: it is no reading of a picture or a recording, and no translation."""
+        try:
+            source = self._stands_for(db, matter, label)
+        except Failure as failure:
+            if failure.code not in PAPER_FAILURES:
+                raise
+            return False
+        return not (source and (source.get("read_by_model") or source.get("translation")))
+
+    def _where_written(self, db: sqlite3.Connection, *, account: str, matter: str, texts: list[str]) -> Answer:
+        self._owned(db, account, matter)
+        sources = {label: [Wording(one) for one in wordings(source)] for label, source in self._every_original(db, matter)}
+        found = [[label for label, wording in sources.items() if any(one.writes(text) for one in wording)] for text in texts]
+        next_to = [(wording[0], sources[after][0]) for label, wording in sources.items() if (after := str(labels.following(labels.read(label)))) in sources]
+        return {"found": found, "runs_over": [not places and any(runs_over(*two, text) for two in next_to) for places, text in zip(found, texts, strict=True)]}
+
+    def _every_original(self, db: sqlite3.Connection, matter: str) -> Iterator[tuple[str, Answer]]:
+        """All that NM was given in this matter or opened in the library, each by its label. What NM itself said is no original."""
+        for row in db.execute("SELECT number,words FROM entry WHERE matter=? AND whose='message' ORDER BY number", (matter,)):
+            yield f"M{row['number']}", {"words": self._unlock(row["words"], matter, "entry", row["number"], "words")}
+        for row in db.execute("SELECT id,account,packet FROM paper_intake WHERE matter=? AND state='submitted' ORDER BY order_no", (matter,)):
+            try:
+                pages = self._current_paper(row, row["account"], matter)["pages"]
+            except Failure as failure:
+                if failure.code not in PAPER_FAILURES:
+                    raise
+                records.record_failure(failure, part="matter store")
+                continue
+            yield from ((page["anchor"], self._page_words(page)) for page in pages)
+        for row in db.execute("SELECT kind,number,place,words FROM passage WHERE matter=? AND kind<>'C' ORDER BY kind,number,place", (matter,)):
+            yield (str(labels.Label(row["kind"], row["number"], row["place"] or None)),
+                   {"words": self._unlock(row["words"], matter, "passage", row["kind"], row["number"], row["place"], "words")})
 
     def _an_entry(self, db: sqlite3.Connection, matter: str, one: labels.Label) -> Answer | None:
         row = db.execute("SELECT whose, words FROM entry WHERE matter = ? AND number = ?", (matter, one.number)).fetchone()
@@ -293,9 +331,11 @@ class Labels(Shared):
                                       (matter, metadata["paper"])).fetchone()
                 try:
                     paper = self._current_paper(original, original["account"], matter) if original else None
-                    historical = not paper or paper["clearance"]["digest"] != metadata["digest"] or not any(
-                        # CR-05: a page may since have been found to say something else.
-                        page["anchor"] == metadata["locations"][one.place] and source["words"] in page["text"] for page in paper["pages"])
+                    page = next((page for page in paper["pages"] if page["anchor"] == metadata["locations"][one.place]), None) if paper else None
+                    # CR-05: a page may since have been found to say something else.
+                    historical = not page or paper["clearance"]["digest"] != metadata["digest"] or source["words"] not in page["text"]
+                    if page and read_by_model(page):
+                        source["read_by_model"] = True
                 except Failure as failure:
                     if failure.code not in PAPER_FAILURES:
                         raise

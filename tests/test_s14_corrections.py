@@ -210,20 +210,23 @@ def test_st14_invalid_question_resolution_refused_before_reader_assignment():
         with pytest.raises(Failure, match="handover.refused") as held:
             turn.store.assign_review(**common, projection={"resolutions": [link]})
         assert held.value.kind == "ProjectionInvalid"
-    for source in ("M1", "M99"):
-        with pytest.raises(Failure, match="handover.refused") as held:
-            turn.store.assign_review(**common, projection={"issues": [{"name": "Desk", "state": "current", "priority": 1,
-                                                                        "standing": f"Still disputed [{source}].", "last_days": []}]})
-        assert held.value.kind == "ProjectionInvalid"
+    # CR-06 (the owner, 23 December 2026): code's checks look up what the board names, as they do for the reply, and say what is wrong with it. A
+    # source that the reply does not name as well was refused here before, and is not now.
+    for source, certain in (("M1", 0), ("M99", 1)):
+        board = {"issues": [{"name": "Desk", "state": "current", "priority": 1, "standing": f"Still disputed [{source}].", "last_days": []}]}
+        found = Checks(turn.store).check_board(account=turn.account, matter=turn.matter, turn=turn.turn, revision=3, board=board)
+        assert [one["about"] for one in found["faults"]] == ["[M99]"] * certain and found["doubts"] == []
     assert turn.store.list(account=turn.account)["matters"][0]["question_waiting"]
 
 
 def test_st14_dr018_a_last_day_is_counted_again_by_code_from_its_cited_words():
     """DR-018, as the owner revised it on 21 December 2026: the lead names each last day with the date it counts from and the period,
-    each in the exact words of a cited source, or after an earlier last day in the same list. Code reads both, counts again, and refuses
-    a last day its own count does not give. Each wrong way is refused before review, with a reason for the lead that names the place
-    and never the matter's words; the right way is accepted. A source's lines wrap where its page ends, so the exact words may run over
-    a line break (found in the live run of 21 December 2026)."""
+    each in the exact words of a source, or after an earlier last day in the same list. Code reads both and counts again. A source's lines
+    wrap where its page ends, so the exact words may run over a line break (found in the live run of 21 December 2026).
+
+    CR-06 (C2 to C4, the owner, 23 December 2026) governs what follows. Before it the matter store refused every wrong way before the review. Now
+    code's checks say what is wrong with each: the lead is told of what is certain, words that nothing given to NM writes and a day that the count
+    does not come to, and the independent reader of what code cannot tell. What was refused for its form alone is let through."""
     words = ("When is the reply due? The courier delivered our notice on 5\nApril 2026. The contract says the reply is due within "
              "ten\r\ndays of receipt, and any complaint must be filed within one month after that.")
     turn = Turn(in_order(hand_in("Unused synthetic answer.")), words=words)
@@ -236,30 +239,30 @@ def test_st14_dr018_a_last_day_is_counted_again_by_code_from_its_cited_words():
     right = {"day": "2026-04-15", "start": {"text": "5 April 2026", "source": "M1"}, "period": {"text": "ten days", "source": "M1"},
              "purpose": "Send the reply"}
     after = {"day": "2026-05-16", "after": 1, "period": {"text": "one month", "source": "M1"}, "purpose": "File the complaint"}
-    refused = (
-        ("The reply is due soon [M3].", [right]),                                     # its sources are not cited by the reply
-        (cited, [right | {"day": "2026-04-16"}]),                                     # not the day code counts
-        (cited, [right | {"start": {"text": "6 April 2026", "source": "M1"}}]),       # the source does not write that date
-        (cited, [right | {"period": {"text": "eleven days", "source": "M1"}}]),       # nor that period
-        (cited, [right | {"period": {"text": "within", "source": "M1"}}]),            # words that give no period
-        (cited, [right | {"after": 1}]),                                              # both a date and an earlier last day
-        (cited, [{key: value for key, value in right.items() if key != "start"}]),    # neither
-        (cited, [right, after | {"after": 2}]),                                       # not an earlier entry
-        (cited, [right, after | {"day": "2026-05-15"}]),                              # a month counted from the wrong day
-        (cited, [right | {"purpose": "Send the reply [M1]"}]),                        # a label in the purpose
-        (cited, [right | {"purpose": "  "}]),
-        ("The reply is due by 15 April 2026 [M2], as you said [M1].",                 # NM's own earlier reply is not a source
-         [right | {"start": {"text": "15 April 2026", "source": "M2"}, "period": {"text": "ten days", "source": "M1"},
-                   "day": "2026-04-25"}]),
+    nowhere, uncounted = "in nothing that you have been given", "NM's own count could not check this day"
+    found = (
+        ([right], None, ""),
+        ([right | {"day": "2026-04-16"}], "faults", "It gives 15 April 2026"),                                   # not the day code counts
+        ([right | {"start": {"text": "6 April 2026", "source": "M1"}}], "faults", nowhere),                      # nothing writes that date
+        ([right | {"period": {"text": "eleven days", "source": "M1"}}], "faults", nowhere),                      # nor that period
+        ([right | {"period": {"text": "within", "source": "M1"}}], "doubts", uncounted),                         # words that give no period
+        ([right | {"after": 1}], None, ""),                                                                      # both a date and an earlier last day
+        ([{key: value for key, value in right.items() if key != "start"}], "doubts", uncounted),                 # neither
+        ([right, after | {"after": 2}], "doubts", uncounted),                                                    # not an earlier entry
+        ([right, after | {"day": "2026-05-15"}], "faults", "It gives 16 May 2026"),                              # a month counted from the wrong day
+        ([right | {"purpose": "Send the reply [M1]"}], None, ""),                                                # the label is left out where it is shown
+        ([right | {"purpose": "  "}], "doubts", "It is not said what this last day is for."),
+        ([right | {"start": {"text": "15 April 2026", "source": "M2"}, "day": "2026-04-25"}], "faults", nowhere),  # NM's own earlier reply is no source
+        ([right | {"start": {"text": "5 April 2026", "source": "M3"}}], "doubts", "They are in M1."),            # another source writes them
     )
-    for said, days in refused:
-        for projection in ({"last_days": days}, {"issues": [{"name": "Reply period", "state": "current", "priority": 1,
-                                                             "standing": "Receipt given [M1].", "last_days": days}]}):
-            with pytest.raises(Failure, match="handover.refused") as held:
-                turn.store.assign_review(**common, words=said, projection=projection)
-            assert held.value.kind == "ProjectionInvalid", projection
-            if said == cited:
-                assert held.value.problem.startswith("In the list for ") and "April" not in held.value.problem, held.value.problem
+    checks, whose = Checks(turn.store), dict(account=turn.account, matter=turn.matter, turn=turn.turn, revision=3)
+    for days, kind, said in found:
+        for board in ({"last_days": days}, {"issues": [{"name": "Reply period", "state": "current", "priority": 1,
+                                                        "standing": "Receipt given [M1].", "last_days": days}]}):
+            looked = checks.check_board(**whose, board=board)
+            assert [name for name in ("faults", "doubts") if looked[name]] == ([kind] if kind else []), (days, looked)
+            assert not kind or any(said in one["wrong"] for one in looked[kind]), looked
+            assert all(one["told"]["about"].startswith("Last day ") and "[M" not in one["told"]["wrong"] for one in looked["faults"])
     with pytest.raises(Failure):
         turn.store.assign_review(**common, words=cited, projection={"issues": [{"name": "Reply period", "state": "current",
                                                                                "priority": 1, "standing": "Receipt given [M1]."}]})

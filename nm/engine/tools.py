@@ -20,6 +20,9 @@ from nm.shared.failures import Failure
 from nm.shared.projection import days_as_kept
 from nm.shared.web_discovery import LIMITATION
 
+#: The status of a request that was not taken up, because the words it was asked for from have changed since (CR-06).
+HANDED_BACK = "handed back"
+
 #: What code puts in itself, and tells no model.
 _OURS = ("account", "matter", "turn", "hold", "step", "expected_revision")
 
@@ -123,7 +126,8 @@ class Tools:
         if one.card is H45:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
         if one.card is H90:
-            return Answer(one.told(asked, answer), (), True, "complete")
+            return (Answer("Nothing was put on the board. " + answer["wrong"], status="refused", gaps=("the entry did not pass NM's checks",))
+                    if answer.get("wrong") else Answer(one.told(asked, answer), (), True, "complete"))
         if one.card is H50:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
         if one.card is H22:
@@ -145,7 +149,7 @@ class Tools:
 
 def _put(asked: dict[str, Any], answer: dict[str, Any]) -> str:
     return (f"On the board as entry {answer['put']} of this turn, marked not yet reviewed until your reviewed reply is saved: "
-            f"{asked['words']}")
+            f"{asked['words']}" + (f"\nThe words you copied are in {answer['source']}, and the entry names that." if answer.get("source") else ""))
 
 
 def _rendering(asked: dict[str, Any], answer: dict[str, Any]) -> str:

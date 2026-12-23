@@ -59,6 +59,12 @@ def label(*kinds: str) -> Kind:
     return _kind("a label of " + " or ".join(labels.KINDS[kind] for kind in kinds), fits)
 
 
+def named_by_label(*kinds: str) -> Kind:
+    """What names one or more sources by such labels, alone or among other words. Who receives it finds there the one it needs."""
+    alone = label(*kinds)
+    return _kind(alone.says, lambda value: isinstance(value, str) and any(alone.problem(one) is None for one in labels.named_in(value)))
+
+
 def one_of(*options: str) -> Kind:
     return _kind("one of: " + ", ".join(options), lambda value: isinstance(value, str) and value in options, enum=list(options))
 

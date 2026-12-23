@@ -255,6 +255,7 @@ body.in-folder #send-told, body.in-folder #write-notice, body.in-folder #connect
 .dispute-marks { color: var(--ink-soft); font-size: .82rem; }
 .board-last-days li { padding: .5rem .75rem; border-left: 3px solid var(--brass, #B08A3E); background: #FFFFFF; }
 .last-day-working { margin: .2rem 0; font-size: .875rem; color: #57606A; }
+.last-day-doubted { color: var(--red); font-weight: 600; }
 /* The panes beside the conversation start just below the top bar, however many lines its links take (set by nm.js). */
 body { --top: 3.9rem; }
 body.top-mid { --top: 7rem; }

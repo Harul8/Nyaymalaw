@@ -92,18 +92,23 @@ def test_s15_native_linked_translation_versions_and_exact_quotes(tmp_path):
         assert all(page["translation"]["revision"] == 1 and page["translation"]["reader"] == "invented-language-reader" for page in pages)
         assert pages[0]["start_frame"] == 0 and pages[0]["end_frame"] == RATE
         checks = Checks(case.store)
-        def faults(words):
-            return checks.check(**whose, words=words)["faults"]
-        assert not faults(_pair(HINDI, "I went on 5 June."))
+        def doubts(words):
+            # CR-06 (C4, the owner, 23 December 2026): what NM itself read from a recording, and its own translation, is never certain either way.
+            # Each of these was a fault before, and went back to the lead. Now the independent reader is told of it.
+            checked = checks.check(**whose, words=words)
+            assert checked["faults"] == []
+            return [one["about"] for one in checked["doubts"]]
+        assert not doubts(_pair(HINDI, "I went on 5 June."))
         for wrong in ('"I went on 5 June." [D1.1].',
                       f'"{HINDI}" [D1.1], "I went on 5 June." [D1.1].',
                       _pair(HINDI, "I went on 7 June."),
                       _pair(TELUGU, "The return visit is in June.", "D1.2"),
                       _pair(URDU, "I went on 5 June.", "D1.3"),
                       _pair(AMBIGUOUS, "Appear on 7 June.", "D1.4")):
-            assert faults(wrong), wrong
-        assert not faults("The NM translation leaves the return day uncertain [D1.2].")
-        assert faults("The NM translation establishes 7 June [D1.2].")
+            assert doubts(wrong), wrong
+        # The reader is told of every use of a reading that is itself uncertain. Code no longer looks for the word "uncertain" beside it.
+        assert doubts("The NM translation leaves the return day uncertain [D1.2].") == ["[D1.2]"]
+        assert doubts("The NM translation establishes 7 June [D1.2].") == ["[D1.2]"]
         initial = pages[0]["translation"]
         change = case.store.send(**whose, expected_revision=1, request=_request(),
                                  words="I went on 5 June. Here 'went' means attended the desk; the return date was 7 June.")
@@ -143,11 +148,11 @@ def test_s15_native_linked_translation_versions_and_exact_quotes(tmp_path):
         assert after[0]["translation"]["revision"] == int(change["entry"][1:])
         assert after[0]["prior_translations"] == [initial]
         assert after[1]["translation"] == pages[1]["translation"]  # the advocate's assertion is separate evidence
-        assert not faults(_pair(HINDI, "I attended on 5 June."))
-        assert faults(_pair(HINDI, "I went on 5 June."))
-        assert faults(f'"I went on 5 June." [D1.1, {change["entry"]}].')
-        assert not faults(f'The advocate said "I went on 5 June." [{change["entry"]}].')
-        assert not faults(f"The advocate confirmed 7 June [{change['entry']}]. The NM translation remains uncertain [D1.2].")
+        assert not doubts(_pair(HINDI, "I attended on 5 June."))
+        assert doubts(_pair(HINDI, "I went on 5 June."))
+        assert doubts(f'"I went on 5 June." [D1.1, {change["entry"]}].')
+        assert not doubts(f'The advocate said "I went on 5 June." [{change["entry"]}].')
+        assert doubts(f"The advocate confirmed 7 June [{change['entry']}]. The NM translation remains uncertain [D1.2].") == ["[D1.2]"]
         assert len(case.store.conversation(**whose)["entries"]) == 2
         # A newer advocate message can arrive after H45 committed but before
         # H28 recorded the tool's completion. An old live step cannot revive
@@ -195,7 +200,9 @@ def test_s15_absent_or_ineligible_translation_is_held(tmp_path):
         first = case.store.paper_originals(**whose)["papers"][0]["pages"][0]
         assert first["translation"]["status"] == "unread" and first["translation"]["english"] == ""
         assert first["translation"]["language"] == "unestablished" and first["text"] == HINDI
-        assert Checks(case.store).check(**whose, words=f'"{HINDI}" [D1.1].')["faults"]
+        # CR-06: a doubt, for the independent reader. Before, a fault.
+        checked = Checks(case.store).check(**whose, words=f'"{HINDI}" [D1.1].')
+        assert checked["faults"] == [] and [one["about"] for one in checked["doubts"]] == ["[D1.1]"]
         assert "A qualified English rendering is unavailable" in originals(case.store, whose)[0]
 
 
@@ -204,10 +211,14 @@ def test_s15_fact_never_ends_at_previous_nm_output():
     turn.run()
     whose = dict(account=turn.account, matter=turn.matter)
     checks = Checks(turn.store)
-    assert checks.check(**whose, words="Receipt occurred on 5 June [M2].")["faults"]
-    assert not checks.check(**whose, words='Earlier NM response: "The previously assumed receipt was 5 June." [M2].')["faults"]
+    # CR-06 (C1): whether an earlier reply is named as proof, or only as what NM said, takes a reading. The independent reader is told of each. Before,
+    # the words around the label decided, and the first of these went back to the lead.
+    for words in ("Receipt occurred on 5 June [M2].", 'Earlier NM response: "The previously assumed receipt was 5 June." [M2].'):
+        checked = checks.check(**whose, words=words)
+        assert checked["faults"] == [] and "is no evidence of a fact" in checked["doubts"][0]["wrong"]
     clarification = turn.write("The actual register says 7 June.")
-    assert not checks.check(**whose, words=f"The advocate says 7 June [{clarification['entry']}].")["faults"]
+    checked = checks.check(**whose, words=f"The advocate says 7 June [{clarification['entry']}].")
+    assert checked["faults"] == checked["doubts"] == []
 
 
 def _reader(store, lead, reviewer):

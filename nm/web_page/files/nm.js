@@ -196,17 +196,19 @@ function showEntry(entry) {
       if (entry.draft.previous) whose.append(" · ", boardLink(`Open draft M${entry.draft.previous}`, entry.draft.previous));
     }
     reply.append(laidOut(entry.words, entry.sources, (source, button) => read(entry.number, source, button)));
-    // DR-047: what NM's independent reading raised and the reply was shown with, below the reply (the owner's word, 23 December 2026). A
-    // draft with a fault still open is not to be sent, and is neither copied nor downloaded until the advocate says they have read the red
-    // points.
+    // DR-047: what NM's independent reading raised and the reply was shown with, below the reply (the owner's word, 23 December 2026), and
+    // what NM's own checks could not confirm (CR-06). A draft with a fault still open is not to be sent, and is neither copied nor downloaded
+    // until the advocate says they have read the red points.
     const objections = entry.objections, faults = (objections?.points || []).filter((point) => point.weight === "must fix");
-    const heldCopy = Boolean(entry.draft && objections?.open && faults.length && !objections.acknowledged);
+    const openFaults = Boolean(objections?.checks?.length || (objections?.open && faults.length));
+    const heldCopy = Boolean(entry.draft && openFaults && !objections.acknowledged);
     if (heldCopy) {
       reply.classList.add("held-copy");
       reply.addEventListener("copy", (event) => event.preventDefault());
     }
     one.append(whose, reply);
-    if (objections) one.append(objectionsShown(entry, objections, faults, heldCopy));
+    if (objections?.checks?.length) one.append(checksShown(objections.checks, heldCopy));
+    if (objections?.points.length) one.append(objectionsShown(entry, objections, faults, heldCopy));
     if (heldCopy) {
       const status = made("p", "", "told");
       status.setAttribute("role", "status");
@@ -272,6 +274,19 @@ function showEntry(entry) {
     }
   }
   at("conversation").append(one);
+}
+
+// CR-06: what NM's own checks are certain of and could not get put right. The reply above is whole; each point says what in it is meant.
+function checksShown(checks, heldCopy) {
+  const block = made("div", undefined, heldCopy ? "objections checks held" : "objections checks"), items = made("ul", undefined, "fault");
+  block.setAttribute("role", "note");
+  for (const one of checks) {
+    const item = made("li");
+    item.append(made("strong", /[.?!:]["”']?$/.test(one.about) ? one.about : one.about + "."), " " + one.wrong);
+    items.append(item);
+  }
+  block.append(made("p", "NM's own checks could not confirm these points. Check them before you rely on them:", "objections-heading fault"), items);
+  return block;
 }
 
 function objectionsShown(entry, objections, faults, heldCopy) {
@@ -370,8 +385,12 @@ function showBoard(board) {
   const today = new Date().toISOString().slice(0, 10);
   section("Last days that hold", (board.last_days ?? []).map(one => {
     const row = made("li", undefined, "last-day");
-    const day = new Date(one.day + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-    row.append(made("strong", day), " · " + one.purpose);
+    const inWords = (day) => new Date(day + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    row.append(made("strong", inWords(one.day)));
+    // CR-06: a wrong last day is marked beside the date itself, and not only below the reply.
+    if (one.counted || one.unconfirmed) row.append(" ", made("span", (one.counted ? `NM's own count gives ${inWords(one.counted)}.` : "NM's own checks could not confirm what this date rests on.")
+      + " Check this date before you rely on it.", "last-day-doubted"));
+    row.append(" · " + one.purpose);
     const marks = [one.issue ?? "Whole matter"];
     if (one.day < today) marks.push("Passed");
     if (one.earlier) marks.push("Earlier; later input needs review");

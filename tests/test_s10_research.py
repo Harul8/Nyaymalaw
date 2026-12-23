@@ -212,9 +212,12 @@ def test_s7_return_h44_media_uncertainty_reaches_both_model_roles(tmp_path):
                    for item in material)
         words = 'The witness said "I said the seventh." [D1.2].\n\nThe unclear interval proves a particular speaker [D1.3].'
         checked = Checks(case.store).check(**about, words=words)
-        assert len(checked["faults"]) == 1 and "unavailable as exact evidence" in checked["faults"][0]["wrong"]
+        # CR-06 (C4, the owner, 23 December 2026): code cannot tell what an uncertain reading bears out. The independent reader is told; before,
+        # the lead was sent back, and the point was taken out of the reply.
+        assert checked["faults"] == [] and [one["about"] for one in checked["doubts"]] == ["[D1.3]"]
+        assert "The reading of this original is uncertain" in checked["doubts"][0]["wrong"]
         withheld = Checks(case.store).withhold(**about, words=words)
-        assert withheld["withheld"] == 1 and "[D1.2]" in withheld["words"] and "[D1.3]" not in withheld["words"]
+        assert withheld == {"withheld": 0, "words": words}
 
 
 def _upload(page, data, name, what):

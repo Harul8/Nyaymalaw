@@ -249,29 +249,37 @@ def test_s14_dr018_last_days_that_hold_show_with_their_working(tmp_path, width, 
             context.close()
 
 
-def test_an_issue_standing_that_names_labels_without_brackets_is_told_how_to_cite():
+def test_an_issue_standing_that_names_labels_without_brackets_is_left_to_the_reader():
     """Live run of 22 December 2026: an issue's standing named its papers in prose ("are in D1.2") and was refused three times as
-    citing nothing, because the refusal never said a citation goes in square brackets. It now says so, and the cited one is saved."""
+    citing nothing. The refusal was then made to say how to cite. CR-06 (C4, the owner, 23 December 2026) governs now: this is no fault that code
+    can be certain of, so the lead is not sent back for it, and the independent reader is told."""
     from tests.engine.test_lead import Turn
     from tests.test_s21_drafts import reviewed, run
     words = "The delay is not force majeure [M1]."
     issue = {"name": "Refund", "state": "current", "priority": 1, "standing": "The possession terms are in M1.", "last_days": []}
     bare = _with_projection(words, {"issues": [issue]}, form="full advice")
     cited = _with_projection(words, {"issues": [issue | {"standing": "The possession terms are in [M1]."}]}, form="full advice")
-    turn = Turn(in_order(bare, cited), words="The builder says the delay was force majeure. Advise.")
-    assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 2
-    told = json.dumps(turn.model.given[-1], ensure_ascii=False)
-    assert "in square brackets, such as [D1.2]" in told and "a label named without brackets is not a citation" in told
+    for handed_in, doubted in ((bare, True), (cited, False)):
+        turn, reader = Turn(in_order(handed_in), words="The builder says the delay was force majeure. Advise."), reviewed(decision("full"))
+        assert run(turn, reader)["entry"] == "M2" and len(turn.model.given) == 1
+        assert ("cites no paper, message or law in square brackets" in json.dumps(reader.given[0]["material"], ensure_ascii=False)) == doubted
 
 
-def test_a_comparison_with_no_earlier_reply_is_told_to_the_lead_and_does_not_end_the_turn():
+def test_a_comparison_with_no_earlier_reply_changes_nothing_and_one_with_a_wrong_name_is_told_to_the_lead():
     """Live run of 22 December 2026: the lead compared its answer with an earlier reply of NM's when none had been saved, and code's
-    refusal ended the turn. It is now told to the lead, which hands in again without it."""
+    refusal ended the turn. It was then told to the lead, which handed in again without it. With CR-06 that round is spared: where NM has not
+    replied yet, there is nothing that such a point could change. Where it has, a wrong name for that reply is still told to the lead."""
     from tests.engine.test_lead import Turn
-    from tests.test_s21_drafts import reviewed, run
+    from tests.test_s21_drafts import next_turn, reviewed, run
     words = "The delay is not force majeure [M1]."
     point = {"entry": "M1", "topic": None, "state": "unchanged", "reason": "Still holds.", "action": "", "priority": 1}
-    turn = Turn(in_order(_with_projection(words, {"comparison": [point]}, form="full advice"), hand_in(words, form="full advice")),
+    again = "The strike had ended by then [M3]."
+    turn = Turn(in_order(_with_projection(words, {"comparison": [point]}, form="full advice"),
+                         *(_with_projection(again, {"comparison": [point | {"entry": entry, "state": "changed"}]}, form="full advice") for entry in ("M1", "M2"))),
                 words="The builder says the delay was force majeure. Advise.")
-    assert run(turn, reviewed(decision("full")))["entry"] == "M2" and len(turn.model.given) == 2
+    reader = reviewed(decision("full"), decision("full"), decision("full"))
+    assert run(turn, reader)["entry"] == "M2" and len(turn.model.given) == 1
+    assert "comparison" not in json.dumps(reader.given[0]["material"][-1], ensure_ascii=False)
+    next_turn(turn, "The strike ended a month before the delay began.")
+    assert run(turn, reader)["entry"] == "M4" and len(turn.model.given) == 3
     assert "In comparison, each point names an earlier saved reply of NM's" in json.dumps(turn.model.given[-1], ensure_ascii=False)

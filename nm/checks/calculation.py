@@ -8,12 +8,34 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, ROUND_HALF_UP, l
 from functools import reduce
 from typing import Any
 
-from nm.checks.cards import H50
+from nm.checks.cards import H50, ORIGINALS
+from nm.checks.sources import Sources
 from nm.shared.failures import Failure
-from nm.shared.projection import counted_on, date_in_year, date_written, period_written, written_word_for_word
+from nm.shared.labels import named_in
+from nm.shared.projection import AGAINST, counted_on, date_meant, date_written, period_written
 
-#: One amount or rate as papers write it: 10000, Rs. 4,85,000/-, 36.5%. Commas stand where India or the rest of the world puts them.
-_AMOUNT = re.compile(r"(?:(?:Rs\.?|INR|₹)\s*)?(-?(?:\d{1,3}(?:,\d{2,3})*,\d{3}|\d+)(?:\.\d+)?)\s*(?:/-|%|per cent)?", re.IGNORECASE)
+#: One amount or rate as papers write it: 10000, Rs. 4,85,000/-, 36.5%, Rs. 5 lakh. Commas stand where India or the rest of the world puts them.
+_COMMAS = r"\d{1,3}(?:,\d{2,3})*,\d{3}(?:\.\d+)?"
+_FIGURE = rf"-?(?:{_COMMAS}|\d+(?:\.\d+)?)"
+_MANY = {"hundred": 2, "thousand": 3, "k": 3, "lakh": 5, "lakhs": 5, "lac": 5, "lacs": 5, "l": 5, "million": 6, "millions": 6, "mn": 6, "m": 6,
+         "crore": 7, "crores": 7, "cr": 7, "crs": 7, "billion": 9, "billions": 9, "bn": 9}
+_TIMES = rf"(?:\s*(?P<times>{'|'.join(sorted(_MANY, key=len, reverse=True))})\b)?"
+_RATE = r"\s*(?:/-|%|per\s?cent\b)"
+_ALONE = re.compile(rf"(?:(?:Rs\.?|INR|₹)\s*)?(?P<figure>{_FIGURE})(?:{_RATE})?{_TIMES}", re.IGNORECASE)
+#: Among other words a figure is an amount or a rate only where it is written as one: a year, a clause and "the 5th" are neither.
+_AMONG = re.compile(rf"(?:Rs\.?|INR|₹)\s*(?P<figure>{_FIGURE})(?![\w,.]*\d){_TIMES}|(?<![\w.,])(?P<rate>\d+(?:\.\d+)?){_RATE}|"
+                    rf"(?<![\w.,])(?P<commas>{_COMMAS})(?!,?\d){_TIMES.replace('times', 'more')}", re.IGNORECASE)
+
+
+#: What the trace says beside an input that code took as it was given, since it could not check it by itself (CR-06).
+_TAKEN, _NOT_THERE, _APART, _UNSURE = ("taken to mean", "which are not the words there as NM read it: that reading can itself be wrong",
+                                      "which do not stand together there", "where the reading is uncertain")
+_AS_GIVEN = re.compile(rf"(?m)^.*\], (?:{_TAKEN}|{_NOT_THERE}|{_APART}|{_UNSURE}).*$")
+
+
+def taken_as_given(trace: str) -> list[str]:
+    """The inputs of a saved calculation that are for the independent reader to check, each with its source and with why."""
+    return _AS_GIVEN.findall(trace)
 
 
 def _incomplete(problem: str = "the inputs do not make a calculation") -> Failure:
@@ -22,18 +44,27 @@ def _incomplete(problem: str = "the inputs do not make a calculation") -> Failur
 
 
 def _decimal(text: str) -> Decimal:
-    found = _AMOUNT.fullmatch(text)
-    if found is None or len(text) > 25:
-        raise _incomplete("the words given for an amount or a rate are not that one figure alone")
-    return Decimal(found[1].replace(",", ""))
+    """The one amount or rate that a piece of text gives. Which one is meant, where it gives two, is not for code to choose."""
+    alone = _ALONE.fullmatch(text.strip())
+    amounts = set()
+    for one in [alone] if alone else _AMONG.finditer(text):
+        parts = one.groupdict()
+        figure, times = parts["figure"] or parts.get("rate") or parts.get("commas"), parts.get("times") or parts.get("more")
+        amounts.add(Decimal(figure.replace(",", "")) * 10 ** (_MANY[times.casefold()] if times else 0))
+    if len(amounts) != 1 or len(text) > 2000:
+        raise _incomplete("the words given for an amount or a rate do not write exactly one")
+    return amounts.pop()
 
 
 def _date(original, operand: dict[str, Any]) -> date:
     text = original(operand)
-    found = date_written(text) or (date_in_year(text, operand["year"]) if operand.get("year") else None)
-    if found is None:
-        raise _incomplete("the words given for a date do not write one full date. Where they leave out only its year, give the year that is meant beside them")
-    return found
+    found, meant = date_written(text), date_written(operand.get("meant") or "")
+    if found is None and meant is None:
+        raise _incomplete("the words given for a date do not write one full date. Where they leave part of it out, give the whole date that is meant beside them")
+    if found is None and date_meant(text, [meant])[1] == AGAINST:
+        raise _incomplete("the words given for a date speak against the date they are said to mean")
+    # What they leave open is for the one who has the whole matter in view, and the trace says how it was taken (CR-06).
+    return found or meant
 
 
 def _length(text: str) -> tuple[int, str]:
@@ -56,17 +87,20 @@ class Calculations:
 
     def _make(self, task):
         def calculate(*, account: str, matter: str, turn: str, hold: int, step: str, expected_revision: int, **inputs: Any):
-            seen = []
+            seen, sources = [], Sources(self._store, {"account": account, "matter": matter})
 
             def original(operand):
-                found = self._store.resolve(account=account, matter=matter, label=operand["source"])
-                text = operand["text"]
-                if not text or len(text) > 2000 or found["points_to"] in ("NM's reply", "NM's question", "a dispute"):
+                text, named = operand["text"], [one for one in named_in(operand["source"]) if one[0] in ORIGINALS]
+                if not text.strip() or len(text) > 2000 or not named:
                     raise _incomplete("an input does not come from a message, a paper or the law")
-                if not written_word_for_word(text, found["words"]):
-                    raise _incomplete("the words given for an input are not written in exactly those words in the source named")
-                meant = f", its year taken to be {operand['year']}" if operand.get("year") and not date_written(text) else ""
-                seen.append(f'{text} [{operand["source"]}]{meant}')
+                [found] = sources.trace([(text, tuple(named))], originals=True)
+                label = found.there or next(iter(found.elsewhere), None)
+                if label is None and (found.missing or not any(sources[one] for one in named)):
+                    raise _incomplete("the words given for an input are in nothing that you have been given")
+                meant, label = None if date_written(text) else date_written(operand.get("meant") or ""), label or named[0]
+                noted = (_UNSURE if (sources[label] or {}).get("unavailable") else None if found.there or found.elsewhere else
+                         _APART if found.runs_over else _NOT_THERE)
+                seen.append(", ".join(filter(None, (f"{text} [{label}]", meant and f"{_TAKEN} {meant.day} {meant:%B %Y}", noted))))
                 return text
 
             try:
