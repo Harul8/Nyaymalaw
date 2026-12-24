@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import calendar
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
@@ -227,13 +228,27 @@ def days_as_kept(given: Any) -> Any:
     return kept
 
 
+def _found(text: str, ways: tuple) -> Iterator[tuple[str, tuple[int | None, int | None, int | None]]]:
+    """What a piece of text writes in any of these ways: its words, and the year, the month and the day, as far as they give them."""
+    for pattern, parts in ways:
+        yield from ((one[0], parts(one)) for one in pattern.finditer(text))
+        text = pattern.sub(" ", text)
+
+
 def _named(text: str) -> list[tuple[int | None, int | None, int | None]]:
     """Each date, day or month that a piece of text names, once, as far as it names it: a year, a month and a day."""
-    found = []
-    for pattern, parts in (*_DATES, *_NO_YEAR, _DAY_ALONE, _MONTH_ALONE):
-        found += map(parts, pattern.finditer(text))
-        text = pattern.sub(" ", text)
-    return list(dict.fromkeys(found))
+    return list(dict.fromkeys(parts for _, parts in _found(text, (*_DATES, *_NO_YEAR, _DAY_ALONE, _MONTH_ALONE))))
+
+
+def dates_in(text: str) -> list[str]:
+    """Each date that a piece of text writes with its day and its month, as it stands there."""
+    return list(dict.fromkeys(words for words, _ in _found(text, (*_DATES, *_NO_YEAR))))
+
+
+def can_name(text: str, day: str) -> bool:
+    """Whether a piece of text names this day, or names a part of it and nothing against it: 2 November 2026 is 02.11.2026, and can be 'the 2nd'
+    or 'in November'. Which day such words mean is for those who have the whole matter in view."""
+    return any(all(None in both or both[0] == both[1] for both in zip(one, asked, strict=True)) for asked in _named(day) for one in _named(text))
 
 
 def date_meant(text: str, days: list[date]) -> tuple[date | None, str]:

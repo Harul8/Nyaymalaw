@@ -18,8 +18,9 @@ from typing import Any
 from nm.checks.calculation import taken_as_given
 from nm.checks.cards import H24
 from nm.checks.sources import OWN, Sources
+from nm.shared import clock
 from nm.shared.labels import Citing, cited_in, left_out, read
-from nm.shared.projection import date_written, last_days_counted, projection_text
+from nm.shared.projection import can_name, date_written, dates_in, last_days_counted, projection_text
 from nm.shared.wording import writes
 
 #: Quotation marks of every style, each as its plain mark: one character for one, so that a place in the one text is the same place in the other.
@@ -57,6 +58,8 @@ NOT_THERE = ("These words are not in {} as they are quoted here, nor in anything
              "your own words without the marks. Where nothing supports the point, leave the point out.")
 NOT_NAMED = ("No message and no paper writes this number. If they name the provision in other words, use theirs. Otherwise it is law that nobody has checked "
              "for the advocate yet: leave it out here, and keep it for your reply.")
+NOT_DATED = ("No message and no paper writes this date. If they give the day in other words, use theirs. Otherwise you worked it out, and nobody has checked "
+             "it for the advocate yet: leave it out here, and keep it for your reply.")
 
 
 @dataclass(frozen=True)
@@ -136,10 +139,12 @@ def _look(words: str, sources: Sources) -> tuple[list[Finding], int, int]:
 
 
 def _unnamed(words: str, sources: Sources) -> list[Finding]:
-    """The provisions of law that these words name and that no message or paper does (CR-07, CR-08). Law stated without a number, and a day that
-    was worked out, are for the independent reader: code cannot tell them from what the matter itself says."""
+    """The provisions of law and the dates that these words give and that no message or paper does (CR-07, CR-08). Law stated without a number, and a
+    day told in other words, are for the independent reader: code cannot tell them from what the matter itself says."""
     named = {found[0]: found[1] or found[2] for found in _PROVISION.finditer(words)}
-    return [Finding(one, NOT_NAMED) for one, written in zip(named, sources.given(list(named.values())), strict=True) if not written]
+    days = [day for day in dates_in(words) if not can_name(clock.today().isoformat(), day)]
+    return [*(Finding(one, NOT_NAMED) for one, written in zip(named, sources.given(list(named.values())), strict=True) if not written),
+            *(Finding(day, NOT_DATED) for day, written in zip(days, sources.given(days, dates=True), strict=True) if not written)]
 
 
 def _secrets(words: str, even: str) -> list[Finding]:

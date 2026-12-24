@@ -393,7 +393,7 @@ class Conversation(Turns):
         if supplied:
             answers = self._answer_links(db, matter)
             for link in (projection or {}).get("resolutions") or []:
-                answers[labels.read(link["question"]).number] = labels.read(link["answer"]).number
+                answers.setdefault(labels.read(link["question"]).number, labels.read(link["answer"]).number)
             for label in supplied:
                 source = self._stands_for(db, matter, label)
                 if source and source.get("warning_question") and answers.get(labels.read(source["warning_question"]).number) != labels.read(
@@ -408,16 +408,16 @@ class Conversation(Turns):
                 raise _projection_refused("comparison", "each point names an earlier saved reply of NM's by its label and gives its reason; "
                                                         "leave comparison empty when no earlier reply of NM's is affected")
         self._projection_issues(db, matter, projection)
-        existing = self._answer_links(db, matter)
         for link in projection.get("resolutions") or []:
+            # One that the advocate answered by its button is linked already. That the lead says so too is no fault of it, and changes nothing
+            # (real run of 24 December 2026: sound advice was sent back three times for it).
             question, answer = labels.read(link["question"]).number, labels.read(link["answer"]).number
-            if question in existing or not question < answer <= revision:
+            if not question < answer <= revision:
                 raise _projection_refused("resolutions", "a resolution links an earlier unanswered question that NM asked to a later message of the advocate's; leave resolutions out when NM asked no question")
             asked = db.execute("SELECT whose FROM entry WHERE matter=? AND number=?", (matter, question)).fetchone()
             given = db.execute("SELECT whose FROM entry WHERE matter=? AND number=?", (matter, answer)).fetchone()
             if not asked or asked["whose"] != "question" or not given or given["whose"] != "message":
                 raise _projection_refused("resolutions", "a resolution's question must be a question NM asked and its answer a later message of the advocate's; leave resolutions out when NM asked no question")
-            existing[question] = answer
 
     def _validate_draft(self, db, matter, revision, words, draft):
         if not all(draft[field].strip() for field in ("document", "audience", "instrument", "blanks", "conflicts")):
@@ -520,9 +520,12 @@ class Conversation(Turns):
                        (matter, identity, version, self._lock(name, matter, "dispute", identity, version, "name"),
                         row["named"], self._lock(issue["standing"], matter, "dispute", identity, version, "standing"),
                         number, issue["state"], moment_now(), stamp(), issue["priority"]))
+        answered = self._answer_links(db, matter)
         for link in projection.get("resolutions") or []:
-            db.execute("INSERT INTO checked_answer VALUES (?,?,?,?)",
-                       (matter, labels.read(link["question"]).number, labels.read(link["answer"]).number, number))
+            question, answer = labels.read(link["question"]).number, labels.read(link["answer"]).number
+            if question not in answered:
+                answered[question] = answer
+                db.execute("INSERT INTO checked_answer VALUES (?,?,?,?)", (matter, question, answer, number))
 
     def _assign_review(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int,
                        words: str, form: str, setting: str, step: str, projection: dict | None = None) -> Answer:

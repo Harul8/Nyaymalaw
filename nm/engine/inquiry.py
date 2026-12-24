@@ -10,6 +10,7 @@ from nm import records
 from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer
 from nm.paper_reader import put_right, read_by_model
 from nm.shared.failures import Failure
+from nm.shared.wording import may_be
 
 
 def question(tool: str, given: str) -> tuple[str, str]:
@@ -252,14 +253,20 @@ class Inquiry:
                 return True
         return False
 
+    def _was_given(self, given: str) -> bool:
+        """Whether a search or a reading in this turn gave NM what can be the judgment that a request named. The library's names can be cut short or
+        misspelt, so that the library finds none by the right one (real runs of 24 December 2026)."""
+        name = _named(given).get("judgment")
+        return bool(name) and any(may_be(str(name), passage) for found in self.latest.values() for passage in found.passages)
+
     def limits(self, told: bool = False) -> list[str]:
         """The inquiries that were not fully answered. One that was put right is none of them: the reader would ask the reply to account for
         it, and the advocate would take the library to lack what it has. Where the library offered what it holds by such a name and NM left
-        it unread, only the reader is told."""
+        it unread, or gave NM a part of it, only the reader is told."""
         result = []
         for (tool, given), answer in self.latest.items():
             if (answer.complete or tool not in ("read_exactly", "search_the_library") or self._put_right(tool, given, answer)
-                    or told and _was_offered(given, answer)):
+                    or told and (_was_offered(given, answer) or self._was_given(given))):
                 continue
             details = list(answer.gaps)
             details.extend(f"{collection}, {method}: {state} ({count} distinct sources)"

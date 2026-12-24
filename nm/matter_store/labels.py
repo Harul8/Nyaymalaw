@@ -11,7 +11,7 @@ from nm.matter_store.shared import Answer, Shared, moment_now, refused, stamp
 from nm.paper_reader import read_by_model
 from nm.shared import labels
 from nm.shared.failures import Failure
-from nm.shared.projection import candidate_fingerprint
+from nm.shared.projection import can_name, candidate_fingerprint
 from nm.shared.wording import Wording, runs_over, wordings, writes
 
 SUPPLIED = "supplied-v1"
@@ -281,8 +281,11 @@ class Labels(Shared):
             return False
         return not (source and (source.get("read_by_model") or source.get("translation")))
 
-    def _where_written(self, db: sqlite3.Connection, *, account: str, matter: str, texts: list[str]) -> Answer:
+    def _where_written(self, db: sqlite3.Connection, *, account: str, matter: str, texts: list[str], dates: bool = False) -> Answer:
         self._owned(db, account, matter)
+        if dates:
+            return {"found": [[label for label, source in self._every_original(db, matter) if any(can_name(one, day) for one in wordings(source))]
+                              for day in texts], "runs_over": [False for _ in texts]}
         sources = {label: [Wording(one) for one in wordings(source)] for label, source in self._every_original(db, matter)}
         found = [[label for label, wording in sources.items() if any(one.writes(text) for one in wording)] for text in texts]
         next_to = [(wording[0], sources[after][0]) for label, wording in sources.items() if (after := str(labels.following(labels.read(label)))) in sources]

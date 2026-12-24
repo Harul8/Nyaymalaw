@@ -7,7 +7,7 @@ import pytest
 from nm.authority_sources import Library
 from nm.checks import Checks
 from nm.engine import Engine
-from nm.shared import identifiers
+from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.turn_runner import GoOn
 from standins.gateway import Scripted, asks, hand_in, in_order
@@ -109,6 +109,26 @@ def test_law_by_its_number_is_not_shown_unread_though_no_label_names_it(law):
     turn = Turn(in_order(shows(f"{UNDERSTOOD} {law}"), ask_now({"question": "When did he get it?", "why": law}), full()), words=SAID)
     assert _run(turn, reader(*passes()))["entry"] == "M2"
     assert told(turn).count("No message and no paper writes this number.") == 2 and [whose for _, whose, _ in said(turn)] == ["message", "reply"]
+
+
+AGREED = SAID + " The agreement is dated 01.04.2023, for eleven months. He paid something on the 5th, and stopped in June."
+
+
+@pytest.mark.parametrize("day", ["29 February 2024", "31 January 2024", "1 April 2024", "February 28, 2024", "28.02.2024", "7 December", "6 April 2023"])
+def test_a_date_that_nobody_wrote_is_not_shown_unread(day):
+    """Real run of 24 December 2026: 'After 31 January 2024, did he stay on with her consent?' stood before the advocate, and the term did not end then."""
+    asked = {"question": f"Did he stay on after {day} with her consent?", "why": "The agreement was for eleven months [M1]."}
+    turn = Turn(in_order(shows(f"The agreement ran to {day} [M1]."), ask_now(asked), ask_now(asked | {"question": "Did he stay on after the eleven months?"}), full()),
+                words=AGREED)
+    assert _run(turn, reader(*passes()))["entry"] == "M3"
+    assert told(turn).count("No message and no paper writes this date.") == 2 and [whose for _, whose, _ in said(turn)] == ["message", "question", "reply"]
+
+
+@pytest.mark.parametrize("day", ["1 April 2023", "1st April", "April 1, 2023", "2023-04-01", "5 December 2026", "30 June 2026", "the 5th", "{:%d %B %Y}".format(clock.today())])
+def test_a_day_that_the_advocate_gave_can_be_given_back_in_any_common_way(day):
+    """So can one that their words give in part: which day is meant is read in the context, and code has a few words alone. And today's."""
+    turn = Turn(in_order(shows(f"It was agreed or paid by {day} [M1]."), full()), words=AGREED)
+    assert _run(turn, reader(*passes()))["entry"] == "M3" and "No message and no paper" not in told(turn)
 
 
 def test_law_that_the_advocate_names_can_be_named_back_to_them():

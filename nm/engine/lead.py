@@ -750,7 +750,8 @@ class _Turn:
             return Answer("Nothing was shown yet. Work it out once more with this in mind, and then show it.", status=PUT_OFF)
         if any(label[0] not in "DM" for point in labels.cited_in(words) for label in (*point.labels, *point.misread)):
             return Answer("Nothing was shown. Nobody has checked the law for the advocate at this point, so what you show or ask now rests on their messages "
-                          "and papers alone. Leave out what comes from the law, a calculation or an issue on the board, and keep it for your reply.",
+                          "and papers alone. Take out what comes from the law, a calculation or an issue on the board, and show or ask the rest again now. "
+                          "What you took out belongs in your reply.",
                           status="refused", gaps=("it rests on more than the messages and papers",))
         faults = self._using.check(**self._whose, turn=self._turn, revision=self._read_revision, words=words, unread=True)["faults"]
         return Answer("Nothing was shown. NM's own checks found this in it:\n\n" + _listed(faults) + "\n\nPut it right, and then show it.",

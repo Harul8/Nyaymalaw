@@ -209,6 +209,21 @@ def test_b2_b5_an_answer_given_while_nm_works_joins_the_work_and_the_other_quest
     assert [one["number"] for one in _board(turn)["questions"]] == [4]
 
 
+def test_a_question_answered_by_its_button_is_linked_already_and_the_leads_saying_so_is_no_fault():
+    """Real run of 24 December 2026: sound advice was sent back three times because the lead, rightly, said which message had answered NM's
+    question. A message can answer another question too, and only the lead can say that."""
+    def answers(call):
+        turn.store.send(account=turn.account, matter=turn.matter, words="On 14 November 2026. The money was for May.", expected_revision=1, answers="M3",
+                        request=identifiers.new("request"))
+        return SEARCH
+    linked = full("He had until the end of November [M5].", projection={"resolutions": [{"question": "M3", "answer": "M5"}, {"question": "M4", "answer": "M5"}]})
+    turn, checked = Turn(None, words=SAID), reader(SEARCH, OPEN, decision("full"))
+    turn.model._script = lambda call, left=iter([shows(UNDERSTOOD, WHEN, MONTHS), answers, linked]): (one(call) if callable(one := next(left)) else one)
+    assert _run(turn, checked)["entry"] == "M6" and len(turn.model.given) == 3, "it is taken as it is handed in"
+    assert _board(turn)["questions"] == [] and "In resolutions" not in told(turn)
+    assert turn.store.conversation(account=turn.account, matter=turn.matter)["resolved"] == [{"question": "M4", "answer": "M5"}], "and what is linked is not linked twice"
+
+
 def test_b3_b4_the_same_question_is_not_asked_twice_and_a_second_round_follows_when_the_law_shows_more():
     again = {"question": "On what date did the notice  reach Mr. Pulla?", "why": "The Act counts from it."}
     turn = Turn(in_order(shows(UNDERSTOOD, WHEN), asks(SEARCH_THE_LAW), ask_now(again, MONTHS, MONTHS), full()), words=SAID)

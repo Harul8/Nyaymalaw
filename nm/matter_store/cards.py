@@ -215,6 +215,8 @@ H23 = Card(
      "where_written": Task("Finds each original of this matter that writes the words given: a message of the advocate's, a page of their papers, or a "
                            "passage opened in the library (CR-06).", takes={
          "account": _account, "matter": _matter, "texts": required(many(words()), "the words to look for, each on its own"),
+         "dates": optional(yes_or_no(), "yes where each of them is a date: it then counts in any common way of writing it, and where an original gives a part "
+                                        "of it and nothing against it"),
      }, gives={"found": required(many(many(label("M", "D", "P", "J", "S"))), "for each of them in turn, every original that writes it"),
                "runs_over": required(many(yes_or_no()), "for each of them in turn, whether it is in none, and can begin in one page or paragraph and "
                                                         "go on in the next")}),

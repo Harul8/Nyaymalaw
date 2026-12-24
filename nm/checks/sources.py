@@ -60,9 +60,9 @@ class Sources:
         found = self[label]
         return bool(found) and not (found.get("unavailable") or found.get("read_by_model") or found.get("translation"))
 
-    def given(self, texts: list[str]) -> list[bool]:
-        """Whether a message of the advocate's or a page of their papers writes each of these."""
-        found = self._store.where_written(**self._matter, texts=texts)["found"] if texts else ()
+    def given(self, texts: list[str], *, dates: bool = False) -> list[bool]:
+        """Whether a message of the advocate's or a page of their papers writes each of these. A date counts in any common way of writing it."""
+        found = self._store.where_written(**self._matter, texts=texts, **({"dates": True} if dates else {}))["found"] if texts else ()
         return [any(label[0] in "MD" for label in written) for written in found]
 
     def trace(self, wanted: Iterable[tuple[str, tuple[str, ...]]], *, originals: bool = False) -> list[Traced]:

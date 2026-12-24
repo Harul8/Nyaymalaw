@@ -86,6 +86,24 @@ def test_what_nm_did_not_get_in_the_end_is_told(tried):
     assert len(told(*tried)) == 1
 
 
+@pytest.mark.parametrize("asked, held", [
+    ("Ramayya v. Sri Mohanan", "Ramayya vs Sri Mohana"), ("Godavari Mills Limited v. Sundar Credits Private Limited", "Godavari Mills Limited vs Sundar Credits Private ..."),
+    ("Krishna Estates Pvt. Ltd. v. East Coast Electricity Co. Ltd.", "Krishna Estates Pvt. Ltd. vs East Coast Eletrictiy ..."), ("Ramayya", "Ramayya vs Sri Mohana"),
+    ("Shyamlal v. V. Jagannadha Rao", "Shyamlal vs V. Jagannadh Ra"), ("Ramayya v Secretary, Ports Department", "Ramayya vs The Secretary, Ports And ...")])
+def test_the_advocate_is_not_told_that_the_library_lacks_a_judgment_that_it_gave(asked, held):
+    """Real runs of 24 December 2026: the library's names can be cut short or misspelt. Asked for by its right name it gives nothing, though a search
+    gave the judgment, and the reply then said that the library has none of that name. The independent reader held sound advice for that note alone."""
+    by_name = READ, {"judgment": asked, "paragraph": "9"}, none_by_that_name()
+    found = SEARCH, {"looking_for": "rent"}, had("J2.4", of=[f"{held}, 1973 REPORT 5 (High Court, 1973), paragraph 4"])
+    another = SEARCH, {"looking_for": "rent"}, had("J2.4", of=["Ramayya vs Venkat Rao, 1973 REPORT 5 (High Court, 1973), paragraph 4", "The Contract Act, 1872, section 7"])
+    assert told(found, by_name) == told(by_name, found) == []
+    assert len(told(by_name)) == 1 and (asked == "Ramayya" or len(told(another, by_name)) == 1)
+    inquiry = Inquiry()
+    for tool, given, answer in (found, by_name):
+        inquiry.remember(tool, json.dumps(given), 1, answer)
+    assert len(inquiry.limits()) == 1, "code cannot be certain that it is the same one, so the reader is told"
+
+
 def test_the_reply_does_not_contradict_what_the_lead_went_on_to_read():
     wrongly_put, rightly = (READ, {"label": "J1.17", "judgment": "Nobody v. Nothing"}), (READ, {"label": "J1.17"})
     turn = Turn(in_order(asks(FIND), asks(wrongly_put), asks(rightly), hand_in("An email will do [J1.17].")))
