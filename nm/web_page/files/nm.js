@@ -276,6 +276,15 @@ function showEntry(entry) {
   at("conversation").append(one);
 }
 
+// CR-07 and CR-08: what NM showed or asked while it worked says so until the independent reading has come to it.
+function markUnreviewed(numbers) {
+  for (const entry of at("conversation").querySelectorAll(".nms")) {
+    const mark = entry.querySelector(".not-yet-reviewed"), waits = numbers.includes(Number(entry.id.slice(6)));
+    if (waits && !mark) entry.querySelector(".whose").append(made("span", " · Not yet reviewed", "not-yet-reviewed"));
+    else if (!waits) mark?.remove();
+  }
+}
+
 // CR-06: what NM's own checks are certain of and could not get put right. The reply above is whole; each point says what in it is meant.
 function checksShown(checks, heldCopy) {
   const block = made("div", undefined, heldCopy ? "objections checks held" : "objections checks"), items = made("ul", undefined, "fault");
@@ -719,7 +728,11 @@ function take(news) {
   // What a downloaded file says at its top. The page says what NM is once, under the message box, and in no reply (the owner's word,
   // 23 December 2026).
   page.issueCaution = news.issue_caution || "";
+  const before = at("conversation").lastElementChild;
+  // Work can come in parts (CR-09): the page stays where it is while someone reads what stands above its end.
+  const atTheEnd = !before || before.getBoundingClientRect().bottom <= window.innerHeight;
   news.entries.forEach(showEntry);
+  markUnreviewed(news.unreviewed ?? []);
   // The conversation stands alone until NM has taken something in it for legal work: from then on its board and papers show beside it
   // (the owner's word, 23 December 2026).
   const begins = !page.legal && Boolean(news.legal);
@@ -801,7 +814,10 @@ function take(news) {
   page.papers?.ready();
   refreshAllowance();
   at("send").disabled = page.sending || page.paperStaged || page.held;
-  if (news.entries.length) at("conversation").lastElementChild.scrollIntoView({ block: "nearest" });
+  if (atTheEnd && news.entries.length) {
+    const last = at("conversation").lastElementChild, first = before?.nextElementSibling ?? last;
+    for (const one of [last, first]) one.scrollIntoView({ block: "nearest" });
+  }
   remindPendingMessage();
   privacy.confirm(news);
 }

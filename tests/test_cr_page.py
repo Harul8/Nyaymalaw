@@ -292,3 +292,76 @@ def test_a_paper_waits_in_the_box_of_the_matter_it_was_attached_in(tmp_path, mon
             new_matter()
             assert not errors
             context.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
+def test_full_work_is_followed_as_it_grows(tmp_path, monkeypatch, width, height):
+    """CR-07, CR-08 and CR-09, as the advocate sees them: what NM has understood and asks, marked until it is reviewed; an answer given while NM
+    works; then each issue once it was read, with the page staying where it is while someone reads."""
+    from tests.test_cr_full_work import ENDED, FIRST, MONTHS, RENT, SAID, SECOND, UNDERSTOOD, WHEN, last, part, shows, told
+    wide, marks, seen = width > 1000, ".not-yet-reviewed", []
+    long = FIRST + "".join(f"\n\nPoint {n}. The notice stands on its own words, and none of them is in doubt [M1]." for n in range(1, 25))
+    with _exercise(tmp_path) as case:
+        def answers(call):
+            expect(page.locator("#entry-2 .reply")).to_contain_text("You act for Mrs. Kolluri")
+            expect(page.locator(marks)).to_have_text([" · Not yet reviewed"] * 3)
+            expect(page.locator("#entry-2")).to_be_in_viewport()
+            expect(page.locator("#progress")).to_have_attribute("data-state", "running")
+            assert _parts(page, 2) == ["whose", "reply"] and page.evaluate(LINED) == [] and page.evaluate(TINTED) == []
+            if not wide:
+                page.locator("#board-fold").click()
+            waiting = page.locator("#board").get_by_role("button", name="Answer this question")
+            expect(waiting).to_have_count(2)
+            expect(page.locator("#board").get_by_role("button", name=WHEN["question"])).to_be_visible()
+            assert WHEN["why"].split(" [")[0] not in page.locator("#board").inner_text(), "the board gives the question alone"
+            _screenshot(page, f"CR-full-work-asked-{width}")
+            waiting.first.click()
+            _type(page, "On 14 November 2026.")
+            expect(page.locator("#entry-5 .words")).to_have_text("On 14 November 2026.")
+            expect(page.locator("#board button", has_text="Answer this question")).to_have_count(1)   # on a phone the board is folded by then
+            return SEARCH
+
+        def first(call):
+            assert "On 14 November 2026." in "\n".join(call["rounds"][-1]["then"])
+            return part(long)
+
+        def reads(call):
+            assert "Point 24" not in page.locator("body").inner_text()
+            expect(page.locator(marks)).to_have_count(3)
+            return decision("full")
+
+        def second(call):
+            expect(page.locator("#entry-6 .reply")).to_contain_text("Point 24")
+            expect(page.locator("#entry-6 .reply")).to_contain_text(f"Still to come: {RENT}.")
+            expect(page.locator(marks)).to_have_count(0)
+            expect(page.locator("#entry-6 .whose")).to_be_in_viewport()
+            expect(page.locator("#progress")).to_have_attribute("data-state", "running")
+            _nothing_to_press_on(page)
+            page.locator("#entry-6 .reply p").nth(9).scroll_into_view_if_needed()
+            seen.append(page.evaluate("window.scrollY"))
+            return last()
+        lead = Scripted(lambda call, left=iter([shows(UNDERSTOOD, WHEN, MONTHS), answers, first, second]): one(call) if callable(one := next(left)) else one)
+        reader = Scripted(lambda call, left=iter([SEARCH, OPEN, reads, SEARCH, OPEN, decision("full")]): one(call) if callable(one := next(left)) else one,
+                          identity="stand-in-review")
+        runner = Runner(case.store, _engine(case.store, lead, reader), wait=0)
+        with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, _, errors = _browser(browser, address)
+            page.set_viewport_size({"width": width, "height": height})
+            _type(page, SAID)
+            expect(page.locator(".yours .words")).to_have_count(1)
+            runner.next_work().do()
+            expect(page.locator("#entry-7 .reply")).to_contain_text("He owes Rs. 54,000")
+            expect(page.locator("#progress")).to_be_hidden()
+            assert page.evaluate("window.scrollY") == seen[0], "what is being read does not move away"
+            expect(page.locator(marks)).to_have_count(0)
+            _nothing_to_press_on(page)
+            if wide:
+                for name in (ENDED, RENT):
+                    expect(page.locator("#board").get_by_role("button", name=name)).to_be_visible()
+            _screenshot(page, f"CR-full-work-done-{width}")
+            page.reload()
+            expect(page.locator("#entry-7 .reply")).to_contain_text("He owes Rs. 54,000")
+            expect(page.locator(marks)).to_have_count(0)
+            assert not errors
+            context.close()
