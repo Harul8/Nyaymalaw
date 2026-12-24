@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 
-from nm.matter_store.cards import CONVERSATION, H3, H7, H44, H90, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
+from nm.matter_store.cards import AT_WORK, CONVERSATION, H3, H7, H44, H90, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
 from nm.matter_store.labels import Labels
 from nm.matter_store.shared import Answer, moment_now, refused
 from nm.shared import clock, identifiers
@@ -52,6 +52,7 @@ class Reading(Labels):
             "answers": f"M{row['answers']}" if row["answers"] else None,
             **({"draft": True} if row["form"] == "draft" and row["structured"] else {}),
             **({"conversation": True} if row["form"] == CONVERSATION else {}),
+            **({"at_work": True} if row["form"] in AT_WORK else {}),
         } for row in db.execute("SELECT e.*,r.form,r.projection IS NOT NULL AS structured FROM entry e LEFT JOIN reply r "
                                 "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? ORDER BY e.number", (matter,))],
                 **({"resolved": resolved} if resolved else {}), **({"situation": situation} if situation else {})}
@@ -305,7 +306,11 @@ class Reading(Labels):
         status = self._turn_status(db, row, 0 if reset else after)
         change=db.execute("SELECT max(change) FROM turn WHERE matter=? AND purpose='standing'",(row["id"],)).fetchone()[0]
         steps = db.execute("SELECT count(*) FROM board_pending WHERE matter=?", (row["id"],)).fetchone()[0]
+        unreviewed = [one["number"] for one in db.execute(
+            "SELECT number FROM reply WHERE matter=? AND form IN (?,?) AND number>(SELECT coalesce(max(number),0) FROM reply WHERE matter=? "
+            "AND form NOT IN (?,?,?)) ORDER BY number", (row["id"], *AT_WORK, row["id"], CONVERSATION, *AT_WORK))]
         return {**status, **({"standing_change":change} if change else {}), **({"board_steps": steps} if steps else {}),
+                **({"unreviewed": unreviewed} if unreviewed else {}),
                 **({"legal": True} if self._legal_work(db, row["id"]) else {}), "progress": [self._safe_line(line) for line in status["progress"]],
                 "entry_last": db.execute("SELECT coalesce(max(number),0) FROM entry WHERE matter=?", (row["id"],)).fetchone()[0],
                 "reset": reset}
@@ -378,12 +383,12 @@ class Reading(Labels):
                            (matter, matter, CONVERSATION)).fetchone()
         intent = {"number": first["number"], "words": self._unlock(first["words"], matter, "entry", first["number"], "words")}
         answered = self._answer_links(db, matter)
-        questions = [{"number": one["number"], "words": self._unlock(one["words"], matter, "entry", one["number"], "words")}
-                     for one in db.execute("SELECT q.number,q.words FROM entry q WHERE q.matter=? AND q.whose='question' "
-                                           "ORDER BY q.number", (matter,)) if one["number"] not in answered]
+        questions = [{"number": one["number"], "words": self._question_alone(one["form"], self._unlock(one["words"], matter, "entry", one["number"], "words"))}
+                     for one in db.execute("SELECT q.number,q.words,r.form FROM entry q LEFT JOIN reply r ON r.matter=q.matter AND r.number=q.number "
+                                           "WHERE q.matter=? AND q.whose='question' ORDER BY q.number", (matter,)) if one["number"] not in answered]
         work = [{"number": one["number"], "form": one["form"], "earlier": earlier or one["number"] < revision}
-                 for one in db.execute("SELECT number,form FROM reply WHERE matter=? AND form NOT IN ('question',?) ORDER BY number DESC",
-                                       (matter, CONVERSATION))]
+                 for one in db.execute("SELECT number,form FROM reply WHERE matter=? AND form NOT IN ('question',?,?,?) ORDER BY number DESC",
+                                       (matter, CONVERSATION, *AT_WORK))]
         issued = {one["number"] for one in db.execute("SELECT number FROM reply WHERE matter=?", (matter,))}
         issues = []
         for one in self._disputes(db, account=account, matter=matter)["disputes"]:
@@ -600,16 +605,19 @@ class Reading(Labels):
             yield one["number"], note, source
 
     def _board_in_steps(self, db, matter):
-        """What the lead put on the board, each turn's in its order: not yet reviewed while its turn works; settled once a reviewed reply
-        of that turn is saved; unverified if that reply was shown with a fault still open (DR-047)."""
+        """What the lead put on the board, each turn's in its order: not yet reviewed until a reply of that turn has been read independently
+        since it was put there; settled then; unverified if that reply was shown with a fault still open (DR-047)."""
         shown = []
         for turn in db.execute("SELECT turn, min(at) AS first FROM board_pending WHERE matter=? GROUP BY turn ORDER BY first",
                                (matter,)).fetchall():
-            reply = db.execute("SELECT max(r.number) FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number WHERE e.matter=? AND e.turn=?",
-                               (matter, turn["turn"])).fetchone()[0]
-            review = self._reading_of(db, matter, reply)
-            status = "not yet reviewed" if not review else "unverified" if self._shown_with_faults(review) else "settled"
-            for _, note, source in self._board_notes(db, matter, turn["turn"]):
+            reply = db.execute("SELECT e.number,e.at FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number WHERE e.matter=? AND e.turn=? "
+                               "AND r.form NOT IN (?,?) ORDER BY e.number DESC LIMIT 1", (matter, turn["turn"], *AT_WORK)).fetchone()
+            review = self._reading_of(db, matter, reply["number"]) if reply else {}
+            read = "not yet reviewed" if not review else "unverified" if self._shown_with_faults(review) else "settled"
+            since = {one["number"] for one in db.execute("SELECT number,at FROM board_pending WHERE turn=?", (turn["turn"],))
+                     if reply and clock.read(one["at"]) > clock.read(reply["at"])}
+            for number, note, source in self._board_notes(db, matter, turn["turn"]):
+                status = "not yet reviewed" if number in since else read
                 shown.append({"kind": note["kind"], "words": note["words"], "quote": note["quote"]["text"],
                               "source": source["points_to"] if source else note["quote"]["source"], "status": status,
                               **({"day": note["last_day"]["day"]} if note.get("last_day") else {})})

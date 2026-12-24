@@ -13,9 +13,9 @@ from typing import Any
 from nm import records
 from nm.authority_sources.cards import ACTS, H19, H20, H22, JUDGMENTS
 from nm.checks.cards import H50
-from nm.matter_store.cards import H45, H90
+from nm.matter_store.cards import H45, H90, H91
 from nm.shared import labels
-from nm.shared.cards import Card, schema_of
+from nm.shared.cards import Card, first_problem, schema_of
 from nm.shared.failures import Failure
 from nm.shared.projection import days_as_kept
 from nm.shared.web_discovery import LIMITATION
@@ -24,7 +24,7 @@ from nm.shared.web_discovery import LIMITATION
 HANDED_BACK = "handed back"
 
 #: What code puts in itself, and tells no model.
-_OURS = ("account", "matter", "turn", "hold", "step", "expected_revision")
+_OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models")
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,8 @@ class Answer:
     #: What each passage it gave is, by the library's own name for it; and the names the library offered for one that it did not find.
     passages: tuple[str, ...] = ()
     near: tuple[str, ...] = ()
+    #: What the advocate now has of NM's, shown while the lead works (CR-07, CR-08).
+    shown: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -52,11 +54,13 @@ class Tool:
     line: Callable[[dict[str, Any]], str]
     #: The card's answer, as the lead reads it.
     told: Callable[[dict[str, Any], dict[str, Any]], str]
+    #: What the lead is told it is for, where its card has more than one tool; otherwise the card's own purpose.
+    means: str | None = None
 
     @property
     def offered(self) -> dict[str, str]:
         takes = {name: one for name, one in self.card.tasks[self.task].takes.items() if name not in _OURS}
-        return {"name": self.name, "means": self.card.purpose, "takes": json.dumps(schema_of(takes), ensure_ascii=False)}
+        return {"name": self.name, "means": self.means or self.card.purpose, "takes": json.dumps(schema_of(takes), ensure_ascii=False)}
 
 
 class Tools:
@@ -80,8 +84,12 @@ class Tools:
             # DR-047: the board filled in steps while the lead works. The reader reads what was put; it puts nothing.
             self._all["put_on_board"] = Tool("put_on_board", H90, "put_on_board", H90.uses("put_on_board", translations.put_on_board),
                                              lambda asked: "Updating the matter board", _put)
+        if translations is not None and hasattr(translations, "show_understanding"):
+            # CR-07 and CR-08: what the advocate is shown and asked while the lead works.
+            for task, line in (("show_understanding", "Setting out what it has understood"), ("ask_while_working", "Putting questions to you")):
+                self._all[task] = Tool(task, H91, task, H91.uses(task, getattr(translations, task)), lambda _, line=line: line, _on_the_page, H91.tasks[task].does)
         self.offered = [one.offered for one in self._all.values()]
-        self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45, H90)]
+        self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45, H90, H91)]
 
     def line(self, name: str, given: str) -> str | None:
         """What the advocate is told of it; nothing, where what was asked cannot be read."""
@@ -92,7 +100,22 @@ class Tools:
                 raise
             return None
 
-    def use(self, name: str, given: str, **whose: str) -> Answer:
+    def to_show(self, name: str, given: str) -> tuple[str, ...]:
+        """The words that a request would put before the advocate at once (H91). None, where it would show nothing, or cannot be read: the
+        lead is told that when the tool is used."""
+        if name not in self._all or self._all[name].card is not H91:
+            return ()
+        try:
+            asked = _asked(given)
+        except Failure as error:
+            if error.code != "handover.refused":
+                raise
+            return ()
+        if first_problem({name: one for name, one in H91.tasks[self._all[name].task].takes.items() if name not in _OURS}, asked):
+            return ()
+        return (*filter(None, [asked.get("words")]), *(one[part] for one in asked.get("questions") or [] for part in ("question", "why")))
+
+    def use(self, name: str, given: str, **whose: Any) -> Answer:
         """What the tool answers. An asking that does not fit, and a library that cannot be read, are answers too: the lead is told, and goes on."""
         diagnostic = {key: whose[key] for key in ("account", "matter", "step") if key in whose}
         if "turn" in whose:
@@ -128,6 +151,11 @@ class Tools:
         if one.card is H90:
             return (Answer("Nothing was put on the board. " + answer["wrong"], status="refused", gaps=("the entry did not pass NM's checks",))
                     if answer.get("wrong") else Answer(one.told(asked, answer), (), True, "complete"))
+        if one.card is H91:
+            if answer["saved"] != "yes":
+                return Answer("Nothing was shown, because the advocate has written since. Read that first, and then show or ask what still fits.",
+                              status=HANDED_BACK)
+            return Answer(one.told(asked, answer), (), True, "complete", shown=tuple(answer["shown"]))
         if one.card is H50:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
         if one.card is H22:
@@ -150,6 +178,20 @@ class Tools:
 def _put(asked: dict[str, Any], answer: dict[str, Any]) -> str:
     return (f"On the board as entry {answer['put']} of this turn, marked not yet reviewed until your reviewed reply is saved: "
             f"{asked['words']}" + (f"\nThe words you copied are in {answer['source']}, and the entry names that." if answer.get("source") else ""))
+
+
+def _on_the_page(asked: dict[str, Any], answer: dict[str, Any]) -> str:
+    understood = "words" in asked
+    asked_now = answer["shown"][understood:]
+    said = [f"The advocate now has what you have understood, as [{answer['shown'][0]}], marked as not yet reviewed." if understood else "",
+            f"They have now been asked {_and([f'[{one}]' for one in asked_now])}." if asked_now else "",
+            f"{_and([f'[{one}]' for one in answer['repeats']])} had asked the same before, so that was not asked again." if answer.get("repeats") else "",
+            "Go on with the work. What they answer or correct reaches you as soon as they send it."]
+    return " ".join(filter(None, said))
+
+
+def _and(them: list[str]) -> str:
+    return " and ".join(filter(None, [", ".join(them[:-1]), them[-1]]))
 
 
 def _rendering(asked: dict[str, Any], answer: dict[str, Any]) -> str:

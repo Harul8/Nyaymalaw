@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from nm.matter_store.at_work import AtWork
 from nm.matter_store.conversation import Conversation
 from nm.matter_store.deletion import Deletion
 from nm.matter_store.folder import Folder
@@ -25,12 +26,13 @@ if TYPE_CHECKING:
     from nm.shared.protected_position import Positions
 
 
-class MatterStore(Presentation, Papers, Conversation, Reading, Deletion, Folder, Standing, Feedback, FaultImpact):
+class MatterStore(Presentation, Papers, Conversation, AtWork, Reading, Deletion, Folder, Standing, Feedback, FaultImpact):
     """Each card's tasks are offered by name: `send` is H3's, `give_out` H23's, and so on."""
 
     def __init__(self, database: Database | Postgres, key: Key, *, reader: Reader | None = None,
                  positions: Positions | None = None, restored: bool = False, folder_assessor=None, folder_policy=None, feedback_assessor=None, owner_authority=None, feedback_parent=None):
         super().__init__(database, key)
+        self._at_work_commands()
         self._paper_commands(reader)
         self._deletion_commands(positions)
         self._folder_commands(folder_assessor, folder_policy)

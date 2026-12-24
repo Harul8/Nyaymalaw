@@ -37,7 +37,7 @@ def recovered(produced: str, tool: str, given: str, revision: int) -> Answer:
     value = saved["answer"]
     value["labels"] = tuple(value["labels"])
     value["coverage"] = tuple(tuple(row) for row in value["coverage"])
-    for part in ("gaps", "passages", "near"):
+    for part in ("gaps", "passages", "near", "shown"):
         value[part] = tuple(value.get(part, ()))
     return Answer(**value)
 
@@ -124,8 +124,8 @@ def issues_by_name(store, scope: dict[str, str]) -> list[str]:
 
 def said_before(store, scope: dict[str, str], conversation: dict) -> list[str]:
     """CR-04: what NM itself told the advocate earlier in this conversation, and how its board stands. Nothing, where it has told them
-    nothing yet that bears on the matter."""
-    replies = [entry for entry in conversation["entries"] if entry["whose"] == "reply" and not entry.get("conversation")]
+    nothing yet that bears on the matter. What it showed while it worked is read with the work it was part of (CR-07), and is left out here."""
+    replies = [entry for entry in conversation["entries"] if entry["whose"] == "reply" and not entry.get("conversation") and not entry.get("at_work")]
     if not replies:
         return []
     return [*(f"Earlier {'exact reviewed draft' if entry.get('draft') else 'NM reply'} [{entry['label']}], historical work to compare, not evidence:\n"

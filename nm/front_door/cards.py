@@ -198,6 +198,7 @@ _status = {
     "standing_change": optional(whole_number(1),"safe comparison cursor"),
     "board_steps": optional(whole_number(1),"entries put on the board while NM works (DR-047)"),
     "legal": optional(yes_or_no(), "whether NM has taken anything here for legal work; the board and papers show from then on"),
+    "unreviewed": H7.tasks["status_in_view"].gives["unreviewed"],
     "turn_change": required(whole_number(1), "the observed control position"),
     "ahead": required(whole_number(), "turns waiting ahead"),
     "told": optional(words(), "safe reason for pause"),
@@ -222,7 +223,7 @@ H65 = Card(
           {**READ_SCOPE, "number": required(whole_number(1), "saved conversation item"),
            "source": required(whole_number(1), "its cited source")},
           H7.tasks["passage_in_view"].gives)},
-    failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES, side_effects="None", bound=1, version=8)
+    failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES, side_effects="None", bound=1, version=9)
 
 H53 = Card("H53", "Local dictation evaluation", "front door", "web page",
            "Return a scoped offline reading draft before any submission.",
@@ -237,4 +238,4 @@ H5 = Card(
           {**READ_SCOPE, "after": optional(whole_number(), "last observed cursor"),
            "wait": optional(whole_number(0, 25), "seconds to wait for progress")},
           _status)},
-    failures=("access.not_signed_in", "access.not_yours"), side_effects="None", bound=1, version=5)
+    failures=("access.not_signed_in", "access.not_yours"), side_effects="None", bound=1, version=6)

@@ -40,6 +40,10 @@ STILL_OPEN = ("NM's own checks are certain of these faults in the response, and 
               "the response should be changed because of it.")
 IN_DOUBT = ("NM's own checks could not tell whether these are right: they have the words alone, and you have the whole matter. Decide each of them "
             "yourself. One that is right needs no mention.")
+#: CR-07 and CR-08: what the advocate was shown and asked while the lead worked, told to the reader who comes to it first.
+SHOWN_UNREAD = ("While the lead worked, the advocate was shown this and told that it was not yet reviewed. You are the first to review it. It stays as it "
+                "is in the conversation, so whatever is wrong in it, or no longer stands, has to be put right in the response, in plain words that say so. "
+                "Object where the response does not do that.")
 FOUND_EARLIER = ("NM's own checks found these faults in earlier versions of this response, which have since been changed. See that what is left of each "
                  "point is true and has its source, that no true point was given up because of it, and that nothing false took its place.")
 #: Told to the reader where only a full reading can let the response stand; and told again, with what is missing, where its decision falls
@@ -62,7 +66,7 @@ class IndependentReader:
         self.protected = protected
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
-               projection=None, reading=1, earlier=None, comparison=False, still_open=(), doubts=(), found_earlier=(), look_again=None):
+               projection=None, reading=1, earlier=None, comparison=False, still_open=(), doubts=(), found_earlier=(), look_again=None, at_work=()):
         """`reading` counts this turn's readings, this one included; `earlier` is what the last reading held back, with its objections
         (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them.
 
@@ -71,7 +75,8 @@ class IndependentReader:
         changed library: it is given that work from the start.
 
         `still_open`, `doubts` and `found_earlier` are what code's own checks made of the candidate, and `look_again` what they are still certain
-        of when the reading is done, which the advocate is told below the reply (CR-06)."""
+        of when the reading is done, which the advocate is told below the reply (CR-06). `at_work` names what the advocate has been shown and
+        asked in this work that no reading has had before it."""
         # DR-045 (the owner's word, 21 December 2026): a draft is read by its own model (Terra); all other work by Luna at extra high effort.
         setting = self.drafting if form == "draft" and self.drafting is not None else self.setting
         scope = dict(account=account, matter=matter)
@@ -116,6 +121,11 @@ class IndependentReader:
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
         if re.search(r"\[withheld: (?!protected identity)", candidate):
             material.append(LEFT_OUT)
+        if at_work:
+            unread = [entry for entry in readings if entry["label"] in at_work]
+            asked = [f"[{entry['label']}]" for entry in unread if entry["whose"] == "question"]
+            material.append("\n\n".join([SHOWN_UNREAD, *(f"[{entry['label']}]:\n{entry['words']}" for entry in unread if entry["whose"] == "reply"),
+                                         *([f"The questions put to them, which stand above: {', '.join(asked)}."] if asked else [])]))
         whole = read_in_full(form, candidate, projection)
         if whole:
             material.append(IN_FULL)

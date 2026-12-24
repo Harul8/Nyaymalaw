@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from nm.matter_store.cards import CONVERSATION, H82
+from nm.matter_store.cards import CONVERSATION, H82, UNDERSTANDING
 from nm.matter_store.shared import Shared, moment_now, stamp
 from nm.shared import identifiers, labels
 from nm.shared.failures import Failure
@@ -22,8 +22,8 @@ class Standing(Shared):
 
     def _work_rows(self,db,matter):
         return db.execute("SELECT e.number,e.id,e.turn,r.library,r.stamp,r.form FROM entry e JOIN reply r "
-                          "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? AND e.whose='reply' AND r.form NOT IN ('read-back',?) ORDER BY e.number",
-                          (matter,CONVERSATION)).fetchall()
+                          "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? AND e.whose='reply' AND r.form NOT IN ('read-back',?,?) ORDER BY e.number",
+                          (matter,CONVERSATION,UNDERSTANDING)).fetchall()
 
     def _standing_result(self,db,row):
         if row is None:
