@@ -1,15 +1,22 @@
 """Full work, step by step in the advocate's sight: the change requests CR-07 to CR-12 (docs/01_requirements.md, Appendix C), in the test copy,
 with scripted models. Every person, place, paper and amount is invented."""
 import json
+from contextlib import closing
+from types import SimpleNamespace
 
 import pytest
 
+from nm import matter_store
 from nm.matter_store.cards import ASKED_AT_WORK, UNDERSTANDING
 from nm.shared import identifiers
 from nm.shared.failures import Failure
+from nm.shared.locking import Key
+from nm.shared.protected_position import Positions
+from standins import matter_store as standin_store
 from standins.gateway import Scripted, asks, hand_in, in_order
 from tests.engine.test_lead import Turn, read
 from tests.test_s11_review import FAULT, OPEN, SEARCH, _board, _paused, _run, decision
+from tests.test_s18_p5_core import _prepare
 
 SAID = ("We act for Mrs. Sarvani Kolluri. She let Shop No. 7, Koti, to Mr. Devendra Pulla at Rs. 18,000 a month, and wants him out and the rent that is "
         "due. He says that he has paid part of it. Work the whole matter.")
@@ -507,3 +514,201 @@ def test_a_draft_can_be_a_part_and_says_what_is_to_come_among_its_private_notes(
     instrument = draft["projection"]["draft"]["instrument"]
     shown = said(turn)[1][2]
     assert instrument in shown and "Still to come" in shown and "Still to come" not in instrument and turn.page()["entries"][1]["draft"]
+
+
+# --------------------------------------------------------------------------------------- CR-12, the account of each issue ---
+
+
+def note(words, *sources, entry=None, issue=ENDED, kind="what shows it", rests_on=(), **more):
+    return {"entry": entry, "issue": issue, "kind": kind, "words": words, "stands": None, "sources": list(sources), "rests_on": list(rests_on) or None,
+            "dropped": None} | more
+
+
+def keeps(*entries):
+    return asks(("keep_account", {"entries": list(entries)}))
+
+
+THREE = (note("Fifteen days' notice had to be given.", "M1", kind="what must be proved"), note("The notice gave him fifteen days.", "M1"),
+         note("So the notice was long enough.", rests_on=[1, 2], stands="Shown so far; it helps us."))
+
+
+def account(turn, account_=None):
+    return turn.store.account_of_issues(account=account_ or turn.account, turn=turn.turn)
+
+
+def follow(turn, words, *script):
+    """The advocate's next message, and what the lead then does."""
+    turn.turn = turn.write(words)["turn"]
+    turn.claim()
+    turn.model.given.clear()
+    turn.model._script = in_order(*script)
+
+
+def view(turn):
+    return "\n\n".join(turn.model.given[0]["material"])
+
+
+def test_d1_d3_what_is_kept_comes_back_with_the_next_message_as_a_guide_and_only_to_the_lead():
+    turn, checked = Turn(in_order(keeps(*THREE), full()), words=SAID), reader(*passes(2))
+    assert _run(turn, checked)["entry"] == "M2" and "Kept as entries 1, 2 and 3." in told(turn)
+    assert "Your own account of the issues" not in view(turn), "there was none when this turn began"
+    assert "Noting where each issue stands" in turn.page()["progress"]
+    follow(turn, "He now says that it never came.", full("It has to be proved that it came [M3]."))
+    checked._script = in_order(*passes())
+    assert _run(turn, checked)["entry"] == "M4"
+    assert (f"The next new entry is entry 4.\n\n{ENDED}\nEntry 1, what must be proved: Fifteen days' notice had to be given.\nIt rests on [M1].\n"
+            "Entry 2, what shows it: The notice gave him fifteen days.\nIt rests on [M1].\nEntry 3, what shows it: So the notice was long enough.\n"
+            "It stands so: Shown so far; it helps us.\nIt rests on entry 1, entry 2.") in view(turn)
+    assert "is no evidence: work out whatever matters from the messages, the papers and the law again" in view(turn)
+    for call in checked.given:
+        assert "long enough" not in json.dumps(call), "the independent reader is not given what NM tells itself"
+
+
+def test_d2_a_correction_names_all_that_rests_on_it():
+    turn = Turn(in_order(keeps(*THREE, note("He had to leave by then.", rests_on=[3])), keeps(note("The notice gave him ten days.", "M1", entry=2)),
+                         keeps(note("So the notice was too short.", entry=3, rests_on=[1, 2])), full()), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    answers = [answer["words"] for one in turn.model.given[-1]["rounds"] for answer in one["answers"]]
+    assert answers[1] == ("Kept as entry 2.\nLook at entry 3 again: entry 2 has been corrected since.\n"
+                          "Look at entry 4 again: entry 3, on which it rests, needs another look.")
+    assert answers[2] == "Kept as entry 3.\nLook at entry 4 again: entry 3 has been corrected since."
+
+
+@pytest.fixture
+def kept_by(tmp_path):
+    """The store itself, with a matter whose lead has kept an account: its rows can be looked at."""
+    key = Key.new()
+    with closing(Positions.make(tmp_path / "independent.db", Key.new())) as positions, closing(standin_store.make(key=key, positions=positions)) as itself:
+        store, owner = matter_store.asked_by_card(itself), identifiers.new("user")
+        sent = store.send(account=owner, matter="new", words=SAID, expected_revision=0, request=identifiers.new("request"))
+        hold = store.claim(account=owner, turn=sent["turn"], worker=identifiers.new("job"), seconds=120)["hold"]
+
+        def keep(place, *entries):
+            return store.keep_account(account=owner, turn=sent["turn"], hold=hold, step=identifiers.step_name(sent["turn"], "library", 1, place),
+                                      expected_revision=1, entries=[{name: value for name, value in one.items() if value is not None} for one in entries])
+
+        def rows():
+            with itself._database.reading() as db:
+                return [(row["number"], row["version"], row["item"]) for row in db.execute("SELECT * FROM issue_account ORDER BY number,version")]
+        yield SimpleNamespace(itself=itself, store=store, key=key, owner=owner, matter=sent["matter"], turn=sent["turn"], keep=keep, rows=rows)
+
+
+def test_d2_a_corrected_entry_keeps_its_earlier_version(kept_by):
+    assert kept_by.keep(1, *THREE)["kept"] == [1, 2, 3]
+    assert kept_by.keep(2, note("The notice gave him ten days.", "M1", entry=2))["look_again"] == [{"entry": 3, "why": ["entry 2 has been corrected since"]}]
+    assert [(number, version) for number, version, _ in kept_by.rows()] == [(1, 1), (2, 1), (2, 2), (3, 1)]
+    words = [json.loads(kept_by.itself._unlock(item, kept_by.matter, "issue", number, version))["words"] for number, version, item in kept_by.rows() if number == 2]
+    assert words == ["The notice gave him fifteen days.", "The notice gave him ten days."]
+    assert all(b"notice" not in bytes(item) for _, _, item in kept_by.rows()), "it is locked, as the matter is"
+
+
+def test_d7_it_goes_with_its_matter(kept_by):
+    kept_by.keep(1, *THREE)
+    assert kept_by.store.delete_confirm(**_prepare(kept_by.store, kept_by.key, kept_by.owner, kept_by.matter))["phase"] == "accepted" and not kept_by.rows()
+
+
+def test_what_cannot_be_kept_as_it_was_given_is_told_and_nothing_is_refused_for_its_form():
+    turn = Turn(in_order(keeps(note("He paid part of it.", "M1", "D7.1", "the receipt", rests_on=[9, 1]), note(" ", "M1"), note("Rent is due.", entry=5)),
+                         keeps(note("He  paid part of it.", "M1"), note("He paid part of it.", entry=1, dropped=True)), full()), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    one, two = [answer["words"] for answer in (turn.model.given[-1]["rounds"][n]["answers"][0] for n in (0, 1))]
+    assert one.splitlines() == ["Kept as entries 1 and 2.", "One entry had no words, so it was not kept.",
+                                "There is no entry 5, so what you gave for it is entry 2.",
+                                "D7.1 stands for nothing in this matter, so entry 1 does not name it.",
+                                "the receipt stands for nothing in this matter, so entry 1 does not name it.",
+                                "There is no entry 9, so entry 1 does not rest on it."]
+    assert two == "Kept as entry 1.", "what was said again is not kept twice, and a point that no longer stands is history"
+    follow(turn, "And now?", full())
+    assert _run(turn, reader(*passes()))["entry"] == "M4"
+    assert "Entry 2, what shows it: Rent is due.\nIt rests on nothing named yet." in view(turn) and "He paid part of it." not in view(turn)
+    assert "The next new entry is entry 3." in view(turn)
+
+
+def test_d4_an_entry_whose_question_was_answered_or_whose_count_is_out_of_date_is_marked():
+    days = dict(source="M1", text="fifteen days")
+    count = asks(("calculate_window", dict(trigger=dict(source="M1", text="20 November 2026"), last=days, rule=days, include_trigger="no", excluded=[],
+                                           shift="no", closed=[])))
+    turn = Turn(in_order(shows(UNDERSTOOD, WHEN), count, keeps(note("Asked when it came.", "M3", kind="a question"), note("He had until 5 December.", "C1"),
+                                                               note("The notice gave him fifteen days.", "M1")), full()),
+                words=SAID + " On 20 November 2026 she gave him fifteen days to leave.")
+    assert _run(turn, reader(*passes()))["entry"] == "M4"
+    assert "Kept as entries 1, 2 and 3." in told(turn) and "again" not in told(turn).split("Kept as entries")[1].split("\n\n")[0]
+    sent = turn.store.send(account=turn.account, matter=turn.matter, words="It came on 24 November 2026.", expected_revision=1, answers="M3",
+                           request=identifiers.new("request"))
+    turn.turn = sent["turn"]
+    turn.claim()
+    marked = {one["entry"]: one.get("look_again") for one in account(turn)["entries"]}
+    assert marked == {1: ["[M3] has been answered since, in [M5]"], 2: ["[C1] is no longer current"], 3: None}
+    turn.model.given.clear()
+    turn.model._script = in_order(full())
+    assert _run(turn, reader(*passes()))["entry"] == "M6"
+    assert "It rests on [M3] (NM's own words, no evidence).\nLook at it again: [M3] has been answered since, in [M5]." in view(turn)
+
+
+def test_d4_an_entry_that_rests_on_law_of_an_earlier_edition_is_marked():
+    turn = Turn(in_order(SEARCH, keeps(note("Notice must be in writing.", "P1", kind="law")), full()), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    turn.turn = turn.write("Go on.")["turn"]
+    edition = turn.store.resolve(account=turn.account, matter=turn.matter, label="P1")["library"]
+    same, later = (turn.store.account_of_issues(account=turn.account, turn=turn.turn, library=one)["entries"][0] for one in (edition, "another edition"))
+    assert "look_again" not in same and later["look_again"] == ["[P1] is from an earlier edition of the library"]
+
+
+def test_d5_a_turn_that_keeps_none_goes_as_it_did():
+    turn = Turn(in_order(full()), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    follow(turn, "And now?", full())
+    assert _run(turn, reader(*passes()))["entry"] == "M4" and "account of the issues" not in view(turn)
+
+
+@pytest.mark.parametrize("after", ["the entries", "the step"])
+def test_d6_a_crash_keeps_them_once(after):
+    turn = Turn(in_order(keeps(*THREE), full()), words=SAID)
+    saves, broken = turn.store.save_step, []
+
+    def breaks(**given):
+        if given["step"].endswith("/library/1/1") and given["state"] == "done" and not broken:
+            broken.append(1)
+            if after == "the step":
+                saves(**given)
+            raise Failure("store.write_failed")
+        return saves(**given)
+    turn.store.save_step = breaks
+    with pytest.raises(Failure):
+        _run(turn, reader())
+    turn.crashed()
+    assert _run(turn, reader(*passes()))["entry"] == "M2" and "Kept as entries 1, 2 and 3." in told(turn)
+    follow(turn, "And now?", full())
+    assert [one["entry"] for one in account(turn)["entries"]] == [1, 2, 3]
+
+
+def test_d7_another_account_cannot_read_or_write_it():
+    turn = Turn(in_order(keeps(*THREE), full()), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    stranger = identifiers.new("user")
+    with pytest.raises(Failure) as refused:
+        account(turn, stranger)
+    assert refused.value.code == "access.not_yours"
+    with pytest.raises(Failure) as refused:
+        turn.store.keep_account(account=stranger, turn=turn.turn, hold=turn.hold, step=identifiers.step_name(turn.turn, "library", 9, 1),
+                                expected_revision=1, entries=[note("Mine now.", "M1")])
+    assert refused.value.code == "access.not_yours"
+
+
+def test_d8_the_board_is_as_it_was():
+    boards = []
+    for script in ((full(),), (keeps(*THREE), full())):
+        turn = Turn(in_order(*script), words=SAID)
+        assert _run(turn, reader(*passes()))["entry"] == "M2"
+        boards.append({name: value for name, value in _board(turn).items() if name != "revision"})
+    assert json.dumps(boards[0], default=str, sort_keys=True) == json.dumps(boards[1], default=str, sort_keys=True)
+
+
+def test_an_issue_that_the_board_has_is_named_as_the_board_names_it():
+    turn = Turn(in_order(keeps(*THREE, note("He owes three months.", "M1", issue="something else")), full(projection={"issues": [issue(ENDED)]})), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    follow(turn, "And now?", keeps(note("He was given time.", "M1", issue="X1")), full())
+    assert [one["issue"] for one in account(turn)["entries"]] == [f"[X1] {ENDED}"] * 3 + ["something else"]
+    assert _run(turn, reader(*passes()))["entry"] == "M4"
+    follow(turn, "And then?", full())
+    assert [one["issue"] for one in account(turn)["entries"]][-1] == f"[X1] {ENDED}"

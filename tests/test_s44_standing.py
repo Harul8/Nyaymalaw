@@ -452,3 +452,33 @@ def test_ft44_archived_owned_scope_zero_joins_and_preserves_possible_copy(case):
         assert accounts.allowance.balance(account)["available"]==0
         assert {one["matter"]:one["last_message"] for one in store.list(account=account)["matters"]}==chronology
         assert all(one["state"]=="archived" for one in store.list(account=account)["matters"])
+
+
+def test_shape16_upgrade_keeps_every_turn_and_starts_with_no_account_of_the_issues(tmp_path):
+    """CR-12: a matters file of shape 15, as the live site has it, is upgraded in place, and a second upgrade changes nothing."""
+    from nm import installation,matter_store
+    from nm.matter_store.shape import NAME,REVIEW_LIMIT_SHAPE,SHAPE
+    from nm.shared import clock,database,locking
+    from nm.shared.stamps import Stamp
+    key=locking.Key.new()
+    locking.keep(key,tmp_path/installation.KEY)
+    database.create(tmp_path/NAME,REVIEW_LIMIT_SHAPE,key)
+    original=database.Database(tmp_path/NAME,REVIEW_LIMIT_SHAPE,key=key)
+    account,matter,turn=(identifiers.new(kind) for kind in ("user","matter","turn"))
+    when=clock.written(clock.now())
+    def seed(db):
+        db.execute("INSERT INTO matter(id,account,began,last_message,state,stamp) VALUES (?,?,?,?,'current',?)",
+                   (matter,account,when,when,Stamp(format=1).text()))
+        db.execute("INSERT INTO turn(id,matter,account,entry,state,queued,in_line,change,stamp,effort) VALUES (?,?,?,1,'waiting',?,4,1,?,'high')",
+                   (turn,matter,account,when,Stamp(format=1).text()))
+    original.write(seed);original.close()
+    assert installation.work(["installation","--upgrade-matters","--data",str(tmp_path)])=="The matters file was updated"
+    assert installation.work(["installation","--upgrade-matters","--data",str(tmp_path)])=="The matters file is already current"
+    assert database.matches_shape(tmp_path/NAME,SHAPE,key)
+    kept=matter_store.open_store(tmp_path,key)
+    try:
+        with kept._database.reading() as db:
+            assert tuple(db.execute("SELECT id,purpose,queued,in_line,effort FROM turn").fetchone())==(turn,"ordinary",when,4,"high")
+            assert db.execute("SELECT count(*) FROM issue_account").fetchone()[0]==0
+    finally:
+        kept.close()

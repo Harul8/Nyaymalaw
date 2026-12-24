@@ -13,7 +13,7 @@ from typing import Any
 from nm import records
 from nm.authority_sources.cards import ACTS, H19, H20, H22, JUDGMENTS
 from nm.checks.cards import H50
-from nm.matter_store.cards import H45, H90, H91
+from nm.matter_store.cards import H45, H90, H91, H92
 from nm.shared import labels
 from nm.shared.cards import Card, first_problem, schema_of
 from nm.shared.failures import Failure
@@ -88,8 +88,12 @@ class Tools:
             # CR-07 and CR-08: what the advocate is shown and asked while the lead works.
             for task, line in (("show_understanding", "Setting out what it has understood"), ("ask_while_working", "Putting questions to you")):
                 self._all[task] = Tool(task, H91, task, H91.uses(task, getattr(translations, task)), lambda _, line=line: line, _on_the_page, H91.tasks[task].does)
+        if translations is not None and hasattr(translations, "keep_account"):
+            # CR-12: only the lead writes in the account of the issues.
+            self._all["keep_account"] = Tool("keep_account", H92, "keep_account", H92.uses("keep_account", translations.keep_account),
+                                             lambda _: "Noting where each issue stands", _accounted, H92.tasks["keep_account"].does)
         self.offered = [one.offered for one in self._all.values()]
-        self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45, H90, H91)]
+        self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45, H90, H91, H92)]
 
     def line(self, name: str, given: str) -> str | None:
         """What the advocate is told of it; nothing, where what was asked cannot be read."""
@@ -156,6 +160,8 @@ class Tools:
                 return Answer("Nothing was shown, because the advocate has written since. Read that first, and then show or ask what still fits.",
                               status=HANDED_BACK)
             return Answer(one.told(asked, answer), (), True, "complete", shown=tuple(answer["shown"]))
+        if one.card is H92:
+            return Answer(one.told(asked, answer), (), True, "complete") if answer["saved"] == "yes" else Answer("Nothing was kept.", status=HANDED_BACK)
         if one.card is H50:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
         if one.card is H22:
@@ -188,6 +194,12 @@ def _on_the_page(asked: dict[str, Any], answer: dict[str, Any]) -> str:
             f"{_and([f'[{one}]' for one in answer['repeats']])} had asked the same before, so that was not asked again." if answer.get("repeats") else "",
             "Go on with the work. What they answer or correct reaches you as soon as they send it."]
     return " ".join(filter(None, said))
+
+
+def _accounted(_: dict[str, Any], answer: dict[str, Any]) -> str:
+    kept = list(dict.fromkeys(answer["kept"]))
+    return "\n".join([f"Kept as {'entry' if len(kept) == 1 else 'entries'} {_and([str(one) for one in kept])}." if kept else "Nothing was kept.", *answer["left_out"],
+                      *(f"Look at entry {one['entry']} again: {'; '.join(one['why'])}." for one in answer["look_again"])])
 
 
 def _and(them: list[str]) -> str:

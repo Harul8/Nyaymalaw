@@ -504,3 +504,22 @@ def test_a_detail_spelt_out_is_written_as_it_stands():
 def test_the_page_says_how_it_was_read_only_where_a_model_read_it():
     by_code = {"anchor": "D1.1", "text": "Typed.", "status": "read", "quote": "Typed.", "image": "iVBORw0KGgo"}
     assert inquiry.original(by_code) == "Original document text [D1.1]. Evidence only:\nTyped."
+
+
+def test_an_entry_in_the_account_of_the_issues_waits_for_the_second_look_and_is_marked_when_its_page_reads_differently_later(case, photo):
+    """CR-12 with CR-05. The first turn's look cannot be used, so the entry is kept from the first reading; the second turn's look puts that right."""
+    from tests.test_cr_full_work import account, full, keeps, note, passes
+    delivered = asks(("keep_account", {"entries": [note("It was delivered on 18 December 2026.", "D1.1")]}))
+    turn = WithPaper(case, photo, "Work the whole matter.", in_order(delivered, full()), page(WRONG), "no list at all", look(), page(SLIP))
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    turn.follow("What is our last day to reply?")
+    assert "look_again" not in account(turn)["entries"][0]
+    lead_, marked = in_order(last_day(18), keeps(note("It was delivered on 13 December 2026.", "D1.1", entry=1)), last_day(13)), []
+
+    def looks(call):
+        marked.append(account(turn)["entries"][0].get("look_again"))
+        return lead_(call)
+    turn.model._script = lambda call: turn._read() if call["job"] in ("page_reader", "transcriber") else looks(call)
+    assert _run(turn, reader(decision("neutral")))["entry"] == "M4" and marked == [None, ["[D1.1] reads differently now"], ["[D1.1] reads differently now"]]
+    turn.follow("Thank you. And the costs?")
+    assert [(one["words"], one.get("look_again")) for one in account(turn)["entries"]] == [("It was delivered on 13 December 2026.", None)]

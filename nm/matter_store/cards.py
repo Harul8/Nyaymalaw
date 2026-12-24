@@ -555,7 +555,7 @@ PAPERS_READ = r"(?:Reading your papers|Checking your papers against the original
 SAFE_PROGRESS = ("Reading what you wrote", "Reading what you have added", "Searching the law", "Reading the law",
                  "Reading the judgment", "Reading more around a passage it found", "Checking the calculation",
                  "Putting right what NM's own checks found in the reply", "Checking the reply independently", "Updating the matter board",
-                 "Setting out what it has understood", "Putting questions to you", "Going on with the work", "NM is at work")
+                 "Setting out what it has understood", "Putting questions to you", "Noting where each issue stands", "Going on with the work", "NM is at work")
 #: One safe progress line: a fixed one, or how far NM has read the papers (DR-046). The front door checks the same.
 SAFE_LINE = either(one_of(*SAFE_PROGRESS), written_as("how far NM has read the papers", PAPERS_READ))
 READ_STATUS = {name: field for name, field in _H7_TASKS["open"].gives.items() if name not in ("name", "entries", "progress", "findings")} | {
@@ -1070,4 +1070,45 @@ H91 = Card(
         takes={**_AT_WORK, "questions": required(_QUESTIONS, "as a rule two or three, those that matter most")}, gives=_SHOWN)},
     failures=ALWAYS, side_effects="Entries in the conversation, marked not yet reviewed; the turn goes on", bound=1)
 
-ALL = (H91,H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)
+# CR-12 (the owner's word, 24 December 2026): what the lead knows of each issue is kept from one message to the next.
+H92 = Card(
+    "H92", "Keep the account of each issue", "matter store", "the lead, as a tool",
+    "Keep where each issue stands, from one message to the next, in short entries that each name what they rest on. It guides the lead's work and is "
+    "never evidence.",
+    {"keep_account": Task(
+        "On full work, keep your own account of each issue: what must be proved, what shows it, what is weak or missing, each side's points and the "
+        "answers to them, the law for and against, and what has been asked and where that stands. An entry says one thing and names what it rests on. "
+        "Give only what is new or has changed, and leave the rest as it is. A corrected entry keeps its earlier version. The account comes back to you "
+        "with the next message. It guides your work and is no evidence. The advocate does not see it, and no work waits for it.",
+        takes={"account": _account, "turn": _turn, "hold": _hold, "step": _step, "expected_revision": _AT_WORK["expected_revision"],
+               "entries": required(many(group(
+                   entry=optional(whole_number(1), "the number of the entry that this corrects. Null for a new one: new entries take the next numbers, in "
+                                                   "the order you give them"),
+                   issue=required(words(), "the issue it belongs to: its label where the board has it, otherwise its name, in the same words each time"),
+                   kind=required(words(), "in a few words, what it is, such as what must be proved, what shows it, a gap, our point, their point, an "
+                                          "answer, law, or a question"),
+                   words=required(words(), "the one thing that it says, short and plain"),
+                   stands=optional(words(), "where it stands and whom it helps, in a few words"),
+                   sources=required(many(words()), "the labels of the messages, papers and law that it rests on, such as M1 or D2.1. An empty list where "
+                                                   "nothing shows it yet"),
+                   rests_on=optional(many(whole_number(1)), "the numbers of the other entries that it rests on"),
+                   dropped=optional(yes_or_no(), "true where the point no longer stands. It is kept as history"))),
+                   "the entries to add or correct")},
+        gives={"saved": required(one_of("yes", "no"), "no, where nothing was kept"),
+               "kept": optional(many(whole_number(1)), "the numbers under which they are kept, in their order"),
+               "left_out": optional(many(words()), "what could not be kept as it was given, and what became of it"),
+               "look_again": optional(many(group(entry=required(whole_number(1), "an entry"),
+                                                 why=required(many(words()), "what it rests on that has changed since"))), "what needs another look")}),
+     "account_of_issues": Task("Read the account as it stood before this turn.",
+        takes={"account": _account, "turn": _turn, "library": optional(_library_name, "the library's edition now")},
+        gives={"entries": required(many(group(
+                   entry=required(whole_number(1), "its number"), issue=required(words(), "its issue, as the board has it now"),
+                   kind=required(words(), "what it is"), words=required(words(), "what it says"),
+                   stands=optional(words(), "where it stands"), sources=required(many(words()), "the labels that it rests on"),
+                   own=optional(many(label("M")), "those of them that are NM's own words"),
+                   rests_on=required(many(whole_number(1)), "the other entries that it rests on"),
+                   look_again=optional(many(words()), "what it rests on that has changed since"))), "the entries that stand, in their order"),
+               "next": required(whole_number(1), "the number of the next new entry")})},
+    failures=ALWAYS, side_effects="Versions of NM's own notes on the matter", bound=1)
+
+ALL = (H92,H91,H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)

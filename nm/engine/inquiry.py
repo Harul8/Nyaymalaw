@@ -64,6 +64,23 @@ def standing(store, scope: dict[str, str], conversation: dict) -> list[str]:
     return material
 
 
+def account_kept(store, about: dict[str, str], edition: str | None) -> list[str]:
+    """CR-12: the lead's own account of the issues, as it left it when it last worked on this matter. Only the lead is given it."""
+    kept = store.account_of_issues(**about, **({"library": edition} if edition else {})) if hasattr(store, "account_of_issues") else {"entries": []}
+    issues: dict[str, list[str]] = {}
+    for one in kept["entries"]:
+        rests = [f"[{label}]" + (" (NM's own words, no evidence)" if label in one.get("own", ()) else "") for label in one["sources"]]
+        rests += [f"entry {other}" for other in one["rests_on"]]
+        issues.setdefault(one["issue"], []).append(
+            f"Entry {one['entry']}, {one['kind']}: {one['words']}" + (f"\nIt stands so: {one['stands']}" if one.get("stands") else "") +
+            f"\nIt rests on {', '.join(rests) or 'nothing named yet'}." + (f"\nLook at it again: {'; '.join(one['look_again'])}." if one.get("look_again") else ""))
+    if not issues:
+        return []
+    return ["Your own account of the issues, as you left it. It guides your work and is no evidence: work out whatever matters from the messages, the papers "
+            f"and the law again. The advocate does not see it. The next new entry is entry {kept['next']}.\n\n" +
+            "\n\n".join(f"{issue}\n" + "\n".join(entries) for issue, entries in issues.items())]
+
+
 def original(page: dict[str, Any], *, checking: bool = False) -> str:
     """One page, or one part of a recording, as the lead and the independent reader are given it."""
     place = page["anchor"]

@@ -28,8 +28,9 @@ def _draft_refused(problem: str) -> Failure:
     return Failure("handover.refused", kind="ProjectionInvalid", field="draft", problem=f"In the draft, {problem}.")
 
 
-#: Steps that only the store itself saves, each with the change that it stands for: a reading assigned, and what the advocate was shown.
-STORES_OWN = ("review-assignment", "shown")
+#: Steps that only the store itself saves, each with the change that it stands for: a reading assigned, what the advocate was shown, and what
+#: was noted in the account of the issues.
+STORES_OWN = ("review-assignment", "shown", "account")
 
 
 class Conversation(Turns):

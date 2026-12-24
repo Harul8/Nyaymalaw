@@ -21,7 +21,7 @@ from nm.checks import Calculations
 from nm.engine.cards import H15, HAND_IN, NOT_LEGAL_WORK
 from nm.engine.instructions import DRAFT_REVIEWER, LEAD, LEADS, PAGE_LOOK, PAGE_READER, REVIEWER, TRANSCRIBER
 from nm.paper_reader import MODEL_WORDS, compared_page, compared_recording, spelt
-from nm.engine.inquiry import Inquiry, original, originals, recorded, recovered, standing
+from nm.engine.inquiry import Inquiry, account_kept, original, originals, recorded, recovered, standing
 from nm.engine.review import IndependentReader
 from nm.engine.tools import HANDED_BACK, Answer, Tools
 from nm.gateway.cards import H29
@@ -723,7 +723,7 @@ class _Turn:
         self._prior_title = self._store.prior_title(**self._whose)["name"] if hasattr(self._store, "prior_title") else None
         title = [f"Earlier checked matter title for current reconsideration: {self._prior_title}"] if self._prior_title else []
         return [*before, *(_as_read("The advocate", entry) for entry in new), *self._originals, *title,
-                *standing(self._store, self._whose, conversation), MODEL_CONTEXT]
+                *standing(self._store, self._whose, conversation), *account_kept(self._store, self._about, self._using.edition()), MODEL_CONTEXT]
 
     def _only_conversation(self, fields: dict[str, Any]) -> bool:
         """CR-02: whether this is a natural answer to a message the lead does not take for legal work. The lead judges that. Code lets the
