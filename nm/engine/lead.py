@@ -727,10 +727,11 @@ class _Turn:
 
     def _only_conversation(self, fields: dict[str, Any]) -> bool:
         """CR-02: whether this is a natural answer to a message the lead does not take for legal work. The lead judges that. Code lets the
-        answer go without an independent reading only where it rests on nothing and changes nothing: no tool was used, its words cite no
-        source, it uses nothing from the folder and puts nothing on the board. The form it was handed in with does not matter."""
+        answer go without an independent reading only where it rests on nothing and changes nothing: no tool was used, nothing was shown
+        before it in the same work, its words cite no source, it uses nothing from the folder and puts nothing on the board. The form it was
+        handed in with does not matter."""
         beside = fields.get("projection") or {}
-        return (fields.get("kind") in NOT_LEGAL_WORK and not self._comparison and not self._researched
+        return (fields.get("kind") in NOT_LEGAL_WORK and not self._comparison and not self._researched and not self._shown
                 and not any(beside.get(part) for part in (*BOARD, "folder_uses"))
                 and not any(point.cites or point.misread for point in labels.cited_in(_wording(fields))))
 

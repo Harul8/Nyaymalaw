@@ -452,6 +452,12 @@ def test_c8_one_issue_only_is_one_reply_with_one_reading():
     assert "part of the work" not in given(checked, 1) and "Still to come" not in said(turn)[-1][2]
 
 
+def test_what_ends_work_shown_in_parts_is_read_whatever_the_lead_calls_it():
+    """An answer with no law in it goes unread where nothing legal was done. After a part of the work it is the end of that work."""
+    turn, checked = Turn(in_order(part(), full("That is all. Good luck tomorrow!", kind="not legal")), words=SAID), reader(*passes(2))
+    assert _run(turn, checked)["entry"] == "M3" and len([one for one in checked.given if not one["rounds"]]) == 2
+
+
 def test_c10_the_store_shows_no_part_with_points_open_that_was_not_held_twice_itself(monkeypatch):
     """The readings that held an earlier part do not count for a later one, whoever asks."""
     import nm.engine.review as reading
