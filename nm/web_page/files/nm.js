@@ -738,6 +738,7 @@ function take(news) {
   const begins = !page.legal && Boolean(news.legal);
   page.legal = Boolean(news.legal);
   if (page.legal) showBoard(news.board); else at("board").hidden = true;
+  showBoardColumn();   // at once, because where the page then moves to depends on the width that the board leaves
   if (begins && page.stream) page.papers?.refresh(page.matter);
   page.standingChange = news.standing_change;
   page.boardSteps = news.board_steps;
@@ -816,7 +817,9 @@ function take(news) {
   at("send").disabled = page.sending || page.paperStaged || page.held;
   if (atTheEnd && news.entries.length) {
     const last = at("conversation").lastElementChild, first = before?.nextElementSibling ?? last;
-    for (const one of [last, first]) one.scrollIntoView({ block: "nearest" });
+    // A long message of the advocate's own is shown by its end: what NM shows and asks next comes below it (CR-07).
+    const seen = last.classList.contains("yours") ? [at("progress")] : [last, first];
+    for (const one of seen) one.scrollIntoView({ block: "nearest" });
   }
   remindPendingMessage();
   privacy.confirm(news);

@@ -356,6 +356,33 @@ def test_the_message_box_fits_on_every_phone_beside_a_matters_board(tmp_path, mo
 
 @pytest.mark.browser
 @pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
+def test_after_a_long_message_what_nm_shows_next_is_in_sight(tmp_path, monkeypatch, width, height):
+    """Real run of 24 December 2026: a first message with three papers' words in it filled the window, and what NM had understood and asked stood
+    below it, out of sight."""
+    from tests.test_cr_full_work import SAID, UNDERSTOOD, WHEN, full, shows
+    long = "\n\n".join([SAID, *(f"Clause {n}. The tenant keeps the shop in good order and lets nobody else use it." for n in range(1, 40))])
+    with _exercise(tmp_path) as case:
+        def looks(call):
+            expect(page.locator("#entry-3 .reply")).to_contain_text(WHEN["question"])
+            for shown in ("#entry-2 .whose", "#entry-2 .reply", "#entry-3 .reply"):
+                expect(page.locator(shown)).to_be_in_viewport()
+            return full()
+        lead = Scripted(lambda call, left=iter([shows(UNDERSTOOD, WHEN), looks]): one(call) if callable(one := next(left)) else one)
+        runner = Runner(case.store, _engine(case.store, lead, Scripted(in_order(SEARCH, OPEN, decision("full")), identity="stand-in-review")), wait=0)
+        with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, _, errors = _browser(browser, address)
+            page.set_viewport_size({"width": width, "height": height})
+            _type(page, long)
+            expect(page.locator(".yours")).to_contain_text("Clause 39.")
+            expect(page.locator("#progress")).to_be_in_viewport()
+            runner.next_work().do()
+            expect(page.locator("#entry-4 .reply")).to_contain_text("The notice was good")
+            assert not errors
+            context.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
 def test_full_work_is_followed_as_it_grows(tmp_path, monkeypatch, width, height):
     """CR-07, CR-08 and CR-09, as the advocate sees them: what NM has understood and asks, marked until it is reviewed; an answer given while NM
     works; then each issue once it was read, with the page staying where it is while someone reads."""
