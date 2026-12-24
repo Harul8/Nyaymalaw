@@ -6,7 +6,7 @@ import sqlite3
 from collections.abc import Callable
 from typing import Any
 
-from nm.matter_store.cards import ASKED_AT_WORK, H91, UNDERSTANDING
+from nm.matter_store.cards import ASKED_AT_WORK, AT_WORK, CONVERSATION, H91, UNDERSTANDING
 from nm.matter_store.shared import Answer, Shared, refused
 from nm.shared import identifiers, labels
 from nm.shared.failures import Failure
@@ -16,6 +16,7 @@ class AtWork(Shared):
     def _at_work_commands(self) -> None:
         self.show_understanding = self._writes(H91, "show_understanding", self._shown_now)
         self.ask_while_working = self._writes(H91, "ask_while_working", self._shown_now)
+        self.already_shown = self._reads(H91, "already_shown", self._already_shown)
 
     def _once(self, db: sqlite3.Connection, matter: str, turn: str, step: str, stage: str, do: Callable[[], Answer]) -> Answer:
         """What one use of a tool comes to, done once: its own step is saved with it, so a turn run again after a crash is given the same."""
@@ -54,6 +55,9 @@ class AtWork(Shared):
             self._fault_check_values({"model": models, "instructions": instructions})
             if self._unread(db, matter, turn, expected_revision):
                 return {"saved": "no", "stale": "yes"}
+            if words is not None and (had := self._understood(db, matter)):
+                raise refused("H91", "words", f"the advocate already has what you have understood, as M{had}, and has not written since",
+                              "Go on with the work. Put whatever has changed in it, or was missing from it, in your reply.")
             made = {"instructions": instructions, "models": models}
             shown, repeats, asked = [], [], self._asked_already(db, matter)
             if words is not None:
@@ -68,3 +72,43 @@ class AtWork(Shared):
                 shown.append(asked[same])
             return {"saved": "yes", "shown": [f"M{one}" for one in shown], "repeats": [f"M{one}" for one in dict.fromkeys(repeats)]}
         return self._once(db, matter, turn, step, "shown", show)
+
+    @staticmethod
+    def _understood(db: sqlite3.Connection, matter: str) -> int | None:
+        """The place of what NM showed that it has understood, where the advocate has not written since."""
+        return db.execute("SELECT max(number) FROM reply WHERE matter=? AND form=? AND number>(SELECT coalesce(max(number),0) FROM entry WHERE matter=? "
+                          "AND whose='message')", (matter, UNDERSTANDING, matter)).fetchone()[0]
+
+    @staticmethod
+    def _unreviewed(db: sqlite3.Connection, matter: str, before: int | None = None) -> list[int]:
+        """What NM showed or asked while it worked that no reviewed reply has followed yet, whichever turn it belongs to; or as that stood
+        before one place in the conversation."""
+        upto = " AND number<?" if before else ""
+        return [one["number"] for one in db.execute(
+            f"SELECT number FROM reply WHERE matter=? AND form IN (?,?){upto} AND number>(SELECT coalesce(max(number),0) FROM reply WHERE matter=? "
+            f"AND form NOT IN (?,?,?){upto}) ORDER BY number",
+            (matter, *AT_WORK, *([before] if before else []), matter, CONVERSATION, *AT_WORK, *([before] if before else [])))]
+
+    def _parts_shown(self, db: sqlite3.Connection, matter: str, turn: str) -> list[dict[str, Any]]:
+        """The parts of the work that the advocate has, in their order, each with the lead's round that it comes from. Work that ended with a
+        question of NM's goes on in the turn of its answer: its parts are parts of this work too, and no reading has let it end yet. One that held
+        its end back there had them before it."""
+        parts = []
+        for unit in self._went_before(db, matter, turn):
+            again = 0 if unit == turn else self._held_readings(db, matter, unit)
+            for one in db.execute("SELECT name,produced FROM step WHERE turn=? AND name LIKE ? AND state='done'", (unit, unit + "/shown/%")):
+                if len(place := one["name"].split("/")[2:]) == 1:
+                    kept = json.loads(self._unlock(one["produced"], matter, "step", one["name"], "produced"))
+                    parts.append({"round": int(place[0]) if unit == turn else 0,
+                                  "part": {name: kept[name] for name in ("entry", "issues", "open")} | {"readings": kept["readings"] + again}})
+        return sorted(parts, key=lambda one: labels.read(one["part"]["entry"]).number)
+
+    def _already_shown(self, db: sqlite3.Connection, *, account: str, turn: str, by: int) -> Answer:
+        matter = self._owned_turn(db, account, turn)["matter"]
+        shown, later = [], []
+        for one in db.execute("SELECT name,produced FROM step WHERE turn=? AND name LIKE ? AND state='done'", (turn, turn + "/shown/%")):
+            kept, made_in = json.loads(self._unlock(one["produced"], matter, "step", one["name"], "produced")), int(one["name"].split("/")[2])
+            (shown if made_in <= by else later).extend(labels.read(label).number for label in (kept["shown"] if "shown" in kept else [kept["entry"]]))
+        return {"shown": [f"M{number}" for number in sorted(shown)],
+                "unread": [f"M{number}" for number in self._unreviewed(db, matter, min(later, default=None))],
+                "parts": [one["part"] for one in self._parts_shown(db, matter, turn) if one["round"] <= by]}

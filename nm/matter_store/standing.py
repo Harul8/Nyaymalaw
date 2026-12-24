@@ -78,7 +78,10 @@ class Standing(Shared):
         self._owned(db,account,matter)
         if not edition.strip():
             raise Failure("library.unavailable")
-        rows=self._work_rows(db,matter)
+        # Work still in hand is not compared: the advocate has it only in part (CR-09), nothing has been charged for it yet, and it goes on with the
+        # library as it is then.
+        done={one["id"] for one in db.execute("SELECT id FROM turn WHERE matter=? AND state='done'",(matter,))}
+        rows=[row for row in self._work_rows(db,matter) if row["turn"] in done]
         if not rows:
             return {"standing":{"state":"none"}}
         revision=self._inbox_revision(db,matter)
@@ -286,6 +289,11 @@ class Standing(Shared):
                 **({"protection":projection["protection"]} if projection.get("protection") else {})}
 
     def _protect_standing_export(self,db,matter,entry):
+        # What NM's latest work said of this one. A later part of the same work can take back an earlier one (CR-09).
+        said=db.execute("SELECT w.state FROM work_change w JOIN turn t ON t.id=w.checked_by WHERE w.matter=? AND w.entry=? ORDER BY t.change DESC LIMIT 1",
+                        (matter,labels.read(entry).number)).fetchone()
+        if said and said["state"]!="unchanged":
+            raise Failure("handover.refused",kind="StandingChanged")
         for work in db.execute("SELECT * FROM standing_work WHERE matter=? AND state<>'stale' ORDER BY made DESC,turn DESC",(matter,)):
             if entry not in json.loads(work["scope"]):
                 continue

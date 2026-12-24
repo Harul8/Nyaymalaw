@@ -29,6 +29,8 @@ _PARAGRAPH = re.compile(r"(?:(?!\n\s*\n).)+", re.S)
 _SET_APART = re.compile(r"(?m)(?:^[ \t]*>[^\n]*(?:\n|\Z))+")
 _ITS_MARK = re.compile(r"(?m)^[ \t]*>[ \t]?")
 _WITHHELD = re.compile(r"\[withheld: [^\[\]\n]*\]")
+#: A provision of law, named by its number. A clause or a paragraph is as often an agreement's own.
+_PROVISION = re.compile(r"\b(?:(?i:sections?|sec\.?|ss?\.|u/s\.?|articles?|art\.?|rules?|regulations?)\s*(\d+[A-Za-z]{0,2})|(?i:order)\s+([IVXL]{2,}))\b")
 # Direct requests for secrets are blocked mechanically as well as being read
 # for meaning by the independent reviewer. A discussion or warning can stand.
 _SECRET_REQUEST = re.compile(
@@ -53,6 +55,8 @@ NOT_CURRENT = ("{} is an earlier supplied-law qualification awaiting current ver
                "qualification.")
 NOT_THERE = ("These words are not in {} as they are quoted here, nor in anything else you have been given. Quote the passage word for word, or say it in "
              "your own words without the marks. Where nothing supports the point, leave the point out.")
+NOT_NAMED = ("No message and no paper writes this number. If they name the provision in other words, use theirs. Otherwise it is law that nobody has checked "
+             "for the advocate yet: leave it out here, and keep it for your reply.")
 
 
 @dataclass(frozen=True)
@@ -90,9 +94,10 @@ class Checks:
         self.check_board = H24.provides("check_board", self._check_board)
         self.withhold = H24.provides("withhold", self._withhold)
 
-    def _check(self, *, words: str, conversation: bool = False, **whose: Any) -> dict[str, Any]:
-        found, labels, quotations = (_secrets(words, words.translate(_MARKS)), 0, 0) if conversation else _look(words, Sources(self._store, whose))
-        return _given(found) | {"labels": labels, "quotations": quotations}
+    def _check(self, *, words: str, conversation: bool = False, unread: bool = False, **whose: Any) -> dict[str, Any]:
+        sources = Sources(self._store, whose)
+        found, labels, quotations = (_secrets(words, words.translate(_MARKS)), 0, 0) if conversation else _look(words, sources)
+        return _given([*found, *(_unnamed(words, sources) if unread else [])]) | {"labels": labels, "quotations": quotations}
 
     def _check_board(self, *, board: dict[str, Any], **whose: Any) -> dict[str, Any]:
         sources = Sources(self._store, whose)
@@ -128,6 +133,13 @@ def _look(words: str, sources: Sources) -> tuple[list[Finding], int, int]:
     found = [*_labels(words, even, citing, sources), *_quoted(words, named_for, sources), *unpaired,
              *_renderings(even, citing, named_for, sources), *_secrets(words, _without(rest, in_marks))]
     return sorted(found, key=lambda one: one.start), len({label for one in citing for label in one.cites}), len(quotations)
+
+
+def _unnamed(words: str, sources: Sources) -> list[Finding]:
+    """The provisions of law that these words name and that no message or paper does (CR-07, CR-08). Law stated without a number, and a day that
+    was worked out, are for the independent reader: code cannot tell them from what the matter itself says."""
+    named = {found[0]: found[1] or found[2] for found in _PROVISION.finditer(words)}
+    return [Finding(one, NOT_NAMED) for one, written in zip(named, sources.given(list(named.values())), strict=True) if not written]
 
 
 def _secrets(words: str, even: str) -> list[Finding]:

@@ -436,7 +436,7 @@ H44 = Card(
              standing=optional(words(), "where it now stands"),
              priority=optional(whole_number(1), "checked priority"),
              reply=optional(label("M"), "the reply that said so"))), "the disputes")})},
-    failures=ALWAYS, side_effects="None", bound=1, version=6)
+    failures=ALWAYS, side_effects="None", bound=1, version=7)
 
 _STATES = ("waiting", "running", "paused", "stopped", "done")
 _a_turn = {
@@ -785,8 +785,9 @@ H68 = Card(
         "outcome": required(one_of("pass", "hold"), "the reader's own outcome"),
         "objections": OBJECTIONS,
         "checks": CHECKS_LEFT,
+        "more": optional(yes_or_no(), "whether it is one part of the work, and more of it is to come (CR-09)"),
     }, gives={"receipt": required(fingerprint(), "scoped assessment receipt")})},
-    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=8)
+    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=9)
 
 H28 = Card(
     "H28", "Save a step", "matter store", "the engine and the turn runner",
@@ -1035,7 +1036,7 @@ H90 = Card(
         gives={"put": optional(whole_number(1), "the entry's place among this turn's entries; none where nothing was put up"),
                "source": optional(label("M", "D", "P", "J", "S"), "the source that writes the words, where it is not the one named (CR-06)"),
                "wrong": optional(words(), "what code is certain is wrong with it, for which nothing was put up")}),
-     "notes_on_board": Task("This turn's entries put on the board, for the independent reading.",
+     "notes_on_board": Task("This turn's entries put on the board that no independent reading has settled yet, for the next one.",
         takes={"account": _account, "turn": _turn},
         gives={"notes": required(many(BOARD_NOTE), "in the order they were put")})},
     failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=3)
@@ -1047,7 +1048,8 @@ _AT_WORK = dict(account=_account, turn=_turn, hold=_hold, step=_step,
                 expected_revision=required(whole_number(), "the last advocate message read by then"),
                 instructions=_reply_task.takes["instructions"], models=_reply_task.takes["models"])
 _QUESTIONS = many(group(question=required(words(), "one thing, asked as one short and plain question"),
-                        why=required(words(), "in a line, why it matters: what turns on the answer, with the label of what raises it")))
+                        why=required(words(), "in a line, why it matters: what turns on the answer, with the label of the message or page that raises "
+                                              "it. Where the law raises it, say what the answer would decide, and leave the law for your reply")))
 _SHOWN = {"saved": required(one_of("yes", "no"), "no, where nothing was shown"),
           "shown": optional(many(label("M")), "what the advocate now has, in its order"),
           "repeats": optional(many(label("M")), "the questions NM had already asked: they were not asked again"),
@@ -1056,18 +1058,28 @@ H91 = Card(
     "H91", "Show while working", "matter store", "the lead, as tools",
     "Put before the advocate, while the work goes on, what NM has understood and what it asks. Nothing here has been read independently.",
     {"show_understanding": Task(
-        "On full work, show the advocate what you have understood from the messages and papers, as soon as you have read them and before your "
-        "research, so that they can put you right early. Say for whom you act, what happened in the order of the dates, what is in issue, and "
-        "anything that cannot wait, each point with the label of the message or page that it comes from. State no law here and work out no last "
-        "day. Ask with it what the messages and papers alone already leave open. It is shown at once, marked as not yet reviewed, and you go on "
-        "working.",
+        "On full work, show the advocate once what you have understood from the messages and papers, as soon as you have read them and before your "
+        "research, so that they can put you right early. Begin with anything that cannot wait. Then say whose side the advocate is on, what happened "
+        "in the order of the dates, and what is in issue, each point with the label of the message or page that it comes from. State no law here and "
+        "work out no last day. Ask with it what the messages and papers alone already leave open. It is shown at once, marked as not yet reviewed, "
+        "and you go on working.",
         takes={**_AT_WORK, "words": required(words(), "what you have understood, short and plain, as the advocate should read it"),
                "questions": optional(_QUESTIONS, "as a rule two or three, those that matter most; none where nothing needs asking")}, gives=_SHOWN),
      "ask_while_working": Task(
         "Ask the advocate what only they can tell you, and go on working meanwhile: when the law shows what else could decide the matter, or when "
         "something you cannot do without comes up. State no law here and work out no last day. Each question is shown at once and waits for its "
         "answer. Go on with all that is needed whatever the answer is, and hold back only what turns on it.",
-        takes={**_AT_WORK, "questions": required(_QUESTIONS, "as a rule two or three, those that matter most")}, gives=_SHOWN)},
+        takes={**_AT_WORK, "questions": required(_QUESTIONS, "as a rule two or three, those that matter most")}, gives=_SHOWN),
+     "already_shown": Task("Read what the advocate has of the work in hand, as it stood after one round of the lead's.",
+        takes={"account": _account, "turn": _turn, "by": required(whole_number(), "the round; what a later one showed is left out")},
+        gives={"shown": required(many(label("M")), "all that NM has shown or asked in this turn, in its order"),
+               "unread": required(many(label("M")), "what NM showed or asked while it worked that no reviewed reply has followed yet"),
+               "parts": required(many(group(entry=required(label("M"), "the part, as it stands in the conversation"),
+                                            readings=required(whole_number(1), "how often it has been read independently, before this turn's last part"),
+                                            issues=required(many(group(label=required(label("X"), "its label"), name=required(words(), "its name"))),
+                                                            "the issues that it put on the board"),
+                                            open=OBJECTIONS)),
+                                 "the parts that the advocate has (CR-09), with those of the work that this turn goes on with after a question of NM's")})},
     failures=ALWAYS, side_effects="Entries in the conversation, marked not yet reviewed; the turn goes on", bound=1)
 
 # CR-12 (the owner's word, 24 December 2026): what the lead knows of each issue is kept from one message to the next.

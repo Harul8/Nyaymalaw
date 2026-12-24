@@ -22,6 +22,8 @@ from nm.shared.web_discovery import LIMITATION
 
 #: The status of a request that was not taken up, because the words it was asked for from have changed since (CR-06).
 HANDED_BACK = "handed back"
+#: The status of what was not shown or kept now, for another reason, and can be asked for again (CR-07, CR-08, CR-12).
+PUT_OFF = "put off"
 
 #: What code puts in itself, and tells no model.
 _OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models")
@@ -161,10 +163,10 @@ class Tools:
         if one.card is H91:
             if answer["saved"] != "yes":
                 return Answer("Nothing was shown, because the advocate has written since. Read that first, and then show or ask what still fits.",
-                              status=HANDED_BACK)
+                              status=PUT_OFF)
             return Answer(one.told(asked, answer), (), True, "complete", shown=tuple(answer["shown"]))
         if one.card is H92:
-            return Answer(one.told(asked, answer), (), True, "complete") if answer["saved"] == "yes" else Answer("Nothing was kept.", status=HANDED_BACK)
+            return Answer(one.told(asked, answer), (), True, "complete") if answer["saved"] == "yes" else Answer("Nothing was kept.", status=PUT_OFF)
         if one.card is H50:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
         if one.card is H22:

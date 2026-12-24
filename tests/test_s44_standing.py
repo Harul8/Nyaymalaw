@@ -116,6 +116,49 @@ def test_a_comparison_after_the_library_changed_shows_and_asks_nothing_and_leave
     assert not _board(turn).get("in_steps")
 
 
+def test_the_store_itself_shows_and_keeps_nothing_in_a_comparison():
+    from tests.test_cr_full_work import note
+    turn=Turn(in_order(SEARCH,OPEN,hand_in(BEFORE,form="short answer")),words=OLD)
+    scope=dict(account=turn.account,matter=turn.matter)
+    library=LibraryStandIn(turn.store,edition=E1)
+    assert engine(turn.store,turn.model,Scripted(in_order(SEARCH,OPEN,decision("full")),identity="stand-in-review"),library).run_turn(
+        **scope,turn=turn.turn,hold=turn.hold)["entry"]=="M2"
+    job=turn.store.plan_standing(**scope,edition=E2,epoch=1)["standing"]["work"]; hold=claim(turn.store,turn.account,job)
+    use=dict(account=turn.account,turn=job,hold=hold,step=identifiers.step_name(job,"library",1,1),expected_revision=1)
+    made=dict(instructions=["a"*64],models=["stand-in"])
+    entry={name:value for name,value in note("It gives eight days.","M1").items() if value is not None}
+    for does in (lambda: turn.store.show_understanding(**use,**made,words="You act for the receiving desk [M1]."),
+                 lambda: turn.store.ask_while_working(**use,**made,questions=[{"question":"When did it arrive?","why":"The days run from it."}]),
+                 lambda: turn.store.keep_account(**use,entries=[entry])):
+        with pytest.raises(Failure) as refused:
+            does()
+        assert refused.value.kind=="StandingScope"
+
+
+@pytest.mark.parametrize("left",["paused","stopped"])
+def test_work_that_the_advocate_has_only_in_part_is_not_compared_until_it_has_ended(left):
+    """CR-09: a part can be on the page when the work stops. A change of the library is for the lead that goes on with it, and not for a comparison."""
+    from tests.test_cr_full_work import SAID, UNDERSTOOD, last, part, passes, reader, shows
+    turn=Turn(in_order(shows(),part(),Failure("gateway.provider_refused"),last()),words=SAID)
+    scope=dict(account=turn.account,matter=turn.matter)
+    library=LibraryStandIn(turn.store,edition=E1)
+    checked=reader(*passes(2))
+    with pytest.raises(Failure):
+        engine(turn.store,turn.model,checked,library).run_turn(**scope,turn=turn.turn,hold=turn.hold)
+    if left=="paused":
+        turn.store.set(account=turn.account,turn=turn.turn,hold=turn.hold,state="paused",code="gateway.provider_refused")
+    else:
+        turn.store.stop(**scope,request=identifiers.new("request"))
+    library.edition=E2
+    assert turn.store.plan_standing(**scope,edition=E2,epoch=1)["standing"]=={"state":"none"}
+    assert turn.store.standing_status(**scope)["standing"]=={"state":"none"}
+    turn.store.continue_(**scope,request=identifiers.new("request")); turn.claim()
+    assert engine(turn.store,turn.model,checked,library).run_turn(**scope,turn=turn.turn,hold=turn.hold)["entry"]=="M4"
+    compared=turn.store.plan_standing(**scope,edition="invented-held-E3",epoch=2)["standing"]
+    assert compared["state"]=="pending" and compared["scope"]==["M3","M4"], "what NM had understood, M2, is no advice to compare"
+    assert UNDERSTOOD in turn.page()["entries"][1]["words"]
+
+
 @pytest.mark.browser
 @pytest.mark.parametrize("width",[1280,390],ids=["desktop","phone"])
 def test_s44_m1_zero_comparison_and_new_instruction(disk,tmp_path,width):

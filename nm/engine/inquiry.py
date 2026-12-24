@@ -7,7 +7,7 @@ from dataclasses import asdict, replace
 from typing import Any
 
 from nm import records
-from nm.engine.tools import HANDED_BACK, Answer
+from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer
 from nm.paper_reader import put_right, read_by_model
 from nm.shared.failures import Failure
 
@@ -77,7 +77,8 @@ def account_kept(store, about: dict[str, str], edition: str | None) -> list[str]
     if not issues:
         return []
     return ["Your own account of the issues, as you left it. It guides your work and is no evidence: work out whatever matters from the messages, the papers "
-            f"and the law again. The advocate does not see it. The next new entry is entry {kept['next']}.\n\n" +
+            "and the law again. Where something that has come since puts an entry right, correct that entry, and NM tells you which others rest on it. "
+            f"The advocate does not see it. The next new entry is entry {kept['next']}.\n\n" +
             "\n\n".join(f"{issue}\n" + "\n".join(entries) for issue, entries in issues.items())]
 
 
@@ -211,7 +212,7 @@ class Inquiry:
         self.latest: dict[tuple[str, str], Answer] = {}
 
     def remember(self, tool: str, given: str, revision: int, answer: Answer) -> None:
-        if answer.status == HANDED_BACK:
+        if answer.status in (HANDED_BACK, PUT_OFF):
             # Nothing was looked for. The very same can be asked next, and the research lacks nothing by it.
             return
         key = question(tool, given)

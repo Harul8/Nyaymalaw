@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from collections.abc import Callable
 
 from nm.matter_store.cards import AT_WORK, CONVERSATION, H3, H7, H44, H90, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
 from nm.matter_store.labels import Labels
@@ -45,7 +46,7 @@ class Reading(Labels):
         self._owned(db, account, matter)
         resolved = [{"question": f"M{one['question']}", "answer": f"M{one['answer']}"}
                     for one in db.execute("SELECT question,answer FROM checked_answer WHERE matter=? ORDER BY question", (matter,))]
-        situation = self._situation(db, matter, self._matter_revision(db, matter), self._earlier_work(db, matter))
+        situation = self._situation(db, matter, self._overtaken(db, matter))
         return {"entries": [{
             "label": f"M{row['number']}", "whose": row["whose"], "at": clock.read(row["at"]),
             "words": self._unlock(row["words"], matter, "entry", row["number"], "words"),
@@ -89,7 +90,7 @@ class Reading(Labels):
         self._fault_material_guard(db,account=account,matter=matter,entry=entry)
         position, draft, projection, words, _ = self._draft_record(db, matter, label_of(entry).number)
         if (self._missing_revision(db, matter) or position != dict(key=key, revision=revision, audience=audience, document=document)
-                or revision != self._matter_revision(db, matter)):
+                or self._later_input(db, matter)(label_of(entry).number)):
             raise Failure("handover.refused", kind="DraftStale")
         styles = self._validate_folder_use(db, account, words, projection, current_snapshot=False)
         protection = projection.get("protection") or []
@@ -132,7 +133,7 @@ class Reading(Labels):
                                              self._unlock(proof["evidence"], matter, row["turn"], proof["receipt"])) != proof["receipt"]:
             raise Failure("handover.refused", kind="ReviewMissing")
         outward = (projection or {}).get("outward")
-        if not outward or outward["mode"] == "held" or revision != self._matter_revision(db, matter):
+        if not outward or outward["mode"] == "held" or self._later_input(db, matter)(number):
             raise Failure("handover.refused", kind="ExportChanged")
         words = original if outward["mode"] == "same" else outward["words"]
         text = self._outward_text(db, matter, words, outward.get("source_names"))
@@ -306,9 +307,7 @@ class Reading(Labels):
         status = self._turn_status(db, row, 0 if reset else after)
         change=db.execute("SELECT max(change) FROM turn WHERE matter=? AND purpose='standing'",(row["id"],)).fetchone()[0]
         steps = db.execute("SELECT count(*) FROM board_pending WHERE matter=?", (row["id"],)).fetchone()[0]
-        unreviewed = [one["number"] for one in db.execute(
-            "SELECT number FROM reply WHERE matter=? AND form IN (?,?) AND number>(SELECT coalesce(max(number),0) FROM reply WHERE matter=? "
-            "AND form NOT IN (?,?,?)) ORDER BY number", (row["id"], *AT_WORK, row["id"], CONVERSATION, *AT_WORK))]
+        unreviewed = self._unreviewed(db, row["id"])
         return {**status, **({"standing_change":change} if change else {}), **({"board_steps": steps} if steps else {}),
                 **({"unreviewed": unreviewed} if unreviewed else {}),
                 **({"legal": True} if self._legal_work(db, row["id"]) else {}), "progress": [self._safe_line(line) for line in status["progress"]],
@@ -325,17 +324,39 @@ class Reading(Labels):
             return self._scoped_status(db, row, after)
         return self._wait_for(look, lambda found: self._read_change(found, after=after), wait)
 
-    def _situation(self, db, matter, revision, missing):
+    #: Each reply of NM's in work that is done, with the reply that ended that work: in its own turn, or in the turn of the answer that it
+    #: had stopped for.
+    _ENDED_WITH = """WITH RECURSIVE work(ended, unit) AS (
+                       SELECT e.number, e.turn FROM entry e JOIN turn t ON t.id=e.turn AND t.state='done'
+                       WHERE e.matter=? AND e.whose='reply' AND NOT EXISTS (
+                        SELECT 1 FROM entry later WHERE later.matter=e.matter AND later.turn=e.turn AND later.whose<>'message' AND later.number>e.number)
+                       UNION SELECT w.ended, q.turn FROM work w JOIN entry a ON a.turn=w.unit AND a.whose='message'
+                       JOIN entry q ON q.matter=a.matter AND q.number=a.answers AND q.whose='question'
+                       JOIN reply f ON f.matter=q.matter AND f.number=q.number AND f.form='question')
+                     SELECT e.number, max(w.ended) AS ended FROM work w JOIN entry e ON e.turn=w.unit AND e.whose='reply' GROUP BY e.number"""
+
+    def _later_input(self, db, matter) -> Callable[[int], bool]:
+        """Whether the advocate has written something since a reply of NM's that NM has not worked with. A part of the work (CR-09) goes with
+        the reply that ended that work: the whole was read once more with it, and it says what in the part no longer stands."""
+        revision, ended = self._matter_revision(db, matter), {one["number"]: one["ended"] for one in db.execute(self._ENDED_WITH, (matter,))}
+        return lambda number: ended.get(number, number) < revision
+
+    def _overtaken(self, db, matter) -> Callable[[int], bool]:
+        """The same, or that input is missing after a recovery: a reply that the board no longer shows as how things stand."""
+        missing, later = self._earlier_work(db, matter), self._later_input(db, matter)
+        return lambda number: missing or later(number)
+
+    def _situation(self, db, matter, overtaken):
         for one in db.execute("SELECT number,projection FROM reply WHERE matter=? AND projection IS NOT NULL ORDER BY number DESC",
                               (matter,)):
             projection = json.loads(self._unlock(one["projection"], matter, "reply", one["number"], "projection"))
             fields = {name: projection[name] for name in ("stage", "urgent", "next", "missing")
                       if projection.get(name) is not None}
             if fields:
-                return {"reply": one["number"], "earlier": bool(missing) or one["number"] < revision, **fields}
+                return {"reply": one["number"], "earlier": overtaken(one["number"]), **fields}
         return None
 
-    def _last_days(self, db, matter, issues, reply_sources, earlier, revision):
+    def _last_days(self, db, matter, issues, reply_sources, overtaken):
         """DR-018: the last days that still hold, nearest first. Each dispute's come from the reply that last updated it; those of the
         whole matter from the latest reply that named them. Code counts each again here: the board shows that working, and marks a day that it
         does not come to, or whose words were in nothing NM has (CR-06). Where its date and its period are written opens from what the reply rests on."""
@@ -351,7 +372,7 @@ class Reading(Labels):
             return [{"day": one["day"], "purpose": one["purpose"], "working": count.working, "reply": reply,
                      **({"counted": count.gives.isoformat()} if count.gives else {"unconfirmed": True} if {"day": one["day"], "purpose": one["purpose"]} in left else {}),
                      **{part: place for part in ("start", "period") if (place := written(one.get(part), reply))},
-                     "earlier": earlier or reply < revision, **({"issue": issue} if issue else {})}
+                     "earlier": overtaken(reply), **({"issue": issue} if issue else {})}
                     for one, count in zip(given, last_days_counted(given), strict=True)]
         days = []
         for one in issues:
@@ -373,10 +394,10 @@ class Reading(Labels):
         recovery = getattr(self, "_recovery", None)
         return bool(self._missing_revision(db, matter) or recovery is not None and recovery.pending_text(matter))
 
-    def _board(self, db, account, row, revision):
+    def _board(self, db, account, row):
         matter = row["id"]
         missing = self._missing_revision(db, matter)
-        earlier = self._earlier_work(db, matter)
+        overtaken = self._overtaken(db, matter)
         # What the matter began with: its first message about it, where some talk came before (CR-02).
         first = db.execute("SELECT number,words FROM entry WHERE matter=? AND whose='message' ORDER BY turn IN (SELECT e.turn FROM entry e "
                            "JOIN reply r ON r.matter=e.matter AND r.number=e.number WHERE e.matter=? AND r.form=?),number LIMIT 1",
@@ -386,7 +407,7 @@ class Reading(Labels):
         questions = [{"number": one["number"], "words": self._question_alone(one["form"], self._unlock(one["words"], matter, "entry", one["number"], "words"))}
                      for one in db.execute("SELECT q.number,q.words,r.form FROM entry q LEFT JOIN reply r ON r.matter=q.matter AND r.number=q.number "
                                            "WHERE q.matter=? AND q.whose='question' ORDER BY q.number", (matter,)) if one["number"] not in answered]
-        work = [{"number": one["number"], "form": one["form"], "earlier": earlier or one["number"] < revision}
+        work = [{"number": one["number"], "form": one["form"], "earlier": overtaken(one["number"])}
                  for one in db.execute("SELECT number,form FROM reply WHERE matter=? AND form NOT IN ('question',?,?,?) ORDER BY number DESC",
                                        (matter, CONVERSATION, *AT_WORK))]
         issued = {one["number"] for one in db.execute("SELECT number FROM reply WHERE matter=?", (matter,))}
@@ -397,10 +418,10 @@ class Reading(Labels):
             reply = label_of(one["reply"]).number
             if reply in issued:
                 issues.append({"label": one["label"], "name": one["name"], "standing": one["standing"], "reply": reply,
-                               "state": one["state"], "earlier": earlier or reply < revision,
+                               "state": one["state"], "earlier": overtaken(reply),
                                **({"priority": one["priority"]} if "priority" in one else {})})
         issues.sort(key=lambda one: (one["state"] == "removed", one.get("priority", float("inf"))))
-        situation = self._situation(db, matter, revision, earlier)
+        situation = self._situation(db, matter, overtaken)
         # Each board item's sources are among those of the reply behind it, and are named and opened from that one list.
         rests_on = {}
         def reply_sources(number):
@@ -413,7 +434,7 @@ class Reading(Labels):
             one["cites"] = self._called(self._cited(db, matter, one["words"]))
         if situation:
             situation["cites"] = self._called(reply_sources(situation["reply"]))
-        last_days = self._last_days(db, matter, issues, reply_sources, earlier, revision)
+        last_days = self._last_days(db, matter, issues, reply_sources, overtaken)
         for one in issues:
             del one["label"]
         held, gaps = False, []
@@ -436,7 +457,7 @@ class Reading(Labels):
                              (matter, 0 if status["reset"] else after)).fetchall()
         findings = self._paused_findings(db, matter, status) if status["turn"] == "paused" else None
         return {**status, "name": self._name(db, row), "entries": [self._as_shown(db, matter, one) for one in entries],
-                "board": self._board(db, account, row, self._matter_revision(db, matter)), **({"findings": findings} if findings else {})}
+                "board": self._board(db, account, row), **({"findings": findings} if findings else {})}
 
     def _paused_findings(self, db, matter, status):
         """What the independent reading found when its corrections ran out, while that work is paused, so the advocate is not left
@@ -589,8 +610,32 @@ class Reading(Labels):
         return {"put": number, **source}
 
     def _notes_on_board(self, db, *, account, turn):
-        row = self._owned_turn(db, account, turn)
-        return {"notes": [{"entry": number} | note for number, note, _ in self._board_notes(db, row["matter"], turn)]}
+        matter = self._owned_turn(db, account, turn)["matter"]
+        waiting = self._notes_to_read(db, matter, turn)
+        return {"notes": [{"entry": number} | note for number, note, _ in self._board_notes(db, matter, turn) if number in waiting]}
+
+    def _notes_put(self, db, matter, turn) -> dict[int, str]:
+        """The turn's entries on the board by their place, each with a print of what it says now, so that one changed since is known."""
+        return {one["number"]: self._key.fingerprint("board entry", turn, str(one["number"]), self._unlock(one["item"], matter, "board", turn, one["number"]))
+                for one in db.execute("SELECT number,item FROM board_pending WHERE turn=? ORDER BY number", (turn,)).fetchall()}
+
+    def _notes_to_read(self, db, matter, turn) -> dict[int, str]:
+        """Those of the turn's entries that no independent reading has settled yet."""
+        stands = self._notes_read(db, matter, turn)
+        return {number: says for number, says in self._notes_put(db, matter, turn).items() if stands.get(number) != "settled"}
+
+    def _notes_read(self, db, matter, turn) -> dict[int, str]:
+        """How the independent readings of this turn's replies left each of its entries: settled, or unverified where the reply was shown with a
+        fault still open (DR-047). An entry that no reading had before it as it now stands is not here. A reading of before CR-09, whose reply ended
+        its turn, had all of them."""
+        put, stands = self._notes_put(db, matter, turn), {}
+        for reply in db.execute("SELECT e.number FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number WHERE e.matter=? AND e.turn=? "
+                                "AND r.form NOT IN (?,?) ORDER BY e.number", (matter, turn, *AT_WORK)).fetchall():
+            if review := self._reading_of(db, matter, reply["number"]):
+                read = review.get("notes", {str(number): says for number, says in put.items()})
+                left = "unverified" if self._shown_with_faults(review) else "settled"
+                stands |= {number: left for number, says in put.items() if read.get(str(number)) == says}
+        return stands
 
     def _board_notes(self, db, matter, turn):
         """A turn's entries, each with its place and its source. One whose page no longer writes its words is left out: a second look at
@@ -607,21 +652,15 @@ class Reading(Labels):
             yield one["number"], note, source
 
     def _board_in_steps(self, db, matter):
-        """What the lead put on the board, each turn's in its order: not yet reviewed until a reply of that turn has been read independently
-        since it was put there; settled then; unverified if that reply was shown with a fault still open (DR-047)."""
+        """What the lead put on the board, each turn's in its order: not yet reviewed until an independent reading of a reply of that turn has had
+        it; settled then; unverified if that reply was shown with a fault still open (DR-047)."""
         shown = []
         for turn in db.execute("SELECT turn, min(at) AS first FROM board_pending WHERE matter=? GROUP BY turn ORDER BY first",
                                (matter,)).fetchall():
-            reply = db.execute("SELECT e.number,e.at FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number WHERE e.matter=? AND e.turn=? "
-                               "AND r.form NOT IN (?,?) ORDER BY e.number DESC LIMIT 1", (matter, turn["turn"], *AT_WORK)).fetchone()
-            review = self._reading_of(db, matter, reply["number"]) if reply else {}
-            read = "not yet reviewed" if not review else "unverified" if self._shown_with_faults(review) else "settled"
-            since = {one["number"] for one in db.execute("SELECT number,at FROM board_pending WHERE turn=?", (turn["turn"],))
-                     if reply and clock.read(one["at"]) > clock.read(reply["at"])}
+            stands = self._notes_read(db, matter, turn["turn"])
             for number, note, source in self._board_notes(db, matter, turn["turn"]):
-                status = "not yet reviewed" if number in since else read
                 shown.append({"kind": note["kind"], "words": note["words"], "quote": note["quote"]["text"],
-                              "source": source["points_to"] if source else note["quote"]["source"], "status": status,
+                              "source": source["points_to"] if source else note["quote"]["source"], "status": stands.get(number, "not yet reviewed"),
                               **({"day": note["last_day"]["day"]} if note.get("last_day") else {})})
         return shown
 

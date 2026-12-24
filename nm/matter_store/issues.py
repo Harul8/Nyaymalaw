@@ -29,20 +29,22 @@ class Issues(Shared):
             if row["purpose"] != "ordinary":
                 raise Failure("handover.refused", kind="StandingScope")
             before, left_out, kept, given = self._entries(db, matter), [], [], {}
-            says = {self._says(entry): number for number, entry in before.items() if not entry["dropped"]}
+            says = {self._says(db, matter, entry): number for number, entry in before.items() if not entry["dropped"]}
             last = max(before, default=0)
             for one in entries:
-                named = one.get("entry")
                 if not one["words"].strip():
                     left_out.append("One entry had no words, so it was not kept.")
-                elif named not in before and self._says(one) in says:
-                    kept.append(says[self._says(one)])
-                else:
-                    number = named if named in before else (last := last + 1)
-                    if named and number != named:
-                        left_out.append(f"There is no entry {named}, so what you gave for it is entry {number}.")
-                    kept.append(number)
-                    given[number], says[self._says(one)] = one, number
+                    continue
+                # The same words on the same issue are that entry again, though the lead did not give its number.
+                named, says_this = one.get("entry"), self._says(db, matter, one)
+                same = says.get(says_this)
+                number = named if named in before else same or (last := last + 1)
+                if named and number not in (named, same):
+                    left_out.append(f"There is no entry {named}, so what you gave for it is entry {number}.")
+                kept.append(number)
+                if number == same and number != named and self._adds_nothing(one, given.get(number) or before[number]):
+                    continue
+                given[number], says[says_this] = one, number
             versions = {number: entry["version"] for number, entry in before.items()}
             versions |= {number: versions.get(number, 0) + 1 for number in given}
             now = _Now(self, db, account, matter, turn)
@@ -80,9 +82,15 @@ class Issues(Shared):
         return {row["number"]: {**json.loads(self._unlock(row["item"], matter, "issue", row["number"], row["version"])), "version": row["version"]}
                 for row in db.execute("SELECT number,version,item FROM issue_account WHERE matter=? AND turn<>? ORDER BY number,version", (matter, before))}
 
+    def _says(self, db: sqlite3.Connection, matter: str, entry: dict[str, Any]) -> tuple[str, str]:
+        return tuple(" ".join(one.split()).casefold() for one in (self._issue_as_known(db, matter, entry["issue"]), entry["words"]))
+
     @staticmethod
-    def _says(entry: dict[str, Any]) -> tuple[str, str]:
-        return tuple(" ".join(entry[name].split()).casefold() for name in ("issue", "words"))
+    def _adds_nothing(one: dict[str, Any], kept: dict[str, Any]) -> bool:
+        """Whether an entry given again says no more of itself than the one that is kept: the same standing, resting on the same."""
+        return (one["kind"].strip(), (one.get("stands") or "").strip(), bool(one.get("dropped"))) == (
+            kept["kind"].strip(), (kept.get("stands") or "").strip(), bool(kept.get("dropped"))) and set(one["sources"]) <= set(kept["sources"]) and (
+            {str(other) for other in one.get("rests_on") or []} <= {str(other) for other in kept.get("rests_on") or []})
 
     def _issue_as_known(self, db: sqlite3.Connection, matter: str, issue: str) -> str:
         """The issue by its label and its present name, where the board has it, and otherwise as the lead named it."""

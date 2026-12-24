@@ -522,6 +522,31 @@ def test_what_nm_has_understood_waits_for_the_second_look_at_a_page_it_names(cas
     assert [entry[2] for entry in said(turn)] == ["Work the whole matter.", right, right]
 
 
+def test_after_a_crash_what_was_put_off_says_nothing_of_what_else_the_round_asked_for(case, photo):
+    """The date on the page is written by hand, so the understanding is put off until the lead has that in mind. The page reads as it did, so what
+    the same round puts on the board from it goes up, whether or not the round was run again in between."""
+    from tests.test_cr_full_work import full, passes
+    words = "It was delivered on 13 December 2026 [D1.1]."
+    both = asks(("show_understanding", {"words": words, "questions": None}),
+                ("put_on_board", {"kind": "date", "words": "The slip came.", "quote": {"source": "D1.1", "text": "13 December 2026"}, "last_day": None, "instead_of": None}))
+    turn = WithPaper(case, photo, "Work the whole matter.", in_order(both, full(words)), page(SLIP), look(by_hand=("the day it was delivered",)))
+    saves, broken = turn.store.save_step, []
+
+    def breaks(**given):
+        if given["step"].endswith("/library/1/2") and not broken:
+            broken.append(1)
+            raise Failure("store.write_failed")
+        return saves(**given)
+    turn.store.save_step = breaks
+    with pytest.raises(Failure):
+        _run(turn, reader())
+    turn.crashed()
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    first, second = (one["words"] for one in turn.lead_calls()[-1]["rounds"][0]["answers"])
+    assert "Nothing was shown yet." in first and "before it looked at the original again" not in second
+    assert [one["words"] for one in _board(turn)["in_steps"]] == ["The slip came."]
+
+
 def test_an_entry_of_the_account_whose_page_cannot_be_opened_just_now_says_so_and_stays(case, photo, monkeypatch):
     from tests.test_cr_full_work import account, full, note, passes
     delivered = asks(("keep_account", {"entries": [note("It was delivered on 13 December 2026.", "D1.1")]}))
