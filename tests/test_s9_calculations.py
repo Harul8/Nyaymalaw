@@ -150,7 +150,9 @@ def _one_sum(words):
     ("Rs. 24,000 a month", "24000"), ("The Tenant has paid the Owner Rs. 1,44,000 as a security deposit", "144000"), ("The arrears are Rs. 96,000.", "96000"),
     ("Rs. 24,000 payable by the 5th of each month from August 2026", "24000"), ("Rs.4,85,000/- (Rupees Four Lakhs Eighty Five Thousand only)", "485000"),
     ("Rs. 5 lakh", "500000"), ("a deposit of Rs. 2.5 crore was paid", "25000000"), ("₹50k", "50000"), ("1,44,000 was paid", "144000"),
-    ("with 18% interest a year", "18"), ("10.5 per cent for any delay", "10.5"), ("Rs. 10,000, and again Rs. 10,000", "10000"), ("Rs. 5 lakh, that is Rs. 5,00,000", "500000")])
+    ("with 18% interest a year", "18"), ("10.5 per cent for any delay", "10.5"), ("Rs. 10,000, and again Rs. 10,000", "10000"), ("Rs. 5 lakh, that is Rs. 5,00,000", "500000"),
+    # A number written in words, as a message or a paper gives a quantity: by itself, as a figure by itself is.
+    ("Four", "4"), ("six", "6"), ("Twenty-five", "25"), ("one hundred and twenty", "120"), ("two hundred", "200")])
 def test_an_amount_is_taken_from_the_words_that_write_it(words, gives):
     """Real runs of 23 December 2026: "Rs. 24,000 a month" was refused until the model cut the figure out of it."""
     assert f"Result {float(gives):.2f}." in _one_sum(words)
@@ -158,7 +160,8 @@ def test_an_amount_is_taken_from_the_words_that_write_it(words, gives):
 
 @pytest.mark.parametrize("words", [
     "August, September, October and November 2026", "four months", "the 5th of each month", "clause 3", "Rs. 6,25,000 with 18% interest", "Rs. 10,000 to Rs. 20,000",
-    "Rs. 10,000-20,000", "Rs. 24,000 or 25,000", "10% of Rs. 62,50,000", "Rs. 1,2345", "about Rs. 1.2.3", "reference N339260077145"])
+    "Rs. 10,000-20,000", "Rs. 24,000 or 25,000", "10% of Rs. 62,50,000", "Rs. 1,2345", "about Rs. 1.2.3", "reference N339260077145",
+    "four, six", "four or six", "twenty thirty", "no one", "a", "and", "hundred", "one of the four units"])
 def test_words_that_write_no_amount_or_more_than_one_are_refused(words):
     with pytest.raises(Failure) as refused:
         _one_sum(words)

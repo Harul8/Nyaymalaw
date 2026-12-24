@@ -275,6 +275,17 @@ def _number(tokens: list[str]) -> int | None:
     return total or None
 
 
+#: A number below a thousand in words, as people write one: 'four', 'twenty-five', 'one hundred and twenty'.
+_IN_WORDS = re.compile(rf"(?:(?:{'|'.join(list(_ONES)[1:10])})\s+hundred(?:\s+(?:and\s+)?(?=\w)|$))?"
+                       rf"(?:(?:{'|'.join(_TENS)})(?:[\s-]+(?:{'|'.join(list(_ONES)[1:10])}))?|{'|'.join(sorted(list(_ONES)[1:], key=len, reverse=True))})?", re.I)
+
+
+def number_written(text: str) -> int | None:
+    """The number that a piece of text writes in words, where it writes nothing else, or None."""
+    text = text.strip()
+    return _number(re.findall(r"[a-z]+", text.lower())) if text and _IN_WORDS.fullmatch(text) else None
+
+
 def period_written(text: str) -> tuple[int, str] | None:
     """The one period a piece of text gives, such as 'fifteen days', '30 days' or 'one month', or None. Clear or working days are not
     a plain count, so code leaves them to the advocate."""
