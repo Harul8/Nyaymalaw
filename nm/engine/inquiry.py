@@ -77,7 +77,8 @@ def account_kept(store, about: dict[str, str], edition: str | None) -> list[str]
     if not issues:
         return []
     return ["Your own account of the issues, as you left it. It guides your work and is no evidence: work out whatever matters from the messages, the papers "
-            "and the law again. Where something that has come since puts an entry right, correct that entry, and NM tells you which others rest on it. "
+            "and the law again. Where something that has come since, or a fault left open in an earlier reply, shows an entry to be wrong, correct that "
+            "entry, and NM tells you which others rest on it. "
             f"The advocate does not see it. The next new entry is entry {kept['next']}.\n\n" +
             "\n\n".join(f"{issue}\n" + "\n".join(entries) for issue, entries in issues.items())]
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
@@ -89,18 +90,20 @@ class AtWork(Shared):
             f"AND form NOT IN (?,?,?){upto}) ORDER BY number",
             (matter, *AT_WORK, *([before] if before else []), matter, CONVERSATION, *AT_WORK, *([before] if before else [])))]
 
-    def _parts_shown(self, db: sqlite3.Connection, matter: str, turn: str) -> list[dict[str, Any]]:
-        """The parts of the work that the advocate has, in their order, each with the lead's round that it comes from. Work that ended with a
-        question of NM's goes on in the turn of its answer: its parts are parts of this work too, and no reading has let it end yet. One that held
-        its end back there had them before it."""
-        parts = []
+    def _parts_shown(self, db: sqlite3.Connection, matter: str, turn: str, upto: float = float("inf")) -> list[dict[str, Any]]:
+        """The parts of the work that the advocate has, in their order, each with the lead's round that it comes from, and how often it has been read:
+        before it was shown, and with an end of the work that was held back before a certain round of this turn. Work that ended with a question of
+        NM's goes on in the turn of its answer, so its parts are parts of this work too."""
+        parts, again = [], Counter()
         for unit in self._went_before(db, matter, turn):
-            again = 0 if unit == turn else self._held_readings(db, matter, unit)
+            for read in self._held_rounds(db, matter, unit, upto=upto if unit == turn else float("inf")).values():
+                again.update(read)
             for one in db.execute("SELECT name,produced FROM step WHERE turn=? AND name LIKE ? AND state='done'", (unit, unit + "/shown/%")):
                 if len(place := one["name"].split("/")[2:]) == 1:
                     kept = json.loads(self._unlock(one["produced"], matter, "step", one["name"], "produced"))
-                    parts.append({"round": int(place[0]) if unit == turn else 0,
-                                  "part": {name: kept[name] for name in ("entry", "issues", "open")} | {"readings": kept["readings"] + again}})
+                    parts.append({"round": int(place[0]) if unit == turn else 0, "part": {name: kept[name] for name in ("entry", "issues", "open", "readings")}})
+        for one in parts:
+            one["part"]["readings"] += again[one["part"]["entry"]]
         return sorted(parts, key=lambda one: labels.read(one["part"]["entry"]).number)
 
     def _already_shown(self, db: sqlite3.Connection, *, account: str, turn: str, by: int) -> Answer:
@@ -111,4 +114,4 @@ class AtWork(Shared):
             (shown if made_in <= by else later).extend(labels.read(label).number for label in (kept["shown"] if "shown" in kept else [kept["entry"]]))
         return {"shown": [f"M{number}" for number in sorted(shown)],
                 "unread": [f"M{number}" for number in self._unreviewed(db, matter, min(later, default=None))],
-                "parts": [one["part"] for one in self._parts_shown(db, matter, turn) if one["round"] <= by]}
+                "parts": [one["part"] for one in self._parts_shown(db, matter, turn, by) if one["round"] <= by]}

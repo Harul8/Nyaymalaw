@@ -20,6 +20,7 @@ from standins.library import LibraryStandIn
 from tests.engine.test_lead import Turn, read
 from tests.test_dr046_formats import _made
 from tests.test_s11_review import OPEN, SEARCH, _board, _run, decision
+from tests.test_s23_folder import assessment, save
 from tests.test_s35_intake import _append, _digest, _exercise, _request, _scope
 
 
@@ -520,6 +521,23 @@ def test_what_nm_has_understood_waits_for_the_second_look_at_a_page_it_names(cas
     told = turn.lead_calls()[1]["rounds"][0]["answers"][0]["words"]
     assert why in told and "13 December 2026" in told
     assert [entry[2] for entry in said(turn)] == ["Work the whole matter.", right, right]
+
+
+def test_after_a_change_of_the_folder_the_lead_has_the_page_as_the_second_look_put_it_right(tmp_path, photo, call):
+    """Its rounds go with the old folder, and the turn began with the first reading. What the second look found stands."""
+    with _exercise(tmp_path, documents=(photo, call), deferred=True, ffmpeg=Ffmpeg(live.FFMPEG, tmp_path / "work"), folder_assessor=assessment([])) as made:
+        def changes(given):
+            save(made, name="Another style")
+            return SEARCH
+        answers = iter([asks(("show_understanding", {"words": "The slip shows delivery on 18 December 2026 [D1.1].", "questions": None})), changes, last_day(13)])
+
+        def lead(given):
+            one = next(answers)
+            return one(given) if callable(one) else one
+        turn = WithPaper(made, photo, "When did it reach them?", lead, page(WRONG), look(), page(SLIP))
+        assert _run(turn, reader(SEARCH, OPEN, decision("full")))["entry"] == "M2"
+        last = "\n\n".join(turn.lead_calls()[-1]["material"])
+        assert last.index("Delivered on 18 December 2026") < last.index("Delivered on 13 December 2026")
 
 
 def test_after_a_crash_what_was_put_off_says_nothing_of_what_else_the_round_asked_for(case, photo):

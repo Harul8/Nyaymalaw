@@ -2,12 +2,13 @@
 button, downloads on a draft alone, what the reader raised below it, and no tint but on the advocate's own messages; and what NM is, once,
 under the message box (the owner's words, 23 December 2026). With scripted models."""
 import functools
+import json
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
 from nm.turn_runner.runner import Runner
-from standins.gateway import Scripted, hand_in, in_order
+from standins.gateway import Scripted, asks, hand_in, in_order
 from tests import test_s2_invariants
 from tests.test_s11_review import FAULT, OPEN, SEARCH, TO_ADD, decision
 from tests.test_s14_corrections import _engine
@@ -290,6 +291,65 @@ def test_a_paper_waits_in_the_box_of_the_matter_it_was_attached_in(tmp_path, mon
             page.get_by_role("button", name="Send").click()
             expect(sent).to_have_text(["Please read this one."], timeout=20_000)
             new_matter()
+            assert not errors
+            context.close()
+
+
+@pytest.mark.browser
+def test_a_matter_opens_again_whatever_law_a_later_reply_names_for_what_it_changes(tmp_path, monkeypatch):
+    """The law was read for the earlier reply alone. That kept the page from opening from then on."""
+    because = {"entry": "M2", "state": "changed", "reason": "It took the notice as served, and the Act asks for writing [P1].", "action": "Serve it.", "priority": 1}
+    with _exercise(tmp_path) as case:
+        lead = Scripted(in_order(SEARCH, hand_in("The notice was good [P1].", kind="specific request"),
+                                 json.dumps(json.loads(hand_in("Then the notice was not good [M3].", kind="specific request")) |
+                                            {"projection": {"comparison": [because]}})))
+        reader = Scripted(in_order(decision("neutral"), asks(("search_the_library", {"looking_for": "sale land years"})),
+                                   asks(("read_exactly", {"act": "The Periods Act", "provision": "Article 54"})), decision("full"), decision("full")),
+                          identity="stand-in-review")
+        runner = Runner(case.store, _engine(case.store, lead, reader), wait=0)
+        with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, _, errors = _browser(browser, address)
+            for place, words, answer in ((2, "Was the notice good?", "The notice was good"), (4, "It was never served.", "Then the notice was not good")):
+                _type(page, words)
+                expect(page.locator(".yours .words")).to_have_count(place // 2)
+                runner.next_work().do()
+                expect(page.locator(f"#entry-{place} .reply")).to_contain_text(answer)
+            page.reload()
+            expect(page.locator("#entry-4 .reply")).to_contain_text("Then the notice was not good")
+            expect(page.locator("#entry-2 .historical-work")).to_contain_text("current use held")
+            standing = page.locator("#current-standing")
+            expect(standing).to_contain_text("the Act asks for writing")
+            expect(standing.locator("summary").last).to_have_text("Read original · The Leases Act, 1901, section 12")
+            assert not errors
+            context.close()
+
+
+#: Whatever in the message box, or the box itself, does not stand wholly inside the box or the screen.
+STICKING_OUT = """() => {
+    const box = document.querySelector("#write"), edge = box.getBoundingClientRect();
+    const out = [...box.querySelectorAll("*")].filter(one => one.getClientRects().length).filter(one => {
+        const at = one.getBoundingClientRect(); return at.left < edge.left - 1 || at.right > edge.right + 1; }).map(one => one.id || one.className || one.tagName);
+    return document.documentElement.scrollWidth > innerWidth ? [...out, "the page"] : out;
+}"""
+
+
+@pytest.mark.browser
+def test_the_message_box_fits_on_every_phone_beside_a_matters_board(tmp_path, monkeypatch):
+    with _exercise(tmp_path) as case:
+        lead = Scripted(in_order(SEARCH, hand_in("A notice sent by email will do [P1].", kind="specific request")))
+        runner = Runner(case.store, _engine(case.store, lead, Scripted(in_order(decision("neutral")), identity="stand-in-review")), wait=0)
+        with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, _, errors = _browser(browser, address)
+            page.set_viewport_size({"width": 375, "height": 812})
+            _type(page, "Can a notice ending a lease be sent by email?")
+            expect(page.locator(".yours .words")).to_have_count(1)
+            runner.next_work().do()
+            expect(page.locator("#entry-2 .reply")).to_contain_text("sent by email will do")
+            expect(page.locator("#board-fold")).to_be_visible()
+            for width in (412, 390, 375, 360, 320):
+                page.set_viewport_size({"width": width, "height": 812})
+                expect(page.locator("#send")).to_be_visible()
+                assert page.evaluate(STICKING_OUT) == [], f"at {width} wide"
             assert not errors
             context.close()
 

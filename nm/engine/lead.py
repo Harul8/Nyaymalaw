@@ -175,8 +175,11 @@ class _Turn:
         #: What the advocate has of the work in hand by the round that is being done: what NM showed and asked, what of it no independent reading
         #: has had before it yet, and the parts (CR-07 to CR-09). The store says it, so that a turn run again, or begun afresh, knows no less.
         self._has = NOTHING_SHOWN
-        #: The last round that the lead no longer sees, because the guidance it was made under has changed since.
+        #: The last round that the lead no longer sees, because the guidance it was made under has changed since; what the turn began with, by its
+        #: last message and how the papers read; and what the advocate has sent since, where the lead has to be given it again.
         self._afresh = 0
+        self._began: tuple[int, list[str]] = (0, [])
+        self._sent: list[str] = []
         #: The limits of the research that the advocate was told with the parts, and whether the lead keeps an account of the issues (CR-12).
         self._limits_told: set[str] = set()
         self._keeps_account = False
@@ -310,7 +313,8 @@ class _Turn:
                             # The reading held the reply back: the lead puts right what it found, and the next reading checks that.
                             readings, earlier, faults, line = readings + 1, saved["held"], [], CHECKING
                             found = [one | {"about": f"{one['about']} ({one['weight']})"} for one in saved["held"]["objections"]]
-                            then.append(self._to_put_right([one for one in found if one["weight"] == MUST], [one for one in found if one["weight"] == SHOULD]))
+                            then.append(self._to_put_right([one for one in found if one["weight"] == MUST],
+                                                           suggested=[one for one in found if one["weight"] == SHOULD], read=True))
                         elif saved.get("review_hold") or saved.get("question_hold"):
                             if corrections >= CORRECTIONS:
                                 if saved.get("review_hold"):
@@ -369,12 +373,14 @@ class _Turn:
                 "\n\nWhat you hand in next is the first they read. So hand in all of it, the reply and whatever goes with it, and let it neither "
                 "mention nor correct what they have not seen.")
 
-    def _to_put_right(self, faults: list[dict[str, Any]], suggested: list[dict[str, Any]] | None = None) -> str:
-        """What the checks or the independent reading found. What it only suggests adding is no fault and is told apart: put right together,
-        each round adds what nobody asked for, and gives the next reading more to find fault with."""
-        return self._note(f"Checks of the sources and substance of what you just handed in found these issues:\n\n{_listed(faults)}\n\nGo back to the "
-                          "source on each one first. Where it is right, put that right, with whatever depends on it. Where the source bears out what you "
-                          "said, keep it and show why. Leave everything else word for word as it was." +
+    def _to_put_right(self, faults: list[dict[str, Any]], suggested: list[dict[str, Any]] | None = None, *, read: bool = False) -> str:
+        """What NM's own checks found, or what the independent reading did. The lead puts right what code is certain of (CR-06). On what the reader
+        objects to it goes back to the source first, and may keep its view (CR-18). What the reading only suggests adding is no fault and is
+        told apart: put right together, each round adds what nobody asked for, and gives the next reading more to find fault with."""
+        answer = ("Go back to the source on each one first. Where it is right, put that right, with whatever depends on it. Where the source bears out "
+                  "what you said, keep it and show why." if read else "Put each of them right, with whatever depends on it.")
+        return self._note(f"Checks of the sources and substance of what you just handed in found these issues:\n\n{_listed(faults)}\n\n{answer} Leave "
+                          "everything else word for word as it was." +
                           (" Where your account of the issues says what was wrong, correct it there too." if self._keeps_account else "") +
                           ("\n\nThese are suggestions, not faults. Take one up only where what the advocate asked for is incomplete without it. Leave the "
                            f"others: the advocate is shown them as suggestions.\n\n{_listed(suggested)}" if suggested else ""))
@@ -415,7 +421,7 @@ class _Turn:
             return []
         said = {entry["label"]: entry["words"] for entry in self._store.conversation(**self._whose)["entries"]}
         on_the_board = {one["entry"]: f", on the board under {_issues_of(one)}" for one in had["parts"] if one["issues"]}
-        return ["The advocate already has this from your work since their message. What they have stays as it is. Go on from it, and do not give it to "
+        return ["The advocate already has this from the work in hand. What they have stays as it is. Go on from it, and do not give it to "
                 "them again:\n\n" + "\n\n".join(f"[{label}]{on_the_board.get(label, '')}:\n{said[label]}" for label in had["shown"])]
 
     # ------------------------------------------------------------------------------------------------------------------- its steps ---
@@ -608,11 +614,19 @@ class _Turn:
             return
         found = self._store.folder_snapshot(**self._whose)
         if self._folder and found["position"] != self._folder["position"]:
+            # What NM worked out goes with the old folder. What the advocate has sent meanwhile stands.
             self._rounds.clear()
             self._portable.clear()
             self._resumed.clear()
-            self._afresh = number - 1
+            self._afresh, self._sent = number - 1, self._sent_since()
         self._folder = found
+
+    def _sent_since(self) -> list[str]:
+        """What the advocate has sent since the turn began, as far as the lead has read it, and the papers, where they read differently now."""
+        last, papers = self._began
+        sent = [entry for entry in self._store.conversation(**self._whose)["entries"]
+                if entry["whose"] == "message" and last < labels.read(entry["label"]).number <= self._read_revision]
+        return [*(_as_read("The advocate", entry) for entry in sent), *(self._originals if self._originals != papers else [])]
 
     def _folder_changed(self) -> bool:
         """Whether the advocate has changed their personal folder since the lead was given its items for this round. The store holds back a reply
@@ -643,7 +657,8 @@ class _Turn:
                     folder.append("Some personal folder items await a fresh assessment. Do not rely on an earlier version.")
                 answer = self._using.call_model(
                     **vars(self._using.setting), version=self._using.setting.version,
-                    material=[*self._opening, *self._given_already(), *self._resumed, *folder, f"Today is {clock.today():%A, %d %B %Y}, in India."],
+                    material=[*self._opening, *self._sent, *self._given_already(), *self._resumed, *folder,
+                              f"Today is {clock.today():%A, %d %B %Y}, in India."],
                     rounds=list(self._rounds), tools=self._using.tools.compare_offered if self._comparison else self._using.tools.offered,
                     shape=json.dumps(schema_of(HAND_IN), ensure_ascii=False),
                     turn=self._turn, step=step, **self._whose, **({"hold": self._hold} if self._using.before_issue else {}))
@@ -751,8 +766,9 @@ class _Turn:
         answered = {entry["answers"]: entry["label"] for entry in (*prior, *new)
                     if entry.get("whose", "message") == "message" and entry.get("answers")}
         answered.update({link["question"]: link["answer"] for link in conversation.get("resolved", [])})
-        before = [_as_read(_historical(entry, answered), entry) for entry in prior]
+        before = [_as_read(_historical(entry, answered), entry) + _left_open(entry) for entry in prior]
         self._originals = originals(self._store, self._whose)
+        self._began = labels.read(new[-1]["label"]).number, self._originals
         self._prior_title = self._title()
         title = [f"Earlier checked matter title for current reconsideration: {self._prior_title}"] if self._prior_title else []
         account = account_kept(self._store, self._about, self._using.edition())
@@ -1028,6 +1044,12 @@ def _pages(words: str) -> set[str]:
 def _as_read(who: str, entry: dict[str, Any]) -> str:
     answering = f", answering [{entry['answers']}]" if entry.get("answers") else ""
     return f"{who} [{entry['label']}]{answering}:\n{entry['words']}"
+
+
+def _left_open(entry: dict[str, Any]) -> str:
+    """The faults that an earlier reply went out with, as the advocate sees them below it."""
+    return ("\n\nThese faults were still open in it when it went out, and the advocate sees them below it:\n\n" + _listed(entry["open"])
+            if entry.get("open") else "")
 
 
 def _historical(entry: dict[str, Any], answered: dict[str, str]) -> str:

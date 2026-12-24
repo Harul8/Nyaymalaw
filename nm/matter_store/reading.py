@@ -54,6 +54,7 @@ class Reading(Labels):
             **({"draft": True} if row["form"] == "draft" and row["structured"] else {}),
             **({"conversation": True} if row["form"] == CONVERSATION else {}),
             **({"at_work": True} if row["form"] in AT_WORK else {}),
+            **({"open": left} if row["whose"] != "message" and (left := self._left_open(self._reading_of(db, matter, row["number"]))) else {}),
         } for row in db.execute("SELECT e.*,r.form,r.projection IS NOT NULL AS structured FROM entry e LEFT JOIN reply r "
                                 "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? ORDER BY e.number", (matter,))],
                 **({"resolved": resolved} if resolved else {}), **({"situation": situation} if situation else {})}
@@ -521,10 +522,11 @@ class Reading(Labels):
         return db.execute("SELECT 1 FROM objections_acknowledged WHERE matter=? AND number=?", (matter, number)).fetchone() is not None
 
     @staticmethod
-    def _shown_with_faults(review) -> bool:
-        """Whether a reply was shown with a fault still open: one that its last independent reading held to, or that code's own checks were
-        certain of (CR-06)."""
-        return bool(review.get("checks")) or bool(review.get("released")) and any(one["weight"] == MUST for one in review.get("objections") or [])
+    def _left_open(review) -> list[dict[str, str]]:
+        """The faults that a reply was shown with: those that its last independent reading held to, and what code's own checks were certain of
+        (CR-06)."""
+        held = [one for one in review.get("objections") or [] if one["weight"] == MUST] if review.get("released") else []
+        return [{name: one[name] for name in ("about", "wrong")} for one in (*held, *(review.get("checks") or []))]
 
     def _reading_of(self, db, matter, number) -> dict:
         """The independent reading recorded for a saved reply or question, by its number; nothing where there is none."""
@@ -538,7 +540,7 @@ class Reading(Labels):
 
     def _faults_unacknowledged(self, db, matter, number) -> bool:
         """Whether a reply was shown with a fault still open, which the advocate has not yet acknowledged."""
-        return self._shown_with_faults(self._reading_of(db, matter, number)) and not self._acknowledged(db, matter, number)
+        return bool(self._left_open(self._reading_of(db, matter, number))) and not self._acknowledged(db, matter, number)
 
     def _acknowledge_objections(self, db, *, account, matter, entry):
         """DR-047: the advocate has read a reply's open faults; its draft may now be downloaded and copied. The page's own request, and
@@ -633,7 +635,7 @@ class Reading(Labels):
                                 "AND r.form NOT IN (?,?) ORDER BY e.number", (matter, turn, *AT_WORK)).fetchall():
             if review := self._reading_of(db, matter, reply["number"]):
                 read = review.get("notes", {str(number): says for number, says in put.items()})
-                left = "unverified" if self._shown_with_faults(review) else "settled"
+                left = "unverified" if self._left_open(review) else "settled"
                 stands |= {number: left for number, says in put.items() if read.get(str(number)) == says}
         return stands
 

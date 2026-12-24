@@ -648,24 +648,29 @@ class Conversation(Turns):
                     self._lock(evidence, matter, turn, receipt), moment_now()))
         return {"receipt": receipt}
 
-    def _held_readings(self, db: sqlite3.Connection, matter: str, turn: str, lead_round: str | None = None) -> int:
-        """How many of the turn's lead rounds before this one, or of all, had their candidate held back by the independent reading's decision,
-        since the last part of the work that went out: each part has its own readings (CR-18)."""
-        upto = int(lead_round) if lead_round else float("inf")
+    def _held_readings(self, db: sqlite3.Connection, matter: str, turn: str, lead_round: str) -> int:
+        """How many of the turn's candidates before this round the independent reading held back, since the last part of the work that went out: each
+        part has its own readings (CR-18)."""
         parts = [one["name"].split("/")[2:] for one in db.execute("SELECT name FROM step WHERE turn=? AND name LIKE ? AND state='done'", (turn, turn + "/shown/%"))]
-        since = max((int(one[0]) for one in parts if len(one) == 1 and int(one[0]) < upto), default=0)
+        since = max((int(one[0]) for one in parts if len(one) == 1 and int(one[0]) < int(lead_round)), default=0)
+        return len(self._held_rounds(db, matter, turn, since, int(lead_round)))
+
+    def _held_rounds(self, db: sqlite3.Connection, matter: str, turn: str, since: int = 0, upto: float = float("inf")) -> dict[int, list[str]]:
+        """The turn's lead rounds, between two of them, whose candidate the independent reading's decision held back: each with the parts of the work
+        that this reading had before it once more."""
         last: dict[str, tuple[int, str, bytes]] = {}
         for one in db.execute("SELECT name, produced FROM step WHERE turn=? AND name LIKE ? AND state='done'", (turn, turn + "/review/%")):
             _, role, round_name, number = one["name"].rsplit("/", 3)
             if role == "review" and since < int(round_name) < upto and number.isdecimal() and int(number) >= last.get(round_name, (0,))[0]:
                 last[round_name] = (int(number), one["name"], one["produced"])
-        held = 0
-        for _, name, produced in last.values():
+        held = {}
+        for round_name, (_, name, produced) in last.items():
             # A round's last reading either asked for more or decided; a decision saved that cannot be read could never have let the
             # round end, so it is not passed over here.
             raw = json.loads(self._unlock(produced, matter, "step", name, "produced"))
             decision = json.loads(raw["output"]) if not raw.get("asks") else None
-            held += bool(isinstance(decision, dict) and decision.get("outcome") in ("pass", "hold") and holds(decision))
+            if isinstance(decision, dict) and decision.get("outcome") in ("pass", "hold") and holds(decision):
+                held[int(round_name)] = raw.get("parts", [])
         return held
 
     def _issue_checked(self, db: sqlite3.Connection, *, review: str, question: bool = False,

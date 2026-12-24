@@ -142,7 +142,9 @@ class IndependentReader:
         if re.search(r"\[withheld: (?!protected identity)", candidate):
             material.append(LEFT_OUT)
         the_whole = reads_the_whole(form, bool(still_to_come), parts)
-        material += self._parts(scope, readings, still_to_come, parts, reading, the_whole)
+        # Which parts are read once more here is saved with the reading: that is how the store counts how often each has been read.
+        again = [one["entry"] for one in parts if the_whole and one["readings"] < READINGS]
+        material += self._parts(scope, readings, still_to_come, parts, again, the_whole)
         if at_work:
             unread = [entry for entry in readings if entry["label"] in at_work]
             asked = [f"[{entry['label']}]" for entry in unread if entry["whose"] == "question"]
@@ -222,7 +224,8 @@ class IndependentReader:
                         raise
                     used = {name: response[name] for name in ("model", "tokens_in", "tokens_out", "cost")}
                     try:
-                        kept_now = save(step, "done", produced=json.dumps({name: response[name] for name in ("output", "asks")}),
+                        kept_now = save(step, "done", produced=json.dumps({name: response[name] for name in ("output", "asks")} |
+                                                                          ({"parts": again} if again else {})),
                                         working=response["working"], instructions=setting.version, **used)
                     except Failure as error:
                         # A paid answer that storage could not keep is not bought again without a person (owner decision D3).
@@ -303,14 +306,13 @@ class IndependentReader:
             return receipt | {"setting": setting.version, **({"released": open_objections(decision)} if held else {})}
         raise Failure("turn.safety_stop")
 
-    def _parts(self, scope, readings, still_to_come, parts, reading, the_whole) -> list[str]:
-        """Where the response stands in work that is shown in parts (CR-09), and what of it is to be read once more as a whole (CR-18): no passage
-        is read more often than NM reads anything."""
+    def _parts(self, scope, readings, still_to_come, parts, again, the_whole) -> list[str]:
+        """Where the response stands in work that is shown in parts (CR-09), and which of them are read once more with it as a whole (CR-18): no
+        passage is read more often than NM reads anything."""
         said = [ONE_PART.format("; ".join(still_to_come))] if still_to_come else []
         if not the_whole:
             return [*said, *([PARTS_BEFORE.format(", ".join(f"[{one['entry']}]" for one in parts))] if parts else [])]
         words = {entry["label"]: entry["words"] for entry in readings}
-        again = [one["entry"] for one in parts if one["readings"] + reading <= READINGS]
         said.append("\n\n".join([THE_WHOLE, *(f"[{label}]:\n{words[label]}" for label in again)]))
         enough = [one for one in parts if one["entry"] not in again]
         if enough:

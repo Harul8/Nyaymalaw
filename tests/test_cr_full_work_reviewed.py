@@ -4,22 +4,31 @@ import json
 
 import pytest
 
+from nm.authority_sources import Library
+from nm.checks import Checks
+from nm.engine import Engine
 from nm.shared import identifiers
 from nm.shared.failures import Failure
 from nm.turn_runner import GoOn
 from standins.gateway import Scripted, asks, hand_in, in_order
-from standins.library import LibraryStandIn
+from standins.library import PASSAGES, LibraryStandIn
+from tests.authority_sources import small_library as holding
 from tests.engine.test_lead import Turn
 from tests.test_cr_full_work import (ADVICE, ENDED, FIRST, MONTHS, RENT, SAID, SECOND, UNDERSTOOD, WHEN, _unit, account, ask_now, follow, full, given, held, issue,
                                      keeps, kept_by, last, note, part, passes, reader, said, shows, told, unreviewed, view)
 from tests.test_s11_review import FAULT, OPEN, SEARCH, _board, _paused, _run, decision
 from tests.test_research_limits import FIND, READ
+from tests.test_s10_research import exact
+from tests.test_s16_supplied import M5, _admit, _direct, _eligible
+from tests.test_s16_supplied import SEARCH as ANY_LAW
+from tests.test_s21_drafts import proposed
 from tests.test_s23_folder import assessment, save
 from tests.test_s35_intake import _exercise
+from tests.test_s44_standing import E1, E2, EXACT, ISSUE, NEW, claim, compare, engine
 
 __all__ = ["kept_by"]
 WHOLE = "This response is the last part of the work."
-ALREADY = "The advocate already has this from your work since their message."
+ALREADY = "The advocate already has this from the work in hand."
 RENTED = {"kind": "fact", "words": "The rent is Rs. 18,000 a month.", "quote": {"source": "M1", "text": "Rs. 18,000 a month"}}
 
 
@@ -151,6 +160,27 @@ def test_after_a_change_of_the_folder_the_lead_goes_on_from_what_the_advocate_ha
     assert WHOLE in given(checked, 2) and f"[M4]:\n{FIRST}" in given(checked, 2) and "You are the first to review it" not in given(checked, 2)
 
 
+CAME = "It reached him on 2 December 2026."
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_what_the_advocate_sent_meanwhile_is_still_before_the_lead_after_a_change_of_the_folder(folder, paused):
+    def answers(call):
+        answer(turn, CAME, "M3")
+        return SEARCH
+    turn = InCase(folder, shows(UNDERSTOOD, WHEN), answers, changes(folder), *([Failure("gateway.provider_refused")] if paused else []), full())
+    checked = reader(*passes())
+    if paused:
+        with pytest.raises(Failure) as refused:
+            _run(turn, checked)
+        _paused(turn, refused.value)
+        goes_on(turn)
+    assert _run(turn, checked)["entry"] == "M5"
+    before = "\n\n".join(turn.model.given[3]["material"])
+    assert f"The advocate [M4], answering [M3]:\n{CAME}" in before and before.count(CAME) == before.count(SAID) == 1 and ALREADY in before
+    assert all("\n\n".join(call["material"]).count(CAME) == 1 for call in turn.model.given[3:]), "nor is it lost, or given twice, after a pause"
+
+
 def test_words_worked_out_before_a_change_of_the_folder_are_not_shown_after_it(folder):
     """A reply made with an item that the advocate has since changed or removed is held back. So is what NM shows before its reply."""
     save(folder, name="The first style")
@@ -248,6 +278,21 @@ def test_parts_whose_turn_ended_with_a_question_are_read_with_the_reply_to_its_a
     assert turn.turn != first and _run(turn, checked)["entry"] == "M5"
     assert WHOLE in given(checked, 3) and f"[M2]:\n{FIRST}" in given(checked, 3) and "This response needs a full reading" in given(checked, 3)
     assert _unit(turn) == (first, "M5") and _unit(turn, first) == (first, "M5")
+
+
+@pytest.mark.parametrize("times", [1, 2])
+def test_a_part_counts_as_read_only_by_the_readings_that_had_it(times):
+    """What the reader held back after a part, a question or another part, was read without that part. Only an end of the work is read with it."""
+    ways = [hand_in(MONTHS["question"] + " Please say." * number, form="question") for number in range(times + 1)]
+    turn = Turn(in_order(part(), *ways, last("He owes four months [M4].")), words=SAID)
+    checked = reader(*passes(), *(one for _ in range(times) for one in held()), decision("neutral"), *passes())
+    assert _run(turn, checked)["entry"] == "M3"
+    turn.turn = answer(turn, "For April.", "M3")["turn"]
+    turn.claim()
+    assert _run(turn, checked)["entry"] == "M5" and f"{WHOLE}" in given(checked, times + 3) and f"[M2]:\n{FIRST}" in given(checked, times + 3)
+    turn = Turn(in_order(part(), *[part(f"{SECOND} So far{'.' * number}", MONTHS["question"], name=RENT) for number in range(times)], last()), words=SAID)
+    checked = reader(*passes(), *(one for _ in range(times) for one in held()), *passes())
+    assert _run(turn, checked)["entry"] == "M3" and f"[M2]:\n{FIRST}" in given(checked, times + 2)
 
 
 def test_a_part_shown_after_an_answer_settles_nothing_of_the_work_that_had_asked():
@@ -433,6 +478,74 @@ def test_no_file_is_given_of_a_part_that_a_later_part_took_back():
     assert refused.value.kind == "StandingChanged" and "a day short after all" in the_file(turn, "M3")["text"]
 
 
+@pytest.mark.parametrize("law", ["P3", "P1"])
+def test_a_comparison_with_a_new_library_brings_back_nothing_that_nms_own_later_work_took_back(law):
+    """It speaks of the law alone. A letter that the last part said not to send stays held, and the page says why."""
+    letter = json.loads(proposed("## Demand notice\nReceipt date: [TO CONFIRM]")) | {"still_to_come": [RENT]}
+    taken_back = {"entry": "M2", "state": "changed", "reason": "The letter claims a month too many [M1].", "action": "Do not send it.", "priority": 1}
+    turn = Turn(in_order(SEARCH, OPEN, json.dumps(letter), full("Do not send the letter: it claims a month too many [M1]. He owes Rs. 54,000 [M1].",
+                                                               projection={"issues": [issue(RENT)], "comparison": [taken_back]})), words=SAID)
+    scope, library = {"account": turn.account, "matter": turn.matter}, LibraryStandIn(turn.store, edition=E1)
+    assert engine(turn.store, turn.model, reader(*passes(2)), library).run_turn(**scope, turn=turn.turn, hold=turn.hold)["entry"] == "M3"
+    library.edition, library._passages = E2, PASSAGES + (NEW,)
+    job = turn.store.plan_standing(**scope, edition=E2, epoch=1)["standing"]
+    assert job["scope"] == ["M2", "M3"] and [(one["entry"], one["state"]) for one in turn.store.standing_status(**scope)["standing"]["points"]] == [("M2", "changed")]
+    hold = claim(turn.store, turn.account, job["work"])
+    same = [{"entry": one, "state": "unchanged", "reason": f"The law leaves it as it was [{law}].", "action": "None.", "priority": 1} for one in job["scope"]]
+    compared = engine(turn.store, Scripted(in_order(ISSUE, EXACT, compare(same))), reader(ISSUE, EXACT, decision("full")), library)
+    if law == "P1":
+        with pytest.raises(Failure) as refused:
+            compared.run_turn(**scope, turn=job["work"], hold=hold)
+        assert refused.value.kind == "StandingSource", "this comparison has not read that law itself"
+        return
+    assert compared.run_turn(**scope, turn=job["work"], hold=hold)["saved"] == "yes"
+    points = turn.store.standing_status(**scope)["standing"]["points"]
+    assert [(one["entry"], one["state"]) for one in points] == [("M2", "unchanged"), ("M2", "changed"), ("M3", "unchanged")] and points[1]["action"] == "Do not send it."
+    with pytest.raises(Failure) as refused:
+        the_file(turn, "M2")
+    assert refused.value.kind == "StandingChanged" and "He owes Rs. 54,000" in the_file(turn, "M3")["text"]
+
+
+def test_a_matter_opens_whatever_law_a_later_reply_names_for_what_it_changes():
+    """The law was read for the earlier reply alone, and nobody opened it again for the later one. The page gives it all the same."""
+    because = {"entry": "M2", "state": "changed", "reason": "It took the notice as served, and the Act asks for writing [P1].", "action": "Serve it.", "priority": 1}
+    turn = Turn(in_order(SEARCH, OPEN, full("The notice was good [P1].")), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    follow(turn, "It was never served.", full("Then the notice was not good [M3].", projection={"comparison": [because]}))
+    other = asks(("search_the_library", {"looking_for": "sale land years"})), asks(("read_exactly", {"act": "The Periods Act", "provision": "Article 54"}))
+    assert _run(turn, reader(*other, decision("full"), decision("full")))["entry"] == "M4"
+    point, = turn.store.standing_status(account=turn.account, matter=turn.matter)["standing"]["points"]
+    assert point["reason"] == because["reason"] and [one["label"] for one in point["sources"]] == ["P1"]
+
+
+def test_an_order_that_the_advocate_supplied_stays_approved_where_a_later_part_rests_on_it(tmp_path):
+    """The reading that approved it was of that part. The part before it says nothing of the order."""
+    holding.make(tmp_path / "holding")
+    with _exercise(tmp_path, (M5,)) as case:
+        current = _direct(case, M5)
+        scope = {name: current[name] for name in ("account", "matter")}
+        lead = Scripted(in_order(asks(_admit("D1.1")), part(), last("The order has the register preserved [S1.1].")))
+        checked = reader(asks(ANY_LAW, exact(act="The Courts Code, 1908", provision="Order 39, Rule 1")), decision("full"),
+                         asks(ANY_LAW, exact(label="S1.1")), _eligible("S1.1"))
+        made = Engine(case.store, lead, Library(case.store, tmp_path / "holding", meaning=holding.Meanings()), Checks(case.store), GoOn(case.store), reviewer=checked)
+        assert made.run_turn(**scope, turn=current["turn"], hold=current["hold"]) == {"saved": "yes", "entry": "M3"}
+        assert case.store.resolve(**scope, label="S1.1")["approved"]
+        assert [one["label"] for one in case.store.supplied_current(**scope)["passages"]] == ["S1.1"]
+
+
+# --------------------------------------------------------------------------------------------------- what the lead is told of a fault found ---
+
+
+def test_the_lead_puts_right_what_code_is_certain_of_and_may_keep_its_view_only_against_the_reader():
+    """CR-06: what code is certain of, the model corrects. CR-18: on what the reader objects to, it goes back to the source, and may keep its view."""
+    keep = "Where the source bears out what you said, keep it and show why. Leave everything else word for word as it was."
+    turn = Turn(in_order(full(f"{ADVICE} {MADE_UP}"), full()), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    assert "Put each of them right, with whatever depends on it. Leave everything else word for word as it was." in told(turn) and keep not in told(turn)
+    turn = Turn(in_order(full(), full("Six months' notice was needed [M1].")), words=SAID)
+    assert _run(turn, reader(*held(), *passes()))["entry"] == "M2" and keep in told(turn) and "Put each of them right" not in told(turn)
+
+
 # ------------------------------------------------------------------------------------------------------------------- the account (CR-12) ---
 
 
@@ -444,6 +557,21 @@ def test_what_the_reader_finds_wrong_is_to_be_put_right_in_the_account_too():
     assert _run(turn, reader(*held(), *passes()))["entry"] == "M4" and correct_it in told(turn), "an account from an earlier message counts as well"
     turn = Turn(in_order(full(), full("Six months' notice was needed [M1].")), words=SAID)
     assert _run(turn, reader(*held(), *passes()))["entry"] == "M2" and correct_it not in told(turn), "there is none to correct"
+
+
+def test_a_fault_left_open_in_a_reply_is_before_the_lead_with_the_next_message():
+    """The third reading still objected, so the reply went out with that. No later round could put the account right: the next message's work can."""
+    wrong = "Fifteen days' notice had to be given."
+    turn = Turn(in_order(keeps(note(wrong, "M1")), full(), full("Fifteen days were needed [M1]."), full("Fifteen days, then [M1].")), words=SAID)
+    assert _run(turn, reader(*held(), *held(), *held()))["entry"] == "M2"
+    follow(turn, "And now?", keeps(note("Six months' notice had to be given.", "M1", entry=1)), full())
+    assert _run(turn, reader(*passes()))["entry"] == "M4"
+    begins = view(turn)
+    assert f"Entry 1, what shows it: {wrong}" in begins and "or a fault left open in an earlier reply, shows an entry to be wrong, correct that entry" in begins
+    left = "These faults were still open in it when it went out, and the advocate sees them below it:\n\n- " + FAULT["about"] + "\n  " + FAULT["wrong"]
+    assert f"Fifteen days, then [M1].\n\n{left}" in begins
+    follow(turn, "Thank you. And the rent?", full())
+    assert _run(turn, reader(*passes()))["entry"] == "M6" and view(turn).count("These faults were still open") == 1, "only the reply that has them"
 
 
 def test_the_same_words_with_something_new_bring_that_entry_up_to_date():
@@ -474,7 +602,8 @@ def test_a_fact_put_right_in_a_message_marks_what_rests_on_it_once_the_lead_corr
     assert _run(turn, reader(*passes()))["entry"] == "M2"
     follow(turn, "I was wrong: the rent was Rs. 20,000 a month.", keeps(note("The rent is Rs. 20,000 a month.", "M3", entry=1)), full())
     assert _run(turn, reader(*passes()))["entry"] == "M4"
-    assert "Where something that has come since puts an entry right, correct that entry, and NM tells you which others rest on it." in view(turn)
+    assert ("Where something that has come since, or a fault left open in an earlier reply, shows an entry to be wrong, correct that entry, and NM tells "
+            "you which others rest on it.") in view(turn)
     assert "Look at entry 2 again: entry 1 has been corrected since." in told(turn)
     follow(turn, "And now?", full())
     assert {one["entry"]: one.get("look_again") for one in account(turn)["entries"]} == {1: None, 2: ["entry 1 has been corrected since"]}

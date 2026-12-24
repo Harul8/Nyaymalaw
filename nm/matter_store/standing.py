@@ -11,6 +11,10 @@ from nm.shared.failures import Failure
 from nm.shared.projection import candidate_fingerprint
 
 
+def _first_things_first(point):
+    return point["priority"],point["entry"]
+
+
 class Standing(Shared):
     def _standing_commands(self):
         self.plan_standing=self._writes(H82,"plan_standing",self._plan_standing)
@@ -55,24 +59,41 @@ class Standing(Shared):
         ordinary=db.execute("""SELECT w.checked_by,max(t.change) AS position FROM work_change w JOIN turn t ON t.id=w.checked_by
                               WHERE w.matter=? AND t.purpose='ordinary' GROUP BY w.checked_by ORDER BY position DESC LIMIT 1""",(matter,)).fetchone()
         if ordinary and (not row or ordinary["position"]>row["position"]):
-            # A turn can show its work in parts (CR-09), each of them made with that latest input.
-            current={row["number"] for row in self._work_rows(db,matter) if row["turn"]==ordinary["checked_by"]}
+            current=self._made_by(db,matter,ordinary["checked_by"])
             if current and max(current)>self._matter_revision(db,matter):
-                proposed=[]
-                for item in db.execute("SELECT entry,finding FROM work_change WHERE matter=? AND checked_by=?",
-                                       (matter,ordinary["checked_by"])):
-                    proposed.extend(json.loads(self._unlock(item["finding"],matter,item["entry"],ordinary["checked_by"],"change")))
-                changed={point["entry"] for point in proposed if point["state"]!="unchanged"}
-                clear=({point["entry"] for point in proposed if point["state"]=="unchanged"}-changed)|{f"M{number}" for number in current}
-                findings=[point|self._standing_sources(db,matter,ordinary["checked_by"],point)|
-                          {"copies":self._affected_copies(db,matter,point["entry"],clear,ordinary["checked_by"]) if point["state"]!="unchanged" else []}
-                          for point in proposed]
+                points=self._found_by_work(db,matter,ordinary["checked_by"])
                 return {"standing":{"state":"complete","notice":"The latest checked input changes earlier work. Earlier wording remains saved.",
-                                    "work":ordinary["checked_by"],"scope":sorted({point["entry"] for point in proposed}),
-                                    "points":sorted(findings,key=lambda point:(point["priority"],point["entry"]))}}
+                                    "work":ordinary["checked_by"],"scope":sorted({point["entry"] for point in points}),"points":points}}
         if row and self._matter_revision(db,matter) > row["revision"]:
             return {"standing":{"state":"held","notice":"A later input requires checking before earlier work can be treated as current."}}
-        return {"standing":self._standing_result(db,row)}
+        result=self._standing_result(db,row)
+        if row and (taken_back:=self._taken_back(db,matter)):
+            own=[point for work in set(taken_back.values()) for point in self._found_by_work(db,matter,work)
+                 if point["state"]!="unchanged" and taken_back.get(labels.read(point["entry"]).number)==work]
+            result["points"]=sorted([*result.get("points",[]),*own],key=_first_things_first)
+        return {"standing":result}
+
+    def _made_by(self,db,matter,turn):
+        """The replies of one turn. It can show its work in parts (CR-09), each of them made with the same latest input."""
+        return {row["number"] for row in self._work_rows(db,matter) if row["turn"]==turn}
+
+    def _found_by_work(self,db,matter,checked_by):
+        """What one piece of NM's own work found in what it had said before, each point with its sources and the copies that it reaches."""
+        found=[]
+        for item in db.execute("SELECT entry,finding FROM work_change WHERE matter=? AND checked_by=?",(matter,checked_by)):
+            found.extend(json.loads(self._unlock(item["finding"],matter,item["entry"],checked_by,"change")))
+        changed={point["entry"] for point in found if point["state"]!="unchanged"}
+        clear=({point["entry"] for point in found if point["state"]=="unchanged"}-changed)|{f"M{number}" for number in self._made_by(db,matter,checked_by)}
+        return sorted((point|self._standing_sources(db,matter,point)|
+                       {"copies":self._affected_copies(db,matter,point["entry"],clear,checked_by) if point["state"]!="unchanged" else []}
+                       for point in found),key=_first_things_first)
+
+    def _taken_back(self,db,matter):
+        """The earlier replies that no longer stand as they were by the newest of NM's own work that speaks of them, each with that work. A comparison
+        with a changed library speaks of the law alone, so it brings none of them back."""
+        newest={row["entry"]:row for row in db.execute("SELECT w.entry,w.state,w.checked_by FROM work_change w JOIN turn t ON t.id=w.checked_by "
+                                                       "WHERE w.matter=? AND t.purpose='ordinary' ORDER BY t.change",(matter,))}
+        return {entry:row["checked_by"] for entry,row in newest.items() if row["state"]!="unchanged"}
 
     def _plan_standing(self,db,*,account,matter,edition,epoch=None,fault_entries=None):
         self._owned(db,account,matter)
@@ -216,14 +237,17 @@ class Standing(Shared):
                                "format":evidence.get("format","comparison notice" if notice else "page"),"at":row["at"]})
         return copies
 
-    def _standing_sources(self,db,matter,turn,point):
+    def _standing_sources(self,db,matter,point,*,read_by=None):
+        """The law that a point names, with its words. A comparison that is being saved may name only what it has read itself (`read_by`). What is saved
+        already is given with as much of its law as the matter has: a name that nothing stands behind never keeps the advocate out of their matter."""
         cited={name for found in labels.cited_in(point["reason"]+" "+point["action"]) for name in found.cites if name[0] in ("P","J","S")}
         sources=[]
         for name in sorted(cited):
             source=self._stands_for(db,matter,name)
-            if not source or not db.execute("SELECT 1 FROM shown WHERE matter=? AND turn=? AND label=?",(matter,turn,name)).fetchone():
+            if read_by and not (source and db.execute("SELECT 1 FROM shown WHERE matter=? AND turn=? AND label=?",(matter,read_by,name)).fetchone()):
                 raise Failure("handover.refused",kind="StandingSource")
-            sources.append({"label":name,"name":source["points_to"],"words":source["words"]})
+            if source:
+                sources.append({"label":name,"name":source["points_to"],"words":source["words"]})
         return {"sources":sources} if sources else {}
 
     def _save_standing(self,db,*,account,turn,hold,target,revision,words,projection,review):
@@ -248,8 +272,8 @@ class Standing(Shared):
             raise Failure("library.unavailable",kind="IncompleteComparison")
         changed={point["entry"] for point in proposed if point["state"]!="unchanged"}
         clear={point["entry"] for point in proposed if point["state"]=="unchanged"}-changed
-        points=[point | self._standing_sources(db,matter,turn,point) | {"copies":self._affected_copies(db,matter,point["entry"],clear,turn) if point["state"]!="unchanged" else []}
-                for point in sorted(proposed,key=lambda point:(point["priority"],point["entry"]))]
+        points=[point | self._standing_sources(db,matter,point,read_by=turn) | {"copies":self._affected_copies(db,matter,point["entry"],clear,turn) if point["state"]!="unchanged" else []}
+                for point in sorted(proposed,key=_first_things_first)]
         self._validate_outward(db,matter,words,"short answer",projection)
         result={"notice":words,"points":points}
         if projection.get("outward"):
@@ -289,10 +313,8 @@ class Standing(Shared):
                 **({"protection":projection["protection"]} if projection.get("protection") else {})}
 
     def _protect_standing_export(self,db,matter,entry):
-        # What NM's latest work said of this one. A later part of the same work can take back an earlier one (CR-09).
-        said=db.execute("SELECT w.state FROM work_change w JOIN turn t ON t.id=w.checked_by WHERE w.matter=? AND w.entry=? ORDER BY t.change DESC LIMIT 1",
-                        (matter,labels.read(entry).number)).fetchone()
-        if said and said["state"]!="unchanged":
+        # A later part of the same work can take back an earlier one (CR-09).
+        if labels.read(entry).number in self._taken_back(db,matter):
             raise Failure("handover.refused",kind="StandingChanged")
         for work in db.execute("SELECT * FROM standing_work WHERE matter=? AND state<>'stale' ORDER BY made DESC,turn DESC",(matter,)):
             if entry not in json.loads(work["scope"]):
