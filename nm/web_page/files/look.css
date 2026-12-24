@@ -277,7 +277,7 @@ body.board-folded.with-board:not(.browsing) #work { margin-left: max(4.5rem, cal
 }
 body.browsing #board:not([hidden]) { display: none; }
 @media (max-width: 39.99rem) {
-  body.with-board:not(.browsing) #work, body.board-folded.with-board:not(.browsing) #work { margin-left: 3.75rem; }
+  body.with-board:not(.browsing) #work, body.board-folded.with-board:not(.browsing) #work { margin-left: 3.25rem; }
   body:not(.board-folded) #board:not([hidden]) { z-index: 3; width: 88vw; min-width: 0; box-shadow: 4px 0 18px rgba(15, 30, 50, .18); }
 }
 #reading mark { padding: .05em .1em; border-radius: 3px; background: var(--brass-wash); color: inherit; box-shadow: 0 0 0 1px #DCC99A; }
@@ -306,7 +306,7 @@ body.browsing #board:not([hidden]) { display: none; }
 #send { flex: none; border-color: var(--blue); border-radius: 12px; background: var(--blue); color: #FFFFFF; }
 /* The message box's tools, as in the owner's picture (21 December 2026): + for papers on the left; speak, stop and send on the right. */
 #words { flex-basis: 100%; }
-.composer-tools { flex: 0 0 100%; display: flex; align-items: center; gap: .35rem; }
+.composer-tools { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .tools-gap { flex: 1; }
 .composer-tools svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .composer-tools svg .filled { fill: currentColor; stroke: none; }
@@ -316,7 +316,7 @@ body.browsing #board:not([hidden]) { display: none; }
 #speak[aria-pressed="true"] { color: var(--red); background: var(--red-wash); border-color: var(--red); }
 /* One button for Send and Stop (the owner's word, 21 December 2026): while NM works and the box is empty it stops; once words or papers
    are in the box it sends them. */
-#send, #halt { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
+#send, #halt { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; margin-left: auto; padding: 0;
   border: 1px solid var(--blue); border-radius: 12px; background: var(--blue); color: #FFFFFF; }
 #send[hidden], #halt[hidden] { display: none; }
 #send:disabled, #halt:disabled { opacity: .45; cursor: default; }
@@ -335,6 +335,12 @@ body.browsing #board:not([hidden]) { display: none; }
 .usage circle { fill: none; stroke-width: 5; }
 .usage-used { stroke: #CDD2D8; }
 .usage-left { stroke: #7CC79A; }
+/* On a phone the tools stand closer, so that Send stays inside the box beside a matter's board; on the narrowest it takes a row of its own. */
+@media (max-width: 39.99rem) {
+  #write { padding-left: .6rem; }
+  .composer-tools { gap: .1rem; }
+  .usage { width: 28px; }
+}
 .attached { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .attached li { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; padding: .15rem .25rem .15rem .6rem; border: 1px solid var(--rule-strong);
   border-radius: 999px; font-size: .88rem; }

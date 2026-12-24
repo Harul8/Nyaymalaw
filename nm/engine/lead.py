@@ -379,6 +379,10 @@ class _Turn:
                           ("\n\nThese are suggestions, not faults. Take one up only where what the advocate asked for is incomplete without it. Leave the "
                            f"others: the advocate is shown them as suggestions.\n\n{_listed(suggested)}" if suggested else ""))
 
+    def _title(self) -> str | None:
+        """The name that this matter goes by now, where it has a checked one."""
+        return self._store.prior_title(**self._whose)["name"] if hasattr(self._store, "prior_title") else None
+
     def _part(self, number: int) -> dict[str, Any] | None:
         """What the store kept of the part of the work that this round handed in, where the advocate has it (CR-09)."""
         saved = self._store.find_step(**self._about, step=identifiers.step_name(self._turn, "shown", number))
@@ -389,7 +393,7 @@ class _Turn:
         self._looked |= _pages(output)
         self._limits_told |= set(self._inquiry.limits(told=True))
         self._told = []
-        self._prior_title = self._store.prior_title(**self._whose)["name"] if hasattr(self._store, "prior_title") else None
+        self._prior_title = self._title()
         named = _issues_of(part)
         return (f"A note from NM, not from the advocate. The advocate now has this part, as [{part['entry']}]. It was read independently first. Go on with "
                 "what is still to come, and do not repeat what they have. If something that you find later changes what it says, say so plainly in the part "
@@ -749,7 +753,7 @@ class _Turn:
         answered.update({link["question"]: link["answer"] for link in conversation.get("resolved", [])})
         before = [_as_read(_historical(entry, answered), entry) for entry in prior]
         self._originals = originals(self._store, self._whose)
-        self._prior_title = self._store.prior_title(**self._whose)["name"] if hasattr(self._store, "prior_title") else None
+        self._prior_title = self._title()
         title = [f"Earlier checked matter title for current reconsideration: {self._prior_title}"] if self._prior_title else []
         account = account_kept(self._store, self._about, self._using.edition())
         self._keeps_account = bool(account)

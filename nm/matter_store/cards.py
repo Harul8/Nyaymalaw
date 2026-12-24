@@ -1039,7 +1039,7 @@ H90 = Card(
      "notes_on_board": Task("This turn's entries put on the board that no independent reading has settled yet, for the next one.",
         takes={"account": _account, "turn": _turn},
         gives={"notes": required(many(BOARD_NOTE), "in the order they were put")})},
-    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=3)
+    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=4)
 
 
 # CR-07 and CR-08 (the owner's word, 24 December 2026): on full work the advocate sees at once what NM has understood, and is asked what only
