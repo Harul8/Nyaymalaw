@@ -627,3 +627,35 @@ def test_a_fact_put_right_in_a_message_marks_what_rests_on_it_once_the_lead_corr
     assert "Look at entry 2 again: entry 1 has been corrected since." in told(turn)
     follow(turn, "And now?", full())
     assert {one["entry"]: one.get("look_again") for one in account(turn)["entries"]} == {1: None, 2: ["entry 1 has been corrected since"]}
+
+
+# ------------------------------------------------------------------------------------- the second real run of 24 December 2026 ---
+
+
+def test_an_issue_whose_name_stands_in_its_labels_place_is_taken_by_that_name():
+    """The lead put its account's name for an issue where the board's label belongs. Sent back for it, it left every issue out, twice, and the
+    board had none."""
+    named = [{**issue(ENDED), "label": ENDED, "name": None}, {**issue(RENT), "label": RENT, "name": ""}]
+    turn = Turn(in_order(full(projection={"issues": named})), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2" and len(turn.model.given) == 1
+    assert [one["name"] for one in _board(turn)["issues"]] == [ENDED, RENT]
+    # The board has them by those names now, so the same names mean the same issues.
+    follow(turn, "And now?", full(SECOND, projection={"issues": [{**named[1], "standing": "He owes Rs. 54,000 [M1]."}]}))
+    assert _run(turn, reader(*passes()))["entry"] == "M4"
+    assert {one["name"]: one["standing"].split(" [")[0] for one in _board(turn)["issues"]} == {ENDED: issue(ENDED)["standing"].split(" [")[0], RENT: "He owes Rs. 54,000"}
+
+
+@pytest.mark.parametrize("given", [{"label": "X9", "name": None}, {"label": "[X1]", "name": None}, {"label": "X1, X2", "name": None}, {"label": RENT, "name": ENDED}])
+def test_a_label_that_names_no_issue_and_a_name_beside_one_are_still_sent_back(given):
+    turn = Turn(in_order(full(projection={"issues": [{**issue(ENDED), **given}]}), full(projection={"issues": [issue(ENDED)]})), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2" and len(turn.model.given) == 2
+    assert [one["name"] for one in _board(turn)["issues"]] == [ENDED]
+
+
+def test_the_reader_is_told_that_what_the_lead_leaves_as_it_is_stays():
+    """It took issues left as they were for a board with none, and held sound advice for that, in both real runs."""
+    turn = Turn(in_order(full(projection={"next": "Prove when the notice reached him [M1].", "issues": None})), words=SAID)
+    checked = reader(*passes())
+    assert _run(turn, checked)["entry"] == "M2"
+    board = next(one for one in checked.given[0]["material"] if one.startswith("Proposed checked matter board"))
+    assert '"issues": null' in board and "What is null is not changed, and stays as it stands" in board

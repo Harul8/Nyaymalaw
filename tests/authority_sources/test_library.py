@@ -57,6 +57,7 @@ def test_a_search_is_narrowed_to_an_act_a_court_and_years(reader):
     assert all("Supreme Court of India" in name for name in names(reader.search("the", kind="judgments", court="Supreme Court")["judgments"]))
     assert all("2005" in name for name in names(reader.search("hire", kind="judgments", from_year=2005, to_year=2010)["judgments"]))
     refused = refusal(reader.search, looking_for="let by the year", act="Godowns Act")
+    assert refused.near and all(one in refused.remedy for one in refused.near) and refusal(reader.search, looking_for="let by the year", act="Unheld Act").near == ()
     assert refused.code == "handover.refused" and "Andhra Pradesh Godowns Act, 1960" in refused.remedy
 
 
@@ -136,7 +137,7 @@ def test_two_judgments_of_one_name_are_both_offered(reader):
 
 
 def test_a_label_that_comes_with_its_own_sources_name_is_read_and_one_that_comes_with_anothers_is_refused(reader):
-    """Real runs of 24 December 2026: five readings were refused that gave a label and the very same passage's name beside it."""
+    """Real runs of 24 December 2026: four readings were refused that gave a label and the very same passage's name beside it."""
     reader.read(act="Leases Act", provision="12")
     reader.read(judgment="K. Ramayya v. Sitamma and Others", paragraph="2")
     for given in (dict(label="P1", act="The Leases Act, 1901", provision="section 12"), dict(label="P1", act="Leases Act"),

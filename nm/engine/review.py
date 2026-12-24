@@ -173,7 +173,9 @@ class IndependentReader:
             examined = projection
             if (outward := projection.get("outward")) and outward.get("rendered") == candidate:
                 examined = projection | {"outward": {**outward, "rendered": "Identical to the exact proposed response above."}}
-            material.append("Proposed checked matter board, title, exact outward copy and other changes, for independent assessment with the response:\n" +
+            # What the lead leaves as it is comes as null. The reader took that for a board with nothing on it (real runs of 24 December 2026).
+            material.append("Proposed checked matter board, title, exact outward copy and other changes, for independent assessment with the response. "
+                            "What is null is not changed, and stays as it stands:\n" +
                             json.dumps(examined, sort_keys=True, ensure_ascii=False))
             if "\n\nSources\n" in ((examined.get("outward") or {}).get("rendered") or ""):
                 # Told only where there is such a list: the reader took NM's own names for the lead's (real run of 23 December 2026).

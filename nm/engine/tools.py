@@ -143,7 +143,7 @@ class Tools:
                 records.record_failure(failure, part="engine", **diagnostic)
                 return Answer(" ".join(part for part in ("This could not be done.", failure.field and f"{failure.field}:", failure.problem and f"{failure.problem}.",
                                                          failure.remedy) if part), status="refused",
-                              gaps=(failure.problem or "request refused",))
+                              gaps=(failure.problem or "request refused",), near=failure.near)
             if failure.code == "library.unavailable":
                 records.record_failure(failure, part="engine", **diagnostic)
                 return Answer("The library could not be read just now, so this was not looked up. That does not mean that the library holds nothing on it.")

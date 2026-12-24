@@ -1100,6 +1100,16 @@ def _draft_is_whole(fields: dict[str, Any]) -> None:
                       problem="only a draft has an exact outward instrument and its private review material")
 
 
+def _named_issues(fields: Any) -> None:
+    """An issue whose name stands in its label's place is taken by that name, as from the name's own place: the one on the board that has it, or a
+    new one. Sent back for it, the lead left all its issues out, and the board had none (real run of 24 December 2026)."""
+    board = fields.get("projection") if isinstance(fields, dict) else None
+    for one in (board.get("issues") or [] if isinstance(board, dict) else []):
+        given = one.get("label") if isinstance(one, dict) else None
+        if isinstance(given, str) and given.strip() and not one.get("name") and not re.search(r"\bX\s*\d", given):
+            one.update(name=given, label=None)
+
+
 def _fields(handed_in: str) -> dict[str, Any]:
     """The hand-in's fields, checked. What does not fit is said without repeating it."""
     try:
@@ -1110,6 +1120,7 @@ def _fields(handed_in: str) -> dict[str, Any]:
         # Only a renewed question uses these two; any other reply that marks them (as revising earlier advice, live run of
         # 22 December 2026) has them set aside rather than refused, as nothing else reads them.
         fields.update(reopens=None, conflict=None)
+    _named_issues(fields)
     wrong = first_problem(HAND_IN, fields) or (("reply", "it is empty") if not fields["reply"].strip() else None)
     if not wrong and bool(fields.get("reopens")) != bool(fields.get("conflict")):
         wrong = ("reopens", "only a renewed question has both the earlier question and the actual conflicting message")

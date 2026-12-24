@@ -36,14 +36,14 @@ class Failure(Exception):
 
     `kind`, one word, tells apart two cases of one code where the owner is told of them differently.
     `handover`, `field`, `problem` and `remedy` are for a hand-over that did not fit its card. They are written by code, and never
-    repeat the value that did not fit, because that may be the words of a matter."""
+    repeat the value that did not fit, because that may be the words of a matter. `near` is what the library offered in its place."""
 
     def __init__(self, code: str, *, handover: str | None = None, field: str | None = None, problem: str | None = None,
-                 remedy: str | None = None, kind: str | None = None):
+                 remedy: str | None = None, kind: str | None = None, near: tuple[str, ...] = ()):
         if code not in CODES:
             raise ValueError("unknown failure code")
         self.code, self.kind = code, kind
-        self.handover, self.field, self.problem, self.remedy = handover, field, problem, remedy
+        self.handover, self.field, self.problem, self.remedy, self.near = handover, field, problem, remedy, near
         super().__init__(" ".join(part for part in (code, handover, field and f"field {field}:", problem, remedy) if part))
 
     @property

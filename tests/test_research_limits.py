@@ -56,6 +56,11 @@ def told(*tried):
     [(READ, {"act": "Contract Act", "provision": "section 7A"}, none_by_that_name("The Contract Act, 1872"))],
     [(SEARCH, {"looking_for": "an offer", "act": "Contract Act"}, Answer("No Act of exactly this title. Search with one of these: The Contract Act, 1872.", status="refused")),
      (SEARCH, {"looking_for": "an offer", "act": "The Contract Act, 1872"}, had("P2"))],
+    # The same of a search, whatever words the next one then used (real run of 24 December 2026).
+    [(SEARCH, {"looking_for": "an offer", "act": "Contract Act"}, Answer("No Act of exactly this title.", status="refused", near=("The Contract Act, 1872",))),
+     (SEARCH, {"looking_for": "a proposal by letter", "act": "The Contract Act, 1872"}, had("P2"))],
+    # NM read on in a judgment past where its labels end: a slip of its own, and no gap in the library (real run of 24 December 2026).
+    [(READ, {"label": "J171.passage.8"}, had("J171.passage.8")), (READ, {"label": "J171.passage.12"}, Answer("Never given out.", status="refused"))],
 ])
 def test_a_try_that_was_put_right_is_no_limit_of_the_research(tried):
     assert told(*tried) == []

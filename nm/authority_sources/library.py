@@ -29,8 +29,8 @@ SUPPLIED_PREVIEW = 240
 PART = "authority sources"
 
 
-def _refused(field: str, problem: str, remedy: str) -> Failure:
-    return Failure("handover.refused", handover="H19 and H20", field=field, problem=problem, remedy=remedy)
+def _refused(field: str, problem: str, remedy: str, near: tuple[str, ...] = ()) -> Failure:
+    return Failure("handover.refused", handover="H19 and H20", field=field, problem=problem, remedy=remedy, near=near)
 
 
 #: The library editions the owner has approved for the live route, by the identity `publication` gives them. Any other edition is refused.
@@ -262,8 +262,9 @@ class Library:
     def _act(store: Acts, name: str) -> str:
         act, near = find_act(name, store.titles)
         if act is None:
-            raise _refused("act", "the library holds no Act of exactly this title", "Search without it, or with one of these: "
-                           + "; ".join(store.titles[one] for one in near) + "." if near else "Search without it.")
+            titles = tuple(store.titles[one] for one in near)
+            raise _refused("act", "the library holds no Act of exactly this title",
+                           f"Search without it, or with one of these: {'; '.join(titles)}." if titles else "Search without it.", titles)
         return act
 
     # --------------------------------------------------------------------------------------------------------------------- H20 ---
