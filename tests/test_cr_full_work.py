@@ -334,8 +334,13 @@ def issue(name, standing="As worked out so far [M1].", **more):
     return {"label": None, "name": name, "state": "current", "standing": standing, "priority": 1, "last_days": []} | more
 
 
+def coming(*what, waits_for="nothing"):
+    """What is still to come, as the lead hands it in."""
+    return [{"what": one, "waits_for": waits_for} for one in what]
+
+
 def part(words=FIRST, *to_come, name=ENDED):
-    return full(words, still_to_come=list(to_come or (RENT,)), projection={"issues": [issue(name)]})
+    return full(words, still_to_come=coming(*(to_come or (RENT,))), projection={"issues": [issue(name)]})
 
 
 def last(words=SECOND, name=RENT):
@@ -549,7 +554,7 @@ def test_a_later_part_settles_again_what_it_says_of_earlier_work_and_adds_to_the
 def test_a_draft_can_be_a_part_and_says_what_is_to_come_among_its_private_notes():
     from tests.test_s21_drafts import proposed
     draft = json.loads(proposed("## Demand notice\nReceipt date: [TO CONFIRM]"))
-    turn = Turn(in_order(json.dumps(draft | {"still_to_come": [RENT]}), last()), words=SAID)
+    turn = Turn(in_order(json.dumps(draft | {"still_to_come": coming(RENT)}), last()), words=SAID)
     checked = reader(*passes(2))
     assert _run(turn, checked)["entry"] == "M3"
     instrument = draft["projection"]["draft"]["instrument"]

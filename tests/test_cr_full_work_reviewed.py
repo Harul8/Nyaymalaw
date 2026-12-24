@@ -14,7 +14,7 @@ from standins.gateway import Scripted, asks, hand_in, in_order
 from standins.library import PASSAGES, LibraryStandIn
 from tests.authority_sources import small_library as holding
 from tests.engine.test_lead import Turn
-from tests.test_cr_full_work import (ADVICE, ENDED, FIRST, MONTHS, RENT, SAID, SECOND, UNDERSTOOD, WHEN, _unit, account, ask_now, follow, full, given, held, issue,
+from tests.test_cr_full_work import (ADVICE, ENDED, FIRST, MONTHS, RENT, SAID, SECOND, UNDERSTOOD, WHEN, _unit, account, ask_now, coming, follow, full, given, held, issue,
                                      keeps, kept_by, last, note, part, passes, reader, said, shows, told, unreviewed, view)
 from tests.test_s11_review import FAULT, OPEN, SEARCH, _board, _paused, _run, decision
 from tests.test_research_limits import FIND, READ
@@ -282,7 +282,7 @@ def test_a_part_read_as_often_as_anything_is_comes_to_the_last_look_by_what_it_d
 
 def test_a_part_that_put_nothing_on_the_board_is_known_by_how_it_begins():
     longer = FIRST + " He got it, and he says so himself." * 9
-    turn = Turn(in_order(*[full(words, still_to_come=[RENT]) for words in (FIRST, FIRST + " He got it.", longer)], last()), words=SAID)
+    turn = Turn(in_order(*[full(words, still_to_come=coming(RENT)) for words in (FIRST, FIRST + " He got it.", longer)], last()), words=SAID)
     checked = reader(*held(), *held(), *passes(2))
     assert _run(turn, checked)["entry"] == "M3"
     assert _named(checked, 4) == [{"part": "M2", "begins": longer[:200]}]
@@ -501,7 +501,7 @@ def test_no_file_is_given_of_a_part_that_a_later_part_took_back():
 @pytest.mark.parametrize("law", ["P3", "P1"])
 def test_a_comparison_with_a_new_library_brings_back_nothing_that_nms_own_later_work_took_back(law):
     """It speaks of the law alone. A letter that the last part said not to send stays held, and the page says why."""
-    letter = json.loads(proposed("## Demand notice\nReceipt date: [TO CONFIRM]")) | {"still_to_come": [RENT]}
+    letter = json.loads(proposed("## Demand notice\nReceipt date: [TO CONFIRM]")) | {"still_to_come": coming(RENT)}
     taken_back = {"entry": "M2", "state": "changed", "reason": "The letter claims a month too many [M1].", "action": "Do not send it.", "priority": 1}
     turn = Turn(in_order(SEARCH, OPEN, json.dumps(letter), full("Do not send the letter: it claims a month too many [M1]. He owes Rs. 54,000 [M1].",
                                                                projection={"issues": [issue(RENT)], "comparison": [taken_back]})), words=SAID)
@@ -686,3 +686,16 @@ def test_a_message_that_comes_while_the_lead_looks_something_up_holds_nothing_ba
     turn = Turn(steps(writes, full()), words=SAID)
     assert _run(turn, reader(*passes()))["entry"] == "M3"
     assert turn.model.given[-1]["rounds"][-1]["then"] == ["The advocate [M2]:\nThe notice reached him on 3 November."]
+
+
+def test_what_waits_for_the_advocate_does_not_keep_the_work_going():
+    """The lead gave as still to come the reading of a letter that the advocate was yet to send. NM took its finished advice for a part, and the work
+    went on for a letter that was not there."""
+    awaited = coming("Review the signed letter when it comes.", waits_for="the advocate")
+    turn, checked = Turn(in_order(full(still_to_come=awaited)), words=SAID), reader(*passes())
+    assert _run(turn, checked)["entry"] == "M2" and len(turn.model.given) == 1 and turn.page()["turn"] == "done"
+    assert said(turn)[-1][2] == ADVICE and "one part of the work" not in given(checked, 1)
+    # Beside work that it does go on with, only that is named as still to come, and the work ends with it.
+    turn, checked = Turn(in_order(full(FIRST, still_to_come=awaited + coming(RENT)), full(SECOND, still_to_come=awaited)), words=SAID), reader(*passes(2))
+    assert _run(turn, checked)["entry"] == "M3" and len(turn.model.given) == 2
+    assert [words for _, whose, words in said(turn) if whose == "reply"] == [f"{FIRST}\n\n**Still to come:** {RENT}.", SECOND]

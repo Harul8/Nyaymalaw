@@ -1052,8 +1052,9 @@ _AT_WORK = dict(account=_account, turn=_turn, hold=_hold, step=_step,
                 expected_revision=required(whole_number(), "the last advocate message read by then"),
                 instructions=_reply_task.takes["instructions"], models=_reply_task.takes["models"])
 _QUESTIONS = many(group(question=required(words(), "one thing, asked as one short and plain question"),
-                        why=required(words(), "in a line, why it matters: what turns on the answer, with the label of the message or page that raises "
-                                              "it. Where the law raises it, say what the answer would decide, and leave the law for your reply")))
+                        why=required(words(), "in a line, why it matters: what turns on the answer. Put the label of the message or page that raises "
+                                              "it after the words, in its square brackets: outside them a label means nothing to the advocate. Where "
+                                              "the law raises it, say what the answer would decide, and leave the law for your reply")))
 _SHOWN = {"saved": required(one_of("yes", "no"), "no, where nothing was shown"),
           "shown": optional(many(label("M")), "what the advocate now has, in its order"),
           "repeats": optional(many(label("M")), "the questions NM had already asked: they were not asked again"),
@@ -1063,10 +1064,11 @@ H91 = Card(
     "Put before the advocate, while the work goes on, what NM has understood and what it asks. Nothing here has been read independently.",
     {"show_understanding": Task(
         "On full work, show the advocate once what you have understood from the messages and papers, as soon as you have read them and before your "
-        "research, so that they can put you right early. Begin with anything that cannot wait. Then say whose side the advocate is on, what happened "
-        "in the order of the dates, and what is in issue, each point with the label of the message or page that it comes from. State no law here and "
-        "work out no last day. Ask with it what the messages and papers alone already leave open. It is shown at once, marked as not yet reviewed, "
-        "and you go on working.",
+        "research, so that they can put you right early. Begin with anything that cannot wait. Then say whose side the advocate is on, where a message "
+        "says it or a paper that only one side would have shows it, and which that is; where neither does, say that it is open, and ask. Say what "
+        "happened in the order of the dates, and what is in issue, each point with the label of the message or page that it comes from. State no law "
+        "here and work out no last day. Ask with it what the messages and papers alone already leave open. It is shown at once, marked as not yet "
+        "reviewed, and you go on working.",
         takes={**_AT_WORK, "words": required(words(), "what you have understood, short and plain, as the advocate should read it"),
                "questions": optional(_QUESTIONS, "as a rule two or three, those that matter most; none where nothing needs asking")}, gives=_SHOWN),
      "ask_while_working": Task(

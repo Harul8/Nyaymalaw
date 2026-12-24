@@ -826,11 +826,12 @@ class _Turn:
         fields["reply"] = _with_first(fields, fields["reply"])
 
     def _still_to_come(self, fields: dict[str, Any]) -> list[str]:
-        """CR-09: what the lead is still working on, where this is one part of the work. A question ends its turn, and a comparison has no
-        parts."""
+        """CR-09: what the lead goes on with, where this is one part of the work. A question ends its turn, and a comparison has no parts. What
+        waits for the advocate, as the lead itself says, is no work to go on with, and the reply asks for it: taken for that, a letter still to
+        be sent kept a finished work going, and would have done so again and again (real run of 24 December 2026)."""
         if fields["form"] == "question" or self._comparison:
             return []
-        return [" ".join(one.split()).rstrip(".") for one in fields.get("still_to_come") or [] if one.strip(" .")]
+        return [" ".join(one["what"].split()).rstrip(".") for one in fields.get("still_to_come") or [] if one["waits_for"] == "nothing" and one["what"].strip(" .")]
 
     def _look_over(self, words: str, projection: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
         """What code's checks find in a response and in what it puts on the board: the faults they are certain of, and what they doubt."""
