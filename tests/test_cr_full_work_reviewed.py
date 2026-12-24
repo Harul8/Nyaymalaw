@@ -659,3 +659,30 @@ def test_the_reader_is_told_that_what_the_lead_leaves_as_it_is_stays():
     assert _run(turn, checked)["entry"] == "M2"
     board = next(one for one in checked.given[0]["material"] if one.startswith("Proposed checked matter board"))
     assert '"issues": null' in board and "What is null is not changed, and stays as it stands" in board
+
+
+@pytest.mark.parametrize("when", ["as the lead hands in", "while it is read"])
+def test_the_lead_is_told_that_a_message_came_before_its_work_could_be_shown(when):
+    """An answer came while the lead wrote its advice, which was held back for it. Told nothing of that, the lead handed in a few lines on
+    "my earlier advice", which the advocate had never seen."""
+    def writes(output):
+        def then(call):
+            answer(turn, "The notice reached him on 3 November.", "M3")
+            return output
+        return then
+    lead, checked = (writes(full()), passes()) if when == "as the lead hands in" else (full(), [SEARCH, OPEN, writes(decision("full"))] + passes())
+    turn = Turn(steps(shows(UNDERSTOOD, WHEN), lead, full(SECOND)), words=SAID)
+    assert _run(turn, Scripted(steps(*checked), identity="stand-in-review"))["entry"] == "M5"
+    [*_, held_back] = turn.model.given[-1]["rounds"][-1]["then"]
+    assert "The advocate [M4], answering [M3]:\nThe notice reached him on 3 November." in turn.model.given[-1]["rounds"][-1]["then"]
+    assert "they have been shown only [M2], [M3]. The advocate wrote that before what you just handed in could be shown to them" in held_back
+    assert ADVICE not in [words for _, _, words in said(turn)] and said(turn)[-1][2] == SECOND
+
+
+def test_a_message_that_comes_while_the_lead_looks_something_up_holds_nothing_back():
+    def writes(call):
+        turn.write("The notice reached him on 3 November.")
+        return SEARCH
+    turn = Turn(steps(writes, full()), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M3"
+    assert turn.model.given[-1]["rounds"][-1]["then"] == ["The advocate [M2]:\nThe notice reached him on 3 November."]

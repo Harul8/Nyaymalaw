@@ -819,6 +819,8 @@ function take(news) {
     const last = at("conversation").lastElementChild, first = before?.nextElementSibling ?? last;
     // A long message of the advocate's own is shown by its end: what NM shows and asks next comes below it (CR-07).
     const seen = last.classList.contains("yours") ? [at("progress")] : [last, first];
+    // While the advocate writes, the box they write in stays in sight below it: an answer to a question can be under way when the next ones come.
+    if (document.activeElement === at("words") && (at("words").value || !at("answering").hidden)) seen.push(at("write"));
     for (const one of seen) one.scrollIntoView({ block: "nearest" });
   }
   remindPendingMessage();
@@ -2128,6 +2130,8 @@ at("open-recent").addEventListener("click", () => {
   const first = at("matters").querySelector("a");
   if (!page.matter && first) location.hash = first.getAttribute("href");
   (at("matters").querySelector("a[aria-current]") ?? first)?.focus({ preventScroll: true });
+  // On a phone the list stands above the work, out of sight once the page has been read down.
+  at("recent").scrollIntoView({ block: "nearest" });
 });
 at("resume").addEventListener("click", () => {
   browse(false);

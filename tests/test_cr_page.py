@@ -383,6 +383,48 @@ def test_after_a_long_message_what_nm_shows_next_is_in_sight(tmp_path, monkeypat
 
 @pytest.mark.browser
 @pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
+def test_the_box_stays_in_sight_while_an_answer_is_written_and_recent_work_opens_in_sight(tmp_path, monkeypatch, width, height):
+    """Real run of 24 December 2026, on a phone: two more questions came as the answer to the first was begun, and the page moved the box away; and
+    the list of recent work opened above the page's visible part."""
+    from tests.test_cr_full_work import MONTHS, SAID, UNDERSTOOD, WHEN, ask_now, full, shows
+    more = [{"question": f"{MONTHS['question']} ({n})", "why": "It decides how much is still owed [M1]. " * 6} for n in range(1, 4)]
+    with _exercise(tmp_path) as case:
+        def begins_to_answer(call):
+            expect(page.locator("#entry-3 .reply")).to_contain_text(WHEN["question"])
+            if width < 1000:
+                page.locator("#board-fold").click()
+            page.locator("#board").get_by_role("button", name="Answer this question").click()
+            expect(page.locator("#answering")).to_be_visible()
+            return ask_now(*more[:2])
+
+        def writes_on(call):
+            expect(page.locator("#entry-5 .reply")).to_contain_text("(2)")
+            expect(page.locator("#words")).to_be_in_viewport(ratio=1)
+            page.keyboard.type("On 14 Nov")
+            return ask_now(more[2])
+
+        def sees(call):
+            expect(page.locator("#entry-6 .reply")).to_contain_text("(3)")
+            expect(page.locator("#words")).to_be_in_viewport(ratio=1)
+            expect(page.locator("#words")).to_have_value("On 14 Nov")
+            return full()
+        lead = Scripted(lambda call, left=iter([shows(UNDERSTOOD, WHEN), begins_to_answer, writes_on, sees]): one(call) if callable(one := next(left)) else one)
+        runner = Runner(case.store, _engine(case.store, lead, Scripted(in_order(SEARCH, OPEN, decision("full")), identity="stand-in-review")), wait=0)
+        with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, _, errors = _browser(browser, address)
+            page.set_viewport_size({"width": width, "height": height})
+            _type(page, SAID)
+            expect(page.locator(".yours")).to_contain_text("Work the whole matter.")
+            runner.next_work().do()
+            expect(page.locator("#entry-7 .reply")).to_contain_text("The notice was good")
+            page.locator("#open-recent").click()
+            expect(page.locator("#matters a").first).to_be_in_viewport(ratio=1)
+            assert not errors
+            context.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
 def test_full_work_is_followed_as_it_grows(tmp_path, monkeypatch, width, height):
     """CR-07, CR-08 and CR-09, as the advocate sees them: what NM has understood and asks, marked until it is reviewed; an answer given while NM
     works; then each issue once it was read, with the page staying where it is while someone reads."""

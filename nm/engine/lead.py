@@ -40,6 +40,10 @@ READING_MORE = "Reading what you have added"
 CHECKING = "Putting right what NM's own checks found in the reply"
 #: What they see once they have been shown or asked something, while the work goes on.
 GOING_ON = "Going on with the work"
+#: What the lead is told with a message that came before its work could be shown. Told nothing, it answered the message alone and spoke of advice
+#: that the advocate had never seen: three times in three, and in none of five with these words (real run of 24 December 2026).
+HELD_BACK = ("The advocate wrote that before what you just handed in could be shown to them. It was held back, and they have none of what it says. Work "
+             "what they wrote into it, and hand in the whole again.")
 #: What the advocate has of the work in hand, before NM has shown or asked anything in it.
 NOTHING_SHOWN: dict[str, Any] = {"shown": [], "unread": [], "parts": []}
 #: How often the lead is asked to put right what code's checks are certain of (part-07, section 6). What stays after that is told to the
@@ -270,6 +274,8 @@ class _Turn:
                 then.append(self._note("The previous work was saved under an earlier or unverified setting. Reconsider its conclusions using the current setting."))
             # A part of the work that the advocate already has: the turn was run again since (CR-09).
             part = None if asks else self._part(number)
+            if new and not asks and not part:
+                then.append(self._note(HELD_BACK))
             if not asks and eligible and not part:
                 try:
                     fields = _fields(output)
@@ -337,6 +343,7 @@ class _Turn:
                             if current != self._originals:
                                 then.extend(current)
                                 self._originals = current
+                            then.append(self._note(HELD_BACK))
                             line, corrections, faults = READING_MORE, 0, []
                         elif saved.get("more"):
                             part = self._part(number)
