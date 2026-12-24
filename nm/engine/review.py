@@ -44,6 +44,16 @@ IN_DOUBT = ("NM's own checks could not tell whether these are right: they have t
 SHOWN_UNREAD = ("While the lead worked, the advocate was shown this and told that it was not yet reviewed. You are the first to review it. It stays as it "
                 "is in the conversation, so whatever is wrong in it, or no longer stands, has to be put right in the response, in plain words that say so. "
                 "Object where the response does not do that.")
+#: CR-09 and CR-18: how work that is shown issue by issue is read. Each part is read by itself, and then all of it once more as a whole.
+ONE_PART = ("This response is one part of the work. The lead is still working on: {}. Judge this part as it stands. That the rest is not in it is no fault, "
+            "unless this part misleads without it.")
+PARTS_BEFORE = "The advocate already has these parts of the same work, each read independently before it was shown: {}. They are not yours to judge here."
+THE_WHOLE = ("This response is the last part of the work. The advocate already has the parts before it. Each was read by itself, and none with the others. "
+             "Read them now with this response as one piece of work, for what the separate readings could not see: something that was missed, issues that "
+             "pull against each other, a course that does not fit all of them. What the advocate has stays as it is, so whatever must change in it has "
+             "to be put right in this response, in plain words that say so. Object where the response does not do that.")
+READ_ENOUGH = ("These parts have been read as often as NM reads anything, so their words are not given again. Their issues stand like this on the matter "
+               "board: ")
 FOUND_EARLIER = ("NM's own checks found these faults in earlier versions of this response, which have since been changed. See that what is left of each "
                  "point is true and has its source, that no true point was given up because of it, and that nothing false took its place.")
 #: Told to the reader where only a full reading can let the response stand; and told again, with what is missing, where its decision falls
@@ -66,7 +76,8 @@ class IndependentReader:
         self.protected = protected
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
-               projection=None, reading=1, earlier=None, comparison=False, still_open=(), doubts=(), found_earlier=(), look_again=None, at_work=()):
+               projection=None, reading=1, earlier=None, comparison=False, still_open=(), doubts=(), found_earlier=(), look_again=None, at_work=(),
+               still_to_come=(), parts=(), whole=()):
         """`reading` counts this turn's readings, this one included; `earlier` is what the last reading held back, with its objections
         (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them.
 
@@ -76,7 +87,10 @@ class IndependentReader:
 
         `still_open`, `doubts` and `found_earlier` are what code's own checks made of the candidate, and `look_again` what they are still certain
         of when the reading is done, which the advocate is told below the reply (CR-06). `at_work` names what the advocate has been shown and
-        asked in this work that no reading has had before it."""
+        asked in this work that no reading has had before it.
+
+        `still_to_come` is what the lead still works on, where the candidate is one part of the work (CR-09). `parts` names those that the
+        advocate already has, and `whole` those of them that this reading has before it again, to read them all together (CR-18)."""
         # DR-045 (the owner's word, 21 December 2026): a draft is read by its own model (Terra); all other work by Luna at extra high effort.
         setting = self.drafting if form == "draft" and self.drafting is not None else self.setting
         scope = dict(account=account, matter=matter)
@@ -105,7 +119,7 @@ class IndependentReader:
             elif comparison and entry["label"] in {point["entry"] for point in projection.get("comparison") or []}:
                 material.append(f'Earlier exact reviewed draft [{entry["label"]}], historical work to compare, not evidence:\n{entry["words"]}')
         material.extend(originals(self.store, scope, checking=True))
-        before = [] if comparison else said_before(self.store, scope, conversation)
+        before = [] if comparison else said_before(self.store, scope, conversation, parts)
         material.extend(standing(self.store, scope, conversation) if comparison else issues_by_name(self.store, scope))
         folder = self.store.folder_snapshot(**scope) if hasattr(self.store, "folder_snapshot") else None
         if folder and folder["items"]:
@@ -121,13 +135,14 @@ class IndependentReader:
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
         if re.search(r"\[withheld: (?!protected identity)", candidate):
             material.append(LEFT_OUT)
+        material += self._parts(scope, readings, form, still_to_come, parts, whole)
         if at_work:
             unread = [entry for entry in readings if entry["label"] in at_work]
             asked = [f"[{entry['label']}]" for entry in unread if entry["whose"] == "question"]
             material.append("\n\n".join([SHOWN_UNREAD, *(f"[{entry['label']}]:\n{entry['words']}" for entry in unread if entry["whose"] == "reply"),
                                          *([f"The questions put to them, which stand above: {', '.join(asked)}."] if asked else [])]))
-        whole = read_in_full(form, candidate, projection)
-        if whole:
+        in_full = read_in_full(form, candidate, projection)
+        if in_full:
             material.append(IN_FULL)
         for said, found in ((STILL_OPEN, still_open), (IN_DOUBT, doubts), (FOUND_EARLIER, found_earlier)):
             if found:
@@ -250,7 +265,7 @@ class IndependentReader:
                 rounds.append({"working": response["working"], "answers": [], "then": [FALLS_SHORT.format("; ".join(lacks))]})
                 continue
             # A harmless question concludes nothing, so there is nothing to compare.
-            if before and not (form == "question" and decision["mode"] == "neutral" and not whole):
+            if before and not (form == "question" and decision["mode"] == "neutral" and not in_full):
                 rounds.append({"working": response["working"], "answers": [], "then": [SECOND_LOOK, *before]})
                 before = []
                 continue
@@ -279,6 +294,19 @@ class IndependentReader:
                 raise
             return receipt | {"setting": setting.version, **({"released": open_objections(decision)} if held else {})}
         raise Failure("turn.safety_stop")
+
+    def _parts(self, scope, readings, form, still_to_come, parts, whole) -> list[str]:
+        """Where the response stands in work that is shown in parts (CR-09), and what of it is to be read once more as a whole (CR-18)."""
+        said = [ONE_PART.format("; ".join(still_to_come))] if still_to_come else []
+        if not parts:
+            return said
+        if still_to_come or form == "question":
+            return [*said, PARTS_BEFORE.format(", ".join(f"[{one}]" for one in parts))]
+        said.append("\n\n".join([THE_WHOLE, *(f"[{entry['label']}]:\n{entry['words']}" for entry in readings if entry["label"] in whole)]))
+        if enough := set(parts) - set(whole):
+            issues = [{name: one[name] for name in ("label", "name", "standing")} for one in self.store.disputes(**scope)["disputes"] if one["reply"] in enough]
+            said.append(READ_ENOUGH + json.dumps(issues, ensure_ascii=False))
+        return said
 
 
 def _passages(words: str) -> list[str]:

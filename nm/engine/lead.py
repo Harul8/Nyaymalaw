@@ -174,6 +174,10 @@ class _Turn:
         #: had before it yet (CR-07, CR-08).
         self._shown: list[str] = []
         self._unread: list[str] = []
+        #: The parts of the work that the advocate has, each with how often it was read, and the limits of the research that they were told with
+        #: them (CR-09, CR-18).
+        self._parts: list[tuple[str, int]] = []
+        self._limits_told: set[str] = set()
 
     def run(self) -> dict[str, Any]:
         if not self._read_papers():
@@ -258,7 +262,9 @@ class _Turn:
             stalled = blocked
             if not eligible:
                 then.append(self._note("The previous work was saved under an earlier or unverified setting. Reconsider its conclusions using the current setting."))
-            if not asks and eligible:
+            # A part of the work that the advocate already has: the turn was run again since (CR-09).
+            part = None if asks else self._part(number)
+            if not asks and eligible and not part:
                 try:
                     fields = _fields(output)
                     # CR-02: such an answer still at fault after its corrections is checked as any other reply is.
@@ -325,12 +331,18 @@ class _Turn:
                                 then.extend(current)
                                 self._originals = current
                             line, corrections, faults = READING_MORE, 0, []
+                        elif saved.get("more"):
+                            part = self._part(number)
                         else:
                             return saved
                     if faults:
                         corrections, line = corrections + (1 if self._fresh else 0), CHECKING
                         self._told += [one for one in checked["faults"] if one not in self._told]
                         then.append(self._to_put_right(faults))
+            if part:
+                # What is left of the work has its own checks, corrections and readings.
+                then.insert(0, self._goes_on(part, output, readings + 1))
+                corrections, misfits, readings, earlier, line = 0, 0, 0, None, line or GOING_ON
             self._portable.append("Earlier saved model work (context, subject to current checks):\n" +
                                   json.dumps({"output": "" if withdrawn else output, "requests": asks, "answers": answers, "then": then},
                                              ensure_ascii=False))
@@ -357,9 +369,31 @@ class _Turn:
     def _to_put_right(self, faults: list[dict[str, Any]], suggested: list[dict[str, Any]] | None = None) -> str:
         """What the checks or the independent reading found. What it only suggests adding is no fault and is told apart: put right together,
         each round adds what nobody asked for, and gives the next reading more to find fault with."""
-        return self._note(f"Checks of the sources and substance of what you just handed in found these issues:\n\n{_listed(faults)}\n\nPlease put them right." +
+        return self._note(f"Checks of the sources and substance of what you just handed in found these issues:\n\n{_listed(faults)}\n\nGo back to the "
+                          "source on each one first. Where it is right, put that right, with whatever depends on it. Where the source bears out what you "
+                          "said, keep it and show why. Leave everything else word for word as it was." +
                           ("\n\nThese are suggestions, not faults. Take one up only where what the advocate asked for is incomplete without it. Leave the "
                            f"others: the advocate is shown them as suggestions.\n\n{_listed(suggested)}" if suggested else ""))
+
+    def _part(self, number: int) -> dict[str, Any] | None:
+        """What the store kept of the part of the work that this round handed in, where the advocate has it (CR-09)."""
+        saved = self._store.find_step(**self._about, step=identifiers.step_name(self._turn, "shown", number))
+        return json.loads(saved["produced"]) if saved["state"] == "done" else None
+
+    def _goes_on(self, part: dict[str, Any], output: str, readings: int) -> str:
+        """CR-09: the advocate has this part of the work, read this often, and the lead goes on with the rest. What it is told of that."""
+        self._looked |= _pages(output)
+        self._limits_told |= set(self._inquiry.limits(told=True))
+        self._parts.append((part["entry"], readings))
+        self._shown.append(part["entry"])
+        self._unread, self._told = [], []
+        self._prior_title = self._store.prior_title(**self._whose)["name"] if hasattr(self._store, "prior_title") else None
+        named = "; ".join(f"[{one['label']}] {one['name']}" for one in part["issues"])
+        return (f"A note from NM, not from the advocate. The advocate now has this part, as [{part['entry']}]. It was read independently first. Go on with "
+                "what is still to come, and do not repeat what they have. If something that you find later changes what it says, say so plainly in the part "
+                "in which you find it: what they have stays as it is." + (f" On the board it is under {named}. Use these labels from now on." if named else "") +
+                (f" The independent reading left these points open, and the advocate sees them below it:\n\n{_listed(part['open'])}\n\nWhere a later part can "
+                 "settle one, settle it there and say so." if part["open"] else ""))
 
     # ------------------------------------------------------------------------------------------------------------------- its steps ---
 
@@ -701,8 +735,9 @@ class _Turn:
                 and not any(point.cites or point.misread for point in labels.cited_in(_wording(fields))))
 
     def _complete(self, fields: dict[str, Any]) -> None:
-        """What code adds to a reply before it is checked: the limits of its research, the folder items it used, and a draft's own text."""
-        limits = self._inquiry.limits(told=True)
+        """What code adds to a reply before it is checked: the limits of its research, the folder items it used, what is still to come, and a
+        draft's own text."""
+        limits = [one for one in self._inquiry.limits(told=True) if one not in self._limits_told]
         if limits:
             fields["reply"] += "\n\n**Research limits**\n\n" + "\n\n".join(limits)
         uses = (fields.get("projection") or {}).get("folder_uses")
@@ -712,6 +747,8 @@ class _Turn:
             fields["reply"] += "\n\nSome personal folder items await a fresh assessment and were not used."
         if uses:
             fields["reply"] += "\n\n" + folder_use_text(uses)
+        if more := self._still_to_come(fields):
+            fields["reply"] += f"\n\n**Still to come:** {'; '.join(more)}."
         beside = fields.get("projection") or {}
         if beside.get("comparison") and not self._comparison:
             # Only a reply of NM's stands as work that this one can change. What names a question of NM's or what it showed while it worked, or
@@ -727,6 +764,13 @@ class _Turn:
         # FR-86, and before a draft too: put with the private notes after a letter, it had the reader hold every such draft for where NM
         # itself had put it (live run of 23 December 2026).
         fields["reply"] = _with_first(fields, fields["reply"])
+
+    def _still_to_come(self, fields: dict[str, Any]) -> list[str]:
+        """CR-09: what the lead is still working on, where this is one part of the work. A question ends its turn, and a comparison has no
+        parts."""
+        if fields["form"] == "question" or self._comparison:
+            return []
+        return [" ".join(one.split()).rstrip(".") for one in fields.get("still_to_come") or [] if one.strip(" .")]
 
     def _look_over(self, words: str, projection: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
         """What code's checks find in a response and in what it puts on the board: the faults they are certain of, and what they doubt."""
@@ -777,7 +821,7 @@ class _Turn:
         if without_board:
             # What was found in the changes that are left out went with them.
             checked = self._look_over(words, projection)
-        limits = self._inquiry.limits()
+        limits, more = self._inquiry.limits(), self._still_to_come(fields)
         common = dict(self._about, hold=self._hold, words=words, form=fields["form"], name=fields.get("name"),
                       instructions=sorted(self._versions | {self._using.setting.version}), models=sorted(self._models), request=identifiers.new("request"),
                       expected_revision=self._read_revision, library=self._using.edition())
@@ -825,6 +869,8 @@ class _Turn:
                                                      lead_round=number, candidate=words, form=fields["form"],
                                                      lead_models=self._models, may_start=self._may_start, research_limits=limits,
                                                      projection=projection, reading=reading, earlier=earlier, at_work=tuple(self._unread),
+                                                     still_to_come=tuple(more), parts=tuple(label for label, _ in self._parts),
+                                                     whole=() if more else tuple(label for label, had in self._parts if had + reading <= READINGS),
                                                      **self._for_the_reader(checked),
                                                      look_again=partial(self._still_open, words, projection, without_board)
                                                      if checked["faults"] or without_board else None)
@@ -858,13 +904,13 @@ class _Turn:
                         return {"saved": "no", "question_hold": f"The same question [{saved['repeat']}] is already saved. Use its existing answer or leave the unresolved question in place; explain a genuinely new conflict."}
                 else:
                     with self._issuing():
-                        saved = self._store.issue_checked(**common, review=reviewed["receipt"])
+                        saved = self._store.issue_checked(**common, review=reviewed["receipt"], **({"more": True} if more else {}))
             except Failure as failure:
                 if failure.kind != "ProjectionInvalid":
                     raise
                 return {"saved": "no", "review_hold": "The checked projection changed before release. Reconsider the current folder and matter, then obtain fresh review."}
         elif self._using.synthetic:
-            if fields["form"] == "question" or projection or any(one.get("told") for one in checked["faults"]):
+            if fields["form"] == "question" or projection or more or any(one.get("told") for one in checked["faults"]):
                 # What the advocate must be told below the reply is kept with its independent reading, and here there is none.
                 raise Failure("gateway.instructions_not_approved", kind="ReviewMissing")
             # Historical whole-program stand-in demonstrations remain exercises.
@@ -873,6 +919,8 @@ class _Turn:
                 saved = self._store.save_reply(**common)
         else:
             raise Failure("gateway.instructions_not_approved", kind="ReviewMissing")
+        if more and saved["saved"] == "yes":
+            return {"saved": "yes", "more": True}
         if self._using.finish_work and saved["saved"] == "yes" and fields["form"] != "question":
             self._using.finish_work(self._about["account"], self._turn, saved["entry"])
         return {"saved": saved["saved"], "entry": saved.get("entry"), **({"stale": "yes"} if saved.get("stale") else {})}

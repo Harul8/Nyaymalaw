@@ -360,15 +360,15 @@ class Labels(Shared):
         if not proof:
             raise Failure("store.file_damaged", kind="ReviewMissing")
         evidence = self._unlock(proof["evidence"], matter, proof["turn"], receipt)
+        def published(issued) -> str:
+            projection = json.loads(self._unlock(issued["projection"], matter, "reply", issued["number"], "projection")) if issued["projection"] else None
+            return candidate_fingerprint(self._key, matter, proof["turn"], proof["revision"], issued["form"],
+                                         self._unlock(issued["words"], matter, "entry", issued["number"], "words"), projection)
+        # A turn can have shown its work in parts (CR-09): the reading was of one of them.
         issued = db.execute("SELECT e.number,e.words,r.form,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number "
-                            "WHERE e.matter=? AND e.turn=? AND e.whose IN ('reply','question')", (matter, proof["turn"])).fetchone()
-        projection = (json.loads(self._unlock(issued["projection"], matter, "reply", issued["number"], "projection"))
-                      if issued and issued["projection"] else None)
-        published = (candidate_fingerprint(self._key, matter, proof["turn"], proof["revision"], issued["form"],
-                                           self._unlock(issued["words"], matter, "entry", issued["number"], "words"), projection)
-                     if issued else None)
+                            "WHERE e.matter=? AND e.turn=? AND e.whose IN ('reply','question') ORDER BY e.number", (matter, proof["turn"])).fetchall()
         if (self._key.fingerprint("review", proof["candidate"], proof["reader"], proof["setting"], evidence) != receipt
-                or str(one) not in json.loads(evidence).get("supplied", []) or published != proof["candidate"]):
+                or str(one) not in json.loads(evidence).get("supplied", []) or proof["candidate"] not in map(published, issued)):
             raise Failure("store.file_damaged", kind="ReviewMissing")
         return True
 

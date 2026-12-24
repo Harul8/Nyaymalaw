@@ -732,13 +732,15 @@ H26 = Card(
                         _reply_task.gives),
      "issue_checked": Task("Commit only the exactly assessed candidate.",
                            {**_reply_task.takes, "review": required(fingerprint(), "current candidate assessment receipt"),
-                            "projection": CHECKED_PROJECTION}, _reply_task.gives),
+                            "projection": CHECKED_PROJECTION,
+                            "more": optional(yes_or_no(), "whether it is one part of the work and the turn goes on with the rest (CR-09)")},
+                           _reply_task.gives),
      "earning_witness": Task("Read the original saved completed outcome for settlement, without its content.",
                              {"account": _account, "turn": _turn},
                              {"entry": optional(label("M"), "completed original reply, or nothing if uncertain")}),
      "earning_origin": Task("Find the original entitlement across an explicit linked clarification, without content.",
                             {"account": _account, "turn": _turn}, {"unit": _turn})},
-    failures=ALWAYS, side_effects="The reply is saved, and the turn is done", bound=1, version=8)
+    failures=ALWAYS, side_effects="The reply is saved, and the turn is done, unless more of the work is to come", bound=1, version=9)
 
 H27 = Card(
     "H27", "Ask a checked question", "matter store", "engine",

@@ -55,14 +55,15 @@ class Standing(Shared):
         ordinary=db.execute("""SELECT w.checked_by,max(t.change) AS position FROM work_change w JOIN turn t ON t.id=w.checked_by
                               WHERE w.matter=? AND t.purpose='ordinary' GROUP BY w.checked_by ORDER BY position DESC LIMIT 1""",(matter,)).fetchone()
         if ordinary and (not row or ordinary["position"]>row["position"]):
-            current=db.execute("SELECT max(number) FROM entry WHERE turn=? AND whose='reply'",(ordinary["checked_by"],)).fetchone()[0]
-            if current and current>self._matter_revision(db,matter):
+            # A turn can show its work in parts (CR-09), each of them made with that latest input.
+            current={row["number"] for row in self._work_rows(db,matter) if row["turn"]==ordinary["checked_by"]}
+            if current and max(current)>self._matter_revision(db,matter):
                 proposed=[]
                 for item in db.execute("SELECT entry,finding FROM work_change WHERE matter=? AND checked_by=?",
                                        (matter,ordinary["checked_by"])):
                     proposed.extend(json.loads(self._unlock(item["finding"],matter,item["entry"],ordinary["checked_by"],"change")))
                 changed={point["entry"] for point in proposed if point["state"]!="unchanged"}
-                clear=({point["entry"] for point in proposed if point["state"]=="unchanged"}-changed)|{f"M{current}"}
+                clear=({point["entry"] for point in proposed if point["state"]=="unchanged"}-changed)|{f"M{number}" for number in current}
                 findings=[point|self._standing_sources(db,matter,ordinary["checked_by"],point)|
                           {"copies":self._affected_copies(db,matter,point["entry"],clear,ordinary["checked_by"]) if point["state"]!="unchanged" else []}
                           for point in proposed]
@@ -322,9 +323,14 @@ class Standing(Shared):
             seen.add((number,topic))
             per_entry.setdefault(number,[]).append(point)
         for number,findings in per_entry.items():
+            before=db.execute("SELECT finding FROM work_change WHERE matter=? AND entry=? AND checked_by=?",(matter,number,checked_by)).fetchone()
+            if before:
+                # A later part of the same work (CR-09) adds to what an earlier one found, and settles again what both speak of.
+                topics={point.get("topic") or "" for point in findings}
+                findings=[point for point in json.loads(self._unlock(before["finding"],matter,number,checked_by,"change")) if (point.get("topic") or "") not in topics]+findings
             states={point["state"] for point in findings}
             state="changed" if "changed" in states else "unexamined" if "unexamined" in states else "unchanged"
-            db.execute("INSERT INTO work_change VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING",
+            db.execute("INSERT INTO work_change VALUES (?,?,?,?,?) ON CONFLICT(matter,entry,checked_by) DO UPDATE SET state=excluded.state,finding=excluded.finding",
                        (matter,number,checked_by,state,self._lock(json.dumps(findings,ensure_ascii=False),matter,number,checked_by,"change")))
 
     def _actual_work_edition(self,db,matter,turn):

@@ -645,11 +645,14 @@ class Conversation(Turns):
         return {"receipt": receipt}
 
     def _held_readings(self, db: sqlite3.Connection, matter: str, turn: str, lead_round: str) -> int:
-        """How many of the turn's other lead rounds had their candidate held back by the independent reading's decision."""
+        """How many of the turn's earlier lead rounds had their candidate held back by the independent reading's decision, since the last part
+        of the work that went out: each part has its own readings (CR-18)."""
+        parts = [one["name"].split("/")[2:] for one in db.execute("SELECT name FROM step WHERE turn=? AND name LIKE ? AND state='done'", (turn, turn + "/shown/%"))]
+        since = max((int(one[0]) for one in parts if len(one) == 1 and int(one[0]) < int(lead_round)), default=0)
         last: dict[str, tuple[int, str, bytes]] = {}
         for one in db.execute("SELECT name, produced FROM step WHERE turn=? AND name LIKE ? AND state='done'", (turn, turn + "/review/%")):
             _, role, round_name, number = one["name"].rsplit("/", 3)
-            if role == "review" and round_name != lead_round and number.isdecimal() and int(number) >= last.get(round_name, (0,))[0]:
+            if role == "review" and since < int(round_name) < int(lead_round) and number.isdecimal() and int(number) >= last.get(round_name, (0,))[0]:
                 last[round_name] = (int(number), one["name"], one["produced"])
         held = 0
         for _, name, produced in last.values():
@@ -661,8 +664,8 @@ class Conversation(Turns):
         return held
 
     def _issue_checked(self, db: sqlite3.Connection, *, review: str, question: bool = False,
-                       projection: dict | None = None, **fields: Any) -> Answer:
-        if (fields["form"] == "question") != question:
+                       projection: dict | None = None, more: bool = False, **fields: Any) -> Answer:
+        if (fields["form"] == "question") != question or question and more:
             raise Failure("handover.refused", kind="QuestionReceiptMissing")
         row = self._owned_turn(db, fields["account"], fields["turn"])
         if self._missing_revision(db, row["matter"]):
@@ -689,7 +692,9 @@ class Conversation(Turns):
         self._validate_projection(db, row["matter"], fields["expected_revision"], fields["words"], fields["form"], projection)
         if (fields.get("name") or None) != ((projection or {}).get("title") or None):
             raise Failure("handover.refused", kind="ProjectionInvalid")
-        saved = self._save_reply(db, question=question, checked_supplied=True, projection=projection, title_receipt=review,
+        part = {"step": identifiers.step_name(fields["turn"], "shown", actual["step"].split("/")[2]),
+                "open": actual.get("objections", []) if actual.get("released") else []} if more else None
+        saved = self._save_reply(db, question=question, checked_supplied=True, projection=projection, title_receipt=review, part=part,
                                  **{**fields, "models": sorted({*fields["models"], proof["reader"]})})
         if saved["saved"] == "yes":
             for label in cited_supplied:
@@ -764,7 +769,7 @@ class Conversation(Turns):
 
     def _save_reply(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int, words: str, form: str, instructions: list[str],
                     models: list[str], library: str | None = None, name: str | None = None, question: bool = False,
-                    checked_supplied: bool = False, projection: dict | None = None, title_receipt: str | None = None) -> Answer:
+                    checked_supplied: bool = False, projection: dict | None = None, title_receipt: str | None = None, part: dict | None = None) -> Answer:
         if (form == "question") != question:
             raise Failure("handover.refused", kind="QuestionReceiptMissing")
         if not checked_supplied and (form == "draft" or any(label.startswith("S") for point in labels.cited_in(words) for label in point.cites)):
@@ -800,5 +805,11 @@ class Conversation(Turns):
             title = {"name": name, "revision": expected_revision, "entry": number, "review": title_receipt,
                      "proof": self._key.fingerprint("checked title", matter, name, str(expected_revision), str(number), title_receipt)}
             db.execute("UPDATE matter SET title = ? WHERE id = ?", (self._lock(json.dumps(title), matter, "title"), matter))
+        if part:
+            # CR-09: the advocate has this part of the work, and the lead goes on with the rest. What it is told of this part is kept with it.
+            issues = [{"label": one["label"], "name": one["name"]} for one in self._disputes(db, account=account, matter=matter)["disputes"]
+                      if one["reply"] == f"M{number}"]
+            self._done_step(db, matter, turn, part["step"], json.dumps({"entry": f"M{number}", "issues": issues, "open": part["open"]}, ensure_ascii=False))
+            return {"saved": "yes", "state": row["state"], "entry": f"M{number}"}
         self._change_turn(db, row, state="done", code=None, held_until=None, worker=None, ended=moment_now())
         return {"saved": "yes", "state": "done", "entry": f"M{number}"}

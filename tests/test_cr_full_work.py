@@ -279,3 +279,231 @@ def test_the_lead_is_offered_both_tools_by_their_own_words_and_the_reader_neithe
     for hidden in ("instructions", "models", "expected_revision", "step", "hold"):
         assert hidden not in json.loads(offered["show_understanding"]["takes"])["properties"]
     assert not {"show_understanding", "ask_while_working"} & {one["name"] for one in checked.given[0]["tools"]}
+
+
+# ------------------------------------------------------------------------------- CR-09 and CR-18, issue by issue, and how often each is read ---
+
+ENDED, RENT = "whether the tenancy was ended rightly", "what rent is owed"
+FIRST = "The notice ended the tenancy: it gave him fifteen days [M1]."
+SECOND = "He owes Rs. 54,000 after what he paid [M1]. File for the shop and the money together."
+
+
+def issue(name, standing="As worked out so far [M1].", **more):
+    return {"label": None, "name": name, "state": "current", "standing": standing, "priority": 1, "last_days": []} | more
+
+
+def part(words=FIRST, *to_come, name=ENDED):
+    return full(words, still_to_come=list(to_come or (RENT,)), projection={"issues": [issue(name)]})
+
+
+def last(words=SECOND, name=RENT):
+    return full(words, projection={"issues": [issue(name)]})
+
+
+def passes(count=1):
+    """A reader that passes what it is given, after a search and an opening of its own."""
+    return [one for _ in range(count) for one in (SEARCH, OPEN, decision("full"))]
+
+
+def held(*objections):
+    return [SEARCH, OPEN, decision("full", "hold", objections=list(objections) or [FAULT])]
+
+
+def given(checked, reading):
+    """What the reader was given for its reading of that number."""
+    first = [call for call in checked.given if not call["rounds"]]
+    return "\n\n".join(first[reading - 1]["material"])
+
+
+def test_c1_c2_each_issue_is_read_and_shown_when_it_is_finished_and_the_whole_is_read_together_at_the_end():
+    seen = []
+
+    def looks(call):
+        seen.append((turn.page()["turn"], [one[0] for one in said(turn)], len([one for one in checked.given if not one["rounds"]]), unreviewed(turn)))
+        return last()
+    turn, checked = Turn(None, words=SAID), reader(*passes(2))
+    turn.model._script = lambda call, left=iter([shows(), part(), looks]): (one(call) if callable(one := next(left)) else one)
+    assert _run(turn, checked) == {"saved": "yes", "entry": "M4"}
+    assert seen == [("running", ["M1", "M2", "M3"], 1, [])], "the first is on the page, read, while the lead works on the second"
+    assert said(turn)[2] == ("M3", "reply", f"{FIRST}\n\n**Still to come:** {RENT}.") and said(turn)[3] == ("M4", "reply", SECOND)
+    assert "The advocate now has this part, as [M3]." in told(turn) and f"On the board it is under [X1] {ENDED}." in told(turn)
+    one, whole = given(checked, 1), given(checked, 2)
+    assert f"The lead is still working on: {RENT}." in one and "[M2]:\n" + UNDERSTOOD in one and "last part of the work" not in one
+    assert "This response is the last part of the work." in whole and f"[M3]:\n{FIRST}" in whole and "You are the first to review it" not in whole
+    assert "NM reply [M3]" not in whole and "This is your second look" not in json.dumps([call["rounds"] for call in checked.given]), "it is no earlier work"
+    board = _board(turn)
+    assert [(one["name"], one["reply"], one["earlier"]) for one in board["issues"]] == [(ENDED, 3, False), (RENT, 4, False)]
+    assert [one["number"] for one in board["work"]] == [4, 3] and turn.page()["turn"] == "done"
+
+
+def test_c9_no_part_can_be_seen_or_had_as_a_file_before_it_is_read():
+    seen = []
+
+    def looks(call):
+        entries = turn.store.conversation(account=turn.account, matter=turn.matter)["entries"]
+        seen.append([one["label"] for one in entries])
+        assert FIRST not in repr([entries, said(turn), _board(turn)])
+        with pytest.raises(Failure):
+            turn.store.export_source(account=turn.account, matter=turn.matter, entry="M2")
+        return decision("full")
+    turn, checked = Turn(in_order(part(), last()), words=SAID), Scripted(None, identity="stand-in-review")
+    checked._script = lambda call, left=iter([SEARCH, OPEN, looks, *passes()]): (one(call) if callable(one := next(left)) else one)
+    assert _run(turn, checked)["entry"] == "M3" and seen == [["M1"]]
+    assert turn.store.export_source(account=turn.account, matter=turn.matter, entry="M2") and turn.store.export_source(account=turn.account, matter=turn.matter, entry="M3")
+
+
+def test_c3_c5_each_part_has_three_readings_of_its_own_and_none_is_read_a_fourth_time():
+    """The first is held twice and shown after its third reading with a point still open. The second can be held twice as well."""
+    turn = Turn(in_order(part(), part(FIRST + " He got it."), part(FIRST + " It reached him."), last(), last(SECOND + " Now."), last(SECOND + " At once.")), words=SAID)
+    checked = reader(*held(), *held(), *held(), *held(), *held(), *passes())
+    assert _run(turn, checked) == {"saved": "yes", "entry": "M3"}
+    entries = turn.page()["entries"]
+    assert [one["label"] for one in entries] == ["M1", "M2", "M3"] and entries[1]["objections"]["open"] is True and "objections" not in entries[2]
+    assert len([one for one in checked.given if not one["rounds"]]) == 6
+    after = told(turn)
+    assert "The independent reading left these points open" in after and FAULT["wrong"] in after
+    assert "Leave everything else word for word as it was." in after
+    for reading in (4, 5, 6):
+        assert FIRST not in given(checked, reading), "read three times already, its words are not given again"
+        assert "read as often as NM reads anything" in given(checked, reading) and ENDED in given(checked, reading)
+    assert "This is reading 2 of at most 3" in given(checked, 5) and "This is reading 3 of at most 3" in given(checked, 6)
+
+
+@pytest.mark.parametrize("before, again", [(0, [True, True, False]), (1, [True, False, False])])
+def test_c5_the_look_at_the_whole_counts_as_a_reading_of_each_part(before, again):
+    """A part read once is there for two readings of the last part, one read twice for one."""
+    turn = Turn(in_order(*[part(FIRST + " Yes." * n) for n in range(before + 1)], last(), last(SECOND + " Now."), last(SECOND + " At once.")), words=SAID)
+    checked = reader(*[one for _ in range(before) for one in held()], *passes(), *held(), *held(), *passes())
+    assert _run(turn, checked)["entry"] == "M3"
+    assert [f"[M2]:\n{FIRST}" in given(checked, before + 1 + n) for n in (1, 2, 3)] == again
+
+
+def test_c4_what_the_whole_shows_to_be_wrong_in_a_part_is_put_right_in_the_last_and_the_part_stays_as_it_was():
+    wrong = {"weight": "must fix", "about": "The first part [M2]", "wrong": "Its date and this part's date cannot both be right [M1]."}
+    puts_right = SECOND + " I said earlier that fifteen days were given; it was ten [M1]."
+    turn = Turn(in_order(part(), last(), last(puts_right)), words=SAID)
+    assert _run(turn, reader(*passes(), *held(wrong), *passes()))["entry"] == "M3"
+    assert wrong["wrong"] in told(turn) and "they have been shown only [M2]" in told(turn)
+    assert [words for _, _, words in said(turn)][1:] == [f"{FIRST}\n\n**Still to come:** {RENT}.", puts_right]
+
+
+def test_c6_a_message_that_comes_while_a_part_is_read_is_read_first():
+    def writes(call):
+        turn.write("The notice gave him ten days.")
+        return decision("full")
+    turn, checked = Turn(in_order(part(), part("Ten days were enough [M2]."), last()), words=SAID), Scripted(None, identity="stand-in-review")
+    checked._script = lambda call, left=iter([SEARCH, OPEN, writes, *passes(2)]): (one(call) if callable(one := next(left)) else one)
+    assert _run(turn, checked)["entry"] == "M4"
+    assert [label for label, _, _ in said(turn)] == ["M1", "M2", "M3", "M4"] and said(turn)[1][1] == "message" and FIRST not in json.dumps(said(turn))
+    assert "The notice gave him ten days." in told(turn, 1)
+
+
+@pytest.mark.parametrize("writes", [False, True])
+def test_c7_a_crash_just_after_a_part_went_out_shows_it_once_and_pays_for_no_second_reading(writes):
+    """With a message that comes while NM's program is down, too: the part is on the page, and is not taken for one that was not shown."""
+    turn, checked = Turn(in_order(shows(), part(), last()), words=SAID), reader(*passes(2))
+    issues, broken = turn.store.issue_checked, []
+
+    def breaks(**fields):
+        answer = issues(**fields)
+        if not broken:
+            broken.append(1)
+            raise Failure("store.write_failed")
+        return answer
+    turn.store.issue_checked = breaks
+    with pytest.raises(Failure):
+        _run(turn, checked)
+    assert [label for label, _, _ in said(turn)] == ["M1", "M2", "M3"]
+    if writes:
+        turn.write("He has since paid Rs. 18,000 more.")
+    turn.crashed()
+    assert _run(turn, checked)["entry"] == ("M5" if writes else "M4")
+    assert len(turn.model.given) == 3 and len([one for one in checked.given if not one["rounds"]]) == 2
+    assert "The advocate now has this part, as [M3]." in told(turn) and ("He has since paid" in told(turn)) == writes
+    assert f"[M3]:\n{FIRST}" in given(checked, 2)
+
+
+def test_c7_a_run_that_begins_again_later_tells_the_lead_the_same_and_reads_nothing_twice():
+    turn = Turn(in_order(shows(), part(), Failure("gateway.provider_refused"), part("The rent is counted from April [M1].", "the costs", name=RENT),
+                         last("Ask for costs too [M1].", name="the costs")), words=SAID)
+    checked = reader(*passes(3))
+    with pytest.raises(Failure):
+        _run(turn, checked)
+    first = turn.model.given[-1]["rounds"]
+    _paused(turn, Failure("gateway.provider_refused"))
+    turn.store.continue_(account=turn.account, matter=turn.matter, request=identifiers.new("request"))
+    turn.claim()
+    assert _run(turn, checked)["entry"] == "M5"
+    assert turn.model.given[3]["rounds"] == first, "the same rounds, with the same answers and notes"
+    assert len([one for one in checked.given if not one["rounds"]]) == 3
+    assert [f"[{one}]:\n" in given(checked, 3) for one in ("M3", "M4")] == [True, True]
+
+
+def test_c8_one_issue_only_is_one_reply_with_one_reading():
+    turn, checked = Turn(in_order(shows(), last()), words=SAID), reader(*passes())
+    assert _run(turn, checked)["entry"] == "M3" and len([one for one in checked.given if not one["rounds"]]) == 1
+    assert "part of the work" not in given(checked, 1) and "Still to come" not in said(turn)[-1][2]
+
+
+def test_c10_the_store_shows_no_part_with_points_open_that_was_not_held_twice_itself(monkeypatch):
+    """The readings that held an earlier part do not count for a later one, whoever asks."""
+    import nm.engine.review as reading
+
+    def gives_up_early(call):
+        monkeypatch.setattr(reading, "READINGS", 1)
+        return last()
+    turn, checked = Turn(None, words=SAID), reader(*held(), *held(), *held(), *held())
+    turn.model._script = lambda call, left=iter([part(), part(FIRST + " Yes."), part(FIRST + " Yes. Yes."), gives_up_early]): (
+        one(call) if callable(one := next(left)) else one)
+    with pytest.raises(Failure) as refused:
+        _run(turn, checked)
+    assert refused.value.kind == "ReviewMissing" and [label for label, _, _ in said(turn)] == ["M1", "M2"]
+
+
+def test_a_part_settles_nothing_and_the_last_settles_the_work_once():
+    finished, seen = [], []
+    from nm.checks import Checks
+    from nm.engine import Engine
+    from nm.turn_runner import GoOn
+
+    def looks(call):
+        seen.append(_unit(turn))
+        return last()
+    turn, checked = Turn(None, words=SAID), reader(*passes(2))
+    turn.model._script = lambda call, left=iter([part(), looks]): (one(call) if callable(one := next(left)) else one)
+    engine = Engine(turn.store, turn.model, turn.library, Checks(turn.store), GoOn(turn.store), reviewer=checked,
+                    finish_work=lambda account, which, entry: finished.append(entry))
+    assert engine.run_turn(account=turn.account, matter=turn.matter, turn=turn.turn, hold=turn.hold)["entry"] == "M3"
+    assert finished == ["M3"] and seen == [(turn.turn, None)] and _unit(turn) == (turn.turn, "M3")
+
+
+def test_a_later_part_settles_again_what_it_says_of_earlier_work_and_adds_to_the_rest():
+    """The comparison with NM's earlier advice (FR-81): the first part's findings are not lost, nor kept where the later part says otherwise."""
+    turn, checked = Turn(in_order(hand_in("The rent was Rs. 18,000 [M1].", kind="specific request")), words="What was the rent?"), reader(decision("neutral"))
+    assert _run(turn, checked)["entry"] == "M2"
+
+    def compares(*points):
+        return [{"entry": "M2", "state": state, "topic": topic, "reason": f"{topic}, looked at again [M3].", "action": "None.", "priority": 1} for topic, state in points]
+    turn.turn = turn.write("It was Rs. 16,000. Work the whole matter.")["turn"]
+    turn.claim()
+    one = json.loads(part(FIRST.replace("M1", "M3")))
+    one["projection"]["comparison"] = compares(("the rent", "unchanged"), ("the notice", "changed"))
+    two = json.loads(last(SECOND.replace("M1", "M3")))
+    two["projection"]["comparison"] = compares(("the rent", "changed"))
+    turn.model._script = in_order(json.dumps(one), json.dumps(two))
+    turn.model.given.clear()
+    checked._script = in_order(*passes(2))
+    assert _run(turn, checked)["entry"] == "M5"
+    standing = turn.store.standing_status(account=turn.account, matter=turn.matter)["standing"]
+    assert sorted((point["topic"], point["state"]) for point in standing["points"]) == [("the notice", "changed"), ("the rent", "changed")]
+
+
+def test_a_draft_can_be_a_part_and_says_what_is_to_come_among_its_private_notes():
+    from tests.test_s21_drafts import proposed
+    draft = json.loads(proposed("## Demand notice\nReceipt date: [TO CONFIRM]"))
+    turn = Turn(in_order(json.dumps(draft | {"still_to_come": [RENT]}), last()), words=SAID)
+    checked = reader(*passes(2))
+    assert _run(turn, checked)["entry"] == "M3"
+    instrument = draft["projection"]["draft"]["instrument"]
+    shown = said(turn)[1][2]
+    assert instrument in shown and "Still to come" in shown and "Still to come" not in instrument and turn.page()["entries"][1]["draft"]

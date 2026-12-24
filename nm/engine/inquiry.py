@@ -122,10 +122,12 @@ def issues_by_name(store, scope: dict[str, str]) -> list[str]:
     return ["Issues already on the matter board, by their labels and names alone:\n" + json.dumps(issues, ensure_ascii=False)] if issues else []
 
 
-def said_before(store, scope: dict[str, str], conversation: dict) -> list[str]:
+def said_before(store, scope: dict[str, str], conversation: dict, parts: tuple[str, ...] = ()) -> list[str]:
     """CR-04: what NM itself told the advocate earlier in this conversation, and how its board stands. Nothing, where it has told them
-    nothing yet that bears on the matter. What it showed while it worked is read with the work it was part of (CR-07), and is left out here."""
-    replies = [entry for entry in conversation["entries"] if entry["whose"] == "reply" and not entry.get("conversation") and not entry.get("at_work")]
+    nothing yet that bears on the matter. What it showed while it worked is read with the work it was part of (CR-07), and so are the `parts` of
+    the work in hand that the advocate already has (CR-09): both are left out here."""
+    replies = [entry for entry in conversation["entries"] if entry["whose"] == "reply" and not entry.get("conversation") and not entry.get("at_work")
+               and entry["label"] not in parts]
     if not replies:
         return []
     return [*(f"Earlier {'exact reviewed draft' if entry.get('draft') else 'NM reply'} [{entry['label']}], historical work to compare, not evidence:\n"
