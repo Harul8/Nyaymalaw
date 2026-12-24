@@ -109,6 +109,26 @@ def test_a5_a6_what_the_advocate_writes_first_is_read_first_and_a_correction_rea
     assert "Rs. 16,000 a month." in told(turn, 3) and "The rent was Rs. 16,000 a month." in "\n".join(checked.given[0]["material"])
 
 
+def test_what_an_earlier_setting_worked_out_is_not_shown_and_the_lead_shows_it_afresh():
+    """A round saved under instructions that have changed since is carried over as history. Its words do not go before the advocate."""
+    turn, checked = Turn(in_order(shows("You act for Mrs. Kolluri [M1]."), full()), words=SAID), reader(SEARCH, OPEN, decision("full"))
+    owner, step = dict(account=turn.account, turn=turn.turn, hold=turn.hold), identifiers.step_name(turn.turn, "lead", 1)
+    turn.store.read_inbox(**owner, step=step)
+    turn.store.save_step(**owner, step=step, request=identifiers.new("request"), state="started")
+    turn.store.save_step(**owner, step=step, request=identifiers.new("request"), state="done", working="[]", instructions="a" * 64, model="stand-in",
+                         tokens_in=1, cost=25, produced=json.dumps({"output": "", "asks": shows(UNDERSTOOD, WHEN)}))
+    turn.crashed()
+    assert _run(turn, checked)["entry"] == "M3" and [words for _, _, words in said(turn)] == [SAID, "You act for Mrs. Kolluri [M1].", ADVICE]
+    assert "worked out under an earlier setting" in "\n".join(turn.model.given[0]["material"])
+
+
+def test_a_request_to_show_that_cannot_be_read_shows_nothing_and_the_lead_is_told():
+    turn = Turn(in_order(asks(("show_understanding", "no list at all"), ("show_understanding", {"questions": None}), ("ask_while_working", {"questions": "When?"}),
+                              ("ask_while_working", {"questions": []})), full()), words=SAID)
+    assert _run(turn, reader(SEARCH, OPEN, decision("full")))["entry"] == "M2"
+    assert [answer["words"].startswith("This could not be done.") for answer in turn.model.given[1]["rounds"][0]["answers"]] == [True] * 4
+
+
 @pytest.mark.parametrize("after", ["the entry", "the step"])
 def test_a7_a8_a_crash_or_a_stop_leaves_it_once_and_the_work_goes_on(after):
     turn, checked = Turn(in_order(shows(UNDERSTOOD, WHEN), full()), words=SAID), reader(SEARCH, OPEN, decision("full"))
@@ -596,7 +616,7 @@ def kept_by(tmp_path):
         def rows():
             with itself._database.reading() as db:
                 return [(row["number"], row["version"], row["item"]) for row in db.execute("SELECT * FROM issue_account ORDER BY number,version")]
-        yield SimpleNamespace(itself=itself, store=store, key=key, owner=owner, matter=sent["matter"], turn=sent["turn"], keep=keep, rows=rows)
+        yield SimpleNamespace(itself=itself, store=store, key=key, owner=owner, matter=sent["matter"], turn=sent["turn"], hold=hold, keep=keep, rows=rows)
 
 
 def test_d2_a_corrected_entry_keeps_its_earlier_version(kept_by):
@@ -606,6 +626,15 @@ def test_d2_a_corrected_entry_keeps_its_earlier_version(kept_by):
     words = [json.loads(kept_by.itself._unlock(item, kept_by.matter, "issue", number, version))["words"] for number, version, item in kept_by.rows() if number == 2]
     assert words == ["The notice gave him fifteen days.", "The notice gave him ten days."]
     assert all(b"notice" not in bytes(item) for _, _, item in kept_by.rows()), "it is locked, as the matter is"
+
+
+def test_nothing_is_shown_or_kept_for_a_turn_that_another_worker_has_or_while_input_is_missing_after_recovery(kept_by, monkeypatch):
+    now = dict(account=kept_by.owner, turn=kept_by.turn, step=f"{kept_by.turn}/library/1/9", expected_revision=1)
+    assert kept_by.store.keep_account(**now, hold=kept_by.hold + 1, entries=[{"issue": ENDED, "kind": "a gap", "words": "The date.", "sources": []}]) == {"saved": "no"}
+    monkeypatch.setattr(kept_by.itself, "_missing_revision", lambda db, matter: True)
+    with pytest.raises(Failure) as refused:
+        kept_by.store.show_understanding(**now, hold=kept_by.hold, words=UNDERSTOOD, instructions=["a" * 64], models=["stand-in"])
+    assert refused.value.kind == "MissingRevision" and not kept_by.rows()
 
 
 def test_d7_it_goes_with_its_matter(kept_by):

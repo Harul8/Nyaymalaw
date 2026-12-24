@@ -92,6 +92,30 @@ def test_h82_scope_and_actual_current_read():
     assert any("Invented Notice Act" in call["rounds"][-1]["answers"][0]["words"] for call in lead.given if call["rounds"] and call["rounds"][-1]["answers"])
 
 
+def test_a_comparison_after_the_library_changed_shows_and_asks_nothing_and_leaves_the_account_alone():
+    """CR-07, CR-08 and CR-12 are for the advocate's own work. A comparison says only what has changed, and the lead is not given its account in it."""
+    from tests.test_cr_full_work import WHEN, note
+    from tests.test_s11_review import _board
+    turn=Turn(in_order(SEARCH,OPEN,asks(("keep_account",{"entries":[note("The agreement gives ten days.","M1")]})),hand_in(BEFORE,form="short answer")),words=OLD)
+    scope=dict(account=turn.account,matter=turn.matter)
+    library=LibraryStandIn(turn.store,edition=E1)
+    assert engine(turn.store,turn.model,Scripted(in_order(SEARCH,OPEN,decision("full")),identity="stand-in-review"),library).run_turn(
+        **scope,turn=turn.turn,hold=turn.hold)["entry"]=="M2"
+    before=turn.store.conversation(**scope)
+    library.edition=E2; library._passages=PASSAGES+(NEW,)
+    job=turn.store.plan_standing(**scope,edition=E2,epoch=1)["standing"]["work"]; hold=claim(turn.store,turn.account,job)
+    lead=Scripted(in_order(asks(("show_understanding",{"words":"You act for the receiving desk [M1].","questions":None}),("ask_while_working",{"questions":[WHEN]}),
+                                ("keep_account",{"entries":[note("It gives eight days.","M1",entry=1)]}),
+                                ("put_on_board",{"kind":"fact","words":"Ten days","quote":{"text":"ten days","source":"M1"}})),ISSUE,EXACT,compare([POINT])))
+    assert engine(turn.store,lead,Scripted(in_order(ISSUE,EXACT,decision("full")),identity="stand-in-review"),library).run_turn(**scope,turn=job,hold=hold)["saved"]=="yes"
+    own={"show_understanding","ask_while_working","keep_account","put_on_board"}
+    assert own<={one["name"] for one in turn.model.given[0]["tools"]} and not own&{one["name"] for one in lead.given[0]["tools"]}
+    assert turn.store.conversation(**scope)==before
+    later=turn.write("What is still open?")["turn"]
+    assert [one["words"] for one in turn.store.account_of_issues(account=turn.account,turn=later)["entries"]]==["The agreement gives ten days."]
+    assert not _board(turn).get("in_steps")
+
+
 @pytest.mark.browser
 @pytest.mark.parametrize("width",[1280,390],ids=["desktop","phone"])
 def test_s44_m1_zero_comparison_and_new_instruction(disk,tmp_path,width):

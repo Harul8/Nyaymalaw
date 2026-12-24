@@ -612,7 +612,8 @@ class _Turn:
                 answer = self._using.call_model(
                     **vars(self._using.setting), version=self._using.setting.version,
                     material=[*self._opening, *self._resumed, *folder, f"Today is {clock.today():%A, %d %B %Y}, in India."],
-                    rounds=list(self._rounds), tools=self._using.tools.offered, shape=json.dumps(schema_of(HAND_IN), ensure_ascii=False),
+                    rounds=list(self._rounds), tools=self._using.tools.compare_offered if self._comparison else self._using.tools.offered,
+                    shape=json.dumps(schema_of(HAND_IN), ensure_ascii=False),
                     turn=self._turn, step=step, **self._whose, **({"hold": self._hold} if self._using.before_issue else {}))
             except Exception as error:
                 try:

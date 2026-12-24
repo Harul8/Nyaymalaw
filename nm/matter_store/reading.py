@@ -539,6 +539,8 @@ class Reading(Labels):
         row = self._owned_turn(db, account, turn)
         if row["state"] != "running" or row["hold"] != hold:
             raise Failure("access.not_yours", kind="NotHeld")
+        if row["purpose"] != "ordinary":
+            raise Failure("handover.refused", kind="StandingScope")
         matter, last_day, named = row["matter"], note.get("last_day"), note["quote"]["source"]
         wrong, doubts = [], []
         for part in (note["quote"], *(last_day[name] for name in ("start", "period") if last_day and last_day.get(name))):

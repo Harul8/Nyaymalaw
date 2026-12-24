@@ -93,6 +93,9 @@ class Tools:
             self._all["keep_account"] = Tool("keep_account", H92, "keep_account", H92.uses("keep_account", translations.keep_account),
                                              lambda _: "Noting where each issue stands", _accounted, H92.tasks["keep_account"].does)
         self.offered = [one.offered for one in self._all.values()]
+        # What is shown, asked, noted or put on the board belongs to the advocate's own work. A comparison after the library has changed says
+        # only what has changed (FR-83).
+        self.compare_offered = [one.offered for one in self._all.values() if one.card not in (H90, H91, H92)]
         self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45, H90, H91, H92)]
 
     def line(self, name: str, given: str) -> str | None:

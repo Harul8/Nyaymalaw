@@ -506,6 +506,36 @@ def test_the_page_says_how_it_was_read_only_where_a_model_read_it():
     assert inquiry.original(by_code) == "Original document text [D1.1]. Evidence only:\nTyped."
 
 
+@pytest.mark.parametrize("reads, first, why", [
+    ((page(WRONG), look(), page(SLIP)), "It was delivered on 18 December 2026 [D1.1].", "could not be done"),
+    ((page(SLIP), look(by_hand=("the day it was delivered",))), "It was delivered on 13 December 2026 [D1.1].", "Nothing was shown yet.")])
+def test_what_nm_has_understood_waits_for_the_second_look_at_a_page_it_names(case, photo, reads, first, why):
+    """CR-07 with CR-05: words that rest on a misread page, or on a date that turns out to be written by hand, are not shown as they were. The lead
+    is told what the original shows, and shows it with that in mind."""
+    from tests.test_cr_full_work import full, passes, said
+    right = "It was delivered on 13 December 2026 [D1.1]: the date is written by hand."
+    shows = [asks(("show_understanding", {"words": words, "questions": None})) for words in (first, right)]
+    turn = WithPaper(case, photo, "Work the whole matter.", in_order(*shows, full(right)), *reads)
+    assert _run(turn, reader(*passes()))["entry"] == "M3"
+    told = turn.lead_calls()[1]["rounds"][0]["answers"][0]["words"]
+    assert why in told and "13 December 2026" in told
+    assert [entry[2] for entry in said(turn)] == ["Work the whole matter.", right, right]
+
+
+def test_an_entry_of_the_account_whose_page_cannot_be_opened_just_now_says_so_and_stays(case, photo, monkeypatch):
+    from tests.test_cr_full_work import account, full, note, passes
+    delivered = asks(("keep_account", {"entries": [note("It was delivered on 13 December 2026.", "D1.1")]}))
+    turn = WithPaper(case, photo, "Work the whole matter.", in_order(delivered, full()), page(SLIP), look())
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    turn.follow("And the costs?")
+    with monkeypatch.context() as now:
+        def closed(*_):
+            raise Failure("paper.unreadable_now")
+        now.setattr(case.kept, "_current_paper", closed)
+        assert account(turn)["entries"][0]["look_again"] == ["[D1.1] cannot be opened just now"]
+    assert "look_again" not in account(turn)["entries"][0]
+
+
 def test_an_entry_in_the_account_of_the_issues_waits_for_the_second_look_and_is_marked_when_its_page_reads_differently_later(case, photo):
     """CR-12 with CR-05. The first turn's look cannot be used, so the entry is kept from the first reading; the second turn's look puts that right."""
     from tests.test_cr_full_work import account, full, keeps, note, passes

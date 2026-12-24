@@ -26,6 +26,8 @@ class Issues(Shared):
         def keep() -> Answer:
             if not self._holds(row, hold):
                 return {"saved": "no"}
+            if row["purpose"] != "ordinary":
+                raise Failure("handover.refused", kind="StandingScope")
             before, left_out, kept, given = self._entries(db, matter), [], [], {}
             says = {self._says(entry): number for number, entry in before.items() if not entry["dropped"]}
             last = max(before, default=0)
