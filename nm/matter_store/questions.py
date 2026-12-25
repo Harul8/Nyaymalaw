@@ -1,14 +1,14 @@
 """Where each question of NM's stands (docs/01_requirements.md, Appendix C, CR-13 to CR-15).
 
 An entry never changes, so what becomes of a question is kept beside it. Each answer, and each reply of NM's that says something of the question,
-adds a line, and the last one holds."""
+adds a line, and the last one holds. That an answer was sent settles nothing: a reply of NM's says what it comes to."""
 from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
 from typing import Any
 
-from nm.matter_store.cards import ASKED_AGAIN, GO_ON, SETTLED
+from nm.matter_store.cards import ASKED_AGAIN, FINDING_OUT, GO_ON, SETTLED
 from nm.matter_store.shared import Shared
 from nm.shared import labels
 
@@ -19,7 +19,7 @@ CLOSED = (SETTLED, ASKED_AGAIN)
 class Questions(Shared):
     def _stand(self, db: sqlite3.Connection, matter: str, belongs: Callable[[int], bool] = lambda number: True) -> dict[int, dict[str, Any]]:
         """Each question of NM's that something has been said of, by its place: where it `stands`, the `answer` that says so, if a message does, and
-        since `when`, the entry with which it stands so. One that has no line of its own, but has an answer, is settled by that answer."""
+        since `when`, the entry with which it stands so. One from before CR-14 has no line of its own, and is settled by its answer."""
         said = [(one["at"], 0, one["question"], SETTLED, one["answer"]) for one in db.execute(
             "SELECT answers AS question,number AS answer,number AS at FROM entry WHERE matter=? AND whose='message' AND answers IS NOT NULL "
             "UNION ALL SELECT question,answer,reply FROM checked_answer WHERE matter=?", (matter, matter))]
@@ -32,7 +32,7 @@ class Questions(Shared):
         """Keeps what an entry says of a question. The list of matters goes by whether an answer to it is still awaited."""
         db.execute("INSERT INTO question_standing VALUES (?,?,?,?,?,?) ON CONFLICT (matter,question,entry) DO UPDATE SET "
                    "waits=excluded.waits,stands=excluded.stands,answer=excluded.answer",
-                   (matter, question, entry, 0, self._lock(stands, matter, "question standing", question, entry), answer))
+                   (matter, question, entry, int(stands == FINDING_OUT), self._lock(stands, matter, "question standing", question, entry), answer))
 
     def _is_open(self, db: sqlite3.Connection, matter: str, question: int) -> bool:
         return self._stand(db, matter).get(question, {}).get("stands") not in CLOSED
@@ -74,10 +74,6 @@ class Questions(Shared):
                 self._now_stands(db, matter, question, number, SETTLED, answer)
         for one in projection.get("open_questions") or []:
             self._now_stands(db, matter, self._asked_last(db, matter, one["question"]), number, one["why"], labels.read(one["answer"]).number)
-
-    def _answer_links(self, db: sqlite3.Connection, matter: str) -> dict[int, int]:
-        """The message that settled each question that is settled."""
-        return {question: one["answer"] for question, one in self._stand(db, matter).items() if one["stands"] == SETTLED}
 
     @staticmethod
     def _last_answers(db: sqlite3.Connection, matter: str) -> dict[int, int]:

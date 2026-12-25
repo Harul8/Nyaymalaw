@@ -1041,6 +1041,8 @@ class _Turn:
                                                      look_again=partial(self._still_open, words, projection, without_board)
                                                      if checked["faults"] or without_board else None)
             except Failure as failure:
+                if failure.field == "conflict":
+                    return _reopens_nothing(failure)
                 if failure.kind != "ProjectionInvalid":
                     raise
                 proposed = fields.get("projection") or {}
@@ -1072,6 +1074,8 @@ class _Turn:
                     with self._issuing():
                         saved = self._store.issue_checked(**common, review=reviewed["receipt"], **({"more": True} if more else {}))
             except Failure as failure:
+                if failure.field == "conflict":
+                    return _reopens_nothing(failure)
                 if failure.kind != "ProjectionInvalid":
                     raise
                 return {"saved": "no", "review_hold": "The checked projection changed before release. Reconsider the current folder and matter, then obtain fresh review."}
@@ -1304,6 +1308,12 @@ def _named_issues(fields: Any) -> None:
         given = one.get("label") if isinstance(one, dict) else None
         if isinstance(given, str) and given.strip() and not one.get("name") and not re.search(r"\bX\s*\d", given):
             one.update(name=given, label=None)
+
+
+def _reopens_nothing(failure: Failure) -> dict[str, Any]:
+    """A question that was to be put again without naming both itself and the later message that does not fit its answer: a slip that the lead puts
+    right like any other. Ending the turn for it would leave the advocate without the question (CR-14)."""
+    return {"saved": "no", "question_hold": f"{failure.problem}. {failure.remedy}"}
 
 
 def _fields(handed_in: str) -> dict[str, Any]:

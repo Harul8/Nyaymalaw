@@ -8,7 +8,7 @@ from typing import Any
 
 from nm import records
 from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer
-from nm.matter_store.cards import ASKED_AGAIN, SETTLED
+from nm.matter_store.cards import ANSWERED, ASKED_AGAIN, SETTLED
 from nm.paper_reader import put_right, read_by_model
 from nm.shared import labels
 from nm.shared.failures import Failure
@@ -148,8 +148,8 @@ def questions_stand(conversation: dict, heard: list[dict] | None = None) -> dict
     """How each question of NM's stands that something has been said of, by its label (CR-13); as far as the entries `heard` say it, where not all of
     them have been read yet."""
     known = {entry["label"] for entry in (conversation["entries"] if heard is None else heard)}
-    says = {SETTLED: "answered by", ASKED_AGAIN: "asked again as"}
-    return {one["question"]: f"{says.get(one['stands'], 'still open: ' + one['stands'])} [{one['said_in']}]"
+    says = {SETTLED: "answered by [{0}]", ASKED_AGAIN: "asked again as [{0}]", ANSWERED: "still open: [{0}] was sent as its answer"}
+    return {one["question"]: says.get(one["stands"], f"still open: {one['stands']} [{{0}}]").format(one["said_in"])
             for one in conversation.get("questions", []) if one["said_in"] in known}
 
 

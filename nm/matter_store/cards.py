@@ -389,9 +389,11 @@ DRAFT = group(
 
 #: CR-13 to CR-15: where a question of NM's stands once something has been said of it. The first two close it.
 SETTLED, ASKED_AGAIN = "settled", "asked again"
-GO_ON = "go on without it"
+#: A message was sent as its answer, and no reply of NM's has said since what that comes to.
+ANSWERED = "answered"
+FINDING_OUT, GO_ON = "somebody is finding out", "go on without it"
 #: Why NM says of a question that it stays open.
-STAYS_OPEN = (GO_ON,)
+STAYS_OPEN = ("answered in part", FINDING_OUT, "the client does not know", "the paper is lost or never was", "the client would rather not say", GO_ON)
 
 H44 = Card(
     "H44", "Read the matter", "matter store", "the engine, code's checks and export",
@@ -414,7 +416,7 @@ H44 = Card(
         "resolved": optional(many(group(question=required(label("M"), "earlier question"),
                                         answer=required(label("M"), "later ordinary answer"))), "checked links to ordinary answers"),
         "questions": optional(many(group(question=required(label("M"), "a question of NM's"),
-                                         stands=required(one_of(SETTLED, ASKED_AGAIN, *STAYS_OPEN), "where it stands"),
+                                         stands=required(one_of(SETTLED, ASKED_AGAIN, ANSWERED, *STAYS_OPEN), "where it stands"),
                                          said_in=required(label("M"), "the message that says so, or the later question that takes its place"))),
                               "each question that something has been said of since it was asked"),
         "situation": optional(SITUATION, "latest recorded checked situation")}),
@@ -454,7 +456,7 @@ H44 = Card(
              standing=optional(words(), "where it now stands"),
              priority=optional(whole_number(1), "checked priority"),
              reply=optional(label("M"), "the reply that said so"))), "the disputes")})},
-    failures=ALWAYS, side_effects="None", bound=1, version=9)
+    failures=ALWAYS, side_effects="None", bound=1, version=10)
 
 _STATES = ("waiting", "running", "paused", "stopped", "done")
 _a_turn = {
@@ -589,7 +591,7 @@ BOARD = group(
                           words=required(words(), "the advocate's original request")), "saved request"),
     questions=required(many(group(number=required(whole_number(1), "unanswered item"),
                                    words=required(words(), "saved question"),
-                                   stands=optional(one_of(*STAYS_OPEN), "why it stays open, where something has been said of it"),
+                                   stands=optional(one_of(ANSWERED, *STAYS_OPEN), "where it stands, where something has been said of it"),
                                    answer=optional(whole_number(1), "the advocate's message that says so"),
                                    cites=BOARD_CITES, sources=BOARD_SOURCES)), "saved questions that are not settled"),
     issues=required(many(group(name=required(words(), "checked issue"),
@@ -640,7 +642,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=15)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=16)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),

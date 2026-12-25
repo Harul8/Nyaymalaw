@@ -3,6 +3,8 @@ scripted models. The numbers are those of the expectations in docs/step-3/report
 import json
 import threading
 import time
+from contextlib import contextmanager
+from types import SimpleNamespace
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
@@ -11,7 +13,7 @@ from nm.authority_sources import Library
 from nm.checks import Checks
 from nm.engine import Engine
 from nm.front_door.allowance import CAP, EARNING
-from nm.matter_store.cards import GO_ON
+from nm.matter_store.cards import ANSWERED, FINDING_OUT, GO_ON, STAYS_OPEN
 from nm.shared import identifiers
 from nm.shared.failures import Failure
 from nm.turn_runner import GoOn
@@ -19,7 +21,26 @@ from nm.turn_runner.runner import Runner
 from standins.gateway import Scripted, asks, hand_in, in_order
 from tests.authority_sources import small_library as holding
 from tests.engine.test_lead import Turn
-from tests.test_cr_full_work import MONTHS, SAID, WHEN, ask_now, follow, given, part, passes, reader, said, told, view
+from tests.test_cr_full_work import (
+    MONTHS,
+    SAID,
+    UNDERSTOOD,
+    WHEN,
+    account,
+    ask_now,
+    follow,
+    full,
+    given,
+    keeps,
+    note,
+    part,
+    passes,
+    reader,
+    said,
+    shows,
+    told,
+    view,
+)
 from tests.test_cr_page import _served_live
 from tests.test_cr_shown_first import Reading, first, own_worker
 from tests.test_s10_research import exact
@@ -218,7 +239,7 @@ def test_what_a_reply_says_of_a_question_that_nm_asked_again_goes_for_the_place_
 
 def test_a_question_that_is_settled_stays_so_whatever_message_a_later_reply_names_for_it():
     turn = asked(WHEN)
-    answers(turn, "M3", "On 14 November 2026.", short())
+    answers(turn, "M3", "On 14 November 2026.", short(resolutions=[{"question": "M3", "answer": "M4"}]))
     assert _run(turn, reader())["entry"] == "M5"
     follow(turn, "What is owed?", short(resolutions=[{"question": "M3", "answer": "M6"}]))
     assert _run(turn, reader())["entry"] == "M7", told(turn)
@@ -277,7 +298,7 @@ def test_a_later_reading_is_told_how_each_question_stood_when_its_reply_was_made
     assert _run(turn, reader())["entry"] == "M7"
     answers(turn, "M3", "On 14 November 2026.", short())
     assert _run(turn, reader())["entry"] == "M9"
-    for stands in ("awaiting an answer.", "awaiting an answer.", f"still open: {GO_ON} [M4].", "answered by [M8]."):
+    for stands in ("awaiting an answer.", "awaiting an answer.", f"still open: {GO_ON} [M4].", "still open: [M8] was sent as its answer."):
         later = Reading(turn, [decision("neutral")])
         assert later.run()["saved"] == "yes" and f"Earlier NM question [M3], {stands}" in given(later.checked, 1)
 
@@ -472,48 +493,245 @@ def test_an_assurance_on_supplied_law_counts_only_while_it_is_the_last_word_on_i
         assert not admits("M15", short("You have said so already [M11].")), "the warning is settled, and stays so"
 
 
+# ------------------------------------------------------------------- CR-14 and CR-15, what NM does with an answer, and with none ---
+
+
+def settled(question, answer):
+    return {"resolutions": [{"question": question, "answer": answer}]}
+
+
+def test_14_1_14_2_14_7_14_10_an_answer_is_kept_beside_its_question_until_a_reply_of_nms_says_that_it_settles_it():
+    turn = asked(WHEN)
+    answers(turn, "M3", "It was in November 2026.", short())
+    assert on_the_board(turn) == [(3, ANSWERED, 4)] and not waits(turn), "it is still there, with its answer, and NM waits for none"
+    assert _run(turn, reader())["entry"] == "M5" and on_the_board(turn) == [(3, ANSWERED, 4)], "that the reply says nothing of it settles nothing"
+    answers(turn, "M3", "On 14 November 2026.", short(**settled("M3", "M6")))
+    assert on_the_board(turn) == [(3, ANSWERED, 6)] and _run(turn, reader())["entry"] == "M7" and on_the_board(turn) == [] and not waits(turn)
+    assert f"NM question [M3], still open: [M6] was sent as its answer:\n{WHEN['question']}" in view(turn)
+    with pytest.raises(Failure, match="handover.refused"):
+        answers(turn, "M3", "No, on 21 November 2026.")
+
+
+@pytest.mark.parametrize("why", STAYS_OPEN)
+def test_14_3_to_14_6_14_12_a_reply_says_why_a_question_stays_open_and_a_later_answer_still_reaches_it(why):
+    turn = asked(WHEN)
+    answers(turn, "M3", "That cannot be said just now.", short(open_questions=[open_still("M3", why, "M4")]))
+    assert _run(turn, reader())["entry"] == "M5" and on_the_board(turn) == [(3, why, 4)]
+    assert waits(turn) == (why == FINDING_OUT), "an answer is still to come only where somebody is finding out"
+    follow(turn, "Was the notice good?", first("It was, if it gave him fifteen days [M1].", form="short answer", holds=["advice"]))
+    checked = reader(decision("neutral"))
+    assert _run(turn, checked)["entry"] == "M7" and on_the_board(turn) == [(3, why, 4)], "it stays as it is while nothing is said of it"
+    assert f"NM question [M3], still open: {why} [M4]:\n{WHEN['question']}" in view(turn)
+    assert f"Earlier NM question [M3], still open: {why} [M4]." in given(checked, 1)
+    answers(turn, "M3", "On 14 November 2026.", short(**settled("M3", "M8")))
+    assert _run(turn, reader())["entry"] == "M9" and on_the_board(turn) == [] and not waits(turn)
+
+
+def test_15_1_one_question_is_answered_in_turn_with_each_reason_for_no_answer_and_then_with_the_answer():
+    turn, place = asked(WHEN), 3
+    for words, why in (("My clerk is finding out.", FINDING_OUT), ("He does not remember.", "the client does not know"),
+                       ("The receipt is lost.", "the paper is lost or never was"), ("He would rather not say.", "the client would rather not say"),
+                       ("He still says no.", "the client would rather not say")):
+        answers(turn, "M3", words, short(open_questions=[open_still("M3", why, f"M{place + 1}")]))
+        assert _run(turn, reader())["entry"] == f"M{place + 2}" and on_the_board(turn) == [(3, why, place + 1)] and waits(turn) == (why == FINDING_OUT)
+        place += 2
+    answers(turn, "M3", "On 14 November 2026.", short(**settled("M3", "M14")))
+    assert _run(turn, reader())["entry"] == "M15" and on_the_board(turn) == []
+    assert [one[0] for one in said(turn) if one[1] == "question"] == ["M3"], "it was never put a second time"
+
+
+@pytest.mark.parametrize("why", [one for one in (ANSWERED, *STAYS_OPEN) if one != GO_ON])
+def test_nm_does_not_press_a_question_that_it_has_had_something_on_is_not_put_again_in_the_same_words(why):
+    turn = asked(WHEN)
+    answers(turn, "M3", "That cannot be said just now.", short(**({} if why == ANSWERED else {"open_questions": [open_still("M3", why, "M4")]})))
+    assert _run(turn, reader())["entry"] == "M5"
+    follow(turn, "Now tell me by when he had to leave.", first(WHEN["question"], form="question"), short())
+    assert _run(turn, reader())["entry"] == "M7" and "The same question [M3] is already saved." in told(turn) and on_the_board(turn) == [(3, why, 4)]
+
+
+@pytest.mark.parametrize("holds, left", [([], [3, 7]), (["advice"], [3, 7]), ([], [7])], ids=["shown at once", "shown once read", "after it was settled"])
+def test_what_does_not_fit_an_answer_is_asked_at_once_and_a_slip_in_asking_it_goes_back_to_the_lead(holds, left):
+    turn = asked(WHEN)
+    answers(turn, "M3", "On 14 November 2026.", short(**(settled("M3", "M4") if left == [7] else {})))
+    assert _run(turn, reader())["entry"] == "M5"
+    slip, right = (first(f"You said 14 November [M4], and his book has 21 November [{named}]. What would show which is right?", form="question", holds=holds,
+                         reopens="M3", conflict="M6") for named in ("M6", "M3, M6"))
+    follow(turn, "The postman's book has 21 November 2026.", *([slip, slip, right, right] if holds else [slip, right]))
+    assert _run(turn, reader(*[decision("neutral")] * 2))["entry"] == "M7", told(turn)
+    assert "no later cited advocate message reopens an answered question. Use the existing answer or identify the new conflicting input" in told(turn)
+    assert [one[0] for one in on_the_board(turn)] == left and said(turn)[-1][1] == "question"
+
+
+@pytest.mark.parametrize("holds", [[], ["advice"]], ids=["shown at once", "shown once it has been read"])
+def test_a_question_that_is_nms_whole_reply_says_too_what_became_of_the_one_before_it(holds):
+    turn = Turn(in_order(first(WHEN["question"], form="question")), words=SAID)
+    assert _run(turn, reader())["entry"] == "M2"
+    then = first(MONTHS["question"], form="question", holds=holds, projection=settled("M2", "M3"))
+    answers(turn, "M2", "On 14 November 2026.", then, then)
+    assert _run(turn, reader(decision("neutral")))["entry"] == "M4", told(turn)
+    assert on_the_board(turn) == [(4, None, None)] and waits(turn), "so the board has what NM waits for, and not what it has"
+
+
+def test_14_10_a_question_stays_where_the_work_on_its_answer_is_stopped():
+    turn = asked(WHEN)
+    answers(turn, "M3", "On 14 November 2026.")
+    turn.store.stop(account=turn.account, matter=turn.matter, request=identifiers.new("request"))
+    assert turn.page()["turn"] == "stopped" and on_the_board(turn) == [(3, ANSWERED, 4)]
+
+
+@pytest.mark.parametrize("words", ["I do not know.", "My client would rather not say.", "Go on without it.", "That settles it."])
+def test_14_11_code_says_nothing_of_a_question_from_the_words_of_its_answer(words):
+    turn = asked(WHEN)
+    answers(turn, "M3", words, short(**settled("M3", "M4")))
+    assert on_the_board(turn) == [(3, ANSWERED, 4)] and not waits(turn)
+    assert _run(turn, reader())["entry"] == "M5" and len(turn.model.given) == 1 and on_the_board(turn) == [], "what it comes to is NM's to say"
+
+
+def test_14_8_a_question_that_was_answered_before_this_stays_answered(tmp_path):
+    lead = Scripted(in_order(first(WHEN["question"], form="question"), short(), short()))
+    with own_worker(tmp_path, lead, reader(*[decision("neutral")] * 3)) as own:
+        def stands():
+            [listed] = own.store.list(account=own.account)["matters"]
+            whose = SimpleNamespace(store=own.store, account=own.account, matter=listed["matter"])
+            return own.store.conversation(account=own.account, matter=whose.matter).get("questions"), on_the_board(whose), listed["question_waiting"]
+        own.send(SAID)
+        assert own.after(2)[0] == WHEN["question"]
+        own.send("On 14 November 2026.", 1, "M2")
+        assert own.after(4)[0] == OWED and stands()[0] == [{"question": "M2", "stands": ANSWERED, "said_in": "M3"}]
+        own.kept._database.write(lambda db: db.execute("DELETE FROM question_standing"))
+        assert stands() == ([{"question": "M2", "stands": "settled", "said_in": "M3"}], [], False)
+        with pytest.raises(Failure, match="handover.refused"):
+            own.send("No, on 21 November 2026.", 3, "M2")
+        own.send("What is owed?", 3)
+        assert own.after(6)[0] == OWED and "NM question [M2], answered by [M3]:" in "\n\n".join(lead.given[-1]["material"])
+
+
+def test_14_5_a_second_answer_reaches_a_question_while_nm_is_still_at_work_on_the_first(tmp_path):
+    """Through NM's own queue, which looks at each message before it takes it in."""
+    def writes_again(call, before=[]):
+        before or before.append(own.send("No, on 21 November 2026.", 3, "M2"))
+        return short("He has had it since 21 November 2026 [M4].", **settled("M2", "M4"))
+    script = iter([first(WHEN["question"], form="question"), writes_again, writes_again])
+    lead = Scripted(lambda call: one(call) if callable(one := next(script)) else one)
+    with own_worker(tmp_path, lead, reader(*[decision("neutral")] * 3)) as own:
+        own.send(SAID)
+        assert own.after(2)[0] == WHEN["question"]
+        own.send("On 14 November 2026.", 1, "M2")
+        assert own.after(5)[0].startswith("He has had it since 21 November 2026")
+        [listed] = own.store.list(account=own.account)["matters"]
+        assert on_the_board(SimpleNamespace(store=own.store, account=own.account, matter=listed["matter"])) == []
+
+
+def test_what_an_answer_leaves_open_is_told_with_the_leads_own_account_of_the_issue():
+    turn = Turn(in_order(shows(UNDERSTOOD, WHEN), keeps(note("The date on which the notice reached him.", "M3", kind="a gap")), full()), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M4"
+
+    def marked():
+        return [one.get("look_again") for one in account(turn)["entries"]]
+    answers(turn, "M3", "He does not remember.", keeps(note("Who took the notice in.", "M3", kind="a gap")),
+            short(open_questions=[open_still("M3", "the client does not know", "M5")]))
+    assert marked() == [["[M3] has been answered since, in [M5]"]]
+    assert _run(turn, reader(*passes()))["entry"] == "M6", told(turn)
+    turn.turn = turn.write("What do we do about it?")["turn"]
+    assert marked() == [["[M3] is still open: the client does not know [M5]"], None], "what was kept with that answer in hand knows it"
+
+
 # ---------------------------------------------------------------------------------------------------------------- on the page ---
 
 
-@pytest.mark.browser
-@pytest.mark.parametrize("width,height", [(1280, 900), (390, 844)])
-def test_13_3_the_board_says_why_a_question_is_left_open_and_it_can_still_be_answered_there(tmp_path, monkeypatch, width, height):
+@contextmanager
+def _on_the_page(tmp_path, monkeypatch, width, height, *script):
+    """An advocate at NM's page, as wide as is asked. `says` sends a message as they would, `works` lets NM answer it, and `board` opens or folds the
+    board where there is no room for both."""
     with _exercise(tmp_path) as case:
-        lead = Scripted(in_order(first(ASKING, form="short answer", questions=[WHEN, MONTHS]), short(open_questions=[open_still("M3", GO_ON, "M5")]),
-                                 short("So he has had it since 14 November 2026 [M7].", resolutions=[{"question": "M3", "answer": "M7"}])))
-        runner = Runner(case.store, _engine(case.store, lead, reader()), wait=0)
+        runner = Runner(case.store, _engine(case.store, Scripted(in_order(*script)), reader()), wait=0)
         with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
             context, page, _, errors = _browser(browser, address)
             page.set_viewport_size({"width": width, "height": height})
             page.set_default_timeout(10_000)
-            awaited, left = (page.locator("#board section", has=page.get_by_role("heading", name=name, exact=True))
-                             for name in ("Questions awaiting an answer", "Questions left open"))
 
             def board(shown=True):
                 fold = page.locator("#board-fold")
                 if width < 640 and fold.is_visible() and fold.get_attribute("aria-expanded") != str(shown).lower():
                     fold.click()
 
-            def says(words, answered):
+            def says(words):
                 board(shown=False)
                 _type(page, words)
                 expect(page.locator(".yours .words").last).to_have_text(words)
+
+            def works(answered):
                 runner.next_work().do()
                 expect(page.locator(".nms .reply").last).to_contain_text(answered)
                 board()
-            says(SAID, MONTHS["question"])
-            expect(awaited.locator("li")).to_have_count(2)
-            expect(left).to_have_count(0)
-            says("Go on without the date. What is owed?", OWED[:20])
-            expect(awaited.locator("li")).to_have_count(1)
-            expect(left.locator("li")).to_have_count(1)
-            expect(left.locator("li")).to_contain_text(WHEN["question"])
-            expect(left.locator(".dispute-marks")).to_have_text("You said to go on without it.")
-            _screenshot(page, f"cr13-left-open-{width}")
-            left.get_by_role("button", name="Answer this question").click()
-            says("It reached him on 14 November 2026.", "So he has had it since 14 November 2026")
-            expect(left).to_have_count(0)
-            expect(awaited.locator("li")).to_have_count(1)
-            matter = case.store.list(account=case.account)["matters"][0]["matter"]
-            assert case.store.conversation(account=case.account, matter=matter)["entries"][6]["answers"] == "M3" and not errors
+
+            def section(name):
+                return page.locator("#board section", has=page.get_by_role("heading", name=name, exact=True))
+
+            def entries():
+                [listed] = case.store.list(account=case.account)["matters"]
+                return case.store.conversation(account=case.account, matter=listed["matter"])["entries"]
+            yield SimpleNamespace(page=page, board=board, says=says, works=works, awaited=section("Questions awaiting an answer"),
+                                  left=section("Questions left open"), entries=entries)
+            assert not errors
             context.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 900), (390, 844)])
+def test_13_3_the_board_says_why_a_question_is_left_open_and_it_can_still_be_answered_there(tmp_path, monkeypatch, width, height):
+    with _on_the_page(tmp_path, monkeypatch, width, height, first(ASKING, form="short answer", questions=[WHEN, MONTHS]),
+                      short(open_questions=[open_still("M3", GO_ON, "M5")]),
+                      short("So he has had it since 14 November 2026 [M7].", **settled("M3", "M7"))) as nm:
+        nm.says(SAID)
+        nm.works(MONTHS["question"])
+        expect(nm.awaited.locator("li")).to_have_count(2)
+        expect(nm.left).to_have_count(0)
+        nm.says("Go on without the date. What is owed?")
+        nm.works(OWED[:20])
+        expect(nm.awaited.locator("li")).to_have_count(1)
+        expect(nm.left.locator("li")).to_have_count(1)
+        expect(nm.left.locator("li")).to_contain_text(WHEN["question"])
+        expect(nm.left.locator(".dispute-marks")).to_have_text("Still missing: you said to go on without it (your message).")
+        _screenshot(nm.page, f"cr13-left-open-{width}")
+        nm.left.get_by_role("button", name="Answer this question").click()
+        nm.says("It reached him on 14 November 2026.")
+        nm.works("So he has had it since 14 November 2026")
+        expect(nm.left).to_have_count(0)
+        expect(nm.awaited.locator("li")).to_have_count(1)
+        assert nm.entries()[6]["answers"] == "M3"
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 900), (390, 844)])
+def test_14_2_14_4_the_board_keeps_a_question_until_nm_says_that_it_is_settled_and_opens_the_message_that_was_its_answer(tmp_path, monkeypatch, width, height):
+    goes_on = "The rent he owes does not turn on it."
+    with _on_the_page(tmp_path, monkeypatch, width, height, first(ASKING, form="short answer", questions=[WHEN, MONTHS]),
+                      short(goes_on, open_questions=[open_still("M3", FINDING_OUT, "M5")]),
+                      short(goes_on, open_questions=[open_still("M4", "the client would rather not say", "M7")]),
+                      short("So he owes it for May, June and July [M9].", **settled("M4", "M9"))) as nm:
+        nm.says(SAID)
+        nm.works(MONTHS["question"])
+        nm.awaited.locator("li", has_text=WHEN["question"]).get_by_role("button", name="Answer this question").click()
+        nm.says("My clerk is asking the postman.")
+        nm.board()
+        expect(nm.left.locator(".dispute-marks")).to_have_text("You answered it (your message). NM has not said yet whether that settles it.")
+        _screenshot(nm.page, f"cr14-answered-{width}")
+        nm.works(goes_on)
+        expect(nm.left).to_have_count(0)
+        expect(nm.awaited.locator("li")).to_have_count(2)
+        expect(nm.awaited.locator(".dispute-marks")).to_have_text("Somebody is finding out (your message).")
+        nm.awaited.locator("li", has_text=MONTHS["question"]).get_by_role("button", name="Answer this question").click()
+        nm.says("My client would rather not say.")
+        nm.works(goes_on)
+        expect(nm.awaited.locator("li")).to_have_count(1)
+        expect(nm.left.locator(".dispute-marks")).to_have_text("Still missing: the client would rather not say (your message).")
+        _screenshot(nm.page, f"cr15-still-missing-{width}")
+        nm.left.get_by_role("button", name="your message").click()
+        expect(nm.page.locator("#entry-7")).to_be_focused()
+        nm.board()
+        nm.left.get_by_role("button", name="Answer this question").click()
+        nm.says("He has told me now: for May, June and July.")
+        nm.works("So he owes it for May, June and July")
+        expect(nm.left).to_have_count(0)
+        assert [one.get("answers") for one in nm.entries() if one["whose"] == "message"] == [None, "M3", "M4", "M4"]

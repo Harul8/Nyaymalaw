@@ -8,7 +8,7 @@ import secrets
 import sqlite3
 from typing import Any
 
-from nm.matter_store.cards import ASKED_AT_WORK, CONVERSATION, H3, H16, H26, H27, H28, H68
+from nm.matter_store.cards import ANSWERED, ASKED_AT_WORK, CONVERSATION, H3, H16, H26, H27, H28, H68
 from nm.matter_store.shared import FIRST_ANSWER, Answer, moment_now, refused, stamp
 from nm.matter_store.turns import Turns
 from nm.shared import clock, identifiers, labels
@@ -142,6 +142,8 @@ class Conversation(Turns):
         turn = open_turn["id"] if open_turn else identifiers.new("turn")
         self._add_entry(db, matter, number, "message", words, turn, answers=question,
                         entry_id=missing["entry_id"] if missing else None, accepted_at=missing["accepted_at"] if missing else None)
+        if question is not None:
+            self._now_stands(db, matter, question, number, ANSWERED, number)
         if missing:
             db.execute("UPDATE recovery_revision SET state='resupplied',resupplied_at=? WHERE matter=? AND revision=?",
                        (now, matter, missing["revision"]))
@@ -794,7 +796,7 @@ class Conversation(Turns):
         if reopens:
             previous = labels.read(reopens).number
             later = labels.read(conflict).number
-            answer = self._answer_links(db, matter).get(previous)
+            answer = self._last_answers(db, matter).get(previous)
             evidence = db.execute("SELECT 1 FROM entry WHERE matter=? AND number=? AND whose='message'", (matter, later)).fetchone()
             cited = {label for group in labels.cited_in(words) for label in group.labels}
             if not answer or not evidence or not answer < later <= revision or not {reopens, conflict} <= cited:

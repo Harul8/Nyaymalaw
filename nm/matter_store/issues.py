@@ -5,7 +5,7 @@ import json
 import sqlite3
 from typing import Any
 
-from nm.matter_store.cards import H92, PAPER_FAILURES
+from nm.matter_store.cards import H92, PAPER_FAILURES, STAYS_OPEN
 from nm.matter_store.shared import Answer, Shared, moment_now, stamp
 from nm.shared import labels
 from nm.shared.failures import Failure
@@ -108,7 +108,7 @@ class _Now:
         self._store, self._db, self._account, self._matter, self._turn, self._library = store, db, account, matter, turn, library
         self._found: dict[str, Answer | None] = {}
         self._papers: dict[int, dict[str, Answer]] = {}
-        self._answers = store._answer_links(db, matter)
+        self._questions = store._stand(db, matter)
         self._revision = store._inbox_revision(db, matter)
 
     def _source(self, label: str) -> Answer | None:
@@ -162,11 +162,12 @@ class _Now:
 
     def _changed(self, label: str, mark: str, revision: int) -> str | None:
         found = self._source(label)
-        answer = self._answers.get(labels.read(label).number) if label[0] == "M" else None
+        asked = self._questions.get(labels.read(label).number, {}) if label[0] == "M" else {}
         if self.mark(label) != mark:
             return f"[{label}] reads differently now" if found and found["words"] else f"[{label}] cannot be opened just now"
-        if answer and answer > revision:
-            return f"[{label}] has been answered since, in [M{answer}]"
+        if (answer := asked.get("answer") or 0) > revision:
+            return (f"[{label}] is still open: {asked['stands']} [M{answer}]" if asked["stands"] in STAYS_OPEN
+                    else f"[{label}] has been answered since, in [M{answer}]")
         if found.get("historical") or label[0] == "C" and not self._store._calculation_current(
                 self._db, account=self._account, matter=self._matter, turn=self._turn, revision=self._revision, label=label)["current"]:
             return f"[{label}] is no longer current"

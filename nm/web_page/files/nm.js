@@ -455,12 +455,23 @@ function showBoard(board, unreviewed) {
     if (one.standing) row.append(boardWords(one.standing, one.sources, one.reply));
     return row;
   }), "board-disputes");
-  // CR-13: a question that is left open says why, and can be answered all the same.
-  const leftOpen = {"go on without it": "You said to go on without it."};
-  const questions = (left) => board.questions.filter(one => Boolean(one.stands) === left).map(one => {
+  // CR-13 to CR-15: a question that something has been said of says where it stands, opens the message that says so, and can be answered all the same.
+  const itStands = {"answered": ["You answered it", ". NM has not said yet whether that settles it."],
+                    "answered in part": ["Answered in part", ". The rest is still missing."],
+                    "somebody is finding out": ["Somebody is finding out", "."],
+                    "the client does not know": ["Still missing: the client does not know", "."],
+                    "the paper is lost or never was": ["Still missing: the paper is lost, or there never was one", "."],
+                    "the client would rather not say": ["Still missing: the client would rather not say", "."],
+                    "go on without it": ["Still missing: you said to go on without it", "."]};
+  const questions = (left) => board.questions.filter(one => (Boolean(one.stands) && one.stands !== "somebody is finding out") === left).map(one => {
     const row = made("li");
     row.append(boardLink(namedInPlace(one.words, one.sources), one.number));
-    if (left) row.append(made("p", leftOpen[one.stands] ?? one.stands, "dispute-marks"));
+    if (one.stands) {
+      const [before, after] = itStands[one.stands], said = made("p", before + " ", "dispute-marks"), source = made("span", "(");
+      source.append(boardLink("your message", one.answer), ")");
+      said.append(source, after);
+      row.append(said);
+    }
     const answer = made("button", "Answer this question", "text-button");
     answer.type = "button";
     answer.setAttribute("aria-pressed", String(answerDrafts.get(page.shown) === one.number));

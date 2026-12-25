@@ -255,6 +255,8 @@ body.in-folder #send-told, body.in-folder #write-notice, body.in-folder #connect
 .board-disputes li > .text-button { padding: 0; font-weight: 600; text-decoration: none; color: var(--blue-deep); }
 .board-disputes li.closed { opacity: .7; }
 .dispute-marks { color: var(--ink-soft); font-size: .82rem; }
+.dispute-marks span { white-space: nowrap; }
+.dispute-marks .text-button { min-height: 0; padding: 0; font: inherit; }
 .board-last-days li { padding: .5rem .75rem; border-left: 3px solid var(--brass, #B08A3E); background: #FFFFFF; }
 .last-day-working { margin: .2rem 0; font-size: .875rem; color: #57606A; }
 .last-day-doubted { color: var(--red); font-weight: 600; }
