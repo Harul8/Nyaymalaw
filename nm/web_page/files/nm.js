@@ -821,6 +821,8 @@ function take(news) {
     const seen = last.classList.contains("yours") ? [at("progress")] : [last, first];
     // While the advocate writes, the box they write in stays in sight below it: an answer to a question can be under way when the next ones come.
     if (document.activeElement === at("words") && (at("words").value || !at("answering").hidden)) seen.push(at("write"));
+    // A matter opened from the list of recent work leaves the list in sight: on a phone it stands above the matter, and not beside it.
+    if (!before && document.body.classList.contains("browsing")) seen.push(at("recent"));
     for (const one of seen) one.scrollIntoView({ block: "nearest" });
   }
   remindPendingMessage();

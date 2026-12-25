@@ -419,6 +419,13 @@ def test_the_box_stays_in_sight_while_an_answer_is_written_and_recent_work_opens
             expect(page.locator("#entry-7 .reply")).to_contain_text("The notice was good")
             page.locator("#open-recent").click()
             expect(page.locator("#matters a").first).to_be_in_viewport(ratio=1)
+            # From the start page the list brings up the latest matter by itself, and stays in sight above it.
+            page.locator("#new-matter").click()
+            expect(page.locator("#entry-7")).to_have_count(0)
+            page.locator("#open-recent").click()
+            expect(page.locator("#entry-7 .reply")).to_contain_text("The notice was good")
+            expect(page.locator("#matters a").first).to_be_in_viewport(ratio=1)
+            expect(page.locator("#resume")).to_be_in_viewport(ratio=1)
             assert not errors
             context.close()
 
