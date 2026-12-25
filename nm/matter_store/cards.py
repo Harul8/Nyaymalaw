@@ -755,7 +755,8 @@ CHECKED_PROJECTION = optional(group(
     urgent=optional(words(), "urgent dates or constraints with unresolved conditions"),
     next=optional(words(), "next useful action"),
     missing=optional(words(), "material missing information"),
-    rehearsal=optional(words(), "whose part NM takes, where this belongs to a rehearsal of the other side's questions"),
+    rehearsal=optional(words(), "whose part you take, in a reply that belongs to a rehearsal of the questions that the other side or the court would put; "
+                                "null in any other"),
 ), "optional draft and changes to the matter board, assessed with the exact response")
 
 # CR-19: NM counts how often each of its own checks objected and what became of it. It holds no words of a matter.

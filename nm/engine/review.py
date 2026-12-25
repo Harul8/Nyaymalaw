@@ -10,8 +10,8 @@ from nm.gateway.cards import H29
 from nm.shared import clock, identifiers
 from nm.shared.cards import first_problem, label, many, one_of, optional, required, schema_of, words
 from nm.shared.failures import Failure, seen
-from nm.shared.projection import (OBJECTIONS, READINGS, SAID_IN_REHEARSAL, holds, open_objections, read_in_full, reading_lacks, reads_the_whole,
-                                  supplied_opened)
+from nm.shared.projection import (OBJECTIONS, READINGS, SAID_IN_REHEARSAL, holds, open_objections, part_taken, read_in_full, reading_lacks,
+                                  reads_the_whole, supplied_opened)
 from nm.shared.web_discovery import MODEL_CONTEXT
 
 
@@ -50,8 +50,11 @@ SHOWN_UNREAD = ("While the lead worked, the advocate was shown this and told tha
 SHOWN_ALREADY = ("The advocate already has this response. It was shown to them before any independent reading, marked as not yet reviewed, because it was to state "
                  "no law, work out no time limit and give no advice. Check any that it has. It stays as it is: what you mark must fix, NM puts right at once in "
                  "a message of its own.")
-#: CR-16: told to the reader where the matter has a rehearsal.
-REHEARSED = f"What the advocate wrote in a rehearsal is marked so. It {SAID_IN_REHEARSAL}."
+#: CR-16: told to the reader where the matter has a rehearsal, and where the response belongs to one.
+REHEARSED = ("In a rehearsal NM puts the questions that the other side or the court would put, and what the advocate wrote in one is marked so. "
+             f"It {SAID_IN_REHEARSAL}.")
+REHEARSES = ("This response belongs to a rehearsal, in which NM takes the part of {}. That it asks as they would is no fault. To supply an answer, or to suggest "
+             "that anybody say more than their own account, is one.")
 #: CR-09 and CR-18: how work that is shown issue by issue is read. Each part is read by itself, and then all of it once more as a whole.
 ONE_PART = ("This response is one part of the work. The lead is still working on: {}. Judge this part as it stands. That the rest is not in it is no fault, "
             "unless this part misleads without it.")
@@ -149,6 +152,8 @@ class IndependentReader:
         if before:
             material.append(FIRST_LOOK)
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
+        if part := part_taken(projection):
+            material.append(REHEARSES.format(part))
         if shown:
             material.append(SHOWN_ALREADY)
         if re.search(r"\[withheld: (?!protected identity)", candidate):

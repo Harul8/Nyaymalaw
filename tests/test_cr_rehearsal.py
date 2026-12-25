@@ -5,7 +5,8 @@ import json
 import pytest
 from playwright.sync_api import expect
 
-from nm.engine.review import REHEARSED
+from nm.engine.instructions import LEAD
+from nm.engine.review import REHEARSED, REHEARSES
 from nm.matter_store.cards import CERTAIN, GO_ON, IN_DOUBT
 from nm.shared import identifiers
 from nm.shared.failures import Failure
@@ -419,6 +420,21 @@ def test_16_1_the_lead_cannot_say_of_a_question_at_work_that_it_belongs_to_it():
     turn = rehearsed()
     takes = {one["name"]: json.loads(one["takes"])["properties"] for one in turn.model.given[0]["tools"]}
     assert "questions" in takes["ask_while_working"] and not any("rehearsal" in fields for fields in takes.values()), "it comes with what the lead hands in"
+
+
+def test_16_9_the_lead_is_told_to_supply_no_answer_and_to_stop_when_it_is_told_to():
+    [rules] = [one for one in LEAD.instructions.split("\n\n") if "rehearse" in one]
+    for rule in ("Never supply an answer", "never suggest that anybody say more than their own account", "Nothing said there is a fact of the matter",
+                 "Stop when you are told to."):
+        assert rule in rules
+
+
+def test_16_9_the_reader_is_told_what_is_a_fault_in_a_response_that_belongs_to_it_and_only_there():
+    turn = rehearsed()
+    checked = goes(turn, ANSWER, rehearses("The court would not take that [M1].", form="short answer", holds=["law"]), read=passes())
+    assert REHEARSES.format(PART) in checked.given[0]["material"]
+    checked = goes(turn, STOPS, first("The court may ask for more than the statement [M1].", form="short answer", holds=["law"]), read=passes(2))
+    assert not any(one.startswith("This response belongs to a rehearsal") for one in checked.given[0]["material"])
 
 
 @pytest.mark.parametrize("words", ["He paid the rent for May on 4 June 2026.", "He paid the rent for May on 4 June 2026 [M3].", "He says that section 14 is for him."])
