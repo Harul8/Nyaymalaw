@@ -18,6 +18,8 @@ from types import SimpleNamespace
 
 import pypdfium2 as pdf
 import pytest
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
 from fastapi.testclient import TestClient
 from playwright.sync_api import expect, sync_playwright
 
@@ -99,6 +101,19 @@ def _sealed(word):
 #: Protection that no password was given for; the second is of a make that no reader knows.
 LOCKED = b"/ID[<%s><%s>]/Encrypt<</Filter%%s/V 1/R 2/O<%s>/U<%s>/P -4>>" % (b"22" * 16, b"22" * 16, b"11" * 32, b"33" * 32)
 HOUR = 60 * 60
+
+
+def _protected():
+    """A PDF that is protected and still opens without a password, as courts and banks protect theirs against copying."""
+    def sealed(key, words):
+        return Cipher(ARC4(key), None).encryptor().update(words)
+    nobody = bytes.fromhex("28bf4e5e4e758a4164004e56fffa01082e2e00b6d0683e802f0ca9fe6453697a")  # What stands for no password.
+    key = hashlib.md5(nobody + b"\x11" * 32 + b"\xfc\xff\xff\xff" + b"\x22" * 16).digest()[:5]
+    made = _pdf_of(1, extra=(LOCKED % b"/Standard").replace(b"33" * 32, sealed(key, nobody).hex().encode()))
+    words = re.search(rb"stream\n(.+?)\nendstream", made, re.DOTALL)[1]
+    return made.replace(words, sealed(hashlib.md5(key + b"\x04\0\0\0\0").digest()[:10], words))
+
+
 #: Kept as bytes, name by name: what each file is, and what must be told of it.
 REFUSED = {
     "one page over.pdf": (_pdf_of(101), ("It has 101 pages", "up to 100 in one PDF", "in parts")),
@@ -144,6 +159,7 @@ REFUSED = {
 }
 TAKEN = {
     "a hundred pages.pdf": _pdf_of(100),
+    "protected and open.pdf": _protected(),
     "notice.docx": _word("The invented notice of 9 March."),
     "a hundred of NM's pages.txt": b"x" * (3000 * 100),
     "receipt.jpg": b"\xff\xd8\xff\xe0 an invented receipt",
@@ -252,6 +268,7 @@ def test_what_is_within_the_limits_is_taken_and_read_as_before(tmp_path, monkeyp
         pages = case.reader.read(data, case.reader.check(data, _digest(data)))
         assert [page["anchor"] for page in kept["pages"]] == [f"D1.{number}" for number in range(1, len(pages) + 1)]
         assert [{key: value for key, value in page.items() if key != "anchor"} for page in kept["pages"]] == pages
+        assert not name.endswith(".pdf") or {page["text"] for page in pages} == {"The invented notice of 9 March."}
 
 
 def test_what_the_file_is_at_fault_for_is_told_apart_from_what_nm_is(tmp_path, monkeypatch):
