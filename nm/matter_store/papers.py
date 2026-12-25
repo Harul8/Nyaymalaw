@@ -14,7 +14,7 @@ from functools import partial
 
 from nm.matter_store.cards import H3, H7, H44, H45, PAPER_COMMANDS
 from nm.matter_store.shared import Answer, Shared, moment_now
-from nm.paper_reader import MESSAGE, PAPERS, PART, MediaReading, Reader, read_by_model
+from nm.paper_reader import MESSAGE, PAPERS, PART, MediaReading, Reader, read_by_model, without_hidden
 from nm.shared import clock, identifiers
 from nm.shared.cards import Card
 from nm.shared.failures import Failure
@@ -495,9 +495,9 @@ class Papers(Shared):
             if "translation" in page:
                 page["translation"]["revision"] = saved["submitted_revision"]
         if doubts:
-            page["alternatives"] = [*page.get("alternatives", []), *doubts]
+            page["alternatives"] = [*page.get("alternatives", []), *map(without_hidden, doubts)]
         if by_hand:
-            page["by_hand"] = by_hand
+            page["by_hand"] = [*map(without_hidden, by_hand)]
         page["looked"] = True
         db.execute("UPDATE paper_intake SET packet=? WHERE id=?", (self._lock(json.dumps(saved), account, matter, paper, "evidence"), paper))
         return {"looked": True}

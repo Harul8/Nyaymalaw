@@ -127,6 +127,8 @@ REFUSED = {
                                       ("damaged", "save it again")),
     "no words.docx": (_word("", "  "), ("no words",)),
     "blank.txt": (b"\r\n   \r\n\t\r\n", ("no words",)),
+    "nothing to see.txt": ("\u200b\ufeff\u2060\u200b".encode("utf-8"), ("no words",)),
+    "nothing to see.docx": (_word("\u200b", "\ufeff\u2060"), ("no words",)),
     "too long.docx": (_word(*["A clause of the agreement. " * 100] * 104), ("It comes to 104 pages", "3,000", "up to 100", "in parts")),
     "too long.txt": (b"x" * (3000 * 100 + 1), ("It comes to 101 pages", "3,000", "up to 100", "in parts")),
     "old encoding.txt": ("Paid \u00a35,000 to the caf\u00e9.".encode("latin-1"), ("UTF-8", "Save it again")),
