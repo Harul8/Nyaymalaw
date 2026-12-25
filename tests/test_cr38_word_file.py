@@ -16,6 +16,7 @@ from docx.oxml.ns import qn
 
 from nm.checks.rendition import RenditionCheck
 from nm.export.render import local_pdf, word_bytes
+from nm.export.word import for_the_converter
 from nm.shared.failures import Failure
 from nm.shared.rendering import blocks, nothing_lost, visible_text
 
@@ -310,3 +311,17 @@ def test_a_column_of_dates_keeps_each_on_one_line():
     text = f"| Date | Event | Annexure |\n|---|---|---|\n| 12 March 2026 | {long} | B |"
     first, second, third = (int(one.get(qn("w:w"))) for one in opened(made(text)).tables[0]._tbl.tblGrid)
     assert first >= 13 * 125 and second > first and first + second + third <= 11906 - 2 * 2268
+
+
+def test_the_word_file_names_the_font_of_a_script_and_the_converter_finds_it_by_itself():
+    # The converter's PDF lost a space of the Hindi and a joining mark of the Telugu where the font was named (seen on Windows, 25 December 2026).
+    data = made(f"- {HINDI} It is **so**.\n\n{TELUGU}")
+    given = for_the_converter(data)
+    with zipfile.ZipFile(io.BytesIO(data)) as before, zipfile.ZipFile(io.BytesIO(given)) as after:
+        assert before.namelist() == after.namelist()
+        for name in before.namelist():
+            if name != "word/document.xml":
+                assert before.read(name) == after.read(name)
+        assert b"Nirmala UI" in before.read("word/document.xml") and b"rFonts" not in after.read("word/document.xml")
+    assert [one.text for one in opened(given).paragraphs] == [one.text for one in opened(data).paragraphs]
+    assert [one.style.name for one in opened(given).paragraphs] == [one.style.name for one in opened(data).paragraphs]

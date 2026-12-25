@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import io
+import re
 import unicodedata
+import zipfile
 from collections import Counter
 from collections.abc import Iterator
 from copy import deepcopy
@@ -415,3 +417,15 @@ def word_bytes(text, caution, styles, look: Look | None = None):
 def _around(section) -> list:
     """Each header and footer the file has. To ask for one that it has not would make it."""
     return [one for one in (section.header, section.footer, section.first_page_header, section.first_page_footer) if not one.is_linked_to_previous]
+
+
+def for_the_converter(data: bytes) -> bytes:
+    """The same file without the name of the font of India's scripts, for the PDF alone. LibreOffice finds that font by itself. Where it is
+    named, it writes the letters into the PDF without some of their spaces and joining marks, so that the words there are no longer the draft's."""
+    named = re.compile(rb'<w:rFonts(?: w:[A-Za-z]+="' + _INDIAN.encode() + rb'")+/>')
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as before, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as after:
+        for name in before.namelist():
+            raw = before.read(name)
+            after.writestr(name, named.sub(b"", raw) if name == "word/document.xml" else raw)
+    return out.getvalue()

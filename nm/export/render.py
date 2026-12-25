@@ -16,7 +16,7 @@ from pathlib import Path
 from nm import records
 from nm.checks import H76_FOLDER, PAGE, PAGES, RenditionCheck
 from nm.export.template import NotUsable, look_of
-from nm.export.word import word_bytes
+from nm.export.word import for_the_converter, word_bytes
 from nm.matter_store.cards import H44, H47
 from nm.shared.cards import Card, Task, either, fingerprint, identifier, label, one_of, optional, required, words
 from nm.shared.failures import Failure
@@ -96,7 +96,7 @@ def local_pdf(data, converter, temporary_root=None):
         if version.returncode or not version.stdout.startswith(b"LibreOffice 26.8.3.1"):
             raise Failure("export.pdf_failed")
         word = folder / "work.docx"
-        word.write_bytes(data)
+        word.write_bytes(for_the_converter(data))
         deadline = time.monotonic() + 60
         completed = subprocess.run([str(converter),profile,"--headless","--nologo","--nodefault","--nofirststartwizard",
                                     "--norestore","--convert-to","pdf","--outdir",str(folder),str(word)],

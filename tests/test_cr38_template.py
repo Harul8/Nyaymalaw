@@ -16,6 +16,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Cm, Pt, RGBColor
+from playwright.sync_api import expect, sync_playwright
 
 from nm.checks import PAGE
 from nm.checks.rendition import RenditionCheck
@@ -32,6 +33,8 @@ from tests.test_cr38_word_file import changed, pages, printed
 from tests.test_s11_review import _engine, decision
 from tests.test_s21_drafts import proposed
 from tests.test_s23_folder import LAW, OPEN, SEARCH, style_from
+from tests.test_s2_invariants import _screenshot, _served
+from tests.test_s3_invariants import _browser, _type
 from tests.test_s35_intake import _exercise
 
 #: What last year's petition holds of somebody else. None of the three may be anywhere in a draft.
@@ -260,6 +263,7 @@ def test_a_picture_that_is_kept_elsewhere_is_not_fetched_and_is_told():
 @pytest.mark.parametrize("part,old,new", [
     ("word/header1.xml", LETTERHEAD.encode(), CLIENT.encode()),
     ("word/header1.xml", b"</w:t></w:r></w:p></w:hdr>", b"</w:t><w:instrText>x</w:instrText></w:r></w:p></w:hdr>"),
+    ("word/header1.xml", b"</w:t></w:r></w:p></w:hdr>", b'</w:t><w:footnoteReference w:id="7"/></w:r></w:p></w:hdr>'),
     ("word/header1.xml", b"<w:rPr>", b"<w:rPr><w:vanish/>"),
     ("word/header1.xml", b'name="Picture 1"', b'name="Picture 1" descr="Zircon"'),
     ("word/header1.xml", b'name="Picture 1"', b'name="Zircon"'),
@@ -377,3 +381,60 @@ def test_a_template_goes_from_the_folder_to_the_draft_and_stays_out_once_it_is_r
         with pytest.raises(Failure):
             exporter(case.store).render(**scope, entry="M2", format="word", caution="")
 
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)], ids=["desktop", "phone"])
+def test_an_advocate_downloads_the_draft_in_their_letterhead_and_reads_what_came_with_it(tmp_path, width, height):
+    given = template(hostile=True, note=OLD)
+    told = f"These words come from your template: \u201c{LETTERHEAD} / {ADDRESS}\u201d. Check that they belong in this matter."
+    assessor = FolderAssessor(lambda **said: {"model": "folder-lead", "style": STYLE}, lambda **said: {"model": "folder-reviewer", "approved": True},
+                              policy="invented-look")
+    plain = template()
+    with _exercise(tmp_path, (plain, given), folder_assessor=assessor) as case:
+        def lead(call):
+            if not call["rounds"]:
+                return SEARCH
+            item, draft = style_from(call), json.loads(proposed(DRAFT))
+            draft["projection"]["folder_uses"] = [{"item": item["item"], "revision": item["revision"], "applied": STYLE, "reason": "The advocate's form."}]
+            return json.dumps(draft)
+
+        def reader(call):
+            return SEARCH if not call["rounds"] else OPEN if len(call["rounds"]) == 1 else decision("full")
+        runner = Runner(case.store, _engine(case.store, Scripted(lead), Scripted(reader, identity="stand-in-review"), LibraryStandIn(case.store, passages=LAW)), wait=0)
+        with (_served(case.accounts, case.kept, case.store, paper_evaluator=lambda account: account == case.account) as address, sync_playwright() as play,
+              play.chromium.launch() as browser):
+            context, page, asked, errors = _browser(browser, address)
+            page.set_viewport_size({"width": width, "height": height})
+            page.get_by_role("button", name="Settings").click()
+            page.get_by_role("button", name="Personal folder").click()
+            page.get_by_label("Template or instruction name").fill("Letterhead")
+            page.get_by_label("Use for").select_option("Notices")
+            chosen = page.get_by_label("Or select a cleared PDF template or simple Word document")
+            kind = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            # One that hides words is refused where it is brought in, and one that does not is taken after it.
+            chosen.set_input_files({"name": "Old-notice.docx", "mimeType": kind, "buffer": given})
+            page.get_by_role("button", name="Assess and save").click()
+            expect(page.locator("#folder-told")).to_contain_text("could not", timeout=20000)
+            expect(page.locator("#folder-items")).not_to_contain_text("Letterhead")
+            chosen.set_input_files({"name": "Letterhead.docx", "mimeType": kind, "buffer": plain})
+            page.get_by_role("button", name="Assess and save").click()
+            expect(page.locator("#folder-told")).to_contain_text("Saved.", timeout=20000)
+            page.locator("#personal-folder summary").click()
+            _type(page, "Draft a notice in my letterhead.")
+            expect(page.locator(".yours .words")).to_have_text(["Draft a notice in my letterhead."], timeout=20000)
+            runner.next_work().do()
+            expect(page.locator("#entry-2 .reply")).to_contain_text("LEGAL NOTICE", timeout=20000)
+            for title, name in (("Download Word", "draft.docx"), ("Download PDF", "draft.pdf")):
+                with page.expect_download(timeout=75000) as event:
+                    page.get_by_role("button", name=title, exact=True).click()
+                event.value.save_as(tmp_path / name)
+                expect(page.locator(".export-controls [role=status]")).to_have_text("The inspected file was given to your browser. " + told, timeout=20000)
+            made = (tmp_path / "draft.docx").read_bytes()
+            assert json.loads(checked(made, plain)["around"])["header"].strip() == LETTERHEAD and CLIENT.encode() not in every_word_in(made)
+            assert LETTERHEAD in pages((tmp_path / "draft.pdf").read_bytes())[0]
+            page.locator(".export-controls [role=status]").scroll_into_view_if_needed()
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+            _screenshot(page, f"CR38-template-{width}")
+            context.close()
+            assert not errors
