@@ -431,9 +431,8 @@ def test_s16_a_m5_exact_mixed_order_warning_assurance_and_historical_copy(tmp_pa
             assert confirmation["answers"] == (None if ordinary else question_entry)
             answer = hand_in('The replacement says to "preserve the original register" [S2.1]. '
                              'Its limited qualification is on your explicit assurance after the warning; authenticity is unverified.')
-            if ordinary:
-                answer = json.dumps(json.loads(answer) | {
-                    "projection": {"resolutions": [{"question": question_entry, "answer": confirmation["label"]}]}})
+            # CR-14: an answer sent with the button settles nothing by itself either, so NM says that it does.
+            answer = json.dumps(json.loads(answer) | {"projection": {"resolutions": [{"question": question_entry, "answer": confirmation["label"]}]}})
             _run(case, library, [asks(_admit("D2.1", basis="assurance", acknowledgement=confirmation["label"])),
                                  answer],
                  [asks(SEARCH, exact(label="S2.1")), _eligible("S2.1")])

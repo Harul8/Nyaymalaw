@@ -131,7 +131,7 @@ class Labels(Shared):
                 matches.append(identity)
         if len(matches) != 1:
             raise self._admission_refused("the express acknowledgement does not identify one matching saved warning")
-        return f"M{matches[0]}", matches[0] not in linked
+        return f"M{matches[0]}", self._is_open(db, matter, matches[0])
 
     def _supplied_current(self, db, *, account, matter):
         self._owned(db, account, matter)

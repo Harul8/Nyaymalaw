@@ -431,7 +431,8 @@ def test_work_that_ended_with_the_first_answer_is_earlier_work_once_a_later_one_
     assert [(one["number"], one["earlier"]) for one in _board(turn)["work"]] == [(7, False), (5, True), (2, True)]
 
 
-def test_an_assurance_on_supplied_law_counts_only_while_it_is_the_last_word_on_its_warning(tmp_path):
+@pytest.mark.parametrize("with_the_button", [False, True])
+def test_an_assurance_on_supplied_law_counts_only_while_it_is_the_last_word_on_its_warning(tmp_path, with_the_button):
     holding.make(tmp_path / "holding")
     with _exercise(tmp_path, (REPLACEMENT,)) as case:
         library, receipt = Library(case.store, tmp_path / "holding", meaning=holding.Meanings()), []
@@ -483,9 +484,10 @@ def test_an_assurance_on_supplied_law_counts_only_while_it_is_the_last_word_on_i
         noted = "\n".join(words for one in lead.given[-1]["rounds"] for words in one["then"])
         assert "is relied on only after the advocate has answered NM's warning question" in noted, "taken back while NM was at work"
         assert not case.store.supplied_current(**whose)["passages"]
-        sends(receipt[1], 9)
+        sends(receipt[1], 9, "M2" if with_the_button else None)
         read = [asks(SUPPLIED_SEARCH, exact(label="S2.1")), _eligible("S2.1")]
-        assert admits("M11", relies("S2.1"), relies("S2.1", "M11"), readings=read)
+        # Sent as the answer, it is linked already. Simply typed, NM's reply has to link it before it may rely on the paper.
+        assert admits("M11", *([] if with_the_button else [relies("S2.1")]), relies("S2.1", "M11"), readings=read)
         assert [one["label"] for one in case.store.supplied_current(**whose)["passages"]] == ["S2.1"]
         sends("Say that again.", 11)
         work(in_order(relies("S2.1")), *read)
