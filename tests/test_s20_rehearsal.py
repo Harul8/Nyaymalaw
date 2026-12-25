@@ -45,7 +45,7 @@ from tests.test_s46_tasks import checked_followup, download_one
 
 def _paper(name, facts):
     pack = os.environ.get("NM_S20_PRACTICE_PACK")
-    return (Path(pack) / name).read_bytes() if pack else _pdf(facts)
+    return (Path(pack) / name).read_bytes() if pack else _pdf(facts,"Second page of the invented paper. Nothing further is recorded.")
 
 
 def _assert_diagnostics_private(folder, capfd, *markers):
@@ -153,7 +153,10 @@ def test_s20_practice_full_cycle_and_repeat_issue(tmp_path, width, height, label
                 for name in ("revised.docx", "repeat.docx")
             ]
             assert task["must"] in first_revision and task["must_not"] not in first_revision
-            assert repeated == first_revision and (len(lead.given), len(reader.given)) == calls == (3, 7)
+            assert repeated == first_revision and (len(lead.given), len(reader.given)) == calls
+            # CR-04: the reader looks once by itself and once more against what NM said before: at M6 against the draft, and at M4 too where
+            # NM's question had stated a fact of its own.
+            assert calls == (3, 8 + ("." in task["question"].split("?")[0].replace("[D1.1]", "")))
             assert _outgoing(case.folder) == 0 and not errors and all(url.startswith(address + "/") for url in asked)
             _screenshot(page, f"S20-practice-{label}-{width}-repeat")
             print("S20 practice only:", label, width, "three submissions, three Word issues;",

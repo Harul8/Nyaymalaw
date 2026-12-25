@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Callable, Container, Iterator
-from itertools import accumulate
+from collections.abc import Callable, Container, Iterable, Iterator
+from itertools import accumulate, pairwise
 from typing import Any
 
 #: Words left out where an ellipsis says so, or put in by the writer in square brackets.
@@ -33,6 +33,29 @@ def may_state_law(words: str, gives_time_or_figure: Callable[[str], bool]) -> bo
     """Whether a text seems to state law: a net under the lead's own judgement (CR-02), and no judge of what a message is. It knows English words
     alone, and only the independent reader decides whether the law is right."""
     return bool(_AN_ACT.search(words)) or bool(_OF_LAW.search(words)) and (bool(_A_RULE.search(words)) or gives_time_or_figure(words))
+
+
+#: What turns a rule or a statement round, or limits it.
+_TURNS = re.compile(r"\b(?:not|no|nor|never|none|without|unless|except|excepting|excluding|only|cannot|provided|neither)\b|n't\b", re.I)
+_COURTESY = re.compile(r"(?i)^\W*(?:(?:many\s+)?(?:thanks|thank\s+you)\b[^,]*|(?:good\s+(?:morning|afternoon|evening|night|day)|hello|hi|hey|bye)\b\W*(?:\w+\W*){0,2})$")
+#: What happens in a matter, and changes it.
+_HAPPENED = re.compile(r"\b(?:paid|repaid|settled|compromised?|withdr[ae]wn?|signed|served|filed|died|dead|arrested|vacated|evicted|sold|dismissed|adjourned|"
+                       r"dishonou?red|bounced|replied|refused|admitted|cancelled)\b", re.I)
+_ORDINARY = frozenset("""about after again also another back been before being best better bright came come coming could does doing done enjoy evening ever every
+    everyone fine from glad goes going gone good great happy have having hello help helped helps here hope into just know last late later like little look lots
+    lovely make many morning much need news next nice night okay over please really right same should some soon speak still such sure take talk than thank
+    thanks that them then there these they thing things think this those time today tomorrow tonight very want wait week weekend well went were what when where
+    which while will wish with work would yesterday your yours""".split())
+
+
+def tells_of(message: str, earlier: list[str]) -> bool:
+    """Whether a message tells something of the matter, so that it is more than thanks or a greeting (CR-02): something has happened, or it
+    speaks of what the matter speaks of. A net under the lead's own judgement; it knows English events, and any language's words."""
+    points = [one for one in re.split(r"[.!?\n]+", message) if one.strip() and not _COURTESY.match(one)]
+    if any(_HAPPENED.search(one) for one in points):
+        return True
+    known = {word for text in earlier for word in re.findall(r"[^\W\d_]{4,}", text.casefold())} - _ORDINARY
+    return any(word in known for one in points for word in re.findall(r"[^\W\d_]{4,}", one.casefold()))
 
 
 class _Kept(dict):
@@ -61,16 +84,32 @@ class Wording:
     def writes(self, text: str, *, from_a_line: bool = False, to_a_line: bool = False) -> bool:
         """Whether these words stand here, whole and in their order: 'able to pay' is not in 'unable to pay', nor 5 days in 15 days. They can be
         asked for only where they begin a line, or end one."""
-        at, parts = 0, list(_parts(text))
+        return self._places(text, from_a_line, to_a_line) is not None
+
+    def turned_round(self, text: str) -> str | None:
+        """What this source says between two parts of a quotation, and the quotation leaves out behind its dots, where that turns the meaning
+        round or limits it."""
+        places = self._places(text) or []
+        for (_, end), (start, _) in pairwise(places):
+            words = sorted({end, start, *(one for one in self._begins if end < one < start)})
+            left = " ".join(self._run[one:following] for one, following in pairwise(words))
+            if _TURNS.search(left):
+                return left
+        return None
+
+    def _places(self, text: str, from_a_line: bool = False, to_a_line: bool = False) -> list[tuple[int, int]] | None:
+        """Where each part of these words stands, a gap apart, or None where one does not."""
+        at, parts, places = 0, list(_parts(text)), []
         for number, (part, whole_before, whole_after) in enumerate(parts, 1):
             begins = self._lines if from_a_line and number == 1 else self._begins if whole_before else self._anywhere
             ends = self._lines if to_a_line and number == len(parts) else self._begins if whole_after else self._anywhere
             while (at := self._run.find(part, at)) >= 0 and not (at in begins and self._is_edge(at + len(part), ends)):
                 at += 1
             if at < 0:
-                return False
+                return None
+            places.append((at, at + len(part)))
             at += len(part)
-        return True
+        return places
 
     def _is_edge(self, end: int, edges: Container[int]) -> bool:
         # A mark that keeps two numbers apart belongs to neither.
@@ -80,6 +119,18 @@ class Wording:
 def writes(source: dict[str, Any], text: str) -> bool:
     """Whether what a label stands for (H23) writes these words, in any wording of it."""
     return any(Wording(one).writes(text) for one in wordings(source))
+
+
+def changed_in(sources: Iterable[dict[str, Any]], text: str) -> str | None:
+    """Why a quotation that is written in its source may still say something else than it: a word that turns it round was put in between square
+    brackets, or left out behind the dots. Neither is a certain fault: a fair quotation may do both, so it is for a reader to see."""
+    for put_in in re.findall(r"\[([^\[\]]*)\]", text):
+        if _TURNS.search(put_in):
+            return f"The words in square brackets, \u201c{put_in.strip()}\u201d, are the writer's own and may turn the quotation round."
+    if len(list(_parts(text))) < 2:
+        return None
+    left = [Wording(one).turned_round(text) for source in sources for one in wordings(source) if writes({"words": one}, text)]
+    return (f"The dots leave out words that may turn it round or limit it: \u201c{left[0]}\u201d." if left and all(left) else None)
 
 
 def runs_over(first: Wording, following: Wording, text: str) -> bool:

@@ -1,6 +1,7 @@
 """The reviewer's own walk through the page: real Chromium, invented words, a scripted model, no network."""
 import json, os
 import pytest
+from docx import Document
 from playwright.sync_api import expect, sync_playwright
 from nm.turn_runner.runner import Runner
 from standins.gateway import Scripted, hand_in, in_order
@@ -23,7 +24,7 @@ def test_walk(tmp_path, monkeypatch, width, height):
         draft = proposed("## Reply to the notice\nTo the landlord\nWe deny the claim of the zebra.\nDate: [TO CONFIRM]", document="Reply", audience="Landlord",
                          notes='The notice itself says "the claim is withdrawn" [M5].')
         lead = Scripted(in_order(hand_in("Good morning! What can I do for you today?", kind="not legal"), hand_in(LAW, kind="not legal"),
-                                 *[handed("Answer it by 26 December 2026 [M5].", last_days=[COUNTED | {"day": "2026-12-26", "start": COUNTED["start"] | {"source": "M5"}, "period": COUNTED["period"] | {"source": "M5"}}])] * 3,
+                                 *[handed("Answer it by 26 December 2026 [M5]. The deposit of Rs. 1,00,000 and the arrears of Rs. 50,000 come to Rs. 1,60,000.", last_days=[COUNTED | {"day": "2026-12-26", "start": COUNTED["start"] | {"source": "M5"}, "period": COUNTED["period"] | {"source": "M5"}}])] * 3,
                                  *[draft] * 3))
         read = Scripted(in_order(*[decision("neutral")] * 4, SEARCH, OPEN, decision("full"), decision("full")), identity="stand-in-review")
         runner = Runner(case.store, _browser_engine(case.store, lead, read), wait=0)
@@ -43,7 +44,7 @@ def test_walk(tmp_path, monkeypatch, width, height):
             expect(page.locator("#entry-4 .reply")).to_contain_text("three years"); assert len(read.given) == 1, "the statement of law was read before it was shown"
             state("2-law-as-chat")
             _type(page, WORDS + " What is the last day?"); expect(page.locator(".yours .words")).to_have_count(3); runner.next_work().do()
-            expect(page.locator("#entry-6 .reply")).to_contain_text("26 December"); say("reply with a wrong day:", page.locator("#entry-6").inner_text())
+            expect(page.locator("#entry-6 .reply")).to_contain_text("26 December"); expect(page.locator("#entry-6 .objections")).to_contain_text("NM's own sum of these amounts is Rs. 1,50,000, and not Rs. 1,60,000."); say("reply with a wrong day:", page.locator("#entry-6").inner_text())
             say("buttons under it:", page.locator("#entry-6 .export-controls button").all_inner_texts()); state("3-wrong-day")
             if width > 1000: say("beside the date:", page.locator(".board-last-days").inner_text())
             _type(page, "Draft a reply."); expect(page.locator(".yours .words")).to_have_count(4); runner.next_work().do()
@@ -62,6 +63,10 @@ def test_walk(tmp_path, monkeypatch, width, height):
             page.get_by_role("button", name="I have read the red points").focus(); page.keyboard.press("Enter")
             expect(page.locator("#entry-8 .export-controls")).to_contain_text("Check every fact"); page.locator("#entry-8 .export-controls").scroll_into_view_if_needed(); state("5-draft-read")
             say("draft buttons after:", page.locator("#entry-8 .export-controls button").all_inner_texts())
+            with page.expect_download(timeout=30000) as file: page.locator("#entry-8").get_by_role("button", name="Download Word").click()
+            file.value.save_as(tmp_path / "draft.docx"); written = "\n".join(one.text for one in Document(tmp_path / "draft.docx").paragraphs)
+            assert "zebra" in written and "withdrawn" not in written, "the private notes stay out of the file"
+            expect(page.locator("#entry-8 .export-controls [role=status]")).to_contain_text("left points open on this draft"); page.locator("#entry-8 .export-controls [role=status]").scroll_into_view_if_needed(); shot("5b-draft-downloaded")
             given = json.dumps(case.store.export_source(account=case.account, matter=matter, entry="M8")); say("file names its open point:", "withdrawn" in given)
             page.locator("#entry-8 .whose").click(); page.keyboard.press("Control+a"); say("copy after reading:", "zebra" in clip())
             other = browser.new_context(); stranger = other.new_page(); stranger.goto(address + "/app#" + matter); stranger.wait_for_timeout(1500)

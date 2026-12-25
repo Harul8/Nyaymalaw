@@ -147,3 +147,64 @@ def test_a_look_that_worked_leaves_nothing_below_the_reply(case, photo):  # noqa
     turn = WithPaper(case, photo, "What is our last day to reply?", in_order(last_day(13)), page(SLIP), look())
     _run(turn, reader(decision("neutral")))
     assert not turn.page()["entries"][-1].get("objections")
+
+
+# ------------------------------------------------------------------------------------------- the remaining smaller findings ---
+
+from tests.test_review_challenges import PRICE, checks_of  # noqa: E402
+
+NOTICE = PRICE + " The tenant shall not sublet the shop. My client is Lakshmi Devi of Warangal, and her son's shop is in Hanamkonda."
+
+
+@pytest.mark.parametrize("words", [
+    "The deposit of Rs. 1,00,000 and the arrears of Rs. 50,000 come to Rs. 1,50,000 [M1].",
+    "The deposit of Rs. 1,00,000 less the arrears of Rs. 50,000 comes to Rs. 50,000 [M1].",
+    "Fifteen days from 10 December 2026 end on 25 December 2026 [M1].",
+    'Your message says the notice "gives us fifteen days".', "The notice \u2018gives us fifteen days\u2019 [M1].",
+    'Your message [M1] does not say whether the notice "gives us fifty days".', 'Write "we deny the claim" in the reply [M1].',
+    'The tenant shall "... sublet the shop" is no fair way to put it.', "Lakshmi Devi's shop is in Warangal [M1].",
+    'The rule is "The tenant shall not ... the shop" [M1].', "The client's shop and the tenants' shop are in Warangal [M1].",
+])
+def test_what_comes_out_is_neither_a_fault_nor_put_right(words):
+    assert not checks_of(Turn(in_order(), words=NOTICE), words)["faults"]
+
+
+@pytest.mark.parametrize("words", [
+    "The deposit of Rs. 1,00,000 and the arrears of Rs. 50,000 come to Rs. 1,50,000 [M1].", "Fifteen days from 10 December 2026 end on 25 December 2026 [M1].",
+    'Your message says the notice "gives us fifteen days".', "Lakshmi Devi's shop is in Warangal [M1].", "Paragraph 2 of your message gives the date.",
+    "The shop let for Rs. 9,000. The deposit of Rs. 1,00,000 and the arrears of Rs. 50,000 come to Rs. 1,50,000 [M1].", 'It says "The tenant shall not ... the shop" [M1].'])
+def test_a_right_sum_date_name_or_quotation_raises_no_doubt_either(words):
+    assert not checks_of(Turn(in_order(), words=NOTICE), words)["doubts"]
+
+
+@pytest.mark.parametrize("words", [
+    "The deposit of Rs. 1,00,000 less what was paid, Rs. 50,000, comes to Rs. 70,000 [M1].",
+    "The last day for the reply, fifteen days after 10 December 2026, is 28 December 2026 [M1].",
+    "Fifteen days from 10 December 2026, with the holiday left out, end on 28 December 2026 [M1].",
+    "Rs. 1,00,000 plus Rs. 50,000, rounded up, comes to Rs. 2,00,000 [M1].", "Three claims, Rs. 100, Rs. 200 and another of the same sort, amount to Rs. 500 [M1].",
+    "The deposit is Rs. 1,00,000 and the advance Rs. 20,000; what is due comes to Rs. 75,000 [M1].",
+    "Is it Rs. 1,00,000 and Rs. 50,000, or do they come to Rs. 1,60,000?", 'Your message [M1] gives the date, so we can write "within time".',
+    'She writes "we deny it all" [M1] and later "nothing is due".'])
+def test_what_another_reading_could_explain_is_for_the_reader_and_is_not_called_certain(words):
+    found = checks_of(Turn(in_order(), words=NOTICE), words)
+    assert found["doubts"] and not any("own sum" in one["wrong"] or "own count" in one["wrong"] for one in found["faults"])
+
+
+@pytest.mark.parametrize("said,earlier", [
+    ("Thanks, that helps. Have a good evening!", False), ("Good night, Lakshmi!", False), ("Thank you for the note on the rent.", False),
+    ("My sister sang at a wedding today.", False), ("The tenant paid it all.", True), ("Lakshmi has moved to Hanamkonda.", True)])
+def test_only_a_message_that_tells_something_of_the_matter_changes_its_work(said, earlier):
+    from nm.shared.wording import tells_of
+    assert tells_of(said, [NOTICE]) is earlier
+
+
+def test_a_question_that_concludes_nothing_is_read_whole_and_asks_for_no_second_look():
+    from nm.engine.inquiry import asked_alone
+    for plain in ("On which day did it come?", "One thing is missing. On which day did it come?", "Tell me the day."):
+        assert asked_alone(plain) == plain
+    assert asked_alone("The last day is 2 January 2027 [M1]. Did it come that day?") == "\u2026 Did it come that day?"
+
+
+def test_a_wrong_sum_is_told_of_in_its_own_sentence_alone():
+    [one] = checks_of(Turn(in_order(), words=NOTICE), "We can answer it [M1]. Rs. 1,00,000 and Rs. 50,000 come to Rs. 1,60,000 [M1]. Ask her.")["faults"]
+    assert one["told"]["about"] == "Rs. 1,00,000 and Rs. 50,000 come to Rs. 1,60,000 [M1]."

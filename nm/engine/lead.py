@@ -32,7 +32,7 @@ from nm.shared.failures import Failure, seen
 from nm.shared.web_discovery import MODEL_CONTEXT
 from nm.shared.projection import MUST, READINGS, SHOULD, days_as_kept, draft_preview, folder_use_text, gives_time_or_figure
 from nm.shared.outward import OMISSION_MARK
-from nm.shared.wording import may_state_law
+from nm.shared.wording import may_state_law, tells_of
 from nm.turn_runner.cards import H49
 
 #: What the advocate sees as a round begins that has something new of theirs to read.
@@ -291,6 +291,7 @@ class _Turn:
                         if saved.get("held"):
                             # The reading held the reply back: the lead puts right what it found, and the next reading checks that.
                             readings, earlier, faults, line = readings + 1, saved["held"], [], CHECKING
+                            self._told += [one for one in checked["faults"] if one not in self._told]
                             found = [one | {"about": f"{one['about']} ({one['weight']})"} for one in saved["held"]["objections"]]
                             then.append(_to_put_right([one for one in found if one["weight"] == MUST], [one for one in found if one["weight"] == SHOULD]))
                         elif saved.get("review_hold") or saved.get("question_hold"):
@@ -668,7 +669,9 @@ class _Turn:
         papers = self._store.paper_originals(**self._whose)["papers"]
         if any(checked < paper.get("revision", self._read_revision) <= self._read_revision for paper in papers):
             return True
-        return bool(checked) and (gives_time_or_figure(words) or any(mark in one for one in asked for mark in "?\u061f"))
+        # A fact told in passing changes the matter as much as one told on purpose: "Good news, the tenant paid last night. Good night!"
+        return bool(checked) and (gives_time_or_figure(words) or any(mark in one for one in asked for mark in "?\u061f")
+                                  or any(tells_of(one, [other["words"] for number, other in entries if number <= last]) for one in asked))
 
     def _complete(self, fields: dict[str, Any]) -> None:
         """What code adds to a reply before it is checked: the limits of its research, the folder items it used, and a draft's own text."""

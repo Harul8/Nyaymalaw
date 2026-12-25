@@ -5,7 +5,7 @@ import json
 import re
 
 from nm import records
-from nm.engine.inquiry import issues_by_name, originals, recorded, recovered, said_before, standing
+from nm.engine.inquiry import asked_alone, issues_by_name, originals, recorded, recovered, said_before, standing
 from nm.gateway.cards import H29
 from nm.shared import clock, identifiers
 from nm.shared.cards import first_problem, label, many, one_of, optional, required, schema_of, words
@@ -96,7 +96,7 @@ class IndependentReader:
                 answer = answered.get(entry["label"])
                 status = f'answered by [{answer}]' if answer else "awaiting an answer"
                 material.append(f'Earlier NM question [{entry["label"]}], {status}. It is here so that its answer can be read, and is not '
-                                f'evidence:\n{entry["words"]}')
+                                f'evidence:\n{entry["words"] if comparison else asked_alone(entry["words"])}')
             elif comparison and entry["label"] in {point["entry"] for point in projection.get("comparison") or []}:
                 material.append(f'Earlier exact reviewed draft [{entry["label"]}], historical work to compare, not evidence:\n{entry["words"]}')
         material.extend(originals(self.store, scope, checking=True))

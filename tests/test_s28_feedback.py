@@ -169,22 +169,21 @@ def browser_page(browser,address,who,width,height):
     return context,page,asked,errors
 
 
-def feedback_form(page,excerpt,mark,note):
-    page.get_by_role("button",name="Give feedback").click()
-    expect(page.get_by_label("Selected excerpt")).to_be_visible()
-    page.get_by_label("Selected excerpt").fill(excerpt)
-    page.get_by_label("Mark this work").select_option(mark)
-    page.get_by_label("Your note").fill(note)
+class Sent:
+    """What an advocate marks for the owner. The page offers it no longer (the owner, 23 December 2026). The store still takes it and the owner's
+    console still shows it, so it is given to the store here, and the browser follows it from there."""
 
+    def __init__(self,case):
+        self.case,self.browser,self.view=case,"d"*64,None
 
-def preview(page):
-    page.get_by_role("button",name="Preview for owner").click()
+    def at(self,matter,excerpt,mark,note):
+        self.view=self.case.store.view_open(account=self.case.account,browser=self.browser,matter=matter,previous=self.view,
+                                            operation=identifiers.new("request"))["view"]
+        return dict(account=self.case.account,matter=matter,browser=self.browser,view=self.view,entry="M2",selection=excerpt,mark=mark,note=note)
 
-
-def commit(page):
-    expect(page.get_by_role("button",name="Send this feedback")).to_be_visible()
-    page.get_by_role("button",name="Send this feedback").click()
-    expect(page.get_by_role("status").filter(has_text="Feedback sent to the owner.")).to_be_visible()
+    def commit(self,given,operation):
+        shown=self.case.store.feedback_preview(**given)
+        return shown,self.case.store.feedback_commit(**given,feedback=shown["feedback"],digest=shown["digest"],operation=operation)
 
 
 @pytest.mark.browser
@@ -203,54 +202,30 @@ def test_s28_browser_m5_m3_feedback_safe_preview_and_deleted_parent(tmp_path,wid
             first=_upload(advocate,m5,"M5-Record-63.pdf","application/pdf","SLATE-63. Advise using private evidence. School and village together identify the protected witness.")
             runner.next_work().do()
             expect(advocate.locator(".nms .reply")).to_contain_text("Preserve the register")
-            feedback_form(advocate,"Amber Reed School","wrong","Maple Village")
-            preview(advocate)
-            expect(advocate.get_by_role("status").filter(has_text="could not approve")).to_be_visible()
-            expect(advocate.get_by_role("button",name="Send this feedback")).to_be_hidden()
+            expect(advocate.get_by_role("button",name="Give feedback")).to_have_count(0)
+            given=Sent(case)
+            unsafe=given.at(first,"Amber Reed School","wrong","Maple Village")
+            with pytest.raises(Failure):
+                case.store.feedback_preview(**unsafe)
             assert [kind for kind,_ in calls]==["first","independent"]
             assert any("Original D1.2:" in item and "Amber Reed School" in item for item in calls[-1][1]["context"])
             assert "Maple Village" in calls[-1][1]["projection"]["note"]
-            _screenshot(advocate,f"S28-A-unsafe-{width}")
-            advocate.get_by_label("Selected excerpt").fill("Preserve the register")
-            advocate.get_by_label("Your note").fill("First harmless note")
-            with advocate.expect_response(lambda response:response.url.endswith("/feedback/preview") and response.ok) as saved:
-                preview(advocate)
-            candidate=saved.value.json()
-            given=saved.value.request.post_data_json
-            expect(advocate.get_by_text("Exactly what the owner will see")).to_be_visible()
-            advocate.get_by_label("Your note").fill("The source link is helpful.")
-            expect(advocate.get_by_role("button",name="Send this feedback")).to_be_hidden()
-            stale=advocate.evaluate("""async ([h,url,body])=>(await fetch(url,{method:"POST",headers:{...h,"content-type":"application/json"},body:JSON.stringify(body)})).status""",
-                [browser_private_headers(advocate)|{"x-nm-page":saved.value.request.headers["x-nm-page"]},address+"/api/matters/"+first+"/feedback/commit",
-                 given|{"note":"The source link is helpful.","feedback":candidate["feedback"],"digest":candidate["digest"],"operation":identifiers.new("request")}])
-            assert stale==409
-            advocate.get_by_label("Mark this work").select_option("helpful")
-            preview(advocate)
-            expect(advocate.get_by_text("Exactly what the owner will see")).to_be_visible()
-            _screenshot(advocate,f"S28-A-safe-{width}")
-            commit(advocate)
+            safe=unsafe|{"selection":"Preserve the register","note":"First harmless note"}
+            candidate=case.store.feedback_preview(**safe)
+            with pytest.raises(Failure):
+                case.store.feedback_commit(**safe|{"note":"The source link is helpful."},feedback=candidate["feedback"],digest=candidate["digest"],
+                                           operation=identifiers.new("request"))
+            given.commit(safe|{"mark":"helpful","note":"The source link is helpful."},identifiers.new("request"))
             advocate.get_by_role("link",name="+ New matter").click()
             expect(advocate.get_by_role("heading",name="Start a matter")).to_be_visible()
             second=_upload(advocate,m3,"M3-Kite-44.pdf","application/pdf","KITE-44. Studio invoice dispute. Check authority to settle.")
             runner.next_work().do()
             expect(advocate.locator(".nms .reply")).to_contain_text("Settlement requires fresh authority")
-            feedback_form(advocate,"Settlement requires fresh authority","wrong","Please clarify the next instruction.")
-            preview(advocate)
-            expect(advocate.get_by_text("Exactly what the owner will see")).to_be_visible()
-            sent=[]
-            def lost(route):
-                sent.append(route.request.post_data_json)
-                if len(sent)==1:
-                    assert route.fetch().ok
-                    route.abort("failed")
-                else:
-                    route.continue_()
-            advocate.route("**/feedback/commit",lost)
-            advocate.get_by_role("button",name="Send this feedback").click()
-            expect(advocate.get_by_role("status").filter(has_text="Retry this same feedback")).to_be_visible()
-            commit(advocate)
-            assert sent[0]==sent[1]
-            advocate.unroute("**/feedback/commit",lost)
+            other=given.at(second,"Settlement requires fresh authority","wrong","Please clarify the next instruction.")
+            # The same feedback sent again after a lost answer is one feedback.
+            again=identifiers.new("request")
+            shown,_=given.commit(other,again)
+            case.store.feedback_commit(**other,feedback=shown["feedback"],digest=shown["digest"],operation=again)
             with case.kept._database.reading() as db:
                 assert db.execute("SELECT count(*) FROM feedback WHERE state='submitted'").fetchone()[0]==2
                 ids={row["matter"]:row["id"] for row in db.execute("SELECT matter,id FROM feedback WHERE state='submitted'")}
@@ -306,7 +281,7 @@ def test_s28_browser_m5_m3_feedback_safe_preview_and_deleted_parent(tmp_path,wid
             expect(owner.get_by_role("region",name="Turns and failures")).to_contain_text("Provider")
             owner.get_by_role("button",name="Accounts",exact=True).click()
             expect(owner.get_by_role("region",name="Accounts")).to_contain_text("first.advocate@example.com")
-            expect(owner.get_by_role("region",name="Accounts")).to_contain_text("Available")
+            expect(owner.get_by_role("region",name="Accounts")).to_contain_text("Units available")
             owner.get_by_role("button",name="Settings and approvals",exact=True).click()
             expect(owner.get_by_role("region",name="Settings and approvals")).to_contain_text("Daily joining limit")
             expect(owner.get_by_role("region",name="Settings and approvals")).to_contain_text("evaluation setting")

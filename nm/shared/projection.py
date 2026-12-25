@@ -275,6 +275,18 @@ def _number(tokens: list[str]) -> int | None:
     return total or None
 
 
+def dates_in(text: str) -> list[tuple[date, int, int]]:
+    """Each full date that a text writes, in its order, with where it begins and ends."""
+    found = []
+    for pattern, parts in _DATES:
+        for match in pattern.finditer(text):
+            year, month, day = parts(match)
+            if year and 1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1]:
+                found.append((date(year, month, day), match.start(), match.end()))
+        text = pattern.sub(lambda one: " " * len(one[0]), text)
+    return sorted(found, key=lambda one: one[1])
+
+
 def period_written(text: str) -> tuple[int, str] | None:
     """The one period a piece of text gives, such as 'fifteen days', '30 days' or 'one month', or None. Clear or working days are not
     a plain count, so code leaves them to the advocate."""

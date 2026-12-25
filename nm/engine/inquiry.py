@@ -10,6 +10,9 @@ from nm import records
 from nm.engine.tools import HANDED_BACK, Answer
 from nm.paper_reader import put_right, read_by_model
 from nm.shared.failures import Failure
+from nm.shared.labels import named_in
+from nm.shared.projection import gives_time_or_figure
+from nm.shared.wording import may_state_law
 
 
 def question(tool: str, given: str) -> tuple[str, str]:
@@ -122,13 +125,25 @@ def issues_by_name(store, scope: dict[str, str]) -> list[str]:
     return ["Issues already on the matter board, by their labels and names alone:\n" + json.dumps(issues, ensure_ascii=False)] if issues else []
 
 
+def asked_alone(words: str) -> str:
+    """An earlier question of NM's for the independent reader's first look (CR-04). Where NM told the advocate more than it asked, and that gives
+    a date, a figure, a source or the law, only what it asked is shown there: the rest is NM's own conclusion, and is compared in the second look."""
+    points = [one for one in re.split(r"(?<=[.?!\]])\s+(?=[\"'(*_]*[A-Z])|\n+", words) if one.strip()]
+    asked = [one for one in points if "?" in one]
+    told = " ".join(one for one in points if "?" not in one)
+    if not asked or not told or not (gives_time_or_figure(told) or named_in(told) or may_state_law(told, gives_time_or_figure)):
+        return words
+    return "\u2026 " + " \u2026 ".join(asked)
+
+
 def said_before(store, scope: dict[str, str], conversation: dict) -> list[str]:
     """CR-04: what NM itself told the advocate earlier in this conversation, and how its board stands. Nothing, where it has told them
     nothing yet that bears on the matter."""
-    replies = [entry for entry in conversation["entries"] if entry["whose"] == "reply" and not entry.get("conversation")]
+    replies = [entry for entry in conversation["entries"] if entry["whose"] == "reply" and not entry.get("conversation")
+               or entry["whose"] == "question" and asked_alone(entry["words"]) != entry["words"]]
     if not replies:
         return []
-    return [*(f"Earlier {'exact reviewed draft' if entry.get('draft') else 'NM reply'} [{entry['label']}], historical work to compare, not evidence:\n"
+    return [*(f"Earlier {'exact reviewed draft' if entry.get('draft') else 'NM question' if entry['whose'] == 'question' else 'NM reply'} [{entry['label']}], historical work to compare, not evidence:\n"
               f"{entry['words']}" for entry in replies), *standing(store, scope, conversation)]
 
 

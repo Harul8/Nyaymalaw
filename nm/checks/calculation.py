@@ -56,6 +56,27 @@ def _incomplete(problem: str = "the inputs do not make a calculation") -> Failur
                    remedy="Check the original operand and state the applicable rule or convention.")
 
 
+def amounts_in(text: str) -> list[tuple[Decimal, int, int]]:
+    """Each sum of money that a text writes, with where it begins and ends. Empty where one of them goes on in a way that code cannot add up."""
+    found, end = [], 0
+    for one in _AMONG.finditer(text):
+        parts = one.groupdict()
+        if one.start() < end or parts.get("rate"):
+            continue
+        figure, times = parts["figure"] or parts["commas"], parts.get("times") or parts.get("more")
+        amount, rest = Decimal(figure.replace(",", "")) * 10 ** (_MANY[times.casefold()] if times else 0), text[one.end():]
+        if (whole := _whole(amount, times, rest)) is None:
+            return []
+        end = one.end()
+        while times and whole != amount and (part := _NEXT_PART.match(text, end)):
+            more = Decimal(part["figure"]) * 10 ** _MANY[part["times"].casefold()]
+            if more >= 10 ** _MANY[times.casefold()]:
+                break
+            end, times = part.end(), part["times"]
+        found.append((whole, one.start(), end))
+    return found
+
+
 def _decimal(text: str) -> Decimal:
     """The one amount or rate that a piece of text gives. Which one is meant, where it gives two, is not for code to choose."""
     alone = _ALONE.fullmatch(text.strip())
@@ -71,7 +92,14 @@ def _decimal(text: str) -> Decimal:
 
 
 def _carried_on(amount: Decimal, times: str | None, rest: str) -> Decimal:
-    """An amount with the smaller parts that stand straight after it: Rs. 2 crore 50 lakh is one amount. Refused where what follows shows that
+    if (whole := _whole(amount, times, rest)) is None:
+        raise _incomplete("the words given for an amount or a rate do not write exactly one: they go on after the first figure in a way that code cannot "
+                          "add up. Give the words of one whole amount, written in figures")
+    return whole
+
+
+def _whole(amount: Decimal, times: str | None, rest: str) -> Decimal | None:
+    """An amount with the smaller parts that stand straight after it: Rs. 2 crore 50 lakh is one amount. None where what follows shows that
     the figure read so far is not the whole of it: taken alone it was counted short, with nothing to say so."""
     while times and (part := _NEXT_PART.match(rest)):
         more, unit = Decimal(part["figure"]) * 10 ** _MANY[part["times"].casefold()], 10 ** _MANY[times.casefold()]
@@ -79,8 +107,7 @@ def _carried_on(amount: Decimal, times: str | None, rest: str) -> Decimal:
             break
         amount, times, rest = amount + more, part["times"], rest[part.end():]
     if _GOES_ON.match(rest) or times and (_NEXT_PART.match(rest) or _STRAIGHT_AFTER.match(rest)):
-        raise _incomplete("the words given for an amount or a rate do not write exactly one: they go on after the first figure in a way that code cannot "
-                          "add up. Give the words of one whole amount, written in figures")
+        return None
     return amount
 
 

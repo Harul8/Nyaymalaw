@@ -17,10 +17,11 @@ from typing import Any
 
 from nm.checks.calculation import taken_as_given
 from nm.checks.cards import H24
+from nm.checks.figures import slips
 from nm.checks.sources import OWN, Sources
 from nm.shared.labels import Citing, cited_in, left_out, read
 from nm.shared.projection import date_written, last_days_counted, projection_text
-from nm.shared.wording import writes
+from nm.shared.wording import changed_in, writes
 
 #: Quotation marks of every style, each as its plain mark: one character for one, so that a place in the one text is the same place in the other.
 _MARKS = str.maketrans({**dict.fromkeys("\u201c\u201d\u201e\u201f\u2033", '"'), **dict.fromkeys("\u2018\u2019\u201a\u201b\u2032", "'")})
@@ -123,11 +124,24 @@ def _look(words: str, sources: Sources) -> tuple[list[Finding], int, int]:
     # The marks inside a quotation set apart are its source's own.
     rest = _without(even, apart)
     in_marks, unpaired = _in_marks(rest)
+    in_marks += _in_single_marks(_without(rest, in_marks), citing)
     quotations = [*apart, *in_marks]
     named_for = {one: _named_for(even, one, citing) for one in quotations if one.sure}
+    named_for = {one: _said_by(even, one, citing, sources) or named if one in in_marks else named for one, named in named_for.items()}
+    own = _without(rest, in_marks)
     found = [*_labels(words, even, citing, sources), *_quoted(words, named_for, sources), *unpaired,
-             *_renderings(even, citing, named_for, sources), *_secrets(words, _without(rest, in_marks))]
+             *_renderings(even, citing, named_for, sources), *_secrets(words, own), *_slips(words, own, citing, sources)]
     return sorted(found, key=lambda one: one.start), len({label for one in citing for label in one.cites}), len(quotations)
+
+
+def _slips(words: str, own: str, citing: list[Citing], sources: Sources) -> Iterator[Finding]:
+    """What the reply's own sentences count, number or name: a quoted sum or name is its source's own."""
+    ends = [0, *(place for one in _ENDS.finditer(own) for place in one.span()), len(own)]
+    # What ends a point, its full stop and the labels after it, goes with it.
+    points = [(start, own[start:following]) for start, following in zip(ends[::2], [*ends[2::2], len(own)], strict=True) if own[start:following].strip()]
+    for one in slips(points, citing, sources):
+        about = _short(words[one.start:one.end])
+        yield Finding(about, one.wrong, told=(about, one.told) if one.told else None, doubt=not one.told, start=one.start, end=one.end)
 
 
 def _secrets(words: str, even: str) -> list[Finding]:
@@ -211,6 +225,16 @@ def _in_marks(even: str) -> tuple[list[Quotation], list[Finding]]:
     return quotations, unpaired
 
 
+#: A quotation in single marks. An apostrophe never opens one: it stands inside a word, or after it.
+_SINGLE = re.compile(r"(?<![\w'])'(?=\S)([^'\"\n]*(?:\b'\w[^'\"\n]*)*)(?<=\S)'(?!\w)")
+
+
+def _in_single_marks(even: str, citing: list[Citing]) -> list[Quotation]:
+    """Single marks also stand round a term, and an apostrophe looks like one. So only words given straight with a label are taken as quoted."""
+    return [Quotation(one.start(), one.end(), one[1]) for one in _SINGLE.finditer(even) if len(one[1].split()) > 1
+            and any(after.start >= one.end() and not even[one.end():after.start].strip(_CLOSES) for after in citing)]
+
+
 @dataclass(frozen=True)
 class Named:
     """The labels that a quotation is given with: the first that follow it within its own point, and those that stand beside them."""
@@ -233,6 +257,37 @@ def _named_for(even: str, quotation: Quotation, citing: list[Citing]) -> Named:
     return Named(tuple(label for one in together for label in (*one.labels, *one.misread)), beside)
 
 
+#: A source that speaks, in the words before a quotation: "the notice says", "[M1] states that", "Your message says the notice".
+_SPEAKS = r"(?:says?|said|states?|stated|reads?|provides?|provided|gives?|requires?|records?|recorded|writes?|wrote|declares?|declared)"
+_LABEL_SPEAKS = re.compile(rf"\b{_SPEAKS}\b[^.;:\n]{{0,60}}[,:]?\s*[*_(]*$", re.I)
+_MESSAGE_SPEAKS = re.compile(rf"\byour\s+(?:own\s+)?message\b\s*(?:\[[^\[\]\n]*\]\s*)?{_SPEAKS}\b[^.;:\n]{{0,60}}[,:]?\s*[*_(]*$", re.I)
+#: The quotation is what its subject says: The notice "gives us fifteen days".
+_SUBJECT = re.compile(r"(?:^|[.!?\n]\s*|,\s*|\band\s+)(?:the|their|this|that)\s+(?:notice|message|agreement|deed|lease|contract|order|judgment|memo|letter|section|act|"
+                      r"clause)\s*[*_(]*$", re.I)
+_WHAT_IT_SAYS = re.compile(rf"{_SPEAKS}\b", re.I)
+#: Words by which a sentence proposes words, or says what a source does not say. What it then quotes is no quotation of the source.
+_PROPOSES = re.compile(r"\b(?:should|could|would|might|must|suggest\w*|propos\w*|draft\w*|instead|not|nothing|no|never|nowhere|silent|if|whether|without|add|replace|"
+                       r"rather|so|we|can|will|write|unless|meaning|means|mean|call\w*|term\w*)\b|n't\b", re.I)
+
+
+def _said_by(even: str, quotation: Quotation, citing: list[Citing], sources: Sources) -> Named | None:
+    """The source that a sentence itself says it quotes, where its label does not follow straight after the quotation."""
+    point = _point(even, quotation.start, quotation.end)
+    before = even[point.start:quotation.start]
+    here = [one for one in citing if point.start <= one.start < point.stop]
+    after = [one for one in here if one.start >= quotation.end]
+    if (after and not even[quotation.end:after[0].start].strip(_CLOSES)) or _PROPOSES.search(before):
+        return None
+    earlier = [one for one in here if one.end <= quotation.start]
+    if earlier and _LABEL_SPEAKS.search(even[earlier[-1].end:quotation.start]):
+        return Named((*earlier[-1].labels, *earlier[-1].misread), True)
+    if _MESSAGE_SPEAKS.search(before):
+        return Named(tuple(sources.messages()), True)
+    if after and _SUBJECT.search(before) and _WHAT_IT_SAYS.match(quotation.words):
+        return Named((*after[0].labels, *after[0].misread), True)
+    return None
+
+
 def _quoted(words: str, named_for: dict[Quotation, Named], sources: Sources) -> Iterator[Finding]:
     traced = sources.trace((one.words, named.labels) for one, named in named_for.items())
     for (one, named), found in zip(named_for.items(), traced, strict=True):
@@ -240,6 +295,9 @@ def _quoted(words: str, named_for: dict[Quotation, Named], sources: Sources) -> 
         real = [label for label in named.labels if sources[label]]
         # Words of the matter's own need no label, and where no label is real, that is the fault, and it is said of the label.
         if found.there or ((found.elsewhere or found.runs_over or named.labels) and not real):
+            written = (found.there,) if found.there else found.elsewhere
+            if why := changed_in((source for label in written if (source := sources[label]) and not source.get("unavailable")), one.words):
+                yield Finding(words[one.start:one.end].strip(), why + " Read it against its source.", doubt=True, **place)
             continue
         about, those = words[one.start:one.end].strip(), " or ".join(real)
         if found.missing and named.beside:

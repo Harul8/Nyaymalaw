@@ -86,7 +86,7 @@ button:disabled { opacity: .6; cursor: default; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .owner-filter input { font: inherit; min-height: 44px; width: min(100%, 22rem); padding: .4rem .7rem; margin-bottom: .75rem;
   border: 1px solid #8D8670; border-radius: 8px; background: #fff; color: var(--ink); }
-.owner-scroll { overflow-x: auto; border: 1px solid var(--rule-strong); border-radius: 10px; }
+.owner-scroll { position: relative; overflow-x: auto; border: 1px solid var(--rule-strong); border-radius: 10px; }
 .owner-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .owner-table th, .owner-table td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(--rule); vertical-align: middle; }
 .owner-table thead th { background: var(--shade); color: var(--ink-quiet); font-size: .78rem; letter-spacing: .03em; white-space: nowrap; }

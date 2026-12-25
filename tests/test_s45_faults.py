@@ -17,9 +17,11 @@ from standins.library import LibraryStandIn
 from tests.registered import register,browser_private_headers
 from tests.test_s2_invariants import _served,_screenshot,_outgoing
 from tests.test_s13_workspace import _upload
+from tests.recent_work import open_board
 from tests.test_s28_feedback import browser_page,m3_paper
 from tests.test_s35_intake import _exercise,_pdf
 from tests.test_s44_standing import E1,run_next,compare,engine
+from tests.test_s21_drafts import proposed
 from tests.test_s11_review import SEARCH,OPEN,decision
 
 
@@ -245,8 +247,10 @@ def test_s45_browser_m1_m3_urgent_ack_retry_and_covered_correction(tmp_path,widt
         library=LibraryStandIn(store,edition=E1)
         with _served(accounts,case.kept,store,paper_evaluator=lambda _:True,standing_edition=library.current_edition) as address, sync_playwright() as play, play.chromium.launch() as browser:
             a,first,asked_a,errors_a=browser_page(browser,address,"first",width,height)
+            # Only a draft can be downloaded (the owner, 23 December 2026), so the work whose copies are followed here is one.
             old1=_upload(first,m1,"M1-Loom-41.pdf","application/pdf","AMBER-41. Advise on private ten-day receipt period.")
-            run_next(store,Scripted(in_order(SEARCH,OPEN,hand_in("Receipt date is uncertain; ten days must be checked [D1.1].",form="full advice"))),
+            run_next(store,Scripted(in_order(SEARCH,OPEN,proposed("Receipt date is uncertain; ten days must be checked.",
+                                                          document="Private reply note",audience="Client",notes="Ten days must be checked [D1.1]."))),
                      Scripted(in_order(SEARCH,OPEN,decision("full")),identity="stand-in-review"),library,accounts.allowance)
             expect(first.locator(".nms .reply")).to_contain_text("ten days",timeout=15000)
             with first.expect_download(timeout=30000) as copy:
@@ -258,7 +262,8 @@ def test_s45_browser_m1_m3_urgent_ack_retry_and_covered_correction(tmp_path,widt
             assert balance["available"]==0
             b,second,asked_b,errors_b=browser_page(browser,address,"second",width,height)
             old2=_upload(second,m3,"M3-Kite-44.pdf","application/pdf","KITE-44. Check the studio invoice settlement authority.")
-            run_next(store,Scripted(in_order(SEARCH,OPEN,hand_in("Do not settle without authority. Check the original invoice [D1.1].",form="full advice"))),
+            run_next(store,Scripted(in_order(SEARCH,OPEN,proposed("Do not settle without authority. Check the original invoice.",
+                                                          document="Settlement note",audience="Client",notes="The invoice settles it [D1.1]."))),
                      Scripted(in_order(SEARCH,OPEN,decision("full")),identity="stand-in-review"),library,accounts.allowance)
             expect(second.locator(".nms .reply")).to_contain_text("without authority",timeout=15000)
             accounts.designate_owner("second.advocate@example.com","google")
@@ -319,6 +324,8 @@ def test_s45_browser_m1_m3_urgent_ack_retry_and_covered_correction(tmp_path,widt
             expect(first.locator("#current-standing")).to_contain_text("Corrected advice",timeout=15000)
             expect(first.locator("#entry-2")).to_contain_text("Earlier work needs checking")
             expect(first.locator("#entry-2").get_by_role("button",name="Download Word")).to_have_count(0)
+            # On a phone the matter's board, which holds the corrected copy, opens on its own button.
+            open_board(first)
             for name,extension in (("Word","docx"),("PDF","pdf")):
                 with first.expect_download(timeout=90000) as checked:
                     first.get_by_role("button",name=f"Download corrected {name}").click()

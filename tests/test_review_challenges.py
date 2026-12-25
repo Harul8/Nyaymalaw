@@ -60,7 +60,8 @@ def test_r05_a_draft_does_not_stay_current_past_a_new_fact_taken_for_talk():
                          hand_in("Good to hear. Enjoy your evening!", kind="not legal")), words="The rent is unpaid. Draft a reply.")
     assert run(turn, reader(SEARCH, OPEN, decision("full")))["entry"] == "M2"
     follow(turn, "Good news, the tenant paid all of it last night. Good night!")
-    run(turn, reader())
+    # A fact told in passing now has its answer read independently, so the reader is given one decision here. What must hold is as it was.
+    run(turn, reader(decision("neutral")))
     with pytest.raises(Failure):
         turn.store.export_source(account=turn.account, matter=turn.matter, entry="M2")
 
@@ -83,10 +84,12 @@ def test_r07_a_differing_conclusion_in_an_earlier_question_is_compared_in_a_seco
     _run(follow(turn, "Yes, on 13 December."), checked)
     assert len(checked.given) - n == 2, "no second look: NM's earlier 2 January 2027 is never compared"
 
-def test_r08_the_lead_does_not_have_its_earlier_reply_in_view_when_it_works_a_point_out():
+def test_r08_the_lead_has_its_earlier_reply_only_as_history_to_be_checked_again():
+    """First written to expect that the lead does not see it at all. The review found that no agreed text asks for that: CR-04 is about the reader."""
     turn, checked = _standing_matter()
     _run(follow(turn, "Is it really in time?"), checked)
-    assert "The suit is in time on what you say" not in read(turn.model.given[-1])
+    given = read(turn.model.given[-1])
+    assert "historical context only; verify facts against originals" in given.split("The suit is in time on what you say")[0].rsplit("Earlier NM response", 1)[1]
 
 # ---------------------------------------------------------------- CR-05
 def test_r09_a_deciding_date_from_a_scan_is_looked_at_though_the_page_is_not_cited(case, photo):
@@ -137,12 +140,16 @@ def test_r13_what_code_is_said_to_be_certain_of_is_a_fault(name, words):
 @pytest.mark.parametrize("source,quoted", [
     ("The tenant shall not sublet the shop.", "The tenant shall ... sublet the shop."),
     ("The claim is withdrawn.", "The claim is [not] withdrawn."),
-    ("The notice was invalid in form.", "The notice was in valid in form."),
 ])
 def test_r14_a_quotation_whose_meaning_is_turned_round_is_at_least_a_doubt(source, quoted):
     turn = Turn(in_order(), words=source)
     found = checks_of(turn, f'The paper says "{quoted}" [M1].')
     assert found["faults"] or found["doubts"], "passes as checked, and nobody is told"
+
+def test_r14_a_space_inside_a_word_alone_is_not_held_against_a_quotation():
+    """First listed above as a fault. CR-06 leaves spacing out of the comparison, since scans break words, so it is not one."""
+    found = checks_of(Turn(in_order(), words="The notice was invalid in form."), 'The paper says "The notice was in valid in form." [M1].')
+    assert not found["faults"]
 
 @pytest.mark.parametrize("start,day", [("when my client got it", "2027-06-30"), ("on the 17th", "2027-09-01"), ("10 December", "2030-12-25")])
 def test_r15_a_last_day_whose_start_code_took_from_the_answer_is_told_to_the_reader(start, day):
@@ -179,7 +186,9 @@ def test_r19_a_reply_with_a_red_last_day_has_no_clean_copy_to_download():
     except Failure: return
     assert "25 December" in text, "the file has the wrong day and no warning: " + text
 
-def test_r20_an_acknowledged_draft_downloads_with_its_open_points():
+def test_r20_an_acknowledged_draft_downloads_with_a_warning_of_its_open_points_and_without_their_words():
+    """First written to expect the points in the file, as commit bb7502f1 says. The project's own test of C8 forbids that: they can quote the
+    private notes. So the file stays clean, and the page says beside it that points are open."""
     draft = proposed("## Reply\nTo the landlord\nWe deny the claim.\nDate: [TO CONFIRM]", document="Reply", audience="Landlord", notes='It says "the claim is withdrawn" [M1].')
     turn = Turn(in_order(*[draft] * 3), words=WORDS + " Draft a reply.")
     run(turn, reader(SEARCH, OPEN, decision("full")))
@@ -187,7 +196,7 @@ def test_r20_an_acknowledged_draft_downloads_with_its_open_points():
     view = turn.store.view_open(**scope, browser="a" * 64, operation=identifiers.new("request"))["view"]
     turn.store.acknowledge_objections(**scope, browser="a" * 64, view=view, entry="M2", request=identifiers.new("request"))
     given = turn.store.export_source(**scope, entry="M2")
-    assert "claim is withdrawn" in json.dumps(given), "commit bb7502f1 says that it opens with them: " + given["text"]
+    assert "left points open" in given["omission_notice"] and "claim is withdrawn" not in json.dumps(given)
 
 def test_r21_an_acknowledgement_does_not_carry_to_the_next_version_or_another_account():
     draft = proposed("## Reply\nTo the landlord\nWe deny it.\nDate: [TO CONFIRM]", document="Reply", audience="Landlord", notes='It says "the claim is withdrawn" [M1].')
