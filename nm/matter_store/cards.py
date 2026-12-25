@@ -516,6 +516,16 @@ H48 = Card(
 
 _step = required(step_name(), "the step's stable name")
 
+#: CR-19: what NM adds by itself below a reply that gives a last day or rests on held law. It is kept as it was when the reply was made.
+_DAY = written_as("a date written YYYY-MM-DD", r"\d{4}-\d{2}-\d{2}")
+DAYS_LEFT = optional(group(on=required(_DAY, "the day on which the reply was made, in India"), last_days=required(many(group(
+    day=required(_DAY, "the last day"), purpose=required(words(), "what it is for"),
+    left=required(whole_number(-4_000_000, 4_000_000), "how many days were left: 0 where it was that day itself, less where it had passed"))),
+    "the last days that the reply gives, nearest first")), "how many days were left")
+LAW_AS_OF = optional(many(group(named=required(many(words()), "the Acts, or the collection of judgments"),
+                                version=optional(words(), "what the library says of the date of their text, where it says anything"))),
+                     "the date of the text of the held law that the reply rests on")
+
 _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's matters, the latest first, with what to know before opening it.",
         takes={"account": _account, "with_position": optional(yes_or_no(), "include the current opaque list scope")}, gives={
         "matters": required(many(group(
@@ -551,7 +561,8 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
                                  "what the independent reading raised that the reply was shown with, and what code's own checks were still certain of"),
              cites=required(many(group(label=required(label("M", "P", "J", "X", "C", "D", "S"), "the label"),
                                        called=required(words(), "where it points, as it is named to a reader"))),
-                            "what a reply of NM's cites, each once"))), "the entries, in order"),
+                            "what a reply of NM's cites, each once"),
+             days_left=DAYS_LEFT, law_as_of=LAW_AS_OF)), "the entries, in order"),
          "progress": required(many(words()), "what NM has said of its work on the latest turn"),
          "turn": required(one_of(*_STATES), "the latest turn's state"),
          "turn_id": _turn,
@@ -642,7 +653,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=16)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=17)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),
@@ -736,6 +747,15 @@ CHECKED_PROJECTION = optional(group(
     missing=optional(words(), "material missing information"),
 ), "optional draft and changes to the matter board, assessed with the exact response")
 
+# CR-19: NM counts how often each of its own checks objected and what became of it. It holds no words of a matter.
+CHECKS = ("label", "quotation", "translation", "secret", "issue", "last day", "count", "provision", "date")
+#: The lead then changed the point; the independent reading found its place, so that the check was wrong; it stayed as it was; or NM would not show
+#: it, or put it on the board, until it was changed.
+CHANGED, FOUND, STAYED, HELD_BACK = "changed", "found", "stayed", "held back"
+_figure = dict(check=required(one_of(*CHECKS), "which check"), certain=required(yes_or_no(), "whether it was certain, or only in doubt"),
+               outcome=required(one_of(CHANGED, FOUND, STAYED, HELD_BACK), "what became of it"), times=required(whole_number(1), "how often"))
+FIGURES = many(group(**_figure))
+
 _reply_task = Task("Adds the reply and marks the turn done only if the accepted inbox revision has been read.", takes={
         "account": _account, "turn": _turn, "hold": _hold,
         "expected_revision": required(whole_number(), "the last advocate message number read for this answer"),
@@ -745,6 +765,9 @@ _reply_task = Task("Adds the reply and marks the turn done only if the accepted 
         "instructions": required(many(fingerprint()), "the approved versions used"),
         "models": required(many(written_as("a model's name", r"[a-z0-9][a-z0-9.:_-]{0,63}")), "the models used"),
         "library": optional(_library_name, "the library's version, if it was read"),
+        "law": optional(many(group(label=required(label("P", "J"), "a passage of held law that the reply rests on"),
+                                   version=optional(words(), "what the library says of the date of its text"))), "how old that law is (CR-19)"),
+        "figures": optional(FIGURES, "how often NM's own checks objected in this work, and what became of it (CR-19)"),
         "request": _request,
     }, gives={
         "saved": required(one_of("yes", "no"), "no, if the turn was stopped or this worker no longer holds it"),
@@ -953,7 +976,8 @@ H82 = Card("H82","Keep current standing","matter store","turn runner",
      "save_standing": Task("Commit only the independently checked comparison at the same scope.",
       {"account":_account,"turn":_turn,"hold":_hold,"target":required(words(),"actual currently verified publication"),
        "revision":required(whole_number(1),"same input revision"),"words":required(words(),"side notice"),
-       "projection":CHECKED_PROJECTION,"review":required(fingerprint(),"exact independent assessment")},
+       "projection":CHECKED_PROJECTION,"review":required(fingerprint(),"exact independent assessment"),
+       "figures":optional(FIGURES,"how often NM's own checks objected in this work, and what became of it (CR-19)")},
       {"saved":required(one_of("yes","no"),"matched commit"),"receipt":optional(fingerprint(),"exact completed outcome")}),
      "standing_witness": Task("Read exact zero-funded completed result without its content.",
       {"account":_account,"turn":_turn},{"receipt":optional(fingerprint(),"durable completion"),"cancelled":optional(fingerprint(),"exact terminal no earning")})},
@@ -1064,11 +1088,13 @@ H90 = Card(
                                                        "leave it out for a new entry")},
         gives={"put": optional(whole_number(1), "the entry's place among this turn's entries; none where nothing was put up"),
                "source": optional(label("M", "D", "P", "J", "S"), "the source that writes the words, where it is not the one named (CR-06)"),
-               "wrong": optional(words(), "what code is certain is wrong with it, for which nothing was put up")}),
+               "wrong": optional(words(), "what code is certain is wrong with it, for which nothing was put up"),
+               "checks": optional(many(group(check=required(one_of(*CHECKS), "which check"), about=required(words(), "the words it is about"))),
+                                  "each check that objected (CR-19)")}),
      "notes_on_board": Task("This turn's entries put on the board that no independent reading has settled yet, for the next one.",
         takes={"account": _account, "turn": _turn},
         gives={"notes": required(many(BOARD_NOTE), "in the order they were put")})},
-    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=4)
+    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=5)
 
 
 # CR-07 and CR-08 (the owner's word, 24 December 2026): on full work the advocate sees at once what NM has understood, and is asked what only
@@ -1183,4 +1209,14 @@ H93 = Card(
                    read=required(yes_or_no(), "whether it has been read"))), "what was shown, in its order")})},
     failures=ALWAYS, side_effects="An entry that is marked as not yet reviewed, and its reading in line", bound=1)
 
-ALL = (H93,H92,H91,H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)
+# CR-19: how often each of NM's own checks objected, and how often it was right as far as that can be known.
+H94 = Card(
+    "H94", "The figures of NM's own checks", "matter store", "owner console",
+    "Say how often each of NM's own checks objected, and what became of it, in all matters together. The figures belong to no matter.",
+    {"check_figures": Task("The figures, for the owner alone.",
+        takes={"proof": required(fingerprint(), "current owner proof"), "owner_view": required(fingerprint(), "current protected owner view")},
+        gives={"since": optional(_DAY, "the first day counted; none where no check has objected yet"),
+               "figures": required(FIGURES, "by check, those it was certain of first")})},
+    failures=ALWAYS, side_effects="None", bound=1)
+
+ALL = (H94,H93,H92,H91,H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)

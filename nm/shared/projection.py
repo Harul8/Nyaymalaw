@@ -130,6 +130,13 @@ def supplied_law(words: str, projection: dict | None) -> set[str]:
     return {label for point in labels.cited_in(words + "\n\n" + projection_text(projection)) for label in point.cites if label.startswith("S")}
 
 
+def held_law(words: str, projection: dict | None) -> set[str]:
+    """The labels of the library's law that a response rests on: what it and its board cite, and what a last day is counted from."""
+    cited = {label for point in labels.cited_in(words + "\n\n" + projection_text(projection)) for label in point.labels}
+    counted = {one[part]["source"] for one in all_last_days(projection) for part in ("start", "period") if one.get(part)}
+    return {label for label in cited | counted if label.startswith(("P", "J"))}
+
+
 def reads_the_whole(form: str, more: bool, parts: list[dict]) -> bool:
     """Whether this response ends work that the advocate already has in parts: its reading is the one that has all of it together (CR-18). A
     question ends its turn, and not the work."""

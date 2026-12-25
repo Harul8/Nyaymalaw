@@ -39,7 +39,8 @@ def recovered(produced: str, tool: str, given: str, revision: int) -> Answer:
         raise Failure("handover.refused", kind="ResearchReceiptMismatch")
     value = saved["answer"]
     value["labels"] = tuple(value["labels"])
-    value["coverage"] = tuple(tuple(row) for row in value["coverage"])
+    for part in ("coverage", "versions", "objected"):
+        value[part] = tuple(tuple(row) for row in value.get(part, ()))
     for part in ("gaps", "passages", "near", "shown"):
         value[part] = tuple(value.get(part, ()))
     return Answer(**value)

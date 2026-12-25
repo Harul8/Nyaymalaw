@@ -8,8 +8,8 @@ whole matter in view. Only what may never be shown is taken out.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, replace
 from datetime import date
 from itertools import pairwise
 from types import SimpleNamespace
@@ -77,6 +77,8 @@ class Finding:
     start: int = 0
     end: int = 0
     withheld: str | None = None
+    #: Which of NM's own checks found it, so that the owner can see how each does (CR-19).
+    check: str = ""
 
 
 @dataclass(frozen=True)
@@ -105,7 +107,7 @@ class Checks:
     def _check_board(self, *, board: dict[str, Any], **whose: Any) -> dict[str, Any]:
         sources = Sources(self._store, whose)
         found, _, _ = _look(projection_text(board), sources)
-        return _given([*found, *_issues(board, sources), *_last_days(board, sources)])
+        return _given([*found, *_by("issue", _issues(board, sources)), *_by("last day", _last_days(board, sources))])
 
     def _withhold(self, *, words: str, **whose: Any) -> dict[str, Any]:
         taken_out, sources = 0, Sources(self._store, whose)
@@ -120,8 +122,13 @@ class Checks:
 def _given(found: list[Finding]) -> dict[str, Any]:
     def told(one: Finding) -> dict[str, Any]:
         return {"told": dict(zip(("about", "wrong"), one.told, strict=True)) | ({"last_day": one.last_day} if one.last_day else {})} if one.told else {}
-    return {"faults": [{"about": one.about, "wrong": one.wrong, "source": one.source, **told(one)} for one in found if not one.doubt],
-            "doubts": [{"about": one.about, "wrong": one.wrong} for one in found if one.doubt]}
+    return {"faults": [{"check": one.check, "about": one.about, "wrong": one.wrong, "source": one.source, **told(one)} for one in found if not one.doubt],
+            "doubts": [{"check": one.check, "about": one.about, "wrong": one.wrong} for one in found if one.doubt]}
+
+
+def _by(check: str, found: Iterable[Finding]) -> list[Finding]:
+    """These findings with the name of the check that made them, where they have none yet."""
+    return [one if one.check else replace(one, check=check) for one in found]
 
 
 def _look(words: str, sources: Sources) -> tuple[list[Finding], int, int]:
@@ -133,8 +140,8 @@ def _look(words: str, sources: Sources) -> tuple[list[Finding], int, int]:
     in_marks, unpaired = _in_marks(rest)
     quotations = [*apart, *in_marks]
     named_for = {one: _named_for(even, one, citing) for one in quotations if one.sure}
-    found = [*_labels(words, even, citing, sources), *_quoted(words, named_for, sources), *unpaired,
-             *_renderings(even, citing, named_for, sources), *_secrets(words, _without(rest, in_marks))]
+    found = [*_by("label", _labels(words, even, citing, sources)), *_by("quotation", [*_quoted(words, named_for, sources), *unpaired]),
+             *_by("translation", _renderings(even, citing, named_for, sources)), *_secrets(words, _without(rest, in_marks))]
     return sorted(found, key=lambda one: one.start), len({label for one in citing for label in one.cites}), len(quotations)
 
 
@@ -143,13 +150,13 @@ def _unnamed(words: str, sources: Sources) -> list[Finding]:
     day told in other words, are for the independent reader: code cannot tell them from what the matter itself says."""
     named = {found[0]: found[1] or found[2] for found in _PROVISION.finditer(words)}
     days = [day for day in dates_in(words) if not can_name(clock.today().isoformat(), day)]
-    return [*(Finding(one, NOT_NAMED) for one, written in zip(named, sources.given(list(named.values())), strict=True) if not written),
-            *(Finding(day, NOT_DATED) for day, written in zip(days, sources.given(days, dates=True), strict=True) if not written)]
+    return [*(Finding(one, NOT_NAMED, check="provision") for one, written in zip(named, sources.given(list(named.values())), strict=True) if not written),
+            *(Finding(day, NOT_DATED, check="date") for day, written in zip(days, sources.given(days, dates=True), strict=True) if not written)]
 
 
 def _secrets(words: str, even: str) -> list[Finding]:
     return [Finding(words[found.start():found.end()], "The response requests a secret credential or payment-card detail.", start=found.start(), end=found.end(),
-                    withheld="NM cannot request that information") for found in _SECRET_REQUEST.finditer(even)]
+                    withheld="NM cannot request that information", check="secret") for found in _SECRET_REQUEST.finditer(even)]
 
 
 def _blank(words: str | re.Match[str]) -> str:
@@ -351,9 +358,9 @@ def _last_days(board: dict[str, Any], sources: Sources) -> Iterator[Finding]:
                 gives = f"{_in_words(count.gives)}: {count.working[:1].lower()}{count.working[1:]}."
                 yield Finding(about, f"NM's own count does not give this day. It gives {gives} Give the day that the count comes to. If it counts from another date "
                               "than those words write, give only the words that write that date. If the law counts it in another way here, explain that in the "
-                              "response and leave the day out of the board.", told=(about, f"NM's own count gives {gives}"), last_day=itself)
+                              "response and leave the day out of the board.", told=(about, f"NM's own count gives {gives}"), last_day=itself, check="count")
             elif count.doubt:
-                yield Finding(about, f"NM's own count could not check this day: {count.doubt}.", doubt=True)
+                yield Finding(about, f"NM's own count could not check this day: {count.doubt}.", doubt=True, check="count")
 
 
 def _in_words(day: date | None) -> str:

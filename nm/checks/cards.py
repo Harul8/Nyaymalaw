@@ -1,7 +1,7 @@
 """The card code's checks provides (docs/03_design/part-08-checks.md, section 2)."""
 from __future__ import annotations
 
-from nm.matter_store.cards import ALWAYS, CHECKED_PROJECTION
+from nm.matter_store.cards import ALWAYS, CHECKED_PROJECTION, CHECKS
 from nm.shared.cards import (Card, Task, group, identifier, label, many, named_by_label, optional, required, step_name, one_of, whole_number,
                              words, yes_or_no)
 from nm.shared.projection import CHECK_LEFT
@@ -13,7 +13,8 @@ _takes = {
     "revision": optional(whole_number(), "current source revision"),
 }
 _words = {"words": required(words(), "the reply's words")}
-_found = dict(about=required(words(), "the words it is about, as they stand there"),
+_found = dict(check=required(one_of(*CHECKS), "which check found it (CR-19)"),
+              about=required(words(), "the words it is about, as they stand there"),
               wrong=required(words(), "what is wrong, or what code cannot tell, in plain words that a model can act on"))
 #: CR-06: what code is certain of goes to the lead at once, and what it only doubts to the independent reader alone.
 _checked = {
@@ -41,7 +42,7 @@ H24 = Card(
         "words": required(words(), "the reply, with its gaps marked"),
         "withheld": required(whole_number(), "how many points were taken out"),
     })},
-    failures=ALWAYS, side_effects="None", bound=1, version=5)
+    failures=ALWAYS, side_effects="None", bound=1, version=6)
 
 #: A source is often named as a person would, "D2.1, clause 3", or two together. The words copied from it settle which one is meant.
 ORIGINALS = ("M", "D", "P", "J", "S")

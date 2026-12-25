@@ -807,7 +807,7 @@ class Conversation(Turns):
     def _save_reply(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int, words: str, form: str, instructions: list[str],
                     models: list[str], library: str | None = None, name: str | None = None, question: bool = False,
                     checked_supplied: bool = False, projection: dict | None = None, title_receipt: str | None = None, part: dict | None = None,
-                    own: dict | None = None) -> Answer:
+                    own: dict | None = None, law: list[dict] | None = None, figures: list[dict] | None = None) -> Answer:
         if (form == "question") != question:
             raise Failure("handover.refused", kind="QuestionReceiptMissing")
         if not checked_supplied and (form == "draft" or any(label.startswith("S") for point in labels.cited_in(words) for label in point.cites)):
@@ -839,6 +839,9 @@ class Conversation(Turns):
             self._record_changes(db,matter,turn,projection.get("comparison"))
         if form != CONVERSATION:
             self._record_work_provenance(db,matter,number,turn,library,title_receipt,projection,words)
+            self._count_days_left(db, account, matter, number, words)
+            self._date_the_law(db, matter, number, law)
+        self._count_checks(db, figures)
         if title_receipt and name:
             self._name_matter(db, matter, name, number, expected_revision, title_receipt)
         if part:
