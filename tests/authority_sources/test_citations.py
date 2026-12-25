@@ -13,13 +13,13 @@ def keys(said):
 # --------------------------------------------------------------------------------------------- one report, however it is written ---
 
 @pytest.mark.parametrize("written", [
-    ["(1999) 1 SCC 1", "1999 (1) S.C.C. 1", "1999 SCC (1) 1", "[1999] 1 SCC 1", "1999(1)SCC1", "(1999) 1 Supreme Court Cases 1"],
+    ["(1999) 1 SCC 1", "1999 (1) S.C.C. 1", "1999 SCC (1) 1", "[1999] 1 SCC 1", "1999(1)SCC1", "(1999)1SCC1", "(1999) 1SCC 1", "(1999) 1 Supreme Court Cases 1"],
     ["AIR 2004 SC 1950", "AIR2004SC1950", "A.I.R. 2004 S.C. 1950", "AIR 2004 SUPREME COURT 1950", "2004 AIR SC 1950", "air (2004) sc 1950"],
     ["AIRONLINE 2006 SC 309", "AIR ONLINE 2006 SC 309", "AIROnline 2006 Supreme Court 309"],
     ["AIR 1988 AP 14", "AIR 1988 A.P. 14", "AIR 1988 ANDHRA PRADESH 14", "1988 AIR (AP) 14"],
     ["AIR 2005 SCW 77", "2005 AIR SCW 77"],
     ["2007(4)ALD137", "2007 (4) ALD 137", "2007 (4) A.L.D. 137"],
-    ["[1964] 1 SCR 561", "1964 SCR (1) 561", "1964 (1) S.C.R. 561"],
+    ["[1964] 1 SCR 561", "[1964]1SCR561", "1964 SCR (1) 561", "1964 (1) S.C.R. 561"], ["[1964] Supp 1 SCR 561", "[1964]SUPP1SCR561", "1964 Supp (1) SCR 561"],
     ["1993 Supp (3) SCC 575", "1993 SCC Supp (3) 575", "1993 Supp. (3) S.C.C. 575", "1993 (Supp) (3) SCC 575", "1993 Supplementary (3) SCC 575"],
     ["AIR 1993 Supp SC 100", "AIR 1993 SC (Supp) 100", "1993 AIR (Supp) SC 100"],
     ["1999 Cri LJ 45", "1999 Crl.L.J. 45", "1999 Cr.L.J. 45", "1999 Criminal Law Journal 45"],
@@ -39,7 +39,7 @@ def test_two_reports_are_never_taken_for_one(one, other):
 
 
 @pytest.mark.parametrize("said", [
-    "Civil Appeal No. 1234 of 1999", "12 January 1999", "decided on 5 March 1999 at 10", "3 of 1999", "section 420 of 1860", "12.1.1999",
+    "Civil Appeal No. 1234 of 1999", "12 January 1999", "decided on 5 March 1999 at 10", "in 1999 3rd party 12", "3 of 1999", "section 420 of 1860", "12.1.1999",
     *(f"1999 {word} 12" for word in """January February March April May June July August September October November December Jan. Feb. Mar. Apr. Jun. Jul. Aug. Sep. Sept. Oct. Nov.
         Dec. at and by case dated decided in judgment judgement No. Nos. of on order page pages para paras paragraph paragraphs section sections the v. vs. versus with""".split())])
 def test_what_only_has_numbers_in_it_is_no_citation(said):

@@ -13,13 +13,15 @@ from functools import lru_cache
 YEAR = r"(?:18|19|20)\d\d"
 #: A word is read to its end or not at all, so that a long run of letters is not tried in every way it could be cut.
 _WORD = r"(?:[a-z&][a-z&.]*(?![a-z&.])|\([a-z&.\s]+\))"
-_SUPPLEMENT = r"\(?\s*supp?l?(?:ement(?:ary)?)?\b\.?\s*\)?"
+_SUPPLEMENT = r"\(?\s*supp?l?(?:ement(?:ary)?)?(?![a-z])\.?\s*\)?"
 _VOLUME = r"[\[(]\s*\d{1,3}\s*[\])]"
+#: A volume without brackets. The library writes many without a space too: "(1999)1SCC1". Its reporter then has capitals, as "3rd" has not.
+_BARE_VOLUME = r"\d{1,3}(?=\s|(?-i:[A-Z]))"
 #: The reporters that come before their year: "AIR 2004 SC 1950", "JT 1999 (1) SC 100".
 _NAME_FIRST = re.compile(rf"(?<![a-z.])(?P<name>a\.?\s?i\.?\s?r\.?(?:\s*on\s?line)?|j\.?\s?t\.?|i\.?\s?l\.?\s?r\.?)\s*[\[(]?(?P<year>{YEAR})[\])]?\s*"
                          rf"(?P<volume>{_VOLUME}|\d{{1,3}}(?=\s))?\s*(?P<court>(?:{_WORD}\s*){{1,4}})(?P<page>\d{{1,5}})(?![\d/])", re.I)
 #: All the others: "(1999) 1 SCC 1", "2007(4)ALD137", "1991 Supp (2) SCC 40", "1984 AIR 121". The volume may stand before the name or after it.
-_YEAR_FIRST = re.compile(rf"(?<![\w/])[\[(]?(?P<year>{YEAR})[\])]?\s*(?P<before>(?:(?:{_SUPPLEMENT}|{_VOLUME}|\d{{1,3}}(?=\s))\s*){{0,3}})"
+_YEAR_FIRST = re.compile(rf"(?<![\w/])[\[(]?(?P<year>{YEAR})[\])]?\s*(?P<before>(?:(?:{_SUPPLEMENT}|{_VOLUME}|{_BARE_VOLUME})\s*){{0,3}})"
                          rf"(?P<name>(?:{_WORD}\s*){{1,4}}?)(?P<after>(?:(?:{_SUPPLEMENT}|{_VOLUME})\s*){{0,2}})(?P<page>\d{{1,5}})(?![\d/])", re.I)
 #: A database's own number: "MANU/SC/0123/1999".
 _NUMBERED = re.compile(rf"(?<!\w)(?P<name>manu)\s*/\s*(?P<court>[a-z]{{2,4}})\s*/\s*(?P<page>\d{{1,5}})\s*/\s*(?P<year>{YEAR})(?!\w)", re.I)
