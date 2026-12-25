@@ -86,7 +86,8 @@ button:disabled { opacity: .6; cursor: default; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .owner-filter input { font: inherit; min-height: 44px; width: min(100%, 22rem); padding: .4rem .7rem; margin-bottom: .75rem;
   border: 1px solid #8D8670; border-radius: 8px; background: #fff; color: var(--ink); }
-.owner-scroll { overflow-x: auto; border: 1px solid var(--rule-strong); border-radius: 10px; }
+/* What slides sideways in its own box also holds the words that only a screen reader reads: outside it they would widen the page. */
+.owner-scroll { position: relative; overflow-x: auto; border: 1px solid var(--rule-strong); border-radius: 10px; }
 .owner-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .owner-table th, .owner-table td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(--rule); vertical-align: middle; }
 .owner-table thead th { background: var(--shade); color: var(--ink-quiet); font-size: .78rem; letter-spacing: .03em; white-space: nowrap; }
@@ -198,7 +199,7 @@ body.in-folder #send-told, body.in-folder #write-notice, body.in-folder #connect
 .reply li { margin: .3rem 0; }
 .reply li > :is(ul, ol) { margin: .3rem 0; }
 .reply blockquote { margin: 0 0 1rem; padding: .1rem 0 .1rem 1rem; color: var(--ink); }
-.reply .table { margin: 0 0 1rem; overflow-x: auto; }
+.reply .table { position: relative; margin: 0 0 1rem; overflow-x: auto; }
 .reply table { border-collapse: collapse; font-size: .97rem; }
 .reply :is(td, th) { padding: .45rem .7rem; border: 1px solid var(--rule); text-align: left; vertical-align: top; overflow-wrap: normal; }
 .reply th { font-weight: 600; }
