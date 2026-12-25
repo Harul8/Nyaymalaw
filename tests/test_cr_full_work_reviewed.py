@@ -636,7 +636,7 @@ def test_an_issue_whose_name_stands_in_its_labels_place_is_taken_by_that_name():
     """The lead put its account's name for an issue where the board's label belongs. Sent back for it, it left every issue out, twice, and the
     board had none."""
     named = [{**issue(ENDED), "label": ENDED, "name": None}, {**issue(RENT), "label": RENT, "name": ""}]
-    turn = Turn(in_order(full(projection={"issues": named})), words=SAID)
+    turn = Turn(in_order(full(projection={"issues": named}, kind="specific request")), words=SAID)
     assert _run(turn, reader(*passes()))["entry"] == "M2" and len(turn.model.given) == 1
     assert [one["name"] for one in _board(turn)["issues"]] == [ENDED, RENT]
     # The board has them by those names now, so the same names mean the same issues.
@@ -698,4 +698,72 @@ def test_what_waits_for_the_advocate_does_not_keep_the_work_going():
     # Beside work that it does go on with, only that is named as still to come, and the work ends with it.
     turn, checked = Turn(in_order(full(FIRST, still_to_come=awaited + coming(RENT)), full(SECOND, still_to_come=awaited)), words=SAID), reader(*passes(2))
     assert _run(turn, checked)["entry"] == "M3" and len(turn.model.given) == 2
+    assert [words for _, whose, words in said(turn) if whose == "reply"] == [f"{FIRST}\n\n**Still to come:** {RENT}.", SECOND]
+
+
+BOTH = f"{FIRST}\n\n{SECOND}"
+ALONE = "hand in the most pressing issue alone now"
+
+
+def whole(words=BOTH, form="full advice", **more):
+    """The work on both issues in one, as the real AI hands it in."""
+    return full(words, form, **({"projection": {"issues": [issue(ENDED), issue(RENT, priority=2)]}} | more))
+
+
+def test_work_on_more_than_one_issue_that_comes_in_whole_is_asked_for_one_issue_at_a_time_before_anything_is_read():
+    """With the real AI every issue came in one hand-in, so the advocate saw none until all were read (runs of 24 and 25 December 2026)."""
+    turn, checked = Turn(steps(whole(), part(), last()), words=SAID), reader(*passes(2))
+    assert _run(turn, checked)["entry"] == "M3" and told(turn).count(ALONE) == 1
+    asked = turn.model.given[1]["rounds"][-1]["then"]
+    assert len(asked) == 1 and asked[0].startswith("A note from NM, not from the advocate.") and "hand in all of it" not in asked[0]
+    assert [words for _, whose, words in said(turn) if whose == "reply"] == [f"{FIRST}\n\n**Still to come:** {RENT}.", SECOND]
+    assert len([one for one in checked.given if not one["rounds"]]) == 2 and SECOND not in given(checked, 1), "the whole was not read first"
+
+
+def test_issues_that_cannot_be_told_apart_come_in_together_after_all_and_nm_asks_only_once():
+    turn, checked = Turn(steps(whole(), whole()), words=SAID), reader(*passes())
+    assert _run(turn, checked)["entry"] == "M2" and told(turn).count(ALONE) == 1
+    assert said(turn)[-1][2] == BOTH and BOTH in given(checked, 1) and turn.page()["turn"] == "done"
+
+
+@pytest.mark.parametrize("handed", [
+    whole(kind="specific request"),
+    whole(form="question"),
+    whole(projection={"issues": [issue(ENDED), issue(RENT, state="superseded", priority=None)]}),
+    whole(still_to_come=coming(RENT, waits_for="the advocate"), projection={"issues": [issue(ENDED)]}),
+], ids=["a specific request", "a question back", "one issue that still stands", "one issue"])
+def test_nm_asks_for_one_issue_at_a_time_only_in_full_work_on_more_than_one(handed):
+    turn = Turn(steps(handed), words=SAID)
+    try:
+        _run(turn, reader(*passes()))
+    except StopIteration:
+        pass        # what else that hand-in may lack is no matter here: only what the lead is told of it
+    assert ALONE not in json.dumps([one["rounds"] for one in turn.model.given], ensure_ascii=False)
+
+
+def test_what_is_left_of_the_work_is_not_asked_for_in_parts_again():
+    turn = Turn(steps(part(FIRST, RENT, "the costs"), whole(SECOND, projection={"issues": [issue(RENT), issue("The costs", priority=2)]})), words=SAID)
+    assert _run(turn, reader(*passes(2)))["entry"] == "M3" and ALONE not in told(turn)
+
+
+def test_a_message_that_overtook_the_whole_is_the_one_thing_that_the_lead_is_told_of():
+    """The whole is held back for the message already, and has to be worked out with it first."""
+    def writes(call):
+        turn.write("He has now left the shop.")
+        return whole()
+    turn = Turn(steps(writes, part(), last()), words=SAID)
+    assert _run(turn, reader(*passes(2)))["entry"] == "M4"
+    after = "\n".join(turn.model.given[1]["rounds"][-1]["then"])
+    assert "It was held back" in after and ALONE not in after
+
+
+def test_a_turn_that_is_run_again_after_nm_asked_for_one_issue_goes_on_from_there():
+    turn = Turn(steps(whole(), Failure("gateway.provider_refused"), part(), last()), words=SAID)
+    with pytest.raises(Failure):
+        _run(turn, reader())
+    _paused(turn, Failure("gateway.provider_refused"))
+    turn.store.continue_(account=turn.account, matter=turn.matter, request=identifiers.new("request"))
+    turn.claim()
+    checked = reader(*passes(2))
+    assert _run(turn, checked)["entry"] == "M3" and told(turn).count(ALONE) == 1 and len(turn.model.given) == 4
     assert [words for _, whose, words in said(turn) if whose == "reply"] == [f"{FIRST}\n\n**Still to come:** {RENT}.", SECOND]

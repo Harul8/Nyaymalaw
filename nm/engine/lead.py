@@ -44,6 +44,12 @@ GOING_ON = "Going on with the work"
 #: that the advocate had never seen: three times in three, and in none of five with these words (real run of 24 December 2026).
 HELD_BACK = ("The advocate wrote that before what you just handed in could be shown to them. It was held back, and they have none of what it says. Work "
              "what they wrote into it, and hand in the whole again.")
+#: What the lead is told once, where its full work on more than one issue comes in together (CR-09). Its way of working asks for one issue at a
+#: time, and with the real AI every issue came in one, in plainer words too: none of four was a part. Asked this, it gave the most pressing one
+#: alone (real runs of 24 and 25 December 2026). Whether the issues can be told apart stays its own judgment.
+ONE_FIRST = ("This is your work on more than one issue. The advocate sees none of it until all of it has been read independently, and that takes far longer "
+             "than your own work. So hand in the most pressing issue alone now, as you have it here, with its place on the board, and name the others as "
+             "still to come: you hand in each of them after it. Where the issues cannot be told apart, hand in the whole again as it is.")
 #: What the advocate has of the work in hand, before NM has shown or asked anything in it.
 NOTHING_SHOWN: dict[str, Any] = {"shown": [], "unread": [], "parts": []}
 #: How often the lead is asked to put right what code's checks are certain of (part-07, section 6). What stays after that is told to the
@@ -218,7 +224,7 @@ class _Turn:
         # DR-047: the independent readings of this turn's reply, replayed ones included, so that Continue does not renew them; and what
         # the last of them held back, for the next to check.
         readings, earlier = 0, None
-        stalled = False
+        stalled = asked_for_one = False
         for number in itertools.count(start):
             handed_back = self._round(number, line)
             if handed_back is None:
@@ -297,7 +303,12 @@ class _Turn:
                         fields = fields | {"reply": _wording(fields)}
                     else:
                         self._complete(fields)
-                    looked = _Looked() if talk or new else self._look_again(json.dumps([fields["reply"], fields.get("projection")], ensure_ascii=False))
+                    alone = not (talk or new or asked_for_one) and self._comes_together(fields)
+                    if alone:
+                        asked_for_one, line = True, GOING_ON
+                        then.append(self._note(ONE_FIRST, whole=False))
+                    looked = (_Looked() if talk or new or alone else
+                              self._look_again(json.dumps([fields["reply"], fields.get("projection")], ensure_ascii=False)))
                     if looked is None:
                         return ENDED_EARLY
                     again, withdrawn = looked.told, looked.differs
@@ -307,11 +318,12 @@ class _Turn:
                         # corrected it, and they had never seen it (real run of 23 December 2026).
                         then.extend(again)
                         line = CHECKING
-                    checked = self._checked(fields, talk, number) if not new and not again else {"faults": [], "doubts": []}
+                    waits = bool(new or again or alone)
+                    checked = self._checked(fields, talk, number) if not waits else {"faults": [], "doubts": []}
                     if checked is None:
                         return ENDED_EARLY
                     faults = checked["faults"]
-                    if not new and not again and (not faults or corrections == CORRECTIONS):
+                    if not waits and (not faults or corrections == CORRECTIONS):
                         saved = (self._save_conversation(fields["reply"], number) if talk else
                                  self._save(fields, number, checked=checked,
                                             last=corrections == CORRECTIONS or readings == READINGS - 1, reading=readings + 1, earlier=earlier))
@@ -368,17 +380,17 @@ class _Turn:
 
     # ------------------------------------------------------------------------------------------------- what NM itself tells the lead ---
 
-    def _note(self, words: str) -> str:
+    def _note(self, words: str, *, whole: bool = True) -> str:
         """What NM itself tells the lead while it works. It says so, since the lead is given the advocate's own words in the same way, and
-        would otherwise answer the note to the advocate, or tell them what it has put right."""
+        would otherwise answer the note to the advocate, or tell them what it has put right. `whole` where all of the reply is to come again."""
+        again = "So hand in all of it, the reply and whatever goes with it, and let it" if whole else "So let it"
         if self._has["shown"]:
             has = ", ".join(f"[{one}]" for one in self._has["shown"])
             return (f"A note from NM, not from the advocate. They do not see it. Of what you have written since you began this work, they have been shown "
-                    f"only {has}. {words}\n\nWhat you hand in next is the first they read after that. So hand in all of it, the reply and whatever goes with "
-                    "it, and let it neither mention nor correct what they have not seen.")
+                    f"only {has}. {words}\n\nWhat you hand in next is the first they read after that. {again} neither mention nor correct what they have "
+                    "not seen.")
         return ("A note from NM, not from the advocate. They see neither it nor anything you have handed in since their last message. " + words +
-                "\n\nWhat you hand in next is the first they read. So hand in all of it, the reply and whatever goes with it, and let it neither "
-                "mention nor correct what they have not seen.")
+                f"\n\nWhat you hand in next is the first they read. {again} neither mention nor correct what they have not seen.")
 
     def _to_put_right(self, faults: list[dict[str, Any]], suggested: list[dict[str, Any]] | None = None, *, read: bool = False) -> str:
         """What NM's own checks found, or what the independent reading did. The lead puts right what code is certain of (CR-06). On what the reader
@@ -832,6 +844,12 @@ class _Turn:
         if fields["form"] == "question" or self._comparison:
             return []
         return [" ".join(one["what"].split()).rstrip(".") for one in fields.get("still_to_come") or [] if one["waits_for"] == "nothing" and one["what"].strip(" .")]
+
+    def _comes_together(self, fields: dict[str, Any]) -> bool:
+        """CR-09: whether full work on more than one issue has come in whole, with nothing of it shown yet and nothing named as still to come."""
+        issues = (fields.get("projection") or {}).get("issues") or []
+        return (fields.get("kind") == "full work" and fields["form"] not in ("question", "draft") and not self._comparison and not self._has["parts"]
+                and sum(one["state"] == "current" for one in issues) > 1 and not self._still_to_come(fields))
 
     def _look_over(self, words: str, projection: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
         """What code's checks find in a response and in what it puts on the board: the faults they are certain of, and what they doubt."""
