@@ -76,11 +76,15 @@ def printed(data):
 
 
 def pages(data):
+    """The words of each page from top to bottom: its lowest line comes last, whenever the converter wrote it."""
     with closing(pypdfium2.PdfDocument(data)) as document:
         found = []
         for index in range(len(document)):
             with closing(document[index]) as page, closing(page.get_textpage()) as words:
-                found.append(" ".join(words.get_text_range().split()))
+                boxes = [words.get_charbox(place) for place in range(words.count_chars()) if not words.get_text_range(place, 1).isspace()]
+                lowest = min(bottom for _, bottom, _, _ in boxes)
+                edge = max(top for _, bottom, _, top in boxes if bottom < lowest + 4) + 1
+                found.append(" ".join((words.get_text_bounded(bottom=edge) + " " + words.get_text_bounded(top=edge)).split()))
         return found
 
 
