@@ -733,6 +733,7 @@ class Door:
             **({"standing_change":found["standing_change"]} if found.get("standing_change") else {}),
             **({"board_steps":found["board_steps"]} if found.get("board_steps") else {}),
             **({"legal": True} if found.get("legal") else {}), **({"unreviewed": found["unreviewed"]} if found.get("unreviewed") else {}),
+            **({"reading_later": True} if found.get("reading_later") else {}),
             "view": view, "last": found["last"], "revision": found["revision"], "entry_last": found["entry_last"],
             "reset": found["reset"], "progress": found["progress"], "state": found["turn"], "ahead": found["ahead"],
             "control": self._parts.accounts.control_reference(account, matter, found["turn_id"]), "turn_change": found["turn_change"],

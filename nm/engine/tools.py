@@ -98,6 +98,8 @@ class Tools:
         # What is shown, asked, noted or put on the board belongs to the advocate's own work. A comparison after the library has changed says
         # only what has changed (FR-83).
         self.compare_offered = [one.offered for one in self._all.values() if one.card not in (H90, H91, H92)]
+        # A later reading (CR-17) goes by the matter as it stood, so it changes nothing that the advocate's next message may be working with.
+        self.later_offered = [one.offered for one in self._all.values() if one.card not in (H45, H90, H91, H92)]
         self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45, H90, H91, H92)]
 
     def line(self, name: str, given: str) -> str | None:

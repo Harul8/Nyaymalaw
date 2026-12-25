@@ -1,7 +1,7 @@
 """The card the engine provides (docs/03_design/part-07-engine.md, section 3), and what the lead hands in."""
 from __future__ import annotations
 
-from nm.matter_store.cards import CHECKED_PROJECTION, FORMS
+from nm.matter_store.cards import CHECKED_PROJECTION, FORMS, QUESTIONS
 from nm.shared.cards import Card, Task, group, identifier, label, many, one_of, optional, required, whole_number, words
 
 H15 = Card(
@@ -24,6 +24,9 @@ H15 = Card(
 NOT_LEGAL_WORK = ("not legal", "cannot tell if legal")
 KINDS = (*NOT_LEGAL_WORK, "specific request", "full work", "nothing asked yet")
 
+#: What a reply can hold that has to be read independently before it is shown (FR-25, CR-17).
+HOLDS = ("law", "a time limit", "advice")
+
 #: What the lead hands in. The drafts, the disputes, the last days and the rest of the card join it with the slices that use them.
 HAND_IN = {
     "kind": optional(one_of(*KINDS), "What the advocate has newly sent, as you judge it from the whole conversation and its papers. Always say "
@@ -39,6 +42,9 @@ HAND_IN = {
                                      "there. Null when there is nothing of the kind."),
     "reply": required(words(), "Your reply to the advocate, in your own words."),
     "form": required(one_of(*FORMS), "What kind of reply it is."),
+    # CR-17: what a reply says decides how it is checked, not what it is called.
+    "holds": optional(many(one_of(*HOLDS)), "What the reply holds of these; an empty list where it holds none of them."),
+    "questions": optional(QUESTIONS, "What you ask the advocate with the reply, each by itself."),
     "still_to_come": optional(many(group(what=required(words(), "in a few words"),
                                          waits_for=required(one_of("nothing", "the advocate"), "the advocate, where a paper or an answer from them must come first"))),
                               "On full work with more than one issue, when this reply is one part of it: what you will still hand in. NM checks this part, has it "

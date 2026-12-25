@@ -302,9 +302,10 @@ class Shared:
 
     @staticmethod
     def _ahead(db: sqlite3.Connection, turn: str) -> int:
+        """How many turns wait before this one. A later reading (CR-17) has a place of its own, and nothing waits for it."""
         return db.execute("SELECT count(*) FROM turn AS other "
                           "JOIN matter ON matter.id = other.matter AND matter.account = other.account "
                           "CROSS JOIN turn AS this WHERE this.id = ? AND other.state = 'waiting' "
-                          "AND matter.state <> 'deleted' AND other.in_line < this.in_line "
+                          "AND matter.state <> 'deleted' AND other.in_line < this.in_line AND other.id NOT IN (SELECT turn FROM later_reading) "
                           "AND NOT EXISTS (SELECT 1 FROM deletion_intent d WHERE d.matter=matter.id AND d.phase='prepared' AND d.expires>?)",
                           (turn, moment_now())).fetchone()[0]

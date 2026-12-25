@@ -45,6 +45,8 @@ SHOWN_UNREAD = ("While the lead worked, the advocate was shown this and told tha
                 "the messages and papers alone, and to state no law and work out no last day, so check any that it has. It stays as it is in the "
                 "conversation, so whatever is wrong in it, or no longer stands, has to be put right in the response, in plain words that say so. Object "
                 "where the response does not do that.")
+#: CR-17: told to the reader where the advocate has the response already.
+SHOWN_ALREADY = "The advocate already has this response. It was shown to them before any independent reading, marked as not yet reviewed."
 #: CR-09 and CR-18: how work that is shown issue by issue is read. Each part is read by itself, and then all of it once more as a whole.
 ONE_PART = ("This response is one part of the work. The lead is still working on: {}. Judge this part as it stands. That the rest is not in it is no fault, "
             "unless this part misleads without it.")
@@ -83,7 +85,7 @@ class IndependentReader:
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
                projection=None, reading=1, earlier=None, comparison=False, still_open=(), doubts=(), found_earlier=(), look_again=None, at_work=(),
-               still_to_come=(), parts=()):
+               still_to_come=(), parts=(), shown=False):
         """`reading` counts this turn's readings, this one included; `earlier` is what the last reading held back, with its objections
         (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them.
 
@@ -96,7 +98,10 @@ class IndependentReader:
         asked in this work that no reading has had before it.
 
         `still_to_come` is what the lead still works on, where the candidate is one part of the work (CR-09). `parts` are those that the advocate
-        already has, as the store gives them. What ends the work is read together with them (CR-18)."""
+        already has, as the store gives them. What ends the work is read together with them (CR-18).
+
+        `shown` is a candidate that the advocate has already (CR-17). It cannot be held back, so this reading is recorded whatever it found, and
+        nothing makes it a full one."""
         # DR-045 (the owner's word, 21 December 2026): a draft is read by its own model (Terra); all other work by Luna at extra high effort.
         setting = self.drafting if form == "draft" and self.drafting is not None else self.setting
         scope = dict(account=account, matter=matter)
@@ -139,6 +144,8 @@ class IndependentReader:
         if before:
             material.append(FIRST_LOOK)
         material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
+        if shown:
+            material.append(SHOWN_ALREADY)
         if re.search(r"\[withheld: (?!protected identity)", candidate):
             material.append(LEFT_OUT)
         the_whole = reads_the_whole(form, bool(still_to_come), parts)
@@ -150,7 +157,7 @@ class IndependentReader:
             asked = [f"[{entry['label']}]" for entry in unread if entry["whose"] == "question"]
             material.append("\n\n".join([SHOWN_UNREAD, *(f"[{entry['label']}]:\n{entry['words']}" for entry in unread if entry["whose"] == "reply"),
                                          *([f"The questions put to them, which stand above: {', '.join(asked)}."] if asked else [])]))
-        in_full = the_whole or read_in_full(form, candidate, projection)
+        in_full = not shown and (the_whole or read_in_full(form, candidate, projection))
         if in_full:
             material.append(IN_FULL)
         for said, found in ((STILL_OPEN, still_open), (IN_DOUBT, doubts), (FOUND_EARLIER, found_earlier)):
@@ -268,8 +275,8 @@ class IndependentReader:
                     raise ValueError
             except (ValueError, TypeError):
                 raise Failure("model.output_did_not_fit", kind="ReviewMissing") from None
-            lacks = [] if holds(decision) and reading < READINGS else reading_lacks(decision["mode"], answered_by, opened, form, candidate, projection,
-                                                                                    whole=the_whole)
+            lacks = [] if shown or holds(decision) and reading < READINGS else reading_lacks(
+                decision["mode"], answered_by, opened, form, candidate, projection, whole=the_whole)
             if lacks and told_again < TOLD_AGAIN:
                 # The store counts no reading that falls short of this. Told only there, the turn paused on a sound reply, and Continue found
                 # the same decision again (real run of 23 December 2026). As with the lead, only a round made in this run counts.
@@ -282,7 +289,7 @@ class IndependentReader:
                 before = []
                 continue
             held = holds(decision)
-            if held and reading < READINGS:
+            if held and reading < READINGS and not shown:
                 return {"findings": decision["findings"], "objections": open_objections(decision)}
             if self.store.open(**scope)["revision"] != revision:
                 return {"stale": "yes"}

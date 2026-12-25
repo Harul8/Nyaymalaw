@@ -255,6 +255,7 @@ def _inventory(db, *, omit_ephemeral=False):
             OR EXISTS (SELECT 1 FROM matters.entry linked WHERE linked.matter=c.matter AND linked.answers=c.question)
             OR NOT EXISTS (SELECT 1 FROM matters.review_assessment proof
                             WHERE proof.matter=c.matter AND proof.turn=e.turn AND proof.revision>=c.answer AND proof.revision<c.reply)
+               AND NOT EXISTS (SELECT 1 FROM matters.later_reading l WHERE l.matter=c.matter AND l.entry=c.reply AND l.receipt IS NULL)
         UNION ALL
         SELECT 1 FROM matters.dispute d
           LEFT JOIN matters.reply r ON (r.matter,r.number)=(d.matter,d.reply)

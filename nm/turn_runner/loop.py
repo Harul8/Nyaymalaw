@@ -13,6 +13,8 @@ from nm.turn_runner.work_in_hand import WorkInHand, in_words
 #: Starting values, from part 6, section 6.
 LOOK_EVERY_SECONDS = 1.0
 TURNS_AT_ONCE = 4
+#: The later readings of what advocates have already (CR-17), beside those turns: none of them takes a place that an advocate waits for.
+READINGS_AT_ONCE = 2
 WAIT_FOR_CALLS_SECONDS = 600.0
 
 
@@ -25,7 +27,7 @@ class Work(NamedTuple):
 class Loop:
     """`next_work` gives the next piece of work, already claimed so that no other worker takes it, or None."""
 
-    def __init__(self, next_work: Callable[[], Work | None], *, say: Callable[[str], None], places: int = TURNS_AT_ONCE,
+    def __init__(self, next_work: Callable[[], Work | None], *, say: Callable[[str], None], places: int = TURNS_AT_ONCE + READINGS_AT_ONCE,
                  look_every: float = LOOK_EVERY_SECONDS, wait_for_calls: float = WAIT_FOR_CALLS_SECONDS,
                  watch: Callable[[], None] | None = None):
         self._next_work, self._say = next_work, say

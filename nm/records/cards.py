@@ -22,7 +22,7 @@ _step = either(
            "H2 paper_start", "H2 paper_part", "H2 paper_finalise", "H2 paper_cancel", "H2 paper_submit",
            "H3 paper_start", "H3 paper_part", "H3 paper_finalise", "H3 paper_cancel", "H3 paper_submit",
            "H2 paper_wait", "H3 paper_wait", "H2 paper_set_start", "H2 paper_set_cancel", "H2 paper_set_submit",
-           "H3 paper_set_start", "H3 paper_set_cancel", "H3 paper_set_submit", "H44 paper_originals", "H45 reread_translation", "H90 put_on_board", "H90 notes_on_board", "H91 show_understanding", "H91 ask_while_working", "H91 already_shown", "H92 keep_account", "H92 account_of_issues", "H3 acknowledge_objections", "H2 acknowledge", "H45 papers_waiting", "H45 paper_waiting_item", "H45 papers_read", "H45 paper_looked",
+           "H3 paper_set_start", "H3 paper_set_cancel", "H3 paper_set_submit", "H44 paper_originals", "H45 reread_translation", "H90 put_on_board", "H90 notes_on_board", "H91 show_understanding", "H91 ask_while_working", "H91 already_shown", "H92 keep_account", "H92 account_of_issues", "H93 show_first", "H93 to_read", "H3 acknowledge_objections", "H2 acknowledge", "H45 papers_waiting", "H45 paper_waiting_item", "H45 papers_read", "H45 paper_looked",
            "H53 paper_dictate", "H3 paper_dictate",
            "H7 paper_pages", "H65 paper_pages",
            "H5 follow", "H7 list", "H7 list_position", "H7 open", "H7 passage", "H7 check_read_view", "H7 status_in_view", "H7 open_in_view",

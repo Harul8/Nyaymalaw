@@ -7,7 +7,7 @@ import re
 import sqlite3
 from collections.abc import Callable
 
-from nm.matter_store.cards import AT_WORK, CONVERSATION, H3, H7, H44, H90, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
+from nm.matter_store.cards import ASKED_AT_WORK, AT_WORK, CONVERSATION, H3, H7, H44, H90, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
 from nm.matter_store.labels import Labels
 from nm.matter_store.shared import Answer, moment_now, refused
 from nm.shared import clock, identifiers
@@ -42,11 +42,12 @@ class Reading(Labels):
         self.put_on_board = self._writes(H90, "put_on_board", self._put_on_board)
         self.notes_on_board = self._reads(H90, "notes_on_board", self._notes_on_board)
 
-    def _conversation(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
+    def _conversation(self, db: sqlite3.Connection, *, account: str, matter: str, stood: str | None = None, without: str | None = None) -> Answer:
         self._owned(db, account, matter)
+        belongs = self._stood(db, account, matter, stood, without)
         resolved = [{"question": f"M{one['question']}", "answer": f"M{one['answer']}"}
-                    for one in db.execute("SELECT question,answer FROM checked_answer WHERE matter=? ORDER BY question", (matter,))]
-        situation = self._situation(db, matter, self._overtaken(db, matter))
+                    for one in db.execute("SELECT question,answer,reply FROM checked_answer WHERE matter=? ORDER BY question", (matter,)) if belongs(one["reply"])]
+        situation = self._situation(db, matter, self._overtaken(db, matter), belongs)
         return {"entries": [{
             "label": f"M{row['number']}", "whose": row["whose"], "at": clock.read(row["at"]),
             "words": self._unlock(row["words"], matter, "entry", row["number"], "words"),
@@ -56,7 +57,7 @@ class Reading(Labels):
             **({"at_work": True} if row["form"] in AT_WORK else {}),
             **({"open": left} if row["whose"] != "message" and (left := self._left_open(self._reading_of(db, matter, row["number"]))) else {}),
         } for row in db.execute("SELECT e.*,r.form,r.projection IS NOT NULL AS structured FROM entry e LEFT JOIN reply r "
-                                "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? ORDER BY e.number", (matter,))],
+                                "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? ORDER BY e.number", (matter,)) if belongs(row["number"])],
                 **({"resolved": resolved} if resolved else {}), **({"situation": situation} if situation else {})}
 
     def _draft_record(self, db, matter, number):
@@ -67,7 +68,7 @@ class Reading(Labels):
         projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection"))
         draft = projection.get("draft")
         words = self._unlock(row["words"], matter, "entry", number, "words")
-        revision = db.execute("SELECT max(number) FROM entry WHERE matter=? AND number<? AND whose='message'", (matter, number)).fetchone()[0]
+        revision = self._made_with(db, matter, number)
         if not draft or not revision or not draft_matches(draft, words):
             raise Failure("handover.refused", kind="DraftMissing")
         key = candidate_fingerprint(self._key, matter, row["turn"], revision, "draft", words, projection)
@@ -126,7 +127,7 @@ class Reading(Labels):
                     "review": proof, **({field: source[field] for field in ("styles", "protection", "omission_notice") if source.get(field)})}
         projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection")) if row["projection"] else None
         original = self._unlock(row["words"], matter, "entry", number, "words")
-        revision = db.execute("SELECT max(number) FROM entry WHERE matter=? AND number<? AND whose='message'", (matter,number)).fetchone()[0]
+        revision = self._made_with(db, matter, number)
         candidate = candidate_fingerprint(self._key, matter, row["turn"], revision, row["form"], original, projection)
         proof = db.execute("SELECT receipt,reader,setting,evidence FROM review_assessment WHERE matter=? AND turn=? AND revision=? AND candidate=? "
                            "ORDER BY at DESC LIMIT 1", (matter,row["turn"],revision,candidate)).fetchone()
@@ -173,10 +174,11 @@ class Reading(Labels):
             text += "\n\nSources\n" + "\n".join(f"[{index}] {names.get(cite['label'], cite['called'])}" for index, cite in enumerate(cites, 1))
         return text
 
-    def _disputes(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
+    def _disputes(self, db: sqlite3.Connection, *, account: str, matter: str, stood: str | None = None) -> Answer:
         self._owned(db, account, matter)
-        rows = db.execute("SELECT * FROM dispute AS one WHERE matter = ? AND version = "
-                          "(SELECT max(version) FROM dispute WHERE matter = one.matter AND number = one.number) ORDER BY number", (matter,))
+        belongs = self._stood(db, account, matter, stood)
+        rows = {row["number"]: row for row in db.execute("SELECT * FROM dispute WHERE matter = ? ORDER BY number, version", (matter,))
+                if not row["reply"] or belongs(row["reply"])}.values()
         return {"disputes": [{
             "label": f"X{row['number']}", "state": row["state"], "reply": f"M{row['reply']}" if row["reply"] else None,
             "name": self._unlock(row["name"], matter, "dispute", row["number"], row["version"], "name"),
@@ -278,9 +280,15 @@ class Reading(Labels):
                 "turn": turn["state"], "code": turn["code"], "ahead": self._ahead(db, turn["id"]) if turn["state"] == "waiting" else 0,
                 "turn_id": turn["id"], "turn_change": turn["change"]}
 
+    @staticmethod
+    def _entries_since(db, matter, after):
+        """What a page that has all up to this change does not have yet: each entry that came since, and each that has been read since (CR-17)."""
+        return db.execute("SELECT * FROM entry WHERE matter=? AND (change>? OR number IN (SELECT entry FROM later_reading WHERE matter=? AND change>?)) "
+                          "ORDER BY number", (matter, after, matter, after)).fetchall()
+
     def _since(self, db, account, matter, after):
         row = self._owned(db, account, matter)
-        entries = db.execute("SELECT * FROM entry WHERE matter = ? AND change > ? ORDER BY number", (matter, after)).fetchall()
+        entries = self._entries_since(db, matter, after)
         status = self._turn_status(db, row, after)
         findings = self._paused_findings(db, matter, status) if status["turn"] == "paused" else None
         return {**status, "name": self._name(db, row), "entries": [self._as_shown(db, matter, one) for one in entries],
@@ -307,9 +315,10 @@ class Reading(Labels):
         reset = after > row["changes"]
         status = self._turn_status(db, row, 0 if reset else after)
         change=db.execute("SELECT max(change) FROM turn WHERE matter=? AND purpose='standing'",(row["id"],)).fetchone()[0]
+        reading = {} if status["turn"] == "done" or not self._later_of(db, status["turn_id"]) else {"reading_later": True}
         steps = db.execute("SELECT count(*) FROM board_pending WHERE matter=?", (row["id"],)).fetchone()[0]
-        unreviewed = self._unreviewed(db, row["id"])
-        return {**status, **({"standing_change":change} if change else {}), **({"board_steps": steps} if steps else {}),
+        unreviewed = self._not_yet_read(db, row["id"])
+        return {**status, **reading, **({"standing_change":change} if change else {}), **({"board_steps": steps} if steps else {}),
                 **({"unreviewed": unreviewed} if unreviewed else {}),
                 **({"legal": True} if self._legal_work(db, row["id"]) else {}), "progress": [self._safe_line(line) for line in status["progress"]],
                 "entry_last": db.execute("SELECT coalesce(max(number),0) FROM entry WHERE matter=?", (row["id"],)).fetchone()[0],
@@ -330,7 +339,8 @@ class Reading(Labels):
     _ENDED_WITH = """WITH RECURSIVE work(ended, unit) AS (
                        SELECT e.number, e.turn FROM entry e JOIN turn t ON t.id=e.turn AND t.state='done'
                        WHERE e.matter=? AND e.whose='reply' AND NOT EXISTS (
-                        SELECT 1 FROM entry later WHERE later.matter=e.matter AND later.turn=e.turn AND later.whose<>'message' AND later.number>e.number)
+                        SELECT 1 FROM entry later JOIN reply l ON l.matter=later.matter AND l.number=later.number AND l.form<>?
+                        WHERE later.matter=e.matter AND later.turn=e.turn AND later.number>e.number)
                        UNION SELECT w.ended, q.turn FROM work w JOIN entry a ON a.turn=w.unit AND a.whose='message'
                        JOIN entry q ON q.matter=a.matter AND q.number=a.answers AND q.whose='question'
                        JOIN reply f ON f.matter=q.matter AND f.number=q.number AND f.form='question')
@@ -338,8 +348,10 @@ class Reading(Labels):
 
     def _later_input(self, db, matter) -> Callable[[int], bool]:
         """Whether the advocate has written something since a reply of NM's that NM has not worked with. A part of the work (CR-09) goes with
-        the reply that ended that work: the whole was read once more with it, and it says what in the part no longer stands."""
-        revision, ended = self._matter_revision(db, matter), {one["number"]: one["ended"] for one in db.execute(self._ENDED_WITH, (matter,))}
+        the reply that ended that work: the whole was read once more with it, and it says what in the part no longer stands. What a later reading
+        (CR-17) had NM say goes with the last message that this reading knew."""
+        revision, ended = self._matter_revision(db, matter), {one["number"]: one["ended"] for one in db.execute(self._ENDED_WITH, (matter, ASKED_AT_WORK))}
+        ended |= {one["entry"]: one["revision"] for one in db.execute("SELECT entry,revision FROM later_reading WHERE matter=? AND round>1", (matter,))}
         return lambda number: ended.get(number, number) < revision
 
     def _overtaken(self, db, matter) -> Callable[[int], bool]:
@@ -347,9 +359,11 @@ class Reading(Labels):
         missing, later = self._earlier_work(db, matter), self._later_input(db, matter)
         return lambda number: missing or later(number)
 
-    def _situation(self, db, matter, overtaken):
+    def _situation(self, db, matter, overtaken, belongs=lambda number: True):
         for one in db.execute("SELECT number,projection FROM reply WHERE matter=? AND projection IS NOT NULL ORDER BY number DESC",
                               (matter,)):
+            if not belongs(one["number"]):
+                continue
             projection = json.loads(self._unlock(one["projection"], matter, "reply", one["number"], "projection"))
             fields = {name: projection[name] for name in ("stage", "urgent", "next", "missing")
                       if projection.get(name) is not None}
@@ -454,8 +468,7 @@ class Reading(Labels):
     def _open_in_view(self, db, *, account, matter, browser, view, after=0):
         row = self._checked_scope(db, account, matter, browser, view)
         status = self._scoped_status(db, row, after)
-        entries = db.execute("SELECT * FROM entry WHERE matter=? AND change>? ORDER BY number",
-                             (matter, 0 if status["reset"] else after)).fetchall()
+        entries = self._entries_since(db, matter, 0 if status["reset"] else after)
         findings = self._paused_findings(db, matter, status) if status["turn"] == "paused" else None
         return {**status, "name": self._name(db, row), "entries": [self._as_shown(db, matter, one) for one in entries],
                 "board": self._board(db, account, row), **({"findings": findings} if findings else {})}
@@ -493,18 +506,21 @@ class Reading(Labels):
         cites = self._called(self._cited(db, matter, words)) if one["whose"] != "message" else []
         review = (self._review_evidence(db, matter, one["number"], one["turn"], row["form"], words, projection) if row else None) or {}
         points, checks = review.get("objections") or [], review.get("checks")
-        objections = {"points": points, **({"open": True} if review.get("released") else {}), **({"checks": checks} if checks else {}),
+        # CR-17: nothing is taken out of NM before its independent reading. What such a reading raises was never held back for it.
+        later = db.execute("SELECT receipt FROM later_reading WHERE matter=? AND entry=?", (matter, one["number"])).fetchone()
+        unread = later is not None and later["receipt"] is None
+        objections = {"points": points, **({"open": True} if review.get("released") and later is None else {}), **({"checks": checks} if checks else {}),
                       **({"acknowledged": True} if self._acknowledged(db, matter, one["number"]) else {})} if points or checks else None
         return {"label": f"M{one['number']}", "whose": one["whose"], "at": clock.read(one["at"]), "words": words,
                 **({"objections": objections} if objections else {}),
                 "answers": f"M{one['answers']}" if one["answers"] else None,
                 "cites": cites, **({"draft": {"previous": draft.get("previous"), **({"incomplete": True} if draft.get("omissions") else {})}} if draft else {}),
-                **({"export_state": "ready" if outward["mode"] == "same" else outward["mode"]} if outward else {}),
+                **({"export_state": "ready" if outward["mode"] == "same" else outward["mode"]} if outward and not unread else {}),
                 **({"fault_held":True} if fault_held else {})}
 
     def _review_evidence(self, db, matter, number, turn, form, words, projection):
         """The independent reading recorded for a saved reply: what it found, and any objections it was shown with (DR-047)."""
-        revision = db.execute("SELECT max(number) FROM entry WHERE matter=? AND number<? AND whose='message'", (matter, number)).fetchone()[0]
+        revision = self._made_with(db, matter, number)
         if not revision:
             return None
         candidate = candidate_fingerprint(self._key, matter, turn, revision, form, words, projection or None)

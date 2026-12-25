@@ -143,7 +143,7 @@ class Standing(Shared):
 
     def _standing_job(self,db,*,account,turn,hold):
         row=self._owned_turn(db,account,turn)
-        if row["purpose"]!="standing":
+        if row["purpose"]!="standing" or self._later_of(db,turn):
             return None
         work=db.execute("SELECT * FROM standing_work WHERE turn=? AND account=?",(turn,account)).fetchone()
         if (not work or work["state"]!="pending" or not self._holds(row,hold)
@@ -421,3 +421,13 @@ class Standing(Shared):
         raw=json.dumps(packet,sort_keys=True,ensure_ascii=False)
         proof=self._key.fingerprint("work contributors",matter,str(entry),raw)
         db.execute("INSERT INTO work_provenance VALUES (?,?,?,?,?)",(matter,entry,edition or "unestablished",proof,self._lock(raw,matter,entry,"contributors")))
+
+    def _add_reader(self,db,matter,entry,review):
+        """An independent reading that came after a reply was shown (CR-17) is one of its makers as well."""
+        row=db.execute("SELECT contributors FROM work_provenance WHERE matter=? AND entry=?",(matter,entry)).fetchone()
+        proof=db.execute("SELECT reader,setting FROM review_assessment WHERE receipt=?",(review,)).fetchone()
+        packet=json.loads(self._unlock(row["contributors"],matter,entry,"contributors"))
+        packet["contributors"].append({"review":review,"reader":proof["reader"],"setting":proof["setting"]})
+        raw=json.dumps(packet,sort_keys=True,ensure_ascii=False)
+        db.execute("UPDATE work_provenance SET proof=?,contributors=? WHERE matter=? AND entry=?",
+                   (self._key.fingerprint("work contributors",matter,str(entry),raw),self._lock(raw,matter,entry,"contributors"),matter,entry))

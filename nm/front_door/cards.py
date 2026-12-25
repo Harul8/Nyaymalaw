@@ -199,6 +199,7 @@ _status = {
     "board_steps": optional(whole_number(1),"entries put on the board while NM works (DR-047)"),
     "legal": optional(yes_or_no(), "whether NM has taken anything here for legal work; the board and papers show from then on"),
     "unreviewed": H7.tasks["status_in_view"].gives["unreviewed"],
+    "reading_later": H7.tasks["status_in_view"].gives["reading_later"],
     "turn_change": required(whole_number(1), "the observed control position"),
     "ahead": required(whole_number(), "turns waiting ahead"),
     "told": optional(words(), "safe reason for pause"),

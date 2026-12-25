@@ -44,7 +44,7 @@ class Labels(Shared):
         row = self._owned_turn(db, account, turn)
         operation = db.execute("SELECT state FROM step WHERE turn=? AND name=?", (turn, step)).fetchone()
         if (row["matter"] != matter or not self._holds(row, hold) or not step.startswith(turn + "/library/")
-                or not operation or operation["state"] != "started" or self._inbox_revision(db, matter) != expected_revision):
+                or not operation or operation["state"] != "started" or self._goes_by(db, row) != expected_revision):
             raise Failure("handover.refused", kind="InboxChanged")
         wanted = [labels.read(item["anchor"]) for item in ranges]
         if not wanted or len({item.number for item in wanted}) != 1:
@@ -170,7 +170,7 @@ class Labels(Shared):
         operation = db.execute("SELECT state FROM step WHERE turn=? AND name=?", (turn, step)).fetchone()
         if (row["matter"] != matter or not self._holds(row, hold) or not step.startswith(turn + "/")
                 or not operation or operation["state"] != "started"
-                or self._inbox_revision(db, matter) != expected_revision or not trace.strip()):
+                or self._goes_by(db, row) != expected_revision or not trace.strip()):
             raise Failure("handover.refused", kind="InboxChanged")
         identity = "|".join((turn, step, str(expected_revision), "calculation-v1"))
         return self._give_one(db, matter, "calculation-v1", kind="C", document=identity,
@@ -179,7 +179,8 @@ class Labels(Shared):
     def _calculation_current(self, db: sqlite3.Connection, *, account: str, matter: str, turn: str,
                              revision: int, label: str) -> Answer:
         self._owned(db, account, matter)
-        if self._owned_turn(db, account, turn)["matter"] != matter or self._inbox_revision(db, matter) != revision:
+        row = self._owned_turn(db, account, turn)
+        if row["matter"] != matter or self._goes_by(db, row) != revision:
             return {"current": False}
         source = self._stands_for(db, matter, label)
         origin = (source.get("document", "") if source else "").split("|")

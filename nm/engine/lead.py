@@ -6,6 +6,7 @@ its saved answer, and the first one that is not is where the work goes on (part-
 """
 from __future__ import annotations
 
+import copy
 import itertools
 import json
 import re
@@ -30,7 +31,7 @@ from nm.shared import clock, identifiers, labels
 from nm.shared.cards import first_problem, schema_of
 from nm.shared.failures import Failure, seen
 from nm.shared.web_discovery import MODEL_CONTEXT
-from nm.shared.projection import MUST, READINGS, SHOULD, days_as_kept, draft_preview, folder_use_text
+from nm.shared.projection import MUST, READINGS, SHOULD, days_as_kept, draft_preview, folder_use_text, projection_text
 from nm.shared.outward import OMISSION_MARK
 from nm.turn_runner.cards import H49
 
@@ -50,6 +51,12 @@ HELD_BACK = ("The advocate wrote that before what you just handed in could be sh
 ONE_FIRST = ("This is your work on more than one issue. The advocate sees none of it until all of it has been read independently, and that takes far longer "
              "than your own work. So hand in the most pressing issue alone now, as you have it here, with its place on the board, and name the others as "
              "still to come: you hand in each of them after it. Where the issues cannot be told apart, hand in the whole again as it is.")
+#: What the lead is told once, where it asks something and states law, works out a last day or gives advice with it (CR-17).
+ASK_ALONE = ("A question reaches the advocate at once, and what states law, works out a last day or gives advice waits for the independent reading. So put "
+             "what you ask in questions, without any of that, and hand in the rest as your reply.")
+#: What the lead is told where a later reading found something wrong or urgent in what the advocate has already (CR-17).
+SAY_SO = ("The independent reading of [{0}] came after the advocate had it, and found the faults that stand below it. Hand in a message of its own that puts "
+          "them right.")
 #: What the advocate has of the work in hand, before NM has shown or asked anything in it.
 NOTHING_SHOWN: dict[str, Any] = {"shown": [], "unread": [], "parts": []}
 #: How often the lead is asked to put right what code's checks are certain of (part-07, section 6). What stays after that is told to the
@@ -99,7 +106,12 @@ class Engine:
             edition=getattr(library,"current_edition",lambda: None),
             synthetic=getattr(gateway, "synthetic", False), gateway_identity=getattr(gateway,"identity",None),before_model=before_model,
             before_issue=before_issue or before_model, finish_work=finish_work, issue_exclusion=issue_exclusion)
-        self.run_turn = H15.provides("run_turn", lambda **turn: _Turn(self._with, **turn).run())
+        self.run_turn = H15.provides("run_turn", self._run_turn)
+
+    def _run_turn(self, **turn: Any) -> dict[str, Any]:
+        store = self._with.store
+        later = store.to_read(account=turn["account"], turn=turn["turn"], hold=turn["hold"]) if hasattr(store, "to_read") else {}
+        return (_LaterReading(self._with, later, **turn) if later.get("shown") else _Turn(self._with, **turn)).run()
 
 
 def _reading(output: str, page: bool) -> dict[str, str]:
@@ -147,6 +159,10 @@ class _Looked:
     differs: bool = False
     #: Those whose words are now others than the lead had.
     reworded: frozenset[str] = frozenset()
+
+
+#: What the lead is told where NM has asked its question before.
+_ASKED_BEFORE = ("The same question [{}] is already saved. Use its existing answer or leave the unresolved question in place; explain a genuinely new conflict.")
 
 
 class _Turn:
@@ -220,10 +236,14 @@ class _Turn:
         else:
             new = self._inbox(1)
             self._opening = self._view(new)
-        corrections, misfits, line = 0, 0, READING_FIRST
+        return self._work(start, READING_FIRST)
+
+    def _work(self, start: int, line: str | None, readings: int = 0) -> dict[str, Any]:
+        """The lead's rounds from this one on, until something of its is saved."""
+        corrections, misfits = 0, 0
         # DR-047: the independent readings of this turn's reply, replayed ones included, so that Continue does not renew them; and what
         # the last of them held back, for the next to check.
-        readings, earlier = 0, None
+        earlier = None
         stalled = asked_for_one = False
         called: dict[str, str] = {}  # What the lead calls its new issues by labels that the board does not have yet.
         for number in itertools.count(start):
@@ -305,10 +325,11 @@ class _Turn:
                     else:
                         self._by_the_board(fields, called)
                         self._complete(fields)
-                    alone = not (talk or new or asked_for_one) and self._comes_together(fields)
+                    alone = None if talk or new or asked_for_one else (ONE_FIRST if self._comes_together(fields) else
+                                                                       ASK_ALONE if self._asks_with_more(fields) else None)
                     if alone:
                         asked_for_one, line = True, GOING_ON
-                        then.append(self._note(ONE_FIRST, whole=False))
+                        then.append(self._note(alone, whole=False))
                     looked = (_Looked() if talk or new or alone else
                               self._look_again(json.dumps([fields["reply"], fields.get("projection")], ensure_ascii=False)))
                     if looked is None:
@@ -782,15 +803,15 @@ class _Turn:
 
     def _view(self, new: list[dict[str, Any]]) -> list[str]:
         """What the turn begins with: the conversation so far, then what is new (part-07, section 2.2)."""
-        first_new = labels.read(new[0]["label"]).number
+        first_new = labels.read(new[0]["label"]).number if new else None
         conversation = self._store.conversation(**self._whose)
-        prior = [entry for entry in conversation["entries"] if labels.read(entry["label"]).number < first_new]
+        prior = [entry for entry in conversation["entries"] if first_new is None or labels.read(entry["label"]).number < first_new]
         answered = {entry["answers"]: entry["label"] for entry in (*prior, *new)
                     if entry.get("whose", "message") == "message" and entry.get("answers")}
         answered.update({link["question"]: link["answer"] for link in conversation.get("resolved", [])})
         before = [_as_read(_historical(entry, answered), entry) + _left_open(entry) for entry in prior]
         self._originals = originals(self._store, self._whose)
-        self._began = labels.read(new[-1]["label"]).number, self._originals
+        self._began = labels.read(new[-1]["label"]).number if new else self._read_revision, self._originals
         self._prior_title = self._title()
         title = [f"Earlier checked matter title for current reconsideration: {self._prior_title}"] if self._prior_title else []
         account = account_kept(self._store, self._about, self._using.edition())
@@ -821,6 +842,9 @@ class _Turn:
             fields["reply"] += "\n\nSome personal folder items await a fresh assessment and were not used."
         if uses:
             fields["reply"] += "\n\n" + folder_use_text(uses)
+        if fields.get("questions") and self._not_to_show(_asked(fields), _Looked()):
+            # CR-17: what the advocate cannot be asked before a reading is asked in the reply, and read with it.
+            fields["reply"], fields["questions"] = f"{fields['reply']}\n\n{_asked(fields)}", None
         if more := self._still_to_come(fields):
             fields["reply"] += f"\n\n**Still to come:** {'; '.join(more)}."
         beside = fields.get("projection") or {}
@@ -868,6 +892,46 @@ class _Turn:
         issues = (fields.get("projection") or {}).get("issues") or []
         return (fields.get("kind") == "full work" and fields["form"] not in ("question", "draft") and not self._comparison and not self._has["parts"]
                 and sum(one["state"] == "current" for one in issues) > 1 and not self._still_to_come(fields))
+
+    @staticmethod
+    def _asks_with_more(fields: dict[str, Any]) -> bool:
+        """CR-17: whether a question has come in with what waits for a reading, and is not put by itself."""
+        return fields["form"] == "question" and bool(fields.get("holds")) and not fields.get("questions")
+
+    def _may_go_first(self, fields: dict[str, Any], words: str, projection: dict[str, Any] | None, checked: dict[str, list[dict[str, Any]]]) -> bool:
+        """CR-17: whether the advocate may have this before its independent reading, which then follows. The lead says what its reply holds, and
+        one that says nothing of that waits. Code overrules it one way only: a reply waits where code is certain of a fault in it, or finds a
+        provision or a date in it that nothing the advocate sent gives. What else it can be certain of, the store holds to."""
+        if (fields.get("holds") != [] or fields.get("cannot_wait") or self._still_to_come(fields) or self._has["parts"] or checked["faults"]
+                or not self._eligible):
+            return False
+        return not self._using.check(**self._whose, turn=self._turn, revision=self._read_revision, words=words + "\n\n" + projection_text(projection),
+                                     unread=True)["faults"]
+
+    def _show_first(self, fields: dict[str, Any], number: int, common: dict[str, Any], projection: dict[str, Any] | None,
+                    checked: dict[str, list[dict[str, Any]]]) -> dict[str, Any] | None:
+        """Shows the reply now, with what its reader is to be told beside it. None, where the store finds that it has to be read first."""
+        beside = {"research_limits": self._inquiry.limits(), **self._for_the_reader(checked)}
+        with self._issuing():
+            saved = self._store.show_first(**common | {"request": identifiers.new("request"), "step": self._step(number), "projection": projection,
+                                                       "questions": fields.get("questions"), "reopens": fields.get("reopens"),
+                                                       "conflict": fields.get("conflict"), "beside": json.dumps(beside, ensure_ascii=False)})
+        if saved.get("waits"):
+            return None
+        if saved.get("repeat"):
+            return {"saved": "no", "question_hold": _ASKED_BEFORE.format(saved["repeat"])}
+        return self._saved(fields, saved)
+
+    def _ask_at_once(self, fields: dict[str, Any], number: int, common: dict[str, Any]) -> dict[str, Any] | None:
+        """FR-25: a question never waits for work that does. It goes to the advocate now, and the reply behind it once that has been read. None,
+        where the work goes on."""
+        with self._issuing():
+            asked = self._store.ask_while_working(**{name: common[name] for name in ("account", "turn", "hold", "expected_revision", "instructions", "models")},
+                                                  step=identifiers.step_name(self._turn, "library", number, 1), questions=fields["questions"])
+        if asked["saved"] != "yes":
+            return {"saved": "no", **({"stale": "yes"} if asked.get("stale") else {})}
+        self._has = self._shown_by(number)
+        return None
 
     def _look_over(self, words: str, projection: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
         """What code's checks find in a response and in what it puts on the board: the faults they are certain of, and what they doubt."""
@@ -962,6 +1026,12 @@ class _Turn:
             if self._using.validate_step is not None:
                 self._using.validate_step(**self._whose, turn=self._turn, step=self._step(number), job="lead")
             try:
+                if not without_board and self._may_go_first(fields, words, projection, checked):
+                    first = self._show_first(fields, number, {name: one for name, one in common.items() if name != "name"}, projection, checked)
+                    if first:
+                        return first
+                if fields.get("questions") and (ended := self._ask_at_once(fields, number, common)):
+                    return ended
                 reviewed = self._using.reader.assess(**self._whose, turn=self._turn, hold=self._hold, revision=self._read_revision,
                                                      lead_round=number, candidate=words, form=fields["form"],
                                                      lead_models=self._models, may_start=self._may_start, research_limits=limits,
@@ -997,7 +1067,7 @@ class _Turn:
                     with self._issuing():
                         saved = self._store.ask_question(**common, review=reviewed["receipt"], reopens=fields.get("reopens"), conflict=fields.get("conflict"))
                     if saved.get("repeat"):
-                        return {"saved": "no", "question_hold": f"The same question [{saved['repeat']}] is already saved. Use its existing answer or leave the unresolved question in place; explain a genuinely new conflict."}
+                        return {"saved": "no", "question_hold": _ASKED_BEFORE.format(saved["repeat"])}
                 else:
                     with self._issuing():
                         saved = self._store.issue_checked(**common, review=reviewed["receipt"], **({"more": True} if more else {}))
@@ -1017,6 +1087,10 @@ class _Turn:
             raise Failure("gateway.instructions_not_approved", kind="ReviewMissing")
         if more and saved["saved"] == "yes":
             return {"saved": "yes", "more": True}
+        return self._saved(fields, saved)
+
+    def _saved(self, fields: dict[str, Any], saved: dict[str, Any]) -> dict[str, Any]:
+        """What became of a reply. One that the advocate has ends its work, unless it asks them something."""
         if self._using.finish_work and saved["saved"] == "yes" and fields["form"] != "question":
             self._using.finish_work(self._about["account"], self._turn, saved["entry"])
         return {"saved": saved["saved"], "entry": saved.get("entry"), **({"stale": "yes"} if saved.get("stale") else {})}
@@ -1081,6 +1155,79 @@ class _Turn:
         return {"saved":saved["saved"]}
 
 
+class _LaterReading(_Turn):
+    """What the advocate was shown first is read now, and where that finds something wrong or urgent, NM says so in a message of its own, which is
+    read in its turn (CR-17). All of it goes by the matter as it stood when the advocate had the first of it, whatever they have written since."""
+
+    def __init__(self, using: SimpleNamespace, later: dict[str, Any], **turn: Any):
+        super().__init__(using, **turn)
+        self._shown, self._held, self._read_revision = later["shown"], later["held"], later["revision"]
+        # The account of the issues belongs to the work that goes on beside this, which can be changing it now.
+        kept = {name: one for name, one in vars(self._store).items() if name != "account_of_issues"}
+        self._store = SimpleNamespace(**kept | {name: partial(kept[name], stood=self._turn) for name in ("conversation", "disputes", "paper_originals")} |
+                                      {"open": lambda **_: {"revision": self._read_revision}})
+        tools = copy.copy(self._using.tools)
+        tools.offered = tools.later_offered
+        self._using = SimpleNamespace(**vars(self._using) | {"store": self._store, "tools": tools, "reader": self._reads_with(), "finish_work": None})
+
+    def run(self) -> dict[str, Any]:
+        while True:
+            unread, last = next((one for one in self._shown if not one["read"]), None), self._shown[-1]
+            if unread:
+                if not self._read(unread):
+                    return ENDED_EARLY
+            elif self._held < READINGS and any(one["weight"] == MUST for one in last["objections"]):
+                said = self._say_so(last)
+                if said["saved"] != "yes":
+                    return said
+            else:
+                done = self._store.set(**self._about, hold=self._hold, state="done")["done"] == "yes"
+                return {"saved": "yes"} if done else ENDED_EARLY
+            now = self._store.to_read(**self._about, hold=self._hold)
+            self._shown, self._held = now["shown"], now["held"]
+
+    def _reads_with(self, shown: dict[str, Any] | None = None) -> Any:
+        """The independent reader, with the matter as it stood; and without the entry itself, where the advocate has already what it reads."""
+        reader = copy.copy(self._using.reader)
+        reader.store = SimpleNamespace(**vars(self._store) | ({
+            "conversation": partial(self._store.conversation, without=shown["entry"]),
+            "notes_on_board": lambda account, turn: self._store.notes_on_board(account=account, turn=shown["made_in"])} if shown else {}))
+        return reader
+
+    def _read(self, shown: dict[str, Any]) -> bool:
+        """The later reading of one entry. False where the turn may not go on."""
+        return self._reads_with(shown).assess(
+            **self._whose, turn=self._turn, hold=self._hold, revision=self._read_revision, lead_round=shown["round"], candidate=shown["words"],
+            form=shown["form"], lead_models=set(shown["models"]), may_start=self._may_start, projection=shown.get("projection"),
+            at_work=tuple(shown["together"]), shown=True, **json.loads(shown.get("beside") or "{}")) is not None
+
+    def _say_so(self, last: dict[str, Any]) -> dict[str, Any]:
+        """The message of its own that puts right what the reading found."""
+        self._rounds, self._portable, self._resumed, self._told, self._looked = [], [], [], [], set()
+        self._has = self._shown_by(last["round"])
+        self._opening = [*self._view([]), self._note(SAY_SO.format(last["entry"]), whole=False)]
+        return self._work(last["round"] + 1, GOING_ON, self._held)
+
+    def _inbox(self, number: int) -> list[dict[str, Any]]:
+        return []
+
+    def _shown_by(self, number: int) -> dict[str, Any]:
+        return NOTHING_SHOWN | {"shown": [one["entry"] for one in self._shown]}
+
+    def _only_conversation(self, fields: dict[str, Any]) -> bool:
+        return False
+
+    def _comes_together(self, fields: dict[str, Any]) -> bool:
+        return False
+
+    def _still_to_come(self, fields: dict[str, Any]) -> list[str]:
+        return []
+
+    def _save(self, fields: dict[str, Any], number: int, **given: Any) -> dict[str, Any]:
+        """A message of its own is no question, whatever the lead calls it: what it asks stands in it or beside it."""
+        return super()._save(fields | {"form": "short answer"} if fields["form"] == "question" else fields, number, **given)
+
+
 def _pages(words: str) -> set[str]:
     """The pages of papers and parts of recordings that some words name, those in the middle of a run too."""
     return {*PAPER.findall(words), *(label for one in labels.cited_in(words) for label in one.labels if label.startswith("D"))}
@@ -1126,9 +1273,15 @@ def _no_copy(outward: dict[str, Any] | None) -> bool:
 
 
 def _wording(fields: dict[str, Any]) -> str:
-    """All that a hand-in says to the advocate: what cannot wait, its reply, and a draft's own words where the reply leaves them out."""
+    """All that a hand-in says to the advocate: what cannot wait, its reply, a draft's own words where the reply leaves them out, and what it asks."""
     draft = (((fields.get("projection") or {}).get("draft") or {}).get("instrument") or "").strip()
-    return _with_first(fields, fields["reply"] if draft in fields["reply"] else fields["reply"] + "\n\n" + draft)
+    words = fields["reply"] if draft in fields["reply"] else fields["reply"] + "\n\n" + draft
+    return _with_first(fields, "\n\n".join(filter(None, (words, _asked(fields)))))
+
+
+def _asked(fields: dict[str, Any]) -> str:
+    """What a hand-in asks beside its reply, each question with why it matters, as the advocate is shown it."""
+    return "\n\n".join(f"{one['question'].strip()}\n\n{one['why'].strip()}" for one in fields.get("questions") or [])
 
 
 def _with_first(fields: dict[str, Any], words: str) -> str:

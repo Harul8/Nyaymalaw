@@ -358,14 +358,15 @@ class Papers(Shared):
         db.execute("UPDATE paper_intake SET state=?,packet=NULL WHERE id=? AND account=?", (state, paper, account))
         return {"paper": paper, "state": state}
 
-    def _paper_pages(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
+    def _paper_pages(self, db: sqlite3.Connection, *, account: str, matter: str, stood: str | None = None) -> Answer:
         self._owned(db, account, matter)
-        papers = []
+        belongs, papers = self._stood(db, account, matter, stood), []
         for row in db.execute("SELECT id,packet FROM paper_intake WHERE account=? AND matter=? AND state='submitted' ORDER BY order_no",
                               (account, matter)):
             paper = row["id"]
             saved = self._current_paper(row, account, matter)
-            papers.append({"paper": paper, "pages": saved["pages"]})
+            if belongs(saved.get("submitted_revision") or 0):
+                papers.append({"paper": paper, "pages": saved["pages"]})
         waiting=db.execute("SELECT count(*) FROM paper_intake WHERE account=? AND matter=? AND state='waiting'",(account,matter)).fetchone()[0]
         return {"papers":papers,"gaps":self._documentary_gaps(papers),**({"waiting":waiting} if waiting else {})}
 

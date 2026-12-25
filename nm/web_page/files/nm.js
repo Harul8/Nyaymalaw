@@ -181,7 +181,14 @@ function when(moment) {
 }
 
 function showEntry(entry) {
-  if (at(`entry-${entry.number}`)) return;
+  const there = at(`entry-${entry.number}`), raised = entry.objections?.points ?? [];
+  if (there) {
+    // CR-17: what was shown before its independent reading is read afterwards, and what that reading raised is added below it.
+    if (raised.length && !there.querySelector(".objections:not(.checks)")) {
+      there.append(objectionsShown(entry, entry.objections, raised.filter((point) => point.weight === "must fix"), false));
+    }
+    return;
+  }
   const one = made("li", undefined, entry.whose === "message" ? "yours" : "nms");
   one.id = `entry-${entry.number}`;
   const whose = made("p", entry.whose === "message" ? "You" : "NM", "whose");
@@ -352,7 +359,7 @@ function boardWords(words, sources, reply) {
   return held;
 }
 
-function showBoard(board) {
+function showBoard(board, unreviewed) {
   const body = at("board-body");
   body.replaceChildren();
   function section(title, rows, name) {
@@ -383,6 +390,7 @@ function showBoard(board) {
     }
     if (rows.length) {
       if (situation.earlier) stands.append(made("p", "Earlier checked situation; later input needs review.", "quiet"));
+      if (unreviewed.includes(situation.reply)) stands.append(made("p", "Not yet reviewed", "step-mark"));
       const list = made("ul", undefined, "board-situation");
       list.append(...rows);
       stands.append(list);
@@ -591,6 +599,8 @@ function showProgress(news) {
     running: news.progress.at(-1) ?? (page.doing || "NM is at work"),
     paused: `NM has paused. ${news.told ?? ""}`,
     stopped: "NM has stopped",
+    // CR-17: what the advocate has already is being read. Nothing that they write waits for it.
+    ...(news.reading_later && { waiting: "The marked reply will now be read independently", running: "The marked reply is being read independently" }),
   }[news.state];
   page.doing = news.state === "running" ? doing : "";
   page.turnState = news.state;
@@ -607,7 +617,9 @@ function showProgress(news) {
   at("progress").dataset.state = news.state;
   if (!doing) return;
   at("doing").textContent = doing;
-  at("doing-more").textContent = news.state === "stopped" ? "Further messages are saved until work is continued."
+  at("doing-more").textContent = news.reading_later && news.state === "stopped" ? "The marked reply has not been read independently. Continue to have it read."
+    : news.reading_later && news.state !== "paused" ? "You can write to NM meanwhile. If anything in it is wrong, NM says so here."
+    : news.state === "stopped" ? "Further messages are saved until work is continued."
     : news.state === "paused" ? "Write to NM to carry on." : "You can close this page: the reply will be here when you come back.";
   // When NM's independent check held the reply back more often than NM corrects, what it found is shown with the pause.
   const findings = news.state === "paused" ? page.pausedFindings : null;
@@ -737,7 +749,7 @@ function take(news) {
   // (the owner's word, 23 December 2026).
   const begins = !page.legal && Boolean(news.legal);
   page.legal = Boolean(news.legal);
-  if (page.legal) showBoard(news.board); else at("board").hidden = true;
+  if (page.legal) showBoard(news.board, news.unreviewed ?? []); else at("board").hidden = true;
   showBoardColumn();   // at once, because where the page then moves to depends on the width that the board leaves
   if (begins && page.stream) page.papers?.refresh(page.matter);
   page.standingChange = news.standing_change;

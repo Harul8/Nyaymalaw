@@ -20,6 +20,8 @@ _matter = required(identifier("matter"), "the matter")
 _request = required(identifier("request"), "the caller's own number for this request: the same number again changes nothing")
 _turn = required(identifier("turn"), "the turn")
 _hold = required(whole_number(1), "the number of the worker's claim on the turn")
+#: CR-17: what was shown before its reading is read on the matter as it stood then, whatever has come since.
+_stood = optional(identifier("turn"), "a later reading, for the matter as it stood when what it reads was shown")
 TURN_COMMAND = {"account": _account, "matter": _matter, "request": _request,
                 "turn": _turn, "expected_change": required(whole_number(1), "the current turn control position"),
                 "expected_revision": required(whole_number(), "observed inbox revision"),
@@ -389,7 +391,9 @@ H44 = Card(
     "H44", "Read the matter", "matter store", "the engine, code's checks and export",
     "Give the parts that work on a matter what they need to read.",
     # Papers and their pages come with S35; the research ledger with S10; exports with S22.
-    {"paper_originals": PAPER_PAGES, "conversation": Task("Every entry, in order.", takes={"account": _account, "matter": _matter}, gives={
+    {"paper_originals": Task(PAPER_PAGES.does, {**PAPER_PAGES.takes, "stood": _stood}, PAPER_PAGES.gives),
+     "conversation": Task("Every entry, in order.", takes={"account": _account, "matter": _matter, "stood": _stood,
+                                                           "without": optional(label("M"), "one of NM's entries that is itself being read")}, gives={
         "entries": required(many(group(
             label=required(label("M"), "its label"),
             whose=required(one_of("message", "reply", "question"), "the advocate's message, NM's reply, or NM's question"),
@@ -433,14 +437,14 @@ H44 = Card(
                           "omission_notice": optional(words(), "private incomplete-draft notice"),
                           "comparison_scope": optional(many(label("M")), "exact earlier work scope of this comparison")}),
      "disputes": Task("Every dispute as it now is. One that no saved reply has added yet is marked proposed.",
-                      takes={"account": _account, "matter": _matter}, gives={
+                      takes={"account": _account, "matter": _matter, "stood": _stood}, gives={
          "disputes": required(many(group(
              label=required(label("X"), "its label"), name=required(words(), "its name"),
              state=required(one_of("proposed", "current", "removed"), "whether a saved reply has added or removed it"),
              standing=optional(words(), "where it now stands"),
              priority=optional(whole_number(1), "checked priority"),
              reply=optional(label("M"), "the reply that said so"))), "the disputes")})},
-    failures=ALWAYS, side_effects="None", bound=1, version=7)
+    failures=ALWAYS, side_effects="None", bound=1, version=8)
 
 _STATES = ("waiting", "running", "paused", "stopped", "done")
 _a_turn = {
@@ -461,7 +465,8 @@ H48 = Card(
                        takes={"worker": required(identifier("job"), "the worker's own run"),
                               "seconds": required(whole_number(1), "how long the hold lasts"),
                               "places_for_one": required(whole_number(1), "the per-account running limit"),
-                              "places": required(whole_number(1), "the shared running limit")},
+                              "places": required(whole_number(1), "the shared running limit"),
+                              "places_to_read": optional(whole_number(1), "how many later readings can run beside them (CR-17)")},
                        gives={"selected": optional(group(**_a_turn), "the selected turn with its new hold, if any")}),
      "effort": Task("The effort the advocate chose for the lead's work on this turn.", takes={"account": _account, "turn": _turn},
                     gives={"effort": required(one_of("low", "medium", "high"), "how hard the lead reasons")}),
@@ -541,7 +546,8 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
          "standing_change": optional(whole_number(1), "non-content comparison cursor"),
          "board_steps": optional(whole_number(1), "how many entries the lead has put on the board (DR-047)"),
          "unreviewed": optional(many(whole_number(1)), "what NM showed or asked while it worked, by its place, that no reviewed reply has followed "
-                                                       "yet (CR-07, CR-08)"),
+                                                       "yet (CR-07, CR-08), and what it showed before its reading that has not been read since (CR-17)"),
+         "reading_later": optional(yes_or_no(), "whether that turn is the later reading of what the advocate has already (CR-17)"),
          "legal": optional(yes_or_no(), "whether the lead has taken anything here for legal work; the board and papers show from then on"),
          "turn_change": required(whole_number(1), "the observed control position"),
          "code": optional(failure_code(), "why it is paused"),
@@ -622,7 +628,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=13)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=14)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),
@@ -1055,6 +1061,8 @@ _QUESTIONS = many(group(question=required(words(), "one thing, asked as one shor
                         why=required(words(), "in a line, why it matters: what turns on the answer. Put the label of the message or page that raises "
                                               "it after the words, in its square brackets: outside them a label means nothing to the advocate. Where "
                                               "the law raises it, say what the answer would decide, and leave the law for your reply")))
+#: The same, for what the lead hands in with a reply.
+QUESTIONS = _QUESTIONS
 _SHOWN = {"saved": required(one_of("yes", "no"), "no, where nothing was shown"),
           "shown": optional(many(label("M")), "what the advocate now has, in its order"),
           "repeats": optional(many(label("M")), "the questions NM had already asked: they were not asked again"),
@@ -1129,4 +1137,31 @@ H92 = Card(
                "next": required(whole_number(1), "the number of the next new entry")})},
     failures=ALWAYS, side_effects="Versions of NM's own notes on the matter", bound=1)
 
-ALL = (H92,H91,H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)
+# CR-17 (the owner's word, 24 December 2026): what a reply says decides how it is checked. One that states no law, works out no time limit and gives
+# no advice is shown first, and read independently afterwards, by a piece of work that holds nothing back.
+#: The forms that a reply shown before its reading can have.
+SHOWN_FIRST = ("short answer", "chronology", "question")
+H93 = Card(
+    "H93", "Show before the reading", "matter store", "the engine",
+    "Show what may go before its independent reading, marked as not yet reviewed, and have it read afterwards.",
+    {"show_first": Task("Save the reply, end its turn, and put its reading in line. Nothing is saved where code is certain that it has to be read first.",
+        takes={**{name: field for name, field in _reply_task.takes.items() if name != "name"}, "step": _step, "projection": CHECKED_PROJECTION,
+               "reopens": H27.tasks["ask_question"].takes["reopens"], "conflict": H27.tasks["ask_question"].takes["conflict"],
+               "questions": optional(_QUESTIONS, "what the advocate is asked with it, each by itself"),
+               "beside": optional(words(), "what the reader is told beside its words, as the engine gave it")},
+        gives={**H27.tasks["ask_question"].gives, "waits": optional(one_of("yes"), "it has to be read before it is shown")}),
+     "to_read": Task("What one later reading has to read, in its order; nothing, where the turn is no such reading.",
+        takes={"account": _account, "turn": _turn, "hold": _hold},
+        gives={"revision": optional(whole_number(1), "the last message that it was made with"),
+               "held": optional(whole_number(), "how many readings of this turn found something that must be put right, up to the last of these"),
+               "shown": optional(many(group(
+                   entry=required(label("M"), "what was shown"), round=required(whole_number(1), "the round of this turn that reads it"),
+                   made_in=_turn, form=required(one_of(*FORMS), "its form"), words=required(words(), "its words"), projection=CHECKED_PROJECTION,
+                   models=required(many(words()), "the models that made it"), together=required(many(label("M")), "what was shown or asked before "
+                                                                                                               "it, or with it, that is read with it"),
+                   beside=optional(words(), "what the reader is told beside its words"),
+                   objections=optional(many(OBJECTION), "what its reading found, where it has been read"),
+                   read=required(yes_or_no(), "whether it has been read"))), "what was shown, in its order")})},
+    failures=ALWAYS, side_effects="An entry that is marked as not yet reviewed, and its reading in line", bound=1)
+
+ALL = (H93,H92,H91,H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)
