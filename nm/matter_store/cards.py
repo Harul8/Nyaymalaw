@@ -722,12 +722,12 @@ CHECKED_PROJECTION = optional(group(
         last_days=required(many(LAST_DAY), "every last day that now holds for this issue; empty when none does"))), "only issues that need updating"),
     last_days=optional(many(LAST_DAY), "every last day that now holds for the whole matter rather than one issue, given in full; empty when none does"),
     resolutions=optional(many(group(
-        question=required(label("M"), "the label alone, such as M3, of a question NM asked that is still unanswered"),
+        question=required(label("M"), "the label alone, such as M3, of a question NM asked that is still open"),
         answer=required(label("M"), "the label alone of the advocate's later message which answered it"))),
-        "newly answered questions without an explicit answer link; leave empty when NM has asked no question"),
+        "questions that are settled now, also where that message was sent as the answer; leave empty when NM has asked no question"),
     open_questions=optional(many(group(
         question=required(label("M"), "the label alone of a question NM asked"),
-        why=required(one_of(*STAYS_OPEN), "why it stays open: 'go on without it' where the advocate says so"),
+        why=required(one_of(*STAYS_OPEN), "why it stays open"),
         answer=required(label("M"), "the label alone of the advocate's later message that says so"))),
         "NM's earlier questions that the advocate has said something of and that stay open all the same; null when there is none"),
     stage=optional(words(), "current procedural stage and relevant source"),

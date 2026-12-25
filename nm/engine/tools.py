@@ -288,7 +288,7 @@ def _read(asked: dict[str, Any], answer: dict[str, Any]) -> str:
 def _admitted(_: dict[str, Any], answer: dict[str, Any]) -> str:
     if answer["passages"]:
         resolution = answer.get("resolution")
-        link = ([f'The ordinary exact assurance answers the saved warning {resolution["question"]}. Include the question and answer '
+        link = ([f'The exact assurance answers the saved warning {resolution["question"]}. Include the question and answer '
                  f'{resolution["answer"]} link in the checked board projection.'] if resolution else [])
         return "\n\n".join(["Proposed qualification of supplied text. Independent scope approval is required before reliance is published. "
                              "Verify legal effect and later treatment independently.",
