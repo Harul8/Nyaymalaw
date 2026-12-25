@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Any
 
+from nm.shared.projection import dates_named
+
 #: The page reader's own marks for what it could not read, or was not sure of (page_reader.md).
 _MARKS = re.compile(r"\[(?:\?|unreadable)\]")
 _DOUBT = re.compile(r"[ \t]*\[\?\]")
@@ -63,11 +65,23 @@ def compared_page(kept: str, seen: list[dict[str, str]], fresh: str | None = Non
     better = fresh if fresh is not None and _apart(fresh, seen) < apart else None
     now = kept if better is None else better
     known = {part for text in (now, *elsewhere) for part in _parts(text)}
+    # Where the first reading is kept, the look has still to bear it out against the fresh one. A place that the look left out, and that the
+    # two readings have differently, stays in doubt.
+    unsettled = [] if fresh is None or better is not None else [one for one in _changed(kept, fresh) if _apart(one.alone, seen) <= apart]
     return Settled(better, (*(f"{one['what']}: {one['words']} or {one['other']}" for one in seen if one["other"].strip()),
                             *(f"{one['what']}: {one['words']}" for one in _missing(now, seen, broadly=True) if not one["other"].strip()),
                             # The look bears a change out where the first reading, with that change alone, comes closer to it.
                             *(either(*one.shown) for one in _changed(kept, now)
-                              if _apart(one.alone, seen) >= apart or _written_so(one.gone - one.new, one.new - one.gone, known))))
+                              if _apart(one.alone, seen) >= apart or _written_so(one.gone - one.new, one.new - one.gone, known)),
+                            *(either(*one.shown) for one in unsettled)))
+
+
+def shares_a_detail(words: str, page: str, said: Iterable[str] = ()) -> bool:
+    """Whether some words give a date or a large figure that a page writes and the advocate did not write in their own messages: they rest on
+    that page, whether or not they name it."""
+    def details(text):
+        return dates_named(text) | {one for one in _parts(_INSIDE.sub("", text)) if one.isdecimal() and len(one) > 3 and not 1900 <= int(one) <= 2100}
+    return bool((details(words) & details(page)) - set().union(*map(details, said)))
 
 
 def as_typed(reading: str, typed: str) -> str | None:

@@ -10,17 +10,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 
 import pytest
 from docx import Document
 from playwright.sync_api import expect, sync_playwright
 
 from nm.front_door.registration import CAUTION
-from standins.gateway import Scripted, hand_in, in_order
+from standins.gateway import Scripted, in_order
 from standins.library import LibraryStandIn
+from tests.recent_work import open_board
 from tests.test_s11_review import OPEN, SEARCH, decision
 from tests.test_s13_workspace import _upload
 from tests.test_s2_invariants import _outgoing, _screenshot, _served
+from tests.test_s21_drafts import proposed
 from tests.test_s22_export import _declare, inspect
 from tests.test_s28_feedback import browser_page, m3_paper
 from tests.test_s35_intake import _exercise
@@ -34,8 +37,14 @@ DECOY = FIRST
 KITE = "Do not settle without authority. Check the original invoice [D1.1]."
 
 
-def _turn(store, allowance, library, words, reader, form="full advice"):
-    run_next(store, Scripted(in_order(SEARCH, OPEN, hand_in(words, form=form))),
+def _instrument(words):
+    return re.sub(r" \[[DM][0-9.]+\]| The date in earlier NM work M2 no longer applies\.", "", words)
+
+
+def _turn(store, allowance, library, words, reader):
+    """Only a draft can be downloaded (the owner, 23 December 2026), so the work whose copies are followed here is one. What it rests on stands
+    in its notes, which stay in the matter."""
+    run_next(store, Scripted(in_order(SEARCH, OPEN, proposed(_instrument(words), document="Private reply note", audience="Client", notes=words))),
              Scripted(in_order(SEARCH, OPEN, decision("full")), identity=reader), library, allowance)
 
 
@@ -57,10 +66,9 @@ def _words(case, matter):
 
 def _checked_word(page, case, matter, number, filename, words, caution=""):
     text = case.store.export_source(account=case.account, matter=matter, entry=f"M{number}")["text"]
-    # The outward projection uses numbered source references and an explicit
-    # source list. Match both the planted text and the actual published bytes.
-    assert words.replace("[D1.1]", "[1]") in text
-    assert "the advocate's paper 1, page 1" in text
+    # Match both the planted text and the actual published bytes. The sources of a draft are read on the page and are no part of its file.
+    assert _instrument(words) in text and "D1.1" not in text
+    expect(page.locator(f"#entry-{number} .source").filter(has_text="your paper 1, page 1").first).to_be_visible()
     assert inspect(download_one(page, number, "word", filename), text, "word", caution)["inspection"]
 
 
@@ -88,7 +96,7 @@ def test_it31_corrected_deadline_lost_response_declaration_withdrawals_and_decoy
             expect(first.locator("#conversation")).not_to_contain_text(CAUTION)
             checked_followup(first, case, dict(account=case.account, matter=m1_matter),
                              "Correction: the courier record shows receipt on 7 April, not 5 April.", 2)
-            _turn(store, accounts.allowance, library, CORRECTED, "gpt-6.1-terra", form="short answer")
+            _turn(store, accounts.allowance, library, CORRECTED, "gpt-6.1-terra")
             expect(first.locator("#entry-4 .reply")).to_contain_text("17 April", timeout=15000)
             expect(first.locator("#entry-2 .reply")).to_contain_text("15 April")
 
@@ -230,6 +238,8 @@ def test_it31_corrected_deadline_lost_response_declaration_withdrawals_and_decoy
             expect(first.locator("#current-standing")).to_contain_text("Covered correction", timeout=15000)
             expect(first.locator("#entry-2")).to_contain_text("Earlier work needs checking")
             expect(first.locator("#entry-2").get_by_role("button", name="Download Word")).to_have_count(0)
+            # On a phone the matter's board, which holds the corrected copy, opens on its own button.
+            open_board(first)
             with first.expect_download(timeout=90000) as corrected:
                 first.get_by_role("button", name="Download corrected Word").click()
             corrected.value.save_as(tmp_path / "covered.docx")

@@ -18,6 +18,10 @@ from nm.shared.projection import (MUST, all_last_days, candidate_fingerprint, dr
 from nm.shared.outward import clear_projection, omission_note, safe_title
 from nm.shared.wording import writes
 
+#: Said beside the file of a draft that the advocate took out with faults still open.
+STILL_OPEN_BESIDE = "NM's checks left points open on this draft, and the file does not show them. Settle the points below the draft before you send it."
+
+
 class Reading(Labels):
     def __init__(self, database, key):
         super().__init__(database, key)
@@ -119,6 +123,9 @@ class Reading(Labels):
             if fault_proof:
                 key=self._key.fingerprint("fault reissue",key,fault_proof)
                 proof=self._key.fingerprint("current checked reissue",proof,fault_proof)
+            # Its open points can quote the private notes, so they never go into the file, which is meant for others. The advocate is told beside it.
+            if self._shown_with_faults(self._reading_of(db, matter, number)):
+                source["omission_notice"] = " ".join(filter(None, (source.get("omission_notice"), STILL_OPEN_BESIDE)))
             return {"key": key, "text": source["instrument"], "draft": True,
                     "review": proof, **({field: source[field] for field in ("styles", "protection", "omission_notice") if source.get(field)})}
         projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection")) if row["projection"] else None
@@ -141,6 +148,8 @@ class Reading(Labels):
         # DR-047: a reply shown after its last reading downloads with its open objections in it, protected as the reply is. One that code's
         # checks are certain of a fault in has no copy to leave the advocate's hands (CR-06).
         review = json.loads(self._unlock(proof["evidence"], matter, row["turn"], proof["receipt"]))
+        if review.get("checks"):
+            raise Failure("handover.refused", kind="ObjectionsOpen")
         if review.get("released"):
             text = "\n\n".join(filter(None, (objections_text(review.get("objections") or [], True), text)))
             if not clear_projection(protection, projection.get("title"), text):
@@ -561,6 +570,8 @@ class Reading(Labels):
                              "the law counts it in another way here, explain that in your reply.")
             elif count.doubt:
                 doubts.append(f"NM's own count could not check this day: {count.doubt}.")
+            elif count.assumed:
+                doubts.append(f"{count.assumed}.")
         if wrong:
             return {"wrong": " ".join(wrong)}
         kept = [json.loads(self._unlock(one["item"], matter, "board", turn, one["number"]))

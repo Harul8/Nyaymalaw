@@ -14,7 +14,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from typing import Any
 
-from nm.paper_reader.again import Settled, as_typed, compared_page, compared_recording, put_right, read_by_model, spelt
+from nm.paper_reader.again import Settled, as_typed, compared_page, compared_recording, put_right, read_by_model, shares_a_detail, spelt
 from nm.paper_reader.formats import NEEDS_FFMPEG, PAGES, PDF, PICTURE, RATE, LONGEST, SIDE, TEXT, WAV, WORD, Ffmpeg, kind_of, plain_text, \
     text_pages, word_text
 from nm.shared.failures import Failure

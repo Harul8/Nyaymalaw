@@ -55,6 +55,14 @@ class Sources:
             found["overtaken"] = True
         return found
 
+    def messages(self) -> list[str]:
+        """The label of each message of the advocate's, in their order."""
+        found, number = [], 1
+        while one := self[f"M{number}"]:
+            found += [f"M{number}"] if one["points_to"] not in OWN else []
+            number += 1
+        return found
+
     def is_typed(self, label: str) -> bool:
         """Whether its words were typed, by a person or by whoever published them, and are no reading of a picture or a voice."""
         found = self[label]
