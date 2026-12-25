@@ -21,8 +21,8 @@ _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 _RELATION = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 _PROPERTIES = ("author", "last_modified_by", "title", "subject", "category", "comments", "keywords", "identifier", "language", "version", "content_status")
-#: Where a page's own number stands in the words of a footer.
-PAGE = "\ue000"
+#: Where a page's own number, and the number of pages, stand in the words of a header or a footer.
+PAGE, PAGES = "\ue000", "\ue002"
 _FOOTER = "word/footer1.xml"
 _CHANGED = {"word/document.xml", "word/styles.xml", "word/numbering.xml", "word/_rels/document.xml.rels", "[Content_Types].xml"}
 #: NM's plain layout, without the few values that the advocate's approved presentation may set. A change of the layout changes this on purpose.

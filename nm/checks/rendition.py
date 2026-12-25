@@ -15,7 +15,7 @@ import pypdfium2 as pdf
 
 from nm.checks.folder import H76_FOLDER
 from nm.checks.reply import _SECRET_REQUEST, _MARKS, _WITHHELD, _SET_APART, _blank, _in_marks, _without
-from nm.checks.word_file import PAGE, is_right_to_left, read_word
+from nm.checks.word_file import PAGE, PAGES, read_word
 from nm.shared.failures import Failure
 from nm.shared.rendering import nothing_lost, visible_text
 from nm.shared.outward import clear_projection
@@ -59,26 +59,48 @@ def _spelt(tokens):
     return sorted(re.findall(r"[^\W\d_]+|\d+|[^\w\s]|_"," ".join(tokens).translate(_FACING)))
 
 
-def _said(expected, actual):
-    """The words that are left of a page after exactly the expected ones, or a refusal."""
-    for line in _normal_lines(expected):
-        words = line.split()
-        if actual[:len(words)] == words:
-            actual = actual[len(words):]
+def _same(words, line):
+    """How many of a page's words this line takes up, from the first, or None where they are not its words."""
+    expected = line.split()
+    if words[:len(expected)] == expected:
+        return len(expected)
+    # A PDF gives the parts of a line that runs both ways in the order of the page and not of the sentence. Such a line has to have
+    # the same words, whatever their order there. The Word file it was made from had them in their exact order.
+    if not {unicodedata.bidirectional(char) for char in line} & {"R","AL"}:
+        return None
+    length, taken, count = len("".join(expected)), 0, 0
+    while count < length and taken < len(words):
+        count += len(words[taken])
+        taken += 1
+    return taken if count == length and _spelt(words[:taken]) == _spelt(expected) else None
+
+
+def _said(expected, words):
+    """How many of these words exactly the expected ones take up, line by line, or None where they differ."""
+    at = 0
+    for line in expected.split("\n"):
+        taken = _same(words[at:],_normal(line))
+        if taken is None:
+            return None
+        at += taken
+    return at
+
+
+def _without_edge(page, edge, below):
+    """A page without its header or its footer. It is known by its words and by its place, above or below everything else, and not by when
+    the converter wrote it. It has to be there exactly."""
+    if not _normal(edge):
+        return page
+    words = [word for word,_,_ in page]
+    for start in range(len(page)):
+        taken = _said(edge,words[start:])
+        if not taken:
             continue
-        # A PDF gives the parts of a line that runs both ways in the order of the page and not of the sentence. Such a line has to have
-        # the same words, whatever their order there. The Word file it was made from had them in their exact order.
-        ways = {unicodedata.bidirectional(char) for char in line if not char.isspace()}
-        if not ways & {"R","AL"}:
-            raise ValueError("different rendered words")
-        length, taken, count = len("".join(words)), 0, 0
-        while count < length and taken < len(actual):
-            count += len(actual[taken])
-            taken += 1
-        if count != length or _spelt(actual[:taken]) != _spelt(words):
-            raise ValueError("different rendered words")
-        actual = actual[taken:]
-    return actual
+        found, rest = page[start:start+taken], page[:start]+page[start+taken:]
+        if not rest or (max(top for _,_,top in found) <= min(bottom for _,bottom,_ in rest)+1 if below
+                        else min(bottom for _,bottom,_ in found) >= max(top for _,_,top in rest)-1):
+            return rest
+    raise ValueError("different words around the page")
 
 
 def _at_line_ends(words, known):
@@ -88,20 +110,22 @@ def _at_line_ends(words, known):
         yield from [whole] if whole in known else word.replace(_LINE_ENDS," ").split()
 
 
-def _normal_lines(text):
-    return [_normal(line) for line in text.split("\n")]
-
-
-def _body_of(words, footer, number):
-    """A page's words without its footer, which has to stand there exactly once and last."""
-    last = _normal(footer.replace(PAGE,str(number))).split()
-    if words[len(words)-len(last):] != last:
-        raise ValueError("different words around the page")
-    return words[:len(words)-len(last)]
+def _placed(chars):
+    """Each word of a page with where it stands: its lowest and its highest point."""
+    words, current = [], []
+    for char,bottom,top in [*chars,(" ",0,0)]:
+        if not char.isspace():
+            current.append((char,bottom,top))
+        elif current:
+            word = _normal("".join(one for one,_,_ in current))
+            if word:
+                words.append((word,min(low for _,low,_ in current),max(high for _,_,high in current)))
+            current = []
+    return words
 
 
 def _pdf(data, expected, around=None):
-    footer = json.loads(around)["footer"] if around else PAGE
+    around = json.loads(around) if around else {"footer": PAGE}
     if any(marker in data for marker in (b"/JavaScript", b"/Launch", b"/EmbeddedFile", b"/URI", b"/AcroForm")):
         raise ValueError("active content")
     pages = []
@@ -156,13 +180,14 @@ def _pdf(data, expected, around=None):
                 with closing(page.get_textpage()) as text, closing(page.render(scale=1.5, force_bitmap_format=pdf.raw.FPDFBitmap_Gray)) as bitmap:
                     if not bitmap.width or not bitmap.height or not text.count_chars():
                         raise ValueError("unrenderable page")
-                    visible=[]
+                    visible, places = [], []
                     pixels=bytes(bitmap.buffer)
                     for offset in range(text.count_chars()):
                         char = chr(pdf.raw.FPDFText_GetUnicode(text,offset))
                         if char.isspace():
                             if char!=" " or not _duplicate_telugu_space(text,offset,visible):
                                 visible.append(char)
+                                places.append((0,0))
                             continue
                         # A hyphen that ends a line is reported as a mark of its own, and the end of the line after it is not.
                         if char == "\x02" and pdf.raw.FPDFText_IsHyphen(text,offset) == 1:
@@ -200,10 +225,16 @@ def _pdf(data, expected, around=None):
                             visible.append("\u0627")
                         else:
                             visible.append(char)
-                    pages.append("".join(visible))
-    known = set(_normal(expected).split())
-    words = [word for number,page in enumerate(pages,1) for word in _body_of(list(_at_line_ends(_normal(page).split(),known)),footer,number)]
-    if _said(expected,words):
+                        places.append((bottom,top))
+                    pages.append(_placed([(char,*place) for char,place in zip(visible,places,strict=True)]))
+    known, words = set(_normal(expected).split()), []
+    for number,page in enumerate(pages,1):
+        edges = around.get("first",around) if number == 1 else around
+        for name,below in (("footer",True),("header",False)):
+            edge = edges.get(name,"").replace(PAGE,str(number)).replace(PAGES,str(len(pages)))
+            page = _without_edge(page,edge,below)
+        words += _at_line_ends([word for word,_,_ in page],known)
+    if _said(expected,words) != len(words):
         raise ValueError("different rendered words")
 
 
