@@ -33,7 +33,7 @@ class Presentation:
             raise Failure("export.failed")
         text = (caution+"\n" if caution else "")+visible_text(source["text"])
         style = json.dumps(source.get("styles",[]),sort_keys=True,ensure_ascii=False,separators=(",",":"))
-        evidence = ["H76 readback 1",format,source["review"],digest,text,style]
+        evidence = ["H76 readback 2",format,source["review"],digest,text,style]
         if source.get("protection"):
             evidence.append(json.dumps(source["protection"],sort_keys=True,ensure_ascii=False,separators=(",",":")))
         expected = json.dumps(evidence,ensure_ascii=False,separators=(",",":"))

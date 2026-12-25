@@ -11,20 +11,14 @@ import shutil
 import time
 import subprocess
 import threading
-import unicodedata
 from pathlib import Path
 
-from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement
-from docx.shared import Pt
-
 from nm.checks import H76_FOLDER, RenditionCheck
+from nm.export.word import word_bytes
 from nm.matter_store.cards import H44, H47
 from nm.shared.cards import Card, Task, either, fingerprint, identifier, label, one_of, optional, required, words
 from nm.shared.failures import Failure
 from nm.shared import identifiers
-from nm.shared.rendering import paragraphs
 
 H9 = Card("H9", "Render a checked file", "export", "front door",
           "Render locally against the exact currently permitted work and declaration.",
@@ -45,53 +39,6 @@ H9 = Card("H9", "Render a checked file", "export", "front door",
 
 _CONVERSION = threading.Lock()
 _LIMIT = 8 * 1024 * 1024
-
-
-def word_bytes(text, caution, styles):
-    document = Document()
-    for field in ("author","last_modified_by","title","subject","category","comments","keywords","identifier","language","version","content_status"):
-        setattr(document.core_properties, field, "")
-    style = document.styles["Normal"]
-    applied = {}
-    for source in styles:
-        applied.update(source["style"])
-    family = {"Serif": "Times New Roman", "Sans serif": "Arial"}.get(applied.get("font"))
-    if family:
-        style.font.name = family
-    if applied.get("size"):
-        style.font.size = Pt(applied["size"])
-    if applied.get("alignment") == "Justified":
-        style.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-    if applied.get("alignment") == "Left":
-        style.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    if caution:
-        document.add_paragraph(caution).runs[0].bold = True
-    for level, words in paragraphs(text):
-        paragraph = document.add_paragraph(style=f"Heading {level}" if level else None)
-        directions = {unicodedata.bidirectional(char) for char in words}
-        rtl = bool(directions & {"R","AL"})
-        if rtl:
-            paragraph._p.get_or_add_pPr().append(OxmlElement("w:bidi"))
-        # Directional runs retain the exact logical order; neutral figures and
-        # punctuation stay with their adjacent script, never reverse text.
-        chunks = []
-        current = rtl and next((unicodedata.bidirectional(char) in ("R","AL") for char in words
-                                if unicodedata.bidirectional(char) in ("L","R","AL")), False)
-        for char in words:
-            kind = unicodedata.bidirectional(char)
-            direction = kind in ("R","AL") if kind in ("L","R","AL") else current
-            if not chunks or chunks[-1][0] != direction:
-                chunks.append((direction,[char]))
-            else:
-                chunks[-1][1].append(char)
-            current = direction
-        for direction, chunk in chunks:
-            run = paragraph.add_run(''.join(chunk))
-            if direction:
-                run._r.get_or_add_rPr().append(OxmlElement("w:rtl"))
-    output = io.BytesIO()
-    document.save(output)
-    return output.getvalue()
 
 
 def _remove_workspace(folder, root):
@@ -189,20 +136,20 @@ class Export:
             word = word_bytes(text, caution, styles)
         except (OSError, ValueError, TypeError):
             raise Failure("export.failed") from None
-        def checked(data, kind):
+        def checked(data, kind, **around):
             if not data or len(data) > _LIMIT:
                 raise Failure("export.failed" if kind=="word" else "export.pdf_failed")
             encoded = base64.b64encode(data).decode("ascii")
             return encoded, self.inspect(text=text,caution=caution,format=kind,data=encoded,review=source["review"],
                                          style=json.dumps(styles,sort_keys=True,ensure_ascii=False,separators=(",",":")),
-                                         protection=protection)["inspection"]
-        encoded, inspection = checked(word,"word")
-        renderer = "python-docx 1.2.0 / H76 readback 1"
+                                         protection=protection, **around)
+        encoded, found = checked(word,"word")
+        renderer = "python-docx 1.2.0 / H76 readback 2"
         if format == "pdf":
-            encoded, inspection = checked(local_pdf(word,self.converter,self.temporary_root),"pdf")
+            encoded, found = checked(local_pdf(word,self.converter,self.temporary_root),"pdf",around=found["around"])
             renderer += " / LibreOffice 26.8.3.1"
         digest = hashlib.sha256(base64.b64decode(encoded)).hexdigest()
         rendition = self.seal(account=account,matter=matter,entry=entry,projection=source["key"],format=format,
-                              caution=caution,digest=digest,inspection=inspection,renderer=renderer,data=encoded)
+                              caution=caution,digest=digest,inspection=found["inspection"],renderer=renderer,data=encoded)
         return rendition | {"projection":source["key"],"digest":digest,"data":encoded,"format":format,
                             **({"omission_notice": source["omission_notice"]} if source.get("omission_notice") else {})}

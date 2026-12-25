@@ -11,18 +11,15 @@ import zipfile
 from contextlib import closing
 from xml.etree import ElementTree
 
-from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
 import pypdfium2 as pdf
 
 from nm.checks.folder import H76_FOLDER
 from nm.checks.reply import _SECRET_REQUEST, _MARKS, _WITHHELD, _SET_APART, _blank, _in_marks, _without
+from nm.checks.word_file import PAGE, is_right_to_left, read_word
 from nm.shared.failures import Failure
-from nm.shared.rendering import visible_text
+from nm.shared.rendering import nothing_lost, visible_text
 from nm.shared.outward import clear_projection
 
-_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-_FORBIDDEN = {"hyperlink","fldSimple","fldChar","instrText","ins","del","vanish","object","drawing","commentRangeStart","commentRangeEnd","commentReference"}
 _EXTERNAL = re.compile(r"(?:https?://|www\.)", re.I)
 # The pinned Writer UTC renderer may include a trailing apostrophe after Z.
 _CREATION_DATE = re.compile(r"D:[0-9]{14}(?:Z'?|[+-][0-9]{2}'[0-9]{2}')")
@@ -36,75 +33,9 @@ def _normal(text):
     return " ".join(text.split())
 
 
-def _word(data, expected, styles=()):
-    baseline = io.BytesIO()
-    approved = Document()
-    for field in ("author","last_modified_by","title","subject","category","comments","keywords","identifier","language","version","content_status"):
-        setattr(approved.core_properties,field,"")
-    approved.save(baseline)
-    changed = {"word/document.xml","word/styles.xml"}
-    with zipfile.ZipFile(io.BytesIO(data)) as package, zipfile.ZipFile(baseline) as blank:
-        if set(package.namelist()) != set(blank.namelist()) or len(package.namelist()) != len(blank.namelist()):
-            raise ValueError("unexpected content part")
-        for name in package.namelist():
-            if name not in changed and package.read(name) != blank.read(name):
-                raise ValueError("unexpected hidden content")
-            if name.endswith(".rels"):
-                for link in ElementTree.fromstring(package.read(name)):
-                    if link.attrib.get("TargetMode") == "External":
-                        raise ValueError("external relationship")
-        tree = ElementTree.fromstring(package.read("word/document.xml"))
-        body = tree.find(_W+"body")
-        if body is None or any(child.tag not in (_W+"p",_W+"sectPr") for child in body):
-            raise ValueError("unexpected visible structure")
-        allowed = {"p","pPr","pStyle","r","rPr","t","b","bidi","rtl","br","tab"}
-        for paragraph in body.findall(_W+"p"):
-            if any(node.tag.removeprefix(_W) not in allowed or node.tag.removeprefix(_W) in _FORBIDDEN for node in paragraph.iter()):
-                raise ValueError("hidden or active content")
-        original = ElementTree.fromstring(blank.read("word/document.xml")).find(_W+"body").find(_W+"sectPr")
-        if ElementTree.tostring(body.find(_W+"sectPr")) != ElementTree.tostring(original):
-            raise ValueError("unexpected section")
-        style_trees = [ElementTree.fromstring(one.read("word/styles.xml")) for one in (package,blank)]
-        for root in style_trees:
-            normal = next(one for one in root if one.attrib.get(_W+"styleId") == "Normal")
-            for group in list(normal):
-                if group.tag in (_W+"pPr",_W+"rPr"):
-                    for item in list(group):
-                        if item.tag == _W+"rFonts":
-                            if any(name not in (_W+"ascii",_W+"hAnsi") or value not in ("Arial","Times New Roman") for name,value in item.attrib.items()):
-                                raise ValueError("unexpected font")
-                            group.remove(item)
-                        elif item.tag == _W+"sz":
-                            if item.attrib.get(_W+"val") not in {str(2*n) for n in range(10,17)}:
-                                raise ValueError("unexpected font size")
-                            group.remove(item)
-                        elif item.tag == _W+"jc":
-                            if item.attrib.get(_W+"val") not in ("left","both"):
-                                raise ValueError("unexpected alignment")
-                            group.remove(item)
-                    if not len(group):
-                        normal.remove(group)
-        if ElementTree.tostring(style_trees[0]) != ElementTree.tostring(style_trees[1]):
-            raise ValueError("unexpected style")
-    document = Document(io.BytesIO(data))
-    if any(getattr(document.core_properties, field) for field in ("author","last_modified_by","title","subject","category","comments","keywords","identifier","language","version","content_status")):
-        raise ValueError("metadata")
-    if "\n".join(paragraph.text for paragraph in document.paragraphs) != expected:
-        raise ValueError("different visible words")
-    applied = {}
-    for item in styles:
-        applied.update(item["style"])
-    normal = document.styles["Normal"]
-    family = {"Serif":"Times New Roman","Sans serif":"Arial"}.get(applied.get("font"))
-    alignment = {"Left":WD_ALIGN_PARAGRAPH.LEFT,"Justified":WD_ALIGN_PARAGRAPH.JUSTIFY}.get(applied.get("alignment"))
-    size = normal.font.size.pt if normal.font.size else None
-    if (normal.font.name,size,normal.paragraph_format.alignment) != (family,applied.get("size"),alignment):
-        raise ValueError("different approved presentation")
-    for para in document.paragraphs:
-        if any(unicodedata.bidirectional(char) in ("R","AL") for char in para.text):
-            if para._p.find(".//"+_W+"bidi") is None or para._p.find(".//"+_W+"rtl") is None:
-                raise ValueError("direction not preserved")
-
+_LINE_ENDS = "\ue001"
+#: A bracket faces the other way in a line that runs from right to left.
+_FACING = str.maketrans(")]}","([{")
 
 
 def _duplicate_telugu_space(text, offset, visible):
@@ -123,7 +54,54 @@ def _duplicate_telugu_space(text, offset, visible):
             and abs(generated[0]-explicit[2])<0.1 and explicit[0]<explicit[2]
             and explicit[1]<=generated[1]<=explicit[3] and explicit[2]<=glyph[0])
 
-def _pdf(data, expected):
+def _spelt(tokens):
+    """What some words are written with, whatever their order: each group of letters and of figures, and each mark."""
+    return sorted(re.findall(r"[^\W\d_]+|\d+|[^\w\s]|_"," ".join(tokens).translate(_FACING)))
+
+
+def _said(expected, actual):
+    """The words that are left of a page after exactly the expected ones, or a refusal."""
+    for line in _normal_lines(expected):
+        words = line.split()
+        if actual[:len(words)] == words:
+            actual = actual[len(words):]
+            continue
+        # A PDF gives the parts of a line that runs both ways in the order of the page and not of the sentence. Such a line has to have
+        # the same words, whatever their order there. The Word file it was made from had them in their exact order.
+        ways = {unicodedata.bidirectional(char) for char in line if not char.isspace()}
+        if not ways & {"R","AL"}:
+            raise ValueError("different rendered words")
+        length, taken, count = len("".join(words)), 0, 0
+        while count < length and taken < len(actual):
+            count += len(actual[taken])
+            taken += 1
+        if count != length or _spelt(actual[:taken]) != _spelt(words):
+            raise ValueError("different rendered words")
+        actual = actual[taken:]
+    return actual
+
+
+def _at_line_ends(words, known):
+    """Whether a space stood after a hyphen that ended a line is for the draft to say: "cross-examination", but "pre- and post-"."""
+    for word in words:
+        whole = word.replace(_LINE_ENDS,"")
+        yield from [whole] if whole in known else word.replace(_LINE_ENDS," ").split()
+
+
+def _normal_lines(text):
+    return [_normal(line) for line in text.split("\n")]
+
+
+def _body_of(words, footer, number):
+    """A page's words without its footer, which has to stand there exactly once and last."""
+    last = _normal(footer.replace(PAGE,str(number))).split()
+    if words[len(words)-len(last):] != last:
+        raise ValueError("different words around the page")
+    return words[:len(words)-len(last)]
+
+
+def _pdf(data, expected, around=None):
+    footer = json.loads(around)["footer"] if around else PAGE
     if any(marker in data for marker in (b"/JavaScript", b"/Launch", b"/EmbeddedFile", b"/URI", b"/AcroForm")):
         raise ValueError("active content")
     pages = []
@@ -186,6 +164,9 @@ def _pdf(data, expected):
                             if char!=" " or not _duplicate_telugu_space(text,offset,visible):
                                 visible.append(char)
                             continue
+                        # A hyphen that ends a line is reported as a mark of its own, and the end of the line after it is not.
+                        if char == "\x02" and pdf.raw.FPDFText_IsHyphen(text,offset) == 1:
+                            char = "-" + _LINE_ENDS
                         obj = pdf.raw.FPDFText_GetTextObject(text,offset)
                         if not obj or pdf.raw.FPDFTextObj_GetTextRenderMode(obj) != 0:
                             raise ValueError("nonvisible glyph")
@@ -193,16 +174,18 @@ def _pdf(data, expected):
                         if not pdf.raw.FPDFPageObj_GetFillColor(obj,*channels):
                             raise ValueError("unknown glyph appearance")
                         red,green,blue,alpha = (value.value for value in channels)
-                        if alpha != 255 or max(red,green,blue) >= 230:
+                        if alpha != 255 or 0.299*red+0.587*green+0.114*blue >= 200:
                             raise ValueError("hidden glyph")
                         left,bottom,right,top = text.get_charbox(offset)
                         if left < -1 or bottom < -1 or right > width+1 or top > height+1:
                             raise ValueError("clipped text")
                         x,y=int(left*1.5),bitmap.height-int(top*1.5+0.99)
                         end,base=int(right*1.5+0.99),bitmap.height-int(bottom*1.5)
-                        if not (0<=x<end<=bitmap.width and 0<=y<base<=bitmap.height
-                                and any(min(pixels[row*bitmap.stride+x:row*bitmap.stride+end])<230 for row in range(y,base))):
-                            if not (unicodedata.category(char).startswith("M") or char in ("\u200c","\u200d")):
+                        ink=[pixels[row*bitmap.stride+x:row*bitmap.stride+end] for row in range(y,base)] if (
+                            0<=x<end<=bitmap.width and 0<=y<base<=bitmap.height) else []
+                        # On the yellow of a blank the ground itself is not white, so the letter has to be darker than that.
+                        if not ink or min(map(min,ink)) >= (230 if max(map(max,ink))>=230 else 200):
+                            if not (unicodedata.category(char[0]).startswith("M") or char in ("\u200c","\u200d")):
                                 raise ValueError("glyph not rendered")
                         # PDFium can report the two logical letters of one
                         # shaped Urdu lam-alef glyph in visual order. Require
@@ -218,7 +201,9 @@ def _pdf(data, expected):
                         else:
                             visible.append(char)
                     pages.append("".join(visible))
-    if _normal("\n".join(pages)) != _normal(expected):
+    known = set(_normal(expected).split())
+    words = [word for number,page in enumerate(pages,1) for word in _body_of(list(_at_line_ends(_normal(page).split(),known)),footer,number)]
+    if _said(expected,words):
         raise ValueError("different rendered words")
 
 
@@ -226,23 +211,23 @@ class RenditionCheck:
     def __init__(self):
         self.inspect_rendition = H76_FOLDER.provides("inspect_rendition",self._inspect)
 
-    def _inspect(self, *, text,caution,format,data,review,style,protection=None):
+    def _inspect(self, *, text,caution,format,data,review,style,protection=None,around=None):
         expected = (caution+"\n" if caution else "")+visible_text(text)
         try:
             ordinary = _SET_APART.sub(_blank, _WITHHELD.sub(_blank, text.translate(_MARKS)))
             ordinary = _without(ordinary, _in_marks(ordinary)[0])
-            if not review or _SECRET_REQUEST.search(ordinary) or _EXTERNAL.search(text) or not clear_projection(
+            if not review or not nothing_lost(text) or _SECRET_REQUEST.search(ordinary) or _EXTERNAL.search(text) or not clear_projection(
                     json.loads(protection) if protection else [], expected, "draft.docx" if format == "word" else "reply.pdf"):
                 raise ValueError("unsafe projection")
             raw = base64.b64decode(data,validate=True)
             if format == "word":
-                _word(raw,expected,json.loads(style))
+                around = read_word(raw,expected,text,json.loads(style))
             else:
-                _pdf(raw,expected)
+                _pdf(raw,expected,around)
         except (ValueError, TypeError, KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError, pdf.PdfiumError):
             raise Failure("export.failed" if format=="word" else "export.pdf_failed") from None
-        evidence = ["H76 readback 1",format,review,hashlib.sha256(raw).hexdigest(),expected,style]
+        evidence = ["H76 readback 2",format,review,hashlib.sha256(raw).hexdigest(),expected,style]
         if protection:
             evidence.append(protection)
         evidence = json.dumps(evidence,ensure_ascii=False,separators=(",",":"))
-        return {"inspection":hashlib.sha256(evidence.encode("utf-8")).hexdigest()}
+        return {"inspection":hashlib.sha256(evidence.encode("utf-8")).hexdigest(),**({"around":around} if around else {})}
