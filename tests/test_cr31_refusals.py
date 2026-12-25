@@ -405,11 +405,19 @@ def _names(page):
 
 
 def _cancelled(page):
-    """How NM answers the page each time it lets go of an upload. Of a paper that the scan refused NM keeps nothing, so there is none to let
-    go of, and to ask for it would be recorded as someone asking for a paper that is not theirs."""
+    """Waits until the page has let go of so many uploads, and holds that each was there to let go of. Of a paper that the scan refused NM
+    keeps nothing, and to ask for it would be recorded as someone asking for a paper that is not theirs. A test waits before it goes on,
+    because NM holds back an answer that comes when the page has already gone on to another view."""
     answers = []
     page.on("response", lambda answer: answers.append(answer.status) if answer.url.endswith("cancel") else None)
-    return answers
+
+    def let_go(times):
+        for _ in range(400):
+            if len(answers) >= times:
+                break
+            page.wait_for_timeout(50)
+        assert answers == [200] * times
+    return let_go
 
 
 @pytest.mark.browser
@@ -458,12 +466,12 @@ def test_the_page_names_every_refused_paper_and_the_message_can_go_without_them(
         assert _query(case, "SELECT count(*) FROM matter") == _query(case, "SELECT count(*) FROM paper_intake WHERE state='submitted'") == [(1,)]
         # What has gone does not wait in the box of the next matter.
         page.get_by_text("+ New matter").click()
-        expect(page.get_by_role("heading", name="Start a matter")).to_be_visible()
+        expect(page.get_by_role("heading", name="Start a matter")).to_be_visible(timeout=20_000)
         expect(words).to_have_value("")
         assert _names(page) == []
         # A paper's name is the page's own: no request carried it, and nothing NM keeps holds it.
         assert any("/api/papers/part" in one for one in posted) and not any("MAROON" in one for one in posted)
-        _private_absent(tmp_path, "MAROON")
+    _private_absent(tmp_path, "MAROON")  # NM is at rest now. While it saves, Windows lets nobody read its files.
 
 
 @pytest.mark.browser
@@ -472,22 +480,24 @@ def test_a_refused_paper_never_leaves_the_message_box_dead(tmp_path, monkeypatch
     """Matter B: a loan between two traders. The one paper is refused, by each way NM refuses one, and the words then go alone."""
     with _live(tmp_path, monkeypatch) as case, _page(case, monkeypatch, width, height) as page:
         said, words, send = page.locator("#send-told"), page.get_by_label("Write to NM"), page.get_by_role("button", name="Send")
-        cancelled = _cancelled(page)
+        let_go = _cancelled(page)
         words.fill("The loan was repaid in May. What can the lender still claim?")
-        for outcome, data, fact in (("clean", REFUSED["far too long.pdf"][0], "It has 132 pages"),
-                                    ("infected", _pdf("The loan of 5 May.", "Signed."), "The safety scan refused it"),
-                                    ("offline", _pdf("The loan of 6 May.", "Signed."), "The safety scan could not be finished. Try again")):
+        # Let go of are the one that is too long, and the one that could not be scanned.
+        for times, outcome, data, fact in ((1, "clean", REFUSED["far too long.pdf"][0], "It has 132 pages"),
+                                           (1, "infected", _pdf("The loan of 5 May.", "Signed."), "The safety scan refused it"),
+                                           (2, "offline", _pdf("The loan of 6 May.", "Signed."), "The safety scan could not be finished. Try again")):
             case.outcome = outcome
             _attach(page, **{"loan.pdf": data})
             send.click()
             expect(said).to_contain_text("Not taken: “loan.pdf”. " + fact, timeout=20_000)
             expect(said).to_contain_text("Nothing was sent. Your words and papers are still in the box.")
             _nothing_saved(case)
+            let_go(times)
             page.get_by_role("button", name="Remove loan.pdf").click()
         send.click()
         expect(page.locator(".yours .words")).to_have_text(["The loan was repaid in May. What can the lender still claim?"], timeout=20_000)
         assert _query(case, "SELECT count(*) FROM paper_intake WHERE state='submitted'") == [(0,)]
-        assert cancelled == [200, 200]  # the one that is too long, and the one that could not be scanned
+        let_go(2)
 
 
 # One paper and a set of them are submitted by addresses of their own.
@@ -501,15 +511,15 @@ def test_what_stops_a_message_as_it_goes_turns_it_back_whole(tmp_path, monkeypat
     words than NM takes with papers."""
     with _live(tmp_path, monkeypatch) as case, _page(case, monkeypatch, 1280, 900) as page:
         said, words, send = page.locator("#send-told"), page.get_by_label("Write to NM"), page.get_by_role("button", name="Send")
-        cancelled = _cancelled(page)
-        for action, broken, text, fact in (
+        let_go = _cancelled(page)
+        for before, (action, broken, text, fact) in enumerate((
                 (submit, lambda route: (setattr(case, "outcome", "infected"), route.continue_()), WORDS,
                  "The safety scan refused a paper. Use a copy from a source that you trust."),
                 (submit, lambda route: (setattr(case, "outcome", "offline"), route.continue_()), WORDS,
                  "The safety scan could not be finished. Try again in a moment."),
                 ("finalise", lambda route: route.abort(), WORDS, "The connection was interrupted. Try again in a moment."),
                 (submit, lambda route: route.continue_(), "The trader paid the lender on that day too. " * 200,
-                 "Your words are too long to go with papers. Send the papers with a short message, and then the rest.")):
+                 "Your words are too long to go with papers. Send the papers with a short message, and then the rest."))):
             case.outcome = "clean"
             words.fill(text)
             _attach(page, **{name: _pdf("The paper " + name, "Signed.") for name in papers})
@@ -519,6 +529,7 @@ def test_what_stops_a_message_as_it_goes_turns_it_back_whole(tmp_path, monkeypat
             _nothing_saved(case)
             expect(words).to_have_value(text)
             assert _names(page) == papers
+            let_go(before + len(papers) - 1)  # none for the first of all, where it is a paper alone that the scan refused
             for name in papers:
                 page.get_by_role("button", name="Remove " + name).click()
         # The same papers go with fewer words, and of the four attempts before them nothing is kept.
@@ -528,7 +539,7 @@ def test_what_stops_a_message_as_it_goes_turns_it_back_whole(tmp_path, monkeypat
         expect(page.locator(".yours .words")).to_have_text([WORDS], timeout=20_000)
         assert _query(case, "SELECT count(*) FROM matter") == [(1,)]
         assert _query(case, "SELECT count(*) FROM paper_intake WHERE packet IS NOT NULL") == [(len(papers),)]
-        assert cancelled == [200] * (3 if len(papers) == 1 else 4)
+        let_go(3 if len(papers) == 1 else 4)
 
 
 @pytest.mark.browser
@@ -554,10 +565,10 @@ def test_a_paper_refused_in_the_middle_of_a_matter_changes_nothing_in_it(tmp_pat
     with _live(tmp_path, monkeypatch) as case, _page(case, monkeypatch, width, height) as page:
         said, words, send = page.locator("#send-told"), page.get_by_label("Write to NM"), page.get_by_role("button", name="Send")
         _type(page, "Can a notice ending a lease be sent by email?")
-        expect(page.locator(".yours .words")).to_have_count(1)
+        expect(page.locator(".yours .words")).to_have_count(1, timeout=20_000)
         lead = Scripted(in_order(SEARCH, hand_in("A notice sent by email will do [P1].", kind="specific request")))
         Runner(case.store, _engine(case.store, lead, Scripted(in_order(decision("neutral")), identity="stand-in-review")), wait=0).next_work().do()
-        expect(page.locator(".nms .reply")).to_contain_text("sent by email will do")
+        expect(page.locator(".nms .reply")).to_contain_text("sent by email will do", timeout=20_000)
 
         def kept():
             return [_query(case, f"SELECT count(*) FROM {table}") for table in ("matter", "entry", "inbox", "turn")]
