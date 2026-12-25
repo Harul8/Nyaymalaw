@@ -38,9 +38,32 @@ async function readWithRetry(read, current) {
   return null;
 }
 
-// DR-046: a paper may be up to 10 MB, the papers of one message up to 25 MB, and each is sent up in pieces of 512 KiB.
-export const LARGEST_PAPER = 10 * 1024 * 1024, LARGEST_MESSAGE = 25 * 1024 * 1024;
-const PIECE = 512 * 1024;
+// CR-31: what NM takes, as the program gives it with the page: the figures, and the words that tell them. None of them stands here.
+let takes = null;
+
+const quoted = (file) => "“" + file.name + "”";
+const listed = (names) => names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0];
+const refusal = (told) => Object.assign(Error(), { told });
+
+/* Which of these files can go with the message, beside those attached to it already, and what the advocate is told of the rest: each by its
+   name, why, and what can be done. */
+export function fitting(files, attached) {
+  const papers = [...attached], refused = new Map();
+  for (const file of files) {
+    const why = !takes.endings.some(ending => file.name.toLowerCase().endsWith(ending)) ? takes.refused.PaperEnding
+      : !file.size ? "NM cannot take an empty file. Check the original, and attach it again."
+      : file.size > takes.file ? takes.refused.PaperLarge
+      : papers.some(one => one.name === file.name && one.size === file.size) ? "A file of the same name and size is attached already. "
+        + "If this is another paper, give it another name, and attach it again."
+      : papers.length >= takes.papers ? takes.refused.PaperMany
+      : papers.reduce((total, one) => total + one.size, file.size) > takes.message ? takes.refused.PaperTogether : null;
+    const size = why === takes.refused.PaperLarge ? " (" + Math.ceil(file.size / 104857.6) / 10 + " MB)" : "";
+    if (why) refused.set(why, [...refused.get(why) ?? [], quoted(file) + size]);
+    else papers.push(file);
+  }
+  return { papers, told: Array.from(refused, ([why, names]) => "Not attached: " + listed(names) + ". " + why).join("\n") };
+}
+
 function asBase64(bytes) {
   let text = "";
   for (let start = 0; start < bytes.length; start += 8192) text += String.fromCharCode.apply(null, bytes.subarray(start, start + 8192));
@@ -154,13 +177,16 @@ function citation(container, pages, authorized) {
   container.append(original);
 }
 
-export function papers(page, ask, newRequest, currentView, takeWaiting, live = false) {
+export function papers(page, ask, newRequest, currentView, takeWaiting, live, limits) {
   const input = at("paper-file"), stage = at("stage-paper"), cancel = at("cancel-paper"), submit = at("submit-paper");
   const question = at("paper-question"), status = at("paper-status"), evidence = at("paper-pages"), inventory = at("paper-inventory");
   const dictate = at("dictate-paper"), park = at("wait-paper");
   const rejected = "Scan refused a file. Upload discarded. Choose a safe file.";
-  let upload, visit = 0, evidenceVisit = 0, working = false;
+  let upload, visit = 0, evidenceVisit = 0, working = false, sent = false;
   at("papers").hidden = false;
+  takes = limits;
+  input.accept = takes.endings.join(",");
+  at("paper-choose").textContent = takes.choose;
   if (live) {
     // The owner's live route (21 December 2026): papers are attached with the message, from the + in the message box, and read for
     // real. This panel then only shows their progress and the pages, under plain words.
@@ -168,6 +194,11 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
     at("paper-exercise").hidden = true;
     at("paper-actions").hidden = true;
     at("papers").hidden = true;  // shown with an upload or a matter's papers, not as an empty box on the start page
+    // CR-31: what can be attached, under the message box, to be read before anything is sent.
+    at("attach-file").accept = input.accept;
+    at("paper-limits").replaceChildren(takes.attach, document.createElement("br"));
+    at("paper-limits").hidden = false;
+    at("send-told").style.whiteSpace = "pre-line";  // each refused paper on a line of its own; set directly, as a style attribute is refused
   }
 
   function controls(busy) {
@@ -213,6 +244,7 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
     if (action === "set_start" && (!Array.isArray(answer.papers) || answer.papers.length !== current.items.length
         || answer.papers.some(value => !valid(value, "paper")) || new Set(answer.papers).size !== answer.papers.length)) throw Error();
     if (action === "dictate" || action === "submit" || action === "set_submit") {
+      current.answered = true;
       if (!await currentView(current.scope.view)) throw Error();
     }
     if (current !== upload) {
@@ -232,10 +264,25 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
     page.paperStaged = false;
   }
 
+  // CR-31: an advocate has no button to retry or to cancel an upload with. One that NM turned back goes, every paper of it, and the words
+  // and papers stay in the message box, where Send works again.
+  function turnBack(told) {
+    const old = upload;
+    reset("Nothing was sent. Your words and papers are still in the box. " + told);
+    status.hidden = true;  // the line by the message box says it
+    dispose(old);
+  }
+
+  function why(error) {
+    return error.status === 423 ? "The safety scan could not be finished. Try again in a moment."
+      : error.status === 413 ? "Your words are too long to go with papers. Send the papers with a short message, and then the rest."
+      : error.told ?? "The connection was interrupted. Try again in a moment.";
+  }
+
   function dispose(old) {
     if (!old) return;
     const single = old.items.length === 1, item = old.items[0];
-    if (!(single ? item.paper : old.root)) return;
+    if (!(single ? item.paper : old.root) || (single && item.state === "infected")) return;
     const body = single
       ? { ...old.scope, ...item.spec, paper: item.paper, request: item.ids.cancel ??= newRequest() }
       : { ...old.scope, root: old.root, request: old.ids.set_cancel ??= newRequest() };
@@ -264,24 +311,24 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
 
   async function selected(here) {
     const files = Array.from(input.files);
-    if (!files.length || files.length > 8 || files.some(file => !file.size || file.size > LARGEST_PAPER)
-        || files.reduce((total, file) => total + file.size, 0) > LARGEST_MESSAGE) {
-      status.textContent = "Choose up to eight papers, each up to 10 MB, and 25 MB together.";
+    if (!files.length || files.length > takes.papers || files.some(file => !file.size || file.size > takes.file)
+        || files.reduce((total, file) => total + file.size, 0) > takes.message) {
+      status.textContent = takes.choose;
       return;
     }
     const items = [];
     for (const file of files) {
-      const data = new Uint8Array(await file.arrayBuffer());
+      const data = new Uint8Array(await file.arrayBuffer().catch(() => {
+        throw refusal(quoted(file) + " can no longer be read from this device. It may have been moved or changed. Take it out, and attach it again.");
+      }));
       const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
       const digest = Array.from(hash, value => value.toString(16).padStart(2, "0")).join("");
       const kind = file.type.startsWith("audio/") || /\.wav$/i.test(file.name) ? "audio" : "paper";
-      items.push({data, spec: {length: data.length, digest}, ids: {}, index: 0, state: "selected", kind});
+      items.push({data, spec: {length: data.length, digest}, ids: {}, index: 0, state: "selected", kind, name: file.name});
     }
     if (visit !== here || !page.view) return;
-    if (new Set(items.map(one => one.spec.digest)).size !== items.length) {
-      status.textContent = "The same file is selected more than once. Choose the intended ordered set.";
-      return;
-    }
+    const twins = items.map(one => items.filter(other => other.spec.digest === one.spec.digest)).find(same => same.length > 1);
+    if (twins) throw refusal(listed(twins.map(quoted)) + " are the same file. Take one out, then send again.");
     upload = { items, ids: {}, scope: {version: 3, view: page.view, matter: page.matter ?? "new", expected_revision: page.revision} };
     controls(true);
   }
@@ -324,28 +371,42 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
         question.value = saved.text;
         status.textContent = "Scripted dictation draft. No matter or provider charge. Verify before submitting, or cancel to discard.";
       } else if (action === "stage") {
+        const refused = [];
+        const refuse = (item, why) => refused.push("Not taken: " + quoted(item) + ". " + why);
         for (const [index, item] of upload.items.entries()) {
           if (item.state === "cleared") continue;
           item.state = "quarantined";
           controls(true);
-          const pieces = Math.ceil(item.data.length / PIECE);
-          while (item.index * PIECE < item.data.length) {
-            const start = item.index * PIECE;
+          const piece = takes.piece, pieces = Math.ceil(item.data.length / piece);
+          while (item.index * piece < item.data.length) {
+            const start = item.index * piece;
             status.textContent = "Uploading paper " + (index + 1) + " of " + upload.items.length
               + (pieces > 1 ? ", " + Math.floor(100 * item.index / pieces) + "%" : "") + "…";
-            const chunk = asBase64(item.data.subarray(start, start + PIECE));
+            const chunk = asBase64(item.data.subarray(start, start + piece));
             await command("part", "received", { position: item.index, chunk }, item);
             item.index++;
           }
           status.textContent = "Checking safety…";
-          const proof = await command("finalise", "cleared", {}, item);
+          const proof = await command("finalise", "cleared", {}, item).catch(error => {
+            // CR-31: NM does not take this paper, and says why. The others are looked at all the same, so that all is told at once.
+            if (!live || (error.status !== 422 && error.status !== 423)) throw error;
+            refuse(item, why(error));
+          });
+          if (!proof) continue;
           if (proof.state === "infected") {
             item.state = "infected";
+            if (live) {
+              refuse(item, "The safety scan refused it. Use a copy from a source that you trust.");
+              continue;
+            }
             if (single) reset(rejected);
             else { upload.infected = true; status.textContent = rejected; }
             return;
           }
           item.state = "cleared";
+        }
+        if (refused.length) {
+          return turnBack(["Take out what is named here to send the rest.", ...refused].join("\n"));
         }
         upload.cleared = true;
         status.textContent = "Scan cleared. Submit to read the selected papers. No matter has started.";
@@ -361,6 +422,10 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
           single ? {words: upload.sending, effort: chosenEffort()}
                  : {words: upload.sending, effort: chosenEffort(), papers: upload.items.map(one => one.paper)}, single ? first : null);
         if (saved.state === "infected") {
+          if (live) {
+            first.state = "infected";
+            return turnBack("The safety scan refused a paper. Use a copy from a source that you trust.");
+          }
           if (single) reset(rejected);
           else {
             upload.infected = true;
@@ -373,6 +438,7 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
         if (!valid(saved.matter, "matter") || !valid(saved.turn, "turn") || !/^M[1-9][0-9]*$/.test(saved.entry)
             || Number(saved.entry.slice(1)) <= upload.scope.expected_revision
             || (upload.scope.matter !== "new" && saved.matter !== upload.scope.matter)) throw Error();
+        sent = true;
         reset("");
         question.value = "";
         if (visit === here) {
@@ -383,6 +449,9 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
     } catch (error) {
       if (visit !== here) return;
       if (error.status === 404) return reset("This upload is no longer available. Check recent work before starting again.");
+      // Until the message itself is submitted nothing can have been sent, whatever went wrong. After that, only a refusal of the message
+      // says so, and not one of the page's next look at its view, by when the message has gone.
+      if (live && (action === "stage" || (upload && !upload.answered && error.status < 500))) return turnBack(why(error));
       if ((error.status === 422 || error.status === 423) && upload) upload.sending = null;
       status.textContent = error.told ?? "Connection interrupted. Retry this same action to confirm the result.";
     } finally {
@@ -470,10 +539,10 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live = f
     for (const file of files) transfer.items.add(file);
     input.files = transfer.files;
     question.value = words;
+    status.hidden = sent = false;
     await act("stage");
-    if (!upload?.cleared) return false;
-    await act("submit");
-    return !upload;
+    if (upload?.cleared) await act("submit");
+    return sent;
   };
   open.busy = () => working || !!upload;
   open.ready = () => controls(working);

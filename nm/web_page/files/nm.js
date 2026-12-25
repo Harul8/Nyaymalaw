@@ -2,7 +2,7 @@
 // door, and what is typed is kept only in this page's memory, never in the browser's storage, because chambers share computers.
 
 import { laidOut, quotedBefore, withMarked } from "/static/reply.js";
-import { papers, originalMedia, originalNotes, retireAudio, chosenEffort, LARGEST_PAPER, LARGEST_MESSAGE } from "/static/papers.js";
+import { papers, originalMedia, originalNotes, retireAudio, chosenEffort, fitting } from "/static/papers.js";
 import { emailAccess } from "/static/email-access.js";
 import { account } from "/static/account.js";
 import { ownerPanel } from "/static/owner.js";
@@ -1744,7 +1744,7 @@ function showWorkspace(me,changed) {
     }
     at("words").value="Take it in";
     await send({preventDefault() {}});
-  }, me.papers_live === true);
+  }, me.papers_live === true, me.paper_evaluation);
   at("attach").hidden = !(page.papers && me.papers_live === true);
   // The unverified-email line is no longer shown (the owner's word, 21 December 2026); its words stay in the page for the record.
   at("contact-status").hidden = true;
@@ -1982,8 +1982,6 @@ async function openFolder() {
 
 // The message box's tools (the owner's picture, 21 December 2026): + attaches papers, the microphone speaks into the box, and the square
 // ends NM's current work, as the Stop under "What NM is doing" does.
-// DR-046: PDFs (text or scanned), Word, plain text, photographs, recordings and video, 10 MB each and 25 MB with one message.
-const MOST_PAPERS = 8, PAPER_KINDS = /\.(pdf|docx|txt|jpe?g|png|mp3|m4a|wav|ogg|mp4|mov)$/i;
 const attached = () => waitingPapers.get(page.shown) ?? [];
 function showAttached() {
   const list = at("attached"), papers = attached();
@@ -2005,19 +2003,10 @@ function showAttached() {
   showHalt();
 }
 function attachPapers(files) {
-  const refused = [], papers = [...attached()];
-  for (const file of files) {
-    const together = papers.reduce((total, one) => total + one.size, 0);
-    if (!PAPER_KINDS.test(file.name)) refused.push(`${file.name} is not a kind NM reads (PDF, Word .docx, text, photograph, recording or video)`);
-    else if (!file.size || file.size > LARGEST_PAPER) refused.push(`${file.name} is larger than 10 MB`);
-    else if (papers.some(one => one.name === file.name && one.size === file.size)) continue;
-    else if (papers.length >= MOST_PAPERS) refused.push(`only ${MOST_PAPERS} papers go with one message`);
-    else if (together + file.size > LARGEST_MESSAGE) refused.push(`${file.name} would take this message's papers past 25 MB`);
-    else papers.push(file);
-  }
+  const { papers, told } = fitting(files, attached());
   waitingPapers.set(page.shown, papers);
   showAttached();
-  say("send-told", refused.length ? "Not attached: " + refused.join("; ") + "." : "");
+  say("send-told", told);
 }
 async function sendWithPapers(words) {
   const from = page.shown;
