@@ -1,6 +1,7 @@
 """The card the engine provides (docs/03_design/part-07-engine.md, section 3), and what the lead hands in."""
 from __future__ import annotations
 
+from nm.checks.cards import LINES
 from nm.matter_store.cards import CHECKED_PROJECTION, FORMS
 from nm.shared.cards import Card, Task, identifier, label, one_of, optional, required, whole_number, words
 
@@ -43,4 +44,9 @@ HAND_IN = {
     "reopens": optional(label("M"), "Question form only: the label alone of NM's earlier answered question whose premise a genuinely new message conflicts with; none in any other form, including when revising earlier advice."),
     "conflict": optional(label("M"), "Question form only, with reopens: the label alone of the later advocate message creating the conflict, also cited in the question itself; none in any other form."),
     "projection": CHECKED_PROJECTION,
+    # CR-40 (the owner, 25 December 2026). Last, so that it covers all that was written above it.
+    "lines": optional(LINES, "The line behind each source that you name, wherever you name it: in the reply, in the draft and its own fields, or on the board. "
+                             "Give the source's label, and the words in it that bear out what you say, copied exactly as they stand there. Give the shortest "
+                             "line that is enough, and one for each different thing that you take from a source. NM looks whether each line is in its source. "
+                             "What you worked out with the calculator needs none. Null when you name no source."),
 }

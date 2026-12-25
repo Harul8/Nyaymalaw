@@ -261,7 +261,8 @@ def test_s44_m10_wait_for_actual_instruction(tmp_path,trigger):
             unchanged=POINT|{"topic":"Application and readiness","state":"unchanged","reason":"9 February request and 26 February ready retained.","action":""}
             unseen=POINT|{"topic":"Filing and exclusion","state":"unexamined","reason":"Applicable period and filing date not established.","action":"Obtain governing forum and filing proof."}
             point=point|{"topic":"Collection date"}
-            lead=Scripted(in_order(compare([point,unchanged,unseen],"Collection differs: 1 March stamp vs 3 March report. 9 and 26 February unchanged. Filing and legal exclusion unexamined.")))
+            # CR-40: asked once where this comes from, the lead hands it in again as it is.
+            lead=Scripted(in_order(*[compare([point,unchanged,unseen],"Collection differs: 1 March stamp vs 3 March report. 9 and 26 February unchanged. Filing and legal exclusion unexamined.")]*2))
             reader=Scripted(in_order(SEARCH,OPEN,decision("full")),identity="stand-in-review")
             run_next(store,lead,reader,library,accounts.allowance)
             expect(page.locator(".nms .reply")).to_have_count(2,timeout=15000)

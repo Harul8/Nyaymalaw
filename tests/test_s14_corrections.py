@@ -236,24 +236,25 @@ def test_st14_dr018_a_last_day_is_counted_again_by_code_from_its_cited_words():
     common = dict(account=turn.account, turn=turn.turn, hold=turn.hold, expected_revision=3, form="short answer", setting="a"*64,
                   step=identifiers.step_name(turn.turn, "review", 1, 1))
     cited = "The reply is still due by 15 April, ten days from delivery [M1]."
-    right = {"day": "2026-04-15", "start": {"text": "5 April 2026", "source": "M1"}, "period": {"text": "ten days", "source": "M1"},
-             "purpose": "Send the reply"}
-    after = {"day": "2026-05-16", "after": 1, "period": {"text": "one month", "source": "M1"}, "purpose": "File the complaint"}
+    # CR-40 (the owner, 25 December 2026) governs since: the lead gives beside the words the date and the length of time that they mean, code reads neither
+    # out of them, and words that stand in another source than the one named go back to the lead like words that stand in none.
+    right = {"day": "2026-04-15", "start": {"text": "5 April 2026", "source": "M1", "date": "2026-04-05"},
+             "period": {"text": "ten days", "source": "M1", "number": 10, "unit": "day"}, "purpose": "Send the reply"}
+    after = {"day": "2026-05-16", "after": 1, "period": {"text": "one month", "source": "M1", "number": 1, "unit": "month"}, "purpose": "File the complaint"}
     nowhere, uncounted = "in nothing that you have been given", "NM's own count could not check this day"
     found = (
         ([right], None, ""),
         ([right | {"day": "2026-04-16"}], "faults", "It gives 15 April 2026"),                                   # not the day code counts
-        ([right | {"start": {"text": "6 April 2026", "source": "M1"}}], "faults", nowhere),                      # nothing writes that date
-        ([right | {"period": {"text": "eleven days", "source": "M1"}}], "faults", nowhere),                      # nor that period
-        ([right | {"period": {"text": "within", "source": "M1"}}], "doubts", uncounted),                         # words that give no period
+        ([right | {"start": right["start"] | {"text": "6 April 2026"}}], "faults", nowhere),                     # nothing writes that date
+        ([right | {"period": right["period"] | {"text": "eleven days"}}], "faults", nowhere),                    # nor that period
         ([right | {"after": 1}], None, ""),                                                                      # both a date and an earlier last day
         ([{key: value for key, value in right.items() if key != "start"}], "doubts", uncounted),                 # neither
         ([right, after | {"after": 2}], "doubts", uncounted),                                                    # not an earlier entry
         ([right, after | {"day": "2026-05-15"}], "faults", "It gives 16 May 2026"),                              # a month counted from the wrong day
         ([right | {"purpose": "Send the reply [M1]"}], None, ""),                                                # the label is left out where it is shown
         ([right | {"purpose": "  "}], "doubts", "It is not said what this last day is for."),
-        ([right | {"start": {"text": "15 April 2026", "source": "M2"}, "day": "2026-04-25"}], "faults", nowhere),  # NM's own earlier reply is no source
-        ([right | {"start": {"text": "5 April 2026", "source": "M3"}}], "doubts", "They are in M1."),            # another source writes them
+        ([right | {"start": {"text": "15 April 2026", "source": "M2", "date": "2026-04-15"}, "day": "2026-04-25"}], "faults", nowhere),  # NM's own earlier reply is no source
+        ([right | {"start": right["start"] | {"source": "M3"}}], "faults", "They are in M1."),                   # another source writes them
     )
     checks, whose = Checks(turn.store), dict(account=turn.account, matter=turn.matter, turn=turn.turn, revision=3)
     for days, kind, said in found:
@@ -263,6 +264,9 @@ def test_st14_dr018_a_last_day_is_counted_again_by_code_from_its_cited_words():
             assert [name for name in ("faults", "doubts") if looked[name]] == ([kind] if kind else []), (days, looked)
             assert not kind or any(said in one["wrong"] for one in looked[kind]), looked
             assert all(one["told"]["about"].startswith("Last day ") and "[M" not in one["told"]["wrong"] for one in looked["faults"])
+    with pytest.raises(Failure) as formless:
+        checks.check_board(**whose, board={"last_days": [right | {"period": {"text": "ten days", "source": "M1"}}]})   # no length of time beside the words
+    assert "in period, in number, it is missing" in formless.value.problem
     with pytest.raises(Failure):
         turn.store.assign_review(**common, words=cited, projection={"issues": [{"name": "Reply period", "state": "current",
                                                                                "priority": 1, "standing": "Receipt given [M1]."}]})
@@ -442,16 +446,16 @@ def _upload(page, data, name, words, anchor):
     expect(page.locator("#paper-pages")).to_contain_text(anchor)
 
 
-def _operand(source, text):
-    return dict(source=source, text=text)
+def _operand(source, text, **meant):
+    return dict(source=source, text=text, **meant)
 
 
 def _window(source, date):
     # The advocate has transcribed the unambiguous original date and the
     # agreed counting convention into its message. The original D is checked
     # separately; the later register is an unsupported advocate assertion.
-    return ("calculate_window", dict(trigger=_operand(source, date), first=_operand("M1", "1"),
-                 last=_operand("M1", "10"), rule=_operand("D1.1", "within ten calendar days after receipt"),
+    return ("calculate_window", dict(trigger=_operand(source, date, date=date), first=_operand("M1", "1", number=1),
+                 last=_operand("M1", "10", number=10, unit="day"), rule=_operand("D1.1", "within ten calendar days after receipt"),
                  include_trigger="no", excluded=[], shift="no", closed=[]))
 
 

@@ -13,7 +13,7 @@ from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in, left_out, rewritten
 from nm.shared.labels import read as label_of
-from nm.shared.projection import (MUST, all_last_days, candidate_fingerprint, draft_matches, last_days_counted, objections_text,
+from nm.shared.projection import (MUST, all_last_days, candidate_fingerprint, draft_matches, in_words, last_days_counted, objections_text,
                                   projection_text)
 from nm.shared.outward import clear_projection, omission_note, safe_title
 from nm.shared.wording import writes
@@ -536,14 +536,13 @@ class Reading(Labels):
         return {"acknowledged": "yes"}
 
     def _put_on_board(self, db, *, account, turn, hold, instead_of=None, **note):
-        """DR-047: one entry on the board while the lead works, checked now. CR-06: words that another source writes go up with that source, and
-        a slip of form is taken as it is meant. What code cannot check goes up too, and the independent reader is told. Nothing goes up only
-        where the words are in nothing that NM was given, or the count comes to another day: the lead is told which, at once. NM's own
-        replies, questions and arithmetic are not sources for it."""
+        """DR-047: one entry on the board while the lead works, checked now. CR-40: nothing goes up where the words are not in the source named
+        for them, or the count comes to another day: the lead is told which, and where the words are, at once. What code cannot check goes up,
+        and the independent reader is told. NM's own replies, questions and arithmetic are not sources for it."""
         row = self._owned_turn(db, account, turn)
         if row["state"] != "running" or row["hold"] != hold:
             raise Failure("access.not_yours", kind="NotHeld")
-        matter, last_day, named = row["matter"], note.get("last_day"), note["quote"]["source"]
+        matter, last_day = row["matter"], note.get("last_day")
         wrong, doubts = [], []
         for part in (note["quote"], *(last_day[name] for name in ("start", "period") if last_day and last_day.get(name))):
             if self._written_in(db, matter, part["source"], part["text"]):
@@ -552,8 +551,8 @@ class Reading(Labels):
             [elsewhere], [over] = others["found"], others["runs_over"]
             if part["source"] in elsewhere:
                 doubts.append(f"The reading of {part['source']} is uncertain.")
-            elif elsewhere:
-                part["source"] = elsewhere[0]
+            elif elsewhere and self._is_typed(db, matter, part["source"]):
+                wrong.append(f"The words \u201c{part['text']}\u201d are not in {part['source']}. They are in {', '.join(elsewhere[:3])}. Name the source that you mean.")
             elif over:
                 doubts.append(f"The words \u201c{part['text']}\u201d do not stand together in anything that NM has. They may run over from one page to the next.")
             elif self._is_typed(db, matter, part["source"]):
@@ -565,22 +564,18 @@ class Reading(Labels):
             note["kind"] = "last day"
             [count] = last_days_counted([last_day])
             if count.gives:
-                wrong.append(f"NM's own count does not give this day. It gives {count.gives.day} {count.gives:%B %Y}: {count.working[:1].lower()}"
-                             f"{count.working[1:]}. If it counts from another date than those words write, give only the words that write that date. If "
-                             "the law counts it in another way here, explain that in your reply.")
+                wrong.append(f"NM's own count does not give this day. It gives {in_words(count.gives)}: {count.working[:1].lower()}{count.working[1:]}. See whether the date it counts from and "
+                             "the period are what those words mean. If the law counts it in another way here, explain that in your reply.")
             elif count.doubt:
                 doubts.append(f"NM's own count could not check this day: {count.doubt}.")
-            elif count.assumed:
-                doubts.append(f"{count.assumed}.")
         if wrong:
             return {"wrong": " ".join(wrong)}
         kept = [json.loads(self._unlock(one["item"], matter, "board", turn, one["number"]))
                 for one in db.execute("SELECT number,item FROM board_pending WHERE turn=? ORDER BY number", (turn,))]
         note |= {"words": left_out(note["words"]), "doubt": " ".join(doubts) or None}
         clean = {name: value for name, value in note.items() if value is not None}
-        source = {"source": clean["quote"]["source"]} if clean["quote"]["source"] != named else {}
         if instead_of is None and clean in kept:
-            return {"put": kept.index(clean) + 1, **source}
+            return {"put": kept.index(clean) + 1}
         if instead_of and instead_of > len(kept):
             instead_of = None  # What it was to replace was itself never put up.
         number = instead_of or len(kept) + 1
@@ -590,7 +585,7 @@ class Reading(Labels):
         else:
             db.execute("UPDATE board_pending SET item=?,at=? WHERE turn=? AND number=?", (item, moment_now(), turn, number))
         self._next_change(db, matter)
-        return {"put": number, **source}
+        return {"put": number}
 
     def _notes_on_board(self, db, *, account, turn):
         row = self._owned_turn(db, account, turn)

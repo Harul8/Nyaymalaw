@@ -292,7 +292,7 @@ def _right(kind):
                   "store.busy", "17", "medium", "short answer", "started", "stop", "neutral", "a" * 64, ["a" * 64], ["a-model"],
                   [identifiers.step_name(turn, "review-source", 1, 1, 1)], [A_SECTION],
                   [{"length": 1, "digest": "a" * 64}], {"name":"invented.docx","data":"AA==","digest":"a"*64}, [{"source":"P1","name":"invented source"}], [identifiers.new("paper")], "question", "seal", [{"anchor": "D1.1"}], [{"anchor": "D1.1", "text": "words", "status": "read"}], ["S1.1"], {}, "pass", [], "fact", {"text": "some words", "source": "M1"},
-                  {"day": "2027-01-01", "period": {"text": "fifteen days", "source": "M1"}, "purpose": "to reply"}):
+                  {"day": "2027-01-01", "period": {"text": "fifteen days", "source": "M1", "number": 15, "unit": "day"}, "purpose": "to reply"}):
         if kind.problem(value) is None:
             return value
     raise AssertionError(kind.says)

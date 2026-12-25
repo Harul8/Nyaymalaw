@@ -34,7 +34,7 @@ def search(**given):
 
 
 def operand(source, text):
-    return {"source": source, "text": text}
+    return {"source": source, "text": text, "figure": text.replace(",", "")}
 
 
 def test_ft10_bad_references_batched_repair_one_exclude_other_and_preserve_sibling():

@@ -9,11 +9,12 @@ checked for its form, only that it is text.
 """
 from __future__ import annotations
 
+import calendar
 import functools
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from nm.shared import identifiers, labels
@@ -96,6 +97,26 @@ def written_as(says: str, pattern: str) -> Kind:
     """Something code writes in one set way, such as a model's name."""
     form = re.compile(pattern)
     return _kind(says, lambda value: isinstance(value, str) and form.fullmatch(value) is not None)
+
+
+def day_given(text: Any) -> date | None:
+    """The day that is given in the one way every part writes it, or None. No day is ever read out of words."""
+    if not isinstance(text, str) or not re.fullmatch(r"[0-8][0-9]{3}-[0-9]{2}-[0-9]{2}", text):
+        return None
+    year, month, day = map(int, text.split("-"))
+    return date(year, month, day) if year and 1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1] else None
+
+
+def a_day() -> Kind:
+    """One day of the calendar. A model that fills it in is held to the one way of writing it."""
+    return _kind("a date written YYYY-MM-DD", lambda value: day_given(value) is not None, pattern="^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+
+def a_figure() -> Kind:
+    """One number in plain digits. It stays as it is written, so that no part of an amount is lost."""
+    form = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
+    return _kind("a number in plain digits, such as 1250000 or 36.5", lambda value: isinstance(value, str) and form.fullmatch(value) is not None,
+                 pattern=r"^-?[0-9]+(\.[0-9]+)?$")
 
 
 def either(*kinds: Kind) -> Kind:

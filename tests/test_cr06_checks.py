@@ -50,21 +50,29 @@ CERTAIN, DOUBTED, EARLIER = "NM's own checks are certain", "NM's own checks coul
 
 
 def test_what_code_doubts_goes_to_the_reader_alone():
-    turn, checked = Turn(in_order(handed('Write that it "is denied in part", as you ask [M1].')), words=WORDS), reader(decision("neutral"))
-    assert run(turn, checked)["entry"] == "M2" and len(turn.model.given) == 1
+    """The doubt here was once about words in quotation marks that stood apart from their source. Since 25 December 2026 (CR-40) code asks for the line
+    that a source rests on instead, once, and says nothing of the other."""
+    cites = json.dumps(json.loads(handed('Write that it "is denied in part", as you ask [M1].')) | {"lines": []})
+    turn, checked = Turn(in_order(cites, cites), words=WORDS), reader(decision("neutral"))
+    assert run(turn, checked)["entry"] == "M2" and len(turn.model.given) == 2
+    assert "You gave no line for [M1]" in turn.model.given[1]["rounds"][0]["then"][0]
     [call] = checked.given
-    assert "is denied in part" in told(call, DOUBTED) and "may be for something else that it says" in told(call, DOUBTED)
+    assert "[M1]" in told(call, DOUBTED) and "gave no line of it" in told(call, DOUBTED) and "is denied in part" not in told(call, DOUBTED)
     assert not told(call, CERTAIN) and not told(call, EARLIER) and "objections" not in last(turn)
 
 
 def test_the_reader_hears_how_a_calculation_took_the_words_that_leave_a_date_open():
-    """C1: "the 10th" is read by the lead, who has the whole matter in view, and the reader is told that it was."""
-    ten, fifteen = dict(source="M1", text="on the 10th", meant="10 December 2026"), dict(source="M1", text="fifteen days")
-    count = asks(("calculate_window", dict(trigger=ten, last=fifteen, rule=fifteen, include_trigger="no", excluded=[], shift="no", closed=[])))
+    """C1: "the 10th" is read by the lead, who has the whole matter in view, and the reader sees the words and what the lead took them for side by
+    side. Before CR-40 (the owner, 25 December 2026) code read the words itself and doubted those that leave the date open. Now it reads none, and the
+    reader is told so of every calculation."""
+    ten, fifteen = dict(source="M1", text="on the 10th", date="2026-12-10"), dict(source="M1", text="fifteen days")
+    count = asks(("calculate_window", dict(trigger=ten, last=fifteen | {"number": 15, "unit": "day"}, rule=fifteen, include_trigger="no", excluded=[], shift="no", closed=[])))
     turn = Turn(in_order(count, handed("The last day is 25 December 2026 [C1].")), words="It is December. The notice came on the 10th and gives us fifteen days.")
     checked = reader(SEARCH, OPEN, decision("full"))
     assert run(turn, checked)["entry"] == "M2" and len(turn.model.given) == 2
-    assert "could not check by itself: on the 10th [M1], taken to mean 10 December 2026." in told(checked.given[0], DOUBTED)
+    given = "\n".join(checked.given[0]["material"])
+    assert "on the 10th [M1], taken to mean 10 December 2026\\n" in given and "fifteen days [M1], taken to mean 15 days\\n" in given
+    assert "is what those words mean: NM compares the words alone, and calculates with what the lead gave" in given and not told(checked.given[0], DOUBTED)
 
 
 def test_the_reader_hears_of_a_false_source_that_was_dropped_while_its_claim_stayed():
@@ -128,7 +136,8 @@ def test_a_planted_mistake_is_caught_and_told_below_the_reply(reply, about, wron
     assert left["about"] == about and wrong in left["wrong"]
 
 
-COUNTED = {"start": {"text": "10 December 2026", "source": "M1"}, "period": {"text": "fifteen days", "source": "M1"}, "purpose": "Answer the notice"}
+COUNTED = {"start": {"text": "10 December 2026", "source": "M1", "date": "2026-12-10"},
+           "period": {"text": "fifteen days", "source": "M1", "number": 15, "unit": "day"}, "purpose": "Answer the notice"}
 
 
 @pytest.mark.parametrize("day, counted", [("2026-12-25", None), ("2026-12-26", "2026-12-25")])
@@ -145,9 +154,9 @@ def test_a_last_day_that_the_count_does_not_come_to_is_marked_beside_the_date(da
 
 
 @pytest.mark.parametrize("changed, wrong", [
-    ({"start": {"text": "10 December 2026", "source": "D4.1"}}, "The source that NM named for the date that it counts from is not among what it was given or has read."),
-    ({"period": {"text": "fifteen days", "source": "P9"}}, "The source that NM named for its period is not among what it was given or has read."),
-    ({"day": "2027-01-24", "period": {"text": "forty five days", "source": "M1"}}, "\u201cforty five days\u201d, are in nothing that NM was given or has read.")])
+    ({"start": COUNTED["start"] | {"source": "D4.1"}}, "The source that NM named for the date that it counts from is not among what it was given or has read."),
+    ({"period": COUNTED["period"] | {"source": "P9"}}, "The source that NM named for its period is not among what it was given or has read."),
+    ({"day": "2027-01-24", "period": {"text": "forty five days", "source": "M1", "number": 45, "unit": "day"}}, "\u201cforty five days\u201d, are in nothing that NM was given or has read.")])
 def test_a_last_day_that_rests_on_nothing_nm_has_is_marked_beside_the_date_too(changed, wrong):
     """C4 and C8: the count comes out, but what is counted from is not there. A true last day beside it has no mark."""
     given = handed("Answer it before the time runs out [M1].", last_days=[COUNTED | {"day": "2026-12-25", "purpose": "Send the money"}, COUNTED | {"day": "2026-12-25"} | changed])
@@ -248,7 +257,7 @@ def test_the_note_stands_below_the_whole_reply_and_the_mark_beside_the_last_day(
                     "was given or has read.",
                     "That is settled law. The source that NM named for this is not among what it was given or has read.",
                     "Last day 26 December 2026: Answer the notice. NM's own count gives 25 December 2026: fifteen days counted from 10 December 2026, that day "
-                    "itself left out."])
+                    "itself left out (10 December 2026 + 15 days)."])
                 assert _red(page, "#entry-2 .checks ul") and "[P9]" not in page.locator("body").inner_text()
                 _nothing_to_press_on(page)
             if width > 1000:

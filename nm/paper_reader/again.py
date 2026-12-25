@@ -13,8 +13,6 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Any
 
-from nm.shared.projection import dates_named
-
 #: The page reader's own marks for what it could not read, or was not sure of (page_reader.md).
 _MARKS = re.compile(r"\[(?:\?|unreadable)\]")
 _DOUBT = re.compile(r"[ \t]*\[\?\]")
@@ -74,20 +72,6 @@ def compared_page(kept: str, seen: list[dict[str, str]], fresh: str | None = Non
                             *(either(*one.shown) for one in _changed(kept, now)
                               if _apart(one.alone, seen) >= apart or _written_so(one.gone - one.new, one.new - one.gone, known)),
                             *(either(*one.shown) for one in unsettled)))
-
-
-def rests_on(words: str, pages: dict[str, str], named: Iterable[str] = (), said: Iterable[str] = ()) -> set[str]:
-    """The pages that some words rest on without naming them: for each date or large figure they give, the first page that writes it. One that a
-    page they do name writes, or the advocate's own messages, needs no other page: a date at the foot of every page would else ask for a look
-    at all of them."""
-    def details(text):
-        return dates_named(text) | {one for one in _parts(_INSIDE.sub("", text)) if one.isdecimal() and len(one) > 3 and not 1900 <= int(one) <= 2100}
-    left, found = details(words).difference(*map(details, (*said, *(pages[one] for one in named if one in pages)))), set()
-    for anchor, page in pages.items():
-        if shared := left & details(page):
-            found.add(anchor)
-            left -= shared
-    return found
 
 
 def as_typed(reading: str, typed: str) -> str | None:

@@ -2,14 +2,12 @@
 from __future__ import annotations
 
 import json
-import calendar
-import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
 from nm.shared import labels
-from nm.shared.cards import group, many, one_of, optional, required, words
+from nm.shared.cards import day_given, group, many, one_of, optional, required, words
 from nm.shared.outward import omission_note
 
 #: DR-047: a reply is read independently three times at most in one turn, the first reading and two after corrections; Continue does not
@@ -155,55 +153,15 @@ def reading_lacks(mode: str, used: set[str], opened: set[str], form: str, words:
 
 # DR-018 as the owner revised it on 21 December 2026: the lead names each last day with the date it counts from and the period, both
 # copied from the matter or the law, and code counts again. CR-06: where its count comes to another day, the lead is told at once, and the
-# date is marked where that stays. What code cannot count is for the independent reader.
-_MONTHS = {name: number for number, names in enumerate((("january", "jan"), ("february", "feb"), ("march", "mar"), ("april", "apr"),
-                                                        ("may",), ("june", "jun"), ("july", "jul"), ("august", "aug"),
-                                                        ("september", "sep", "sept"), ("october", "oct"), ("november", "nov"),
-                                                        ("december", "dec")), 1) for name in names}
-_MONTH = "(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\.?"
-_DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
-#: What stands between a day and its month: 9 December, 9th day of December, 9-DEC.
-_TO_MONTH = r"(?:\s*[./-]\s*|\s+(?:(?:day\s+)?of\s+)?)"
-_DATES = ((re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)"), lambda m: (int(m[1]), int(m[2]), int(m[3]))),
-          (re.compile(rf"(?<![\w]){_DAY}{_TO_MONTH}{_MONTH}(?:\s*[,./-]\s*|\s+)(\d{{4}})(?!\d)", re.I),
-           lambda m: (int(m[3]), _MONTHS[m[2].lower()], int(m[1]))),
-          # A year in two figures follows a month's name only behind a mark of its own: '10 December 12 noon' gives no year.
-          (re.compile(rf"(?<![\w]){_DAY}{_TO_MONTH}{_MONTH}\s*[/'\u2019-]\s*(\d{{2}})(?!\d)", re.I),
-           lambda m: (int(m[3]) + 2000, _MONTHS[m[2].lower()], int(m[1]))),
-          (re.compile(rf"(?<![\w]){_MONTH}\s+{_DAY},?\s+(\d{{4}})(?!\d)", re.I), lambda m: (int(m[3]), _MONTHS[m[1].lower()], int(m[2]))),
-          (re.compile(r"(?<![\d.\/-])(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{4}|\d{2})(?![\d])"),
-           lambda m: (int(m[3]) + (2000 if len(m[3]) == 2 else 0), int(m[2]), int(m[1]))))
-#: A day and a month alone, as most people write and say a date.
-_NO_YEAR = ((re.compile(rf"(?<![\w]){_DAY}{_TO_MONTH}{_MONTH}(?!\w)", re.I), lambda m: (None, _MONTHS[m[2].lower()], int(m[1]))),
-            (re.compile(rf"(?<![\w]){_MONTH}\s+{_DAY}(?!\w)", re.I), lambda m: (None, _MONTHS[m[1].lower()], int(m[2]))))
-#: A day alone, as people say it of a month that both sides know: 'on the 17th'. Only with its ending: a bare figure can be anything.
-_DAY_ALONE = (re.compile(r"(?<![\w.,/-])(\d{1,2})(?:st|nd|rd|th)(?!\w)", re.I), lambda m: (None, None, int(m[1])))
-#: A month's name with no day beside it. 'may' in small letters is mostly the other word.
-_MONTH_ALONE = (re.compile(rf"(?<!\w)(?!may(?!\w)){_MONTH}(?!\w)|(?<!\w)(?-i:May|MAY)(?!\w)", re.I),
-                lambda m: (None, _MONTHS[(m[1] or "may").lower()], None))
-#: Why some words alone settle no day: they leave it open, which is for those who have the whole matter in view, or they name another one.
-OPEN, AGAINST = "open", "against"
-_ONES = {word: number for number, word in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
-                                                    "fourteen fifteen sixteen seventeen eighteen nineteen".split())}
-_TENS = {word: number * 10 for number, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
-_UNITS = {"day": "day", "days": "day", "week": "week", "weeks": "week", "month": "month", "months": "month", "year": "year", "years": "year"}
-
-
-def date_written(text: str) -> date | None:
-    """The one date a piece of text gives, in any common way of writing it (Indian day-first for figures), or None."""
-    found = set()
-    for pattern, parts in _DATES:
-        for match in pattern.finditer(text):
-            year, month, day = parts(match)
-            if not (1 <= year and 1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1]):
-                return None
-            found.add(date(year, month, day))
-    return found.pop() if len(found) == 1 else None
+# date is marked where that stays. CR-40 (the owner, 25 December 2026): the lead also says which day and what length of time those words
+# mean, and code counts with that. It reads nothing out of words.
+def in_words(day: date) -> str:
+    return f"{day.day} {day:%B %Y}"
 
 
 def days_as_kept(given: Any) -> Any:
-    """What a model handed in, with the day of each last day in the one form that NM keeps, in whatever common way it was written there. What
-    it gives there over and above, a source beside the purpose or a second place to count from, is left out rather than sent back."""
+    """What a model handed in, with what a last day gives over and above left out rather than sent back: a source beside its purpose, or a second
+    place to count from."""
     if isinstance(given, list):
         return [days_as_kept(one) for one in given]
     if not isinstance(given, dict):
@@ -211,123 +169,11 @@ def days_as_kept(given: Any) -> Any:
     kept = {name: days_as_kept(one) for name, one in given.items()}
     if not {"day", "period"} <= kept.keys():
         return kept
-    if isinstance(kept["day"], str) and (found := date_written(kept["day"])):
-        kept["day"] = found.isoformat()
     if isinstance(kept.get("purpose"), str):
         kept["purpose"] = labels.left_out(kept["purpose"])
     if kept.get("start") and kept.get("after"):
         kept["after"] = None
     return kept
-
-
-def _named(text: str) -> list[tuple[int | None, int | None, int | None]]:
-    """Each date, day or month that a piece of text names, once, as far as it names it: a year, a month and a day."""
-    found = []
-    for pattern, parts in (*_DATES, *_NO_YEAR, _DAY_ALONE, _MONTH_ALONE):
-        found += map(parts, pattern.finditer(text))
-        text = pattern.sub(" ", text)
-    return list(dict.fromkeys(found))
-
-
-def date_meant(text: str, days: list[date]) -> tuple[date | None, str]:
-    """The first of these days that a piece of text can mean where it does not write one full date, and what it leaves out; or None, and
-    whether the words leave the day open or speak against all of these. What such words mean, 'the 17th' or 'yesterday', is read by the lead
-    and by the independent reader, who have the whole matter. Code has these few words alone, and has it said what they leave out."""
-    named = _named(text)
-    can_be = [day for day in days if not named or any(all(part in (None, own) for part, own in zip(one, (day.year, day.month, day.day), strict=True))
-                                                      for one in named)]
-    if not can_be:
-        return None, AGAINST if named and days else OPEN
-    if len(named) > 1 or named and named[0][2] is None:
-        return None, OPEN
-    return can_be[0], ("the date itself is not written there, and this is how NM reads those words" if not named else
-                       "its month and year are not written there" if named[0][1] is None else "its year is not written there")
-
-
-def _starts(length: tuple[int, str], last: date) -> list[date]:
-    """Each day from which a period comes to this last day: one, but where the end of a month takes in more."""
-    number, unit = length
-    if unit in ("day", "week"):
-        first = last.toordinal() - number * (7 if unit == "week" else 1)
-        return [date.fromordinal(first)] if first >= 1 else []
-    months = last.year * 12 + last.month - 1 - number * (12 if unit == "year" else 1)
-    year, month = months // 12, months % 12 + 1
-    days = range(calendar.monthrange(year, month)[1], 0, -1) if year >= 1 else ()
-    return [date(year, month, day) for day in days if counted_on(date(year, month, day), length) == last]
-
-
-def _number(tokens: list[str]) -> int | None:
-    if len(tokens) == 1 and tokens[0].isdigit():
-        return int(tokens[0])
-    if tokens in (["a"], ["an"]):
-        return 1
-    total = current = 0
-    for token in tokens:
-        if token in _ONES:
-            current += _ONES[token]
-        elif token in _TENS:
-            current += _TENS[token]
-        elif token == "hundred" and current:
-            current *= 100
-        elif token != "and":
-            return None
-    total += current
-    return total or None
-
-
-def full_dates_in(text: str) -> list[tuple[date, int, int]]:
-    """Each full date that a text writes, in its order, with where it begins and ends."""
-    found = []
-    for pattern, parts in _DATES:
-        for match in pattern.finditer(text):
-            year, month, day = parts(match)
-            if year and 1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1]:
-                found.append((date(year, month, day), match.start(), match.end()))
-        text = pattern.sub(lambda one: " " * len(one[0]), text)
-    return sorted(found, key=lambda one: one[1])
-
-
-def period_written(text: str) -> tuple[int, str] | None:
-    """The one period a piece of text gives, such as 'fifteen days', '30 days' or 'one month', or None. Clear or working days are not
-    a plain count, so code leaves them to the advocate."""
-    tokens = re.findall(r"\d+|[a-z]+", text.lower())
-    if {"clear", "working", "business"} & set(tokens):
-        return None
-    found = set()
-    for place, token in enumerate(tokens):
-        if token not in _UNITS:
-            continue
-        end = place - (1 if place and tokens[place - 1] == "calendar" else 0)
-        if end and tokens[end - 1].isdigit() and end > 1 and _number(tokens[end - 2:end - 1]) == int(tokens[end - 1]):
-            end -= 1  # 'fifteen (15) days'
-        start = end
-        while start and (tokens[start - 1] in _ONES or tokens[start - 1] in _TENS or tokens[start - 1] in ("hundred", "and")
-                         or (start == end and (tokens[start - 1].isdigit() or tokens[start - 1] in ("a", "an")))):
-            start -= 1
-            if tokens[start].isdigit() or tokens[start] in ("a", "an"):
-                break
-        while start < end and tokens[start] == "and":
-            start += 1
-        number = _number(tokens[start:end]) if start < end else None
-        if number is None or number > 10000:
-            return None
-        found.add((number, _UNITS[token]))
-    return found.pop() if len(found) == 1 else None
-
-
-#: The weekdays, by which a last day is often told.
-_WEEKDAY = re.compile(r"\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
-
-
-def gives_time_or_figure(text: str) -> bool:
-    """Whether a text gives a figure, a weekday or a length of time, in figures or words."""
-    return any(one.isdecimal() for one in text) or bool(_WEEKDAY.search(text)) or any(
-        period_written(one) for one in re.split(r"[.,;:!?\n]", text))
-
-
-def dates_named(text: str) -> set[tuple[int, int]]:
-    """Each date that a text names by a day and a month, in any common way of writing it."""
-    return {(month, day) for _, month, day in _named(text) if month and day}
 
 
 def counted_on(start: date, period: tuple[int, str]) -> date:
@@ -350,9 +196,6 @@ class Count:
     gives: date | None = None
     #: Why code cannot count this one, which is no fault in it.
     doubt: str | None = None
-    #: What the words given for its start leave out, where the count took that from the day given. It then comes to that day whichever day it
-    #: is, so the count proves nothing of it, and the independent reader is told so.
-    assumed: str | None = None
 
 
 def last_days_counted(days: list[dict]) -> list[Count]:
@@ -364,44 +207,33 @@ def last_days_counted(days: list[dict]) -> list[Count]:
 
 
 def _count(one: dict, days: list[dict], earlier: list[Count]) -> Count:
-    period, start, after = one["period"]["text"].strip(), one.get("start"), one.get("after")
-    length, last = period_written(period), date_written(one["day"])
-    given = " and ".join(f"\u201c{part}\u201d" for part in (period, *([start["text"].strip()] if start else [])))
+    start, period, after, last = one.get("start"), one["period"], one.get("after"), day_given(one["day"])
 
     def uncounted(why: str) -> Count:
-        return Count(f"Worked out from {given}", doubt=why)
-    if length is None:
-        return uncounted("its period is not one plain number of days, weeks, months or years")
+        return Count("Worked out from " + " and ".join(f"\u201c{part['text'].strip()}\u201d" for part in (period, start) if part), doubt=why)
     if last is None:
         return uncounted("no such day exists")
-    left_out = ""
+    number, unit = period.get("number"), period.get("unit")
+    if not number or not unit:
+        # From before CR-40, when code read these out of the words.
+        return uncounted("NM did not say how many days, weeks, months or years its period is")
     if start:
-        begins, left_out = _start(start["text"], length, last)
+        begins = day_given(start.get("date"))
         if begins is None:
-            return uncounted("the words given for its start do not settle the one date that it counts from")
-        begun = f" ({left_out})" if left_out else ""
+            return uncounted("NM did not say which date it counts from")
+        begun = in_words(begins) if start["text"].strip() == in_words(begins) else f"\u201c{start['text'].strip()}\u201d"
     elif after and after <= len(earlier):
-        before = earlier[after - 1].gives or date_written(days[after - 1]["day"])
+        before = earlier[after - 1].gives or day_given(days[after - 1]["day"])
         if before is None:
             return uncounted("the last day that it follows is no day")
-        begins, begun = before + timedelta(days=1), f", the day after the last day to {days[after - 1]['purpose'].strip().rstrip('.')}"
+        begins = before + timedelta(days=1)
+        begun = f"{in_words(begins)}, the day after the last day to {days[after - 1]['purpose'].strip().rstrip('.')}"
     else:
         return uncounted("it names neither a date to count from nor an earlier last day in the same list")
-    day = counted_on(begins, length)
-    return Count(f"{period[:1].upper()}{period[1:]} counted from {begins.day} {begins:%B %Y}{begun}, that day itself left out", None if day == last else day,
-                 assumed=f"NM took the date that it counts from, {begins.day} {begins:%B %Y}, back from this last day itself, since {left_out}. So that the count "
-                         "comes out shows nothing. Work out from the whole matter which date is meant, and whether the last day is right"
-                         if left_out and day == last else None)
-
-
-def _start(text: str, length: tuple[int, str], last: date) -> tuple[date | None, str]:
-    """The day that a period counts from by the words given for it, and what they leave out. What is left out is taken from the last day
-    given; where the one date that they name cannot give that day, it is taken as near to it as they allow."""
-    if written := date_written(text):
-        return written, ""
-    begins, left_out = date_meant(text, _starts(length, last))
-    if left_out == AGAINST:
-        near = _starts(length, last)[0].toordinal()
-        around = sorted((date.fromordinal(one) for one in range(max(1, near - 366), near + 367)), key=lambda one: abs(counted_on(one, length) - last))
-        begins, left_out = date_meant(text, around)
-    return begins, left_out
+    if begins.year + number // {"day": 365, "week": 52, "month": 12, "year": 1}[unit] > 9000:
+        return uncounted("its period is longer than the calendar")
+    day = counted_on(begins, (number, unit))
+    # The words as they are written, and then the calculation with what NM took them to mean, so that a person can compare the two.
+    length = period["text"].strip()
+    return Count(f"{length[:1].upper()}{length[1:]} counted from {begun}, that day itself left out ({in_words(begins)} + {number} {unit}{'s' * (number > 1)})",
+                 None if day == last else day)

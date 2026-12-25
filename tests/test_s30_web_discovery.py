@@ -158,7 +158,8 @@ def test_s30_m5_memo_link_inert_and_supplied_admission(tmp_path,width):
             assert store.resolve(**scope,label="S1.1")["approved"]
             _type(page,"Ordinary follow-up: what do we ask for about the delivery date?")
             expect(page.locator(".yours .words")).to_have_count(2,timeout=15000)
-            _run(store,library,[hand_in("Obtain the original register and actual delivery evidence. The date is still disputed; keep both accounts.",form="read-back")],
+            # CR-40: asked once where this comes from, the lead hands it in again as it is.
+            _run(store,library,[hand_in("Obtain the original register and actual delivery evidence. The date is still disputed; keep both accounts.",form="read-back")]*2,
                  [decision("neutral")])
             expect(page.locator(".nms .reply").last).to_contain_text("actual delivery evidence",timeout=15000)
             assert _query(case,"SELECT count(*) FROM passage WHERE kind='W'")==[(0,)]

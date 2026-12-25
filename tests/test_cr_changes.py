@@ -202,23 +202,33 @@ def test_cr03_a_question_marked_the_same_for_sending_is_asked_at_once_and_its_la
     asked = json.dumps({"kind": "nothing asked yet", "form": "question", "name": None,
                         "reply": "It came on 10 December 2026 and gives fifteen days [M1]: 25 December. What would you like me to do?",
                         "projection": {"outward": {"mode": "same", "rendered": "The same words."}, "last_days": [
-                            {"day": "2026-12-25", "start": {"text": "10 December 2026", "source": "M1"},
-                             "period": {"text": "fifteen days", "source": "M1"}, "purpose": "Answer the notice"}]}})
+                            {"day": "2026-12-25", "start": {"text": "10 December 2026", "source": "M1", "date": "2026-12-10"},
+                             "period": {"text": "fifteen days", "source": "M1", "number": 15, "unit": "day"}, "purpose": "Answer the notice"}]}})
     turn, checked = Turn(in_order(asked), words="The notice came on 10 December 2026 and gives us fifteen days."), reader(decision("neutral"))
     assert _run(turn, checked)["entry"] == "M2" and len(turn.model.given) == 1
     assert [one["day"] for one in _board(turn)["last_days"]] == ["2026-12-25"]
 
 
-@pytest.mark.parametrize("day", ["2026-12-25", "25 December 2026", "Friday, 25th December 2026", "25.12.2026"])
-def test_a_last_day_may_be_given_in_any_common_way_of_writing_a_date(day):
-    """Real runs of 23 December 2026: 7 of 22 last days were given in words, and each was sent back for that alone."""
-    last = {"day": day, "start": {"text": "10 December 2026", "source": "M1"}, "period": {"text": "fifteen days", "source": "M1"}, "purpose": "Answer the notice"}
-    entry = {"kind": "last day", "words": "Answer the notice by 25 December 2026", "quote": {"text": "fifteen days", "source": "M1"}, "last_day": last}
-    reply = json.dumps({"kind": "specific request", "form": "short answer", "name": None, "reply": "The last day is 25 December 2026 [M1].",
-                        "projection": {"last_days": [last]}})
-    turn = Turn(in_order(asks(("put_on_board", entry)), reply), words="The notice came on 10 December 2026 and gives us fifteen days. By when must we answer?")
-    assert _run(turn, reader(decision("neutral")))["entry"] == "M2" and len(turn.model.given) == 2
+@pytest.mark.parametrize("day, sent_back", [("2026-12-25", False), ("25 December 2026", True), ("Friday, 25th December 2026", True), ("25.12.2026", True)])
+def test_a_last_day_is_given_in_one_way_and_its_field_says_which(day, sent_back):
+    """Real runs of 23 December 2026: 7 of 22 last days were given in words, and each was sent back for that alone, since the model was never told the one
+    way. Code then read any common way. With CR-40 (the owner, 25 December 2026) it reads none: the field itself says the way and holds the model to it, and
+    another one goes back with the form."""
+    last = {"day": day, "start": {"text": "10 December 2026", "source": "M1", "date": "2026-12-10"},
+            "period": {"text": "fifteen days", "source": "M1", "number": 15, "unit": "day"}, "purpose": "Answer the notice"}
+    entry = {"kind": "last day", "words": "Answer the notice by 25 December 2026", "quote": {"text": "fifteen days", "source": "M1"}}
+    def reply(given):
+        return json.dumps({"kind": "specific request", "form": "short answer", "name": None, "reply": "The last day is 25 December 2026 [M1].",
+                           "projection": {"last_days": [given]}})
+    right = last | {"day": "2026-12-25"}
+    script = [asks(("put_on_board", entry | {"last_day": last})), *([asks(("put_on_board", entry | {"last_day": right})), reply(last)] if sent_back else []), reply(right)]
+    turn = Turn(in_order(*script), words="The notice came on 10 December 2026 and gives us fifteen days. By when must we answer?")
+    assert _run(turn, reader(decision("neutral")))["entry"] == "M2" and len(turn.model.given) == (4 if sent_back else 2)
     assert [one["day"] for one in _board(turn)["last_days"] + _board(turn)["in_steps"]] == ["2026-12-25"] * 2
+    if sent_back:
+        assert all("a date written YYYY-MM-DD" in json.dumps(turn.model.given[number]["rounds"][-1], ensure_ascii=False) for number in (1, 3))
+    schema = json.dumps(turn.model.given[0]["answer_shape"] if "answer_shape" in turn.model.given[0] else turn.model.given[0], ensure_ascii=False, default=str)
+    assert "the last day, written YYYY-MM-DD" in schema and "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" in schema
 
 
 @pytest.mark.parametrize("form,outward", [("question", None), ("question", {"mode": "held"}), ("question", {"mode": "same"}),
@@ -341,7 +351,8 @@ def test_the_reader_is_told_what_nm_itself_wrote_into_the_copy_and_that_a_held_v
     assert "never received that proposal" in second and "never received that proposal" not in first
 
 
-LAST_DAY = (asks(("calculate_window", dict(trigger=dict(source="M1", text="10 December 2026"), last=dict(source="M1", text="fifteen days"),
+LAST_DAY = (asks(("calculate_window", dict(trigger=dict(source="M1", text="10 December 2026", date="2026-12-10"),
+                                           last=dict(source="M1", text="fifteen days", number=15, unit="day"),
                                            rule=dict(source="M1", text="fifteen days"), include_trigger="no", excluded=[], shift="no", closed=[]))),
             hand_in("The last day to pay is 25 December 2026 [C1]. What would you like me to do?", kind="nothing asked yet"))
 GIVES = "It reached my client on 10 December 2026 and gives fifteen days."

@@ -9,7 +9,7 @@ from nm.authority_sources.cards import ADMISSION_FIELDS, ADMISSION_RESULT, SUPPL
 from nm.shared.folder_style import PURPOSES, STYLE
 from nm.shared.feedback import FEEDBACK_PROJECTION
 from nm.shared.projection import CHECKS_LEFT, OBJECTION, OBJECTIONS
-from nm.shared.cards import (Card, Task, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
+from nm.shared.cards import (Card, Task, a_day, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
                              required, step_name, whole_number, words, written_as, yes_or_no)
 
 #: What every card here can answer with (part-05, section 2.1, point 6).
@@ -664,14 +664,21 @@ STANDING_STATUS = group(state=required(one_of("none","current","pending","comple
     notice=optional(words(), "checked side notice or pending reason"),export_ready=optional(yes_or_no(),"current separately checked comparison file"))
 
 # DR-018, as the owner revised it on 21 December 2026: the lead names each last day that still holds, with the date it counts from and
-# the period, each copied exactly from its source. Code reads both and counts again (CR-06: nm/checks/reply.py).
-_QUOTED = lambda means: group(text=required(words(), means + ", copied exactly as the source writes it"),
-                              source=required(label("M", "D", "P", "J", "S"), "the source that says so, cited in the response too"))
-LAST_DAY = group(day=required(written_as("a date written YYYY-MM-DD", r"\d{4}-\d{2}-\d{2}"), "the last day"),
-                 start=optional(_QUOTED("the date the period counts from"), "where the date it counts from is written"),
+# the period, each copied exactly from its source. CR-40 (the owner, 25 December 2026): what these words mean, the day and the length of time,
+# the lead gives beside them. Code looks whether the words are in that source, reads nothing out of them, and counts again.
+_QUOTED = lambda means: dict(text=required(words(), means + ", copied exactly as the source writes it"),
+                             source=required(label("M", "D", "P", "J", "S"), "the source that says so, cited in the response too"))
+LAST_DAY = group(day=required(a_day(), "the last day, written YYYY-MM-DD"),
+                 start=optional(group(**_QUOTED("the date the period counts from"),
+                                      date=required(a_day(), "the date that those words mean, written YYYY-MM-DD. Where they leave part of it out, as "
+                                                             "'the 17th' does, work out from the whole matter which day is meant")),
+                                "where the date it counts from is written"),
                  after=optional(whole_number(1), "instead of start: the earlier entry in this same list, counted from 1, whose last day "
                                                  "the period follows; it then counts from the day after that last day"),
-                 period=required(_QUOTED("the period, such as fifteen days or one month"), "where the period is written"),
+                 period=required(group(**_QUOTED("the period, such as fifteen days or one month"),
+                                       number=required(whole_number(1), "how many, as those words say"),
+                                       unit=required(one_of("day", "week", "month", "year"), "of what, as those words say")),
+                                 "where the period is written"),
                  purpose=required(words(), "what the last day is for, plainly, without labels"))
 
 CHECKED_PROJECTION = optional(group(
@@ -1024,11 +1031,10 @@ H90 = Card(
                "instead_of": optional(whole_number(1), "the place of an earlier entry of this turn's that this one corrects and replaces; "
                                                        "leave it out for a new entry")},
         gives={"put": optional(whole_number(1), "the entry's place among this turn's entries; none where nothing was put up"),
-               "source": optional(label("M", "D", "P", "J", "S"), "the source that writes the words, where it is not the one named (CR-06)"),
                "wrong": optional(words(), "what code is certain is wrong with it, for which nothing was put up")}),
      "notes_on_board": Task("This turn's entries put on the board, for the independent reading.",
         takes={"account": _account, "turn": _turn},
         gives={"notes": required(many(BOARD_NOTE), "in the order they were put")})},
-    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=3)
+    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=4)
 
 ALL = (H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)

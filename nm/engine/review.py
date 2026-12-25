@@ -34,6 +34,12 @@ SECOND_LOOK = ("This is your second look. Your decision above stands on the evid
 #: Told to the reader where a point that failed NM's checks has been taken out, so that it does not take NM's own mark for a drafting slip.
 LEFT_OUT = ("Where the response reads '[withheld: …]', NM's own checks took a point out and put that in its place. The advocate is meant to "
             "see it. It is no placeholder, and no objection in itself: object only where what is left misleads without that point.")
+#: CR-40: the lines that the lead gave with the response and the workings of its calculations, and how much their being there shows.
+RESTS_ON = ("What the lead rests this response on: the line in each source, and the working of each calculation. NM has looked for each line, and for the words "
+            "of each input, and they are there unless a check below or the working says otherwise. That shows no more than that the words are there. Whether "
+            "they bear out what is said, with all that stands around them, and whether something that matters was left out, is for you to see. So is whether "
+            "a figure, a date or a length of time that stands beside words from a source, in a calculation or a last day, is what those words mean: NM "
+            "compares the words alone, and calculates with what the lead gave.")
 #: CR-06: what NM's own checks found, told to the reader where they found something.
 STILL_OPEN = ("NM's own checks are certain of these faults in the response, and the lead has not put them right. Each is wrong unless you show where "
               "the source or the words are: open it, and NM will look there again. The advocate is told of each that remains. Object to one only where "
@@ -62,7 +68,7 @@ class IndependentReader:
         self.protected = protected
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
-               projection=None, reading=1, earlier=None, comparison=False, still_open=(), doubts=(), found_earlier=(), look_again=None):
+               projection=None, reading=1, earlier=None, comparison=False, lines=(), workings=(), still_open=(), doubts=(), found_earlier=(), look_again=None):
         """`reading` counts this turn's readings, this one included; `earlier` is what the last reading held back, with its objections
         (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them.
 
@@ -70,8 +76,9 @@ class IndependentReader:
         second look (CR-04), whatever the first came to: all that is wrong is told at once. `comparison` is work whose whole purpose is to compare NM's earlier work with a
         changed library: it is given that work from the start.
 
-        `still_open`, `doubts` and `found_earlier` are what code's own checks made of the candidate, and `look_again` what they are still certain
-        of when the reading is done, which the advocate is told below the reply (CR-06)."""
+        `lines` are the lines of its sources that the candidate rests on, which code has looked for, and `workings` the calculations that it cites
+        (CR-40). `still_open`, `doubts` and `found_earlier` are what code's own checks made of the candidate, and `look_again` what they are still
+        certain of when the reading is done, which the advocate is told below the reply (CR-06)."""
         # DR-045 (the owner's word, 21 December 2026): a draft is read by its own model (Terra); all other work by Luna at extra high effort.
         setting = self.drafting if form == "draft" and self.drafting is not None else self.setting
         scope = dict(account=account, matter=matter)
@@ -119,6 +126,8 @@ class IndependentReader:
         whole = read_in_full(form, candidate, projection)
         if whole:
             material.append(IN_FULL)
+        if lines or workings:
+            material.append(RESTS_ON + "\n" + json.dumps([*lines, *workings], ensure_ascii=False))
         for said, found in ((STILL_OPEN, still_open), (IN_DOUBT, doubts), (FOUND_EARLIER, found_earlier)):
             if found:
                 material.append(said + "\n" + json.dumps([{name: one[name] for name in ("about", "wrong", "source") if one.get(name)} for one in found],
@@ -267,8 +276,7 @@ class IndependentReader:
                 if self.store.renew(**about, hold=hold, seconds=120)["held"] != "yes":
                     return None
                 raise
-            return receipt | {"setting": setting.version, "clear": not (remain or open_objections(decision)),
-                              **({"released": open_objections(decision)} if held else {})}
+            return receipt | {"setting": setting.version, **({"released": open_objections(decision)} if held else {})}
         raise Failure("turn.safety_stop")
 
 

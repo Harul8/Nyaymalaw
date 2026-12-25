@@ -14,6 +14,8 @@ from typing import Any
 
 from nm.gateway.cards import H29, H33
 from nm.shared.failures import Failure
+from nm.shared.labels import cited_in
+from nm.shared.projection import projection_text
 
 #: What the provider gives the browser, and who each person is.
 PEOPLE = {"first-advocate": "first.advocate@example.com", "second-advocate": "second.advocate@example.com"}
@@ -85,6 +87,35 @@ def pretend(call: dict[str, Any]) -> str | list:
                    f'writing" [J1.17].\n\n## What reached the engine\n\n{words}', name="A pretend matter")
 
 
+#: How NM gives a model the words of a source: a line with its label that ends in a colon, and the words below it. What such a line says that a
+#: message answers is another source.
+_GIVEN = re.compile(r"(?m)^(?:(?!, answering \[)[^\n])*\[([MDPJS][0-9][\w.]*)\][^\n]*:\n([^\n]+)")
+
+
+def with_lines(output: str, call: dict[str, Any]) -> str:
+    """A reply that is handed in, with a line of each source that it cites, as a model gives them (CR-40): the first line of the source as the
+    call has it. A script that gives its lines itself, or an empty list of them, is left as it is."""
+    try:
+        fields = json.loads(output)
+    except ValueError:
+        return output  # An answer that is broken off, which some tests are about.
+    if not isinstance(fields, dict) or "reply" not in fields or "lines" in fields:
+        return output
+    seen = [*call["material"], *(words for one in call.get("rounds") or () for words in (*(answer["words"] for answer in one["answers"]), *one["then"]))]
+    given = {label: line for words in seen for label, line in _GIVEN.findall(words)}
+    beside = fields.get("projection") or {}
+    draft = beside.get("draft") or {}
+    # A draft also names sources in fields of its own: an earlier statement, what confirms it, what was left out and on whose word.
+    named = [one[name] for part in ("sworn_conflicts", "omissions") for one in draft.get(part) or [] for name in ("prior", "confirmation", "source", "instruction") if one.get(name)]
+    said = "\n\n".join(filter(None, (fields.get("cannot_wait"), fields["reply"], *(one for one in draft.values() if isinstance(one, str)), projection_text(beside),
+                                    *(f"[{one}]" for one in named))))
+    lines = {}
+    for part in (part for one in cited_in(said) for part in one.parts if not isinstance(part, str)):
+        for label in [label for label in part if label in given][:1]:
+            lines[label] = {"source": label, "text": given[label]}
+    return json.dumps(fields | {"lines": list(lines.values())}, ensure_ascii=False) if lines else output
+
+
 class Scripted:
     def __init__(self, script: Script = pretend, *, takes: float = 0.0, costs: int = 0, identity: str = "stand-in"):
         self._script, self._takes, self.one_call_costs = script, takes, costs
@@ -100,7 +131,7 @@ class Scripted:
         self.given.append(call)
         time.sleep(self._takes)
         given = self._script(call)
-        output, asked = (given, []) if isinstance(given, str) else ("", given)
+        output, asked = (with_lines(given, call), []) if isinstance(given, str) else ("", given)
         # The working says which call it came with, so that a test can see each come back.
         return {"output": output, "asks": asked, "working": json.dumps([call["step"]]), "model": self.identity, "cost": self.one_call_costs,
                 "tokens_out": len(output.split()), "tokens_in": sum(len(words.split()) for words in (call["instructions"], *call["material"]))}

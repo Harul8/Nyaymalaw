@@ -84,16 +84,19 @@ def test_each_fault_is_found_once_and_said_plainly(matter, words, about, wrong):
     assert fault["told"]["about"] in " ".join(words.split()) and not any(said in fault["told"]["wrong"] for said in ("P1", "J1", "label", "Quote"))
 
 
-@pytest.mark.parametrize("words, about, wrong", [
-    # Each was a fault before CR-06.
-    ('It "must be in writing" [J1.17].', '"must be in writing"', "They are in P1."),
-    ('It "must be in writing.\n\nThat is settled [P1].', '"must be in writing.', "do not pair"),
-    ('It "must be in print".', '"must be in print"', "No source is named for these words"),
-    ('Write that it "is ended from today", as section 12 allows [P1].', '"is ended from today"', "may be for something else")])
-def test_what_code_cannot_tell_is_a_doubt_and_no_fault(matter, words, about, wrong):
+def test_words_that_stand_in_another_source_than_the_one_beside_them_go_back_to_nm(matter):
+    """A fault before CR-06, and a doubt for the reader alone after it. The owner, 25 December 2026 (CR-40): the words that NM rests something on, are they
+    really in the source that it names? If not, NM is told, and where they are."""
+    [fault] = matter.faults('It "must be in writing" [J1.17].')
+    assert fault["about"] == '"must be in writing"' and "not in J1.17, but in P1" in fault["wrong"] and "P1" not in fault["told"]["wrong"]
+
+
+@pytest.mark.parametrize("words", ['It "must be in writing.\n\nThat is settled [P1].', 'It "must be in print".', 'Write that it "is ended from today", as section 12 allows [P1].'])
+def test_quotation_marks_with_no_source_straight_beside_them_are_no_matter_for_code(matter, words):
+    """Each was a fault before CR-06, and a doubt for the reader after it. With CR-40 code no longer tries to tell what such words are for: the line that
+    [P1] rests on is asked for by itself, and looked for (tests/test_cr40_source_lines.py)."""
     checked = matter.checks.check(**matter.whose, words=words)
-    [doubt] = checked["doubts"]
-    assert checked["faults"] == [] and doubt["about"] == about and wrong in doubt["wrong"] and matter.left(words) == words
+    assert checked["faults"] == checked["doubts"] == [] and matter.left(words) == words
 
 
 def test_a_fault_gives_the_lead_what_the_source_says(matter):

@@ -61,7 +61,8 @@ def test_s14_t30_m10_checked_issue_versions_and_natural_answer(tmp_path):
     cleared = {"stage": "", "urgent": "", "next": "", "missing": ""}
     with _exercise(tmp_path, (document,)) as case:
         lead = Scripted(in_order(_with_projection(question, first, form="question"),
-                                 hand_in("I will use initials in future correspondence. The forum question remains."),
+                                 # CR-40: asked once where this comes from, the lead hands it in again as it is.
+                                 *[hand_in("I will use initials in future correspondence. The forum question remains.")] * 2,
                                  _with_projection(latest, revised),
                                  _with_projection("The advocate has withdrawn the provisional planning items for fresh consideration [M7].",
                                                   cleared)))
@@ -196,8 +197,8 @@ def test_s14_dr018_last_days_that_hold_show_with_their_working(tmp_path, width, 
     initial = ("I act for the receiving desk. When was the contractual reply due? The courier sheet records 5 April 2026. "
                "The contract asks for a reply within ten days of receipt.")
     named = {"issues": [{"name": "Reply period", "state": "current", "priority": 1, "standing": "The courier records 5 April [D1.2].",
-                         "last_days": [{"day": "2026-04-15", "start": {"text": "5 April 2026", "source": "M1"},
-                                        "period": {"text": "ten days", "source": "M1"}, "purpose": "Send the contractual reply"}]}],
+                         "last_days": [{"day": "2026-04-15", "start": {"text": "5 April 2026", "source": "M1", "date": "2026-04-05"},
+                                        "period": {"text": "ten days", "source": "M1", "number": 10, "unit": "day"}, "purpose": "Send the contractual reply"}]}],
              "last_days": []}
     none_holds = {"issues": [{"label": "X1", "state": "current", "priority": 1,
                               "standing": "Receipt is disputed between the courier [D1.2] and your register [M3].", "last_days": []}]}
@@ -228,7 +229,7 @@ def test_s14_dr018_last_days_that_hold_show_with_their_working(tmp_path, width, 
             expect(days).to_contain_text("Reply period")
             expect(days).to_contain_text("Passed")
             assert not re.search(r"\[[MPJCDX]\d", board.inner_text()), "no label is shown on the board"
-            expect(days).to_contain_text("Ten days counted from 5 April 2026, that day itself left out")
+            expect(days).to_contain_text("Ten days counted from 5 April 2026, that day itself left out (5 April 2026 + 10 days)")
             period = days.get_by_role("button", name="Where the period is written")
             period.click()
             expect(page.locator("#reading")).to_contain_text("within ten days of receipt")

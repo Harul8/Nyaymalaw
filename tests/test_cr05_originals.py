@@ -293,7 +293,7 @@ FAINT = "The name of the post office is faint."
 def test_a_page_that_was_first_read_with_a_small_doubt_can_be_relied_on_once_it_was_looked_at_again(case, photo):
     """Real run of 23 December 2026: a few faint letters in one name made a whole notice unusable, NM hedged every word of it, and the turn
     ended in a pause when a sum was worked out from it."""
-    count = ("calculate_window", dict(trigger=dict(source="[D1.1]", text="13 December 2026"), last=dict(source="M1", text="fifteen days"),
+    count = ("calculate_window", dict(trigger=dict(source="[D1.1]", text="13 December 2026", date="2026-12-13"), last=dict(source="M1", text="fifteen days", number=15, unit="day"),
                                       rule=dict(source="M1", text="fifteen days"), include_trigger="no", excluded=[], shift="no", closed=[]))
     turn = WithPaper(case, photo, "It gives us fifteen days. What is our last day to reply?", in_order(asks(count), last_day(13)),
                      page(SLIP, "uncertain", FAINT), look())
@@ -312,7 +312,7 @@ def test_a_page_that_was_first_read_with_a_small_doubt_can_be_relied_on_once_it_
 def test_a_count_from_an_original_that_stays_uncertain_says_so_and_the_reader_is_told(case, photo):
     """CR-06 (C1 and C4, the owner, 23 December 2026): the calculator used to refuse such a page, "could not be read well enough to be used as exact
     evidence". Code cannot tell there, so it counts from the lead's own reading, says that it did, and leaves it to the reader. The turn goes on."""
-    count = ("calculate_window", dict(trigger=dict(source="D1.1", text="13 December 2026"), last=dict(source="M1", text="fifteen days"),
+    count = ("calculate_window", dict(trigger=dict(source="D1.1", text="13 December 2026", date="2026-12-13"), last=dict(source="M1", text="fifteen days", number=15, unit="day"),
                                       rule=dict(source="M1", text="fifteen days"), include_trigger="no", excluded=[], shift="no", closed=[]))
     turn = WithPaper(case, photo, "It gives us fifteen days. What is our last day to reply?",
                      in_order(asks(count), hand_in("If the slip says 13 December, the last day is 28 December 2026 [C1]. Please send a clearer photograph of it.",

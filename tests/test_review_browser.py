@@ -26,7 +26,7 @@ def test_walk(tmp_path, monkeypatch, width, height):
         lead = Scripted(in_order(hand_in("Good morning! What can I do for you today?", kind="not legal"), hand_in(LAW, kind="not legal"),
                                  *[handed("Answer it by 26 December 2026 [M5]. The deposit of Rs. 1,00,000 and the arrears of Rs. 50,000 come to Rs. 1,60,000.", last_days=[COUNTED | {"day": "2026-12-26", "start": COUNTED["start"] | {"source": "M5"}, "period": COUNTED["period"] | {"source": "M5"}}])] * 3,
                                  *[draft] * 3))
-        read = Scripted(in_order(*[decision("neutral")] * 4, SEARCH, OPEN, decision("full"), decision("full")), identity="stand-in-review")
+        read = Scripted(in_order(decision("neutral"), SEARCH, OPEN, decision("full"), decision("full")), identity="stand-in-review")
         runner = Runner(case.store, _browser_engine(case.store, lead, read), wait=0)
         with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
             context, page, asked, errors = _browser(browser, address)
@@ -41,10 +41,12 @@ def test_walk(tmp_path, monkeypatch, width, height):
             _type(page, "Good morning!"); expect(page.locator(".yours .words")).to_have_count(1); runner.next_work().do()
             expect(page.locator("#entry-2 .reply")).to_contain_text("Good morning"); state("1-greeting")
             _type(page, "How do I word a thank-you to the clerk? And is there any hurry with that bounced cheque?"); expect(page.locator(".yours .words")).to_have_count(2); runner.next_work().do()
-            expect(page.locator("#entry-4 .reply")).to_contain_text("three years"); assert len(read.given) == 1, "the statement of law was read before it was shown"
+            expect(page.locator("#entry-4 .reply")).to_contain_text("three years")
+            # CR-40 (the owner, 25 December 2026): code reads no sentence, so what the lead calls no legal work goes out unread, as it did before the repairs.
+            assert read.given == []
             state("2-law-as-chat")
             _type(page, WORDS + " What is the last day?"); expect(page.locator(".yours .words")).to_have_count(3); runner.next_work().do()
-            expect(page.locator("#entry-6 .reply")).to_contain_text("26 December"); expect(page.locator("#entry-6 .objections")).to_contain_text("NM's own sum of these amounts is Rs. 1,50,000, and not Rs. 1,60,000."); say("reply with a wrong day:", page.locator("#entry-6").inner_text())
+            expect(page.locator("#entry-6 .reply")).to_contain_text("26 December"); expect(page.locator("#entry-6 .objections")).to_contain_text("NM's own count gives 25 December 2026"); expect(page.locator("#entry-6 .objections")).not_to_contain_text("sum"); say("reply with a wrong day:", page.locator("#entry-6").inner_text())
             say("buttons under it:", page.locator("#entry-6 .export-controls button").all_inner_texts()); state("3-wrong-day")
             if width > 1000: say("beside the date:", page.locator(".board-last-days").inner_text())
             _type(page, "Draft a reply."); expect(page.locator(".yours .words")).to_have_count(4); runner.next_work().do()

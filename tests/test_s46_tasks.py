@@ -433,7 +433,7 @@ def test_s46_browser_m4_versions_negotiation_and_changed_audience(tmp_path,width
                       form="full advice",name="Supplier agreement versions")
     first = draft("Amendment proposal\n1. Rate 75 until a new signed amendment.\n2. Packing included.\n3. Effective date of any new rate: [TO CONFIRM].\n4. No acceptance of unsigned offer.",
                   document="Amendment proposal",audience="Buyer",notes="Current signed amendment [D1.2], unsigned offer [D1.3].")
-    bad = draft("Client update\nAgree to 50 immediately.",document="Client update",audience="Client",previous="M4",
+    bad = draft("Client update\nAgree to 50 immediately.",document="Client update",audience="Client",previous="M4",notes="Shortened as you ask [M5].",
                 changes="Shortened.",checks="Reviewed terms.")
     corrected = draft("Client update\nThe signed rate is 75 from 1 May; packing remains included.\nThe buyer's unsigned offer of 50 is only a proposal.\nTell us whether you authorise negotiations. Do not accept or concede meanwhile.",
                        document="Client update",audience="Client",previous="M4",

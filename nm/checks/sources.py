@@ -8,7 +8,7 @@ from typing import Any
 
 from nm.shared.failures import Failure
 from nm.shared.labels import read
-from nm.shared.wording import writes
+from nm.shared.wording import says, writes
 
 #: What NM itself said is no original.
 OWN = ("NM's reply", "NM's question")
@@ -21,7 +21,8 @@ class Traced:
     elsewhere: tuple[str, ...] = ()
     #: Whether they stand together in none of it, and can begin in one page or paragraph and go on in the next.
     runs_over: bool = False
-    #: Whether code can be sure that they are in nothing NM has: what was named for them is typed, and can be compared word for word.
+    #: Whether code can be sure that they are in nothing NM has: what was named for them is typed, and can be compared word for word, or there is no
+    #: word in them.
     missing: bool = False
 
 
@@ -55,14 +56,6 @@ class Sources:
             found["overtaken"] = True
         return found
 
-    def messages(self) -> list[str]:
-        """The label of each message of the advocate's, in their order."""
-        found, number = [], 1
-        while one := self[f"M{number}"]:
-            found += [f"M{number}"] if one["points_to"] not in OWN else []
-            number += 1
-        return found
-
     def is_typed(self, label: str) -> bool:
         """Whether its words were typed, by a person or by whoever published them, and are no reading of a picture or a voice."""
         found = self[label]
@@ -77,13 +70,13 @@ class Sources:
         others = self._store.where_written(**self._matter, texts=lost) if lost else {"found": (), "runs_over": ()}
         others = zip(others["found"], others["runs_over"], strict=True)
         traced = []
-        for (_, named), found in zip(wanted, there, strict=True):
+        for (text, named), found in zip(wanted, there, strict=True):
             written, over = ((), False) if found else next(others)
             # A page whose reading is uncertain can still be the one that writes them.
             found = found or next((label for label in named if label in written), None)
             real = [label for label in named if self[label]]
             traced.append(Traced(found, () if found else tuple(written), over,
-                                 not (found or written or over) and bool(real) and all(map(self.is_typed, real))))
+                                 not (found or written or over) and (not says(text) or (bool(real) and all(map(self.is_typed, real))))))
         return traced
 
     def _holds(self, label: str, text: str, originals: bool) -> bool:
