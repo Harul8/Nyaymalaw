@@ -725,9 +725,9 @@ CHECKED_PROJECTION = optional(group(
         "newly answered questions without an explicit answer link; leave empty when NM has asked no question"),
     open_questions=optional(many(group(
         question=required(label("M"), "the label alone of a question NM asked"),
-        why=required(one_of(*STAYS_OPEN), "why it stays open"),
+        why=required(one_of(*STAYS_OPEN), "why it stays open: 'go on without it' where the advocate says so"),
         answer=required(label("M"), "the label alone of the advocate's later message that says so"))),
-        "earlier questions of NM's that stay open though the advocate has said something of them"),
+        "NM's earlier questions that the advocate has said something of and that stay open all the same; null when there is none"),
     stage=optional(words(), "current procedural stage and relevant source"),
     urgent=optional(words(), "urgent dates or constraints with unresolved conditions"),
     next=optional(words(), "next useful action"),
@@ -1074,7 +1074,7 @@ H90 = Card(
 _AT_WORK = dict(account=_account, turn=_turn, hold=_hold, step=_step,
                 expected_revision=required(whole_number(), "the last advocate message read by then"),
                 instructions=_reply_task.takes["instructions"], models=_reply_task.takes["models"])
-_QUESTIONS = many(group(question=required(words(), "one thing, asked as one short and plain question"),
+_QUESTIONS = many(group(question=required(words(), "one thing, in words that the advocate could read out to the client as they stand"),
                         why=required(words(), "in a line, why it matters: what turns on the answer. Put the label of the message or page that raises "
                                               "it after the words, in its square brackets: outside them a label means nothing to the advocate. Where "
                                               "the law raises it, say what the answer would decide, and leave the law for your reply")))
@@ -1097,7 +1097,7 @@ H91 = Card(
         takes={**_AT_WORK, "words": required(words(), "what you have understood, short and plain, as the advocate should read it"),
                "questions": optional(_QUESTIONS, "as a rule two or three, those that matter most; none where nothing needs asking")}, gives=_SHOWN),
      "ask_while_working": Task(
-        "Ask the advocate what only they can tell you, and go on working meanwhile: when the law shows what else could decide the matter, or when "
+        "Ask what you need and cannot find for yourself, and go on working meanwhile: when the law shows what else could decide the matter, or when "
         "something you cannot do without comes up. State no law here and work out no last day. Each question is shown at once and waits for its "
         "answer. Go on with all that is needed whatever the answer is, and hold back only what turns on it.",
         takes={**_AT_WORK, "questions": required(_QUESTIONS, "as a rule two or three, those that matter most")}, gives=_SHOWN),
