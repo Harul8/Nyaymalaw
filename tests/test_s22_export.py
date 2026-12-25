@@ -61,6 +61,14 @@ def _inspect_generated_pdf(data,text,caution=""):
                         "modification_date_present":bool(metadata.get("ModDate")),
                         "attachment_count":document.count_attachments(),
                     })
+            import nm.checks.rendition as rendition
+            said=[]
+            real=rendition._said
+            rendition._said=lambda one,words: said.append((ascii(one),ascii(words))) or real(one,words)
+            try:
+                _pdf(data,(caution+"\n" if caution else "")+visible_text(text))
+            except ValueError:
+                print("DIAGNOSIS", said[-1])
             pytest.fail(f"Generated PDF inspection refused: {error}")
         raise original
 
