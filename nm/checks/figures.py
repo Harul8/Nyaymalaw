@@ -19,11 +19,19 @@ _COMES_TO = re.compile(r"\b(?:comes?|came|adds?\s+up|added\s+up|amounts?|sums?)\
 #: Between those words and their figure nothing else may be said: "come to a total of Rs. 1,50,000".
 _NOTHING_ELSE = re.compile(r"[\s*_:]*(?:(?:a|the)\s+total\s+of\s+)?[\s*_]*", re.I)
 #: A sentence that speaks of any of these may count in another way than by adding up.
-_OTHER_WAY = re.compile(r"%|\bper\b|interest|\btimes\b|\beach\b|\bevery\b|[x×*]\s*\d|\brates?\b|months?|years?|days?", re.I)
+_OTHER_WAY = re.compile(r"%|\bper\b|interest|\btimes\b|\beach\b|\bevery\b|\*\s*\d|(?:(?<![a-z])x|×)\s*(?:(?:rs|inr)\b\.?|₹)?\s*\d|\brates?\b|months?|years?|days?",
+                        re.I)
 _TAKES_AWAY = re.compile(r"\b(?:less|minus|deduct\w*|balance|remain\w*|after|out of|of which|includ\w*|already|paid|refund\w*|credit\w*|set[- ]?off|from|but|only|not)\b", re.I)
 #: What may stand between amounts that are plainly added, and between the last of them and "come to". Anything more may be another way of counting.
 _ADDED = re.compile(r"\s*(?:,|\+|\band\b|\bplus\b)\s*(?:(?:the|a|an|of|for|costs?|in)\s+|[A-Za-z]+\s+){0,5}", re.I)
 _TOGETHER = re.compile(r"[\s,]*(?:(?:which|that|they|both|these|together|in\s+all|in\s+total|for\s+[A-Za-z]+)[\s,]*){0,3}", re.I)
+#: Words by which an amount or a period counts more than once, or only in part: "five cheques of Rs. 2,700", "a third of Rs. 60,000", "GST on Rs. 20,000".
+_COUNT = "two three four five six seven eight nine ten eleven twelve".split()
+_NOT_ONCE = re.compile(rf"\b(?:{'|'.join(_COUNT)}|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|dozen|couple|pair|several|many|both|twice|thrice|"
+                       r"double|triple|half|halves|quarters?|thirds?|fourths?|fifths?|sixths?|eighths?|tenths?|parts?|shares?|portions?|second|further|another|"
+                       r"additional|extra|more|plus)\b", re.I)
+_OF_IT_ONLY = re.compile(r"\b(?:on|upon|over|above|under|below|at|by|to)\s+(?:the\s+)?$|\b\d+\s+[a-z]+\s+of\s+$", re.I)
+_ITS_LENGTH = re.compile(r"(?:\b(?:[a-z]+teen|[a-z]+ty|hundred|and|an?|one|" + "|".join(_COUNT) + r"|\d+)\b[\s()-]+)+(?:calendar\s+)?(?:days?|weeks?|fortnights?|months?|years?)\b", re.I)
 _NOT_PLAIN = re.compile(r"\?|\b(?:round\w*|about|around|roughly|nearly|almost|approx\w*|another|others?|more|some|if|so|with)\b", re.I)
 #: A sentence that tells what somebody else counts or claims, or that calls a sum or a day wrong, may give one that does not come out, and rightly.
 _OF_ANOTHER = re.compile(r"\b(?:say(?:s|ing)?|said|stat(?:es?|ed|ing)|claim\w*|alleg\w*|assert\w*|contend\w*|argu\w*|demand\w*|according|puts?|gives?|gave|records?|"
@@ -35,7 +43,8 @@ _ENDS_ON = re.compile(r"[\s,]*(?:that\s+)?(?:will\s+|would\s+)?(?:ends?|ended|ex
 _FROM = re.compile(r"\b(?:from|after)\s+(?:the\s+)?$", re.I)
 _TELLS_A_LAST_DAY = re.compile(r"\b(?:last\s+(?:day|date)|deadline|ends?|ended|expires?|expired|runs?\s+out|by|until|before)\b", re.I)
 _COUNTED_OTHERWISE = re.compile(r"holiday|sunday|saturday|exclud|includ|extend|working|clear\s+days|reopen", re.I)
-_LABELS = re.compile(r"\[[^\[\]\n]*\]")
+#: What stands in a sentence and is none of its words: labels, the marks of bold type, and the "/-" after an amount.
+_NO_WORDS = re.compile(r"\[[^\[\]\n]*\]|\*\*|__|/-")
 _A_NUMBERED_PLACE = re.compile(r"\b(paragraph|para|clause|section|article|rule)s?\.?\s+(\d+[A-Z]?)\b", re.I)
 _OF_A_MESSAGE = re.compile(r"\s+(?:of|in)\s+your\s+(?:own\s+)?message\b", re.I)
 _A_NAME = re.compile(r"[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*")
@@ -67,7 +76,7 @@ def slips(points: Iterable[tuple[int, str]], citing: list[Citing], sources: Sour
     numbered, named = [], []
     for start, point in points:
         here = [label for one in citing if start <= one.start < start + len(point) for label in one.cites]
-        said = _LABELS.sub(lambda label: " " * len(label[0]), point)
+        said = _NO_WORDS.sub(lambda one: " " * len(one[0]), point)
         for found in (_sum(said), _period(said)):
             if found:
                 yield Slip(start, start + len(point), *found)
@@ -103,12 +112,25 @@ def _sum(said: str) -> tuple[str, str | None] | None:
             continue
         those = places[:len(parts)]
         plain = (all(_ADDED.fullmatch(said[end:start]) for (_, end), (start, _) in pairwise(those)) and _TOGETHER.fullmatch(said[those[-1][1]:words.start()])
-                 and not _NOT_PLAIN.search(said))
+                 and not _NOT_PLAIN.search(said) and _each_once(said, those) and not _repeated(result, parts))
         gives = f"NM's own sum of these amounts is {_money(sum(parts))}, and not {_money(result)}."
         if not plain or _TAKES_AWAY.search(said) or _OF_ANOTHER.search(said):
             return "Code could not make these amounts come to the one that is given. Work it out.", None
         return gives + " Give the sum that they come to, or say which amounts it is made up of.", gives
     return None
+
+
+def _each_once(said: str, places: list[tuple[int, int]]) -> bool:
+    """Whether a sentence takes each of its amounts once and whole, as far as code can tell. "The two payments, …" only says how many they are."""
+    opening = {one.lower() for one in _NOT_ONCE.findall(said[:places[0][0]])} - {dict(enumerate(_COUNT, 2)).get(len(places))}
+    return (not opening and not any(_NOT_ONCE.search(re.sub(r"^\s*plus\b", "", said[end:start], flags=re.I)) for (_, end), (start, _) in pairwise(places))
+            and not any(_OF_IT_ONLY.search(said[:start]) for start, _ in places))
+
+
+def _repeated(result: Decimal, parts: list[Decimal]) -> bool:
+    """Whether the sum comes out where one amount, or all of them, count up to twelve times: "the instalments of Rs. 50,000"."""
+    beyond = result - sum(parts)
+    return beyond > 0 and any(one and beyond % one == 0 and beyond / one < 12 for one in (*parts, sum(parts)))
 
 
 def _period(said: str) -> tuple[str, str | None] | None:
@@ -132,7 +154,7 @@ def _period(said: str) -> tuple[str, str | None] | None:
         return gives + _FIRST_DAY_IN, None
     if not plain:
         return "This gives a period and two dates, and by code's own count the one does not lead to the other. Work out whether the last day is right.", None
-    if _COUNTED_OTHERWISE.search(said) or _OF_ANOTHER.search(said):
+    if _COUNTED_OTHERWISE.search(said) or _OF_ANOTHER.search(said) or _NOT_ONCE.search(_ITS_LENGTH.sub(" ", said[:begins], count=1)):
         return gives + " The sentence gives another day, and may say why.", None
     return gives + " Give that day. If the law counts it in another way here, explain that in the response.", gives
 
@@ -161,8 +183,8 @@ def _numbered_places(numbered: list[tuple[int, int, str, str, bool, list[str]]],
         if most is not None and int(number) <= most:
             continue
         if most is not None:
-            told = f"None of the advocate's messages has a paragraph {number}."
-            yield Slip(start, end, told + " Name the place where the words stand, or leave the point out.", told)
+            yield Slip(start, end, f"None of the advocate's messages has a paragraph {number}. Name the place where the words stand, or leave the point out.",
+                       f"None of your messages has a paragraph {number}.")
         else:
             yield Slip(start, end, f"The number of this place, {number}, is in nothing that NM was given or has read. It may not exist, or may only be numbered in "
                                    "a way that NM cannot see.")

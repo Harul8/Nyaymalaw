@@ -236,6 +236,36 @@ def test_a_term_that_counts_its_first_day_in_and_what_another_says_are_for_the_r
     assert found["doubts"] and not any("own sum" in one["wrong"] or "own count" in one["wrong"] for one in found["faults"])
 
 
+@pytest.mark.parametrize("words", [
+    "The deposit of Rs. 18,000 and five cheques of Rs. 2,700 come to Rs. 31,500.", "Rs. 1,00,000 and both instalments of Rs. 50,000 come to Rs. 2,00,000.",
+    "Rs. 1,00,000 and the instalments of Rs. 50,000 come to Rs. 2,00,000.", "2 cheques of Rs. 5,000 and Rs. 7,000 come to Rs. 17,000.",
+    "The rent of Rs. 20,000 and the GST on Rs. 20,000 come to Rs. 23,600.", "Rs. 10,000, a third of Rs. 60,000 and Rs. 5,000 come to Rs. 35,000.",
+    "Half of Rs. 1,00,000 and Rs. 20,000 come to Rs. 70,000.", "Two periods of fifteen days from 3 March 2026 end on 2 April 2026.",
+    "Half a month from 1 March 2026 ends on 16 March 2026.", "Thirty plus fifteen days from 3 March 2026 end on 17 April 2026."])
+def test_what_takes_an_amount_or_a_period_more_than_once_or_in_part_is_never_called_certain(words):
+    """All of these are right. A red mark would have the lead change a right figure into a wrong one."""
+    assert not checks_of(Turn(in_order(), words=NOTICE), words)["faults"]
+
+
+@pytest.mark.parametrize("words", ["On her reading it is \u20b918,000 + (5 \u00d7 \u20b92,700) = \u20b931,500.", "Rs. 18,000 + 5 x Rs. 2,700 = Rs. 31,500.",
+                                   "**Rs. 5,000/-** and **Rs. 7,000/-** come to **Rs. 12,000/-**."])
+def test_a_product_in_a_sum_and_a_sum_in_bold_type_that_come_out_raise_nothing(words):
+    found = checks_of(Turn(in_order(), words=NOTICE), words)
+    assert not found["faults"] and not found["doubts"]
+
+
+@pytest.mark.parametrize("words", [
+    "**Rs. 5,000** and **Rs. 7,000** come to **Rs. 13,000**.", "Rs. 5,000/- and Rs. 7,000/- come to Rs. 13,000/-.", "The tax Rs. 5,000 and the fee Rs. 2,000 come to Rs. 8,000.",
+    "The two payments, Rs. 5,000 and Rs. 7,000, come to Rs. 13,000.", "**Fifteen days** from **3 March 2026** end on **19 March 2026**."])
+def test_a_wrong_sum_or_day_in_bold_type_or_with_its_dash_stays_certain(words):
+    assert any("NM's own" in one["wrong"] for one in checks_of(Turn(in_order(), words=NOTICE), words)["faults"])
+
+
+def test_the_advocate_is_told_of_their_own_messages():
+    [one] = checks_of(Turn(in_order(), words=PRICE), "Paragraph 412 of your message says so.")["faults"]
+    assert one["told"]["wrong"] == "None of your messages has a paragraph 412." and "advocate's messages" in one["wrong"]
+
+
 @pytest.mark.parametrize("words", ["Fifteen days from 3 March 2026 end on 19 March 2026.", "Eleven months from 1 January 2026 end on 2 December 2026.",
                                    "Fifteen days from 3 March 2026 would end on 19 March 2026."])
 def test_a_last_day_that_neither_way_of_counting_gives_stays_certain(words):
@@ -250,7 +280,8 @@ def test_i_will_and_i_will_check_are_no_law(words):
 
 @pytest.mark.parametrize("message,read", [
     ("Thanks, the draft looks good!", False), ("Perfect, the reply reads well.", False), ("Great. The second reply sounds right to me. Thank you!", False),
-    ("The register looks different.", True), ("Thanks, the draft looks good but the tenant's name is wrong.", True), ("The draft looks good. The register says 7 April.", True),
+    ("The register looks different.", True), ("The draft does not look right.", True), ("Nothing in the reply reads well.", True),
+    ("Their notice looks good.", True), ("Thanks, the draft looks good but the tenant's name is wrong.", True), ("The draft looks good. The register says 7 April.", True),
     ("The draft looks good, and the tenant has paid.", True), ("The draft looks good?", True)])
 def test_praise_alone_is_no_fact_and_whatever_comes_with_it_is_one(message, read):
     from nm.shared.wording import asks_something, something_happened, speaks_of

@@ -44,6 +44,8 @@ _COURTESY = re.compile(r"(?i)^\W*(?:(?:many\s+)?(?:thanks|thank\s+you)\b[^,]*|(?
 _PRAISE = re.compile(r"(?i)^\W*(?:(?:many\s+)?(?:thanks|thank\s+you|perfect|great|excellent|okay|ok|yes|wonderful|brilliant|super|nice|lovely)\W+){0,3}"
                      r"(?:[^\W\d_]+\s+){1,4}(?:looks?|reads?|sounds?)\s+(?:[^\W\d_]+\s+){0,2}"
                      r"(?:good|great|fine|perfect|excellent|well|right|nice|lovely|wonderful|brilliant|helpful)(?:\s+to\s+me)?\W*$")
+#: What makes such a sentence no praise of what NM wrote: "The draft does not look right.", "The other side looks right."
+_NO_PRAISE = re.compile(r"\b(?:no|not|nothing|nobody|none|never|neither|nor|hardly|barely|only|less|other|his|her|their)\b", re.I)
 #: What happens in a matter, and changes it.
 _HAPPENED = re.compile(r"\b(?:paid|repaid|settled|compromised?|withdr[ae]wn?|signed|served|filed|died|dead|arrested|vacated|evicted|sold|dismissed|adjourned|"
                        r"dishonou?red|bounced|replied|refused|admitted|cancelled)\b", re.I)
@@ -57,7 +59,7 @@ _ORDINARY = frozenset("""about after again also another back been before being b
 def _points(message: str) -> list[str]:
     """What a message says, point by point, its thanks, greetings and praise left out."""
     return [one for one in re.split(r"(?<=[.!?\u061f])|\n+", message)
-            if one.strip(" .!?\u061f") and not _COURTESY.match(one) and not (_PRAISE.match(one) and "?" not in one)]
+            if one.strip(" .!?\u061f") and not _COURTESY.match(one) and not (_PRAISE.match(one) and "?" not in one and not _NO_PRAISE.search(one))]
 
 
 def asks_something(message: str) -> bool:
