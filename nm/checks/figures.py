@@ -13,7 +13,7 @@ from itertools import combinations, pairwise
 from nm.checks.calculation import amounts_in
 from nm.checks.sources import Sources
 from nm.shared.labels import Citing
-from nm.shared.projection import counted_on, dates_in, period_written
+from nm.shared.projection import counted_on, full_dates_in, period_written
 
 _COMES_TO = re.compile(r"\b(?:comes?|came|adds?\s+up|added\s+up|amounts?|sums?)\s+to\b|\b(?:totals?|totall?ed|totall?ing|makes?|making)\b|=", re.I)
 #: Between those words and their figure nothing else may be said: "come to a total of Rs. 1,50,000".
@@ -24,7 +24,10 @@ _TAKES_AWAY = re.compile(r"\b(?:less|minus|deduct\w*|balance|remain\w*|after|out
 #: What may stand between amounts that are plainly added, and between the last of them and "come to". Anything more may be another way of counting.
 _ADDED = re.compile(r"\s*(?:,|\+|\band\b|\bplus\b)\s*(?:(?:the|a|an|of|for|costs?|in)\s+|[A-Za-z]+\s+){0,5}", re.I)
 _TOGETHER = re.compile(r"[\s,]*(?:(?:which|that|they|both|these|together|in\s+all|in\s+total|for\s+[A-Za-z]+)[\s,]*){0,3}", re.I)
-_NOT_PLAIN = re.compile(r"\?|\b(?:round\w*|about|around|roughly|nearly|almost|approx\w*|another|others?|more|some|if|so)\b", re.I)
+_NOT_PLAIN = re.compile(r"\?|\b(?:round\w*|about|around|roughly|nearly|almost|approx\w*|another|others?|more|some|if|so|with)\b", re.I)
+#: A sentence that tells what somebody else counts or claims, or that calls a sum or a day wrong, may give one that does not come out, and rightly.
+_OF_ANOTHER = re.compile(r"\b(?:say(?:s|ing)?|said|stat(?:es?|ed|ing)|claim\w*|alleg\w*|assert\w*|contend\w*|argu\w*|demand\w*|according|puts?|gives?|gave|records?|"
+                         r"recorded|shows?|showed|wrong\w*|incorrect\w*|mistak\w*|errors?|should|would)\b", re.I)
 #: More amounts than this in one sentence are not tried in every way.
 _MOST = 8
 _ENDS_ON = re.compile(r"[\s,]*(?:that\s+)?(?:will\s+|would\s+)?(?:ends?|ended|expires?|expired|runs?\s+out|ran\s+out|lapses?|lapsed|closes?|closed|(?:is|are)\s+over)"
@@ -53,6 +56,10 @@ class Slip:
     end: int
     wrong: str
     told: str | None = None
+
+
+#: Eleven months from 1 January end on 30 November in most agreements: so a day given one too early may count its first day in.
+_FIRST_DAY_IN = " The sentence gives the day before, which counts the first day in, as a term in an agreement often does and a time given by law does not."
 
 
 def slips(points: Iterable[tuple[int, str]], citing: list[Citing], sources: Sources) -> Iterator[Slip]:
@@ -98,7 +105,7 @@ def _sum(said: str) -> tuple[str, str | None] | None:
         plain = (all(_ADDED.fullmatch(said[end:start]) for (_, end), (start, _) in pairwise(those)) and _TOGETHER.fullmatch(said[those[-1][1]:words.start()])
                  and not _NOT_PLAIN.search(said))
         gives = f"NM's own sum of these amounts is {_money(sum(parts))}, and not {_money(result)}."
-        if not plain or _TAKES_AWAY.search(said):
+        if not plain or _TAKES_AWAY.search(said) or _OF_ANOTHER.search(said):
             return "Code could not make these amounts come to the one that is given. Work it out.", None
         return gives + " Give the sum that they come to, or say which amounts it is made up of.", gives
     return None
@@ -106,23 +113,28 @@ def _sum(said: str) -> tuple[str, str | None] | None:
 
 def _period(said: str) -> tuple[str, str | None] | None:
     """A period that is said to run from one full date and to end on another."""
-    dates = dates_in(said)
+    dates = full_dates_in(said)
     if len(dates) != 2:
         return None
     (first, begins, after), (last, at, _) = dates
-    if _FROM.search(said[:begins]) and _ENDS_ON.fullmatch(said[after:at]) and (period := period_written(said[:begins])):
-        day = counted_on(first, period)
-        if day == last:
+    plain = bool(_FROM.search(said[:begins]) and _ENDS_ON.fullmatch(said[after:at]) and (period := period_written(said[:begins])))
+    if not plain:
+        # "The last day" is no length of time.
+        period = period_written(re.sub(r"\blast day\b", "deadline", said, flags=re.I))
+        if not period or not re.search(r"\b(?:from|after|of)\b", said, re.I) or not _TELLS_A_LAST_DAY.search(said) or \
+                (counted_on(last, period) - first).days in (0, 1):                      # the last day stands first in the sentence
             return None
-        gives = f"NM's own count of this period gives {day.day} {day:%B %Y}, the day it runs from left out."
-        if not _COUNTED_OTHERWISE.search(said):
-            return gives + " Give that day. If the law counts it in another way here, explain that in the response.", gives
-        return gives + " The sentence gives another day, and may say why.", None
-    # "The last day" is no length of time.
-    if (period := period_written(re.sub(r"\blast day\b", "deadline", said, flags=re.I))) and re.search(r"\b(?:from|after|of)\b", said, re.I) and _TELLS_A_LAST_DAY.search(said) and \
-            not (counted_on(first, period) == last or counted_on(last, period) == first):
+    day = counted_on(first, period)
+    if day == last:
+        return None
+    gives = f"NM's own count of this period gives {day.day} {day:%B %Y}, the day it runs from left out."
+    if (day - last).days == 1:
+        return gives + _FIRST_DAY_IN, None
+    if not plain:
         return "This gives a period and two dates, and by code's own count the one does not lead to the other. Work out whether the last day is right.", None
-    return None
+    if _COUNTED_OTHERWISE.search(said) or _OF_ANOTHER.search(said):
+        return gives + " The sentence gives another day, and may say why.", None
+    return gives + " Give that day. If the law counts it in another way here, explain that in the response.", gives
 
 
 def _not_in_the_calculation(start: int, said: str, here: list[str], sources: Sources) -> Iterator[Slip]:

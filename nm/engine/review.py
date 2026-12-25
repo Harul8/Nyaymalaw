@@ -267,7 +267,8 @@ class IndependentReader:
                 if self.store.renew(**about, hold=hold, seconds=120)["held"] != "yes":
                     return None
                 raise
-            return receipt | {"setting": setting.version, **({"released": open_objections(decision)} if held else {})}
+            return receipt | {"setting": setting.version, "clear": not (remain or open_objections(decision)),
+                              **({"released": open_objections(decision)} if held else {})}
         raise Failure("turn.safety_stop")
 
 

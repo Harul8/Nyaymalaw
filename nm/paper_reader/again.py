@@ -76,12 +76,18 @@ def compared_page(kept: str, seen: list[dict[str, str]], fresh: str | None = Non
                             *(either(*one.shown) for one in unsettled)))
 
 
-def shares_a_detail(words: str, page: str, said: Iterable[str] = ()) -> bool:
-    """Whether some words give a date or a large figure that a page writes and the advocate did not write in their own messages: they rest on
-    that page, whether or not they name it."""
+def rests_on(words: str, pages: dict[str, str], named: Iterable[str] = (), said: Iterable[str] = ()) -> set[str]:
+    """The pages that some words rest on without naming them: for each date or large figure they give, the first page that writes it. One that a
+    page they do name writes, or the advocate's own messages, needs no other page: a date at the foot of every page would else ask for a look
+    at all of them."""
     def details(text):
         return dates_named(text) | {one for one in _parts(_INSIDE.sub("", text)) if one.isdecimal() and len(one) > 3 and not 1900 <= int(one) <= 2100}
-    return bool((details(words) & details(page)) - set().union(*map(details, said)))
+    left, found = details(words).difference(*map(details, (*said, *(pages[one] for one in named if one in pages)))), set()
+    for anchor, page in pages.items():
+        if shared := left & details(page):
+            found.add(anchor)
+            left -= shared
+    return found
 
 
 def as_typed(reading: str, typed: str) -> str | None:

@@ -113,8 +113,13 @@ class Checks:
 def _given(found: list[Finding]) -> dict[str, Any]:
     def told(one: Finding) -> dict[str, Any]:
         return {"told": dict(zip(("about", "wrong"), one.told, strict=True)) | ({"last_day": one.last_day} if one.last_day else {})} if one.told else {}
-    return {"faults": [{"about": one.about, "wrong": one.wrong, "source": one.source, **told(one)} for one in found if not one.doubt],
-            "doubts": [{"about": one.about, "wrong": one.wrong} for one in found if one.doubt]}
+    return {"faults": _once([{"about": one.about, "wrong": one.wrong, "source": one.source, **told(one)} for one in found if not one.doubt]),
+            "doubts": _once([{"about": one.about, "wrong": one.wrong} for one in found if one.doubt])}
+
+
+def _once(given: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What is wrong in the same way at two places, as with one last day in two issues, is told once."""
+    return [one for place, one in enumerate(given) if one not in given[:place]]
 
 
 def _look(words: str, sources: Sources) -> tuple[list[Finding], int, int]:

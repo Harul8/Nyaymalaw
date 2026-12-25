@@ -275,7 +275,7 @@ def _number(tokens: list[str]) -> int | None:
     return total or None
 
 
-def dates_in(text: str) -> list[tuple[date, int, int]]:
+def full_dates_in(text: str) -> list[tuple[date, int, int]]:
     """Each full date that a text writes, in its order, with where it begins and ends."""
     found = []
     for pattern, parts in _DATES:

@@ -5,8 +5,8 @@ from datetime import date
 
 import pytest
 
-from nm.checks.calculation import _decimal
-from nm.paper_reader.again import compared_page, shares_a_detail
+from nm.checks.calculation import _decimal, amounts_in
+from nm.paper_reader.again import compared_page, rests_on
 from nm.shared.failures import Failure
 from nm.shared.projection import gives_time_or_figure, last_days_counted
 from nm.shared.wording import may_state_law
@@ -14,7 +14,7 @@ from standins.gateway import Scripted, hand_in, in_order
 from tests.engine.test_lead import Turn
 from tests.test_cr05_originals import SLIP, WRONG, WithPaper, call, case, last_day, look, page, photo, reader  # noqa: F401 (fixtures)
 from tests.test_cr_changes import NOTE, _standing_matter
-from tests.test_s11_review import _run, decision
+from tests.test_s11_review import FAULT, _run, decision
 from tests.test_cr_changes import follow
 
 
@@ -36,6 +36,15 @@ def test_an_amount_that_code_cannot_read_whole_is_refused_and_never_cut_short(wo
     with pytest.raises(Failure) as refused:
         _decimal(words)
     assert "do not write exactly one" in refused.value.problem
+
+
+@pytest.mark.parametrize("words", ["Rs. 2 crore, 50 lakh of it in cash", "paid Rs. 2 crore, 50 lakh in cash and the rest by cheque", "Rs. 2 crore and 50 lakh respectively"])
+def test_two_amounts_side_by_side_are_never_added_and_each_can_be_given_by_itself(words):
+    with pytest.raises(Failure) as refused:
+        _decimal(words)
+    assert "Give the words of the one amount alone" in refused.value.problem
+    assert _decimal("Rs. 2 crore") == 20000000 and _decimal("50 lakh") == 5000000 and amounts_in(words) == []
+    assert _decimal("Rs. 5 lakh and 20 thousand only.") == 520000
 
 
 # ------------------------------------------------------------------------------------------------- law and dates in a natural answer ---
@@ -129,10 +138,17 @@ def test_two_readings_that_differ_where_the_look_is_silent_leave_that_place_in_d
 
 
 def test_a_detail_counts_as_the_pages_only_where_the_page_writes_it_and_the_advocate_did_not():
-    assert shares_a_detail("It came on 13.12.2026.", SLIP) and shares_a_detail("a debt of 6,25,000", "Paid 625000")
-    assert not shares_a_detail("It came on 14 December 2026.", SLIP)
-    assert not shares_a_detail("It came on 13 December.", SLIP, ["It was delivered on 13 December 2026."])
-    assert not shares_a_detail("In 2026, at 14:12.", SLIP)
+    assert rests_on("It came on 13.12.2026.", {"D1.1": SLIP}) and rests_on("a debt of 6,25,000", {"D1.1": "Paid 625000"})
+    assert not rests_on("It came on 14 December 2026.", {"D1.1": SLIP})
+    assert not rests_on("It came on 13 December.", {"D1.1": SLIP}, said=["It was delivered on 13 December 2026."])
+    assert not rests_on("In 2026, at 14:12.", {"D1.1": SLIP})
+
+
+def test_one_look_for_one_detail_and_none_where_a_page_that_is_named_writes_it():
+    deed = {f"D1.{page}": f"Page {page}. Agreement dated 12 March 2024." for page in range(1, 31)} | {"D2.1": "Agreement dated 12 March 2024. Rent 85,000."}
+    assert rests_on("The agreement is dated 12 March 2024.", deed) == {"D1.1"}
+    assert rests_on("The agreement of 12 March 2024 gives a rent of Rs. 85,000.", deed) == {"D1.1", "D2.1"}
+    assert rests_on("The agreement is dated 12 March 2024 [D2.1].", deed, {"D2.1"}) == set()
 
 
 def test_a_look_that_gave_nothing_is_told_below_the_reply_and_a_good_one_is_not(case, photo):  # noqa: F811
@@ -194,8 +210,8 @@ def test_what_another_reading_could_explain_is_for_the_reader_and_is_not_called_
     ("Thanks, that helps. Have a good evening!", False), ("Good night, Lakshmi!", False), ("Thank you for the note on the rent.", False),
     ("My sister sang at a wedding today.", False), ("The tenant paid it all.", True), ("Lakshmi has moved to Hanamkonda.", True)])
 def test_only_a_message_that_tells_something_of_the_matter_changes_its_work(said, earlier):
-    from nm.shared.wording import tells_of
-    assert tells_of(said, [NOTICE]) is earlier
+    from nm.shared.wording import something_happened, speaks_of
+    assert (something_happened(said) or speaks_of(said, [NOTICE])) is earlier
 
 
 def test_a_question_that_concludes_nothing_is_read_whole_and_asks_for_no_second_look():
@@ -208,3 +224,58 @@ def test_a_question_that_concludes_nothing_is_read_whole_and_asks_for_no_second_
 def test_a_wrong_sum_is_told_of_in_its_own_sentence_alone():
     [one] = checks_of(Turn(in_order(), words=NOTICE), "We can answer it [M1]. Rs. 1,00,000 and Rs. 50,000 come to Rs. 1,60,000 [M1]. Ask her.")["faults"]
     assert one["told"]["about"] == "Rs. 1,00,000 and Rs. 50,000 come to Rs. 1,60,000 [M1]."
+
+
+@pytest.mark.parametrize("words", [
+    "The licence of eleven months from 1 January 2026 ended on 30 November 2026.", "The lease for one year from 1 April 2025 ends on 31 March 2026.",
+    "They claim that Rs. 1,00,000 and Rs. 50,000 come to Rs. 1,60,000.", "The notice says that fifteen days from 3 March 2026 ended on 20 March 2026.",
+    "Rs. 1,00,000 and Rs. 50,000 come to Rs. 1,65,000 with costs."])
+def test_a_term_that_counts_its_first_day_in_and_what_another_says_are_for_the_reader(words):
+    """Eleven months from 1 January end on 30 November in most leave and licence agreements; and a reply may tell of another's wrong sum."""
+    found = checks_of(Turn(in_order(), words=NOTICE), words)
+    assert found["doubts"] and not any("own sum" in one["wrong"] or "own count" in one["wrong"] for one in found["faults"])
+
+
+@pytest.mark.parametrize("words", ["Fifteen days from 3 March 2026 end on 19 March 2026.", "Eleven months from 1 January 2026 end on 2 December 2026."])
+def test_a_last_day_that_neither_way_of_counting_gives_stays_certain(words):
+    assert any("own count" in one["wrong"] for one in checks_of(Turn(in_order(), words=NOTICE), words)["faults"])
+
+
+@pytest.mark.parametrize("words", ["You must be tired. I will be here at 9 tomorrow.", "Let me know, and I will check it on Monday.", "Happy Diwali! I will be here on the 14th."])
+def test_i_will_and_i_will_check_are_no_law(words):
+    assert not may_state_law(words, gives_time_or_figure)
+    assert may_state_law("The will must have two witnesses.", gives_time_or_figure) and may_state_law("A cheque is valid for three months.", gives_time_or_figure)
+
+
+@pytest.mark.parametrize("message,answer,form,readings", [
+    ("How are you today?", "Very well, thank you.", "short answer", 0), ("Thanks, the suit note looks good!", "You're welcome.", "short answer", 2),
+    ("Can you suggest a toast for my senior's farewell dinner?", "To a wonderful senior, and to many happy years.", "short answer", 2),
+    ("Could you help me word a short thank-you note to a colleague?", "Thanks so much for standing in for me. I owe you one.", "draft", 2)])
+def test_small_talk_in_a_matter_leaves_its_work_as_it_stood_even_where_it_was_read(message, answer, form, readings):
+    turn, _ = _standing_matter()
+    scope = dict(account=turn.account, matter=turn.matter)
+    before, copy, checked = turn.page()["name"], turn.store.export_source(**scope, entry="M2"), reader(decision("neutral"), decision("neutral"))
+    turn.model = Scripted(in_order(hand_in(answer, form=form, kind="not legal")))
+    assert _run(follow(turn, message), checked)["entry"] == "M4" and len(checked.given) == readings
+    assert (turn.page()["name"], turn.store.export_source(**scope, entry="M2")) == (before, copy)
+    assert all("not about law or their matter" in "\n".join(one["material"]) for one in checked.given)
+
+
+@pytest.mark.parametrize("message,said", [("The tenant paid last night. Good night!", decision("neutral")),
+                                          ("Can you suggest a toast for my senior?", decision("neutral", outcome="hold", objections=[FAULT]))])
+def test_what_happened_and_what_the_reader_objects_to_does_not_stay_talk(message, said):
+    turn, _ = _standing_matter()
+    turn.model = Scripted(in_order(*[hand_in("Good night!", kind="not legal")] * 3))
+    _run(follow(turn, message), reader(*[said] * 6))
+    with pytest.raises(Failure):
+        turn.store.export_source(account=turn.account, matter=turn.matter, entry="M2")
+
+
+def test_one_last_day_in_two_issues_raises_one_doubt():
+    from nm.checks import Checks
+    turn = Turn(in_order(), words="The notice came on 10 December and gives us fifteen days.")
+    day = {"day": "2026-12-25", "purpose": "Reply to the notice", "start": {"text": "10 December", "source": "M1"}, "period": {"text": "fifteen days", "source": "M1"}}
+    issue = {"label": None, "state": "current", "priority": 1, "standing": "To be answered [M1].", "last_days": [day]}
+    found = Checks(turn.store).check_board(account=turn.account, matter=turn.matter, turn=turn.turn, revision=1,
+                                           board={"issues": [issue | {"name": "The notice"}, issue | {"name": "The rent", "priority": 2}], "next": "Reply [M1]."})
+    assert [one["wrong"][:46] for one in found["doubts"]] == ["NM took the date that it counts from, 10 Decem"]

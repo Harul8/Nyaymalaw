@@ -245,8 +245,9 @@ class Shared:
         read independently. The page shows the conversation alone until then: no board, no papers' panel (the owner's word, 23 December
         2026)."""
         return bool(db.execute("SELECT EXISTS (SELECT 1 FROM reply WHERE matter = ? AND form <> ?) OR EXISTS (SELECT 1 FROM step WHERE "
-                               "matter = ? AND (name LIKE ? OR name LIKE ? OR name LIKE ?))",
-                               (matter, CONVERSATION, matter, "%/library/%", "%/look/%", "%/review-assignment/%")).fetchone()[0])
+                               "matter = ? AND (name LIKE ? OR name LIKE ? OR name LIKE ?) AND turn NOT IN (SELECT e.turn FROM entry e JOIN reply r "
+                               "ON r.matter = e.matter AND r.number = e.number WHERE e.matter = ? AND r.form = ?))",
+                               (matter, CONVERSATION, matter, "%/library/%", "%/look/%", "%/review-assignment/%", matter, CONVERSATION)).fetchone()[0])
 
     @staticmethod
     def _matter_revision(db: sqlite3.Connection, matter: str) -> int:

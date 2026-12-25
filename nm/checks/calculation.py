@@ -30,7 +30,7 @@ _AMONG = re.compile(rf"(?:Rs\.?|INR|₹)\s*(?P<figure>{_FIGURE})(?![\w,.]*\d){_T
 #: What may stand straight after an amount and carry it on: a smaller part of the same amount, "2 crore 50 lakh", which is added to it; or
 #: something that leaves the figure read so far only a part of the amount, or one end of a range, which code does not guess at.
 _UNIT = "|".join(sorted((one for one in _MANY if len(one) > 1), key=len, reverse=True))
-_NEXT_PART = re.compile(rf"\s*(?:,|and\b|&)?\s*(?P<figure>\d+(?:\.\d+)?)\s*(?P<times>{_UNIT})\b", re.IGNORECASE)
+_NEXT_PART = re.compile(rf"\s*(?P<joined>,|and\b|&)?\s*(?P<figure>\d+(?:\.\d+)?)\s*(?P<times>{_UNIT})\b", re.IGNORECASE)
 _IN_WORDS = "|".join("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen "
                      "twenty thirty forty fifty sixty seventy eighty ninety".split())
 _GOES_ON = re.compile(rf"\s*(?:[¼½¾]|(?:{_UNIT}|arab|kharab|trillion)\b|(?:and\s+)?(?:a\s+)?(?:half|quarter)\b|and\s+three[\s-]quarters\b|"
@@ -38,6 +38,8 @@ _GOES_ON = re.compile(rf"\s*(?:[¼½¾]|(?:{_UNIT}|arab|kharab|trillion)\b|(?:an
                       rf"(?:to|or)\s+(?:Rs\.?|INR|₹)?\s*{_FIGURE}\s*(?:{_UNIT})\b|"
                       rf"(?:,|and\b|&)?\s*(?:(?:{_IN_WORDS})[\s-]+(?:and\s+)?)+(?:{_UNIT})\b)", re.IGNORECASE)
 _STRAIGHT_AFTER = re.compile(r"\s*\d")
+#: What may still close the words of an amount: "only", "/-", a bracket or a stop.
+_NOTHING_MORE = re.compile(r"[\s/().,;:-]*(?:only\b[\s/().,;:-]*)?", re.IGNORECASE)
 
 
 #: What the trace says beside an input that code took as it was given, since it could not check it by itself (CR-06).
@@ -64,15 +66,11 @@ def amounts_in(text: str) -> list[tuple[Decimal, int, int]]:
         if one.start() < end or parts.get("rate"):
             continue
         figure, times = parts["figure"] or parts["commas"], parts.get("times") or parts.get("more")
-        amount, rest = Decimal(figure.replace(",", "")) * 10 ** (_MANY[times.casefold()] if times else 0), text[one.end():]
-        if (whole := _whole(amount, times, rest)) is None:
+        amount = Decimal(figure.replace(",", "")) * 10 ** (_MANY[times.casefold()] if times else 0)
+        if (read := _whole(amount, times, text[one.end():])) is None:
             return []
-        end = one.end()
-        while times and whole != amount and (part := _NEXT_PART.match(text, end)):
-            more = Decimal(part["figure"]) * 10 ** _MANY[part["times"].casefold()]
-            if more >= 10 ** _MANY[times.casefold()]:
-                break
-            end, times = part.end(), part["times"]
+        whole, rest = read
+        end = len(text) - len(rest)
         found.append((whole, one.start(), end))
     return found
 
@@ -92,23 +90,25 @@ def _decimal(text: str) -> Decimal:
 
 
 def _carried_on(amount: Decimal, times: str | None, rest: str) -> Decimal:
-    if (whole := _whole(amount, times, rest)) is None:
-        raise _incomplete("the words given for an amount or a rate do not write exactly one: they go on after the first figure in a way that code cannot "
-                          "add up. Give the words of one whole amount, written in figures")
-    return whole
+    if (read := _whole(amount, times, rest)) is None:
+        raise _incomplete("the words given for an amount or a rate do not write exactly one: they go on after the first figure, with more of it or with "
+                          "another amount. Give the words of the one amount alone, written in figures")
+    return read[0]
 
 
-def _whole(amount: Decimal, times: str | None, rest: str) -> Decimal | None:
-    """An amount with the smaller parts that stand straight after it: Rs. 2 crore 50 lakh is one amount. None where what follows shows that
-    the figure read so far is not the whole of it: taken alone it was counted short, with nothing to say so."""
+def _whole(amount: Decimal, times: str | None, rest: str) -> tuple[Decimal, str] | None:
+    """An amount with the smaller parts that stand straight after it, and what is left after them: Rs. 2 crore 50 lakh is one amount. None where
+    what follows shows that the figure read so far is not the whole of it: taken alone it was counted short, with nothing to say so. None too
+    where a comma or an "and" joins the parts and more is said after them: "Rs. 2 crore, 50 lakh of it in cash" is no 2.5 crore."""
+    joined = False
     while times and (part := _NEXT_PART.match(rest)):
         more, unit = Decimal(part["figure"]) * 10 ** _MANY[part["times"].casefold()], 10 ** _MANY[times.casefold()]
         if more >= unit:
             break
-        amount, times, rest = amount + more, part["times"], rest[part.end():]
-    if _GOES_ON.match(rest) or times and (_NEXT_PART.match(rest) or _STRAIGHT_AFTER.match(rest)):
+        amount, times, rest, joined = amount + more, part["times"], rest[part.end():], joined or bool(part["joined"])
+    if joined and not _NOTHING_MORE.fullmatch(rest) or _GOES_ON.match(rest) or times and (_NEXT_PART.match(rest) or _STRAIGHT_AFTER.match(rest)):
         return None
-    return amount
+    return amount, rest
 
 
 def _date(original, operand: dict[str, Any]) -> date:

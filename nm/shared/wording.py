@@ -23,7 +23,8 @@ _FRACTIONS = "\u00bc\u00bd\u00be"
 #: Words by which a text shows that it speaks of law, and those by which it then says what the law asks or allows. Capabilities, "I can draft a
 #: notice", and pleasantries say neither a rule nor a time.
 _OF_LAW = re.compile(r"\b(?:laws?|legal(?:ly)?|statut\w+|limitation|courts?|tribunals?|suits?|petitions?|appeals?|decrees?|plaints?|affidavits?|injunctions?|"
-                     r"bail|fir|offences?|notices?|complaints?|che(?:que|ck)s?|summons|warrants?|evict\w*|leases?|contracts?|wills?|stamp duty|register\w*)\b", re.I)
+                     r"bail|fir|offences?|notices?|complaints?|cheques?|summons|warrants?|evict\w*|leases?|contracts?|(?:a|the|his|her|their|last)\s+will|wills|"
+                     r"stamp duty|register\w*)\b", re.I)
 _A_RULE = re.compile(r"\b(?:must|shall|mandatory|entitled|liable|barred|illegal|unlawful|lawful|(?:in)?valid|void(?:able)?|punishable|bailable|enforceable|"
                      r"admissible|maintainable|time-barred|no time limit|(?:can|may) be filed|required by)\b", re.I)
 _AN_ACT = re.compile(r"\b(?:sections?|sec\.|s\.|articles?|rules?|order)\s*(?:\d|[IVXL]+\b)|\bAct,?\s+(?:of\s+)?\d{4}\b|§", re.I)
@@ -37,7 +38,8 @@ def may_state_law(words: str, gives_time_or_figure: Callable[[str], bool]) -> bo
 
 #: What turns a rule or a statement round, or limits it.
 _TURNS = re.compile(r"\b(?:not|no|nor|never|none|without|unless|except|excepting|excluding|only|cannot|provided|neither)\b|n't\b", re.I)
-_COURTESY = re.compile(r"(?i)^\W*(?:(?:many\s+)?(?:thanks|thank\s+you)\b[^,]*|(?:good\s+(?:morning|afternoon|evening|night|day)|hello|hi|hey|bye)\b\W*(?:\w+\W*){0,2})$")
+_COURTESY = re.compile(r"(?i)^\W*(?:(?:many\s+)?(?:thanks|thank\s+you)\b[^,]*|(?:good\s+(?:morning|afternoon|evening|night|day)|hello|hi|hey|bye|"
+                       r"how\s+(?:are\s+(?:you|things)|is\s+(?:it\s+going|everything|life)|was\s+your\s+(?:day|weekend|morning|evening|night)))\b\W*(?:\w+\W*){0,2})$")
 #: What happens in a matter, and changes it.
 _HAPPENED = re.compile(r"\b(?:paid|repaid|settled|compromised?|withdr[ae]wn?|signed|served|filed|died|dead|arrested|vacated|evicted|sold|dismissed|adjourned|"
                        r"dishonou?red|bounced|replied|refused|admitted|cancelled)\b", re.I)
@@ -48,14 +50,25 @@ _ORDINARY = frozenset("""about after again also another back been before being b
     which while will wish with work would yesterday your yours""".split())
 
 
-def tells_of(message: str, earlier: list[str]) -> bool:
-    """Whether a message tells something of the matter, so that it is more than thanks or a greeting (CR-02): something has happened, or it
-    speaks of what the matter speaks of. A net under the lead's own judgement; it knows English events, and any language's words."""
-    points = [one for one in re.split(r"[.!?\n]+", message) if one.strip() and not _COURTESY.match(one)]
-    if any(_HAPPENED.search(one) for one in points):
-        return True
+def _points(message: str) -> list[str]:
+    """What a message says, point by point, its thanks and greetings left out."""
+    return [one for one in re.split(r"(?<=[.!?\u061f])|\n+", message) if one.strip(" .!?\u061f") and not _COURTESY.match(one)]
+
+
+def asks_something(message: str) -> bool:
+    """Whether a message asks more than how one is."""
+    return any(mark in one for one in _points(message) for mark in "?\u061f")
+
+
+def something_happened(message: str) -> bool:
+    """Whether a message tells, by a common English word for it, that something has happened: paid, signed, dismissed."""
+    return any(_HAPPENED.search(one) for one in _points(message))
+
+
+def speaks_of(message: str, earlier: list[str]) -> bool:
+    """Whether a message speaks of what was spoken of before, in any language, so that it is more than thanks or a greeting (CR-02)."""
     known = {word for text in earlier for word in re.findall(r"[^\W\d_]{4,}", text.casefold())} - _ORDINARY
-    return any(word in known for one in points for word in re.findall(r"[^\W\d_]{4,}", one.casefold()))
+    return any(word in known for one in _points(message) for word in re.findall(r"[^\W\d_]{4,}", one.casefold()))
 
 
 class _Kept(dict):
