@@ -5,7 +5,7 @@ import json
 import re
 
 from nm import records
-from nm.engine.inquiry import issues_by_name, originals, recorded, recovered, said_before, standing
+from nm.engine.inquiry import issues_by_name, originals, questions_stand, recorded, recovered, said_before, standing
 from nm.gateway.cards import H29
 from nm.shared import clock, identifiers
 from nm.shared.cards import first_problem, label, many, one_of, optional, required, schema_of, words
@@ -117,16 +117,14 @@ class IndependentReader:
             return None
         conversation = self.store.conversation(**scope)
         readings = conversation["entries"]
-        answered = {entry["answers"]: entry["label"] for entry in readings if entry["whose"] == "message" and entry.get("answers")}
-        answered.update({link["question"]: link["answer"] for link in conversation.get("resolved", [])})
+        stands = questions_stand(conversation)
         material = []
         for entry in readings:
             if entry["whose"] == "message":
                 answer = f', answering [{entry["answers"]}]' if entry.get("answers") else ""
                 material.append(f'The advocate [{entry["label"]}]{answer}:\n{entry["words"]}')
             elif entry["whose"] == "question":
-                answer = answered.get(entry["label"])
-                status = f'answered by [{answer}]' if answer else "awaiting an answer"
+                status = stands.get(entry["label"], "awaiting an answer")
                 material.append(f'Earlier NM question [{entry["label"]}], {status}. It is here so that its answer can be read, and is not '
                                 f'evidence:\n{entry["words"]}')
             elif comparison and entry["label"] in {point["entry"] for point in projection.get("comparison") or []}:

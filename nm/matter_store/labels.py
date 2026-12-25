@@ -117,21 +117,21 @@ class Labels(Shared):
         answer_words = self._unlock(answer["words"], matter, "entry", number, "words")
         if answer_words.strip() != confirmation:
             raise self._admission_refused("the advocate has not given the exact scoped assurance after the warning")
-        links = self._answer_links(db, matter)
+        links = self._last_answers(db, matter)
         linked = {question for question, response in links.items() if response == number}
         questions = db.execute("SELECT number,words FROM entry WHERE matter=? AND number<? AND whose='question' ORDER BY number",
                                (matter, number)).fetchall()
         matches = []
         for question in questions:
             identity = question["number"]
-            if (linked and identity not in linked) or (not linked and identity in links):
+            if (linked and identity not in linked) or (not linked and (links.get(identity, 0) > number or not self._is_open(db, matter, identity))):
                 continue
             question_words = self._unlock(question["words"], matter, "entry", identity, "words")
             if warning in question_words and confirmation in question_words:
                 matches.append(identity)
         if len(matches) != 1:
             raise self._admission_refused("the express acknowledgement does not identify one matching saved warning")
-        return f"M{matches[0]}", matches[0] not in links
+        return f"M{matches[0]}", matches[0] not in linked
 
     def _supplied_current(self, db, *, account, matter):
         self._owned(db, account, matter)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
@@ -20,7 +21,7 @@ class Turns(Shared):
         self.claim = self._writes(H48, "claim", self._claim)
         self.effort = self._reads(H48, "effort", self._effort)
         self.claim_next = self._writes(H48, "claim_next", self._claim_next)
-        self.renew = self._writes(H48, "renew", self._renew)
+        self.renew = self._once_taken_in(self._writes(H48, "renew", self._renew))
         self.set = self._writes(H48, "set", self._set)
         self.give_back = self._writes(H48, "give_back", self._give_back)
         self.stop = self._writes(H48, "stop", self._stop)
@@ -178,6 +179,22 @@ class Turns(Shared):
         together = [one for one in (row, self._reads_for(db, turn)) if one]
         return {"held": "yes" if held else "no", "state": row["state"], "calls": sum(one["calls"] for one in together),
                 "cost": sum(max(one["cost"], one["total_cost"]) for one in together)}
+
+    def _once_taken_in(self, renew: Callable[..., Answer]) -> Callable[..., Answer]:
+        """A worker is told no while something of the advocate's is being taken in. That lasts a moment, and then the turn is the worker's again, or
+        stopped. So it is asked anew, for as long as the card allows: left at that no, the work would lie idle until its hold ran out."""
+        def only_for_a_moment(account: str, turn: str, hold: int) -> bool:
+            with self._database.reading() as db:
+                return self._holds(self._owned_turn(db, account, turn), hold)
+
+        def renewed(**given: Any) -> Answer:
+            until = clock.running_seconds() + H48.bound
+            while ((answer := renew(**given))["held"] == "no" and only_for_a_moment(given["account"], given["turn"], given["hold"])
+                   and clock.running_seconds() < until):
+                self._let_go.wait(0.02)
+            return answer
+        renewed.card = renew.card
+        return renewed
 
     def _set(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, state: str, code: str | None = None) -> Answer:
         if (state == "paused") != (code is not None):

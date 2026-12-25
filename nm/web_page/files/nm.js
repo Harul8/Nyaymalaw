@@ -455,9 +455,12 @@ function showBoard(board, unreviewed) {
     if (one.standing) row.append(boardWords(one.standing, one.sources, one.reply));
     return row;
   }), "board-disputes");
-  section("Questions awaiting an answer", board.questions.map(one => {
+  // CR-13: a question that is left open says why, and can be answered all the same.
+  const leftOpen = {"go on without it": "You said to go on without it."};
+  const questions = (left) => board.questions.filter(one => Boolean(one.stands) === left).map(one => {
     const row = made("li");
     row.append(boardLink(namedInPlace(one.words, one.sources), one.number));
+    if (left) row.append(made("p", leftOpen[one.stands] ?? one.stands, "dispute-marks"));
     const answer = made("button", "Answer this question", "text-button");
     answer.type = "button";
     answer.setAttribute("aria-pressed", String(answerDrafts.get(page.shown) === one.number));
@@ -471,7 +474,9 @@ function showBoard(board, unreviewed) {
     };
     row.append(" ", answer);
     return row;
-  }));
+  });
+  section("Questions awaiting an answer", questions(false));
+  section("Questions left open", questions(true));
   section("Papers to confirm", board.gaps.map(one => {
     const row = made("li"), button = made("button", "Possibly missing · " + one.reference, "text-button");
     button.type = "button";

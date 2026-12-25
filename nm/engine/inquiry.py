@@ -8,6 +8,7 @@ from typing import Any
 
 from nm import records
 from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer
+from nm.matter_store.cards import ASKED_AGAIN, SETTLED
 from nm.paper_reader import put_right, read_by_model
 from nm.shared import labels
 from nm.shared.failures import Failure
@@ -141,6 +142,15 @@ def issues_by_name(store, scope: dict[str, str]) -> list[str]:
     """The issues already on the board, so that one the response names is known again; how NM last put them is left out (CR-04)."""
     issues = [{"label": issue["label"], "name": issue["name"]} for issue in store.disputes(**scope)["disputes"] if issue["state"] != "proposed"]
     return ["Issues already on the matter board, by their labels and names alone:\n" + json.dumps(issues, ensure_ascii=False)] if issues else []
+
+
+def questions_stand(conversation: dict, heard: list[dict] | None = None) -> dict[str, str]:
+    """How each question of NM's stands that something has been said of, by its label (CR-13); as far as the entries `heard` say it, where not all of
+    them have been read yet."""
+    known = {entry["label"] for entry in (conversation["entries"] if heard is None else heard)}
+    says = {SETTLED: "answered by", ASKED_AGAIN: "asked again as"}
+    return {one["question"]: f"{says.get(one['stands'], 'still open: ' + one['stands'])} [{one['said_in']}]"
+            for one in conversation.get("questions", []) if one["said_in"] in known}
 
 
 def said_before(store, scope: dict[str, str], conversation: dict, parts: tuple[str, ...] = ()) -> list[str]:

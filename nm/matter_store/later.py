@@ -50,6 +50,8 @@ class Later(Shared):
         if saved["saved"] != "yes":
             return saved
         number = labels.read(saved["entry"]).number
+        if form == "question":
+            self._asks_again(db, matter, number, words)
         before = [] if own else self._unreviewed(db, matter, number)
         asked, _ = self._ask(db, matter, turn, questions or [], instructions=made["instructions"], models=made["models"])
         if not own:

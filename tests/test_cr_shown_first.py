@@ -5,7 +5,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -419,11 +419,12 @@ def test_17_16_what_is_shown_and_its_reading_are_one_piece_of_work_and_its_answe
     assert later.run()["saved"] == "yes" and _unit(turn) == (checked, "M2") and _unit(turn, later.turn)[0] == checked
 
 
-def test_17_16_nms_own_worker_takes_one_unit_of_the_allowance_for_what_is_shown_and_its_reading_and_another_for_the_next_message(tmp_path):
-    folder, address = tmp_path / "store", "invented-advocate@example.test"
+@contextmanager
+def own_worker(tmp_path, lead, checked):
+    """NM's own worker at work on one matter, with a real allowance: `send` writes to it, and `after` waits until there are so many entries, all of them
+    read and nothing waiting in line, and gives the last entry's words and what has been used. With `at_once` it does not wait for any reading."""
+    folder, address, matter = tmp_path / "store", "invented-advocate@example.test", []
     key = installation.make_store(folder)
-    lead = Scripted(in_order(first(), first(RIGHT, form="short answer"), first("The shop was let on 1 April 2023 [M1].", form="short answer")))
-    checked = reader(decision("neutral", "hold", objections=[WRONG_DATE]), *[decision("neutral")] * 3)
     with closing(Positions.make(tmp_path / "witness.db", locking.Key.new())) as witness:
         witness.commit("private-fault-gate", 0, "invented-clear", {"state": "clear"})
         options = dict(anyone=True, claims=lambda: INVENTED_DEMONSTRATION, positions=witness)
@@ -431,30 +432,48 @@ def test_17_16_nms_own_worker_takes_one_unit_of_the_allowance_for_what_is_shown_
             session = access.enter("google", "invented-advocate", address, issuer="https://invented.example.test", confirmed=True)
             account, store = access.who(session), matter_store.asked_by_card(kept)
             register(access, session)
-            had = access.allowance.balance(account)["available"]
-            matter = store.send(account=account, matter="new", words=ASKED, expected_revision=0, request=identifiers.new("request"))["matter"]
-            stopping = threading.Event()
+            had, stopping = access.allowance.balance(account)["available"], threading.Event()
+
+            def send(words, revision=0, answers=None):
+                sent = store.send(account=account, matter=matter[0] if matter else "new", words=words, answers=answers, expected_revision=revision,
+                                  request=identifiers.new("request"))
+                matter[:] = [sent["matter"]]
+                return sent["turn"]
+
             program = threading.Thread(target=worker.work, args=(stopping, lead, LibraryStandIn), daemon=True,
                                        kwargs=dict(rehearsal=SimpleNamespace(folder=folder, mode="scripted"), positions=witness, reviewer=checked))
-            program.start()
 
-            def after(entries):
+            def after(entries, at_once=False):
                 until = time.monotonic() + 30
                 while time.monotonic() < until:
-                    page = store.open(account=account, matter=matter)
-                    if len(page["entries"]) == entries and not any(one.get("unreviewed") for one in page["entries"]) and not store.waiting()["turns"]:
+                    page = store.open(account=account, matter=matter[0])
+                    if len(page["entries"]) == entries and (at_once or not page.get("unreviewed") and not store.waiting()["turns"]):
                         return page["entries"][-1]["words"], had - access.allowance.balance(account)["available"]
                     time.sleep(0.05)
                 raise AssertionError((page["entries"], store.waiting()["turns"]))
 
+            def settled():
+                """What is used once the worker has looked after the allowance, as it does every minute."""
+                access.allowance.reconcile_checked(store.earning_witness)
+                return had - access.allowance.balance(account)["available"]
+
+            program.start()
             try:
-                assert after(3) == (RIGHT, EARNING)
-                store.send(account=account, matter=matter, words="When was it let?", expected_revision=1, request=identifiers.new("request"))
-                assert after(5) == ("The shop was let on 1 April 2023 [M1].", 2 * EARNING)
+                yield SimpleNamespace(send=send, after=after, settled=settled, store=store, account=account, kept=kept)
             finally:
                 stopping.set()
                 program.join(30)
             assert not program.is_alive()
+
+
+def test_17_16_nms_own_worker_takes_one_unit_of_the_allowance_for_what_is_shown_and_its_reading_and_another_for_the_next_message(tmp_path):
+    lead = Scripted(in_order(first(), first(RIGHT, form="short answer"), first("The shop was let on 1 April 2023 [M1].", form="short answer")))
+    checked = reader(decision("neutral", "hold", objections=[WRONG_DATE]), *[decision("neutral")] * 3)
+    with own_worker(tmp_path, lead, checked) as own:
+        own.send(ASKED)
+        assert own.after(3) == (RIGHT, EARNING)
+        own.send("When was it let?", 1)
+        assert own.after(5) == ("The shop was let on 1 April 2023 [M1].", 2 * EARNING)
 
 
 def test_17_16_what_was_used_before_it_was_shown_counts_towards_the_limits_of_its_reading():

@@ -75,6 +75,7 @@ class AtWork(Shared):
                 repeats.append(asked[same])
                 continue
             asked[same] = self._add_reply(db, matter, turn, whose="question", words=f"{question}\n\n{one['why'].strip()}", form=ASKED_AT_WORK, **made)
+            self._asks_again(db, matter, asked[same], question)
             shown.append(asked[same])
         return shown, list(dict.fromkeys(repeats))
 

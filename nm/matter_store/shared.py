@@ -27,6 +27,8 @@ Answer = dict[str, Any]
 
 #: How often a call that waits for news looks for some (part-02, section 5).
 LOOK_EVERY_SECONDS = 0.5
+#: In SQL, of an entry `a`: the first that answers its question. A question hands its work on to that one, and to no later one (CR-13).
+FIRST_ANSWER = "NOT EXISTS (SELECT 1 FROM entry sooner WHERE sooner.matter=a.matter AND sooner.answers=a.answers AND sooner.number<a.number)"
 
 
 def stamp(**more: Any) -> str:

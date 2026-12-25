@@ -9,7 +9,8 @@ from collections.abc import Callable
 
 from nm.matter_store.cards import ASKED_AT_WORK, AT_WORK, CONVERSATION, H3, H7, H44, H90, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
 from nm.matter_store.labels import Labels
-from nm.matter_store.shared import Answer, moment_now, refused
+from nm.matter_store.questions import CLOSED
+from nm.matter_store.shared import FIRST_ANSWER, Answer, moment_now, refused
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in, left_out, rewritten
@@ -47,6 +48,8 @@ class Reading(Labels):
         belongs = self._stood(db, account, matter, stood, without)
         resolved = [{"question": f"M{one['question']}", "answer": f"M{one['answer']}"}
                     for one in db.execute("SELECT question,answer,reply FROM checked_answer WHERE matter=? ORDER BY question", (matter,)) if belongs(one["reply"])]
+        questions = [{"question": f"M{question}", "stands": one["stands"], "said_in": f"M{one['answer'] or one['when']}"}
+                     for question, one in sorted(self._stand(db, matter, belongs).items())]
         situation = self._situation(db, matter, self._overtaken(db, matter), belongs)
         return {"entries": [{
             "label": f"M{row['number']}", "whose": row["whose"], "at": clock.read(row["at"]),
@@ -58,7 +61,8 @@ class Reading(Labels):
             **({"open": left} if row["whose"] != "message" and (left := self._left_open(self._reading_of(db, matter, row["number"]))) else {}),
         } for row in db.execute("SELECT e.*,r.form,r.projection IS NOT NULL AS structured FROM entry e LEFT JOIN reply r "
                                 "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? ORDER BY e.number", (matter,)) if belongs(row["number"])],
-                **({"resolved": resolved} if resolved else {}), **({"situation": situation} if situation else {})}
+                **({"resolved": resolved} if resolved else {}), **({"questions": questions} if questions else {}),
+                **({"situation": situation} if situation else {})}
 
     def _draft_record(self, db, matter, number):
         row = db.execute("SELECT e.words,e.turn,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number "
@@ -195,7 +199,9 @@ class Reading(Labels):
             " EXISTS (SELECT 1 FROM entry AS reply WHERE reply.matter = matter.id AND reply.whose = 'reply' AND reply.change > matter.seen) AS new, "
             " EXISTS (SELECT 1 FROM entry AS asked WHERE asked.matter = matter.id AND asked.whose = 'question' AND NOT EXISTS "
             "  (SELECT 1 FROM entry AS given WHERE given.matter = matter.id AND given.answers = asked.number) AND NOT EXISTS "
-            "  (SELECT 1 FROM checked_answer AS given WHERE given.matter = matter.id AND given.question = asked.number)) AS asked "
+            "  (SELECT 1 FROM checked_answer AS given WHERE given.matter = matter.id AND given.question = asked.number) AND coalesce("
+            "  (SELECT now.waits FROM question_standing AS now WHERE now.matter = matter.id AND now.question = asked.number "
+            "   ORDER BY now.entry DESC LIMIT 1), 1) = 1) AS asked "
             "FROM matter LEFT JOIN turn ON turn.matter = matter.id AND turn.state <> 'done' AND turn.purpose='ordinary' "
             "WHERE matter.account = ? AND matter.state <> 'deleted' "
             "AND NOT EXISTS (SELECT 1 FROM deletion_intent d WHERE d.matter=matter.id AND d.phase='prepared' AND d.expires>?) "
@@ -341,7 +347,7 @@ class Reading(Labels):
                        WHERE e.matter=? AND e.whose='reply' AND NOT EXISTS (
                         SELECT 1 FROM entry later JOIN reply l ON l.matter=later.matter AND l.number=later.number AND l.form<>?
                         WHERE later.matter=e.matter AND later.turn=e.turn AND later.number>e.number)
-                       UNION SELECT w.ended, q.turn FROM work w JOIN entry a ON a.turn=w.unit AND a.whose='message'
+                       UNION SELECT w.ended, q.turn FROM work w JOIN entry a ON a.turn=w.unit AND a.whose='message' AND """ + FIRST_ANSWER + """
                        JOIN entry q ON q.matter=a.matter AND q.number=a.answers AND q.whose='question'
                        JOIN reply f ON f.matter=q.matter AND f.number=q.number AND f.form='question')
                      SELECT e.number, max(w.ended) AS ended FROM work w JOIN entry e ON e.turn=w.unit AND e.whose='reply' GROUP BY e.number"""
@@ -418,10 +424,12 @@ class Reading(Labels):
                            "JOIN reply r ON r.matter=e.matter AND r.number=e.number WHERE e.matter=? AND r.form=?),number LIMIT 1",
                            (matter, matter, CONVERSATION)).fetchone()
         intent = {"number": first["number"], "words": self._unlock(first["words"], matter, "entry", first["number"], "words")}
-        answered = self._answer_links(db, matter)
-        questions = [{"number": one["number"], "words": self._question_alone(one["form"], self._unlock(one["words"], matter, "entry", one["number"], "words"))}
+        stand = self._stand(db, matter)
+        questions = [{"number": one["number"], "words": self._question_alone(one["form"], self._unlock(one["words"], matter, "entry", one["number"], "words")),
+                      **{name: said for name, said in stand.get(one["number"], {}).items() if name in ("stands", "answer")}}
                      for one in db.execute("SELECT q.number,q.words,r.form FROM entry q LEFT JOIN reply r ON r.matter=q.matter AND r.number=q.number "
-                                           "WHERE q.matter=? AND q.whose='question' ORDER BY q.number", (matter,)) if one["number"] not in answered]
+                                           "WHERE q.matter=? AND q.whose='question' ORDER BY q.number", (matter,))
+                     if stand.get(one["number"], {}).get("stands") not in CLOSED]
         work = [{"number": one["number"], "form": one["form"], "earlier": overtaken(one["number"])}
                  for one in db.execute("SELECT number,form FROM reply WHERE matter=? AND form NOT IN ('question',?,?,?) ORDER BY number DESC",
                                        (matter, CONVERSATION, *AT_WORK))]

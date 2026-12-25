@@ -387,6 +387,12 @@ DRAFT = group(
     checks=optional(words(), "only with previous: dependencies and checks affected by the revision; none for a first draft"),
 )
 
+#: CR-13 to CR-15: where a question of NM's stands once something has been said of it. The first two close it.
+SETTLED, ASKED_AGAIN = "settled", "asked again"
+GO_ON = "go on without it"
+#: Why NM says of a question that it stays open.
+STAYS_OPEN = (GO_ON,)
+
 H44 = Card(
     "H44", "Read the matter", "matter store", "the engine, code's checks and export",
     "Give the parts that work on a matter what they need to read.",
@@ -407,6 +413,10 @@ H44 = Card(
                           "the faults that it was shown with"))), "the entries"),
         "resolved": optional(many(group(question=required(label("M"), "earlier question"),
                                         answer=required(label("M"), "later ordinary answer"))), "checked links to ordinary answers"),
+        "questions": optional(many(group(question=required(label("M"), "a question of NM's"),
+                                         stands=required(one_of(SETTLED, ASKED_AGAIN, *STAYS_OPEN), "where it stands"),
+                                         said_in=required(label("M"), "the message that says so, or the later question that takes its place"))),
+                              "each question that something has been said of since it was asked"),
         "situation": optional(SITUATION, "latest recorded checked situation")}),
      "draft_position": Task("Read the immutable draft identity; historical work is displayable but cannot be issued.",
                               {"account": _account, "matter": _matter, "entry": required(label("M"), "checked draft")},
@@ -444,7 +454,7 @@ H44 = Card(
              standing=optional(words(), "where it now stands"),
              priority=optional(whole_number(1), "checked priority"),
              reply=optional(label("M"), "the reply that said so"))), "the disputes")})},
-    failures=ALWAYS, side_effects="None", bound=1, version=8)
+    failures=ALWAYS, side_effects="None", bound=1, version=9)
 
 _STATES = ("waiting", "running", "paused", "stopped", "done")
 _a_turn = {
@@ -512,7 +522,7 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
             last_message=required(moment(), "when the last message came"),
             doing=required(one_of("nothing", "waiting", "running", "paused", "stopped"), "what NM is doing with it"),
             new_reply=required(yes_or_no(), "whether it has a reply not yet explicitly acknowledged"),
-            question_waiting=required(yes_or_no(), "whether a question of NM's has no answer yet"))), "the matters"),
+            question_waiting=required(yes_or_no(), "whether an answer to a question of NM's is still awaited"))), "the matters"),
         "position": optional(fingerprint(), "opaque authorised list scope from this same read")}),
      "list_position": Task("Confirm the account's current list scope without opening any content.",
                            {"account": _account}, {"position": required(fingerprint(), "opaque authorised list scope")}),
@@ -579,7 +589,9 @@ BOARD = group(
                           words=required(words(), "the advocate's original request")), "saved request"),
     questions=required(many(group(number=required(whole_number(1), "unanswered item"),
                                    words=required(words(), "saved question"),
-                                   cites=BOARD_CITES, sources=BOARD_SOURCES)), "unanswered saved questions"),
+                                   stands=optional(one_of(*STAYS_OPEN), "why it stays open, where something has been said of it"),
+                                   answer=optional(whole_number(1), "the advocate's message that says so"),
+                                   cites=BOARD_CITES, sources=BOARD_SOURCES)), "saved questions that are not settled"),
     issues=required(many(group(name=required(words(), "checked issue"),
                                standing=optional(words(), "recorded standing"),
                                reply=required(whole_number(1), "saved supporting reply"),
@@ -628,7 +640,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=14)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=15)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),
@@ -711,6 +723,11 @@ CHECKED_PROJECTION = optional(group(
         question=required(label("M"), "the label alone, such as M3, of a question NM asked that is still unanswered"),
         answer=required(label("M"), "the label alone of the advocate's later message which answered it"))),
         "newly answered questions without an explicit answer link; leave empty when NM has asked no question"),
+    open_questions=optional(many(group(
+        question=required(label("M"), "the label alone of a question NM asked"),
+        why=required(one_of(*STAYS_OPEN), "why it stays open"),
+        answer=required(label("M"), "the label alone of the advocate's later message that says so"))),
+        "earlier questions of NM's that stay open though the advocate has said something of them"),
     stage=optional(words(), "current procedural stage and relevant source"),
     urgent=optional(words(), "urgent dates or constraints with unresolved conditions"),
     next=optional(words(), "next useful action"),

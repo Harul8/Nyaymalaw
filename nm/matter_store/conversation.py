@@ -9,7 +9,7 @@ import sqlite3
 from typing import Any
 
 from nm.matter_store.cards import ASKED_AT_WORK, CONVERSATION, H3, H16, H26, H27, H28, H68
-from nm.matter_store.shared import Answer, moment_now, refused, stamp
+from nm.matter_store.shared import FIRST_ANSWER, Answer, moment_now, refused, stamp
 from nm.matter_store.turns import Turns
 from nm.shared import clock, identifiers, labels
 from nm.shared.failures import Failure
@@ -29,8 +29,11 @@ def _draft_refused(problem: str) -> Failure:
     return Failure("handover.refused", kind="ProjectionInvalid", field="draft", problem=f"In the draft, {problem}.")
 
 
+#: Kept beside a question that ended NM's work: what the advocate writes next goes on with that work. A question from before CR-13 has none.
+GOES_ON = "goes on"
+
 #: What a reply can change on the matter board.
-ON_THE_BOARD = ("issues", "resolutions", "last_days", "stage", "urgent", "next", "missing", "comparison")
+ON_THE_BOARD = ("issues", "resolutions", "open_questions", "last_days", "stage", "urgent", "next", "missing", "comparison")
 #: Steps that only the store itself saves, each with the change that it stands for: a reading assigned, what the advocate was shown, and what
 #: was noted in the account of the issues.
 STORES_OWN = ("review-assignment", "shown", "account")
@@ -74,6 +77,8 @@ class Conversation(Turns):
         kept = self._lock(json.dumps(projection, sort_keys=True, ensure_ascii=False), matter, "reply", number, "projection") if projection else None
         db.execute("INSERT INTO reply VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                    (matter, number, form, json.dumps(instructions), json.dumps(models), library, stamp(library=library), kept))
+        if form == "question":
+            db.execute("INSERT INTO beside_entry VALUES (?,?,?,?)", (matter, number, GOES_ON, self._lock("", matter, "beside entry", number, GOES_ON)))
         return number
 
     def _done_step(self, db: sqlite3.Connection, matter: str, turn: str, name: str, produced: str) -> None:
@@ -92,24 +97,10 @@ class Conversation(Turns):
         """What a question of NM's asks. One asked while it worked has why it matters below it (CR-08)."""
         return words.partition("\n\n")[0] if form == ASKED_AT_WORK else words
 
-    def _asked_already(self, db: sqlite3.Connection, matter: str) -> dict[str, int]:
-        """The first place at which each question of NM's stands in this matter, by its wording."""
-        rows = db.execute("SELECT e.number,e.words,r.form FROM entry e LEFT JOIN reply r ON r.matter=e.matter AND r.number=e.number "
-                          "WHERE e.matter=? AND e.whose='question' ORDER BY e.number DESC", (matter,))
-        return {self._same_question(self._question_alone(one["form"], self._unlock(one["words"], matter, "entry", one["number"], "words"))): one["number"]
-                for one in rows}
-
     @staticmethod
     def _same_question(words: str) -> str:
         """A question as it is compared with another."""
         return " ".join(words.casefold().split())
-
-    @staticmethod
-    def _answer_links(db: sqlite3.Connection, matter: str) -> dict[int, int]:
-        """Actual advocate answers and later checked links, without rewriting either entry."""
-        return {row["question"]: row["answer"] for row in db.execute(
-            "SELECT answers AS question,number AS answer FROM entry WHERE matter=? AND whose='message' AND answers IS NOT NULL "
-            "UNION ALL SELECT question,answer FROM checked_answer WHERE matter=?", (matter, matter))}
 
     # ------------------------------------------------------------------------------------------ H3, add to the conversation ---
 
@@ -140,7 +131,7 @@ class Conversation(Turns):
         if question is not None and not db.execute("SELECT 1 FROM entry WHERE matter = ? AND number = ? AND whose = 'question'",
                                                    (matter, question)).fetchone():
             raise refused("H3 send", "answers", "this is not a question NM asked in this matter", "Name the question by its label.")
-        if question is not None and question in self._answer_links(db, matter):
+        if question is not None and not self._is_open(db, matter, question):
             raise refused("H3 send", "answers", "this question has already been answered",
                           "Send any correction as a new message.")
 
@@ -397,9 +388,10 @@ class Conversation(Turns):
         self._validate_outward(db, matter, words, form, projection)
         supplied = {label for point in labels.cited_in(words) for label in point.cites if label.startswith("S")}
         if supplied:
-            answers = self._answer_links(db, matter)
+            answers = self._last_answers(db, matter)
             for link in (projection or {}).get("resolutions") or []:
-                answers.setdefault(labels.read(link["question"]).number, labels.read(link["answer"]).number)
+                question, answer = labels.read(link["question"]).number, labels.read(link["answer"]).number
+                answers[question] = max(answer, answers.get(question, 0))
             for label in supplied:
                 source = self._stands_for(db, matter, label)
                 if source and source.get("warning_question") and answers.get(labels.read(source["warning_question"]).number) != labels.read(
@@ -415,15 +407,15 @@ class Conversation(Turns):
                                                         "leave comparison empty when no earlier reply of NM's is affected")
         self._projection_issues(db, matter, projection)
         for link in projection.get("resolutions") or []:
-            # One that the advocate answered by its button is linked already. That the lead says so too is no fault of it, and changes nothing
-            # (real run of 24 December 2026: sound advice was sent back three times for it).
-            question, answer = labels.read(link["question"]).number, labels.read(link["answer"]).number
+            question, answer = self._asked_last(db, matter, link["question"]), labels.read(link["answer"]).number
             if not question < answer <= revision:
                 raise _projection_refused("resolutions", "a resolution links an earlier unanswered question that NM asked to a later message of the advocate's; leave resolutions out when NM asked no question")
             asked = db.execute("SELECT whose FROM entry WHERE matter=? AND number=?", (matter, question)).fetchone()
             given = db.execute("SELECT whose FROM entry WHERE matter=? AND number=?", (matter, answer)).fetchone()
             if not asked or asked["whose"] != "question" or not given or given["whose"] != "message":
                 raise _projection_refused("resolutions", "a resolution's question must be a question NM asked and its answer a later message of the advocate's; leave resolutions out when NM asked no question")
+        if wrong := self._wrong_with_open(db, matter, revision, projection):
+            raise _projection_refused("open_questions", wrong)
 
     def _validate_draft(self, db, matter, revision, words, draft):
         if not all(draft[field].strip() for field in ("document", "audience", "instrument", "blanks", "conflicts")):
@@ -526,12 +518,7 @@ class Conversation(Turns):
                        (matter, identity, version, self._lock(name, matter, "dispute", identity, version, "name"),
                         row["named"], self._lock(issue["standing"], matter, "dispute", identity, version, "standing"),
                         number, issue["state"], moment_now(), stamp(), issue["priority"]))
-        answered = self._answer_links(db, matter)
-        for link in projection.get("resolutions") or []:
-            question, answer = labels.read(link["question"]).number, labels.read(link["answer"]).number
-            if question not in answered:
-                answered[question] = answer
-                db.execute("INSERT INTO checked_answer VALUES (?,?,?,?)", (matter, question, answer, number))
+        self._say_how_they_stand(db, matter, number, projection)
 
     def _assign_review(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int,
                        words: str, form: str, setting: str, step: str, projection: dict | None = None) -> Answer:
@@ -732,26 +719,31 @@ class Conversation(Turns):
                            (review, row["matter"], one.number, one.place))
         return saved
 
-    # A question that ended its turn (the form 'question') carries its unit on into the turn of its answer. One asked while NM worked (CR-08)
-    # does not: its answer joins the work in hand, or is a message like any other once that work is done.
+    # A question that ended its turn (the form 'question') carries its unit on into the turn of the advocate's next message, also where they simply
+    # typed it (CR-13); one from before that, into the turn of its first answer. One asked while NM worked (CR-08) does not: its answer joins the
+    # work in hand, or is a message like any other once that work is done. So is a later answer to a question whose work has gone on already.
+
+    #: Each turn of a matter that goes on with the unit of an earlier one.
+    _GOES_ON = """WITH RECURSIVE goes_on(turn,unit) AS (
+                             SELECT a.turn,q.turn FROM entry q JOIN reply f ON f.matter=q.matter AND f.number=q.number AND f.form='question'
+                             JOIN entry a ON a.matter=q.matter AND a.number=(
+                              SELECT min(n.number) FROM entry n WHERE n.matter=q.matter AND n.whose='message' AND (n.answers=q.number OR n.number>q.number
+                               AND EXISTS (SELECT 1 FROM beside_entry b WHERE b.matter=q.matter AND b.entry=q.number AND b.kind='""" + GOES_ON + """')))
+                             WHERE q.matter=? AND q.whose='question')"""
 
     def _earning_witness(self, db: sqlite3.Connection, *, account: str, turn: str) -> Answer:
         """The reply that settles a unit: NM's last word in a turn that is done. What it showed before that settles nothing (CR-07, CR-09)."""
         row = self._owned_turn(db, account, turn)
         if row["state"] != "done":
             return {"entry": None}
-        reply = db.execute("""WITH RECURSIVE related(unit) AS (
-                             SELECT ? UNION SELECT a.turn FROM related t JOIN entry q ON q.turn=t.unit
-                             JOIN reply f ON f.matter=q.matter AND f.number=q.number AND f.form='question'
-                             JOIN entry a ON a.matter=q.matter AND a.answers=q.number
-                             WHERE q.matter=? AND q.whose='question' AND a.whose='message')
+        reply = db.execute(self._GOES_ON + """, related(unit) AS (SELECT ? UNION SELECT g.turn FROM related t JOIN goes_on g ON g.unit=t.unit)
                             SELECT e.number FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number
                             JOIN related t ON t.unit=e.turn JOIN turn w ON w.id=e.turn AND w.state='done'
                             WHERE e.matter=? AND e.whose='reply' AND NOT EXISTS (
                              SELECT 1 FROM entry later JOIN reply l ON l.matter=later.matter AND l.number=later.number AND l.form<>?
                              WHERE later.matter=e.matter AND later.turn=e.turn AND later.number>e.number)
                             ORDER BY e.number DESC LIMIT 1""",
-                           (turn, row["matter"], row["matter"], ASKED_AT_WORK)).fetchone()
+                           (row["matter"], turn, row["matter"], ASKED_AT_WORK)).fetchone()
         return {"entry": f"M{reply['number']}" if reply else None}
 
     #: A turn, and those whose work it goes on with: each ended with a question of NM's that a message of a later one answers.
@@ -759,7 +751,7 @@ class Conversation(Turns):
                              SELECT ? UNION SELECT q.turn FROM related t JOIN entry a ON a.turn=t.unit
                              JOIN entry q ON q.matter=a.matter AND q.number=a.answers
                              JOIN reply f ON f.matter=q.matter AND f.number=q.number AND f.form='question'
-                             WHERE a.matter=? AND a.whose='message' AND q.whose='question')"""
+                             WHERE a.matter=? AND a.whose='message' AND q.whose='question' AND """ + FIRST_ANSWER + ")"
 
     def _went_before(self, db: sqlite3.Connection, matter: str, turn: str) -> list[str]:
         return [one["unit"] for one in db.execute(self._WENT_BEFORE + " SELECT unit FROM related", (turn, matter))]
@@ -768,15 +760,13 @@ class Conversation(Turns):
         row = self._owned_turn(db, account, turn)
         # CR-17: what is shown and its later reading are one piece of work.
         turn = made["id"] if (made := self._reads_for(db, turn)) else turn
-        roots = db.execute(self._WENT_BEFORE + """
-                            SELECT t.unit FROM related t WHERE NOT EXISTS (
-                             SELECT 1 FROM entry a JOIN entry q ON q.matter=a.matter AND q.number=a.answers
-                             JOIN reply f ON f.matter=q.matter AND f.number=q.number AND f.form='question'
-                             WHERE a.matter=? AND a.turn=t.unit AND a.whose='message' AND q.whose='question')""",
-                           (turn, row["matter"], row["matter"])).fetchall()
-        if len(roots) != 1:
+        # A message can follow a question of now and be the first answer to one from before that. It ends both, and is counted with the later work.
+        root = db.execute(self._GOES_ON + """, related(unit) AS (SELECT ? UNION SELECT g.unit FROM related t JOIN goes_on g ON g.turn=t.unit)
+                           SELECT r.unit FROM related r JOIN turn w ON w.id=r.unit WHERE NOT EXISTS (SELECT 1 FROM goes_on g WHERE g.turn=r.unit)
+                           ORDER BY w.in_line DESC LIMIT 1""", (row["matter"], turn)).fetchone()
+        if root is None:
             raise Failure("records.balance_differs", kind="OriginalUnits")
-        return {"unit": roots[0]["unit"]}
+        return {"unit": root["unit"]}
 
     def _ask_question(self, db: sqlite3.Connection, *, review: str, reopens: str | None = None,
                       conflict: str | None = None, **fields: Any) -> Answer:
@@ -791,7 +781,10 @@ class Conversation(Turns):
         before = self._asked_before(db, matter, fields["words"], fields["expected_revision"], reopens, conflict)
         if before is not None:
             return {"saved": "no", "state": "running", "repeat": f"M{before}"}
-        return self._issue_checked(db, review=review, question=True, **fields)
+        saved = self._issue_checked(db, review=review, question=True, **fields)
+        if saved["saved"] == "yes":
+            self._asks_again(db, matter, labels.read(saved["entry"]).number, fields["words"])
+        return saved
 
     def _asked_before(self, db: sqlite3.Connection, matter: str, words: str, revision: int, reopens: str | None, conflict: str | None) -> int | None:
         """The place of the same question, where NM has asked it. An answered one is asked again only where a later message conflicts with its answer."""
@@ -807,7 +800,7 @@ class Conversation(Turns):
             if not answer or not evidence or not answer < later <= revision or not {reopens, conflict} <= cited:
                 raise refused("H27 ask_question", "conflict", "no later cited advocate message reopens an answered question",
                               "Use the existing answer or identify the new conflicting input in the question.")
-        return self._asked_already(db, matter).get(self._same_question(words))
+        return self._asked_already(db, matter).get(self._asks(words))
 
     def _save_reply(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int, words: str, form: str, instructions: list[str],
                     models: list[str], library: str | None = None, name: str | None = None, question: bool = False,
