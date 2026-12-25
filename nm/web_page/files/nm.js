@@ -247,6 +247,10 @@ function showEntry(entry) {
   const time = made("time", when(entry.at));
   time.dateTime = entry.at;
   whose.append(" · ", time);
+  // CR-16: a rehearsal of the other side's questions is marked, since neither side of it speaks for the matter there.
+  if (entry.rehearsal || entry.rehearsed) {
+    whose.append(" · ", made("span", entry.rehearsal ? `Rehearsal: NM takes the part of ${entry.rehearsal}` : "In the rehearsal", "rehearsal"));
+  }
   if (entry.whose === "message") one.append(whose, ...entry.words.split(/\n{2,}/).map((words) => made("p", words, "words")));
   else {
     const reply = made("div", undefined, "reply");

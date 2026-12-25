@@ -182,6 +182,7 @@ body.in-folder #send-told, body.in-folder #write-notice, body.in-folder #connect
 #conversation .yours { align-self: flex-end; max-width: min(37.5rem, 92%); padding: .75rem 1rem; border-radius: 16px 16px 4px 16px; background: var(--blue-wash); }
 .whose { margin: 0 0 .35rem; color: var(--ink-quiet); font-size: .82rem; }
 .whose .not-yet-reviewed { color: var(--amber); }
+.whose .rehearsal { color: var(--blue-dark); font-weight: 600; }
 .yours .whose { color: var(--ink-soft); }
 .words { margin: 0 0 .75rem; color: var(--ink); white-space: pre-wrap; }
 .words:last-child { margin-bottom: 0; }

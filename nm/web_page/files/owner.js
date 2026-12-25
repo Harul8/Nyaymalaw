@@ -511,6 +511,7 @@ export function ownerPanel({ ask, newRequest, Refused, retireFeedback }) {
     "count": "NM's own count of a last day",
     "provision": "A provision that no message or paper names, shown before any reading",
     "date": "A date that no message or paper gives, shown before any reading",
+    "rehearsal": "What was said in a rehearsal, taken for a fact",
   };
   const BECAME = [["changed", "Taken to be right", "NM then changed the point"], ["found", "Known to be wrong", "the reading found its place"],
     ["stayed", "Not known", "the point stayed as it was"], ["held back", "Not known", "not shown until it was changed"]];

@@ -13,7 +13,7 @@ from nm.matter_store.cards import H93, SHOWN_FIRST
 from nm.matter_store.shared import Answer, Shared
 from nm.shared import identifiers, labels
 from nm.shared.failures import Failure
-from nm.shared.projection import projection_text
+from nm.shared.projection import part_taken, projection_text
 
 #: What a reply says of the matter as a whole. The board takes all of it from the latest reply that gives any.
 SITUATION = ("stage", "urgent", "next", "missing")
@@ -43,17 +43,18 @@ class Later(Shared):
         if self._must_wait(db, matter, form, words, projection):
             return {"saved": "no", "state": "running", "waits": "yes"}
         self._validate_projection(db, row, expected_revision, words, form, projection)
-        if form == "question" and (before := self._asked_before(db, matter, words, expected_revision, reopens, conflict)):
+        rehearsal = part_taken(projection)
+        if form == "question" and not rehearsal and (before := self._asked_before(db, matter, words, expected_revision, reopens, conflict)):
             return {"saved": "no", "state": "running", "repeat": f"M{before}"}
         saved = self._save_reply(db, account=account, turn=turn, hold=hold, expected_revision=expected_revision, words=words, form=form,
                                  question=form == "question", projection=projection, own={"round": round_, "beside": beside} if own else None, **made)
         if saved["saved"] != "yes":
             return saved
         number = labels.read(saved["entry"]).number
-        if form == "question":
+        if form == "question" and not rehearsal:
             self._asks_again(db, matter, number, words)
         before = [] if own else self._unreviewed(db, matter, number)
-        asked, _ = self._ask(db, matter, turn, questions or [], instructions=made["instructions"], models=made["models"])
+        asked, _ = self._ask(db, matter, turn, questions or [], rehearsal, instructions=made["instructions"], models=made["models"])
         if not own:
             reading = identifiers.new("turn")
             self._start_turn(db, reading, matter, account, number, purpose="standing", effort=row["effort"])

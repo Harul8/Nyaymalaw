@@ -761,7 +761,8 @@ class Door:
                          **({"export_state": one["export_state"]} if one.get("export_state") else {}),
                          **({"fault_held":True} if one.get("fault_held") else {}),
                          **({"objections": _shown_objections(one["objections"])} if one.get("objections") else {}),
-                         **{field: one[field] for field in ("days_left", "law_as_of") if one.get(field)}} for one in found["entries"]],
+                         **{field: one[field] for field in ("days_left", "law_as_of", "rehearsal") if one.get(field)},
+                         **({"rehearsed": True} if one.get("rehearsed") else {})} for one in found["entries"]],
         }
 
     def _passage(self, *, account: str, matter: str, browser: str, view: str, number: int, source: int) -> dict[str, Any]:

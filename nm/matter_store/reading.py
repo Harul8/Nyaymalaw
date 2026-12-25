@@ -7,7 +7,8 @@ import re
 import sqlite3
 from collections.abc import Callable
 
-from nm.matter_store.cards import ASKED_AT_WORK, AT_WORK, CONVERSATION, H3, H7, H44, H90, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
+from nm.matter_store.cards import (ASKED_AT_WORK, AT_WORK, CERTAIN, CONVERSATION, H3, H7, H44, H90, IN_DOUBT, IN_REHEARSAL, PAPER_FAILURES,
+                                   PAPERS_READ, SAFE_PROGRESS)
 from nm.matter_store.labels import Labels
 from nm.matter_store.questions import CLOSED
 from nm.matter_store.shared import FIRST_ANSWER, Answer, moment_now, refused
@@ -15,8 +16,8 @@ from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in, left_out, rewritten
 from nm.shared.labels import read as label_of
-from nm.shared.projection import (MUST, all_last_days, candidate_fingerprint, draft_matches, last_days_counted, objections_text,
-                                  projection_text)
+from nm.shared.projection import (MAY_BE_SAID_THERE, MUST, SAID_IN_REHEARSAL, all_last_days, candidate_fingerprint, draft_matches, last_days_counted,
+                                  objections_text, projection_text)
 from nm.shared.outward import clear_projection, omission_note, safe_title
 from nm.shared.wording import writes
 
@@ -49,8 +50,9 @@ class Reading(Labels):
         resolved = [{"question": f"M{one['question']}", "answer": f"M{one['answer']}"}
                     for one in db.execute("SELECT question,answer,reply FROM checked_answer WHERE matter=? ORDER BY question", (matter,)) if belongs(one["reply"])]
         questions = [{"question": f"M{question}", "stands": one["stands"], "said_in": f"M{one['answer'] or one['when']}"}
-                     for question, one in sorted(self._stand(db, matter, belongs).items())]
+                     for question, one in sorted(self._stand(db, matter, belongs).items()) if one["stands"] != IN_REHEARSAL]
         situation = self._situation(db, matter, self._overtaken(db, matter), belongs)
+        parts, rehearsed = self._parts_taken(db, matter), self._rehearsed(db, matter)
         return {"entries": [{
             "label": f"M{row['number']}", "whose": row["whose"], "at": clock.read(row["at"]),
             "words": self._unlock(row["words"], matter, "entry", row["number"], "words"),
@@ -58,6 +60,8 @@ class Reading(Labels):
             **({"draft": True} if row["form"] == "draft" and row["structured"] else {}),
             **({"conversation": True} if row["form"] == CONVERSATION else {}),
             **({"at_work": True} if row["form"] in AT_WORK else {}),
+            **({"rehearsal": parts[row["number"]]} if row["number"] in parts else {}),
+            **({"rehearsed": rehearsed[row["number"]]} if row["number"] in rehearsed else {}),
             **({"open": left} if row["whose"] != "message" and (left := self._left_open(self._reading_of(db, matter, row["number"]))) else {}),
         } for row in db.execute("SELECT e.*,r.form,r.projection IS NOT NULL AS structured FROM entry e LEFT JOIN reply r "
                                 "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? ORDER BY e.number", (matter,)) if belongs(row["number"])],
@@ -297,8 +301,7 @@ class Reading(Labels):
         entries = self._entries_since(db, matter, after)
         status = self._turn_status(db, row, after)
         findings = self._paused_findings(db, matter, status) if status["turn"] == "paused" else None
-        return {**status, "name": self._name(db, row), "entries": [self._as_shown(db, matter, one) for one in entries],
-                **({"findings": findings} if findings else {})}
+        return {**status, "name": self._name(db, row), "entries": self._all_shown(db, matter, entries), **({"findings": findings} if findings else {})}
 
     def _checked_scope(self, db, account, matter, browser, view):
         self._check_view(db, dict(account=account, matter=matter, browser=browser, view=view))
@@ -478,7 +481,7 @@ class Reading(Labels):
         status = self._scoped_status(db, row, after)
         entries = self._entries_since(db, matter, 0 if status["reset"] else after)
         findings = self._paused_findings(db, matter, status) if status["turn"] == "paused" else None
-        return {**status, "name": self._name(db, row), "entries": [self._as_shown(db, matter, one) for one in entries],
+        return {**status, "name": self._name(db, row), "entries": self._all_shown(db, matter, entries),
                 "board": self._board(db, account, row), **({"findings": findings} if findings else {})}
 
     def _paused_findings(self, db, matter, status):
@@ -500,6 +503,12 @@ class Reading(Labels):
     def _paper_pages_in_view(self, db, *, account, matter, browser, view):
         self._checked_scope(db, account, matter, browser, view)
         return self._paper_pages(db, account=account, matter=matter)
+
+    def _all_shown(self, db: sqlite3.Connection, matter: str, entries: list[sqlite3.Row]) -> list[Answer]:
+        """These entries as the page shows them, each with what it has to do with a rehearsal (CR-16)."""
+        parts, rehearsed = self._parts_taken(db, matter), self._rehearsed(db, matter)
+        return [self._as_shown(db, matter, one) | ({"rehearsal": parts[one["number"]]} if one["number"] in parts else {}) | (
+            {"rehearsed": rehearsed[one["number"]]} if one["number"] in rehearsed else {}) for one in entries]
 
     def _as_shown(self, db: sqlite3.Connection, matter: str, one: sqlite3.Row) -> Answer:
         words = self._unlock(one["words"], matter, "entry", one["number"], "words")
@@ -582,8 +591,8 @@ class Reading(Labels):
     def _put_on_board(self, db, *, account, turn, hold, instead_of=None, **note):
         """DR-047: one entry on the board while the lead works, checked now. CR-06: words that another source writes go up with that source, and
         a slip of form is taken as it is meant. What code cannot check goes up too, and the independent reader is told. Nothing goes up only
-        where the words are in nothing that NM was given, or the count comes to another day: the lead is told which, at once. NM's own
-        replies, questions and arithmetic are not sources for it."""
+        where the words are in nothing that NM was given, or only in what was said in a rehearsal (CR-16), or the count comes to another day: the
+        lead is told which, at once. NM's own replies, questions and arithmetic are not sources for it."""
         row = self._owned_turn(db, account, turn)
         if row["state"] != "running" or row["hold"] != hold:
             raise Failure("access.not_yours", kind="NotHeld")
@@ -591,15 +600,22 @@ class Reading(Labels):
             raise Failure("handover.refused", kind="StandingScope")
         matter, last_day, named = row["matter"], note.get("last_day"), note["quote"]["source"]
         wrong, doubts, checks = [], [], []
-        for part in (note["quote"], *(last_day[name] for name in ("start", "period") if last_day and last_day.get(name))):
+        parts = [note["quote"], *(last_day[name] for name in ("start", "period") if last_day and last_day.get(name))]
+        for part in parts:
             if self._written_in(db, matter, part["source"], part["text"]):
                 continue
             others = self._where_written(db, account=account, matter=matter, texts=[part["text"]])
-            [elsewhere], [over] = others["found"], others["runs_over"]
+            [found], [over] = others["found"], others["runs_over"]
+            rehearsed = [label for label in found if self._in_rehearsal(db, matter, label) == CERTAIN]
+            elsewhere = [label for label in found if label not in rehearsed]
             if part["source"] in elsewhere:
                 doubts.append(f"The reading of {part['source']} is uncertain.")
             elif elsewhere:
                 part["source"] = elsewhere[0]
+            elif rehearsed:
+                wrong.append(f"The words \u201c{part['text']}\u201d are only in {rehearsed[0]}, which {SAID_IN_REHEARSAL}. If the matter turns on "
+                             f"them, ask the advocate outside the rehearsal whether it is so, in a question that names [{rehearsed[0]}].")
+                checks.append({"check": "rehearsal", "about": part["text"]})
             elif over:
                 doubts.append(f"The words \u201c{part['text']}\u201d do not stand together in anything that NM has. They may run over from one page to the next.")
             elif self._is_typed(db, matter, part["source"]):
@@ -608,6 +624,8 @@ class Reading(Labels):
                 checks.append({"check": "quotation" if part is note["quote"] else "last day", "about": part["text"]})
             else:
                 doubts.append(f"The words \u201c{part['text']}\u201d are not in {part['source']} as it was read, and that reading can itself be wrong.")
+        doubts += [f"{label} {MAY_BE_SAID_THERE}." for label in dict.fromkeys(part["source"] for part in parts)
+                   if self._in_rehearsal(db, matter, label) == IN_DOUBT]
         if last_day:
             note["kind"] = "last day"
             [count] = last_days_counted([last_day])

@@ -431,8 +431,9 @@ def test_work_that_ended_with_the_first_answer_is_earlier_work_once_a_later_one_
     assert [(one["number"], one["earlier"]) for one in _board(turn)["work"]] == [(7, False), (5, True), (2, True)]
 
 
-@pytest.mark.parametrize("with_the_button", [False, True])
-def test_an_assurance_on_supplied_law_counts_only_while_it_is_the_last_word_on_its_warning(tmp_path, with_the_button):
+@contextmanager
+def on_supplied_law(tmp_path):
+    """A matter with a paper that is to be relied on as law, and the lead that warns of it, for the advocate's assurance."""
     holding.make(tmp_path / "holding")
     with _exercise(tmp_path, (REPLACEMENT,)) as case:
         library, receipt = Library(case.store, tmp_path / "holding", meaning=holding.Meanings()), []
@@ -463,7 +464,14 @@ def test_an_assurance_on_supplied_law_counts_only_while_it_is_the_last_word_on_i
             lead = work(in_order(asks(_admit("D1.1", basis="assurance", acknowledgement=acknowledgement)), *then), *readings)
             told = lead.given[1]["rounds"][0]["answers"][0]["words"]
             return f"the question and answer {acknowledgement} link" in told
-        work(warns)
+        yield SimpleNamespace(store=case.store, whose=whose, warns=warns, receipt=receipt, sends=sends, work=work, admits=admits)
+
+
+@pytest.mark.parametrize("with_the_button", [False, True])
+def test_an_assurance_on_supplied_law_counts_only_while_it_is_the_last_word_on_its_warning(tmp_path, with_the_button):
+    with on_supplied_law(tmp_path) as case:
+        whose, receipt, sends, work, admits = case.whose, case.receipt, case.sends, case.work, case.admits
+        work(case.warns)
         sends(receipt[1], 1)
         sends("No. Go on without it.", 3, "M2")
         assert not admits("M3", short("Then I leave it out [M4].", open_questions=[open_still("M2", GO_ON, "M4")]))
@@ -642,11 +650,11 @@ def test_what_an_answer_leaves_open_is_told_with_the_leads_own_account_of_the_is
 
 
 @contextmanager
-def _on_the_page(tmp_path, monkeypatch, width, height, *script):
+def _on_the_page(tmp_path, monkeypatch, width, height, *script, read=()):
     """An advocate at NM's page, as wide as is asked. `says` sends a message as they would, `works` lets NM answer it, and `board` opens or folds the
-    board where there is no room for both."""
+    board where there is no room for both. `read` is what NM's independent reader answers."""
     with _exercise(tmp_path) as case:
-        runner = Runner(case.store, _engine(case.store, Scripted(in_order(*script)), reader()), wait=0)
+        runner = Runner(case.store, _engine(case.store, Scripted(in_order(*script)), reader(*read)), wait=0)
         with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
             context, page, _, errors = _browser(browser, address)
             page.set_viewport_size({"width": width, "height": height})

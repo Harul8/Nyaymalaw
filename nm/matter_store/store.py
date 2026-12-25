@@ -13,6 +13,7 @@ from nm.matter_store.feedback import Feedback
 from nm.matter_store.faults import FaultImpact
 from nm.matter_store.issues import Issues
 from nm.matter_store.later import Later
+from nm.matter_store.other_side import OtherSide
 from nm.matter_store.reading import Reading
 from nm.matter_store.recovery import Recovery
 from nm.matter_store.papers import Papers
@@ -30,7 +31,8 @@ if TYPE_CHECKING:
     from nm.shared.protected_position import Positions
 
 
-class MatterStore(Presentation, Papers, Conversation, Questions, AtWork, Later, Issues, Reading, Counts, Deletion, Folder, Standing, Feedback, FaultImpact):
+class MatterStore(Presentation, Papers, Conversation, Questions, OtherSide, AtWork, Later, Issues, Reading, Counts, Deletion, Folder, Standing, Feedback,
+                  FaultImpact):
     """Each card's tasks are offered by name: `send` is H3's, `give_out` H23's, and so on."""
 
     def __init__(self, database: Database | Postgres, key: Key, *, reader: Reader | None = None,

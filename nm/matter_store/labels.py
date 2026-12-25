@@ -6,7 +6,8 @@ import sqlite3
 from collections.abc import Iterator
 
 from nm import records
-from nm.matter_store.cards import H23, PAPER_FAILURES
+from nm.matter_store.cards import CERTAIN, H23, PAPER_FAILURES
+from nm.matter_store.other_side import THEIR_MESSAGE, THEIRS_IN_REHEARSAL
 from nm.matter_store.shared import Answer, Shared, moment_now, refused, stamp
 from nm.paper_reader import read_by_model
 from nm.shared import labels
@@ -114,6 +115,8 @@ class Labels(Shared):
         answer = db.execute("SELECT number,words,answers FROM entry WHERE matter=? AND number=? AND whose='message'", (matter, number)).fetchone()
         if not answer or not number <= revision:
             raise self._admission_refused("the acknowledgement does not answer a saved warning")
+        if self._rehearsed(db, matter).get(number) == CERTAIN:
+            raise self._admission_refused("the acknowledgement was said in a rehearsal, and not in answer to the warning")
         answer_words = self._unlock(answer["words"], matter, "entry", number, "words")
         if answer_words.strip() != confirmation:
             raise self._admission_refused("the advocate has not given the exact scoped assurance after the warning")
@@ -262,7 +265,7 @@ class Labels(Shared):
 
     def _written_in(self, db: sqlite3.Connection, matter: str, label: str, text: str) -> bool:
         """Whether an original source of this matter writes these words. What NM itself said is no source, and neither is an original that
-        could not be read."""
+        could not be read, or what the advocate only said in a rehearsal (CR-16)."""
         try:
             source = self._stands_for(db, matter, label)
         except Failure as failure:
@@ -270,7 +273,7 @@ class Labels(Shared):
                 raise
             return False
         return bool(source and text.strip() and source["points_to"] not in ("NM's reply", "NM's question", "a dispute", "NM's checked arithmetic")
-                    and writes(source, text))
+                    and source.get("rehearsed") != CERTAIN and writes(source, text))
 
     def _is_typed(self, db: sqlite3.Connection, matter: str, label: str) -> bool:
         """Whether code can hold this source to its words: it is no reading of a picture or a recording, and no translation."""
@@ -311,8 +314,10 @@ class Labels(Shared):
 
     def _an_entry(self, db: sqlite3.Connection, matter: str, one: labels.Label) -> Answer | None:
         row = db.execute("SELECT whose, words FROM entry WHERE matter = ? AND number = ?", (matter, one.number)).fetchone()
-        return row and {"points_to": {"message": "the advocate's message", "reply": "NM's reply", "question": "NM's question"}[row["whose"]],
-                        "words": self._unlock(row["words"], matter, "entry", one.number, "words")}
+        rehearsed = self._rehearsed(db, matter).get(one.number) if row and row["whose"] == "message" else None
+        return row and {"points_to": THEIRS_IN_REHEARSAL if rehearsed else {"message": THEIR_MESSAGE, "reply": "NM's reply",
+                                                                            "question": "NM's question"}[row["whose"]],
+                        "words": self._unlock(row["words"], matter, "entry", one.number, "words"), **({"rehearsed": rehearsed} if rehearsed else {})}
 
     def _a_dispute(self, db: sqlite3.Connection, matter: str, one: labels.Label) -> Answer | None:
         row = db.execute("SELECT version, name FROM dispute WHERE matter = ? AND number = ? ORDER BY version DESC",

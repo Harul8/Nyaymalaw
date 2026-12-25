@@ -185,6 +185,8 @@ _entry = {
                                  acknowledged=optional(yes_or_no(), "open faults acknowledged")),
                            "what NM's independent reading raised with this reply (DR-047)"),
     "days_left": DAYS_LEFT, "law_as_of": LAW_AS_OF,
+    "rehearsal": optional(words(), "whose part NM takes in it, where it belongs to a rehearsal of the other side's questions (CR-16)"),
+    "rehearsed": optional(yes_or_no(), "whether the advocate said it in a rehearsal, as far as code can tell"),
 }
 
 _status = {
@@ -225,7 +227,7 @@ H65 = Card(
           {**READ_SCOPE, "number": required(whole_number(1), "saved conversation item"),
            "source": required(whole_number(1), "its cited source")},
           H7.tasks["passage_in_view"].gives)},
-    failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES, side_effects="None", bound=1, version=10)
+    failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES, side_effects="None", bound=1, version=11)
 
 H53 = Card("H53", "Local dictation evaluation", "front door", "web page",
            "Return a scoped offline reading draft before any submission.",

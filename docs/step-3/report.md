@@ -135,3 +135,8 @@ Must not happen:
 - **16.8** A date or a provision counts as written by a message because it was said in a rehearsal, once the rehearsal is over.
 - **16.9** The lead's instructions let it supply an answer, or go on after it is told to stop.
 - **16.10** An older matter shows anything of a rehearsal.
+
+**Added later**, while it was built (must be true):
+
+- **16.11** Where NM asks outside the rehearsal whether something said in it is so, the question can give the date or the provision that only the rehearsal writes, if it names that message.
+- **16.12** The same question can be put in a rehearsal and outside it. Neither closes the other, and neither stands in its way.

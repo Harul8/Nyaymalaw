@@ -2,12 +2,15 @@
 section 6), in the test copy, with scripted models. The numbers are those of the expectations in docs/step-3/report.md. Every person, place, paper and
 amount is invented."""
 import json
+import re
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
 from nm.authority_sources import Library
+from nm.matter_store.cards import CHECKS
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.turn_runner.runner import Runner
@@ -381,6 +384,11 @@ def test_19_7_19_12_the_owner_alone_is_given_the_figures_of_all_matters_together
         for wrong in (proven | {"proof": "a" * 64}, proven | {"owner_view": "b" * 64}):
             with pytest.raises(Failure):
                 case.store.check_figures(**wrong)
+
+
+def test_19_7_each_check_that_can_object_has_its_name_on_the_owners_page():
+    named = Path("nm/web_page/files/owner.js").read_text(encoding="utf-8").partition("const OWN_CHECKS = {")[2].partition("};")[0]
+    assert re.findall(r'^ *"([a-z ]+)": "[A-Z]', named, re.MULTILINE) == list(CHECKS)
 
 
 def test_19_12_a_store_that_knows_no_owner_gives_the_figures_to_nobody():

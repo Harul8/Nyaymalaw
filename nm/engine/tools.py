@@ -26,7 +26,7 @@ HANDED_BACK = "handed back"
 PUT_OFF = "put off"
 
 #: What code puts in itself, and tells no model.
-_OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models")
+_OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models", "rehearsal")
 
 
 @dataclass(frozen=True)
