@@ -15,6 +15,7 @@ import pypdfium2 as pdf
 
 from nm.checks.folder import H76_FOLDER
 from nm.checks.reply import _SECRET_REQUEST, _MARKS, _WITHHELD, _SET_APART, _blank, _in_marks, _without
+from nm.checks.template_file import read_on_template
 from nm.checks.word_file import PAGE, PAGES, read_word
 from nm.shared.failures import Failure
 from nm.shared.rendering import nothing_lost, visible_text
@@ -238,11 +239,16 @@ def _pdf(data, expected, around=None):
         raise ValueError("different rendered words")
 
 
+def _edges(around):
+    """Each header and footer of the file, in words."""
+    return [one for edges in (around,around.get("first",{})) for name,one in edges.items() if name != "first"]
+
+
 class RenditionCheck:
     def __init__(self):
         self.inspect_rendition = H76_FOLDER.provides("inspect_rendition",self._inspect)
 
-    def _inspect(self, *, text,caution,format,data,review,style,protection=None,around=None):
+    def _inspect(self, *, text,caution,format,data,review,style,protection=None,around=None,template=None):
         expected = (caution+"\n" if caution else "")+visible_text(text)
         try:
             ordinary = _SET_APART.sub(_blank, _WITHHELD.sub(_blank, text.translate(_MARKS)))
@@ -252,13 +258,18 @@ class RenditionCheck:
                 raise ValueError("unsafe projection")
             raw = base64.b64decode(data,validate=True)
             if format == "word":
-                around = read_word(raw,expected,text,json.loads(style))
+                around = (read_on_template(raw,expected,text,base64.b64decode(template,validate=True)) if template
+                          else read_word(raw,expected,text,json.loads(style)))
             else:
                 _pdf(raw,expected,around)
+            if protection and around and not clear_projection(json.loads(protection),expected,*_edges(json.loads(around))):
+                raise ValueError("unsafe projection")
         except (ValueError, TypeError, KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError, pdf.PdfiumError):
             raise Failure("export.failed" if format=="word" else "export.pdf_failed") from None
         evidence = ["H76 readback 2",format,review,hashlib.sha256(raw).hexdigest(),expected,style]
         if protection:
             evidence.append(protection)
+        if template:
+            evidence.append(hashlib.sha256(template.encode("ascii")).hexdigest())
         evidence = json.dumps(evidence,ensure_ascii=False,separators=(",",":"))
         return {"inspection":hashlib.sha256(evidence.encode("utf-8")).hexdigest(),**({"around":around} if around else {})}

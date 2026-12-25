@@ -13,7 +13,9 @@ import subprocess
 import threading
 from pathlib import Path
 
-from nm.checks import H76_FOLDER, RenditionCheck
+from nm import records
+from nm.checks import H76_FOLDER, PAGE, PAGES, RenditionCheck
+from nm.export.template import NotUsable, look_of
 from nm.export.word import word_bytes
 from nm.matter_store.cards import H44, H47
 from nm.shared.cards import Card, Task, either, fingerprint, identifier, label, one_of, optional, required, words
@@ -33,7 +35,7 @@ H9 = Card("H9", "Render a checked file", "export", "front door",
              "digest": required(fingerprint(), "file byte digest"),
              "data": required(words(), "actual file bytes in base64"),
              "format": required(one_of("word","pdf"), "file format"),
-             "omission_notice": optional(words(), "private incomplete draft notice beside the file")})},
+             "omission_notice": optional(words(), "private notices beside the file: an incomplete draft, and what its template gave or could not")})},
           failures=("export.failed","export.pdf_failed","handover.refused","access.not_yours","store.busy","store.write_failed"),
           side_effects="A private inspected rendition only", bound=60)
 
@@ -119,6 +121,36 @@ def local_pdf(data, converter, temporary_root=None):
             _CONVERSION.release()
 
 
+_PLAIN_INSTEAD = "Your template was not used, and the file has NM's plain layout. "
+_NOT_A_WORD_FILE = _PLAIN_INSTEAD + "Only a Word file can give its look, and your template is another kind of file."
+_NOT_COPIED = _PLAIN_INSTEAD + "Its look could not be copied safely."
+
+
+def _look(template):
+    """The look of the advocate's template, if there is one, and else why it is not used."""
+    if not template:
+        return None, None
+    data = base64.b64decode(template)
+    if not data.startswith(b"PK\x03\x04"):
+        return None, _NOT_A_WORD_FILE
+    try:
+        return look_of(data), None
+    except NotUsable as unfit:
+        records.record_failure(unfit, part="export")
+        return None, _NOT_COPIED
+
+
+def _of_the_template(around, left_out):
+    """What the advocate is told of a file in their template's look: the words that its header and footer say, as they were found in the file."""
+    around = json.loads(around)
+    lines = [" ".join(line.replace(PAGE," ").replace(PAGES," ").split()) for edges in (around.get("first",{}),around)
+             for name in ("header","footer") for line in edges.get(name,"").split("\n")]
+    words = " / ".join(dict.fromkeys(line for line in lines if any(char.isalnum() for char in line)))
+    return " ".join(filter(None,(
+        f"These words come from your template: \u201c{words}\u201d. Check that they belong in this matter." if words else "The look comes from your template.",
+        "A picture or shape in it could not be copied." if left_out else "")))
+
+
 class Export:
     def __init__(self, store, *, converter=None, temporary_root=None):
         self.source = H44.uses("export_source", store.export_source)
@@ -130,26 +162,42 @@ class Export:
 
     def _render(self, *, account, matter, entry, format, caution):
         source = self.source(account=account,matter=matter,entry=entry)
+        look, reason = _look(source.get("template"))
+        if look is not None:
+            try:
+                encoded, found, renderer = self._made(source,format,caution,look)
+            except Failure as unfit:
+                # A template never costs the advocate the draft. What it did not pass is told beside the file.
+                look, reason = None, _NOT_COPIED
+                records.record_failure(unfit, part="export", account=account, matter=matter)
+        if look is None:
+            encoded, found, renderer = self._made(source,format,caution,None)
+        told = filter(None,(source.get("omission_notice"),reason or look is not None and _of_the_template(found["around"],look.left_out)))
+        digest = hashlib.sha256(base64.b64decode(encoded)).hexdigest()
+        rendition = self.seal(account=account,matter=matter,entry=entry,projection=source["key"],format=format,
+                              caution=caution,digest=digest,inspection=found["inspection"],renderer=renderer,data=encoded)
+        notice = "\n\n".join(told)
+        return rendition | {"projection":source["key"],"digest":digest,"data":encoded,"format":format,**({"omission_notice": notice} if notice else {})}
+
+    def _made(self, source, format, caution, look):
         text, styles = source["text"], source.get("styles",[])
         protection = json.dumps(source["protection"],sort_keys=True,ensure_ascii=False,separators=(",",":")) if source.get("protection") else None
+        template = {"template": source["template"]} if look is not None else {}
         try:
-            word = word_bytes(text, caution, styles)
-        except (OSError, ValueError, TypeError):
+            word = word_bytes(text, caution, styles, *([look] if look is not None else []))
+        except (OSError, ValueError, TypeError, KeyError):
             raise Failure("export.failed") from None
+
         def checked(data, kind, **around):
             if not data or len(data) > _LIMIT:
                 raise Failure("export.failed" if kind=="word" else "export.pdf_failed")
             encoded = base64.b64encode(data).decode("ascii")
             return encoded, self.inspect(text=text,caution=caution,format=kind,data=encoded,review=source["review"],
                                          style=json.dumps(styles,sort_keys=True,ensure_ascii=False,separators=(",",":")),
-                                         protection=protection, **around)
+                                         protection=protection, **template, **around)
         encoded, found = checked(word,"word")
         renderer = "python-docx 1.2.0 / H76 readback 2"
         if format == "pdf":
             encoded, found = checked(local_pdf(word,self.converter,self.temporary_root),"pdf",around=found["around"])
             renderer += " / LibreOffice 26.8.3.1"
-        digest = hashlib.sha256(base64.b64decode(encoded)).hexdigest()
-        rendition = self.seal(account=account,matter=matter,entry=entry,projection=source["key"],format=format,
-                              caution=caution,digest=digest,inspection=found["inspection"],renderer=renderer,data=encoded)
-        return rendition | {"projection":source["key"],"digest":digest,"data":encoded,"format":format,
-                            **({"omission_notice": source["omission_notice"]} if source.get("omission_notice") else {})}
+        return encoded, found, renderer

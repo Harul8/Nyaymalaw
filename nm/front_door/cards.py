@@ -137,7 +137,7 @@ H2 = Card(
          "digest": required(fingerprint(), "exact file bytes"), "data": required(words(), "base64 file bytes"),
          "format": required(one_of("word","pdf"), "file form"), "caution": required(words(), "effective caution"),
          "entry": required(either(whole_number(1),identifier("turn")), "saved work"),
-         "omission_notice": optional(words(), "private incomplete draft notice beside the file"),
+         "omission_notice": optional(words(), "private notices beside the file: an incomplete draft, and what its template gave or could not"),
          "comparison_scope": optional(many(whole_number(1)), "exact earlier work scope of this comparison")}),
      "feedback_preview": H8.tasks["feedback_preview"],
      "feedback_commit": H8.tasks["feedback_commit"],

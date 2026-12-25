@@ -16,10 +16,12 @@ from xml.etree import ElementTree
 from docx import Document
 
 from nm.shared.rendering import BULLET, blocks
+from nm.shared.word_look import PICTURE_AT
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 _RELATION = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_DRAWN = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
 _PROPERTIES = ("author", "last_modified_by", "title", "subject", "category", "comments", "keywords", "identifier", "language", "version", "content_status")
 #: Where a page's own number, and the number of pages, stand in the words of a header or a footer.
 PAGE, PAGES = "\ue000", "\ue002"
@@ -57,7 +59,8 @@ def _tree(raw: bytes):
         raise ValueError("markup that Word does not show")
     tree = ElementTree.fromstring(raw)
     for node in tree.iter():
-        if (node.tail or "").strip() or (node.text or "").strip() and node.tag != _W + "t":
+        placed = node.tag.startswith(_DRAWN) and re.fullmatch(r"-?[0-9]{1,9}|" + PICTURE_AT, node.text or "")
+        if (node.tail or "").strip() or (node.text or "").strip() and node.tag != _W + "t" and not placed:
             raise ValueError("words that Word does not show")
     return tree
 
@@ -76,16 +79,23 @@ def _entries(raw: bytes) -> list[tuple]:
     return sorted(tuple(sorted((key, value) for key, value in one.attrib.items() if key != "Id")) for one in _tree(raw))
 
 
-def _package(data: bytes) -> dict[str, bytes]:
-    """The file's parts: those of a new Word file and one footer. No part is unknown, and none leads out of the file."""
+def _parts(data: bytes, more) -> tuple[dict[str, bytes], dict[str, bytes]]:
+    """The file's parts, and those of a new Word file, which it has too and unchanged but for the few that hold the draft. `more` says which
+    others it may have."""
     blank = _blank_file()
     with zipfile.ZipFile(io.BytesIO(data)) as package:
         names = package.namelist()
-        if len(names) != len(set(names)) or set(names) != blank.keys() | {_FOOTER}:
+        if len(names) != len(set(names)) or not blank.keys() <= set(names) or not more(set(names) - blank.keys()):
             raise ValueError("unexpected content part")
         parts = {name: package.read(name) for name in names}
     if any(parts[name] != blank[name] for name in blank.keys() - _CHANGED):
         raise ValueError("unexpected hidden content")
+    return parts, blank
+
+
+def _package(data: bytes) -> dict[str, bytes]:
+    """A file in the plain layout: a new Word file and one footer. No part is unknown, and none leads out of the file."""
+    parts, blank = _parts(data, lambda others: others == {_FOOTER})
     links = _entries(blank["word/_rels/document.xml.rels"]) + [
         (("Target", "footer1.xml"), ("Type", _RELATION[1:-1] + "/footer"))]
     kinds = _entries(blank["[Content_Types].xml"]) + [
@@ -170,37 +180,27 @@ def is_right_to_left(char: str) -> bool:
     return unicodedata.bidirectional(char) in ("R", "AL")
 
 
-def _check_run(run) -> None:
-    words, look = "".join(node.text or "" for node in run.findall(_W + "t")), run.find(_W + "rPr")
-    has = set() if look is None else {_name(node) for node in look}
-    fonts = None if look is None else look.find(_W + "rFonts")
-    if any(map(is_right_to_left, words)) and "rtl" not in has:
-        raise ValueError("direction not preserved")
-    if fonts is not None and set(fonts.attrib.values()) != {_INDIAN}:
-        raise ValueError("unexpected font")
-    if any("\u0900" <= char <= "\u0d7f" for char in words) and fonts is None:
-        raise ValueError("no font for the script")
-    if look is not None and _value(look.find(_W + "highlight")) not in (None, "yellow"):
-        raise ValueError("unexpected highlight")
-
-
 class _Body:
+    """The words of the document itself, as Word shows them, in the plain layout."""
+
     def __init__(self, raw: bytes, lists: dict[str, tuple[int, str]]):
         self._lists = lists
         self._counts = {use: start - 1 for use, (start, _) in lists.items()}
         self.highlighted: list[str] = []
         body = _tree(raw).find(_W + "body")
         *parts, section = body
+        self._check_grammar(body, parts)
+        self._check_section(section)
+        self.lines = [line for part in parts for line in self._read(part)]
+
+    def _check_grammar(self, body, parts: list) -> None:
         for node in [body, *(one for part in parts for one in part.iter())]:
             holds, says = _BODY.get(_name(node), (None, ""))
             if holds is None or any(_name(one) not in holds.split() for one in node) or any(
                     key != _XML_SPACE and (key.removeprefix(_W) not in says.split() or not _VALUE.fullmatch(value)) for key, value in node.attrib.items()):
                 raise ValueError("hidden or active content")
-        self._check_section(section)
-        self.lines = [line for part in parts for line in self._read(part)]
 
-    @staticmethod
-    def _check_section(section) -> None:
+    def _check_section(self, section) -> None:
         said = {_name(node): {key.removeprefix(_W): value for key, value in node.attrib.items()} for node in section}
         reference = said.pop("footerReference", {})
         if (_name(section) != "sectPr" or reference.get("type") != "default" or said.pop("cols", None) != {"space": "720"}
@@ -225,18 +225,36 @@ class _Body:
     def _paragraph(self, paragraph) -> str:
         words = []
         for run in paragraph.iter(_W + "r"):
-            _check_run(run)
+            self._check_run(run)
             said = "".join((node.text or "") if _name(node) == "t" else {"tab": "\t", "br": "\n"}.get(_name(node), "") for node in run)
             words.append(said)
             if run.find(f"{_W}rPr/{_W}highlight") is not None:
                 self.highlighted.append(said)
-        if _value(paragraph.find(f"{_W}pPr/{_W}pStyle")) not in _STYLES:
-            raise ValueError("unexpected style")
+        self._check_style(_value(paragraph.find(f"{_W}pPr/{_W}pStyle")))
         whole = "".join(words)
         letters = [is_right_to_left(char) for char in whole if unicodedata.bidirectional(char) in ("L", "R", "AL")]
         if (sum(letters) * 2 > len(letters)) != (paragraph.find(f"{_W}pPr/{_W}bidi") is not None):
             raise ValueError("direction not preserved")
         return self._counted(paragraph.find(f"{_W}pPr/{_W}numPr")) + whole
+
+    def _check_style(self, style: str | None) -> None:
+        if style not in _STYLES:
+            raise ValueError("unexpected style")
+
+    def _check_run(self, run) -> None:
+        words, look = "".join(node.text or "" for node in run.findall(_W + "t")), run.find(_W + "rPr")
+        fonts = None if look is None else look.find(_W + "rFonts")
+        if any(map(is_right_to_left, words)) and (look is None or look.find(_W + "rtl") is None):
+            raise ValueError("direction not preserved")
+        if any("\u0900" <= char <= "\u0d7f" for char in words) and (fonts is None or set(fonts.attrib.values()) != {_INDIAN}):
+            raise ValueError("no font for the script")
+        if look is not None and _value(look.find(_W + "highlight")) not in (None, "yellow"):
+            raise ValueError("unexpected highlight")
+        self._check_other_fonts(fonts)
+
+    def _check_other_fonts(self, fonts) -> None:
+        if fonts is not None and set(fonts.attrib.values()) != {_INDIAN}:
+            raise ValueError("unexpected font")
 
     def _counted(self, place) -> str:
         """The number or point that Word itself puts before this paragraph."""
@@ -250,15 +268,18 @@ class _Body:
         return f"{self._counts[use]}{closing} "
 
 
-def read_word(data: bytes, expected: str, text: str, styles: list[dict]) -> str:
-    """Refuses a file that says anything but the expected words, or hides anything. Gives what stands around the body of each page."""
-    parts = _package(data)
-    _check_styles(parts["word/styles.xml"], styles)
-    _check_footer(parts[_FOOTER])
-    body = _Body(parts["word/document.xml"], _lists(parts["word/numbering.xml"]))
+def _check_words(body: _Body, expected: str, text: str) -> None:
     if "\n".join(body.lines) != expected:
         raise ValueError("different visible words")
     made = [run for block in blocks(text) for run in (block.runs, *(cell for row in block.rows for cell in row))]
     if "".join(body.highlighted) != "".join(run.text for runs in made for run in runs if run.blank):
         raise ValueError("a blank that is not marked")
+
+
+def read_word(data: bytes, expected: str, text: str, styles: list[dict]) -> str:
+    """Refuses a file that says anything but the expected words, or hides anything. Gives what stands around the body of each page."""
+    parts = _package(data)
+    _check_styles(parts["word/styles.xml"], styles)
+    _check_footer(parts[_FOOTER])
+    _check_words(_Body(parts["word/document.xml"], _lists(parts["word/numbering.xml"])), expected, text)
     return json.dumps({"footer": PAGE})

@@ -119,7 +119,8 @@ class Reading(Labels):
             if fault_proof:
                 key=self._key.fingerprint("fault reissue",key,fault_proof)
                 proof=self._key.fingerprint("current checked reissue",proof,fault_proof)
-            return {"key": key, "text": source["instrument"], "draft": True,
+            template = self._folder_template(db, account, styles)
+            return {"key": key, "text": source["instrument"], "draft": True, **({"template": template} if template else {}),
                     "review": proof, **({field: source[field] for field in ("styles", "protection", "omission_notice") if source.get(field)})}
         projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection")) if row["projection"] else None
         original = self._unlock(row["words"], matter, "entry", number, "words")

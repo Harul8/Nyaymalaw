@@ -303,3 +303,10 @@ def test_the_check_does_not_rely_on_how_the_marks_were_read(monkeypatch):
 def test_room_that_was_left_stays_and_one_empty_line_does_not():
     assert [one.kind for one in blocks("a\n\nb\nc\n\n\n\nd\n\n")] == ["paragraph", "paragraph", "paragraph", "space", "space", "paragraph"]
     assert [one.joined for one in blocks("a\n\nb\nc\nd")] == [False, True, True, False]
+
+
+def test_a_column_of_dates_keeps_each_on_one_line():
+    long = "The racks are delivered and accepted in writing, with no remark of any kind on the delivery challan."
+    text = f"| Date | Event | Annexure |\n|---|---|---|\n| 12 March 2026 | {long} | B |"
+    first, second, third = (int(one.get(qn("w:w"))) for one in opened(made(text)).tables[0]._tbl.tblGrid)
+    assert first >= 13 * 125 and second > first and first + second + third <= 11906 - 2 * 2268
