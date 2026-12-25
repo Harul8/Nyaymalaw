@@ -35,14 +35,15 @@ class Failure(Exception):
     """Something went wrong in a way NM has a code for.
 
     `kind`, one word, tells apart two cases of one code where the owner is told of them differently.
+    `numbers` are the counts that the words for the advocate need, such as a paper's pages. They are not recorded.
     `handover`, `field`, `problem` and `remedy` are for a hand-over that did not fit its card. They are written by code, and never
     repeat the value that did not fit, because that may be the words of a matter."""
 
     def __init__(self, code: str, *, handover: str | None = None, field: str | None = None, problem: str | None = None,
-                 remedy: str | None = None, kind: str | None = None):
+                 remedy: str | None = None, kind: str | None = None, numbers: dict[str, int] | None = None):
         if code not in CODES:
             raise ValueError("unknown failure code")
-        self.code, self.kind = code, kind
+        self.code, self.kind, self.numbers = code, kind, numbers or {}
         self.handover, self.field, self.problem, self.remedy = handover, field, problem, remedy
         super().__init__(" ".join(part for part in (code, handover, field and f"field {field}:", problem, remedy) if part))
 
@@ -84,4 +85,6 @@ _KINDS = frozenset("""
     Email EmailAccessForm EmailOrPassword ImportConflict KeyRefused Length MailSignIn Mismatch NoModel NoPageValue
     NotForNM NotLetIn NotReached NotSetUp NothingLeftToSpend OtherOrigin ProviderRefused RegistrationUnavailable
     TheirOwnFault
+    PaperDamaged PaperEmpty PaperEncoding PaperKind PaperLocked PaperLong PaperMany PaperPages PaperTogether PaperTrouble PaperTwice
+    PaperUnheard PaperWords
 """.split())

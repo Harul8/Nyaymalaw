@@ -15,16 +15,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from nm.paper_reader.again import Settled, as_typed, compared_page, compared_recording, put_right, read_by_model, spelt
-from nm.paper_reader.formats import NEEDS_FFMPEG, PAGES, PDF, PICTURE, RATE, LONGEST, SIDE, TEXT, WAV, WORD, Ffmpeg, kind_of, plain_text, \
-    text_pages, word_text
+from nm.paper_reader.formats import LIMIT, LONGEST, MESSAGE, NEEDS_FFMPEG, PAGES, PAPERS, PART, PDF, PICTURE, RATE, SIDE, TEXT, WAV, WORD, \
+    Ffmpeg, kind_of, limits, plain_text, text_pages, why_not_taken, word_text
 from nm.shared.failures import Failure
 
 # PDFium is process-global. Do not use separate instances concurrently.
 _RENDER = threading.Lock()
-#: DR-046: a paper may be up to 10 MB, the papers of one message up to 25 MB, and each is sent up in pieces of 512 KiB.
-LIMIT = 10 * 1024 * 1024
-MESSAGE = 25 * 1024 * 1024
-PART = 512 * 1024
 #: The longest words a model may write out for one page or one part of a recording.
 MODEL_WORDS = 12000
 #: What a page or a part of a recording says until the worker has read it (DR-046).
@@ -123,6 +119,10 @@ class Reader:
         self.segment_seconds, self.overlap_ms = segment_seconds, overlap_ms
         self.fault_guard = None
 
+    def limits(self) -> dict[str, Any]:
+        """What this reader takes (CR-31). Without ffmpeg it takes no photograph and no recording."""
+        return limits(self.ffmpeg is not None)
+
     def _guard_method(self,digest,reading):
         if self.fault_guard:
             self.fault_guard({"digest":digest,"reader":[reading,self.media_revision],"policy":self.policy,
@@ -151,9 +151,10 @@ class Reader:
             reading = "visible-text-2" if kind == PDF else f"{kind}-1"
             self._guard_method(digest, reading)
             proof = self._clearance(data, digest)
-            if ((self.approved is not None and digest not in self.approved)
-                    or (kind not in (PDF, WORD, TEXT) and not (kind in NEEDS_FFMPEG | {WAV} and self.ffmpeg is not None))):
+            if self.approved is not None and digest not in self.approved:
                 raise Failure("paper.kind_not_read")
+            if kind not in (PDF, WORD, TEXT) and not (kind in NEEDS_FFMPEG | {WAV} and self.ffmpeg is not None):
+                raise Failure("paper.kind_not_read", kind="PaperKind" if kind else why_not_taken(data))
             return {"digest": digest, "scanner": proof.scanner, "policy": proof.policy, "reading": reading}
         reading = "visible-text-2" if self.media is None else f"visible-media-1/{self.media_revision}/{self.segment_seconds}/{self.overlap_ms}"
         self._guard_method(digest,reading)
@@ -226,11 +227,14 @@ class Reader:
         if kind == TEXT:
             return [{"text": words, "status": "read"} for words in text_pages(plain_text(data) or "")]
         if kind == PICTURE:
+            self.ffmpeg.picture(data)  # Opened once now: a damaged one is refused while the advocate can still replace it.
             return [self._waiting_page(None)]
         samples = self.ffmpeg.sound(data)
         total = len(samples) // 2
-        if not total or total > LONGEST * RATE:
-            raise Failure("paper.unreadable_now")
+        if not total:
+            raise Failure("paper.unreadable_now", kind="PaperUnheard")
+        if total > LONGEST * RATE:
+            raise Failure("paper.unreadable_now", kind="PaperLong", numbers={"minutes": LONGEST // 60})
         size, overlap = RATE * self.segment_seconds, RATE * self.overlap_ms // 1000
         return [{"text": "", "status": "unread", "reason": WAITING["recording"], "waiting": "recording", "start_frame": start,
                  "end_frame": min(start + size, total), "sample_rate": RATE, "context_start": max(0, start - overlap),
@@ -599,8 +603,13 @@ def _render(data: bytes, image_read=None, *, only=None, waiting=None, most=16) -
 
     try:
         with closing(pdf.PdfDocument(data)) as doc:
-            if not 1 <= len(doc) <= most:
-                raise Failure("paper.unreadable_now")
+            if len(doc) > most:
+                # The count is only what the file says of itself. The first page too many must be there, and so must the last.
+                for index in (most, len(doc) - 1):
+                    doc[index].close()
+                raise Failure("paper.unreadable_now", kind="PaperPages", numbers={"pages": len(doc), "most": most})
+            if not len(doc):
+                raise Failure("paper.unreadable_now", kind="PaperDamaged")
             pages = []
             if only is not None and not 0 <= only < len(doc):
                 raise Failure("paper.unreadable_now")
@@ -608,7 +617,7 @@ def _render(data: bytes, image_read=None, *, only=None, waiting=None, most=16) -
                 with closing(doc[index]) as page:
                     largest = 14400 if waiting else 1200
                     if not all(0 < value <= largest for value in page.get_size()):
-                        raise Failure("paper.unreadable_now")
+                        raise Failure("paper.unreadable_now", kind="PaperDamaged" if waiting else None)
                     scale = min(1.5, 1800 / max(page.get_size()))
                     with closing(page.render(scale=scale, grayscale=True)) as bitmap:
                         image = _preview(bitmap) if waiting is None else None
@@ -638,5 +647,6 @@ def _render(data: bytes, image_read=None, *, only=None, waiting=None, most=16) -
                             else:
                                 pages.append({"image": image or _preview(bitmap), "text": visible, "status": "read"})
             return pages
-    except (pdf.PdfiumError, ValueError, OverflowError):
-        raise Failure("paper.unreadable_now") from None
+    except (pdf.PdfiumError, ValueError, OverflowError) as error:
+        locked = getattr(error, "err_code", None) in (pdf.raw.FPDF_ERR_PASSWORD, pdf.raw.FPDF_ERR_SECURITY)
+        raise Failure("paper.unreadable_now", kind="PaperLocked" if locked else "PaperDamaged") from None
