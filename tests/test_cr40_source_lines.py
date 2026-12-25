@@ -480,3 +480,17 @@ def test_a_line_from_another_matter_stands_for_nothing_here():
     with pytest.raises(Failure):
         Checks(one.store).check_lines(account=identifiers.new("user"), matter=one.matter, words="We have fifteen days [M1].", lines=[{"source": "M1", "text": "gives us fifteen days"}])
     assert "not in M1, nor in anything else" in found(other, "We have fifteen days [M1].", ("M1", "gives us fifteen days"))["faults"][0]["wrong"]
+
+
+def test_the_reader_is_told_where_the_response_ends_and_nm_s_own_notes_begin():
+    """R4 (26 December 2026). A real reader took NM's notes to it, which stood straight after the reply, for part of what the advocate would read. It objected
+    to them, and the advocate got that objection below a right answer. What it is given beside this has not changed, nor its order."""
+    words = "The two come to Rs. 1,24,000 [C1]. We have fifteen days to answer [M1]."
+    turn, checked = Turn(in_order(asks(FIRST), rests(words, ("M1", "gives us fifteen days"))), words=NOTICE), reader(SEARCH, OPEN, decision("full"))
+    assert _run(turn, checked)["entry"] == "M2" and len(checked.given) == 3
+    for call in checked.given:
+        [at] = [place for place, one in enumerate(call["material"]) if one.startswith("Proposed response (")]
+        response, ends, whole, lines, *_ = call["material"][at:]
+        assert response == f"Proposed response (short answer) for independent assessment:\n{words}"
+        assert ends == "The proposed response ends here. Any note below is from NM to you, and no part of it."
+        assert whole.startswith("This response needs a full reading") and lines.startswith("What the lead rests this response on")

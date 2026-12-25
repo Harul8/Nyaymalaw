@@ -31,6 +31,9 @@ FIRST_LOOK = ("This is your first look, at the advocate's messages, the papers a
               "out of it on purpose. You will be given that to compare once you have decided; leave until then anything that turns on it.")
 SECOND_LOOK = ("This is your second look. Your decision above stands on the evidence. Below is what NM itself said earlier in this matter. "
                "Compare the response with it, and give your whole decision again in the same mode, with every objection that still stands.")
+#: Told to the reader straight after the response. It took NM's notes to it for part of what the advocate would read, and objected to them (real run of
+#: 26 December 2026).
+ENDS = "The proposed response ends here. Any note below is from NM to you, and no part of it."
 #: Told to the reader where a point that failed NM's checks has been taken out, so that it does not take NM's own mark for a drafting slip.
 LEFT_OUT = ("Where the response reads '[withheld: …]', NM's own checks took a point out and put that in its place. The advocate is meant to "
             "see it. It is no placeholder, and no objection in itself: object only where what is left misleads without that point.")
@@ -120,7 +123,7 @@ class IndependentReader:
         material.append(f"Today is {clock.today():%A, %d %B %Y}, in India.")
         if before:
             material.append(FIRST_LOOK)
-        material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
+        material.extend([f"Proposed response ({form}) for independent assessment:\n{candidate}", ENDS])
         if re.search(r"\[withheld: (?!protected identity)", candidate):
             material.append(LEFT_OUT)
         whole = read_in_full(form, candidate, projection)
