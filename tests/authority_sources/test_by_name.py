@@ -92,9 +92,15 @@ def test_it_is_said_how_what_opened_differs_from_what_was_given(reader):
         "The library holds The Indian Penal Code, 1860, and no provision of exactly that number in it.", '"Penel" was read as "Penal".']
 
 
-def test_a_paragraph_that_is_not_there_is_refused_by_the_judgments_title(reader):
-    refused = refusal(reader.read, judgment="Kaveri Rubber Industries", paragraph="40")
-    assert (refused.field, refused.problem, refused.remedy) == ("paragraph", f"{title(KAVERI)} has no paragraph of that number", "It runs from 1 to 2.")
+@pytest.mark.parametrize("asked, held", [("Kaveri Rubber Industries", KAVERI), ("Rakesh Kumar Tandon", "Rakesh Kumar Tandon vs Sunanda Tandon")])
+def test_a_paragraph_that_is_not_there_is_refused_by_the_judgments_title(reader, asked, held):
+    refused = refusal(reader.read, judgment=asked, paragraph="40")
+    assert (refused.field, refused.problem, refused.remedy) == ("paragraph", f"{title(held)} has no paragraph of that number", "It runs from 1 to 2.")
+
+
+def test_a_judgment_of_another_year_than_was_given_is_only_offered(reader):
+    answer = reader.read(judgment="Kaveri Rubber Industries v. Anil Chand Mitra, 2019")
+    assert (answer["passages"], answer["near"]) == ([], [title(KAVERI)]) and answer["about"][-1] == f"{title(KAVERI)}: it is of 2023, not 2019."
 
 
 # ------------------------------------------------------------------------------------------------------------ an Act and its provision ---
@@ -136,7 +142,8 @@ def test_a_search_is_kept_to_an_act_by_its_short_name_and_says_which(reader):
     assert not any("was searched" in one for one in reader.search("made up", kind="Acts", act="The Indian Penal Code, 1860")["about"])
     assert found["about"][1:] == reader.search("made up for a test", kind="Acts", act="The Indian Penal Code, 1860")["about"]
     refused = refusal(reader.search, looking_for="made up", kind="Acts", act="Companies Act")
-    assert refused.field == "act" and "The Companies Act, 1956; The Companies Act, 2013." in refused.remedy
+    assert (refused.field, refused.remedy) == ("act", "Search without it, or with one of these: The Companies Act, 1956; The Companies Act, 2013.")
+    assert refusal(reader.search, looking_for="made up", kind="Acts", act="Motor Vehicles Act").remedy == "Search without it."
 
 
 # ------------------------------------------------------------------------------------------------------------------- nothing else changes ---
@@ -152,6 +159,15 @@ def test_every_passage_opens_again_by_what_nm_called_it(reader):
         for provision in provisions:
             first = reader.read(act=named_library.ACTS[act], provision=provision)["passages"]
             assert reader.read(act=first[0]["points_to"])["passages"][0]["label"] == first[0]["label"]
+
+
+@pytest.mark.parametrize("at", ["opening.1", "opening.12", "1", "12A", "12.3", "passage.7"])
+def test_a_place_in_a_judgment_is_read_back_from_what_nm_calls_it(at):
+    called = f"{title(KAVERI)}, {stores._for_a_reader(at)}"
+    for said in (called, f"{called}.", called.upper(), called.replace(" vs ", "\nvs ")):
+        name, place = stores.place_named(said)
+        assert (" ".join(name.split()).casefold(), place.replace(" ", ".").rstrip(".").casefold()) == (title(KAVERI).casefold(), at.casefold())
+    assert stores.place_named(title(KAVERI)) == (title(KAVERI), None)
 
 
 def test_a_name_is_never_looked_for_by_meaning_and_the_library_is_not_written_to(place):

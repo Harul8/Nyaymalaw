@@ -28,7 +28,7 @@ from math import log
 from typing import NamedTuple
 
 from nm.authority_sources import citations
-from nm.authority_sources.asked import SUPREME, Asked, court, court_reported, sides
+from nm.authority_sources.asked import SUPREME, Asked, court, court_reported, may_be
 from nm.authority_sources.parties import BODIES, FORMS, STATE, Compared, Party, compare, initials, lost, one_letter, party, same, sound
 
 #: How many judgments are offered at most, and of how many of the nearest it is said what does not fit.
@@ -83,7 +83,7 @@ def _tells(given: Party, place: int) -> bool:
 def _written_otherwise(given: Party, held: Party) -> Iterator[tuple[int, str]]:
     """The words of a party that a held one has in another spelling of the same sound, by their places, each with the held spelling."""
     for place, word in enumerate(given.words):
-        if len(word) > 1 and " " not in word and word not in held.words and (there := next((one for one in held.words if same(word, one)), None)):
+        if " " not in word and word not in held.words and (there := next((one for one in held.words if same(word, one)), None)):
             yield place, there
 
 
@@ -110,10 +110,10 @@ class Names:
         self.years = Counter(one.year for one in self.held)
         first_letters: dict[str, list[int]] = {}
         for at, one in enumerate(self.held):
-            left, versus, right = one.name.partition(" vs ")
-            both = [party(" ".join(side.split()).strip(" ,;:-")) for side in ((left, right) if versus else [*sides(one.name), ""][:2])]
-            self.parties.append((both[0], both[1]))
-            self.cited.append({self._key(cited, at): (text, sure) for text, sure in one.cited for cited in citations.find(text)[0]})
+            left, _, right = one.name.partition(" vs ")
+            both = party(" ".join(left.split()).strip(" ,;:-")), party(" ".join(right.split()).strip(" ,;:-"))
+            self.parties.append(both)
+            self.cited.append({self.key(cited, at): (text, sure) for text, sure in one.cited for cited in citations.find(text)[0]})
             for key in self.cited[at]:
                 self._reported.setdefault(key, []).append(at)
             for title in {_letters(one.title), _letters(f"{one.name}{one.court}{one.year}")}:
@@ -125,14 +125,14 @@ class Names:
                     for word in piece:
                         self._where.setdefault(sound(word), []).append(at)
                     if len(run := initials(piece)) > 1:
-                        self._where.setdefault(run, []).append(at)
-                    if side.body and len(piece) > 2:
+                        self._where.setdefault(sound(run), []).append(at)
+                    if side.body:
                         first_letters.setdefault("".join(word[0] for word in piece), []).append(at)
         self._states = [key for key in self._where if key.startswith(STATE)]
         self._first_letters = sorted(first_letters.items())
 
-    def _key(self, cited: citations.Citation, at: int) -> Key:
-        """Some write AIR's year first and no court: "1984 AIR 121". It is then the court whose judgment it is."""
+    def key(self, cited: citations.Citation, at: int) -> Key:
+        """A citation as one of this judgment. Some write AIR's year first and no court, "1984 AIR 121": it is then its own court's."""
         return ({"air": "airsc" if self.courts[at] == SUPREME else "airap"}.get(cited.series, cited.series), *cited.key[1:])
 
     def find(self, name: str) -> Found:
@@ -173,20 +173,20 @@ class Names:
         words = given.words
         found: dict[int, set[int]] = {place: self.having(words[place]) for place in range(len(words)) if _tells(given, place)}
         for place in found:
-            for parts in self._parted(words[place]) if " " not in words[place] else ():
+            for parts in self._parted(words[place]):
                 found[place] |= set.intersection(*(self.having(part) for part in parts))
             if words[place] in letters:
                 found[place] |= self._by_first_letters(words[place])
         for first in range(len(words)):
-            for size in range(2, min(len(words) - first, 8) + 1):
-                run = words[first:first + size]
-                keys = ([sound("".join(run))] if size < 4 else []) + (["".join(word[0] for word in run)] if given.body and size > 2 else [])
+            for after in range(first + 2, min(len(words), first + 8) + 1):
+                run = words[first:after]
+                keys = [sound("".join(run))] + (["".join(word[0] for word in run)] if given.body and len(run) > 2 else [])
                 if places := {at for key in keys for at in self._where.get(key, ())}:
-                    for place in range(first, first + size):
+                    for place in range(first, after):
                         if place in found:
                             found[place] |= places
-        if len(run := initials(given.words)) > 2 and len(run) == len(given.pieces[0]):
-            found[0] = self._by_first_letters(run) | set(self._where.get(run, ()))
+        if len(run := initials(words)) == len(given.pieces[0]):
+            found[0] = self.having(run) | (self._by_first_letters(run) if len(run) > 2 else set())
         return found
 
     def _parted(self, word: str, most: int = 3) -> Iterator[tuple[str, ...]]:
@@ -212,11 +212,11 @@ class Names:
         alphabet = "abcdefghijklmnopqrstuvwxyz"
         others = {left + right[1:] for left, right in cuts} | {left + right[1] + right[0] + right[2:] for left, right in cuts if len(right) > 1}
         others |= {left + letter + rest for left, right in cuts for letter in alphabet for rest in (right, right[1:])}
-        return {at for key in {sound(other) for other in others} - {sound(word)} for at in self._where.get(key, ())}
+        return {at for key in {sound(other) for other in others} for at in self._where.get(key, ())}
 
     def spelt_short(self, word: str) -> set[int]:
         """The judgments whose names may have lost a letter or two of this word at their end."""
-        return {at for size in (1, 2) if len(word) > size + 1 and word[:-size] not in self.written for at in self._where.get(word[:-size], ())}
+        return {at for size in (1, 2) if len(word) > size + 1 and word[:-size] not in self.written for at in self.having(word[:-size])}
 
 
 @dataclass(slots=True)
@@ -249,6 +249,8 @@ class _Question:
     def __init__(self, names: Names, asked: Asked):
         self._names, self._asked = names, asked
         self._hits = [names.hits(given, asked.letters) for given in asked.parties]
+        #: How much each word tells by which a judgment is looked for: the more, the rarer it is.
+        self._tell = [{place: log(1 + len(names.held) / (1 + len(places))) for place, places in hits.items()} for hits in self._hits]
         self._counted: dict[tuple[int, frozenset[tuple[int, str]]], set[int]] = {}
 
     def answer(self, alike: list[int]) -> Found:
@@ -259,27 +261,26 @@ class _Question:
         places, every = self._nearest()
         seen = [self._see(at) for at in places]
         fits = sorted(((one, sure) for one in seen if (sure := self._fits(one)) is not None), key=lambda fit: (
-            fit[0].lesser, not fit[1], sum(len(one.otherwise) for one in fit[0].parties), sum(one.further for one in fit[0].parties),
-            sum(one.initials for one in fit[0].parties), fit[0].at))
+            fit[0].at not in alike, fit[0].lesser, not fit[1], sum(len(one.otherwise) for one in fit[0].parties),
+            sum(one.further for one in fit[0].parties), sum(one.initials for one in fit[0].parties), fit[0].at))
         closest = [one for one, _ in fits]
         alike = [at for at in alike if all(one.at != at for one in closest)]
         if every and not alike and fits and fits[0][1] and (len(fits) == 1 or closest[0].exact and all(one.lesser for one in closest[1:])):
             return self._opened(closest[0], closest[1:])
-        if len(alike) + len(fits) > 1:
+        if len(alike) + len(fits) > 1 or fits and not every:
             return self.several([*alike, *(one.at for one in closest)], every)
-        return Found(self._names.held[alike[0]].case) if alike else self._none(seen, closest)
+        return Found(self._names.held[alike[0]].case) if alike else self._none(seen, closest, every)
 
     # ------------------------------------------------------------------------------------------------------- which judgments to compare ---
 
     def _nearest(self) -> tuple[list[int], bool]:
-        """The judgments to compare with what was given: those whose names have every word of it, the shortest first, and those that have the
-        most of the rest; and whether that is every one that could fit. The rarer a word, the more it counts, and one party as much as the other."""
+        """The judgments to compare with what was given: those whose names have every word of it, of the year that was given and the shortest first,
+        and those that have the most of the rest; and whether that is every one that could fit. One party counts as much as the other."""
         found: list[tuple[set[int], set[int], float]] = []
-        for given, hits in zip(self._asked.parties, self._hits, strict=True):
-            weights = {place: log(1 + len(self._names.held) / (1 + len(exact))) for place, exact in hits.items()}
+        for given, hits, tell in zip(self._asked.parties, self._hits, self._tell, strict=True):
             for place, exact in hits.items():
                 near = self._names.spelt_short(given.words[place]) | self._names.spelt_nearly(given.words[place])
-                found.append((exact, near - exact, weights[place] / sum(weights.values())))
+                found.append((exact, near - exact, tell[place] / sum(tell.values())))
         found.sort(key=lambda one: len(one[0]) + len(one[1]))
         scores: dict[int, float] = {}
         had: dict[int, int] = {}
@@ -288,13 +289,18 @@ class _Question:
                 for at in places if not number or len(places) <= COMMON else places & scores.keys():
                     scores[at] = scores.get(at, 0.0) + share
                     had[at] = had.get(at, 0) + 1
-        whole = [at for at, count in had.items() if count == len(found)]
-        most = nlargest(NEAREST, scores.keys() - set(whole), key=lambda at: (scores[at], -self._length(at), -at))
+        whole = {at for at, count in had.items() if count == len(found)}
+        able = {at for at in whole if not self._other_years(at)}
+        most = nlargest(NEAREST, scores.keys() - whole, key=lambda at: (scores[at], -self._length(at), -at))
         cited = {at for one in self._asked.citations for at in self._names.reported(one)}
-        return sorted({*nsmallest(COMPARED, whole, key=lambda at: (self._length(at), at)), *most, *cited}), len(whole) <= COMPARED
+        return sorted({*nsmallest(COMPARED, whole, key=lambda at: (at not in able, self._length(at), at)), *most, *cited}), len(able) <= COMPARED
 
     def _length(self, at: int) -> int:
         return sum(len(one.words) for one in self._names.parties[at])
+
+    def _other_years(self, at: int) -> set[int]:
+        """The years that were given and are not the judgment's, nor those of its reports."""
+        return self._asked.years - {self._names.held[at].year, *(key[1] for key in self._names.cited[at])}
 
     # ------------------------------------------------------------------------------------------------- one judgment beside the question ---
 
@@ -311,21 +317,22 @@ class _Question:
             elif sum(not one.amiss[0] for one, _ in turned) > sum(not one.amiss[0] for one, _ in sides):
                 sides = turned
                 against.append("its parties stand the other way round")
-        if years := asked.years - {held.year, *(key[1] for key in cited)}:
+        if years := self._other_years(at):
             against.append(f"it is of {held.year}, not {min(years)}")
-        if asked.court and not mine.startswith(asked.court) and not asked.court.startswith(mine):
+        if not may_be(mine, asked.court):
             against.append(f"it is from the {held.court}, not the {asked.court_said}")
+        elif asked.court and not mine:
+            unknown.append(asked.court_said)
         found = False
         for one in asked.citations:
-            others, reported = self._names.reported(one), court_reported(one.series)
-            there = [text for key, (text, _) in cited.items() if key[0] == one.series or one.series == "air" and key[0] in ("airsc", "airap")]
-            if at in others:
+            key = self._names.key(one, at)
+            if key in cited:
                 found = True
-            elif others:
+            elif others := self._names.reported(one):
                 against.append(f"{one.said} is the citation of {self._names.title(others[0])}")
-            elif there:
+            elif there := [text for (series, *_), (text, _) in cited.items() if series == key[0]]:
                 against.append(f"its citation there is {there[0]}, not {one.said}")
-            elif one.year not in (held.year, held.year + 1) or reported and not mine.startswith(reported):
+            elif one.year not in (held.year, held.year + 1) or not may_be(mine, court_reported(one.series)):
                 against.append(f"it is of the {held.court}, {held.year}, and cannot be {one.said}")
             else:
                 unknown.append(one.said)
@@ -407,9 +414,8 @@ class _Question:
                 about.append(f'The library names this party "{held.said}", so "{unchecked}" was not checked.')
         if one.unknown:
             about.append(f"The library has nothing to check this against, so it was not checked: {'; '.join(one.unknown)}.")
-        about += [f"The library has not confirmed that {text} is this judgment's citation." for cited in self._asked.citations
-                  for key, (text, sure) in self._names.cited[one.at].items() if not sure and one.at in self._names.reported(cited)
-                  and key[1:] == cited.key[1:] and key[0].startswith(cited.series)]
+        its = [self._names.cited[one.at].get(self._names.key(cited, one.at)) for cited in self._asked.citations]
+        about += [f"The library has not confirmed that {there[0]} is this judgment's citation." for there in its if there and not there[1]]
         if others:
             about.append(f"Other held judgments may fit too: {'; '.join(self._names.title(other.at) for other in others[:EXPLAINED])}.")
         elif len(one.given) == 1 or any(seen.further or seen.initials or seen.unseen for seen in one.parties):
@@ -418,12 +424,15 @@ class _Question:
 
     def several(self, places: list[int], every: bool = True) -> Found:
         shown = f" The {OFFERED} closest are given." if len(places) > OFFERED else ""
+        fit = f"{len(places)} held judgments fit" if len(places) > 1 else "1 held judgment fits"
         return Found(near=tuple(map(self._names.title, places[:OFFERED])), about=(
-            f"{'' if every else 'At least '}{len(places)} held judgments fit what was given, so none was opened.{shown}",))
+            f"{'' if every else 'At least '}{fit} what was given, so none was opened.{shown}",))
 
-    def _none(self, seen: list[_Seen], fits: list[_Seen]) -> Found:
-        """`fits` are those that fit as far as can be seen."""
-        weights = [[self._weight(given, place) for place in range(len(given.words))] for given in self._asked.parties]
+    def _none(self, seen: list[_Seen], fits: list[_Seen], every: bool) -> Found:
+        """`fits` are those that fit as far as can be seen, and `every` is whether all that could fit were compared."""
+        # A State or the Union tells nothing by itself, and nor does what describes it.
+        weights = [[0 if given.public else tell.get(place, 0.5) for place in range(len(given.words))]
+                   for given, tell in zip(self._asked.parties, self._tell, strict=True)]
         shares = {one.at: self._share(one, weights) for one in seen}
         first = {one.at for one in seen if one.cited or one in fits}
         near = sorted((one for one in seen if one.at in first or shares[one.at] >= 0.5),
@@ -432,21 +441,20 @@ class _Question:
             # More come equally near than can be offered: what they share with the question tells nothing.
             least = shares[near[OFFERED].at]
             near = [one for one in near if one.at in first or shares[one.at] > least][:OFFERED]
-        if not near:
-            return Found(about=(f"The library holds no judgment {'that fits what was given' if self._asked.parties else 'with that citation'}.",))
-        about = ["No held judgment is sure to fit all that was given, so none was opened."]
+        if not every:
+            about = [f"More than {COMPARED} held judgments have every word that was given. Not all were compared, and none was opened."]
+        elif near:
+            about = ["No held judgment is sure to fit all that was given, so none was opened."]
+        else:
+            about = [f"The library holds no judgment {'that fits what was given' if self._asked.parties else 'with that citation'}."]
         about += [f"{self._names.title(one.at)}: {'; '.join(self._amiss(one))}." for one in near[:EXPLAINED]]
         return Found(near=tuple(self._names.title(one.at) for one in near), about=tuple(about))
-
-    def _weight(self, given: Party, place: int) -> float:
-        """How much a word tells: the more, the rarer it is. A State or the Union tells nothing by itself."""
-        return log(1 + len(self._names.held) / (1 + len(self._names.having(given.words[place])))) if _tells(given, place) and not given.public else 0.5
 
     @staticmethod
     def _share(one: _Seen, weights: list[list[float]]) -> float:
         """How much of what was given the judgment's name bears out."""
         borne = sum(weight * (0.7 if place in seen.otherwise else 1) for weighed, seen in zip(weights, one.parties, strict=True)
-                    for place, weight in enumerate(weighed) if place not in seen.lacks | seen.unseen | seen.described)
+                    for place, weight in enumerate(weighed) if place not in seen.lacks | seen.unseen)
         return borne / whole if (whole := sum(map(sum, weights))) else 1.0
 
     def _amiss(self, one: _Seen) -> list[str]:

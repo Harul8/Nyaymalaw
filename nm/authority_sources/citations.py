@@ -62,7 +62,7 @@ def _read(found: re.Match[str]) -> Citation | None:
     series, supplement = _series(parts["name"] + parts.get("court", ""))
     if not series:
         return None
-    if around and re.search(_SUPPLEMENT, around, re.I):
+    if re.search(_SUPPLEMENT, around, re.I):
         supplement = "s"
     volume = re.search(r"\d+", around)
     return Citation(" ".join(found[0].split()), series, int(parts["year"]), supplement + (str(int(volume[0])) if volume else ""), int(parts["page"]))

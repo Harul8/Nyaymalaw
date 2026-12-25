@@ -21,23 +21,27 @@ def keys(said):
     ["2007(4)ALD137", "2007 (4) ALD 137", "2007 (4) A.L.D. 137"],
     ["[1964] 1 SCR 561", "1964 SCR (1) 561", "1964 (1) S.C.R. 561"],
     ["1993 Supp (3) SCC 575", "1993 SCC Supp (3) 575", "1993 Supp. (3) S.C.C. 575", "1993 (Supp) (3) SCC 575", "1993 Supplementary (3) SCC 575"],
+    ["AIR 1993 Supp SC 100", "AIR 1993 SC (Supp) 100", "1993 AIR (Supp) SC 100"],
     ["1999 Cri LJ 45", "1999 Crl.L.J. 45", "1999 Cr.L.J. 45", "1999 Criminal Law Journal 45"],
     ["2002 (1) ALT (Cri) 77", "2002 (1) ALT (Crl.) 77"],
     ["JT 1999 (1) SC 100", "1999 (1) JT 100", "(1999) 1 JT (SC) 100"],
-    ["2023 INSC 123", "2023:INSC:123"], ["MANU/SC/0123/1999", "manu / sc / 123 / 1999"]])
+    ["ILR 1888 Mad 12", "(1888) ILR (Mad) 12"], ["2023 INSC 123", "2023:INSC:123"], ["MANU/SC/0123/1999", "manu / sc / 123 / 1999"]])
 def test_one_report_is_one_citation_however_it_is_written(written):
     assert len({tuple(keys(one)) for one in written}) == 1 and all(len(keys(one)) == 1 for one in written)
 
 
 @pytest.mark.parametrize("one, other", [
     ("2002 (1) ALT 77", "2002 (1) Andh LT 77"), ("2007 (4) ALD 137", "2007 (4) Andh LD 137"), ("2007 (4) ALD (Cri) 137", "2007 (4) ALD (Crl) 137"),
-    ("2007 (4) ALD 137", "2007 (4) ALD (Cri) 137"), ("1993 Supp (3) SCC 575", "1993 (3) SCC 575"), ("(1999) 1 SCC 1", "(1999) 2 SCC 1"),
+    ("2007 (4) ALD 137", "2007 (4) ALD (Cri) 137"), ("1993 Supp (3) SCC 575", "1993 (3) SCC 575"), ("AIR 1993 Supp SC 100", "AIR 1993 SC 100"), ("(1999) 1 SCC 1", "(1999) 2 SCC 1"),
     ("(1999) 1 SCC 1", "(1999) 1 SCC 11"), ("(1999) 1 SCC 1", "(1998) 1 SCC 1"), ("AIR 1988 AP 14", "AIR 1988 SC 14"), ("(1999) 1 SCC 5", "(1999) 1 SCC (Cri) 5")])
 def test_two_reports_are_never_taken_for_one(one, other):
     assert len({*keys(one), *keys(other)}) == 2
 
 
-@pytest.mark.parametrize("said", ["Civil Appeal No. 1234 of 1999", "12 January 1999", "decided on 5 March 1999 at 10", "3 of 1999", "section 420 of 1860", "12.1.1999"])
+@pytest.mark.parametrize("said", [
+    "Civil Appeal No. 1234 of 1999", "12 January 1999", "decided on 5 March 1999 at 10", "3 of 1999", "section 420 of 1860", "12.1.1999",
+    *(f"1999 {word} 12" for word in """January February March April May June July August September October November December Jan. Feb. Mar. Apr. Jun. Jul. Aug. Sep. Sept. Oct. Nov.
+        Dec. at and by case dated decided in judgment judgement No. Nos. of on order page pages para paras paragraph paragraphs section sections the v. vs. versus with""".split())])
 def test_what_only_has_numbers_in_it_is_no_citation(said):
     assert find(said) == ([], said)
 

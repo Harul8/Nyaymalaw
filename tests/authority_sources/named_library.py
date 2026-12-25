@@ -75,11 +75,11 @@ class OnlyNames:
         return [next(one.name for one in self.held if title.startswith(one.title)) for title in found.near]
 
 
-def crowd(count: int, first: str = "", court: str = HC):
-    """As many judgments between strangers, all of other names. `first` is a word that every first party has."""
+def crowd(count: int, first: str = "", second: str = "", *, year: int | None = None):
+    """As many judgments between strangers. `first` is a word that every first party has, and `second` is every second party."""
     begin, middle, end = ("Bor", "Chet", "Dhan", "Gop", "Kist", "Lach", "Mogl", "Nars", "Pull", "Tark"), ("a", "e", "o", "u"), ("ddolla", "konda", "manchi", "palli", "velli")
     made = [one + two + three for one in begin for two in middle for three in end]
-    return [(f"{first} {made[at % 200]}".strip() + f" vs {made[(7 * at + at // 200 + 1) % 200]}", court, 1960 + at % 60, []) for at in range(count)]
+    return [(f"{first} {made[at % 200]} vs {second or made[(7 * at + at // 200 + 1) % 200]}".strip(), HC, year or 1960 + at % 60, []) for at in range(count)]
 
 
 def make(folder, judged=None, spoil=lambda db, place: None):

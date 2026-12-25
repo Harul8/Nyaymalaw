@@ -335,7 +335,7 @@ class Library:
             raise _refused("provision", "it is missing", "Give the provision as well, for example 'section 106'.")
         held, title = store.provisions(found.act), titles[found.act]
         place, near = find_provision(asked or inside, held)
-        if asked and inside and find_provision(inside, held)[0] != place:
+        if inside and find_provision(inside, held)[0] != place:
             raise _refused("provision", "it is not the one that is named with the Act", "Ask for each provision with its own request.")
         return ((found.act, place), [], list(found.about)) if place else (None, [provision_for_a_reader(one, title) for one in near], [
             f"The library holds {title}, and no provision of exactly that number in it.", *found.about])

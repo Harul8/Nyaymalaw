@@ -36,7 +36,7 @@ _YEAR = r"(?:1[0-36-9]|20)\d\d"
 _FASLI = re.compile(rf"\b({_YEAR})\s*f(?:asli)?\b\.?")
 _YEAR_LAST = re.compile(rf"[\s,(\[]*\b{_YEAR}\b\W*$")
 #: An Act by its number: "(45 of 1860)", "Act No. XLV of 1860".
-_NUMBERED = re.compile(rf"(?:[\[(]\s*(?:(?:central|telangana|andhra\s+pradesh|a\.?\s?p\.?|t\.?\s?s\.?)\s+)?act\s+(?:no\.?\s*)?|[\[(]\s*|\bact\s+no\.?\s*|\bno\.?\s*|\b)"
+_NUMBERED = re.compile(rf"(?:[\[(]\s*(?:(?:central|telangana|andhra\s+pradesh|a\.?\s?p\.?|t\.?\s?s\.?)\s+)?act\s+(?:no\.?\s*)?|\bno\.?\s*|\b)"
                        rf"((?:\d+|[ivxlc]+)\s+of\s+({_YEAR}))\b\s*[\])]?", re.I)
 _BRACKETS = re.compile(r"[\[(][^()\[\]]*[)\]]")
 _AREA = re.compile(r"\(\s*(?:telangana\s+area|t\.?\s?a\.?)\s*\)")
@@ -72,7 +72,8 @@ class Title:
     number: str
     #: The letters as they were given, without the year. A short name is looked for by these, before anything is read into them.
     bare: str
-    #: The words that it is known by, in their order: those that are not in brackets. But sets of rules made under one Act are told apart by that.
+    #: The words that it is known by, in their order: those that are not in brackets, if there are any. But sets of rules made under one Act are
+    #: told apart by what stands in them.
     main: tuple[str, ...]
 
     @cached_property
@@ -97,7 +98,7 @@ def _without_act(letters: str) -> str:
 
 def _singular(word: str) -> str:
     """Easement Act and Easements Act are one name."""
-    if len(word) > 4 and word.endswith("ies"):
+    if word.endswith("ies"):
         return word[:-3] + "y"
     return word[:-1] if len(word) > 3 and word[-1] == "s" and word[-2] != "s" else word
 
@@ -111,7 +112,7 @@ def _read(said: str) -> Title:
         text, years = f"{text[:dated[-1].start()]} {text[dated[-1].end():]}", (dated[-1][0],)
     elif numbered:
         years = numbered[2], str(int(numbered[2]) - 1)
-    bare = "".join(word for word in re.findall(r"[a-z0-9]+", text) if word != "the" and word not in _SMALL)
+    bare = "".join(word for word in re.findall(r"[a-z0-9]+", text) if word != "the")
     state = _STATE.search(text)
     text = _STATE.sub(f" {STATE} ", _AREA.sub(" ", text))
     for form, spelling in _ONE_SPELLING:
@@ -227,7 +228,7 @@ def act_named(name: str, held: Mapping[str, str]) -> Named:
         return found
     one, other = act_named(two["name"] + two["year"], held), act_named(two["beside"], held)
     if not other.act and not other.near:
-        return replace(one, about=(*one.about, _unchecked(two["beside"]))) if one.act else found
+        return replace(one, about=(*one.about, _unchecked(two["beside"]))) if one.act or one.near else found
     if not one.act and not one.near:
         return Named(near=other.near or other.fits, about=(NOT_SURE,))
     return agreed(two["name"], one, two["beside"], other)
@@ -300,11 +301,11 @@ class _Question:
 
     def _look(self) -> None:
         asked, meant = self._asked, [title for row in self._meant for title in row]
-        keys = {asked.key} if asked.key else set()
-        if asked.years and asked.words[:1] == ("indian",):
+        keys = {asked.key}
+        if asked.years:
             keys.add(asked.key.removeprefix("indian"))  # "Indian Companies Act, 1956"
         self._whole = [act for act, title in self._titles.items() if title.key in keys or any(_is(title, one) for one in meant)]
-        self._but_for_the_state = [act for act, title in self._titles.items() if keys and title.key == STATE + asked.key]
+        self._but_for_the_state = [act for act, title in self._titles.items() if title.key == STATE + asked.key]
 
     def _misspelt(self) -> dict[str, str]:
         """Each longer word that no title and no short name has, where one letter would make it one word of theirs, and only one: with that word.
@@ -312,7 +313,7 @@ class _Question:
         known = {word for title in self._titles.values() for word in title.words} | _their_words().keys()
         found = {}
         for word in self._asked.words:
-            if len(word) > 3 and word not in known:
+            if word not in known:
                 near = {one: one_letter(word, one) for one in known if one[0] == word[0] and (one_letter(word, one) or sound(word) == sound(one))}
                 if len(near) == 1:
                     found[word], = near
@@ -331,7 +332,7 @@ class _Question:
         """The Acts that have all the words but one, if that one tells nothing or two that tell are left: of the year that was given, if any are."""
         near = [act for act in self._lacking(1) if len({*self._titles[act].words}.intersection(self._asked.words) - _COMMON - _LEFT_OUT) > 1
                 or self._near(act) and any(word in _COMMON and not self._titles[act].has(word) for word in self._asked.words)]
-        return [act for act in near if self._asked.years and self._of_its_year(act)] or near
+        return [act for act in near if self._of_its_year(act)] or near
 
     # ----------------------------------------------------------------------------------------------------- how much of a title it is ---
 
@@ -346,7 +347,7 @@ class _Question:
         """Whether enough of a title was given for the Act to be offered: half of the words that it is known by, the first, or two with its State."""
         its = self._titles[act]
         given = len({*its.main}.intersection(self._asked.words))
-        return self._mostly(act) or given > 0 and (its.main[0] in self._asked.words or given + bool(its.state and self._asked.state) > 1)
+        return self._mostly(act) or its.main[0] in self._asked.words or given + bool(its.state and self._asked.state) > 1
 
     def _in_brief(self, act: str) -> bool:
         """Whether what was given may be a title in brief: its words in their order, but for what tells little. Whoever gives what is in the brackets
@@ -380,7 +381,7 @@ class _Question:
 
     def _one_or_several(self, fits: list[str]) -> Named:
         others: list[str] = []
-        if len(fits) > 1 and self._one_act(fits):
+        if self._one_act(fits):
             fits, others = (kept := self._of_these_words(fits)), [act for act in fits if act not in kept]
         if len(fits) > 1:
             return Named(near=self._closest(fits), about=(_several(len(fits)), *self._number()), fits=tuple(fits))
@@ -439,8 +440,8 @@ class _Question:
         said = [f'it has "{_typed(title, right)}" where "{_typed(self._name, word)}" was given' for word, right in self._slips.items() if its.has(right)]
         if act not in self._whole + self._but_for_the_state:
             given = {right: word for word, right in self._slips.items()}
-            lacks = [f'"{_typed(self._name, given.get(word, word))}"' for word in self._asked.words if word not in _SMALL and not its.has(word)]
-            said += [f"{', '.join(lacks)} {'is' if len(lacks) == 1 else 'are'} not in its title"] if lacks else []
+            lacks = [word for word in self._asked.words if word not in _SMALL and not its.has(word)]
+            said += [f'"{_typed(self._name, given.get(word, word))}" is not in its title' for word in lacks]
             changes = [word for word in its.words if word in _CHANGES] if self._is_another(act) else []
             if changes:
                 said.append(f'its title has "{_typed(title, changes[0])}", which was not given')
@@ -454,17 +455,17 @@ class _Question:
 # ----------------------------------------------------------------------------------------------------------- a provision and its Act ---
 
 #: A number that is no year: "420", "498-A", "16(1)(b)", "43 D"; but the "A" of "34 A & C Act" is the Act's.
-_NO = (rf"(?!{_YEAR}\b)(?!\d+(?:st|nd|rd|th)\b)\d+(?:\s?-\s?[a-z]{{1,3}}\b|[a-z]{{1,4}}\b|\s(?-i:[A-Z])\b(?!\s?[.&]|\s(?-i:[A-Z])\b))?"
+_NO = (rf"(?!{_YEAR}\b)(?!\d+(?:st|nd|rd|th)\b)\d+(?:\s?-\s?[a-z]{{1,3}}\b|[a-z]{{1,4}}\b|\s(?-i:[A-Z])\b(?!\s(?-i:[A-Z])\b))?"
        r"(?:\s*\(\w{1,5}\))*(?:,?\s+part\s+(?:i+|\d)\b)?")
 _NOS = rf"{_NO}(?:\s*(?:,|/|&|\band\b|\bor\b|\bto\b|\br\s?/\s?w\b|\bread\s+with\b)\s*{_NO})*"
 _PLACE = (rf"(?:(?:order|o)(?![a-z])\.?\s*(?:[ivxlc]+|\d+)(?:\s?-?\s?[ab])?[\s,]+(?:rules?|r)(?![a-z])\.?\s*{_NOS}|(?:(?:u\s?/\s?)?ss?|sections?|secs?|articles?"
           rf"|arts?|rules?|r|regulations?|regs?|schedules?|sch|paragraphs?|paras?)(?![a-z])\.?\s*{_NOS})")
-_ONLY_A_PLACE = re.compile(rf"\W*(?:under\s+)?(?:{_PLACE}|{_NOS})\W*", re.I)
-_FIRST = re.compile(rf"(?:under\s+)?({_PLACE}|{_NOS})\s*,?\s*(?:(?:in|of|under)\b\s*)?(?=[a-z])(?!(?:in|of|under)\b)", re.I)
+_ONLY_A_PLACE = re.compile(rf"\W*(?:{_PLACE}|{_NOS})\W*", re.I)
+_FIRST = re.compile(rf"(?:under\s+)?({_PLACE}|{_NOS})\s*,?\s*(?:(?:in|of|under)\b\s*)?(?=[a-z])", re.I)
 _LAST, _NUMBER_LAST = (re.compile(rf"(?<=[\w.)])[\s,:;(-]+({place})\)?\.?$", re.I) for place in (_PLACE, _NO))
 #: What a name has that is an Act's, if it is not one of the short names; and what says only that there is one.
 _OF_AN_ACT = _ACTS | _RULES | {"act", "constitution"}
-_NO_ACT = _OF_AN_ACT - {"constitution"} | frozenset("above aforesaid said same such that this".split())
+_NO_ACT = _OF_AN_ACT - {"constitution"} | frozenset(map(_singular, "above aforesaid said same such that this".split()))
 
 
 def apart(said: str) -> tuple[str, str] | None:
@@ -495,11 +496,11 @@ def act_and_place(name: str, held: Mapping[str, str]) -> tuple[Named, str]:
 
 
 _ORDER = re.compile(r"(?:order|o)\.? *([ivxlc]+|\d+)[ -]?([a-b]?)[ ,]+(?:rules?|r)\.? *(\d+)[ -]?([a-z]*)")
-_UNIT = re.compile(r"(?:([a-z]+)[./]? *(?:s\.? *)?)?(\d+)[ -]?([a-z]{0,4})")
+_UNIT = re.compile(r"(?:([a-z]+) ?[./]? *(?:ss?\.? *)?)?(\d+)[ -]?([a-z]{0,4})")
 #: "Section 304, Part II" is read with the whole of its section too.
 _PART = re.compile(r"(?<=[\w)]),?\s+part\s+(?:i+|\d)$", re.I)
 _KINDS = {"s": "section", "ss": "section", "sec": "section", "sections": "section", "u": "section", "art": "article", "articles": "article",
-          "r": "rule", "rules": "rule", "reg": "regulation", "sch": "schedule"}
+          "r": "rule", "rules": "rule", "reg": "regulation", "sch": "schedule", "schedules": "schedule"}
 _ROMAN = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
 
 
@@ -527,7 +528,7 @@ def find_provision(named: str, held: Iterable[str]) -> tuple[str | None, list[st
     if (whole := _provision(_PART.sub("", named)))[0] == "section":
         asked = whole
     same = [key for key, read in keys.items() if read == asked]
-    if not same and asked[0] not in {read[0] for read in keys.values()}:
+    if asked[0] not in {read[0] for read in keys.values()}:
         # The Constitution's Articles and a set of rules are held by their numbers alone.
         same = [key for key, read in keys.items() if read == ("section", *asked[1:])]
     if len(same) == 1:

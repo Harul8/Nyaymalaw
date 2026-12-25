@@ -29,25 +29,24 @@ SHORT = _each({
 #: What a company is by law. A name is the same with it and without it.
 FORMS = frozenset(("private", "limited", "llp", "inc", "plc"))
 _NOISE = frozenset("the of and for to in at mr mrs ms smt sri shri sree shree kum km dr prof capt col late hon honble justice retd &".split())
-#: Words of a company, an office or another body. All other names are taken for persons'.
-BODIES = frozenset("""
-    academy acquisition agency airline airport army assembly assistant association assurance authority bank bar board brothers builder bureau
-    cement central chairman chemical chief church club college collector commandant commercial commission commissioner committee company
-    construction contractor controller cooperative corporation council court customs dairy department depot deputy developer development
-    devasthanam director directorate district division drug electrical electricity electronic employee engineer engineering enterprise estate
-    excise executive export factory federation fertilizer finance firm food forest foundation fund gas general government highway hospital hotel
-    housing income india industry inspector institute institution insurance investment laboratory land limited magistrate management manager
-    manufacturing market medical mill mine ministry motor municipal municipality office officer oil panchayat paper petroleum pharmaceutical
-    plantation plastic police port power press private product project prosecutor provident public railway refinery regional registrar research
-    revenue road roadway rubber sales school secretary service society son spinning staff state station steel store sugar superintendent supply
-    syndicate system tahsildar tax technology telecom temple textile tobacco trader trading transport travel treasury tribunal trust union
-    university wakf water weaving work worker workman
-""".split())
 #: Words that make another body of the one they are added to: its workers' union is not the company.
 _ANOTHER = frozenset("association creditor employee federation pensioner samithi samiti sangh sangham shareholder society staff union worker workman".split())
+#: Words of a company, an office or another body. All other names are taken for persons'.
+BODIES = _ANOTHER | frozenset("""
+    academy acquisition agency airline airport army assembly assistant assurance authority bank bar board brothers builder bureau cement central
+    chairman chemical chief church club college collector commandant commercial commission commissioner committee company construction contractor
+    controller cooperative corporation council court customs dairy department depot deputy developer development devasthanam director directorate
+    district division drug electrical electricity electronic engineer engineering enterprise estate excise executive export factory fertilizer
+    finance firm food forest foundation fund gas general government highway hospital hotel housing income india industry inspector institute
+    institution insurance investment laboratory land limited magistrate management manager manufacturing market medical mill mine ministry motor
+    municipal municipality office officer oil panchayat paper petroleum pharmaceutical plantation plastic police port power press private product
+    project prosecutor provident public railway refinery regional registrar research revenue road roadway rubber sales school secretary service son
+    spinning state station steel store sugar superintendent supply syndicate system tahsildar tax technology telecom temple textile tobacco trader
+    trading transport travel treasury tribunal trust university wakf water weaving work
+""".split())
 STATES = _each({
-    "andhra pradesh": "andhrapradesh ap andhra", "arunachal pradesh": "arunachalpradesh", "assam": "assam", "bihar": "bihar", "bombay": "bombay",
-    "chhattisgarh": "chhattisgarh chattisgarh", "delhi": "delhi nctdelhi", "goa": "goa", "gujarat": "gujarat", "haryana": "haryana",
+    "andhra pradesh": "andhrapradesh ap", "arunachal pradesh": "arunachalpradesh", "assam": "assam", "bihar": "bihar", "bombay": "bombay",
+    "chhattisgarh": "chhattisgarh", "delhi": "delhi nctdelhi", "goa": "goa", "gujarat": "gujarat", "haryana": "haryana",
     "himachal pradesh": "himachalpradesh hp", "hyderabad": "hyderabad", "jammu kashmir": "jammukashmir jk", "jharkhand": "jharkhand",
     "karnataka": "karnataka", "kerala": "kerala", "madhya pradesh": "madhyapradesh mp", "madras": "madras", "maharashtra": "maharashtra",
     "manipur": "manipur", "meghalaya": "meghalaya", "mizoram": "mizoram", "mysore": "mysore", "nagaland": "nagaland", "odisha": "odisha orissa",
@@ -57,16 +56,15 @@ STATES = _each({
 #: A State as a party, whatever it is called, and the Union. No other word of a name has a space in it.
 STATE, UNION = "state of", "union of india"
 
-_NO_NAME = re.compile(r"\bm\s*/\s*s\b\.?|\bmessrs\b\.?|\b(?:the\s+)?(?:l\.?\s?rs?\b\.?|legal\s+(?:heirs|representatives))\s+of\b")
+_NO_NAME = re.compile(r"\bm\s*/\s*s\b\.?|\bmessrs\b\.?|\b(?:l\.?\s?rs?\b\.?|legal\s+(?:heirs|representatives))\s+of\b")
 #: Short forms that are more than one word, or are one only where they stand: "(P) Ltd." and "Co-operative", but not the initial in "P. Appa Rao".
 _IN_PLACE = ((re.compile(r"\(\s*p\s*\)"), " private "), (re.compile(r"\(\s*i\s*\)"), " india "), (re.compile(r"\bco-?\s?op(?:erative)?\b\.?"), "cooperative"))
 CUT_SHORT = re.compile(r"\s*(?:\.\.+|…)\s*$")
 #: What stands after a party, and says only who appears for it, or came after it, or whose child it is.
-_FOR_IT = re.compile(r"[\s,(]*\b(?:rep(?:resented|td)?\b\.?(?:\s*(?:by|through))?|through|thr\b\.?|per\s+l\.?\s?rs?\b|(?:since\s+)?(?:dead|died|deceased)\b"
-                     r"|[swd]\s*/\s*o\b|by\s+(?:its|his|her|their|l\.?\s?rs?\b|legal|power|the|(?:sub-?\s?)?inspector|public|police|superintendent|secretary)).*$")
+_FOR_IT = re.compile(r"[\s,(]*\b(?:rep(?:resented|td)?\b|through|thr\b\.?|per\s+l\.?\s?rs?\b|(?:since\s+)?(?:dead|died|deceased)\b"
+                     r"|[swd]\s*/\s*o\b|by\s+(?:its|his|her|the|l\.?\s?rs?\b|legal|power|(?:sub-?\s?)?inspector|public|police|superintendent|secretary)).*$")
 _OTHERS = re.compile(r"(?:[\s,(]*(?:(?:\band\b|&)\s*(?:\(?(?:\d+|two|three|four|five|six|seven|eight|nine|ten)\)?\s+)?)?"
-                     r"\b(?:ors|others?|anrs?|another|etc)\b[.)]*)+\s*$")
-_AND = re.compile(r"[\s,]*(?:\band\b|&)\s*$")
+                     r"\b(?:ors|others?|anrs?|another|etc)\b[.)]*)+(?:[\s,]*(?:\band\b|&))?\s*$")
 _APART = re.compile(r"[,;:()\[\]/@]|\balias\b")
 
 
@@ -74,7 +72,7 @@ _APART = re.compile(r"[,;:()\[\]/@]|\balias\b")
 def sound(word: str) -> str:
     """One name for the spellings that English gives one Indian name: Lakshmi and Laxmi, Murthy and Moorthy, Ramaiah and Ramayya. A short word
     stays as it is: too many of those differ by one of these letters alone, such as Shah and Sah, or Kotha and Kota."""
-    if len(word) < 5 or " " in word:
+    if " " in word:
         return word
     heard = re.sub(r"([tdbgs])h", r"\1", word.replace("ksh", "ks").replace("x", "ks")).replace("ph", "f").replace("brahm", "bram")
     heard = re.sub(r"au|o[uw]", "o", heard).replace("w", "v").replace("ee", "i").replace("oo", "u").replace("aa", "a")
@@ -116,12 +114,11 @@ class Party:
 @lru_cache(maxsize=1 << 16)
 def party(said: str) -> Party:
     text = _NO_NAME.sub(" ", said.casefold().replace("’", "").replace("'", ""))
-    if "(" in text or "op" in text:
-        for short, whole in _IN_PLACE:
-            text = short.sub(whole, text)
+    for short, whole in _IN_PLACE:
+        text = short.sub(whole, text)
     seen = CUT_SHORT.sub("", text)
     named = _FOR_IT.sub("", seen)
-    named = _AND.sub("", named) if re.search(r"\w", named) else seen
+    named = named if re.search(r"\w", named) else seen
     alone = _OTHERS.sub("", named)
     alone = alone if re.search(r"\w", alone) else named
     pieces: list[list[str]] = []
@@ -134,7 +131,7 @@ def party(said: str) -> Party:
     pieces = pieces[:1] + [piece for piece in pieces[1:] if piece != pieces[0]]  # "Union Of India (Uoi)"
     public = bool(pieces) and pieces[0][0].startswith((STATE, UNION))
     return Party(said, tuple(map(tuple, pieces)), tuple(word for piece in pieces for word in piece),
-                 public or bool(pieces) and not BODIES.isdisjoint(pieces[0]), public, seen != text and alone == _AND.sub("", seen),
+                 public or bool(pieces) and not BODIES.isdisjoint(pieces[0]), public, seen != text and alone == seen,
                  alone != seen, pieces[-1][-1] if pieces and alone == text else "")
 
 
@@ -152,10 +149,9 @@ def _at_and(piece: list[str]) -> Iterator[list[str]]:
 @lru_cache(maxsize=1 << 12)
 def _state(name: str) -> str | None:
     """The State that some letters name, though a letter of a longer name slipped, or only its first word is there: "Government Of Himachal ..."."""
-    if name in STATES or len(name) > 20:
-        return STATES.get(name)
-    near = {whole for one, whole in STATES.items() if whole.startswith(f"{name} ") or len(one) > 4 and (
-        sound(one) == sound(name) or one_letter(name, one) in ("slip", "vowel"))}
+    if name in STATES:
+        return STATES[name]
+    near = {whole for one, whole in STATES.items() if whole.startswith(f"{name} ") or one_letter(name, one) in ("slip", "vowel")}
     return near.pop() if len(near) == 1 else None
 
 
@@ -163,13 +159,13 @@ def _as_the_state(piece: list[str], *, first: bool) -> list[str]:
     """A State or the Union as a party is one word of its own. In a body's name a State's initials are the State's name."""
     rest = [word for word in piece if word not in ("state", "government", "administration")]
     name, called = "".join(rest), len(rest) < len(piece)
-    if called and not rest:
+    if not rest:
         return [STATE]
     if state := _state(name) if called else STATES.get(name) if first else None:
         return [f"{STATE} {state}"]
     if name in ("unionindia", "uoi", "unionindiauoi") or called and name in ("india", "central"):
         return [UNION]
-    if first and (said := next((at for at, word in enumerate(piece) if word in ("ministry", "department", "secretary")), 0)):
+    if said := next((at for at, word in enumerate(piece) if word in ("ministry", "department", "secretary")), 0):
         # "Union of India Ministry of Railways", with no comma.
         for at in range(said, 1, -1):
             if (its := _as_the_state(piece[:at], first=False))[0].startswith((STATE, UNION)):
@@ -211,14 +207,14 @@ class Compared:
 
 
 def same(given: str, held: str) -> bool:
-    return given == held or sound(given) == sound(held) or STATE in (given, held) and given.startswith(STATE) and held.startswith(STATE)
+    return sound(given) == sound(held) or STATE in (given, held) and given.startswith(STATE) and held.startswith(STATE)
 
 
 @lru_cache(maxsize=1 << 16)
 def one_letter(given: str, held: str) -> str | None:
-    """How two words that are a letter apart differ. By what may be a "slip" within a longer word: a letter dropped, added or moved. By a "vowel"
-    within it. Or as two "names" do: by another consonant, or at either end. None, if by more than a letter."""
-    if abs(len(given) - len(held)) > 1 or min(len(given), len(held)) < 4 or " " in given + held or given == held:
+    """How two different words that are a letter apart differ. By what may be a "slip" within a longer word: a letter dropped, added or moved. By a
+    "vowel" within it. Or as two "names" do: by another consonant, or at either end. None, if by more than a letter."""
+    if min(len(given), len(held)) < 4:
         return None
     short, long = sorted((given, held), key=len)
     at = next((place for place, (one, other) in enumerate(zip(short, long, strict=False)) if one != other), len(short))
@@ -232,7 +228,7 @@ def one_letter(given: str, held: str) -> str | None:
 
 def lost(given: str, held: str, last: str) -> bool:
     """Whether the last word of a held name may be the word that was given, less a letter or two at its end: "P. Appa Ra"."""
-    return held == last and len(held) > 1 and given.startswith(held) and 0 < len(given) - len(held) < 3
+    return held == last and len(held) > 1 and given.startswith(held) and len(given) - len(held) < 3
 
 
 def initials(words: Iterable[str]) -> str:
@@ -258,6 +254,8 @@ def _step(asked: Sequence[str], words: Sequence[str], held: Party, letters: froz
     if same(word, here):
         return 1, 1
     first, begun = initials(asked), initials(words)
+    if word == begun or first == here:
+        return len(first) or 1, len(begun) or 1  # "SPAI" and "S.P.A.I."
     if over := _stands_for(word if word in letters else first, words, cut=held.cut):
         return 1 if word in letters else len(first), over
     if over := _stands_for(begun or here, asked, bodies=1 if begun or held.body or len(here) > 3 else 2):
@@ -284,7 +282,7 @@ def _in_order(given: Party, held: Party, letters: frozenset[str]) -> Compared:
             at += 1
         elif here in FORMS:
             to += 1
-        elif here and (one_letter(word, here) or lost(word, here, held.last)):
+        elif one_letter(word, here) or lost(word, here, held.last):
             found.otherwise[at] = here
             at, to = at + 1, to + 1
         elif given.public and not at:
@@ -339,7 +337,7 @@ def _person(given: tuple[str, ...], held: tuple[str, ...], last: str) -> Compare
         return Compared()
     found, asked, left = Compared(), dict(enumerate(given)), dict(enumerate(held))
     beside: tuple[int, int] | None = None
-    for size, turned in ((1, False), (2, False), (3, False), (2, True), (3, True)):
+    for turned, size in [(False, 1), *((turned, size) for turned in (False, True) for size in range(2, max(len(given), len(held)) + 1))]:
         one, other = (left, asked) if turned else (asked, left)
         for place in [place for place, word in one.items() if len(word) > 1]:
             for at in list(other):
@@ -372,9 +370,7 @@ def _person(given: tuple[str, ...], held: tuple[str, ...], last: str) -> Compare
     found.initials += len(left) - found.further
     if found.further:
         # An initial for a word, and other words besides: that is another name.
-        for place in [place for place in found.unseen if len(given[place]) > 1]:
-            found.unseen.remove(place)
-            found.lacks.add(place)
+        found.lacks, found.unseen = found.lacks | found.unseen, set()
     return found
 
 

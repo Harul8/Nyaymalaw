@@ -7,31 +7,31 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from nm.authority_sources import citations
-from nm.authority_sources.parties import BODIES, CUT_SHORT, FORMS, SHORT, STATES, Party, one_letter, party, sound
+from nm.authority_sources.parties import BODIES, SHORT, STATES, Party, one_letter, party, sound
 
 _KIND_OF_CASE = (r"(?:civil|criminal|crl?|cri|writ|special|leave|letters|patent|review|transfer|arbitration|original|second|first|regular|misc(?:ellaneous)?"
-                 r"|contempt|appeals?|petitions?|suit|application|revision|reference|case|slp|w\.?\s?[pa]|c\.?\s?[ac]|crl\.?\s?[ap]|c\.?\s?r\.?\s?p"
+                 r"|contempt|appeals?|petitions?|suit|application|revision|reference|case|s\.?\s?l\.?\s?p|w\.?\s?[pa]|c\.?\s?[ac]|crl\.?\s?[ap]|c\.?\s?r\.?\s?p"
                  r"|s\.?\s?a|a\.?\s?s|o\.?\s?s|c\.?\s?m\.?\s?a|l\.?\s?p\.?\s?a)\b[\s.]*(?:\((?:c|crl?|civil|criminal)\.?\)\s*)?")
-_CASE_NUMBER = re.compile(rf"[\[(]?\s*(?:\b{_KIND_OF_CASE})*(?:\bnos?\b\.?\s*)?\d[\d\s,&-]*(?:\bof\b|/)\s*{citations.YEAR}\b\s*[\])]?", re.I)
+_CASE_NUMBER = re.compile(rf"[\[(]?\s*(?:\b{_KIND_OF_CASE})*(?:\bnos?\b\.?\s*)?(?<![\d/])\d[\d\s,&-]*(?:\bof\b|/)\s*{citations.YEAR}\b\s*[\])]?", re.I)
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
 _DATE = re.compile(rf"(?:\b(?:decided|dated|dt|on)\b[\s.]*)*(?:\b\d{{1,2}}(?:st|nd|rd|th)?[\s./-]+(?:{_MONTH}|\d{{1,2}})|\b{_MONTH}\s+\d{{1,2}})[\s.,/-]+({citations.YEAR})\b", re.I)
 _CHILD = re.compile(r"\b[swd]\s*/\s*o\b\.?\s*[^,()]*?(?=\s+(?:v|vs|versus|and)\b|[,()&]|$)", re.I)
 _YEAR_ALONE = re.compile(rf"[\[(]\s*({citations.YEAR})\s*[\])]|[\s,]({citations.YEAR})\s*$")
-_PLACE = re.compile(r"[\s,(]*\b(?:at\s+)?(?:para(?:graph)?s?|pages?|pp?\.)\s*\d[\d\s,&-]*\)?|\bat\s+\d+\b", re.I)
+_PLACE = re.compile(r"[\s,(]*\b(?:para(?:graph)?s?|pages?|pp?\.)\s*\d[\d\s,&-]*\)?|\bat\s+\d+\b", re.I)
 _AT_THE_END = re.compile(r"\(([^()]*)\)\s*$|[,;]([^,;()]*)$")
 #: What is said about a judgment around its name: "the decision in", "in re", "'s case", "reported in".
-_ABOUT_IT = re.compile(r"^\W*(?:(?:in|the)\s+)*(?:(?:case|matter|judge?ment|decision|ruling)\s+(?:in|of)\s+(?:the\s+)?)+|^\W*(?:in\s+)?re\b\W"
-                       r"|(?:'s|’s)?\s+(?:case|judge?ment)\W*$|\b(?:(?:as|and)\s+)?(?:reported|cited)\s+(?:in|at|as)\b", re.I)
+_ABOUT_IT = re.compile(r"^\W*(?:(?:in|the)\s+)*(?:(?:case|matter|judge?ment|decision|ruling)\s+(?:in|of)\b\s*)+|^\W*(?:in\s+)?re\b\W"
+                       r"|(?:'s|’s)?\s+(?:case|judge?ment)\W*$|\b(?:as\s+)?(?:reported|cited)\s+(?:in|at|as)\b", re.I)
 _VERSUS = re.compile(r"\s(?:vs|versus|verses|vrs|v/s)\b\.?\s*|\sv\b\.?\s*", re.I)
 #: What a "V." that is no initial can follow: a word, a State's initials, or a body that is called by its own; but not a title.
 _PARTY_ENDS = re.compile(r"(?:\w\w|\bof\s+\w\.?\s?\w|^\W*(?:\w\.\s?){2,7}\w)\W*$", re.I)
-_TITLE = re.compile(r"\b(?:smt|sri|shri|shree|kum|dr|mr|mrs|ms|m/s|messrs|prof|justice|late)\b\W*$", re.I)
+_TITLE = re.compile(r"\b(?:smt|sri|shri|shree|kum|dr|mr|mrs|ms|messrs|prof|justice|late)\b\W*$", re.I)
 #: Those who work in a court, and are a party by it: "Registrar, High Court of A.P.".
 _OF_A_COURT = re.compile(r"\b(?:registrar|judges?|justice|officers?|employees?|staff)[\s(]*$", re.I)
 _OF_ANDHRA = ("andhra pradesh", "telangana", "hyderabad")
 SUPREME, HIGH = "supreme", "high"
 #: Words that a slip can turn into a stranger's name.
-_COMMON = sorted(word for one in BODIES | FORMS | {"versus", "others", "another"} | {part for name in STATES.values() for part in name.split()}
+_COMMON = sorted(word for one in BODIES | {"versus", "others", "another"} | {part for name in STATES.values() for part in name.split()}
                  for word in (one, one[:-1] + "ies" if one[-1] == "y" else one + "s") if len(word) > 4)
 _SOUNDS = {sound(word): word for word in _COMMON}
 
@@ -40,23 +40,37 @@ _SOUNDS = {sound(word): word for word in _COMMON}
 def court(said: str) -> str:
     """Which court some words name: the Supreme Court, or a High Court by its State. The library's High Court has had several names, and is one
     court here. Nothing, if they name no court."""
-    text = re.sub(r"[^a-z]", "", said.casefold().replace("honble", "").replace("hon'ble", "")).removeprefix("the").removesuffix("ofindia")
-    if text in ("sc", "supremecourt", "apexcourt"):
+    text = re.sub(r"\b([a-z])\.\s?(?=[a-z]\b)", r"\1", said.casefold())  # "H.C. of A.P."
+    text = " ".join(re.sub(r"hon'?ble|\bthe\b|[^a-z]+", " ", text).split())
+    if re.fullmatch(r"(?:sc|(?:supreme|apex) court)(?: of india)?", text):
         return SUPREME
-    where = re.sub(r"highcourt|hc$|judicature|principalbench", "", text)
+    where = re.sub(r"\bhigh court\b|hc\b", " ", text)
     if where == text and text not in ("ap", "ts", "tg"):
         return ""
-    where = re.sub(r"^(?:of|at|for|the|state)+", "", where)
-    state = STATES.get(where) or next((whole for one, whole in STATES.items() if len(one) > 5 and one in where), where)
-    return f"{HIGH}, {_OF_ANDHRA[0] if state in _OF_ANDHRA else state}" if state else HIGH
+    # "Of A.P. at Amaravati", but "of Judicature at Madras".
+    named, seat = ("".join(re.sub(r"\b(?:of|for|state|judicature)\b", " ", one).split()) for one in f"{where} at ".split(" at ")[:2])
+    return _high_court(named or seat)
+
+
+def _high_court(where: str) -> str:
+    state = STATES.get(where) or next((whole for one, whole in STATES.items() if len(one) > 2 and one in where), where)
+    return f"{HIGH}, {_OF_ANDHRA[0] if state in _OF_ANDHRA else state}"
+
+
+def may_be(one: str, other: str) -> bool:
+    """Whether two courts may be the same. A High Court that is not named may be any, and so may a court that could not be read."""
+    return one.startswith(other) or other.startswith(one)
 
 
 def court_reported(series: str) -> str:
-    """The one court whose judgments a series reports, if it reports only one's."""
-    if series in ("scc", "scccri", "scr", "scale", "airscw") or re.fullmatch(r"(?:air|aironline|jt|sccol|scconline|in|manu)sc", series):
+    """The one court whose judgments a series reports, if it reports only one's: "AIR SC", "SCC OnLine AP", "INSC", "TSHC"."""
+    if series in ("scc", "scccri", "scr", "scale", "airscw", "insc"):
         return SUPREME
-    where = re.fullmatch(r"(?:aironline|air|ilr|manu)(?!online$)([a-z&]+)|(ap|ts)hc", series)
-    return f"{HIGH}, {where[1] if where[1] and where[1] not in ('ap', 'hyd', 'ts', 'tel') else _OF_ANDHRA[0]}" if where else ""
+    found = re.fullmatch(r"(?:aironline|air(?!online$)|jt|ilr|manu|scconline|sccol)([a-z&]+)|([a-z]+)hc", series)
+    if found is None:
+        return ""
+    where = found[1] or found[2]
+    return SUPREME if where == "sc" else _high_court({"hyd": "hyderabad", "tel": "telangana", "tl": "telangana"}.get(where, where))
 
 
 @dataclass(frozen=True)
@@ -80,7 +94,7 @@ class Asked:
 
         def aside(found: re.Match[str]) -> str:
             unknown.append(found[0].strip(" ,;()[]"))
-            return " ; " if found.re is not _CHILD else " "
+            return " ; "
 
         def dated(found: re.Match[str]) -> str:
             years.add(int(found[1]))
@@ -101,7 +115,7 @@ def _the_court(text: str, years: set[int]) -> tuple[str, str, str]:
         years.add(int(found[1] or found[2]))
         return " ; "
     while True:
-        text = _YEAR_ALONE.sub(dated, text).rstrip(" ,;:=-") if not CUT_SHORT.search(text) else text
+        text = _YEAR_ALONE.sub(dated, text).rstrip(" ,;:=-")
         last = _AT_THE_END.search(text)
         if last is None or _OF_A_COURT.search(text[:last.start()]):
             return text, where, said
