@@ -59,7 +59,7 @@ def test_a_line_that_is_in_the_source_named_is_enough(line):
 
 @pytest.mark.parametrize("line", [
     "gives us fifty days", "the rent is Rs. 42,000 a month", "The notice came on 11 December 2026", "The notice came on 10 December 2027",   # A3, one figure or word changed
-    "The deposit was Rs. 1,00,000 and the monthly rent is", "gives fifteen days", "gives us only fifteen days", "The notice did not come",    # put in, left out, turned round
+    "The deposit was Rs. 1,00,000 and the monthly rent is", "gives us only fifteen days", "The notice did not come",                          # put in, turned round
     "The notice came on 10 December 2026 \u2026 The deposit was Rs. 1,00,000",                                                                # A12, not in that order
     "The rent has not been paid since June.",                                                                                              # nowhere at all
 ])
@@ -69,6 +69,18 @@ def test_a_line_that_is_in_nothing_nm_has_goes_back_to_nm(line):
     [fault] = checked["faults"]
     assert "not in M1, nor in anything else you have been given" in fault["wrong"] and NOTICE in fault["source"]
     assert fault["told"]["about"] == "We have fifteen days to answer [M1]." and "It is not written there, nor in anything else that NM was given or has read." in fault["told"]["wrong"]
+
+
+@pytest.mark.parametrize("line, after", [
+    ("gives fifteen days", "gives"), ("The notice came on 10 December, and gives us fifteen days", "notice came on 10 December,"),
+    ("the rent is a month", "the rent is"),
+])
+def test_a_line_that_leaves_words_out_goes_back_to_nm_with_where_it_does(line, after):
+    """R1d (26 December 2026): until then NM was told that such a line is nowhere, which it is not. What the advocate reads says the same."""
+    turn = Turn(in_order(), words=NOTICE)
+    [fault] = found(turn, "We have fifteen days to answer [M1].", ("M1", line))["faults"]
+    assert f"in M1, but not all that stands there: after \u201c{after}\u201d it has more, which is left out here. Copy that too, or put \u2026 in its place." in fault["wrong"]
+    assert NOTICE in fault["source"] and "It is not written there in one piece: some of the words there are left out." in fault["told"]["wrong"]
 
 
 def test_a_true_line_with_the_wrong_source_goes_back_to_nm_with_where_it_is():
@@ -235,6 +247,64 @@ def test_an_answer_without_a_source_is_let_be_where_the_matter_has_no_papers():
     assert _run(turn, checked)["entry"] == "M2" and len(turn.model.given) == 1 and not told(checked.given[0], DOUBTED)
 
 
+# --------------------------------------------------------------------------------------------------- a judgment that was printed on pages ---
+
+#: As the library has many judgments: the number of a page (19) stands inside a sentence, that of a note (2) at the end of a name, and between two
+#: sentences the head of the next page. The 15 is the court's own.
+PRINTED = ("If the buyer wants to withdraw, the promoter shall repay the 19 amount with interest to Green Homes Limited2 within ninety days.\n"
+           "REPORTABLE 20\nHe is not bound to give a reason, and 15 others had asked for the same in 2019.")
+
+
+def _printed(line, words=PRINTED, kind="J"):
+    """What code finds of a line from a judgment, or from an Act, that has these words."""
+    one = Matter()
+    one.store.give_out(**one.whose, library="v1", passages=[{"kind": kind, "document": "PRINTED", "points_to": "Green Homes vs Devi, paragraph 16", "words": words}
+                                                            | ({"place": "16"} if kind == "J" else {})])
+    source = "J2.16" if kind == "J" else "P2"
+    return Checks(one.store).check_lines(**one.whose, words=f"The promoter has to repay [{source}].", lines=[{"source": source, "text": line}])
+
+
+@pytest.mark.parametrize("line", [
+    "the promoter shall repay the amount with interest", "the promoter shall repay the 19 amount with interest", "repay the amount with interest to Green Homes Limited within ninety days.",
+    "with interest to Green Homes Limited2 within", "repay the amount \u2026 within ninety days", "15 others had asked for the same in 2019", "If the buyer wants to withdraw \u2026 He is not bound to give a reason",
+])
+def test_a_pages_number_inside_a_judgments_sentence_does_not_count_against_a_line(line):
+    """R1a. The first real reply of 26 December 2026: a true line from a judgment was refused twice, for a page's number that NM had rightly left out."""
+    checked = _printed(line)
+    assert checked["faults"] == checked["doubts"] == checked["without"] == []
+
+
+@pytest.mark.parametrize("line", [
+    "the promoter shall repay the 15 amount with interest", "the promoter shall repay the 1 amount", "repay the 19 whole amount", "repay the whole amount with interest", "repay the amounts",
+    "Green Homes Limited3 within", "to Green Homes 2 Limited within", "within 90 days", "5 others had asked", "others 15 had asked for the same", "for the same in 2018", "for the same in 201", "shall pay the amount",
+    "He is bound to give no reason",
+])
+def test_what_a_line_from_a_judgment_has_must_stand_there_at_its_place(line):
+    """R1b. One thing changed each time: a figure, its place, a word, a part of a word."""
+    [fault] = _printed(line)["faults"]
+    assert "not in J2.16, nor in anything else you have been given" in fault["wrong"]
+
+
+@pytest.mark.parametrize("line, after", [("He is bound to give a reason", "He is"), ("within ninety days. He is not bound to give a reason", "within ninety days.")])
+def test_words_left_out_of_a_judgments_line_are_told_as_that(line, after):
+    """R1d, in a judgment: a "not" left out, and the head of a page."""
+    [fault] = _printed(line)["faults"]
+    assert f"after \u201c{after}\u201d it has more, which is left out here" in fault["wrong"]
+
+
+@pytest.mark.parametrize("source, words, line", [
+    ("P2", "The tenant shall pay within 30 days of the demand.", "pay within days of the demand"), ("P2", PRINTED, "the promoter shall repay the amount with interest"),
+    ("M1", "The rent is Rs. 24,000 a month.", "The rent is Rs. a month"), ("M1", "The rent is Rs. 24,000 a month.", "is Rs. 2 a month"),
+])
+def test_in_a_message_and_in_an_act_every_figure_counts(source, words, line):
+    """R1c. Nobody printed them on pages here: a figure in them is what somebody wrote."""
+    if source == "M1":
+        checked = found(Turn(in_order(), words=words), "It is so [M1].", ("M1", line))
+    else:
+        checked = _printed(line, words, kind="P")
+    assert len(checked["faults"]) == 1
+
+
 # ---------------------------------------------------------------------------------------------------------------- the figure and the date ---
 
 
@@ -247,6 +317,10 @@ def _total(turn, *operands):
 
 def _figure(text, figure, source="M1"):
     return {"text": text, "source": source, "figure": figure}
+
+
+def _day(text, date, source="M1"):
+    return {"text": text, "source": source, "date": date}
 
 
 def test_the_owners_own_example():
@@ -269,6 +343,56 @@ def test_words_that_are_not_there_are_not_calculated_with(operand, why):
     turn.claim()
     answer = _total(turn, _figure("500", "500"), operand)
     assert why in answer and "Result" not in answer
+
+
+def _sum(*operands, operation="sum"):
+    return "calculate_arithmetic", dict(operands=list(operands), operation=operation, rounding="half_up", places=0)
+
+
+FIRST = _sum(_figure("Rs. 1,00,000", "100000"), _figure("Rs. 24,000", "24000"))
+
+
+def test_a_sum_or_a_day_can_start_from_an_earlier_result():
+    """R2a, and R2c and R2e with it. On 26 December 2026 NM named an earlier calculation in 5 of 19, was refused each time, and did the sum in its head."""
+    fifteen = {"text": "fifteen days", "source": "M1"}
+    plain = dict(rule=fifteen, include_trigger="no", excluded=[], shift="no", closed=[])
+    said, last_day = "Notice. " + NOTICE, "to 2026-12-25 under"
+    turn = Turn(in_order(asks(FIRST),
+                         asks(_sum(_figure("Result 124000.", "124000", "[C1]"), _figure("Rs. 24,000", "24000"), operation="subtract"),
+                              _sum(_figure("Result 134000.", "134000", "C1"), _figure("Rs. 24,000", "24000")),
+                              ("calculate_window", plain | dict(trigger=_day("10 December 2026", "2026-12-10"), last=fifteen | {"number": 15, "unit": "day"}))),
+                         asks(("calculate_window", plain | dict(trigger=_day(last_day, "2026-12-25", "C3"), last=fifteen | {"number": 15, "unit": "day"})),
+                              ("calculate_window", plain | dict(trigger=_day("10 December 2026", "2026-12-10"), last={"text": last_day, "source": "M1 and C3", "number": 15, "unit": "day"})),
+                              ("calculate_window", plain | dict(rule={"text": last_day, "source": "C3"}, trigger=_day("10 December 2026", "2026-12-10"), last=fifteen | {"number": 15, "unit": "day"}))),
+                         rests("Noted.")), words=said)
+    _run(turn, reader(*[decision("neutral")] * 2))
+    [_], [less, never, window], [later, length, rule] = ([one["words"] for one in each["answers"]] for each in turn.model.given[3]["rounds"])
+    assert "Result 124000. [C1], taken to mean 124000" in less and "Result 100000." in less
+    assert "in nothing that you have been given" in never and "Result" not in never
+    assert last_day in window and "to 2027-01-09 under" in later and f"{last_day} [C3], taken to mean 25 December 2026" in later
+    assert all("window" not in one.split("\n")[0] and "to 2026-12-25 under" not in one for one in (length, rule))
+
+
+def test_a_result_from_before_the_last_message_has_to_be_worked_out_again():
+    """R2b. What came since can have changed what it was worked out from."""
+    turn = Turn(in_order(asks(FIRST), rests("Noted.")), words=NOTICE)
+    _run(turn, reader(*[decision("neutral")] * 2))
+    turn.turn = turn.write("The deposit was Rs. 1,50,000, not what I said.")["turn"]
+    turn.claim()
+    turn.model = Scripted(in_order(asks(_sum(_figure("Result 124000.", "124000", "C1"), _figure("Rs. 24,000", "24000"))), rests("Noted.")))
+    _run(turn, reader(*[decision("neutral")] * 2))
+    refused = turn.model.given[1]["rounds"][0]["answers"][0]["words"]
+    assert "C1 was not worked out since the advocate's last message" in refused and "Work it out again" in refused and "Result 1" not in refused
+
+
+def test_the_reader_can_start_from_the_leads_result_and_from_its_own():
+    """R2d."""
+    turn = Turn(in_order(asks(FIRST), rests("The two come to Rs. 1,24,000 [C1].")), words=NOTICE)
+    checked = reader(asks(_sum(_figure("Result 124000.", "124000", "C1"), _figure("Rs. 1,00,000", "100000"), operation="subtract")),
+                     asks(_sum(_figure("Result 24000.", "24000", "C2"), _figure("Rs. 24,000", "24000"), operation="subtract")), SEARCH, OPEN, decision("full"))
+    assert _run(turn, checked)["entry"] == "M2"
+    first, second = (one["answers"][0]["words"] for one in checked.given[2]["rounds"])
+    assert "Result 124000. [C1]" in first and "Result 24000." in first and "Result 24000. [C2]" in second and "Result 0." in second
 
 
 def test_a_figure_that_does_not_match_its_words_is_the_readers_to_see():

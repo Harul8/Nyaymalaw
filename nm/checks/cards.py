@@ -26,6 +26,8 @@ _checked = {
 
 #: A source is often named as a person would, "D2.1, clause 3", or two together. The words copied from it settle which one is meant.
 ORIGINALS = ("M", "D", "P", "J", "S")
+#: A figure or a day can also be the result of an earlier calculation, whose own inputs were looked for in the same way.
+INPUTS = (*ORIGINALS, "C")
 #: CR-40 (the owner, 25 December 2026): with each source that it names, the lead gives the line it rests on. Code looks whether that line is in that
 #: source, and believes the rest: what the line means, and whether it bears out what is said, is no question that code can answer.
 LINES = many(group(source=required(words(), "the label of the source that this line stands in"),
@@ -58,8 +60,10 @@ H24 = Card(
 _given = dict(source=required(named_by_label(*ORIGINALS), "the label of the source that these words stand in"),
               text=required(words(), "the words that give it, copied exactly from that source with nothing added"))
 _shown = group(**_given)
-_amount = group(**_given, figure=required(a_figure(), "the amount, rate or number that those words give, in plain digits without commas: 1250000, or 36.5"))
-_date = group(**_given, date=required(a_day(), "the date that those words mean, written YYYY-MM-DD. Where they leave part of it out, as 'the 17th' does, "
+_or_worked_out = _given | dict(source=required(named_by_label(*INPUTS), "the label of the source that these words stand in, or of the earlier "
+                                                                        "calculation in this work that gives them as its result"))
+_amount = group(**_or_worked_out, figure=required(a_figure(), "the amount, rate or number that those words give, in plain digits without commas: 1250000, or 36.5"))
+_date = group(**_or_worked_out, date=required(a_day(), "the date that those words mean, written YYYY-MM-DD. Where they leave part of it out, as 'the 17th' does, "
                                                "work out from the whole matter which day is meant"))
 _number = required(whole_number(1, 10000), "how many, as those words say")
 _bound = {"account": _takes["account"], "matter": _takes["matter"],
@@ -98,4 +102,4 @@ H50 = Card(
          "intervals": required(many(group(start=required(_date, "first day"), end=required(_date, "exclusive end"),
                                          rate=required(_amount, "annual percentage rate"))), "ordered, contiguous rate intervals"),
          "capitalise": required(many(_date), "dates when accrued interest is added to principal")}, _result)},
-    failures=ALWAYS, side_effects="One immutable calculation trace in P5", bound=1, version=4)
+    failures=ALWAYS, side_effects="One immutable calculation trace in P5", bound=1, version=5)

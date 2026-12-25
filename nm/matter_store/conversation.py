@@ -314,8 +314,9 @@ class Conversation(Turns):
         updates, named = [], set()
         for issue in projection.get("issues") or []:
             existing, name = issue.get("label"), issue.get("name")
-            if bool(existing) == bool(name) or not issue["standing"].strip():
-                raise _projection_refused("issues", "each issue gives either its existing X label or a new name, not both or neither, and says where it stands")
+            # With its label an issue keeps the name that the board has for it, whether or not the name is given too.
+            if not (existing or name) or not issue["standing"].strip():
+                raise _projection_refused("issues", "each issue gives its existing X label, or a name where it is new, and says where it stands")
             if existing:
                 row = db.execute("SELECT * FROM dispute WHERE matter=? AND number=? ORDER BY version DESC LIMIT 1",
                                  (matter, labels.read(existing).number)).fetchone()

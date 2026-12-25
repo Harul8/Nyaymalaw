@@ -59,6 +59,7 @@ NOT_THERE = ("not in {} as they are quoted here, nor in anything else you have b
 NO_LINE = ("not in {}, nor in anything else you have been given. Copy the words there that bear out what you say, exactly as they stand. Where nothing there "
            "bears it out, leave the point out, and not only its source.")
 ANOTHER = "not in {}, but in {}. Name the source that you mean, here and wherever you take this from it."
+NOT_ALL = "in {}, but not all that stands there: after \u201c{}\u201d it has more, which is left out here. Copy that too, or put \u2026 in its place."
 
 
 @dataclass(frozen=True)
@@ -309,10 +310,12 @@ def _not_in(labels: Iterable[str], found: Traced, sources: Sources, *, about: st
     # A page whose reading is uncertain can be the one that has them. It has no name to give here.
     others = dict.fromkeys(name for label in found.elsewhere[:3] if (name := (sources[label] or {}).get("points_to")))
     told = advocate.format(" or ".join(sources[label]["points_to"] for label in real)) + (
+        " in one piece: some of the words there are left out." if found.leaves_out else
         f". It stands in {' and '.join(others)}." if others else ". It stands somewhere else in what NM has." if found.elsewhere else
         ", nor in anything else that NM was given or has read.")
-    yield Finding(about, f"{lead} {ANOTHER.format(those, _listed(found.elsewhere)) if found.elsewhere else missing.format(those)}", told=(_short(point), told),
-                  source=None if found.elsewhere else f"{real[0]}: {sources[real[0]]['words']}", **place)
+    yield Finding(about, f"{lead} " + (NOT_ALL.format(those, found.leaves_out) if found.leaves_out else ANOTHER.format(those, _listed(found.elsewhere))
+                                       if found.elsewhere else missing.format(those)), told=(_short(point), told),
+                  source=None if found.elsewhere and not found.leaves_out else f"{real[0]}: {sources[real[0]]['words']}", **place)
 
 
 def _listed(labels: tuple[str, ...]) -> str:

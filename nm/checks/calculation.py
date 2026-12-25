@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, ROUND_HALF_UP, l
 from functools import reduce
 from typing import Any
 
-from nm.checks.cards import H50, ORIGINALS
+from nm.checks.cards import H50, INPUTS, ORIGINALS
 from nm.checks.sources import Sources
 from nm.shared.failures import Failure
 from nm.shared.labels import named_in
@@ -64,10 +64,11 @@ def _round(value: Decimal, places: int, rounding: str) -> Decimal:
     return value.quantize(Decimal(1).scaleb(-places), rounding={"half_up": ROUND_HALF_UP, "half_even": ROUND_HALF_EVEN}[rounding])
 
 
-def _input(sources: Sources, called: str, operand: dict[str, Any]) -> str:
-    """One input as the trace gives it: its words, the source that has them, and what the model took them to mean. Refused where the source has
-    other words, and the model is told which input it is and where its words are."""
-    text, named = " ".join(operand["text"].split()), [one for one in named_in(operand["source"]) if one[0] in ORIGINALS]
+def _input(sources: Sources, called: str, operand: dict[str, Any]) -> tuple[str, str]:
+    """The source of one input, and the input as the trace gives it: its words, that source, and what the model took them to mean. Refused where the
+    source has other words, and the model is told which input it is and where its words are."""
+    kinds = INPUTS if operand.keys() & {"figure", "date"} else ORIGINALS
+    text, named = " ".join(operand["text"].split()), [one for one in named_in(operand["source"]) if one[0] in kinds]
     if not text or len(text) > 2000 or not named:
         raise _incomplete(f"the words given for {called} do not come from a message, a paper or the law")
     [found] = sources.trace([(text, tuple(named))], originals=True)
@@ -78,7 +79,7 @@ def _input(sources: Sources, called: str, operand: dict[str, Any]) -> str:
                           "that writes them")
     label, meaning = found.there or named[0], _meaning(operand)
     noted = _UNSURE if (sources[label] or {}).get("unavailable") else None if found.there else _APART if found.runs_over else _NOT_THERE
-    return ", ".join(filter(None, (f"{text} [{label}]", meaning and meaning != text and f"taken to mean {meaning}", noted)))
+    return label, ", ".join(filter(None, (f"{text} [{label}]", meaning and meaning != text and f"taken to mean {meaning}", noted)))
 
 
 class Calculations:
@@ -98,8 +99,9 @@ class Calculations:
                     trace = getattr(self, "_" + task)(**inputs)
             except (InvalidOperation, ZeroDivisionError, OverflowError, ValueError):
                 raise _incomplete() from None
-            return self._store.save_calculation(account=account, matter=matter, turn=turn, hold=hold, step=step,
-                                                expected_revision=expected_revision, trace="Inputs\n" + "\n".join(seen) + "\n" + trace)
+            return self._store.save_calculation(
+                account=account, matter=matter, turn=turn, hold=hold, step=step, expected_revision=expected_revision,
+                trace="\n".join(["Inputs", *(words for _, words in seen), trace]), rests_on=[label for label, _ in seen if label.startswith("C")])
         return calculate
 
     @staticmethod

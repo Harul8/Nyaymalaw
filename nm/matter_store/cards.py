@@ -237,13 +237,14 @@ H23 = Card(
          "step": required(step_name(), "the current calculation step"),
          "expected_revision": required(whole_number(), "the source revision used"),
          "trace": required(words(), "the verified arithmetic trace"),
+         "rests_on": optional(many(label("C")), "each earlier calculation whose result it starts from"),
      }, gives={"label": required(label("C"), "calculation reference"), "words": required(words(), "trace")}),
      "calculation_current": Task("Verify the current lead was actually shown the exact arithmetic.", takes={
          "account": _account, "matter": _matter, "turn": _turn,
          "revision": required(whole_number(), "current inbox revision"),
          "label": required(label("C"), "calculation reference"),
      }, gives={"current": required(yes_or_no(), "this lead actually inspected the current calculation")})},
-    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=6)
+    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=7)
 
 H45 = Card(
     "H45", "Save a translation rereading", "matter store", "paper reader and runner",
@@ -691,7 +692,7 @@ CHECKED_PROJECTION = optional(group(
     folder_uses=optional(many(FOLDER_USE), "presentation items actually applied or considered and departures"),
     issues=optional(many(group(
         label=optional(label("X"), "existing issue identity"),
-        name=optional(words(), "new issue name, only for a new current issue"),
+        name=optional(words(), "new issue name, only for a new current issue; one already on the board keeps its own"),
         state=required(one_of("current", "removed"), "open or settled issue"),
         priority=required(whole_number(1), "priority, 1 is highest"),
         standing=required(words(), "current standing, relevant gaps and actual source citations"),

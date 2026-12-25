@@ -149,9 +149,11 @@ def test_a_source_named_among_other_words_or_beside_another_is_the_one_that_hold
     assert "Rs. 5,000 [M1], taken to mean 5000\nRs. 2,000 [M2], taken to mean 2000\n" in made["words"] and "Result 3000" in made["words"]
     # Before 25 December 2026 words that stand in another source than the one named were taken from there. The owner's word of that day governs
     # (CR-40): are they really in the source that NM named? If not, it goes back, and the lead is told where they are.
+    # Until 26 December 2026 no calculation could be named here, and "Result 3000" was refused with the rest. A figure or a day can start from an
+    # earlier result since then (R2a to R2e in test_cr40_source_lines.py), and what that calculation does not write is refused as before.
     for text, source, why in (("17 December 2026", "M1", "are not in M1. They are in M2."), ("17 December 2026", "M1; M9", "They are in M2."),
                               ("18 December 2026", "M1; M2", "in nothing that you have been given"), ("17 December 2026", "her second message", "source"),
-                              ("Result 3000", f"M1 and {made['label']}", "in nothing that you have been given")):
+                              ("Result 4000", f"M1 and {made['label']}", "in nothing that you have been given")):
         with pytest.raises(Failure) as refused:
             calc.window(**_scope(turn, 2, 8), **plain, **ten, trigger=_date(text, "2026-12-17", source))
         assert refused.value.code == "handover.refused" and why in f"{refused.value.field} {refused.value.problem}"

@@ -674,6 +674,11 @@ class _Turn:
         limits = self._inquiry.limits(told=True)
         if limits:
             fields["reply"] += "\n\n**Research limits**\n\n" + "\n\n".join(limits)
+        beside = fields.get("projection") or {}
+        if any(issue.get("label") for issue in beside.get("issues") or []):
+            # As the board will show them. The independent reader took a name left out for a name taken away (real run of 26 December 2026).
+            names = {issue["label"]: issue["name"] for issue in self._store.disputes(**self._whose)["disputes"]}
+            fields["projection"] = beside | {"issues": [issue | {"name": names.get(issue.get("label"), issue.get("name"))} for issue in beside["issues"]]}
         uses = (fields.get("projection") or {}).get("folder_uses")
         if self._folder and (self._folder["items"] or self._folder.get("unavailable")):
             fields["projection"] = (fields.get("projection") or {}) | {"folder_position": self._folder["position"]}

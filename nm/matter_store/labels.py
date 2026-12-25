@@ -12,7 +12,7 @@ from nm.paper_reader import read_by_model
 from nm.shared import labels
 from nm.shared.failures import Failure
 from nm.shared.projection import candidate_fingerprint
-from nm.shared.wording import Wording, runs_over, wordings, writes
+from nm.shared.wording import Wording, from_pages, runs_over, wordings, writes
 
 SUPPLIED = "supplied-v1"
 
@@ -165,13 +165,18 @@ class Labels(Shared):
         return {"passages": found}
 
     def _save_calculation(self, db: sqlite3.Connection, *, account: str, matter: str, turn: str,
-                          hold: int, step: str, expected_revision: int, trace: str) -> Answer:
+                          hold: int, step: str, expected_revision: int, trace: str, rests_on: list[str] | None = None) -> Answer:
         row = self._owned_turn(db, account, turn)
         operation = db.execute("SELECT state FROM step WHERE turn=? AND name=?", (turn, step)).fetchone()
         if (row["matter"] != matter or not self._holds(row, hold) or not step.startswith(turn + "/")
                 or not operation or operation["state"] != "started"
                 or self._inbox_revision(db, matter) != expected_revision or not trace.strip()):
             raise Failure("handover.refused", kind="InboxChanged")
+        for earlier in rests_on or ():
+            source = self._stands_for(db, matter, earlier)
+            if not source or source["document"].split("|")[::2] != [turn, str(expected_revision)]:
+                raise refused("H23 save_calculation", "rests_on", f"{earlier} was not worked out since the advocate's last message",
+                              "Work it out again, and start from the new result.")
         identity = "|".join((turn, step, str(expected_revision), "calculation-v1"))
         return self._give_one(db, matter, "calculation-v1", kind="C", document=identity,
                               points_to="NM's checked arithmetic", words=trace)
@@ -269,7 +274,7 @@ class Labels(Shared):
                 raise
             return False
         return bool(source and text.strip() and source["points_to"] not in ("NM's reply", "NM's question", "a dispute", "NM's checked arithmetic")
-                    and writes(source, text))
+                    and writes(source, text, printed=from_pages(label)))
 
     def _is_typed(self, db: sqlite3.Connection, matter: str, label: str) -> bool:
         """Whether code can hold this source to its words: it is no reading of a picture or a recording, and no translation."""
@@ -283,7 +288,7 @@ class Labels(Shared):
 
     def _where_written(self, db: sqlite3.Connection, *, account: str, matter: str, texts: list[str]) -> Answer:
         self._owned(db, account, matter)
-        sources = {label: [Wording(one) for one in wordings(source)] for label, source in self._every_original(db, matter)}
+        sources = {label: [Wording(one, printed=from_pages(label)) for one in wordings(source)] for label, source in self._every_original(db, matter)}
         found = [[label for label, wording in sources.items() if any(one.writes(text) for one in wording)] for text in texts]
         next_to = [(wording[0], sources[after][0]) for label, wording in sources.items() if (after := str(labels.following(labels.read(label)))) in sources]
         return {"found": found, "runs_over": [not places and any(runs_over(*two, text) for two in next_to) for places, text in zip(found, texts, strict=True)]}
