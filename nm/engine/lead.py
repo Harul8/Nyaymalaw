@@ -302,6 +302,7 @@ class _Turn:
                     if talk:
                         fields = fields | {"reply": _wording(fields)}
                     else:
+                        self._by_the_board(fields)
                         self._complete(fields)
                     alone = not (talk or new or asked_for_one) and self._comes_together(fields)
                     if alone:
@@ -836,6 +837,19 @@ class _Turn:
         # FR-86, and before a draft too: put with the private notes after a letter, it had the reader hold every such draft for where NM
         # itself had put it (live run of 23 December 2026).
         fields["reply"] = _with_first(fields, fields["reply"])
+
+    def _by_the_board(self, fields: dict[str, Any]) -> None:
+        """An issue given by a label and a name together. NM gives the labels, so one that the board does not have was guessed ahead, and the name
+        decides, as for any new issue. Beside the board's own name for it a label decides. With another name the lead has to say which it means.
+        Sent back for a label guessed ahead, it kept that and dropped the name, and was sent back again (real run of 25 December 2026)."""
+        both = [one for one in (fields.get("projection") or {}).get("issues") or [] if one.get("label") and one.get("name")]
+        board = {labels.read(one["label"]): one["name"].split() for one in self._store.disputes(**self._whose)["disputes"]} if both else {}
+        for one in both:
+            label = labels.read(one["label"])
+            if label not in board:
+                one["label"] = None
+            elif board[label] == one["name"].split():
+                one["name"] = None
 
     def _still_to_come(self, fields: dict[str, Any]) -> list[str]:
         """CR-09: what the lead goes on with, where this is one part of the work. A question ends its turn, and a comparison has no parts. What

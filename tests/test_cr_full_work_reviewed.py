@@ -652,6 +652,37 @@ def test_a_label_that_names_no_issue_and_a_name_beside_one_are_still_sent_back(g
     assert [one["name"] for one in _board(turn)["issues"]] == [ENDED]
 
 
+def _issues(turn):
+    """The matter's issues with the labels that NM gave them."""
+    return [(one["label"], one["name"]) for one in turn.store.disputes(account=turn.account, matter=turn.matter)["disputes"]]
+
+
+@pytest.mark.parametrize("given", [{"label": "X2", "name": RENT}, {"label": "X7", "name": RENT}])
+def test_a_new_issue_with_a_label_guessed_ahead_is_taken_by_its_name(given):
+    """Told that the first part stands under [X1], the lead called the next issue X2, with its name. Sent back for giving both, it kept the label
+    and dropped the name, and was sent back again."""
+    turn = Turn(in_order(part(FIRST, "The rent that is owed"), full(SECOND, projection={"issues": [{**issue(RENT), **given}]})), words=SAID)
+    checked = reader(*passes(2))
+    assert _run(turn, checked)["entry"] == "M3" and len(turn.model.given) == 2
+    assert _issues(turn) == [("X1", ENDED), ("X2", RENT)]
+    # The reader sees the board as it will be, and no label that the board does not have.
+    proposal = next(one for one in checked.given[-1]["material"] if one.startswith("Proposed checked matter board"))
+    assert RENT in proposal and given["label"] not in proposal
+
+
+def test_a_label_with_the_boards_own_name_beside_it_is_that_issue_and_with_another_name_it_is_sent_back():
+    turn = Turn(in_order(full(projection={"issues": [issue(ENDED)]})), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    both = {**issue(ENDED), "label": "X1", "standing": "He had fifteen days [M1]."}
+    follow(turn, "And now?", full(SECOND, projection={"issues": [both]}))
+    assert _run(turn, reader(*passes()))["entry"] == "M4" and len(turn.model.given) == 1
+    assert _issues(turn) == [("X1", ENDED)] and _board(turn)["issues"][0]["standing"].startswith("He had fifteen days")
+    # Which of the two it means, code cannot know.
+    follow(turn, "And the rent?", full(SECOND, projection={"issues": [both | {"name": RENT}]}), full(SECOND, projection={"issues": [issue(RENT)]}))
+    assert _run(turn, reader(*passes()))["entry"] == "M6" and len(turn.model.given) == 2
+    assert "not both or neither" in told(turn) and _issues(turn) == [("X1", ENDED), ("X2", RENT)]
+
+
 def test_the_reader_is_told_that_what_the_lead_leaves_as_it_is_stays():
     """It took issues left as they were for a board with none, and held sound advice for that, in both real runs."""
     turn = Turn(in_order(full(projection={"next": "Prove when the notice reached him [M1].", "issues": None})), words=SAID)
