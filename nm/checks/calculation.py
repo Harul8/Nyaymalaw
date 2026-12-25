@@ -27,6 +27,19 @@ _AMONG = re.compile(rf"(?:Rs\.?|INR|₹)\s*(?P<figure>{_FIGURE})(?![\w,.]*\d){_T
                     rf"(?<![\w.,])(?P<commas>{_COMMAS})(?!,?\d){_TIMES.replace('times', 'more')}", re.IGNORECASE)
 
 
+#: What may stand straight after an amount and carry it on: a smaller part of the same amount, "2 crore 50 lakh", which is added to it; or
+#: something that leaves the figure read so far only a part of the amount, or one end of a range, which code does not guess at.
+_UNIT = "|".join(sorted((one for one in _MANY if len(one) > 1), key=len, reverse=True))
+_NEXT_PART = re.compile(rf"\s*(?:,|and\b|&)?\s*(?P<figure>\d+(?:\.\d+)?)\s*(?P<times>{_UNIT})\b", re.IGNORECASE)
+_IN_WORDS = "|".join("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen "
+                     "twenty thirty forty fifty sixty seventy eighty ninety".split())
+_GOES_ON = re.compile(rf"\s*(?:[¼½¾]|(?:{_UNIT}|arab|kharab|trillion)\b|(?:and\s+)?(?:a\s+)?(?:half|quarter)\b|and\s+three[\s-]quarters\b|"
+                      rf"(?:,|and\b|&)?\s*\d+\s*(?:paise|paisa|ps)\b|[-\u2010-\u2015]\s*(?:Rs\.?|INR|₹)?\s*\d|"
+                      rf"(?:to|or)\s+(?:Rs\.?|INR|₹)?\s*{_FIGURE}\s*(?:{_UNIT})\b|"
+                      rf"(?:,|and\b|&)?\s*(?:(?:{_IN_WORDS})[\s-]+(?:and\s+)?)+(?:{_UNIT})\b)", re.IGNORECASE)
+_STRAIGHT_AFTER = re.compile(r"\s*\d")
+
+
 #: What the trace says beside an input that code took as it was given, since it could not check it by itself (CR-06).
 _TAKEN, _NOT_THERE, _APART, _UNSURE = ("taken to mean", "which are not the words there as NM read it: that reading can itself be wrong",
                                       "which do not stand together there", "where the reading is uncertain")
@@ -50,10 +63,25 @@ def _decimal(text: str) -> Decimal:
     for one in [alone] if alone else _AMONG.finditer(text):
         parts = one.groupdict()
         figure, times = parts["figure"] or parts.get("rate") or parts.get("commas"), parts.get("times") or parts.get("more")
-        amounts.add(Decimal(figure.replace(",", "")) * 10 ** (_MANY[times.casefold()] if times else 0))
+        amount = Decimal(figure.replace(",", "")) * 10 ** (_MANY[times.casefold()] if times else 0)
+        amounts.add(amount if alone else _carried_on(amount, times, text[one.end():]))
     if len(amounts) != 1 or len(text) > 2000:
         raise _incomplete("the words given for an amount or a rate do not write exactly one")
     return amounts.pop()
+
+
+def _carried_on(amount: Decimal, times: str | None, rest: str) -> Decimal:
+    """An amount with the smaller parts that stand straight after it: Rs. 2 crore 50 lakh is one amount. Refused where what follows shows that
+    the figure read so far is not the whole of it: taken alone it was counted short, with nothing to say so."""
+    while times and (part := _NEXT_PART.match(rest)):
+        more, unit = Decimal(part["figure"]) * 10 ** _MANY[part["times"].casefold()], 10 ** _MANY[times.casefold()]
+        if more >= unit:
+            break
+        amount, times, rest = amount + more, part["times"], rest[part.end():]
+    if _GOES_ON.match(rest) or times and (_NEXT_PART.match(rest) or _STRAIGHT_AFTER.match(rest)):
+        raise _incomplete("the words given for an amount or a rate do not write exactly one: they go on after the first figure in a way that code cannot "
+                          "add up. Give the words of one whole amount, written in figures")
+    return amount
 
 
 def _date(original, operand: dict[str, Any]) -> date:

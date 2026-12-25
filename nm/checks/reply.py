@@ -337,6 +337,8 @@ def _last_days(board: dict[str, Any], sources: Sources) -> Iterator[Finding]:
                               "response and leave the day out of the board.", told=(about, f"NM's own count gives {gives}"), last_day=itself)
             elif count.doubt:
                 yield Finding(about, f"NM's own count could not check this day: {count.doubt}.", doubt=True)
+            elif count.assumed:
+                yield Finding(about, f"{count.assumed}.", doubt=True)
 
 
 def _in_words(day: date | None) -> str:

@@ -20,6 +20,21 @@ _ITS_NUMBER = re.compile(r"[\d\u00b7]+[a-z]?")
 _FRACTIONS = "\u00bc\u00bd\u00be"
 
 
+#: Words by which a text shows that it speaks of law, and those by which it then says what the law asks or allows. Capabilities, "I can draft a
+#: notice", and pleasantries say neither a rule nor a time.
+_OF_LAW = re.compile(r"\b(?:laws?|legal(?:ly)?|statut\w+|limitation|courts?|tribunals?|suits?|petitions?|appeals?|decrees?|plaints?|affidavits?|injunctions?|"
+                     r"bail|fir|offences?|notices?|complaints?|che(?:que|ck)s?|summons|warrants?|evict\w*|leases?|contracts?|wills?|stamp duty|register\w*)\b", re.I)
+_A_RULE = re.compile(r"\b(?:must|shall|mandatory|entitled|liable|barred|illegal|unlawful|lawful|(?:in)?valid|void(?:able)?|punishable|bailable|enforceable|"
+                     r"admissible|maintainable|time-barred|no time limit|(?:can|may) be filed|required by)\b", re.I)
+_AN_ACT = re.compile(r"\b(?:sections?|sec\.|s\.|articles?|rules?|order)\s*(?:\d|[IVXL]+\b)|\bAct,?\s+(?:of\s+)?\d{4}\b|§", re.I)
+
+
+def may_state_law(words: str, gives_time_or_figure: Callable[[str], bool]) -> bool:
+    """Whether a text seems to state law: a net under the lead's own judgement (CR-02), and no judge of what a message is. It knows English words
+    alone, and only the independent reader decides whether the law is right."""
+    return bool(_AN_ACT.search(words)) or bool(_OF_LAW.search(words)) and (bool(_A_RULE.search(words)) or gives_time_or_figure(words))
+
+
 class _Kept(dict):
     """What each character counts as: itself, plainly written; nothing; or a gap between two words. Worked out once for each character."""
 

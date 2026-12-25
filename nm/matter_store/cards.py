@@ -139,7 +139,8 @@ PAPER_PAGE = group(
                             "what NM had read here before it looked at the original again")
 )
 PAPER_PAGES = Task("Open the original cleared evaluator pages.", {"account": _account, "matter": _matter},
-                   {"papers": required(many(group(paper=_paper, pages=required(many(PAPER_PAGE), "ordered pages and intervals"))), "cleared papers"),
+                   {"papers": required(many(group(paper=_paper, pages=required(many(PAPER_PAGE), "ordered pages and intervals"),
+                                                revision=optional(whole_number(1), "the advocate's message that brought it"))), "cleared papers"),
                     "gaps": required(many(group(anchor=required(label("D"), "where mentioned"),
                         reference=required(words(), "possible missing reference"))), "suspected gaps to confirm"),"waiting":optional(whole_number(),"cleared papers awaiting an instruction")})
 PAPER_FAILURES = ("upload.unchecked", "upload.malware", "paper.kind_not_read", "paper.unreadable_now")

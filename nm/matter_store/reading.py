@@ -561,6 +561,8 @@ class Reading(Labels):
                              "the law counts it in another way here, explain that in your reply.")
             elif count.doubt:
                 doubts.append(f"NM's own count could not check this day: {count.doubt}.")
+            elif count.assumed:
+                doubts.append(f"{count.assumed}.")
         if wrong:
             return {"wrong": " ".join(wrong)}
         kept = [json.loads(self._unlock(one["item"], matter, "board", turn, one["number"]))

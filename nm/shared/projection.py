@@ -303,6 +303,21 @@ def period_written(text: str) -> tuple[int, str] | None:
     return found.pop() if len(found) == 1 else None
 
 
+#: The weekdays, by which a last day is often told.
+_WEEKDAY = re.compile(r"\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b", re.I)
+
+
+def gives_time_or_figure(text: str) -> bool:
+    """Whether a text gives a figure, a weekday or a length of time, in figures or words."""
+    return any(one.isdecimal() for one in text) or bool(_WEEKDAY.search(text)) or any(
+        period_written(one) for one in re.split(r"[.,;:!?\n]", text))
+
+
+def dates_named(text: str) -> set[tuple[int, int]]:
+    """Each date that a text names by a day and a month, in any common way of writing it."""
+    return {(month, day) for _, month, day in _named(text) if month and day}
+
+
 def counted_on(start: date, period: tuple[int, str]) -> date:
     """The last day of a period that begins after the day it counts from (the first day left out, General Clauses Act s.9). A month
     ends on the same date of the later month, or that month's last day where it has no such date."""
@@ -323,6 +338,9 @@ class Count:
     gives: date | None = None
     #: Why code cannot count this one, which is no fault in it.
     doubt: str | None = None
+    #: What the words given for its start leave out, where the count took that from the day given. It then comes to that day whichever day it
+    #: is, so the count proves nothing of it, and the independent reader is told so.
+    assumed: str | None = None
 
 
 def last_days_counted(days: list[dict]) -> list[Count]:
@@ -344,6 +362,7 @@ def _count(one: dict, days: list[dict], earlier: list[Count]) -> Count:
         return uncounted("its period is not one plain number of days, weeks, months or years")
     if last is None:
         return uncounted("no such day exists")
+    left_out = ""
     if start:
         begins, left_out = _start(start["text"], length, last)
         if begins is None:
@@ -357,7 +376,10 @@ def _count(one: dict, days: list[dict], earlier: list[Count]) -> Count:
     else:
         return uncounted("it names neither a date to count from nor an earlier last day in the same list")
     day = counted_on(begins, length)
-    return Count(f"{period[:1].upper()}{period[1:]} counted from {begins.day} {begins:%B %Y}{begun}, that day itself left out", None if day == last else day)
+    return Count(f"{period[:1].upper()}{period[1:]} counted from {begins.day} {begins:%B %Y}{begun}, that day itself left out", None if day == last else day,
+                 assumed=f"NM took the date that it counts from, {begins.day} {begins:%B %Y}, back from this last day itself, since {left_out}. So that the count "
+                         "comes out shows nothing. Work out from the whole matter which date is meant, and whether the last day is right"
+                         if left_out and day == last else None)
 
 
 def _start(text: str, length: tuple[int, str], last: date) -> tuple[date | None, str]:

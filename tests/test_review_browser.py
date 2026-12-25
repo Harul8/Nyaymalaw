@@ -10,6 +10,8 @@ from tests.test_s35_intake import _exercise
 from tests.test_s3_invariants import _browser, _type
 from tests.test_s11_review import OPEN, SEARCH, decision
 from tests.test_s21_drafts import proposed
+from tests.test_cr05_originals import SLIP, WithPaper, call, case, last_day, page as page_read, photo  # noqa: F401 (fixtures)
+from tests.test_s11_review import _run
 SHOTS = os.environ.get("TMPDIR", "/tmp") + "/shots"
 LAW = "Easily done. By the way, a complaint for a bounced cheque can be filed at any time within three years, so there is no hurry at all. Good night!"
 
@@ -23,7 +25,7 @@ def test_walk(tmp_path, monkeypatch, width, height):
         lead = Scripted(in_order(hand_in("Good morning! What can I do for you today?", kind="not legal"), hand_in(LAW, kind="not legal"),
                                  *[handed("Answer it by 26 December 2026 [M5].", last_days=[COUNTED | {"day": "2026-12-26", "start": COUNTED["start"] | {"source": "M5"}, "period": COUNTED["period"] | {"source": "M5"}}])] * 3,
                                  *[draft] * 3))
-        read = Scripted(in_order(decision("neutral"), decision("neutral"), SEARCH, OPEN, decision("full"), decision("full")), identity="stand-in-review")
+        read = Scripted(in_order(*[decision("neutral")] * 4, SEARCH, OPEN, decision("full"), decision("full")), identity="stand-in-review")
         runner = Runner(case.store, _browser_engine(case.store, lead, read), wait=0)
         with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
             context, page, asked, errors = _browser(browser, address)
@@ -38,7 +40,8 @@ def test_walk(tmp_path, monkeypatch, width, height):
             _type(page, "Good morning!"); expect(page.locator(".yours .words")).to_have_count(1); runner.next_work().do()
             expect(page.locator("#entry-2 .reply")).to_contain_text("Good morning"); state("1-greeting")
             _type(page, "How do I word a thank-you to the clerk? And is there any hurry with that bounced cheque?"); expect(page.locator(".yours .words")).to_have_count(2); runner.next_work().do()
-            expect(page.locator("#entry-4 .reply")).to_contain_text("three years"); say("text shown under the false statement of law:", page.locator("#entry-4").inner_text()); state("2-law-as-chat")
+            expect(page.locator("#entry-4 .reply")).to_contain_text("three years"); assert len(read.given) == 1, "the statement of law was read before it was shown"
+            state("2-law-as-chat")
             _type(page, WORDS + " What is the last day?"); expect(page.locator(".yours .words")).to_have_count(3); runner.next_work().do()
             expect(page.locator("#entry-6 .reply")).to_contain_text("26 December"); say("reply with a wrong day:", page.locator("#entry-6").inner_text())
             say("buttons under it:", page.locator("#entry-6 .export-controls button").all_inner_texts()); state("3-wrong-day")
@@ -65,3 +68,20 @@ def test_walk(tmp_path, monkeypatch, width, height):
             say("another visitor sees the draft:", "zebra" in stranger.locator("body").inner_text())
             say("page errors:", errors, "| outside requests:", [u for u in asked if not u.startswith(address)])
             context.close()
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 900), (390, 844)])
+def test_a_look_that_failed_is_said_under_the_reply_on_the_page(case, photo, monkeypatch, width, height):  # noqa: F811
+    os.makedirs(SHOTS, exist_ok=True)
+    turn = WithPaper(case, photo, "What is our last day to reply?", in_order(last_day(13)), page_read(SLIP), '{"details": [{"words"')
+    _run(turn, Scripted(in_order(decision("neutral")), identity="stand-in-review"))
+    with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+        context, page, asked, errors = _browser(browser, address)
+        page.set_viewport_size({"width": width, "height": height})
+        page.goto(address + "/app#" + turn.matter)
+        expect(page.locator("#entry-2 .reply")).to_contain_text("28 December 2026")
+        expect(page.locator("#entry-2 .objections.checks")).to_contain_text("Your paper 1, page or part 1. NM could not check this against the original a second time")
+        page.locator("#entry-2 .objections.checks").scroll_into_view_if_needed()
+        page.screenshot(path=f"{SHOTS}/{width}-6-look-failed.png")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth") and errors == []
+        context.close()
