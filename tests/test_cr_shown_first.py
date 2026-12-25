@@ -134,6 +134,16 @@ def test_17_3_what_cites_more_than_messages_and_papers_waits_whatever_the_lead_c
     assert _run(turn, checked)["entry"] == "M2" and len(checked.given) == 3 and not waiting(turn), told(turn)
 
 
+def test_17_3_what_cites_an_issue_on_the_board_waits_whatever_the_lead_calls_it():
+    turn = Turn(in_order(first(projection={"issues": [issue(ENDED)]})), words=ASKED)
+    assert _run(turn, reader(*passes()))["entry"] == "M2" and len(_board(turn)["issues"]) == 1
+    follow(turn, "Which one comes first?", first("The first is whether the lease has ended [X1].", form="short answer"))
+    checked = reader(*passes())
+    assert _run(turn, checked)["entry"] == "M4" and checked.given and not waiting(turn), told(turn)
+    follow(turn, "And in the messages?", first("The letter of 14 November 2026 [M1].", form="short answer"))
+    assert _run(turn, reader())["entry"] == "M6" and len(waiting(turn)) == 1, "what cites a message alone does not wait"
+
+
 @pytest.mark.parametrize("words", ["It goes by section 106 of the Act.", "Article 67 is the one to look at.", "He got it on 16 November 2026 [M1].", "Rule 5A says so."])
 def test_17_4_a_provision_or_a_date_that_nobody_wrote_waits_whatever_the_lead_calls_it(words):
     turn = Turn(in_order(first(words, form="short answer")), words=ASKED)
