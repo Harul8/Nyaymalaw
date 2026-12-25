@@ -361,7 +361,7 @@ body.browsing #board:not([hidden]) { display: none; }
   .top, #recent { padding-inline: 1rem; }
   #work { padding: 1.25rem 1rem 1.5rem; }
   #work h1 { font-size: 1.45rem; }
-  #recent { position: static; width: auto; min-width: 0; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--rule-app); }
+  #recent { position: static; width: auto; min-width: 0; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--rule-app); scroll-margin-top: var(--top); }
   body.browsing #work { margin-left: auto; }
   #resume-bar { position: static; border-bottom: 0; }
   /* On a phone the top bar scrolls away, so it never sits over the matter's own buttons. */

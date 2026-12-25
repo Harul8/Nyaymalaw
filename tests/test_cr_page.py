@@ -426,6 +426,8 @@ def test_the_box_stays_in_sight_while_an_answer_is_written_and_recent_work_opens
             expect(page.locator("#entry-7 .reply")).to_contain_text("The notice was good")
             expect(page.locator("#matters a").first).to_be_in_viewport(ratio=1)
             expect(page.locator("#resume")).to_be_in_viewport(ratio=1)
+            # The bar at the top of the page covers none of it.
+            assert page.evaluate("document.querySelector('#recent').getBoundingClientRect().top - document.querySelector('.top').getBoundingClientRect().bottom") > -1
             assert not errors
             context.close()
 
