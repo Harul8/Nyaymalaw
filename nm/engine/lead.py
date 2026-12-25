@@ -55,8 +55,9 @@ ONE_FIRST = ("This is your work on more than one issue. The advocate sees none o
 ASK_ALONE = ("A question reaches the advocate at once, and what states law, works out a last day or gives advice waits for the independent reading. So put "
              "what you ask in questions, without any of that, and hand in the rest as your reply.")
 #: What the lead is told where a later reading found something wrong or urgent in what the advocate has already (CR-17).
-SAY_SO = ("The independent reading of [{0}] came after the advocate had it, and found the faults that stand below it. Hand in a message of its own that puts "
-          "them right.")
+SAY_SO = ("The advocate already has [{0}]. The independent reading that followed found the faults that stand below it. Look at each of them again in what you "
+          "were given, and write the advocate a message about them alone: which reply it is about, what was wrong or missing in it, and what is right. Where "
+          "the reading is mistaken, say so and show why.")
 #: What the advocate has of the work in hand, before NM has shown or asked anything in it.
 NOTHING_SHOWN: dict[str, Any] = {"shown": [], "unread": [], "parts": []}
 #: How often the lead is asked to put right what code's checks are certain of (part-07, section 6). What stays after that is told to the
@@ -1240,7 +1241,7 @@ def _as_read(who: str, entry: dict[str, Any]) -> str:
 
 def _left_open(entry: dict[str, Any]) -> str:
     """The faults that an earlier reply went out with, as the advocate sees them below it."""
-    return ("\n\nThese faults were still open in it when it went out, and the advocate sees them below it:\n\n" + _listed(entry["open"])
+    return ("\n\nThese faults are still open in it, and the advocate sees them below it:\n\n" + _listed(entry["open"])
             if entry.get("open") else "")
 
 

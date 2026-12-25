@@ -43,8 +43,12 @@ HAND_IN = {
     "reply": required(words(), "Your reply to the advocate, in your own words."),
     "form": required(one_of(*FORMS), "What kind of reply it is."),
     # CR-17: what a reply says decides how it is checked, not what it is called.
-    "holds": optional(many(one_of(*HOLDS)), "What the reply holds of these; an empty list where it holds none of them."),
-    "questions": optional(QUESTIONS, "What you ask the advocate with the reply, each by itself."),
+    "holds": optional(many(one_of(*HOLDS)), "All that the reply, its questions and its board fields hold of these, whatever their form or length: what the law "
+                                            "says or asks for, named or not; a last day, or whether a step is in time, too early or too late; anything that "
+                                            "the advocate is to do or to leave. An empty list where they hold none of them, as where the reply only asks, says "
+                                            "what a paper says or lists dates. The advocate then has it at once, and it is read independently afterwards."),
+    "questions": optional(QUESTIONS, "What you ask the advocate with this reply, each question by itself. They have it at once, even while the reply waits for "
+                                     "its reading, so it states no law, works out no last day and gives no advice."),
     "still_to_come": optional(many(group(what=required(words(), "in a few words"),
                                          waits_for=required(one_of("nothing", "the advocate"), "the advocate, where a paper or an answer from them must come first"))),
                               "On full work with more than one issue, when this reply is one part of it: what you will still hand in. NM checks this part, has it "

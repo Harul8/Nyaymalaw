@@ -46,7 +46,9 @@ SHOWN_UNREAD = ("While the lead worked, the advocate was shown this and told tha
                 "conversation, so whatever is wrong in it, or no longer stands, has to be put right in the response, in plain words that say so. Object "
                 "where the response does not do that.")
 #: CR-17: told to the reader where the advocate has the response already.
-SHOWN_ALREADY = "The advocate already has this response. It was shown to them before any independent reading, marked as not yet reviewed."
+SHOWN_ALREADY = ("The advocate already has this response. It was shown to them before any independent reading, marked as not yet reviewed, because it was to state "
+                 "no law, work out no time limit and give no advice. Check any that it has. It stays as it is: what you mark must fix, NM puts right at once in "
+                 "a message of its own.")
 #: CR-09 and CR-18: how work that is shown issue by issue is read. Each part is read by itself, and then all of it once more as a whole.
 ONE_PART = ("This response is one part of the work. The lead is still working on: {}. Judge this part as it stands. That the rest is not in it is no fault, "
             "unless this part misleads without it.")
