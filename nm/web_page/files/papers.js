@@ -198,7 +198,8 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live, li
     at("attach-file").accept = input.accept;
     at("paper-limits").replaceChildren(takes.attach, document.createElement("br"));
     at("paper-limits").hidden = false;
-    at("send-told").style.whiteSpace = "pre-line";  // each refused paper on a line of its own; set directly, as a style attribute is refused
+    // Each refused paper stands on a line of its own, and a long name is broken. Set directly, as a style attribute is refused.
+    Object.assign(at("send-told").style, { whiteSpace: "pre-line", overflowWrap: "anywhere" });
   }
 
   function controls(busy) {

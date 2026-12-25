@@ -607,6 +607,10 @@ def test_the_page_tells_apart_what_it_can_see_for_itself(tmp_path, monkeypatch):
         expect(said).to_have_text("Not attached: “empty.pdf”. NM cannot take an empty file. Check the original, and attach it again.")
         _attach(page, **{"scan.heic": b"x", "sheet.xlsx": b"x"})
         expect(said).to_contain_text("Not attached: “scan.heic” and “sheet.xlsx”. NM does not take this kind of file. It takes PDF (up to 100 pages), Word (.docx)")
+        # A long name with no space in it, as a scanner gives one, is broken over the lines and does not run off a phone's screen.
+        _attach(page, **{(scanned := "Scan_2026-04-02_10.35.12_" + "certified_copy_" * 8 + ".zip"): b"x"})
+        expect(said).to_contain_text("“" + scanned + "”")
+        assert said.evaluate("one => one.scrollWidth <= one.clientWidth && document.documentElement.scrollWidth <= innerWidth")
         _attach(page, **{"deed.pdf": b"x" * (10 * size + 1)})
         expect(said).to_contain_text("Not attached: “deed.pdf” (10.1 MB). NM takes up to 10 MB in one file. Send a larger one in parts")
         assert _names(page) == []
