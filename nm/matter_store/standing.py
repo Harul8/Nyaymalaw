@@ -63,7 +63,7 @@ class Standing(Shared):
                     proposed.extend(json.loads(self._unlock(item["finding"],matter,item["entry"],ordinary["checked_by"],"change")))
                 changed={point["entry"] for point in proposed if point["state"]!="unchanged"}
                 clear=({point["entry"] for point in proposed if point["state"]=="unchanged"}-changed)|{f"M{current}"}
-                findings=[point|self._standing_sources(db,matter,ordinary["checked_by"],point)|
+                findings=[point|self._standing_sources(db,matter,point)|
                           {"copies":self._affected_copies(db,matter,point["entry"],clear,ordinary["checked_by"]) if point["state"]!="unchanged" else []}
                           for point in proposed]
                 return {"standing":{"state":"complete","notice":"The latest checked input changes earlier work. Earlier wording remains saved.",
@@ -212,14 +212,17 @@ class Standing(Shared):
                                "format":evidence.get("format","comparison notice" if notice else "page"),"at":row["at"]})
         return copies
 
-    def _standing_sources(self,db,matter,turn,point):
+    def _standing_sources(self,db,matter,point,*,read_by=None):
+        """The law that a point names, with its words. A comparison that is being saved may name only what it has read itself (`read_by`). What is saved
+        already is given with as much of its law as the matter has: a name that nothing stands behind never keeps the advocate out of their matter."""
         cited={name for found in labels.cited_in(point["reason"]+" "+point["action"]) for name in found.cites if name[0] in ("P","J","S")}
         sources=[]
         for name in sorted(cited):
             source=self._stands_for(db,matter,name)
-            if not source or not db.execute("SELECT 1 FROM shown WHERE matter=? AND turn=? AND label=?",(matter,turn,name)).fetchone():
+            if read_by and not (source and db.execute("SELECT 1 FROM shown WHERE matter=? AND turn=? AND label=?",(matter,read_by,name)).fetchone()):
                 raise Failure("handover.refused",kind="StandingSource")
-            sources.append({"label":name,"name":source["points_to"],"words":source["words"]})
+            if source:
+                sources.append({"label":name,"name":source["points_to"],"words":source["words"]})
         return {"sources":sources} if sources else {}
 
     def _save_standing(self,db,*,account,turn,hold,target,revision,words,projection,review):
@@ -244,7 +247,7 @@ class Standing(Shared):
             raise Failure("library.unavailable",kind="IncompleteComparison")
         changed={point["entry"] for point in proposed if point["state"]!="unchanged"}
         clear={point["entry"] for point in proposed if point["state"]=="unchanged"}-changed
-        points=[point | self._standing_sources(db,matter,turn,point) | {"copies":self._affected_copies(db,matter,point["entry"],clear,turn) if point["state"]!="unchanged" else []}
+        points=[point | self._standing_sources(db,matter,point,read_by=turn) | {"copies":self._affected_copies(db,matter,point["entry"],clear,turn) if point["state"]!="unchanged" else []}
                 for point in sorted(proposed,key=lambda point:(point["priority"],point["entry"]))]
         self._validate_outward(db,matter,words,"short answer",projection)
         result={"notice":words,"points":points}
