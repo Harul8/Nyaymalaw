@@ -41,7 +41,8 @@ async function readWithRetry(read, current) {
 // CR-31: what NM takes, as the program gives it with the page: the figures, and the words that tell them. None of them stands here.
 let takes = null;
 
-const quoted = (file) => "“" + file.name + "”";
+// A hidden character in a name can turn the direction of writing, and with it the whole sentence. It is left out where a name is told.
+const quoted = (file) => "“" + file.name.replace(/\p{Bidi_Control}/gu, "") + "”";
 const listed = (names) => names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0];
 const refusal = (told) => Object.assign(Error(), { told });
 
