@@ -140,6 +140,19 @@ class Folder(Shared):
                 applied.append(approved | {"style": style})
         return applied
 
+    def _folder_template(self, db, account, styles):
+        """The file whose look a draft takes: that of the first Word template whose presentation it uses, or else of the first other file."""
+        files = []
+        for style in styles:
+            row = self._active_folder(db, account, style["item"], style["revision"])
+            file = json.loads(self._unlock(row["source"], account, row["item"], row["revision"], "folder source")).get("file")
+            assessed = json.loads(self._unlock(row["projection"], account, row["item"], row["revision"], "folder projection"))
+            if file:
+                if assessed["source_digest"] != self._key.fingerprint("folder original file", file["digest"]):
+                    raise Failure("handover.refused", kind="FolderProjection")
+                files.append(file["data"])
+        return next((data for data in files if data.startswith("UEsDB")), next(iter(files), None))
+
     def _folder_save(self, *, account, request, expected, name, purpose, source=None, file=None, item=None):
         given = dict(account=account, expected=expected, name=name, source=source, purpose=purpose, item=item, file=file)
         if (bool(item) != bool(expected) or not 1 <= len(name.strip()) <= 100 or bool(source) == bool(file)

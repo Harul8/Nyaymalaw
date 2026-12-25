@@ -445,6 +445,7 @@ H44 = Card(
                          {"key": required(fingerprint(), "exact selected work and style"), "text": required(words(), "permitted visible words"),
                           "draft": required(yes_or_no(), "checked outward instrument"), "review": required(words(), "independent proof or retained reply identity"),
                           "styles": optional(many(FOLDER_STYLE), "approved applied style fields"),
+                          "template": optional(words(), "the advocate's own cleared file whose look the draft takes, in base64"),
                           "protection": optional(many(PROTECTED), "private reviewed protection controls"),
                           "omission_notice": optional(words(), "private incomplete-draft notice"),
                           "comparison_scope": optional(many(label("M")), "exact earlier work scope of this comparison")}),

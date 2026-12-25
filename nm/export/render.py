@@ -11,20 +11,16 @@ import shutil
 import time
 import subprocess
 import threading
-import unicodedata
 from pathlib import Path
 
-from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement
-from docx.shared import Pt
-
-from nm.checks import H76_FOLDER, RenditionCheck
+from nm import records
+from nm.checks import H76_FOLDER, PAGE, PAGES, RenditionCheck
+from nm.export.template import NotUsable, look_of
+from nm.export.word import for_the_converter, word_bytes
 from nm.matter_store.cards import H44, H47
 from nm.shared.cards import Card, Task, either, fingerprint, identifier, label, one_of, optional, required, words
 from nm.shared.failures import Failure
 from nm.shared import identifiers
-from nm.shared.rendering import paragraphs
 
 H9 = Card("H9", "Render a checked file", "export", "front door",
           "Render locally against the exact currently permitted work and declaration.",
@@ -39,59 +35,12 @@ H9 = Card("H9", "Render a checked file", "export", "front door",
              "digest": required(fingerprint(), "file byte digest"),
              "data": required(words(), "actual file bytes in base64"),
              "format": required(one_of("word","pdf"), "file format"),
-             "omission_notice": optional(words(), "private incomplete draft notice beside the file")})},
+             "omission_notice": optional(words(), "private notices beside the file: an incomplete draft, and what its template gave or could not")})},
           failures=("export.failed","export.pdf_failed","handover.refused","access.not_yours","store.busy","store.write_failed"),
           side_effects="A private inspected rendition only", bound=60)
 
 _CONVERSION = threading.Lock()
 _LIMIT = 8 * 1024 * 1024
-
-
-def word_bytes(text, caution, styles):
-    document = Document()
-    for field in ("author","last_modified_by","title","subject","category","comments","keywords","identifier","language","version","content_status"):
-        setattr(document.core_properties, field, "")
-    style = document.styles["Normal"]
-    applied = {}
-    for source in styles:
-        applied.update(source["style"])
-    family = {"Serif": "Times New Roman", "Sans serif": "Arial"}.get(applied.get("font"))
-    if family:
-        style.font.name = family
-    if applied.get("size"):
-        style.font.size = Pt(applied["size"])
-    if applied.get("alignment") == "Justified":
-        style.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-    if applied.get("alignment") == "Left":
-        style.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    if caution:
-        document.add_paragraph(caution).runs[0].bold = True
-    for level, words in paragraphs(text):
-        paragraph = document.add_paragraph(style=f"Heading {level}" if level else None)
-        directions = {unicodedata.bidirectional(char) for char in words}
-        rtl = bool(directions & {"R","AL"})
-        if rtl:
-            paragraph._p.get_or_add_pPr().append(OxmlElement("w:bidi"))
-        # Directional runs retain the exact logical order; neutral figures and
-        # punctuation stay with their adjacent script, never reverse text.
-        chunks = []
-        current = rtl and next((unicodedata.bidirectional(char) in ("R","AL") for char in words
-                                if unicodedata.bidirectional(char) in ("L","R","AL")), False)
-        for char in words:
-            kind = unicodedata.bidirectional(char)
-            direction = kind in ("R","AL") if kind in ("L","R","AL") else current
-            if not chunks or chunks[-1][0] != direction:
-                chunks.append((direction,[char]))
-            else:
-                chunks[-1][1].append(char)
-            current = direction
-        for direction, chunk in chunks:
-            run = paragraph.add_run(''.join(chunk))
-            if direction:
-                run._r.get_or_add_rPr().append(OxmlElement("w:rtl"))
-    output = io.BytesIO()
-    document.save(output)
-    return output.getvalue()
 
 
 def _remove_workspace(folder, root):
@@ -147,7 +96,7 @@ def local_pdf(data, converter, temporary_root=None):
         if version.returncode or not version.stdout.startswith(b"LibreOffice 26.8.3.1"):
             raise Failure("export.pdf_failed")
         word = folder / "work.docx"
-        word.write_bytes(data)
+        word.write_bytes(for_the_converter(data))
         deadline = time.monotonic() + 60
         completed = subprocess.run([str(converter),profile,"--headless","--nologo","--nodefault","--nofirststartwizard",
                                     "--norestore","--convert-to","pdf","--outdir",str(folder),str(word)],
@@ -172,6 +121,36 @@ def local_pdf(data, converter, temporary_root=None):
             _CONVERSION.release()
 
 
+_PLAIN_INSTEAD = "Your template was not used, and the file has NM's plain layout. "
+_NOT_A_WORD_FILE = _PLAIN_INSTEAD + "Only a Word file can give its look, and your template is another kind of file."
+_NOT_COPIED = _PLAIN_INSTEAD + "Its look could not be copied safely."
+
+
+def _look(template):
+    """The look of the advocate's template, if there is one, and else why it is not used."""
+    if not template:
+        return None, None
+    data = base64.b64decode(template)
+    if not data.startswith(b"PK\x03\x04"):
+        return None, _NOT_A_WORD_FILE
+    try:
+        return look_of(data), None
+    except NotUsable as unfit:
+        records.record_failure(unfit, part="export")
+        return None, _NOT_COPIED
+
+
+def _of_the_template(around, left_out):
+    """What the advocate is told of a file in their template's look: the words that its header and footer say, as they were found in the file."""
+    around = json.loads(around)
+    lines = [" ".join(line.replace(PAGE," ").replace(PAGES," ").split()) for edges in (around.get("first",{}),around)
+             for name in ("header","footer") for line in edges.get(name,"").split("\n")]
+    words = " / ".join(dict.fromkeys(line for line in lines if any(char.isalnum() for char in line)))
+    return " ".join(filter(None,(
+        f"These words come from your template: \u201c{words}\u201d. Check that they belong in this matter." if words else "The look comes from your template.",
+        "A picture or shape in it could not be copied." if left_out else "")))
+
+
 class Export:
     def __init__(self, store, *, converter=None, temporary_root=None):
         self.source = H44.uses("export_source", store.export_source)
@@ -183,26 +162,42 @@ class Export:
 
     def _render(self, *, account, matter, entry, format, caution):
         source = self.source(account=account,matter=matter,entry=entry)
+        look, reason = _look(source.get("template"))
+        if look is not None:
+            try:
+                encoded, found, renderer = self._made(source,format,caution,look)
+            except Failure as unfit:
+                # A template never costs the advocate the draft. What it did not pass is told beside the file.
+                look, reason = None, _NOT_COPIED
+                records.record_failure(unfit, part="export", account=account, matter=matter)
+        if look is None:
+            encoded, found, renderer = self._made(source,format,caution,None)
+        told = filter(None,(source.get("omission_notice"),reason or look is not None and _of_the_template(found["around"],look.left_out)))
+        digest = hashlib.sha256(base64.b64decode(encoded)).hexdigest()
+        rendition = self.seal(account=account,matter=matter,entry=entry,projection=source["key"],format=format,
+                              caution=caution,digest=digest,inspection=found["inspection"],renderer=renderer,data=encoded)
+        notice = "\n\n".join(told)
+        return rendition | {"projection":source["key"],"digest":digest,"data":encoded,"format":format,**({"omission_notice": notice} if notice else {})}
+
+    def _made(self, source, format, caution, look):
         text, styles = source["text"], source.get("styles",[])
         protection = json.dumps(source["protection"],sort_keys=True,ensure_ascii=False,separators=(",",":")) if source.get("protection") else None
+        template = {"template": source["template"]} if look is not None else {}
         try:
-            word = word_bytes(text, caution, styles)
-        except (OSError, ValueError, TypeError):
+            word = word_bytes(text, caution, styles, *([look] if look is not None else []))
+        except (OSError, ValueError, TypeError, KeyError):
             raise Failure("export.failed") from None
-        def checked(data, kind):
+
+        def checked(data, kind, **around):
             if not data or len(data) > _LIMIT:
                 raise Failure("export.failed" if kind=="word" else "export.pdf_failed")
             encoded = base64.b64encode(data).decode("ascii")
             return encoded, self.inspect(text=text,caution=caution,format=kind,data=encoded,review=source["review"],
                                          style=json.dumps(styles,sort_keys=True,ensure_ascii=False,separators=(",",":")),
-                                         protection=protection)["inspection"]
-        encoded, inspection = checked(word,"word")
-        renderer = "python-docx 1.2.0 / H76 readback 1"
+                                         protection=protection, **template, **around)
+        encoded, found = checked(word,"word")
+        renderer = "python-docx 1.2.0 / H76 readback 2"
         if format == "pdf":
-            encoded, inspection = checked(local_pdf(word,self.converter,self.temporary_root),"pdf")
+            encoded, found = checked(local_pdf(word,self.converter,self.temporary_root),"pdf",around=found["around"])
             renderer += " / LibreOffice 26.8.3.1"
-        digest = hashlib.sha256(base64.b64decode(encoded)).hexdigest()
-        rendition = self.seal(account=account,matter=matter,entry=entry,projection=source["key"],format=format,
-                              caution=caution,digest=digest,inspection=inspection,renderer=renderer,data=encoded)
-        return rendition | {"projection":source["key"],"digest":digest,"data":encoded,"format":format,
-                            **({"omission_notice": source["omission_notice"]} if source.get("omission_notice") else {})}
+        return encoded, found, renderer
