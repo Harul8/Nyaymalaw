@@ -225,6 +225,7 @@ class _Turn:
         # the last of them held back, for the next to check.
         readings, earlier = 0, None
         stalled = asked_for_one = False
+        called: dict[str, str] = {}  # What the lead calls its new issues by labels that the board does not have yet.
         for number in itertools.count(start):
             handed_back = self._round(number, line)
             if handed_back is None:
@@ -302,7 +303,7 @@ class _Turn:
                     if talk:
                         fields = fields | {"reply": _wording(fields)}
                     else:
-                        self._by_the_board(fields)
+                        self._by_the_board(fields, called)
                         self._complete(fields)
                     alone = not (talk or new or asked_for_one) and self._comes_together(fields)
                     if alone:
@@ -838,18 +839,21 @@ class _Turn:
         # itself had put it (live run of 23 December 2026).
         fields["reply"] = _with_first(fields, fields["reply"])
 
-    def _by_the_board(self, fields: dict[str, Any]) -> None:
-        """An issue given by a label and a name together. NM gives the labels, so one that the board does not have was guessed ahead, and the name
-        decides, as for any new issue. Beside the board's own name for it a label decides. With another name the lead has to say which it means.
-        Sent back for a label guessed ahead, it kept that and dropped the name, and was sent back again (real run of 25 December 2026)."""
-        both = [one for one in (fields.get("projection") or {}).get("issues") or [] if one.get("label") and one.get("name")]
-        board = {labels.read(one["label"]): one["name"].split() for one in self._store.disputes(**self._whose)["disputes"]} if both else {}
-        for one in both:
-            label = labels.read(one["label"])
-            if label not in board:
-                one["label"] = None
-            elif board[label] == one["name"].split():
-                one["name"] = None
+    def _by_the_board(self, fields: dict[str, Any], called: dict[str, str]) -> None:
+        """Each issue by what the board has for it. NM gives the labels, so one that the board does not have was guessed ahead: the name beside it
+        decides, and the same label means that name until the board has the issue. Beside the board's own name for it a label decides, and with
+        another name the lead has to say which it means. Sent back for such a label, the lead dropped the name, and used the label again after
+        the reader held its work: the board never had the second issue (real run of 25 December 2026)."""
+        issues = [one for one in (fields.get("projection") or {}).get("issues") or [] if one.get("label")]
+        board = {one["label"]: one["name"].split() for one in self._store.disputes(**self._whose)["disputes"]} if issues else {}
+        for one in issues:
+            label, name = one["label"], one.get("name")
+            if label in board:
+                if name and name.split() == board[label]:
+                    one["name"] = None
+            elif name or label in called:
+                called[label] = name or called[label]
+                one.update(label=None, name=called[label])
 
     def _still_to_come(self, fields: dict[str, Any]) -> list[str]:
         """CR-09: what the lead goes on with, where this is one part of the work. A question ends its turn, and a comparison has no parts. What

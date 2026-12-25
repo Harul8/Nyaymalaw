@@ -670,6 +670,25 @@ def test_a_new_issue_with_a_label_guessed_ahead_is_taken_by_its_name(given):
     assert RENT in proposal and given["label"] not in proposal
 
 
+@pytest.mark.parametrize("stops", [False, True])
+def test_a_label_guessed_ahead_means_the_same_issue_until_the_board_has_it(stops):
+    """The reader held the second issue back, and the lead handed it in again by its label alone. The board refused that, then left it out, and
+    the advocate's board never had the second issue."""
+    def second(name):
+        return full(SECOND, projection={"issues": [{**issue(RENT), "label": "X2", "name": name}]})
+    turn = Turn(steps(part(FIRST, RENT), second(RENT), *([Failure("gateway.provider_refused")] if stops else []), second(None)), words=SAID)
+    checked = reader(*passes(), *held(), *([] if stops else passes()))
+    if stops:
+        with pytest.raises(Failure):
+            _run(turn, checked)
+        _paused(turn, Failure("gateway.provider_refused"))
+        turn.store.continue_(account=turn.account, matter=turn.matter, request=identifiers.new("request"))
+        turn.claim()
+        checked = reader(*passes())
+    assert _run(turn, checked)["entry"] == "M3" and len(turn.model.given) == 3 + stops
+    assert _issues(turn) == [("X1", ENDED), ("X2", RENT)]
+
+
 def test_a_label_with_the_boards_own_name_beside_it_is_that_issue_and_with_another_name_it_is_sent_back():
     turn = Turn(in_order(full(projection={"issues": [issue(ENDED)]})), words=SAID)
     assert _run(turn, reader(*passes()))["entry"] == "M2"
