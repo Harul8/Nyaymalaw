@@ -12,8 +12,8 @@ from typing import Any
 from nm import records
 from nm.authority_sources.cards import ACTS, H19, H20, H21, H22, JUDGMENTS
 from nm.authority_sources.meaning import Meaning
-from nm.authority_sources.names import NEAR, find_act, find_provision, provision_for_a_reader
-from nm.authority_sources.stores import Acts, Judgments, Passage, Source, Store, publication, unavailable
+from nm.authority_sources.names import act_and_place, act_named, agreed, apart, find_provision, provision_for_a_reader, titles_of
+from nm.authority_sources.stores import Acts, Judgments, Passage, Source, Store, place_named, publication, unavailable
 from nm.shared.failures import Failure
 from nm.shared.web_discovery import refuse
 
@@ -161,7 +161,8 @@ class Library:
                 {"scope":"library index","edition":self._version,"method":["by meaning","by words"],"version":self._version}))
         if not looking_for.strip():
             raise _refused("looking_for", "it is empty", "Say what to look for.")
-        only = {ACTS: (lambda store: store.within(self._act(store, act))) if act else None,
+        narrowed: list[str] = []
+        only = {ACTS: (lambda store: store.within(self._act(store, act, narrowed))) if act else None,
                 JUDGMENTS: (lambda store: store.within(court, from_year, to_year)) if court or from_year or to_year else None}
         not_searched: list[str] = []
         ways: list[str] = []
@@ -188,7 +189,7 @@ class Library:
                 # The part that was found, which is what makes it worth reading.
                 one["words"] = words[:SHOWS]
         first = len(found.get(ACTS, ()))
-        about = ["Holdings are incomplete. A completed search with no hits does not establish the absence of law."]
+        about = [*narrowed, "Holdings are incomplete. A completed search with no hits does not establish the absence of law."]
         if kind in (None, JUDGMENTS):
             about.append("National results alone do not establish coverage of the forum's own High Court. Verify local holdings separately.")
             if forum:
@@ -258,12 +259,15 @@ class Library:
             return []
 
     @staticmethod
-    def _act(store: Acts, name: str) -> str:
-        act, near = find_act(name, store.titles)
-        if act is None:
+    def _act(store: Acts, name: str, said: list[str]) -> str:
+        """The Act that a search is kept to. `said` gets what there is to say of it, where the name was not its title."""
+        found, _ = act_and_place(name, store.titles)
+        if found.act is None:
             raise _refused("act", "the library holds no Act of exactly this title", "Search without it, or with one of these: "
-                           + "; ".join(store.titles[one] for one in near) + "." if near else "Search without it.")
-        return act
+                           + "; ".join(titles_of(found.near, store.titles)) + "." if found.near else "Search without it.")
+        if not said and (title := store.titles[found.act]).casefold() not in name.casefold():
+            said += [f"Only {title} was searched among the Acts.", *found.about]
+        return found.act
 
     # --------------------------------------------------------------------------------------------------------------------- H20 ---
 
@@ -273,9 +277,12 @@ class Library:
             self._store.fault_contributor_guard(account=account,matter=matter,contributors=json.dumps(
                 {"edition":self._version,"method":"original library read","version":self._version,
                  **({"scope":"library index"} if label is None else {})}))
+        if label is act is judgment is None and (both := apart(provision or "")):
+            provision, act = both  # "section 420 IPC"
         if sum(one is not None for one in (label, act, judgment)) != 1:
             raise _refused("label", "it does not say which one source to read", "Give a label, or an Act with its provision, or a judgment.")
-        near, why = [], ""
+        near: list[str] = []
+        said: list[str] = []
         if label is not None:
             at = self._store.resolve(account=account, matter=matter, label=label)
             if label.startswith("S"):
@@ -303,41 +310,47 @@ class Library:
             source = store.source_of(at["document"]) if at["place"] is None else (at["document"], at["place"])
         elif act is not None:
             store = self._held(ACTS)
-            source, near, why = self._provision(store, act, provision)
+            source, near, said = self._provision(store, act, provision)
         else:
             store = self._held(JUDGMENTS)
-            source, near, why = self._paragraph(store, judgment, paragraph)
+            source, near, said = self._paragraph(store, judgment, paragraph)
         if source is None:
-            return {"passages": [], "near": near, "about": [why], "library": self._version}
+            return {"passages": [], "near": near, "about": said, "library": self._version}
         order = store.provisions(source[0]) if isinstance(store, Acts) else store.paragraphs(source[0])
         at, reach = order.index(source[1]), around or 0
         passages = [store.passage((source[0], one)) for one in order[max(0, at - reach):at + reach + 1]]
         store.check_text()
-        return {"passages": self._given(account, matter, passages), "near": [], "about": self._about(store, order), "library": self._version}
+        return {"passages": self._given(account, matter, passages), "near": [], "about": self._about(store, order) + said, "library": self._version}
 
     @staticmethod
-    def _provision(store: Acts, name: str, provision: str | None) -> tuple[Source | None, list[str], str]:
-        act, near = find_act(name, store.titles)
-        if act is None:
-            return None, [store.titles[one] for one in near], "The library holds no Act of exactly that title."
-        if not (provision or "").strip():
+    def _provision(store: Acts, name: str, provision: str | None) -> tuple[Source | None, list[str], list[str]]:
+        """Either name may give both, the Act and the provision: "section 420 IPC"."""
+        titles, asked = store.titles, (provision or "").strip()
+        found, inside = act_and_place(name, titles)
+        if both := apart(asked):
+            asked, found = both[0], agreed(name, found, both[1], act_named(both[1], titles)) if both[1] else found
+        if found.act is None:
+            return None, titles_of(found.near, titles), list(found.about)
+        if not (asked or inside):
             raise _refused("provision", "it is missing", "Give the provision as well, for example 'section 106'.")
-        held = store.provisions(act)
-        found, near = find_provision(provision, held)
-        title = store.titles[act]
-        return (act, found) if found else None, [provision_for_a_reader(one, title) for one in near], \
-            f"The library holds {title}, and no provision of exactly that number in it."
+        held, title = store.provisions(found.act), titles[found.act]
+        place, near = find_provision(asked or inside, held)
+        if asked and inside and find_provision(inside, held)[0] != place:
+            raise _refused("provision", "it is not the one that is named with the Act", "Ask for each provision with its own request.")
+        return ((found.act, place), [], list(found.about)) if place else (None, [provision_for_a_reader(one, title) for one in near], [
+            f"The library holds {title}, and no provision of exactly that number in it.", *found.about])
 
     @staticmethod
-    def _paragraph(store: Judgments, name: str, paragraph: str | None) -> tuple[Source | None, list[str], str]:
-        case, near = store.find(name, NEAR)
-        if case is None:
-            return None, list(near.values()), "The library holds no judgment, or more than one, between parties named exactly so."
-        order = store.paragraphs(case)
-        place = ".".join((paragraph or order[0]).casefold().removeprefix("paragraph").removeprefix("para").replace(".", " ").split())
+    def _paragraph(store: Judgments, name: str, paragraph: str | None) -> tuple[Source | None, list[str], list[str]]:
+        name, named = place_named(name)
+        found = store.find(name)
+        if found.case is None:
+            return None, list(found.near), list(found.about)
+        order = store.paragraphs(found.case)
+        place = ".".join((paragraph or named or order[0]).casefold().removeprefix("paragraph").removeprefix("para").replace(".", " ").split())
         if place not in order:
-            raise _refused("paragraph", "this judgment has no paragraph of that number", f"It runs from {order[0]} to {order[-1]}.")
-        return (case, place), [], ""
+            raise _refused("paragraph", f"{store.title(found.case)} has no paragraph of that number", f"It runs from {order[0]} to {order[-1]}.")
+        return (found.case, place), [], list(found.about)
 
     @staticmethod
     def _about(store: Store, order: list[str]) -> list[str]:

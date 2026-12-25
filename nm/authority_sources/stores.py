@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
@@ -21,9 +21,10 @@ from pathlib import Path
 from typing import Any
 
 from nm import records
+from nm.authority_sources.case_names import Found, Held, Names
 from nm.authority_sources.meaning import MODEL
 from nm.authority_sources.nearest import Nearest, card
-from nm.authority_sources.names import letters, parties, provision_for_a_reader
+from nm.authority_sources.names import provision_for_a_reader
 from nm.shared.database import HeldFile
 from nm.shared.failures import Failure
 
@@ -233,7 +234,7 @@ class Acts(Store):
 
     @cached_property
     def titles(self) -> dict[str, str]:
-        return {act: one["title"] for act, one in self._about.items()}
+        return {act: one["title"].rstrip(". ") for act, one in self._about.items()}
 
     @cached_property
     def _about(self) -> dict[str, dict[str, Any]]:
@@ -265,7 +266,7 @@ class Acts(Store):
     def passage(self, source: Source) -> Passage:
         act, provision = source
         row = self._rows(f"act_id = ? AND section_number = ? AND {WHOLE}", act, provision)[0]
-        held, title = json.loads(row["blob"]), self.titles[act].rstrip(". ")
+        held, title = json.loads(row["blob"]), self.titles[act]
         return Passage("P", held["chunk_id"], None, f"{title}, {provision_for_a_reader(provision, title)}", _lines(held["full_text"]), self._version(act))
 
     def source_of(self, document: str) -> Source:
@@ -352,26 +353,38 @@ class Judgments(Store):
         self._must(all(row["case_id"] == case and row["case_name"] == first["case_name"] and
                        row["court_as_filed"] == first["court_as_filed"] and row["year"] == first["year"] for row in held))
         self._must(int(first["year"]) == self._cases[case][2])
-        cited = next((f", {one['text']}" for one in first["own_citations"] if one["confirmed"]), "")
-        called = f"{first['case_name']}{cited} ({first['court_as_filed']}, {first['year']}), {_for_a_reader(place)}"
-        return Passage("J", case, place, called, _running(" ".join(one["full_text"] for one in held)), court=first["court_as_filed"],
+        called = _full_title(first["case_name"], first["court_as_filed"], first["year"], first["own_citations"])
+        return Passage("J", case, place, f"{called}, {_for_a_reader(place)}", _running(" ".join(one["full_text"] for one in held)), court=first["court_as_filed"],
                        year=int(first["year"]), version="The acquisition date is unknown. Later treatment or amendments may be missing."
                        + (" Cite by quotation because the judgment has no printed paragraph numbers." if place.startswith("passage") else ""))
 
-    def find(self, name: str, most: int) -> tuple[str | None, dict[str, str]]:
-        """The judgment of this name, if the name is exactly one's; or else the judgments whose names have all its words."""
-        wanted, asked = parties(name), letters(name)
-        near = {case: held for case, held in self._names.items() if wanted and all(word in letters(held) for word in wanted)}
-        same = {case: held for case, held in near.items() if asked in (letters(held), letters(held.rpartition(" (")[0]))}
-        return next(iter(same)) if len(same) == 1 else None, dict(list((same or near).items())[:most])
+    def verify_files(self, model: Path | None) -> None:
+        super().verify_files(model)
+        self._open_once("names", self._names)
 
-    @cached_property
-    def _names(self) -> dict[str, str]:
-        """Each judgment by its parties, its court and its year."""
+    def find(self, name: str) -> Found:
+        """The judgment that was asked for by its parties or by a citation, or the full titles of those that come near."""
+        return self._open_once("names", self._names).find(name)
+
+    def title(self, case: str) -> str:
+        return next(one.title for one in self._open_once("names", self._names).held if one.case == case)
+
+    def _names(self) -> Names:
+        """Every judgment by its parties, its court, its year and its citations, as its first stored passage gives them."""
+        first = json.dumps([places.start for places, _, _ in self._cases.values()])
         with self._file.reading() as db:
-            return {case: "{} ({}, {})".format(*db.execute(
-                "SELECT json_extract(blob, '$.case_name'), json_extract(blob, '$.court_as_filed'), json_extract(blob, '$.year') FROM chunks "
-                "WHERE doc_type = ? AND pos = ?", (self.holds, places.start)).fetchone()) for case, (places, _, _) in self._cases.items()}
+            rows = db.execute("SELECT case_id, json_extract(blob, '$.case_name', '$.court_as_filed', '$.year', '$.own_citations') AS named FROM chunks "
+                              "WHERE doc_type = ? AND pos IN (SELECT value FROM json_each(?)) ORDER BY pos", (self.holds, first)).fetchall()
+        self._must([row["case_id"] for row in rows] == list(self._cases))
+        named = {row["case_id"]: [one or "" for one in json.loads(row["named"])] for row in rows}  # what a judgment lacks keeps no other from opening
+        return Names(Held(case, _full_title(name, court, year, cited), name, court, self._cases[case][2],
+                          tuple((one["text"], bool(one["confirmed"])) for one in cited)) for case, (name, court, year, cited) in named.items())
+
+
+def _full_title(name: str, court: str, year: str, citations: Iterable[dict[str, Any]]) -> str:
+    """A judgment as NM names it to a reader: its parties, its first confirmed citation, its court and its year."""
+    cited = next((f", {one['text']}" for one in citations if one["confirmed"]), "")
+    return f"{name}{cited} ({court}, {year})"
 
 
 _OPENING = "opening of the judgment"
@@ -387,6 +400,16 @@ def _for_a_reader(place: str) -> str:
     if place.startswith("opening"):
         return f"its opening, part {place.partition('.')[2]}"
     return f"paragraph {place}" if place[0].isdigit() else f"{place.replace('.', ' ')} (its paragraphs are not numbered)"
+
+
+_NAMED_PLACE = re.compile(r"(.+), (?:its (opening), part (\d+)|paragraph (\d\S*)|(passage \d+) \(its paragraphs are not numbered\))\W*", re.I | re.S)
+
+
+def place_named(name: str) -> tuple[str, str | None]:
+    """A judgment's full title and the place after it, as NM names a place to a reader; or the name as it is."""
+    if (found := _NAMED_PLACE.fullmatch(name)) is None:
+        return name, None
+    return found[1], f"opening.{found[3]}" if found[2] else found[4] or found[5]
 
 
 def _running(held: str) -> str:

@@ -95,9 +95,9 @@ H20 = Card(
     "H20", "Read exactly", "authority sources", "the engine, as a tool",
     "Read a source exactly and whole: a passage whose label you have, a provision you can name, or a judgment's paragraphs. Give the label; or "
     "the Act and the provision; or the judgment by the names of its parties.",
-    # A page of an admitted document comes with S16. Short names, citations, a judgment's full date, its later treatment and an old criminal
-    # section's successor come with S8; the wording in force on a date, or that it is not held, with S10.
-    {"read": Task("Matches a named source exactly, or offers the near ones and chooses none.", takes={
+    # A page of an admitted document comes with S16. A judgment's full date, its later treatment and an old criminal section's successor come
+    # with S8; the wording in force on a date, or that it is not held, with S10.
+    {"read": Task("Opens a named source where only one held source fits what was given, or offers those that come near and chooses none.", takes={
         "account": _account, "matter": _matter,
         "label": optional(label("P", "J", "S"), "The label of a passage you have been given, or null.", "J4.17"),
         "act": optional(words(), "The Act's title, or null.", "Transfer of Property Act, 1882"),
@@ -107,8 +107,8 @@ H20 = Card(
         "around": optional(whole_number(), "How many paragraphs, or sections, to read before it and after it as well. Null for none.", 2),
     }, gives={
         "passages": required(many(group(**{**_passage, "label": required(label("P", "J", "S"), "its label")})), "what was read, in its own order"),
-        "near": required(many(words()), "if nothing has exactly that name: what comes near it"),
-        "about": required(many(words()), "what the library holds about it, and what it does not"),
+        "near": required(many(words()), "if nothing was opened: the full titles of what fits or comes near, the closest first"),
+        "about": required(many(words()), "what the library holds about it and what it does not, and what of the name given did not fit or was not checked"),
         "library": required(words(), "the library's version"),
         "historical": optional(yes_or_no(), "only a copied historical source, unavailable for fresh attribution"),
     })},
