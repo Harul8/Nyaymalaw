@@ -40,6 +40,10 @@ def may_state_law(words: str, gives_time_or_figure: Callable[[str], bool]) -> bo
 _TURNS = re.compile(r"\b(?:not|no|nor|never|none|without|unless|except|excepting|excluding|only|cannot|provided|neither)\b|n't\b", re.I)
 _COURTESY = re.compile(r"(?i)^\W*(?:(?:many\s+)?(?:thanks|thank\s+you)\b[^,]*|(?:good\s+(?:morning|afternoon|evening|night|day)|hello|hi|hey|bye|"
                        r"how\s+(?:are\s+(?:you|things)|is\s+(?:it\s+going|everything|life)|was\s+your\s+(?:day|weekend|morning|evening|night)))\b\W*(?:\w+\W*){0,2})$")
+#: A sentence that says only that something looks or reads well, and nothing after that.
+_PRAISE = re.compile(r"(?i)^\W*(?:(?:many\s+)?(?:thanks|thank\s+you|perfect|great|excellent|okay|ok|yes|wonderful|brilliant|super|nice|lovely)\W+){0,3}"
+                     r"(?:[^\W\d_]+\s+){1,4}(?:looks?|reads?|sounds?)\s+(?:[^\W\d_]+\s+){0,2}"
+                     r"(?:good|great|fine|perfect|excellent|well|right|nice|lovely|wonderful|brilliant|helpful)(?:\s+to\s+me)?\W*$")
 #: What happens in a matter, and changes it.
 _HAPPENED = re.compile(r"\b(?:paid|repaid|settled|compromised?|withdr[ae]wn?|signed|served|filed|died|dead|arrested|vacated|evicted|sold|dismissed|adjourned|"
                        r"dishonou?red|bounced|replied|refused|admitted|cancelled)\b", re.I)
@@ -51,8 +55,9 @@ _ORDINARY = frozenset("""about after again also another back been before being b
 
 
 def _points(message: str) -> list[str]:
-    """What a message says, point by point, its thanks and greetings left out."""
-    return [one for one in re.split(r"(?<=[.!?\u061f])|\n+", message) if one.strip(" .!?\u061f") and not _COURTESY.match(one)]
+    """What a message says, point by point, its thanks, greetings and praise left out."""
+    return [one for one in re.split(r"(?<=[.!?\u061f])|\n+", message)
+            if one.strip(" .!?\u061f") and not _COURTESY.match(one) and not (_PRAISE.match(one) and "?" not in one)]
 
 
 def asks_something(message: str) -> bool:

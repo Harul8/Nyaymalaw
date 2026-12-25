@@ -248,8 +248,19 @@ def test_i_will_and_i_will_check_are_no_law(words):
     assert may_state_law("The will must have two witnesses.", gives_time_or_figure) and may_state_law("A cheque is valid for three months.", gives_time_or_figure)
 
 
+@pytest.mark.parametrize("message,read", [
+    ("Thanks, the draft looks good!", False), ("Perfect, the reply reads well.", False), ("Great. The second reply sounds right to me. Thank you!", False),
+    ("The register looks different.", True), ("Thanks, the draft looks good but the tenant's name is wrong.", True), ("The draft looks good. The register says 7 April.", True),
+    ("The draft looks good, and the tenant has paid.", True), ("The draft looks good?", True)])
+def test_praise_alone_is_no_fact_and_whatever_comes_with_it_is_one(message, read):
+    from nm.shared.wording import asks_something, something_happened, speaks_of
+    earlier = ["Please draft a reply to the tenant's notice.", "The courier's register shows 5 April 2026."]
+    assert (asks_something(message) or something_happened(message) or speaks_of(message, earlier)) is read
+
+
 @pytest.mark.parametrize("message,answer,form,readings", [
-    ("How are you today?", "Very well, thank you.", "short answer", 0), ("Thanks, the suit note looks good!", "You're welcome.", "short answer", 2),
+    ("How are you today?", "Very well, thank you.", "short answer", 0), ("Thanks, the suit note looks good!", "You're welcome.", "short answer", 0),
+    ("Thanks, the suit note is what I had in mind.", "You're welcome.", "short answer", 2),
     ("Can you suggest a toast for my senior's farewell dinner?", "To a wonderful senior, and to many happy years.", "short answer", 2),
     ("Could you help me word a short thank-you note to a colleague?", "Thanks so much for standing in for me. I owe you one.", "draft", 2)])
 def test_small_talk_in_a_matter_leaves_its_work_as_it_stood_even_where_it_was_read(message, answer, form, readings):
