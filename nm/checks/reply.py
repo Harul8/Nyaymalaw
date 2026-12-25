@@ -59,7 +59,8 @@ NOT_THERE = ("not in {} as they are quoted here, nor in anything else you have b
 NO_LINE = ("not in {}, nor in anything else you have been given. Copy the words there that bear out what you say, exactly as they stand. Where nothing there "
            "bears it out, leave the point out, and not only its source.")
 ANOTHER = "not in {}, but in {}. Name the source that you mean, here and wherever you take this from it."
-NOT_ALL = "in {}, but not all that stands there: after \u201c{}\u201d it has more, which is left out here. Copy that too, or put \u2026 in its place."
+NOT_ALL = ("in {}, but not all that stands there: after \u201c{}\u201d it has more, which is left out here. Copy that too, or give only the words on one side "
+           "of it.")
 
 
 @dataclass(frozen=True)

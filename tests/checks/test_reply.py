@@ -72,7 +72,10 @@ def test_a_correct_reply_passes(matter, words):
     ("It is good [P2].", "[P2]", "P2 is not a label"), ("It is good [J1.18].", "[J1.18]", "J1.18 is not a label"), ("It is good [J1].", "[J1]", "J1 is not a label"),
     ("It is good [P2, section 12].", "[P2, section 12]", "P2 is not a label"), ("It was so [D1.2].", "[D1.2]", "D1.2 is not a label"),
     ("It is good [J1.17\u2013J1.19].", "[J1.17\u2013J1.19]", "J1.19 is not a label"), ("It is good [P1; M0].", "[P1; M0]", "M0 is not a label"),
-    ('It "must be in print" [P1].', '"must be in print"', "not in P1 as they are quoted"),
+    ('It "must be in red ink" [P1].', '"must be in red ink"', "not in P1 as they are quoted"),
+    # Until 26 December 2026 this was told as the one above. The words do stand there in this order, with "writing, and the word 'writing' includes" between
+    # them, and the lead is told that and where. It is not told to put dots there: "must be in ... print" would hide what the section says.
+    ('It "must be in print" [P1].', '"must be in print"', "in P1, but not all that stands there: after \u201cmust be in\u201d it has more, which is left out"),
     ('The Court: "sent by email \u2026 We hold" [J1.17].', '"sent by email \u2026 We hold"', "not in J1.17"),
     ('It "need not be in writing" [P1].', '"need not be in writing"', "not in P1"), ('It is "in writing" [P2].', "[P2]", "P2 is not a label"),
     ("The Court said:\n\n> We hold that an email is enough.\n\n[J1.17]", "We hold that an email is enough.", "not in J1.17")])

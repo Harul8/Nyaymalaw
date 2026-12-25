@@ -79,7 +79,7 @@ def test_a_line_that_leaves_words_out_goes_back_to_nm_with_where_it_does(line, a
     """R1d (26 December 2026): until then NM was told that such a line is nowhere, which it is not. What the advocate reads says the same."""
     turn = Turn(in_order(), words=NOTICE)
     [fault] = found(turn, "We have fifteen days to answer [M1].", ("M1", line))["faults"]
-    assert f"in M1, but not all that stands there: after \u201c{after}\u201d it has more, which is left out here. Copy that too, or put \u2026 in its place." in fault["wrong"]
+    assert f"in M1, but not all that stands there: after \u201c{after}\u201d it has more, which is left out here. Copy that too, or give only the words on one side of it." in fault["wrong"]
     assert NOTICE in fault["source"] and "It is not written there in one piece: some of the words there are left out." in fault["told"]["wrong"]
 
 
