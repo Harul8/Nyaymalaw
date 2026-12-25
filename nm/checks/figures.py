@@ -27,7 +27,7 @@ _TOGETHER = re.compile(r"[\s,]*(?:(?:which|that|they|both|these|together|in\s+al
 _NOT_PLAIN = re.compile(r"\?|\b(?:round\w*|about|around|roughly|nearly|almost|approx\w*|another|others?|more|some|if|so|with)\b", re.I)
 #: A sentence that tells what somebody else counts or claims, or that calls a sum or a day wrong, may give one that does not come out, and rightly.
 _OF_ANOTHER = re.compile(r"\b(?:say(?:s|ing)?|said|stat(?:es?|ed|ing)|claim\w*|alleg\w*|assert\w*|contend\w*|argu\w*|demand\w*|according|puts?|gives?|gave|records?|"
-                         r"recorded|shows?|showed|wrong\w*|incorrect\w*|mistak\w*|errors?|should|would)\b", re.I)
+                         r"recorded|shows?|showed|wrong\w*|incorrect\w*|mistak\w*|errors?)\b", re.I)
 #: More amounts than this in one sentence are not tried in every way.
 _MOST = 8
 _ENDS_ON = re.compile(r"[\s,]*(?:that\s+)?(?:will\s+|would\s+)?(?:ends?|ended|expires?|expired|runs?\s+out|ran\s+out|lapses?|lapsed|closes?|closed|(?:is|are)\s+over)"

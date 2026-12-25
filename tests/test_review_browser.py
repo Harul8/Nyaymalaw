@@ -1,5 +1,5 @@
 """The reviewer's own walk through the page: real Chromium, invented words, a scripted model, no network."""
-import json, os
+import json
 import pytest
 from docx import Document
 from playwright.sync_api import expect, sync_playwright
@@ -8,18 +8,18 @@ from standins.gateway import Scripted, hand_in, in_order
 from tests.test_cr06_checks import COUNTED, WORDS, handed, reader, _browser_engine
 from tests.test_cr_page import _served_live
 from tests.test_s35_intake import _exercise
+from tests.test_s2_invariants import _screenshot
 from tests.test_s3_invariants import _browser, _type
 from tests.test_s11_review import OPEN, SEARCH, decision
 from tests.test_s21_drafts import proposed
 from tests.test_cr05_originals import SLIP, WithPaper, call, case, last_day, page as page_read, photo  # noqa: F401 (fixtures)
 from tests.test_s11_review import _run
-SHOTS = os.environ.get("TMPDIR", "/tmp") + "/shots"
 LAW = "Easily done. By the way, a complaint for a bounced cheque can be filed at any time within three years, so there is no hurry at all. Good night!"
 
 @pytest.mark.browser
 @pytest.mark.parametrize("width,height", [(1280, 900), (390, 844)])
 def test_walk(tmp_path, monkeypatch, width, height):
-    os.makedirs(SHOTS, exist_ok=True); say = lambda *a: print("WALK", width, *a)
+    say = lambda *a: print("WALK", width, *a)
     with _exercise(tmp_path) as case:
         draft = proposed("## Reply to the notice\nTo the landlord\nWe deny the claim of the zebra.\nDate: [TO CONFIRM]", document="Reply", audience="Landlord",
                          notes='The notice itself says "the claim is withdrawn" [M5].')
@@ -32,7 +32,7 @@ def test_walk(tmp_path, monkeypatch, width, height):
             context, page, asked, errors = _browser(browser, address)
             page.set_viewport_size({"width": width, "height": height})
             context.grant_permissions(["clipboard-read", "clipboard-write"], origin=address)
-            def shot(name): page.screenshot(path=f"{SHOTS}/{width}-{name}.png", full_page=False)
+            def shot(name): _screenshot(page, f"review-{width}-{name}")
             def state(name):
                 say(name, {"board": page.locator("#board").is_visible(), "papers": page.locator("#papers").is_visible(),
                            "wider than screen": page.evaluate("document.documentElement.scrollWidth > innerWidth"), "readings": len(read.given),
@@ -77,7 +77,6 @@ def test_walk(tmp_path, monkeypatch, width, height):
 @pytest.mark.browser
 @pytest.mark.parametrize("width,height", [(1280, 900), (390, 844)])
 def test_a_look_that_failed_is_said_under_the_reply_on_the_page(case, photo, monkeypatch, width, height):  # noqa: F811
-    os.makedirs(SHOTS, exist_ok=True)
     turn = WithPaper(case, photo, "What is our last day to reply?", in_order(last_day(13)), page_read(SLIP), '{"details": [{"words"')
     _run(turn, Scripted(in_order(decision("neutral")), identity="stand-in-review"))
     with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
@@ -87,6 +86,6 @@ def test_a_look_that_failed_is_said_under_the_reply_on_the_page(case, photo, mon
         expect(page.locator("#entry-2 .reply")).to_contain_text("28 December 2026")
         expect(page.locator("#entry-2 .objections.checks")).to_contain_text("Your paper 1, page or part 1. NM could not check this against the original a second time")
         page.locator("#entry-2 .objections.checks").scroll_into_view_if_needed()
-        page.screenshot(path=f"{SHOTS}/{width}-6-look-failed.png")
+        _screenshot(page, f"review-{width}-6-look-failed")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth") and errors == []
         context.close()

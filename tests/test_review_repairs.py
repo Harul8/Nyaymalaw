@@ -236,7 +236,8 @@ def test_a_term_that_counts_its_first_day_in_and_what_another_says_are_for_the_r
     assert found["doubts"] and not any("own sum" in one["wrong"] or "own count" in one["wrong"] for one in found["faults"])
 
 
-@pytest.mark.parametrize("words", ["Fifteen days from 3 March 2026 end on 19 March 2026.", "Eleven months from 1 January 2026 end on 2 December 2026."])
+@pytest.mark.parametrize("words", ["Fifteen days from 3 March 2026 end on 19 March 2026.", "Eleven months from 1 January 2026 end on 2 December 2026.",
+                                   "Fifteen days from 3 March 2026 would end on 19 March 2026."])
 def test_a_last_day_that_neither_way_of_counting_gives_stays_certain(words):
     assert any("own count" in one["wrong"] for one in checks_of(Turn(in_order(), words=NOTICE), words)["faults"])
 
