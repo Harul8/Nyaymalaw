@@ -326,7 +326,7 @@ class Reading(Labels):
     def _safe_line(line):
         if line in SAFE_PROGRESS or re.fullmatch(PAPERS_READ, line):
             return line
-        for known in ("Searching the law", "Reading the law", "Reading the judgment"):
+        for known in ("Searching the law", "Reading the law", "Reading the judgment", "Reading what later courts said"):
             if line.startswith(known + ":"):
                 return known
         return "NM is at work"
@@ -336,7 +336,7 @@ class Reading(Labels):
         status = self._turn_status(db, row, 0 if reset else after)
         change=db.execute("SELECT max(change) FROM turn WHERE matter=? AND purpose='standing'",(row["id"],)).fetchone()[0]
         reading = {} if status["turn"] == "done" or not self._later_of(db, status["turn_id"]) else {"reading_later": True}
-        steps = db.execute("SELECT count(*) FROM board_pending WHERE matter=?", (row["id"],)).fetchone()[0]
+        steps = sum(db.execute(f"SELECT count(*) FROM {table} WHERE matter=?", (row["id"],)).fetchone()[0] for table in ("board_pending", "paper_list"))
         unreviewed = self._not_yet_read(db, row["id"])
         return {**status, **reading, **({"standing_change":change} if change else {}), **({"board_steps": steps} if steps else {}),
                 **({"unreviewed": unreviewed} if unreviewed else {}),
@@ -474,16 +474,17 @@ class Reading(Labels):
         last_days = self._last_days(db, matter, issues, reply_sources, overtaken)
         for one in issues:
             del one["label"]
-        held, gaps = False, []
+        held, found = False, {"gaps": []}
         try:
-            gaps = self._paper_pages(db, account=account, matter=matter)["gaps"]
+            found = self._paper_originals(db, account=account, matter=matter)
         except Failure as error:
             if error.code not in PAPER_FAILURES:
                 raise
             held = True
         steps = self._board_in_steps(db, matter)
         return {"state": row["state"], "intent": intent, "questions": questions, "issues": issues,
-                "work": work, "gaps": gaps, "papers_held": held, "last_days": last_days, **({"in_steps": steps} if steps else {}),
+                "work": work, "gaps": found["gaps"], "papers_held": held, "last_days": last_days,
+                **({"papers": found["listed"]} if "listed" in found else {}), **({"in_steps": steps} if steps else {}),
                 **({"situation": situation} if situation else {}),
                 **({"missing_revision": missing["revision"]} if missing else {})}
 

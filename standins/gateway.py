@@ -9,13 +9,13 @@ import json
 import re
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from nm.gateway.cards import H29, H33
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
-from nm.shared.projection import projection_text
+from nm.shared.projection import THE_LIST, projection_text
 
 #: What the provider gives the browser, and who each person is.
 PEOPLE = {"first-advocate": "first.advocate@example.com", "second-advocate": "second.advocate@example.com"}
@@ -36,18 +36,19 @@ def asks(*tools: tuple[str, dict[str, Any]]) -> list[dict[str, str]]:
 
 def in_order(*outputs: str | list | Exception) -> Script:
     """A script that gives each output in turn, whichever step asks. An exception is raised. At its second look (CR-04) a reader gives the
-    decision of its first again, unless the next output is one that `compared` marks as meant for it."""
+    decision of its first again, and a lead whose reply came back to it for the judgments that it rests on (CR-23) leaves it as it is, unless the
+    next output is one that `compared` or `reads_on` marks as meant for that."""
     left, before = list(outputs), []
 
     def give(call: dict[str, Any]) -> str | list:
-        comparing = bool(before) and second_look(call)
-        if not comparing:
+        again = bool(before) and (second_look(call) or sent_to_read(call))
+        if not again:
             one = left.pop(0)
         else:
             one = left.pop(0)[1] if left and isinstance(left[0], tuple) else before[-1]
         if isinstance(one, Exception):
             raise one
-        if not comparing:
+        if not again:
             before.append(one)
         return one
     return give
@@ -58,14 +59,32 @@ def compared(output: str | list) -> tuple[str, str | list]:
     return "second look", output
 
 
+def reads_on(output: str | list) -> tuple[str, str | list]:
+    """What a scripted lead does when its reply comes back to it for the judgments that it rests on."""
+    return "reads on", output
+
+
+def sent_to_read(call: dict[str, Any]) -> bool:
+    """Whether the lead's reply has just come back to it, because NM has not opened the judgments that it rests on."""
+    then = call["rounds"][-1].get("then") if call.get("rounds") else None
+    return any("Your reply rests on these judgments" in one for one in then or ())
+
+
 def second_look(call: dict[str, Any]) -> bool:
     """Whether the reader is being asked to compare what it has already passed with what NM said earlier."""
     then = call["rounds"][-1].get("then") if call.get("rounds") else None
     return bool(then) and then[0].startswith("This is your second look")
 
 
+def _listed(call: dict[str, Any]) -> list:
+    """CR-28: each file that the list says nothing of yet, listed as what it is to the stand-in: a paper that no AI has read."""
+    ends = re.findall(r"(?m)^File [1-9][0-9]*[^\n]*?: (?:[0-9]+ pages?|a recording), \[(D[0-9.]+)\](?: to \[(D[0-9.]+)\])?\.[^\n]*\n"
+                      r"- Nothing is said of it yet\.$", "\n".join(call["material"]))
+    return [("list_papers", {"papers": [{"what": "A paper that no AI has read", "first": first, "last": last or None} for first, last in ends]})] if ends else []
+
+
 def pretend(call: dict[str, Any]) -> str | list:
-    """What the stand-in answers on the screen, while NM is being built. It looks in the library's stand-in first, and quotes it."""
+    """What the stand-in answers on the screen, while NM is being built. It looks in the library's stand-in first, opens the judgment, and quotes it."""
     comparison=next((words for words in call["material"] if words.startswith("Compare only the earlier work ")),None)
     if comparison:
         if not call["rounds"]:
@@ -80,7 +99,8 @@ def pretend(call: dict[str, Any]) -> str | list:
     words = said.partition("\n")[2].strip()
     if not call.get("rounds"):
         return asks(("search_the_library", {"looking_for": "a notice ending a lease, sent by email", "kind": None, "act": None, "court": None,
-                                           "from_year": None, "to_year": None}))
+                                           "from_year": None, "to_year": None}), ("read_exactly", {"judgment": "K. Ramayya vs Sitamma", "whole": True}),
+                    *_listed(call))
     return hand_in("No AI model has read your message. This reply comes from a stand-in, so that the way a message travels through NM can be "
                    "seen while NM is being built. **The law below is invented.**\n\n## What an answer looks like\n\n"
                    '- A notice ending a lease "must be in writing" [P1].\n- An email will do: the Court held "that a notice sent by email is a notice in '
@@ -140,17 +160,40 @@ def _lines_of(said: str, call: dict[str, Any]) -> list[dict[str, str]]:
     return list(lines.values())
 
 
+#: CR-24: what a scripted reader writes down before it has the response, where its test does not say: a list with nothing on it to be looked for, so that all
+#: that is looked up is what the test has it look up.
+LISTED = asks((THE_LIST, {"needs": [{"what": "what the advocate asks", "looking_for": None}], "against": None, "last_days": None, "states": None}))
+
+
+def handed_over(call: dict[str, Any]) -> int | None:
+    """After how many of its rounds a reader that thinks first was last given a response (CR-24). None, where it has none yet."""
+    return next((place for place in range(len(call["rounds"]), 0, -1) if any(one.startswith("Proposed response (") for one in call["rounds"][place - 1]["then"])), None)
+
+
 class Scripted:
-    def __init__(self, script: Script = pretend, *, takes: float = 0.0, costs: int = 0, identity: str = "stand-in"):
+    """A scripted model. A reader that is to think first (CR-24) does so by itself, as its test says with `thinks` or with an empty list, and its script is
+    given each later call as if all had come at once: that is how the other tests of a reading see it. `raw` keeps every call as it came."""
+
+    def __init__(self, script: Script = pretend, *, takes: float = 0.0, costs: int = 0, identity: str = "stand-in", thinks: Iterable[str | list] = ()):
         self._script, self._takes, self.one_call_costs = script, takes, costs
         self.identity = identity
         self.synthetic = True
         self.calls: Counter[str] = Counter()
         self.given: list[dict[str, Any]] = []
+        self.raw: list[dict[str, Any]] = []
+        self._thinks = iter(thinks)
         self.call_model = H29.provides("call_model", self._call_model)
         self.who_is = H33.provides("who_is", self._who_is)
 
     def _call_model(self, **call: Any) -> dict[str, Any]:
+        self.raw.append(call)
+        if THE_LIST in {tool["name"] for tool in call.get("tools") or ()}:
+            came = handed_over(call)
+            if came is None:
+                given = next(self._thinks, LISTED)
+                output, asked = (given, []) if isinstance(given, str) else ("", given)
+                return {"output": output, "asks": asked, "working": json.dumps([call["step"]]), "model": self.identity, "cost": 0, "tokens_out": 0, "tokens_in": 0}
+            call = call | {"material": [*call["material"], *call["rounds"][came - 1]["then"]], "rounds": call["rounds"][came:]}
         self.calls[call["step"]] += 1
         self.given.append(call)
         time.sleep(self._takes)

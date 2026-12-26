@@ -14,7 +14,7 @@ from playwright.sync_api import expect, sync_playwright
 from nm import installation, matter_store, worker
 from nm.front_door.accounts import Accounts
 from nm.front_door.allowance import EARNING
-from nm.matter_store.shape import ISSUE_ACCOUNT_SHAPE, NAME, SHAPE, SHOWN_FIRST_TABLES
+from nm.matter_store.shape import ISSUE_ACCOUNT_SHAPE, NAME, PAPER_LIST_TABLES, SHAPE, SHOWN_FIRST_TABLES
 from nm.matter_store.store import MatterStore
 from nm.shared import database, identifiers, locking
 from nm.shared.protected_position import Positions
@@ -611,7 +611,7 @@ def test_an_older_matters_file_is_updated_in_one_step_that_only_adds_and_all_in_
         # What NM showed as it worked has the lines that it rests on beside it (CR-40), and nothing had them in that file.
         assert {one[0] for one in db.execute("SELECT kind FROM beside_entry")} == {"lines"}
         db.execute("DELETE FROM beside_entry")
-        for made in SHOWN_FIRST_TABLES:
+        for made in (*SHOWN_FIRST_TABLES, *PAPER_LIST_TABLES):
             kind, name = made.split()[1:3]
             assert kind in ("TABLE", "INDEX") and db.execute(f"SELECT count(*) FROM {name}" if kind == "TABLE" else "SELECT 0").fetchone() == (0,)
             if kind == "TABLE":

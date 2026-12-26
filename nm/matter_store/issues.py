@@ -49,14 +49,20 @@ class Issues(Shared):
             versions |= {number: versions.get(number, 0) + 1 for number in given}
             now = _Now(self, db, account, matter, turn)
             for number, one in given.items():
-                sources = {label: now.mark(label) for label in one["sources"]}
+                its_law = _law_of(one)
+                sources = {label: now.mark(label) for label in (*one["sources"], *(part["source"] for part in its_law))}
                 rests_on = [other for other in one.get("rests_on") or [] if other != number]
                 left_out += [f"{label} stands for nothing in this matter, so entry {number} does not name it." for label, mark in sources.items() if mark is None]
+                # CR-23: words that do not stand where they are said to are not kept, and neither is the line on them.
+                named = [part for part in its_law if sources[part["source"]] is not None]
+                law = [part for part in named if self._written_in(db, matter, part["source"], part["exact"])]
+                left_out += [f"NM did not find in {part['source']} the words that you gave as its own, so entry {number} was kept without them. Copy them exactly."
+                             for part in named if part not in law]
                 left_out += [f"There is no entry {other}, so entry {number} does not rest on it." for other in rests_on if other not in versions]
                 item = {name: one[name].strip() for name in ("issue", "kind", "words", "stands") if one.get(name)} | {
                     "revision": expected_revision, "dropped": bool(one.get("dropped")),
                     "sources": {label: mark for label, mark in sources.items() if mark is not None},
-                    "rests_on": {str(other): versions[other] for other in rests_on if other in versions}}
+                    "rests_on": {str(other): versions[other] for other in rests_on if other in versions}, **({"law": law} if law else {})}
                 db.execute("INSERT INTO issue_account VALUES (?,?,?,?,?,?,?)",
                            (matter, number, versions[number], turn, self._lock(json.dumps(item, ensure_ascii=False), matter, "issue", number, versions[number]),
                             moment_now(), stamp()))
@@ -73,10 +79,12 @@ class Issues(Shared):
                 continue
             own, rehearsed = ([label for label in entry["sources"] if of(label)] for of in (now.is_own, now.is_rehearsed))
             found.append({"entry": number, "issue": self._issue_as_known(db, matter, entry["issue"]), "sources": list(entry["sources"]),
-                          "rests_on": [int(other) for other in entry["rests_on"]], **{name: entry[name] for name in ("kind", "words", "stands") if name in entry},
+                          "rests_on": [int(other) for other in entry["rests_on"]],
+                          **{name: entry[name] for name in ("kind", "words", "stands", "law") if name in entry},
                           **({"own": own} if own else {}), **({"rehearsed": rehearsed} if rehearsed else {}),
                           **({"look_again": again[number]} if again[number] else {})})
-        return {"entries": found, "next": max(entries, default=0) + 1}
+        missed = self._missed_before(db, matter, turn)
+        return {"entries": found, "next": max(entries, default=0) + 1, **({"not_found": missed} if missed else {})}
 
     def _entries(self, db: sqlite3.Connection, matter: str, before: str = "") -> dict[int, dict[str, Any]]:
         """The latest version of each entry, by its number; of those that an earlier turn left, where one is named."""
@@ -91,7 +99,8 @@ class Issues(Shared):
         """Whether an entry given again says no more of itself than the one that is kept: the same standing, resting on the same."""
         return (one["kind"].strip(), (one.get("stands") or "").strip(), bool(one.get("dropped"))) == (
             kept["kind"].strip(), (kept.get("stands") or "").strip(), bool(kept.get("dropped"))) and set(one["sources"]) <= set(kept["sources"]) and (
-            {str(other) for other in one.get("rests_on") or []} <= {str(other) for other in kept.get("rests_on") or []})
+            {str(other) for other in one.get("rests_on") or []} <= {str(other) for other in kept.get("rests_on") or []}) and (
+            all(any(part.items() <= other.items() for other in _law_of(kept)) for part in _law_of(one)))
 
     def _issue_as_known(self, db: sqlite3.Connection, matter: str, issue: str) -> str:
         """The issue by its label and its present name, where the board has it, and otherwise as the lead named it."""
@@ -100,6 +109,12 @@ class Issues(Shared):
             "SELECT number FROM dispute WHERE matter=? AND named=?", (matter, self._key.fingerprint(matter, "X", " ".join(issue.split())))).fetchone()
         found = self._a_dispute(db, matter, labels.Label("X", row["number"])) if row else None
         return f"[X{row['number']}] {found['words']}" if found else issue
+
+
+def _law_of(entry: dict[str, Any]) -> list[dict[str, str]]:
+    """The law that an entry gives in its own words, each with its place, and with the line on what it decides where there is one."""
+    return [{"source": part["source"].strip(), "exact": part["exact"].strip(), **({"own_reading": line} if (line := (part.get("own_reading") or "").strip()) else {})}
+            for part in entry.get("law") or []]
 
 
 class _Now:

@@ -170,9 +170,9 @@ def test_19_6_the_date_is_the_librarys_own_words_said_once_for_each_act_and_coll
     holding.make(root)
     asked = [exact(act="The Leases Act, 1901", provision="section 12"), exact(act="The Leases Act, 1901", provision="section 13"),
              exact(act="The Periods Act, 1930", provision="Article 54"), exact(act="The Andhra Pradesh Godowns Act, 1960", provision="section 3"),
-             exact(act="The Courts Code, 1908", provision="Order XXXIX, Rule 1"), search(looking_for="boundary in dispute", kind="judgments")]
-    # P1 to P5 are what was read, in that order. The first judgment has no paragraph numbers, and the library says how to cite it.
-    turn = Turn(in_order(asks(*asked), hand_in("All of this bears on it [P1, P2, P3, P4, P5], and so do the courts [J1.passage.1, J2.3].")))
+             exact(act="The Courts Code, 1908", provision="Order XXXIX, Rule 1"), search(looking_for="boundary in dispute", kind="judgments", states=["Telangana"])]
+    # P1 to P5 are what was read, in that order. The second judgment has no paragraph numbers, and the library says how to cite it.
+    turn = Turn(in_order(asks(*asked), hand_in("All of this bears on it [P1, P2, P3, P4, P5], and so do the courts [J2.passage.1, J1.3].")))
     turn.library = Library(turn.store, root, meaning=holding.Meanings())
     assert run(turn, reader(*passes()))["entry"] == "M2"
     code, own = "India Code's text of 19 October 2026", "The acquisition date is unknown. Later amendments may be missing."
@@ -202,7 +202,7 @@ def test_19_6_the_date_is_there_after_a_crash_and_for_law_that_was_read_in_an_ea
     assert len(turn.library.asked) == asked, "what was read in this work came with its date, so nobody looks at it again"
     goes_on(turn, "And by hand?", BY_HAND)
     assert run(turn, reader(decision("neutral")))["entry"] == "M4" and last(turn)["law_as_of"] == [ACT]
-    assert len(turn.library.asked) == asked + 1, "nobody had opened it in this turn, so NM looks at the passage itself, once"
+    assert [one.get("around") for one in turn.library.asked[asked:]] == [1, None], "opened for its reader, and looked at once by NM itself for its date"
 
 
 def test_19_6_where_the_library_cannot_be_read_the_reply_goes_out_and_says_that_its_date_is_not_known():
@@ -284,7 +284,7 @@ def hand(one):
     ids=["put right", "stayed", "the reading found it", "nobody found it", "a doubt that the reader passed", "a doubt that the reader held to",
          "a doubt that went before the reader had it", "none"])
 def test_19_7_19_8_each_objection_is_counted_once_with_what_became_of_it(kept, handed_in, checked, counted):
-    searched = [asks(SEARCH)] if WRONG in handed_in else []
+    searched = [asks(SEARCH, ("read_exactly", {"judgment": "K. Ramayya vs Sitamma"}))] if WRONG in handed_in else []
     turn = Turn(in_order(*searched, *map(hand, handed_in)), words=WORDS)
     assert run(turn, reader(*checked))["entry"] == "M2" and len(turn.model.given) == len(searched) + len(handed_in)
     assert figures(kept[0]) == counted

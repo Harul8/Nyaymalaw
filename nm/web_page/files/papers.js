@@ -178,12 +178,48 @@ function citation(container, pages, authorized) {
   container.append(original);
 }
 
-export function papers(page, ask, newRequest, currentView, takeWaiting, live, limits) {
+// CR-28: what the advocate can put right in the list of the papers: the name of it, its label in the form, and how it is told of afterwards.
+const SAYS = [["what", "What it is", "what it is"], ["from_whom", "From whom", "whom it is from"], ["to_whom", "To whom", "whom it is to"],
+  ["dated", "Its date", "its date"]];
+const made = (tag, words = "", name = "") => Object.assign(document.createElement(tag), { textContent: words, className: name });
+const aButton = (words, act, name = "text-button") => Object.assign(made("button", words, name), { type: "button", onclick: act });
+const span = (one, unit) => one.last > one.first ? unit + "s " + one.first + " to " + one.last : unit + " " + one.first;
+
+/* One paper in the list: what it is, from whom and to whom, its date, where it stands, and what is missing. `files` are the files by their number. */
+function paperRow(one, files, openPage, messageLink) {
+  const row = made("li"), title = made("p"), said = [one.from_whom && "From " + one.from_whom, one.to_whom && "To " + one.to_whom, one.dated].filter(Boolean);
+  title.append(made("strong", one.what ?? "NM has not said yet what this is"));
+  if (one.new) title.append(" ", made("span", "New", "mark-of-work"));
+  row.append(title);
+  if (said.length) row.append(made("p", said.join(" · ")));
+  for (const place of one.places) {
+    const file = files.get(place.file), where = made("p", "", "quiet"), unit = file.recording ? "Part" : "Page";
+    where.append(aButton(span(place, unit), () => openPage(place)),
+                 " of " + (file.recording ? "the recording " : "") + (file.name ? quoted(file) : "file " + file.file));
+    if (file.came) where.append(", came with ", messageLink("message " + file.came, file.came));
+    for (const time of file.again ?? []) {
+      where.append(", came again with ", messageLink("message " + time.came, time.came), time.name ? " as " + quoted(time) : "");
+    }
+    row.append(where);
+    const unread = (file.unread ?? []).filter(number => number >= place.first && number <= place.last);
+    if (unread.length) {
+      row.append(made("p", "NM could not read " + unit.toLowerCase() + (unread.length > 1 ? "s " : " ") + listed(unread.map(String)) + ".", "paper-lacks"));
+    }
+  }
+  if (one.missing) row.append(made("p", "Mentioned there and not among the papers: " + one.missing, "paper-lacks"));
+  const theirs = SAYS.filter(([name]) => one.corrected?.includes(name)).map(([, , words]) => words);
+  if (theirs.length) row.append(made("p", "You put right " + listed(theirs) + ".", "quiet"));
+  return row;
+}
+
+export function papers(page, ask, newRequest, currentView, takeWaiting, live, limits, messageLink) {
   const input = at("paper-file"), stage = at("stage-paper"), cancel = at("cancel-paper"), submit = at("submit-paper");
   const question = at("paper-question"), status = at("paper-status"), evidence = at("paper-pages"), inventory = at("paper-inventory");
-  const dictate = at("dictate-paper"), park = at("wait-paper");
+  const dictate = at("dictate-paper"), park = at("wait-paper"), list = at("paper-list");
   const rejected = "Scan refused a file. Upload discarded. Choose a safe file.";
   let upload, visit = 0, evidenceVisit = 0, working = false, sent = false;
+  // What the list says of the matter that is open, and the entry that the advocate is putting right, with what they have typed so far.
+  let listing = null, correcting = null, drawn = "";
   at("papers").hidden = false;
   takes = limits;
   input.accept = takes.endings.join(",");
@@ -297,7 +333,86 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live, li
     evidenceVisit++;
     retireAudio(evidence);
     evidence.replaceChildren();
+    list.replaceChildren();
     at("papers").hidden = true;
+  }
+
+  function showList() {
+    // A form that is open stays as it is: what NM has said of the papers since is drawn once it is closed. Nor is anything drawn again that has not changed.
+    const told = JSON.stringify(listing), held = list.contains(document.activeElement) ? document.activeElement : null, its = held?.closest("li").dataset.entry;
+    if (list.querySelector("form") || (told === drawn && list.childElementCount)) return;
+    const files = new Map((listing?.files ?? []).map(file => [file.file, file]));
+    list.replaceChildren(...(listing?.papers ?? []).map(one => {
+      const row = paperRow(one, files, openPage, messageLink);
+      if (one.entry && one.entry === correcting?.entry) row.append(correction(one));
+      else if (one.entry) {
+        const begin = aButton("Correct", () => {
+          correcting = { entry: one.entry, typed: Object.fromEntries(SAYS.map(([name]) => [name, one[name] ?? ""])) };
+          redraw("input");
+        });
+        begin.setAttribute("aria-label", "Correct " + one.what);
+        row.append(begin);
+      }
+      row.dataset.entry = one.entry ?? one.places[0].file + "." + one.places[0].first;
+      return row;
+    }));
+    drawn = told;
+    at("paper-listed").hidden = !listing;
+    // Whoever is in the list with the keyboard keeps their place in it.
+    if (held) [...list.querySelectorAll(`li[data-entry="${its}"] button`)].find(one => one.textContent === held.textContent)?.focus({ preventScroll: true });
+  }
+
+  function redraw(focus, entry = correcting?.entry) {
+    list.replaceChildren();
+    showList();
+    list.querySelector(`li[data-entry="${entry}"] ${focus}`)?.focus();
+  }
+
+  function openPage(place) {
+    const button = at("D" + place.file + "." + place.first);
+    (button ?? evidence).scrollIntoView({ block: "center" });
+    button?.click();
+  }
+
+  function correction(one) {
+    const form = made("form"), told = made("p", "", "told"), save = made("button", "Save", "button");
+    form.append(...SAYS.map(([name, label]) => {
+      const line = made("label", label), input = made("input");
+      Object.assign(input, { value: correcting.typed[name], maxLength: 300, required: name === "what",
+                             oninput: () => { correcting.typed[name] = input.value; } });
+      line.append(input);
+      return line;
+    }));
+    told.setAttribute("role", "status");
+    told.hidden = true;
+    form.append(save, aButton("Leave it as it was", () => { const entry = one.entry; correcting = null; redraw("> button", entry); }), told);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const view = page.view, matter = page.matter, now = correcting;
+      if (!now.typed.what.trim()) {
+        told.textContent = "Say what this paper is.";
+        told.hidden = false;
+        return;
+      }
+      const changed = SAYS.map(([name]) => [name, now.typed[name].trim().replace(/\s+/g, " ")]).filter(([name, words]) => words !== (one[name] ?? ""));
+      save.disabled = true;
+      try {
+        if (changed.length) await ask(`/api/matters/${matter}/papers/${one.entry}`, { version: 3, view, ...Object.fromEntries(changed) });
+        if (page.view !== view || page.matter !== matter || correcting !== now) return;
+        // What was saved shows at once. The list that NM sends next has it as well.
+        const kept = listing?.papers.find(other => other.entry === one.entry);
+        for (const [name, words] of kept ? changed : []) {
+          if (words) kept[name] = words; else delete kept[name];
+          kept.corrected = SAYS.map(([each]) => each).filter(each => each === name || kept.corrected?.includes(each));
+        }
+        correcting = null;
+        redraw("> button", one.entry);
+      } catch (error) {
+        told.textContent = error.told || error.message || "That could not be saved. Try again.";
+        told.hidden = save.disabled = false;
+      }
+    };
+    return form;
   }
 
   function leave() {
@@ -352,9 +467,11 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live, li
       const single = upload.items.length === 1, first = upload.items[0];
       if (action === "cancel") upload.cancelling = true;
       if (!upload.root) {
-        if (single) upload.root = first.paper = (await command("start", "started", {}, first)).paper;
+        // CR-28: the list of the papers has each file by the name that it has here. It goes with the beginning of its upload, and with nothing else.
+        const called = one => ({ name: new TextDecoder().decode(new TextEncoder().encode(one.name.slice(0, 255))) });
+        if (single) upload.root = first.paper = (await command("start", "started", called(first), first)).paper;
         else {
-          const saved = await command("set_start", "started", { files: upload.items.map(one => one.spec) });
+          const saved = await command("set_start", "started", { files: upload.items.map(one => ({ ...one.spec, ...called(one) })) });
           upload.root = saved.root;
           upload.items.forEach((item, index) => { item.paper = saved.papers[index]; });
         }
@@ -469,6 +586,7 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live, li
   const open = async (matter, preserveUpload = false) => {
     if (!preserveUpload) leave();
     at("papers").hidden = live && !(matter && page.legal);
+    showList();
     const here = ++evidenceVisit, view = page.view;
     status.hidden = false;
     if (!matter) return;
@@ -548,7 +666,8 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live, li
   };
   open.busy = () => working || !!upload;
   open.ready = () => controls(working);
-  open.clear = leave;
+  open.listed = found => { listing = found ?? null; showList(); };
+  open.clear = () => { listing = correcting = null; leave(); showList(); };
   open.mask = mask;
   open.refresh = matter => open(matter, true);
   return open;

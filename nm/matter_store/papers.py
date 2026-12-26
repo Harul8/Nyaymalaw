@@ -12,13 +12,17 @@ import wave
 from datetime import timedelta
 from functools import partial
 
-from nm.matter_store.cards import H3, H7, H44, H45, PAPER_COMMANDS
+from nm.matter_store.cards import H3, H7, H44, H45, PAPER_COMMANDS, PAPER_FAILURES
 from nm.matter_store.shared import Answer, Shared, moment_now
 from nm.paper_reader import MESSAGE, PAPERS, PART, MediaReading, Reader, read_by_model
 from nm.shared import clock, identifiers
 from nm.shared.cards import Card
 from nm.shared.failures import Failure
 from nm.shared.hidden import without_hidden
+
+
+#: The longest name of a file that is kept: as long as computers let one be.
+NAME = 255
 
 
 class Papers(Shared):
@@ -33,7 +37,7 @@ class Papers(Shared):
         for task in PAPER_COMMANDS:
             setattr(self, task, self._writes(H3, task, set_commands.get(task, partial(self._stage, task))))
         self.paper_pages = self._reads(H7, "paper_pages", self._paper_pages)
-        self.paper_originals = self._reads(H44, "paper_originals", self._paper_pages)
+        self.paper_originals = self._reads(H44, "paper_originals", self._paper_originals)
         self.reread_translation = self._writes(H45, "reread_translation", self._reread_translation)
         self.papers_waiting = self._reads(H45, "papers_waiting", self._papers_waiting)
         self.paper_waiting_item = self._reads(H45, "paper_waiting_item", self._paper_waiting_item)
@@ -122,10 +126,16 @@ class Papers(Shared):
         expires = clock.written(clock.now() + timedelta(minutes=15))
         for ordinal, (paper, spec) in enumerate(zip(papers, files), 1):
             scope = [account, matter, binding, expected_revision, spec["length"], spec["digest"]]
-            packet = self._lock(json.dumps({"scope": scope, "data": ""}), account, paper, "quarantine")
+            packet = self._lock(json.dumps({"scope": scope, "data": "", **self._called_there(spec.get("name"))}), account, paper, "quarantine")
             db.execute("INSERT INTO paper_intake VALUES (?, ?, ?, 'started', ?, ?, ?, ?, ?, NULL)",
                        (paper, account, matter, expires, packet, binding, root, ordinal))
         return {"root": root, "papers": papers, "state": "started"}
+
+    @staticmethod
+    def _called_there(name):
+        """CR-28: what a file is called on the advocate's computer, on one line and without what nobody can see. It is no reason to refuse a paper."""
+        name = " ".join(without_hidden(name or "").split())[:NAME].strip()
+        return {"name": name} if name else {}
 
     def _set_start(self, db, **given):
         return self._start_files(db, **given)
@@ -266,20 +276,62 @@ class Papers(Shared):
         return {"state": "submitted", "entry": result["entry"], "matter": matter, "turn": result["turn"]}
 
     def _attach_read_papers(self,db,account,matter,revision,read):
-        count = db.execute("SELECT coalesce(max(order_no),0) FROM paper_intake WHERE matter=? AND state='submitted'",(matter,)).fetchone()[0]
-        for ordinal, (paper, payload, pages) in enumerate(read, count + 1):
+        ordinal = db.execute("SELECT coalesce(max(order_no),0) FROM paper_intake WHERE matter=? AND state='submitted'",(matter,)).fetchone()[0]
+        there = self._there_already(db, account, matter, {payload["clearance"]["digest"] for _, payload, _ in read})
+        for paper, payload, pages in read:
+            digest, name = payload["clearance"]["digest"], payload.get("name")
+            if digest in there:
+                self._came_again(db, account, matter, there[digest], paper, revision, name, pages)
+                continue
+            ordinal += 1
+            there[digest] = paper
             for index, page in enumerate(pages, 1):
                 page["anchor"] = f"D{ordinal}.{index}"
                 if "translation" in page:
                     page["translation"]["revision"] = revision
             saved = {"data": payload["data"], "clearance": payload["clearance"], "pages": pages,
-                     "submitted_revision": revision}
+                     "submitted_revision": revision, **({"name": name} if name else {})}
             locked = self._lock(json.dumps(saved), account, matter, paper, "evidence")
             db.execute("UPDATE paper_intake SET state='submitted',matter=?,packet=?,order_no=? WHERE id=?", (matter, locked, ordinal, paper))
 
+    def _there_already(self, db, account, matter, digests):
+        """CR-28: which of these files the matter has, the same to the last byte. One that cannot be opened now is as good as not there: its fresh copy
+        then comes as a paper of its own, and sending it again stays a way out."""
+        found = {}
+        for row in db.execute("SELECT id,packet FROM paper_intake WHERE account=? AND matter=? AND state='submitted' ORDER BY order_no", (account, matter)):
+            digest = json.loads(self._unlock(row["packet"], account, matter, row["id"], "evidence"))["clearance"]["digest"]
+            if digest not in digests or digest in found:
+                continue
+            try:
+                self._current_paper(row, account, matter)
+            except Failure as failure:
+                if failure.code not in PAPER_FAILURES:
+                    raise
+                continue
+            found[digest] = row["id"]
+        return found
+
+    def _came_again(self, db, account, matter, paper, copy, revision, name, pages):
+        """CR-28: a file that is there already is not given twice. It keeps its labels, and with it is kept when it came again and what it was called then.
+        A page that no model could read is left for a model once more: sending the paper again was always the way to that."""
+        packet = db.execute("SELECT packet FROM paper_intake WHERE id=?", (paper,)).fetchone()["packet"]
+        saved = json.loads(self._unlock(packet, account, matter, paper, "evidence"))
+        if name:
+            saved.setdefault("name", name)
+        saved.setdefault("again", []).append({"revision": revision, **({"name": name} if name and name != saved["name"] else {})})
+        if len(pages) == len(saved["pages"]):
+            saved["pages"] = [fresh | {"anchor": page["anchor"]} if page["status"] == "unread" and "waiting" not in page and "waiting" in fresh else page
+                              for page, fresh in zip(saved["pages"], pages)]
+        db.execute("UPDATE paper_intake SET packet=? WHERE id=?", (self._lock(json.dumps(saved), account, matter, paper, "evidence"), paper))
+        bundle = db.execute("DELETE FROM paper_intake WHERE id=? RETURNING bundle", (copy,)).fetchone()["bundle"]
+        rest = db.execute("SELECT id FROM paper_intake WHERE bundle=? ORDER BY ordinal", (bundle,)).fetchall()
+        for ordinal, row in enumerate(rest, 1):
+            db.execute("UPDATE paper_intake SET ordinal=? WHERE id=?", (ordinal, row["id"]))
+
     def _stage(self, task: str, db: sqlite3.Connection, *, account: str, matter: str, binding: str,
                expected_revision: int, length: int, digest: str, paper: str | None = None,
-               position: int | None = None, chunk: str | None = None, words: str | None = None, effort: str = "medium") -> Answer:
+               position: int | None = None, chunk: str | None = None, words: str | None = None, effort: str = "medium",
+               name: str | None = None) -> Answer:
         if self._reader is None:
             raise Failure("access.not_yours")
         scope = [account, matter, binding, expected_revision, length, digest]
@@ -290,7 +342,7 @@ class Papers(Shared):
         db.execute("DELETE FROM paper_intake WHERE state NOT IN ('submitted','waiting') AND expires <= ?", (moment_now(),))
         if task == "paper_start":
             root = self._start_files(db, account=account, matter=matter, binding=binding, expected_revision=expected_revision,
-                                     files=[{"length": length, "digest": digest}])
+                                     files=[{"length": length, "digest": digest, "name": name}])
             return {"paper": root["papers"][0], "state": "started"}
 
         row = db.execute("SELECT * FROM paper_intake WHERE id=? AND account=? AND matter=?", (paper, account, matter)).fetchone()
@@ -366,15 +418,30 @@ class Papers(Shared):
         db.execute("UPDATE paper_intake SET state=?,packet=NULL WHERE id=? AND account=?", (state, paper, account))
         return {"paper": paper, "state": state}
 
-    def _paper_pages(self, db: sqlite3.Connection, *, account: str, matter: str, stood: str | None = None) -> Answer:
+    def _paper_pages(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
+        return self._their_pages(db, account, matter, self._papers_of(db, account, matter, lambda number: True))
+
+    def _paper_originals(self, db: sqlite3.Connection, *, account: str, matter: str, stood: str | None = None) -> Answer:
+        """The same with the list that leads through them (CR-28), for the matter as it is, or as it stood for a later reading (CR-17)."""
+        belongs = self._stood(db, account, matter, stood)
+        found = self._papers_of(db, account, matter, belongs)
+        listed = self._listed(db, matter, found, belongs)
+        return {**self._their_pages(db, account, matter, found), **({"listed": listed} if listed else {})}
+
+    def _papers_of(self, db, account, matter, belongs):
+        """The matter's papers in their order, each opened and checked, without the bytes of its file."""
         self._owned(db, account, matter)
-        belongs, papers = self._stood(db, account, matter, stood), []
-        for row in db.execute("SELECT id,packet FROM paper_intake WHERE account=? AND matter=? AND state='submitted' ORDER BY order_no",
+        found = []
+        for row in db.execute("SELECT id,order_no,packet FROM paper_intake WHERE account=? AND matter=? AND state='submitted' ORDER BY order_no",
                               (account, matter)):
-            paper = row["id"]
             saved = self._current_paper(row, account, matter)
             if belongs(saved.get("submitted_revision") or 0):
-                papers.append({"paper": paper, "pages": saved["pages"], **({"revision": saved["submitted_revision"]} if "submitted_revision" in saved else {})})
+                found.append({name: value for name, value in saved.items() if name != "data"} | {"paper": row["id"], "number": row["order_no"]})
+        return found
+
+    def _their_pages(self, db, account, matter, found):
+        papers = [{"paper": one["paper"], "pages": one["pages"], **({"revision": one["submitted_revision"]} if "submitted_revision" in one else {})}
+                  for one in found]
         waiting=db.execute("SELECT count(*) FROM paper_intake WHERE account=? AND matter=? AND state='waiting'",(account,matter)).fetchone()[0]
         return {"papers":papers,"gaps":self._documentary_gaps(papers),**({"waiting":waiting} if waiting else {})}
 

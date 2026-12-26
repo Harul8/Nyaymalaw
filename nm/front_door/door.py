@@ -96,6 +96,7 @@ class Door:
         self.send = H2.provides("send", self._send)
         self.export_file = H2.provides("export", self._export_file)
         self.acknowledge = H2.provides("acknowledge", self._acknowledge)
+        self.correct_paper = H2.provides("correct_paper", self._correct_paper)
         self._control_turn = H6.uses("control", H6.provides("control", H48.uses("control_in_view", parts.store.control_in_view)))
         self._compare_on_open=H69.uses("compare_on_open",H69.provides("compare_on_open",parts.store.plan_standing)) if hasattr(parts.store,"plan_standing") else None
         self.control = H2.provides("control", self._apply_control)
@@ -690,6 +691,11 @@ class Door:
         return self._parts.store.acknowledge_objections(account=account, matter=matter, browser=browser, view=view, entry=f"M{number}",
                                                         request=identifiers.new("request"))
 
+    def _correct_paper(self, **given):
+        """CR-28: the advocate's own word on what the list says of a paper."""
+        self._parts.store.check_read_view(**{name: given[name] for name in ("account", "matter", "browser", "view")})
+        return self._parts.store.correct_paper(**given, request=identifiers.new("request"))
+
     def _send(self, *, account: str, matter: str, words: str, request: str, expected_revision: int,
               answers: int | None = None, browser: str | None = None, view: str | None = None,
               effort: str = "medium") -> dict[str, Any]:
@@ -764,7 +770,7 @@ class Door:
                          **({"export_state": one["export_state"]} if one.get("export_state") else {}),
                          **({"fault_held":True} if one.get("fault_held") else {}),
                          **({"objections": _shown_objections(one["objections"])} if one.get("objections") else {}),
-                         **{field: one[field] for field in ("days_left", "law_as_of", "rehearsal") if one.get(field)},
+                         **{field: one[field] for field in ("days_left", "law_as_of", "courts", "not_found", "rehearsal") if one.get(field)},
                          **({"rehearsed": True} if one.get("rehearsed") else {})} for one in found["entries"]],
         }
 

@@ -57,6 +57,10 @@ class Nearest:
         _, places = self._index.search(np.asarray(meaning, dtype="float32"), most, **only)
         return [int(one) for one in places[0] if one >= 0]
 
+    def nearest(self, meaning: Any, places: range) -> int:
+        """Of a few passages that stand together, the place of the nearest."""
+        return places.start + int((self._index.reconstruct_n(places.start, len(places)) @ meaning[0]).argmax())
+
     def _on_the_card(self, meaning: Any, most: int, within: Any) -> list[int]:
         import numpy as np
         import torch

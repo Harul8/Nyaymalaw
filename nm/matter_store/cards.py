@@ -8,7 +8,7 @@ from __future__ import annotations
 from nm.authority_sources.cards import ADMISSION_FIELDS, ADMISSION_RESULT, SUPPLIED_PASSAGE
 from nm.shared.folder_style import PURPOSES, STYLE
 from nm.shared.feedback import FEEDBACK_PROJECTION
-from nm.shared.projection import CHECKS_LEFT, LINES, OBJECTION, OBJECTIONS
+from nm.shared.projection import CHECKS_LEFT, LINES, OBJECTION, OBJECTIONS, OBJECTIONS_FOUND
 from nm.shared.cards import (Card, Task, a_day, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
                              required, step_name, whole_number, words, written_as, yes_or_no)
 
@@ -72,7 +72,9 @@ _scope = {"account": _account, "request": _request,
 _bound = {**_scope, "paper": _paper}
 _set_scope = {key: value for key, value in _scope.items() if key not in ("length", "digest")}
 _set_root = {**_set_scope, "root": _paper}
-_manifest = required(many(group(length=_scope["length"], digest=_scope["digest"])), "ordered selected original byte manifests")
+#: CR-28: it can name a client, so it is locked as the paper itself is.
+_file_name = optional(words(), "what the file is called on the advocate's computer")
+_manifest = required(many(group(length=_scope["length"], digest=_scope["digest"], name=_file_name)), "ordered selected original byte manifests")
 _staged = {"paper": _paper, "state": required(one_of("started", "received", "cleared", "cancelled", "infected"), "disposition")}
 PAPER_COMMANDS = {
     "paper_wait": Task("Retain a cleared set in an existing matter without reading or starting work.",
@@ -91,7 +93,7 @@ PAPER_COMMANDS = {
                                "entry": optional(label("M"), "saved message if accepted"),
                                "matter": optional(identifier("matter"), "saved matter if accepted"),
                                "turn": optional(identifier("turn"), "queued work if accepted")}),
-    "paper_start": Task("Reserve quarantine without starting work.", _scope, _staged),
+    "paper_start": Task("Reserve quarantine without starting work.", {**_scope, "name": _file_name}, _staged),
     "paper_part": Task("Append exactly one ordered chunk.", {**_bound,
         "position": required(whole_number(0, 31), "zero-based part index"),
         "chunk": required(words(), "base64 bytes")}, _staged),
@@ -146,6 +148,30 @@ PAPER_PAGES = Task("Open the original cleared evaluator pages.", {"account": _ac
                     "gaps": required(many(group(anchor=required(label("D"), "where mentioned"),
                         reference=required(words(), "possible missing reference"))), "suspected gaps to confirm"),"waiting":optional(whole_number(),"cleared papers awaiting an instruction")})
 PAPER_FAILURES = ("upload.unchecked", "upload.malware", "paper.kind_not_read", "paper.unreadable_now")
+# CR-28: the list goes by paper and not by file, because one file often holds several. How many pages a file has, what it is called and when it came is
+# known to code; what stands in it the lead says, or the advocate. No entry has a label, so nothing can cite it.
+#: What the list says of a paper that the advocate can put right.
+PUT_RIGHT = {"what": "what it is", "from_whom": "whom it is from", "to_whom": "whom it is to", "dated": "its date"}
+_SAYS = {name: optional(words(), means) for name, means in PUT_RIGHT.items()}
+PAPERS_LISTED = group(
+    files=required(many(group(
+        file=required(whole_number(1), "its number, as the labels of its pages have it"),
+        name=optional(words(), "what it is called on the advocate's computer; none where it came before NM kept that"),
+        pages=required(whole_number(1), "how many pages, or parts of a recording, it has"),
+        recording=optional(yes_or_no(), "whether it is a recording"),
+        came=optional(whole_number(1), "the number of the message that it came with"),
+        again=optional(many(group(came=required(whole_number(1), "the number of the message"),
+                                  name=optional(words(), "what it was called then, where that is another name"))),
+                       "each time that the same file came again, the same to the last byte"),
+        unread=optional(many(whole_number(1)), "its pages that could not be read"),
+        new=optional(yes_or_no(), "whether it came with the advocate's newest message"))), "the files, in their order"),
+    papers=required(many(group(
+        entry=optional(whole_number(1), "its number in the list; none for pages of which nothing has been said yet"),
+        places=required(many(group(file=required(whole_number(1), "the file"), first=required(whole_number(1), "its first page there"),
+                                   last=required(whole_number(1), "its last page there"))), "where it stands"),
+        **_SAYS, missing=optional(words(), "what it mentions that is not among the papers"),
+        corrected=optional(many(one_of(*PUT_RIGHT)), "what the advocate put right, which stays as they wrote it"),
+        new=optional(yes_or_no(), "whether any of it came with the advocate's newest message"))), "the papers, in the order of their pages"))
 
 _send_task = Task("Saves the message, and either adds it to the matter's open turn or puts a new turn in line.", takes={
         "account": _account,
@@ -235,6 +261,10 @@ H23 = Card(
      "supplied_context": Task("Opens exact ranges of the same supplied version for independent inspection.",
                               {"account": _account, "matter": _matter, "label": required(label("S"), "one supplied range")},
                               {"passages": required(many(group(**SUPPLIED_PASSAGE)), "original ranges in that qualification")}),
+     "not_opened": Task("Which of these judgments NM has not opened in its earlier work on this matter, beyond what a search gave of them (CR-23).",
+                        takes={"account": _account, "turn": _turn, "cited": required(many(label("J")), "passages of judgments that a reply cites")},
+                        gives={"judgments": required(many(group(label=required(label("J"), "one of those labels that is of it"),
+                                                                points_to=required(words(), "that passage, as it is named to a reader"))), "each once")}),
      "shown": Task("Records the labels put before an agent at a step.", takes={
          "account": _account, "matter": _matter, "turn": _turn,
          "step": required(step_name(), "the step that showed them"),
@@ -252,7 +282,7 @@ H23 = Card(
          "revision": required(whole_number(), "current inbox revision"),
          "label": required(label("C"), "calculation reference"),
      }, gives={"current": required(yes_or_no(), "this lead actually inspected the current calculation")})},
-    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=8)
+    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=9)
 
 H45 = Card(
     "H45", "Save a translation rereading", "matter store", "paper reader and runner",
@@ -407,7 +437,8 @@ H44 = Card(
     "H44", "Read the matter", "matter store", "the engine, code's checks and export",
     "Give the parts that work on a matter what they need to read.",
     # Papers and their pages come with S35; the research ledger with S10; exports with S22.
-    {"paper_originals": Task(PAPER_PAGES.does, {**PAPER_PAGES.takes, "stood": _stood}, PAPER_PAGES.gives),
+    {"paper_originals": Task(PAPER_PAGES.does, {**PAPER_PAGES.takes, "stood": _stood},
+                             {**PAPER_PAGES.gives, "listed": optional(PAPERS_LISTED, "the list of the papers, a guide and no evidence (CR-28)")}),
      "conversation": Task("Every entry, in order.", takes={"account": _account, "matter": _matter, "stood": _stood,
                                                            "without": optional(label("M"), "one of NM's entries that is itself being read")}, gives={
         "entries": required(many(group(
@@ -467,7 +498,7 @@ H44 = Card(
              standing=optional(words(), "where it now stands"),
              priority=optional(whole_number(1), "checked priority"),
              reply=optional(label("M"), "the reply that said so"))), "the disputes")})},
-    failures=ALWAYS, side_effects="None", bound=1, version=12)
+    failures=ALWAYS, side_effects="None", bound=1, version=13)
 
 _STATES = ("waiting", "running", "paused", "stopped", "done")
 _a_turn = {
@@ -536,6 +567,11 @@ DAYS_LEFT = optional(group(on=required(_DAY, "the day on which the reply was mad
 LAW_AS_OF = optional(many(group(named=required(many(words()), "the Acts, or the collection of judgments"),
                                 version=optional(words(), "what the library says of the date of their text, where it says anything"))),
                      "the date of the text of the held law that the reply rests on")
+#: CR-27: which courts the judgments behind a reply were looked for in, added by code in the same way.
+COURTS_SEARCHED = optional(many(words()), "each court whose judgments NM looked for in the work behind the reply, and what became of it")
+#: CR-20: what the lead itself says that it looked for and did not find. A search always brings something back, so nothing else can show it.
+_LOOKED_FOR = dict(what=required(words(), "what it is"), tried=required(many(words()), "the words that NM asked its library with for it"))
+NOT_FOUND = optional(many(group(**_LOOKED_FOR)), "what NM looked for in the work behind the reply and did not find")
 
 _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's matters, the latest first, with what to know before opening it.",
         takes={"account": _account, "with_position": optional(yes_or_no(), "include the current opaque list scope")}, gives={
@@ -574,12 +610,12 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
                                        called=required(words(), "where it points, as it is named to a reader"))),
                             "what a reply of NM's cites, each once"),
              rehearsal=optional(words(), "whose part NM takes in it, where it belongs to a rehearsal (CR-16)"), rehearsed=_REHEARSED,
-             days_left=DAYS_LEFT, law_as_of=LAW_AS_OF)), "the entries, in order"),
+             days_left=DAYS_LEFT, law_as_of=LAW_AS_OF, courts=COURTS_SEARCHED, not_found=NOT_FOUND)), "the entries, in order"),
          "progress": required(many(words()), "what NM has said of its work on the latest turn"),
          "turn": required(one_of(*_STATES), "the latest turn's state"),
          "turn_id": _turn,
          "standing_change": optional(whole_number(1), "non-content comparison cursor"),
-         "board_steps": optional(whole_number(1), "how many entries the lead has put on the board (DR-047)"),
+         "board_steps": optional(whole_number(1), "how many entries the lead has put on the board (DR-047), and versions in the list of the papers (CR-28)"),
          "unreviewed": optional(many(whole_number(1)), "what NM showed or asked while it worked, by its place, that no reviewed reply has followed "
                                                        "yet (CR-07, CR-08), and what it showed before its reading that has not been read since (CR-17)"),
          "reading_later": optional(yes_or_no(), "whether that turn is the later reading of what the advocate has already (CR-17)"),
@@ -598,9 +634,10 @@ READ_SCOPE = {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS}
 #: DR-046: how far the worker has got in having the papers read, in figures only.
 PAPERS_READ = r"(?:Reading your papers|Checking your papers against the originals): [0-9]{1,4} of [0-9]{1,4}"
 SAFE_PROGRESS = ("Reading what you wrote", "Reading what you have added", "Searching the law", "Reading the law",
-                 "Reading the judgment", "Reading more around a passage it found", "Checking the calculation",
+                 "Reading the judgment", "Reading what later courts said", "Reading more around a passage it found", "Checking the calculation",
                  "Putting right what NM's own checks found in the reply", "Checking the reply independently", "Updating the matter board",
-                 "Setting out what it has understood", "Putting questions to you", "Noting where each issue stands", "Going on with the work", "NM is at work")
+                 "Setting out what it has understood", "Putting questions to you", "Noting where each issue stands", "Listing the papers",
+                 "Going on with the work", "NM is at work")
 #: One safe progress line: a fixed one, or how far NM has read the papers (DR-046). The front door checks the same.
 SAFE_LINE = either(one_of(*SAFE_PROGRESS), written_as("how far NM has read the papers", PAPERS_READ))
 READ_STATUS = {name: field for name, field in _H7_TASKS["open"].gives.items() if name not in ("name", "entries", "progress", "findings")} | {
@@ -642,6 +679,7 @@ BOARD = group(
                              earlier=required(yes_or_no(), "later input has arrived"))), "saved prepared work"),
     gaps=PAPER_PAGES.gives["gaps"],
     papers_held=required(yes_or_no(), "whether original documentary coverage is unavailable"),
+    papers=optional(PAPERS_LISTED, "the list of the papers (CR-28)"),
     missing_revision=optional(whole_number(1), "acknowledged text revision missing after recovery"),
     in_steps=optional(many(group(kind=required(words(), "party, paper, date, amount, fact, dispute or last day"),
                                  words=required(words(), "the entry"),
@@ -665,7 +703,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=18)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=22)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),
@@ -767,6 +805,11 @@ CHECKED_PROJECTION = optional(group(
     missing=optional(words(), "material missing information"),
     rehearsal=optional(words(), "whose part you take, in a reply that belongs to a rehearsal of the questions that the other side or the court would put; "
                                 "null in any other"),
+    not_found=optional(many(group(
+        what=required(words(), "what it is, in words that the advocate can read by themselves, without a label"),
+        tried=required(many(words()), "the words that you searched with for it, each copied exactly as you gave them to the library"))),
+        "what the answer needed, and you looked for in the library and did not find. NM shows it to the advocate below your reply, and says there that not "
+        "finding it does not show that there is none. Null where you found all that the answer needed"),
 ), "optional draft and changes to the matter board, assessed with the exact response")
 
 # CR-19: NM counts how often each of its own checks objected and what became of it. It holds no words of a matter.
@@ -790,6 +833,7 @@ _reply_task = Task("Adds the reply and marks the turn done only if the accepted 
         "law": optional(many(group(label=required(label("P", "J"), "a passage of held law that the reply rests on"),
                                    version=optional(words(), "what the library says of the date of its text"))), "how old that law is (CR-19)"),
         "figures": optional(FIGURES, "how often NM's own checks objected in this work, and what became of it (CR-19)"),
+        "courts": COURTS_SEARCHED,
         "request": _request,
     }, gives={
         "saved": required(one_of("yes", "no"), "no, if the turn was stopped or this worker no longer holds it"),
@@ -857,11 +901,12 @@ H68 = Card(
         "supplied": optional(many(label("S")), "each cited supplied range independently established as eligible authority"),
         "projection": CHECKED_PROJECTION,
         "outcome": required(one_of("pass", "hold"), "the reader's own outcome"),
-        "objections": OBJECTIONS,
+        "objections": OBJECTIONS_FOUND,
         "checks": CHECKS_LEFT,
         "more": optional(yes_or_no(), "whether it is one part of the work, and more of it is to come (CR-09)"),
+        "after": optional(many(whole_number(1)), "the lead's earlier rounds whose readings this one goes on from (CR-24)"),
     }, gives={"receipt": required(fingerprint(), "scoped assessment receipt")})},
-    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=9)
+    failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=10)
 
 H28 = Card(
     "H28", "Save a step", "matter store", "the engine and the turn runner",
@@ -1169,27 +1214,34 @@ H91 = Card(
     failures=ALWAYS, side_effects="Entries in the conversation, marked not yet reviewed; the turn goes on", bound=1, version=3)
 
 # CR-12 (the owner's word, 24 December 2026): what the lead knows of each issue is kept from one message to the next.
+#: CR-23: the law that an entry rests on, in its own words. The name of the last field says what that line is, wherever it is read.
+_LAW = many(group(
+    source=required(words(), "the label of the passage of law, such as P3 or J4.17"),
+    exact=required(words(), "the words in it that the entry rests on, copied exactly"),
+    own_reading=optional(words(), "of a judgment: in one line, what it decides. It is your own reading, and never stands in for the judgment's words")))
 H92 = Card(
     "H92", "Keep the account of each issue", "matter store", "the lead, as a tool",
     "Keep where each issue stands, from one message to the next, in short entries that each name what they rest on. It guides the lead's work and is "
     "never evidence.",
     {"keep_account": Task(
-        "On full work, keep your own account of each issue: what must be proved, what shows it, what is weak or missing, each side's points and the "
-        "answers to them, the law for and against, and what has been asked and where that stands. An entry says one thing and names what it rests on. "
-        "Give only what is new or has changed, and leave the rest as it is. A corrected entry keeps its earlier version. The account comes back to you "
-        "with the next message. It guides your work and is no evidence. The advocate does not see it, and no work waits for it.",
+        "On full work, keep your own account of each issue: what the answer needs, what must be proved, what shows it, what is weak or missing, each "
+        "side's points and the answers to them, the law for and against, and what has been asked and where that stands. An entry says one thing and names "
+        "what it rests on, for law with its exact words. Give only what is new or has changed, and leave the rest as it is. A corrected entry keeps its "
+        "earlier version. The account comes back to you with the next message. It guides your work and is no evidence. The advocate does not see it, and "
+        "no work waits for it.",
         takes={"account": _account, "turn": _turn, "hold": _hold, "step": _step, "expected_revision": _AT_WORK["expected_revision"],
                "entries": required(many(group(
                    entry=optional(whole_number(1), "the number of the entry that this corrects. Null for a new one: new entries take the next numbers, in "
                                                    "the order you give them"),
                    issue=required(words(), "the issue it belongs to: its label where the board has it, otherwise its name, in the same words each time"),
-                   kind=required(words(), "in a few words, what it is, such as what must be proved, what shows it, a gap, our point, their point, an "
-                                          "answer, law, or a question"),
+                   kind=required(words(), "in a few words, what it is, such as what the answer needs, what must be proved, what shows it, a gap, our point, "
+                                          "their point, an answer, law, or a question"),
                    words=required(words(), "the one thing that it says, short and plain"),
                    stands=optional(words(), "where it stands and whom it helps, in a few words"),
                    sources=required(many(words()), "the labels of the messages, papers and law that it rests on, such as M1 or D2.1. An empty list where "
                                                    "nothing shows it yet"),
                    rests_on=optional(many(whole_number(1)), "the numbers of the other entries that it rests on"),
+                   law=optional(_LAW, "the law that it rests on, in its exact words. Null where it rests on none"),
                    dropped=optional(yes_or_no(), "true where the point no longer stands. It is kept as history"))),
                    "the entries to add or correct")},
         gives={"saved": required(one_of("yes", "no"), "no, where nothing was kept"),
@@ -1205,10 +1257,12 @@ H92 = Card(
                    stands=optional(words(), "where it stands"), sources=required(many(words()), "the labels that it rests on"),
                    own=optional(many(label("M")), "those of them that are NM's own words"),
                    rehearsed=optional(many(label("M")), "those of them that the advocate said in a rehearsal (CR-16)"),
-                   rests_on=required(many(whole_number(1)), "the other entries that it rests on"),
+                   rests_on=required(many(whole_number(1)), "the other entries that it rests on"), law=optional(_LAW, "the law that it rests on"),
                    look_again=optional(many(words()), "what it rests on that has changed since"))), "the entries that stand, in their order"),
+               "not_found": optional(many(group(entry=required(label("M"), "the reply that said so"), **_LOOKED_FOR)),
+                                     "what NM's earlier replies said that it had looked for and not found, each thing once (CR-20)"),
                "next": required(whole_number(1), "the number of the next new entry")})},
-    failures=ALWAYS, side_effects="Versions of NM's own notes on the matter", bound=1, version=2)
+    failures=ALWAYS, side_effects="Versions of NM's own notes on the matter", bound=1, version=4)
 
 # CR-17 (the owner's word, 24 December 2026): what a reply says decides how it is checked. One that states no law, works out no time limit and gives
 # no advice is shown first, and read independently afterwards, by a piece of work that holds nothing back.
@@ -1248,4 +1302,35 @@ H94 = Card(
                "figures": required(FIGURES, "by check, those it was certain of first")})},
     failures=ALWAYS, side_effects="None", bound=1, version=3)
 
-ALL = (H94,H93,H92,H91,H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)
+# CR-28 (the owner's word, 25 December 2026): the lead says which papers the files hold while it works, and the advocate can put that right.
+H97 = Card(
+    "H97", "The list of the papers", "matter store", "the lead, as a tool, and the front door",
+    "Keep what the advocate's files hold, paper by paper. NM finds its way by it, and rests no point on it.",
+    {"list_papers": Task(
+        "When papers have come, say which papers the files hold. One file often holds several, and one paper can run over several files. Give each with its "
+        "pages, what it is, from whom and to whom, its date as it stands on it, and what it mentions that is not among the papers. Do this beside your other "
+        "requests, so that no work waits for it, and give only what is new or has changed. The advocate sees the list above the pages and can put it right: "
+        "what they wrote there stays. The list leads you and them to the right page. It is no evidence, so cite the page itself.",
+        takes={"account": _account, "turn": _turn, "hold": _hold, "step": _step, "expected_revision": _AT_WORK["expected_revision"],
+               "papers": required(many(group(
+                   entry=optional(whole_number(1), "the number of the entry that this corrects. Null for a paper that the list does not have yet"),
+                   first=required(words(), "the label of its first page, such as D1.1"),
+                   last=optional(words(), "the label of its last page. Null where it has one page"),
+                   what=required(words(), "what it is, in a few words, such as a legal notice, a lease deed or a receipt for rent"),
+                   from_whom=optional(words(), "whom it is from. Null where it does not say"),
+                   to_whom=optional(words(), "whom it is to. Null where it does not say"),
+                   dated=optional(words(), "its own date, as it stands on it. Null where it has none, or none that can be read"),
+                   missing=optional(words(), "what it mentions that is not among the papers, such as an annexure. Null for nothing"),
+                   dropped=optional(yes_or_no(), "true where this entry is to go, because its pages are listed in another way now"))),
+                   "the papers to add or correct")},
+        gives={"saved": required(one_of("yes", "no"), "no, where nothing was kept"),
+               "kept": optional(many(whole_number(1)), "the numbers under which they stand in the list, in their order"),
+               "gone": optional(many(whole_number(1)), "the numbers that are out of the list now"),
+               "left_out": optional(many(words()), "what could not be kept as it was given, and what became of it")}),
+     "correct_paper": Task("Put right what the list says of one paper, as the advocate writes it. Words left empty say that nothing stands there.",
+        takes={"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS, "entry": required(whole_number(1), "its number in the list"),
+               **_SAYS, "request": _request},
+        gives={"corrected": required(one_of("yes"), "recorded")})},
+    failures=ALWAYS, side_effects="A version of what the list says of a paper", bound=1)
+
+ALL = (H97,H94,H93,H92,H91,H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)

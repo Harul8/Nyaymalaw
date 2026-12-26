@@ -1,5 +1,6 @@
 """What NM counts by itself: the days left to each last day, the date of the law's text, and how often each of its own checks objected: H94
-(docs/01_requirements.md, Appendix C, CR-19).
+(docs/01_requirements.md, Appendix C, CR-19). With them stands which courts NM searched for a reply (CR-27), and what it looked for and did not find, as
+the lead itself says (CR-20).
 
 What stands below a reply is worked out once, on the day that the reply is made, and is kept beside it, since an entry never changes. The figures of
 the checks belong to no matter and to no account, and hold no word of any."""
@@ -20,9 +21,10 @@ from nm.shared.labels import cited_in, left_out, named_in
 from nm.shared.projection import in_words
 from nm.shared.wording import writes
 
-#: What is kept beside an entry of NM's, by its kind: the days that were left, what the library says of the date of its law, and the lines that it rests
-#: on, where the advocate had it before any independent reading.
-DAYS, LAW, ITS_LINES = "days left", "law as of", "lines"
+#: What is kept beside an entry of NM's, by its kind: the days that were left, what the library says of the date of its law, which courts its
+#: judgments were looked for in, what was looked for and not found, and the lines that it rests on, where the advocate had it before any independent
+#: reading.
+DAYS, LAW, COURTS, MISSED, ITS_LINES = "days left", "law as of", "courts searched", "not found", "lines"
 #: The library names a provision by its Act first, and an Act by its name and year.
 _ACT = re.compile(r"(.*?, \d{4})(?=,|$)")
 JUDGMENTS = "Judgments"
@@ -46,7 +48,7 @@ class Counts(Shared):
         """What stands below an entry of NM's, as it was when that was made. Nothing, for one from before CR-19."""
         kept = {one["kind"]: one["item"] for one in db.execute("SELECT kind,item FROM beside_entry WHERE matter=? AND entry=?", (matter, number))}
         return {field: json.loads(self._unlock(kept[kind], matter, "beside entry", number, kind))
-                for field, kind in (("days_left", DAYS), ("law_as_of", LAW)) if kind in kept}
+                for field, kind in (("days_left", DAYS), ("law_as_of", LAW), ("courts", COURTS), ("not_found", MISSED)) if kind in kept}
 
     def _keep_its_lines(self, db: sqlite3.Connection, matter: str, number: int, words: str, lines: list[dict[str, str]]) -> None:
         """CR-40: those of these lines whose source the entry cites, for the independent reader who comes to it."""
@@ -89,6 +91,25 @@ class Counts(Shared):
                 together[version].append(name)
         if together:
             self._keep_beside(db, matter, number, LAW, [{"named": names, **({"version": version} if version else {})} for version, names in together.items()])
+
+    def _name_courts(self, db: sqlite3.Connection, matter: str, number: int, courts: list[str] | None) -> None:
+        """FR-14, FR-123: where the judgments behind a reply were looked for. Nothing, where NM looked for none."""
+        if courts:
+            self._keep_beside(db, matter, number, COURTS, courts)
+
+    def _name_what_was_missed(self, db: sqlite3.Connection, matter: str, number: int, projection: dict | None) -> None:
+        """FR-14, FR-122: what the lead says that it looked for and did not find. Code says it of nothing by itself."""
+        if missed := (projection or {}).get("not_found"):
+            self._keep_beside(db, matter, number, MISSED, [{"what": left_out(one["what"]).strip() or one["what"], "tried": one["tried"]} for one in missed])
+
+    def _missed_before(self, db: sqlite3.Connection, matter: str, turn: str) -> list[dict[str, Any]]:
+        """What the replies of earlier turns said of that, each thing once, as the latest of them has it."""
+        found: dict[str, dict[str, Any]] = {}
+        for row in db.execute("SELECT b.entry,b.item FROM beside_entry b JOIN entry e ON e.matter=b.matter AND e.number=b.entry "
+                              "WHERE b.matter=? AND b.kind=? AND e.turn<>? ORDER BY b.entry", (matter, MISSED, turn)):
+            for one in json.loads(self._unlock(row["item"], matter, "beside entry", row["entry"], MISSED)):
+                found[" ".join(one["what"].casefold().split())] = {"entry": f"M{row['entry']}", **one}
+        return list(found.values())
 
     # ---------------------------------------------------------------------------------------------------- how its own checks did ---
 

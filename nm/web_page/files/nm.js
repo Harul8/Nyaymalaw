@@ -210,7 +210,8 @@ setInterval(countAgain, 60000);
 window.addEventListener("focus", countAgain);
 document.addEventListener("visibilitychange", countAgain);
 
-// What NM adds below a reply by itself: how many days were left when it was made, which never changes, and the date of its law's text.
+// What NM adds below a reply by itself: how many days were left when it was made, which never changes, the date of its law's text, which
+// courts it searched (CR-27), and what it looked for and did not find (CR-20).
 function addedShown(entry) {
   const block = made("div", undefined, "added");
   block.setAttribute("role", "note");
@@ -228,6 +229,11 @@ function addedShown(entry) {
   if (entry.law_as_of) {
     lines("Date of the law's text in NM's library:",
       entry.law_as_of.map((one) => `${one.named.join("; ")}: ${one.version ?? "the library gives no date"}`));
+  }
+  if (entry.courts) lines("Where NM looked for judgments:", entry.courts);
+  if (entry.not_found) {
+    lines("NM looked for this in its library and did not find it. That does not show that there is none:",
+      entry.not_found.map((one) => `${one.what} · searched with: ${one.tried.map((words) => `\u201c${words}\u201d`).join("; ")}`));
   }
   return block;
 }
@@ -270,7 +276,7 @@ function showEntry(entry) {
       reply.addEventListener("copy", (event) => event.preventDefault());
     }
     one.append(whose, reply);
-    if (entry.days_left || entry.law_as_of) one.append(addedShown(entry));
+    if (entry.days_left || entry.law_as_of || entry.courts || entry.not_found) one.append(addedShown(entry));
     if (objections?.checks?.length) one.append(checksShown(objections.checks, heldCopy));
     if (objections?.points.length) one.append(objectionsShown(entry, objections, faults, heldCopy));
     if (heldCopy) {
@@ -825,6 +831,7 @@ function take(news) {
   const begins = !page.legal && Boolean(news.legal);
   page.legal = Boolean(news.legal);
   if (page.legal) showBoard(news.board, news.unreviewed ?? []); else at("board").hidden = true;
+  page.papers?.listed(news.board.papers);
   showBoardColumn();   // at once, because where the page then moves to depends on the width that the board leaves
   if (begins && page.stream) page.papers?.refresh(page.matter);
   page.standingChange = news.standing_change;
@@ -1854,7 +1861,7 @@ function showWorkspace(me,changed) {
     }
     at("words").value="Take it in";
     await send({preventDefault() {}});
-  }, me.papers_live === true, me.paper_evaluation);
+  }, me.papers_live === true, me.paper_evaluation, boardLink);
   at("attach").hidden = !(page.papers && me.papers_live === true);
   // The unverified-email line is no longer shown (the owner's word, 21 December 2026); its words stay in the page for the record.
   at("contact-status").hidden = true;

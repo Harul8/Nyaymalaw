@@ -519,7 +519,7 @@ def test_the_reader_is_told_where_the_response_ends_and_nm_s_own_notes_begin():
     assert _run(turn, checked)["entry"] == "M2" and len(checked.given) == 3
     for call in checked.given:
         [at] = [place for place, one in enumerate(call["material"]) if one.startswith("Proposed response (")]
-        response, ends, whole, lines, *_ = call["material"][at:]
+        response, ends, lines, *_, whole = call["material"][at:]
         assert response == f"Proposed response (short answer) for independent assessment:\n{words}"
         assert ends == "The proposed response ends here. Any note below is from NM to you, and no part of it."
         assert whole.startswith("This response needs a full reading") and lines.startswith("What the lead rests this response on")

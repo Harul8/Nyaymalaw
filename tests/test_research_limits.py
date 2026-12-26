@@ -84,7 +84,7 @@ def test_a_try_that_was_put_right_is_no_limit_of_the_research(tried):
     [(SEARCH, {"looking_for": "rent", "act": "Rent Control Act"}, Answer("No Act of exactly this title.", status="refused")),
      (SEARCH, {"looking_for": "rent"}, had("P2"))],
     # A search that left a part of the library out did so, whatever else was then asked.
-    [(SEARCH, {"looking_for": "rent", "forum": "A"}, Answer("Some.", ("P1",), False, "partial", gaps=("local rules not held",))),
+    [(SEARCH, {"looking_for": "rent", "states": ["Telangana"]}, Answer("Some.", ("P1",), False, "partial", gaps=("local rules not held",))),
      (SEARCH, {"looking_for": "rent"}, had("P2"))],
 ])
 def test_what_nm_did_not_get_in_the_end_is_told(tried):

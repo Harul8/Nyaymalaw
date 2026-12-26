@@ -183,12 +183,12 @@ def _program(arguments, *, input, **_):
 
 
 @contextmanager
-def _live(tmp_path, monkeypatch, *, ffmpeg=True):
-    """NM as it reads an advocate's own papers: any file of a kind it takes, and no list of approved ones."""
+def _live(tmp_path, monkeypatch, *, ffmpeg=True, target=None):
+    """NM as it reads an advocate's own papers: any file of a kind it takes, and no list of approved ones. On PostgreSQL where `target` is given."""
     monkeypatch.setattr(formats, "subprocess", SimpleNamespace(run=_program, TimeoutExpired=subprocess.TimeoutExpired))
     folder = Path(tempfile.mkdtemp(dir=tmp_path))
     program = Ffmpeg(Path("ffmpeg"), folder / "work") if ffmpeg else None
-    with _exercise(folder, select=live.cite, deferred=True, ffmpeg=program) as case:
+    with _exercise(folder, select=live.cite, deferred=True, ffmpeg=program, target=target) as case:
         case.reader.approved = None
         yield case
 
@@ -231,7 +231,7 @@ def _front_door(case):
                 assert act("part", **scope, position=position // paper_reader.PART,
                            chunk=base64.b64encode(data[position:position + paper_reader.PART]).decode()).status_code == 200
             return scope, act("finalise", **scope)
-        yield SimpleNamespace(act=act, up=up, view=view, me=me)
+        yield SimpleNamespace(act=act, up=up, view=view, me=me, web=web, headers=headers)
 
 
 @pytest.mark.parametrize("name", REFUSED)
@@ -469,8 +469,9 @@ def test_the_page_names_every_refused_paper_and_the_message_can_go_without_them(
         expect(page.get_by_role("heading", name="Start a matter")).to_be_visible(timeout=20_000)
         expect(words).to_have_value("")
         assert _names(page) == []
-        # A paper's name is the page's own: no request carried it, and nothing NM keeps holds it.
-        assert any("/api/papers/part" in one for one in posted) and not any("MAROON" in one for one in posted)
+        # CR-28: a paper's name goes with the beginning of its upload and with nothing else, and NM keeps it locked as the paper itself is.
+        named = {one.partition("/api/papers/")[2].partition("{")[0] for one in posted if "MAROON" in one}
+        assert any("/api/papers/part" in one for one in posted) and named == {"set_start", "start"}
     _private_absent(tmp_path, "MAROON")  # NM is at rest now. While it saves, Windows lets nobody read its files.
 
 

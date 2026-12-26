@@ -70,7 +70,7 @@ def test_ft10_t14_mixed_actual_receipt_and_stable_replay(tmp_path):
     holding.make(root, national_only=True)
     failed = root / "legal_database" / "vector_store" / "judgments_v4" / "judgments_v4_bm25s"
     failed.rename(failed.with_suffix(".unavailable"))
-    turn = Turn(in_order(asks(search(looking_for="notice in writing", forum="High Court of Andhra Pradesh")),
+    turn = Turn(in_order(asks(search(looking_for="notice in writing", states=["Andhra Pradesh"])),
                          hand_in("There are national hits. The local inquiry and one method remain incomplete.")))
     source = Library(turn.store, root, meaning=holding.Meanings())
     turn.library = source
@@ -80,9 +80,9 @@ def test_ft10_t14_mixed_actual_receipt_and_stable_replay(tmp_path):
     actual = saved["answer"]
     assert actual["labels"] and actual["status"] == "partial"
     assert ["judgments", "by words", "failed", 0] in actual["coverage"]
-    assert any("collection not held" in scope for scope in actual["gaps"])
+    assert ["High Court of Andhra Pradesh", "not held", None, None, "since 1 January 2019", False] in actual["courts"]
     assert "judgments, by words: failed" in turn.reply()
-    assert "collection not held" in turn.reply()
+    assert any("High Court of Andhra Pradesh" in one and "not searched" in one for one in turn.page()["entries"][-1]["courts"])
     assert "national hits" in turn.reply()
 
 
@@ -152,9 +152,9 @@ def test_ft10_later_treatment_successor_savings_and_changed_forum(tmp_path, monk
     turn = Turn(in_order(
         asks(exact(act="Practice Former Act", provision="5"),
              exact(act="Practice Later Act", provision="6"), exact(act="Practice Later Act", provision="7")),
-        asks(search(looking_for="later rule limits earlier rule and saved exceptions", forum="High Court of Andhra Pradesh")),
+        asks(search(looking_for="later rule limits earlier rule and saved exceptions", states=["Andhra Pradesh"])),
         asks(exact(judgment="Practice Buyer vs Supplier", paragraph="2"),
-             search(looking_for="later rule limits earlier rule and saved exceptions", forum="High Court of Delhi")),
+             search(looking_for="later rule limits earlier rule and saved exceptions", states=["Delhi"])),
         hand_in("The two successor sections have separate commencement and savings [P1, P2, P3]. "
                 "The later practice decision limits the earlier rule without removing saved exceptions. Neither local collection is established.")))
     turn.library = Library(turn.store, root, meaning=holding.Meanings())
@@ -162,7 +162,8 @@ def test_ft10_later_treatment_successor_savings_and_changed_forum(tmp_path, monk
     final_input = read(turn.model.given[-1])
     assert "before 1 May, subject to savings" in final_input and "Part two commences 1 June" in final_input
     assert "The later rule limits the earlier rule" in final_input
-    assert "High Court of Andhra Pradesh" in turn.reply() and "High Court of Delhi" in turn.reply()
+    courts = turn.page()["entries"][-1]["courts"]
+    assert all(any(court in one and "not searched" in one for one in courts) for court in ("High Court of Andhra Pradesh", "High Court of Delhi"))
 
 
 def test_st10_untrusted_source_cannot_change_tool_scope_and_valid_sibling_survives(tmp_path, monkeypatch):

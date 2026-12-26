@@ -15,13 +15,18 @@ from nm.shared.outward import omission_note
 READINGS = 3
 #: An objection's weight. A fault to put right holds the reply and is shown in red; a point to add is shown in amber and holds nothing.
 MUST, SHOULD = "must fix", "should add"
-OBJECTION = group(
+_OBJECTION = dict(
     weight=required(one_of(MUST, SHOULD), "must fix: a wrong date, section or fact, or a contrary authority not dealt with; should add: an "
                                           "angle or remedy not covered"),
     about=required(words(), "the point or passage it concerns, in words: the advocate never sees a source's label"),
     wrong=required(words(), "what is wrong or missing, and why, with each source named in words too"))
+OBJECTION = group(**_OBJECTION)
 OBJECTIONS = required(many(OBJECTION),
                       "each open objection; none when the candidate stands; a gap the candidate already states is not an objection")
+#: CR-24: the same as the reader hands them in, each with the law that shows it. The lead is given that law with the objection; nobody else sees which it is.
+OBJECTIONS_FOUND = required(many(group(**_OBJECTION, law=optional(many(words()), "the labels of the passages of law that show it, out of those that you were given. "
+                                                                                 "NM gives their words to the lead with the objection. Null where no law shows it"))),
+                            OBJECTIONS.means)
 #: CR-06: the advocate reads these below the reply, whatever the independent reading made of the rest.
 CHECK_LEFT = group(about=required(words(), "the point it concerns, as the reply has it"),
                    wrong=required(words(), "what is wrong with it, as the advocate is told"),
@@ -43,7 +48,7 @@ def holds(decision: dict) -> bool:
 
 def open_objections(decision: dict) -> list[dict]:
     """The objections a reply is shown with: those the reader gave, or its findings as one fault where it held and named none."""
-    objections = [dict(one) for one in decision.get("objections") or []]
+    objections = [{name: one[name] for name in _OBJECTION} for one in decision.get("objections") or []]
     if decision["outcome"] == "hold" and not objections:
         objections = [{"weight": MUST, "about": "NM's independent reading", "wrong": decision["findings"]}]
     return objections
@@ -119,7 +124,7 @@ def part_taken(projection: dict | None) -> str | None:
 
 
 def projection_text(projection: dict | None) -> str:
-    """The displayed board's proposed wording, including actual citations."""
+    """The displayed board's proposed wording, including actual citations; and what the advocate reads below the reply of what was not found (CR-20)."""
     if not projection:
         return ""
     words = [f"Issue {issue.get('name') or issue.get('label')}: {issue['standing']}"
@@ -127,6 +132,7 @@ def projection_text(projection: dict | None) -> str:
     words.extend(point["reason"]+" "+point["action"] for point in projection.get("comparison") or [])
     words.extend(projection[key] for key in ("stage", "urgent", "next", "missing") if projection.get(key))
     words.extend(f"Last day {one['day']}: {one['purpose']}" for one in all_last_days(projection))
+    words.extend("\n".join(["Not found:", one["what"], *one["tried"]]) for one in projection.get("not_found") or [])
     return "\n\n".join(words)
 
 
@@ -134,6 +140,13 @@ def projection_text(projection: dict | None) -> str:
 READ_IN_FULL = ("full advice", "chronology", "draft", "brief", "hearing note", "draft examination")
 #: What a reader must have done itself for its reading to be a full one.
 FULL_READING = {"search_the_library": "a search of the held law", "read_exactly": "an original opened and read exactly"}
+#: CR-24: the reader's own list of what the answer needs, written before it has the response. Code sends all of it to the library, so it is a search of its own.
+THE_LIST = "what_the_answer_needs"
+
+
+def counts_as(tool: str) -> str:
+    """The tool by which what an agent did is known."""
+    return "search_the_library" if tool == THE_LIST else tool
 
 
 def supplied_law(words: str, projection: dict | None) -> set[str]:
@@ -146,6 +159,11 @@ def held_law(words: str, projection: dict | None) -> set[str]:
     cited = {label for point in labels.cited_in(words + "\n\n" + projection_text(projection)) for label in point.labels}
     counted = {one[part]["source"] for one in all_last_days(projection) for part in ("start", "period") if one.get(part)}
     return {label for label in cited | counted if label.startswith(("P", "J"))}
+
+
+def opened_in_place(label: str) -> tuple[str, str]:
+    """CR-24: the look-up by which code opens for the reader a passage of held law that a response rests on, with the paragraphs around it."""
+    return "read_exactly", json.dumps({"label": label, "around": 1})
 
 
 def reads_the_whole(form: str, more: bool, parts: list[dict]) -> bool:
@@ -175,7 +193,7 @@ def reading_lacks(mode: str, used: set[str], opened: set[str], form: str, words:
     to ask for advice that nobody wanted (real run of 23 December 2026)."""
     if mode == "neutral" and not whole and not read_in_full(form, words, projection):
         return []
-    return [*(said for tool, said in FULL_READING.items() if tool not in used),
+    return [*(said for tool, said in FULL_READING.items() if tool not in set(map(counts_as, used))),
             *(f"[{one}] opened and read exactly" for one in sorted(supplied_law(words, projection) - opened))]
 
 

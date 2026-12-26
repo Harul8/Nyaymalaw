@@ -8,8 +8,9 @@ from __future__ import annotations
 from nm.front_door.registration import DECLARATIONS, NOTICES
 from nm.front_door.security import ACTIONS
 from nm.gateway.cards import PROVIDERS
-from nm.matter_store.cards import (H7, H42, PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS,
-                                  TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_LINE, BOARD, DAYS_LEFT, DELETION_STATUS, H8, LAW_AS_OF)
+from nm.matter_store.cards import (H7, H42, H97, PAPER_COMMANDS, PAPER_FAILURES, PAPER_PAGES, VIEW_FIELDS, BOUND_VIEW_FIELDS,
+                                  TURN_COMMAND, TURN_COMMAND_RESULT, READ_SCOPE, SAFE_LINE, BOARD, COURTS_SEARCHED, DAYS_LEFT, DELETION_STATUS, H8, LAW_AS_OF,
+                                  NOT_FOUND)
 from nm.shared.projection import CHECKS_LEFT
 from nm.shared.cards import (Card, Task, either, fingerprint, group, identifier, many, moment, one_of, optional, required, whole_number, words,
                              written_as, yes_or_no)
@@ -145,6 +146,9 @@ H2 = Card(
      "acknowledge": Task("Record that the advocate has read a reply's open faults.",
           {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS, "number": required(whole_number(1), "the reply")},
           {"acknowledged": required(one_of("yes"), "recorded")}),
+     # CR-28: what the advocate puts right in the list of the papers.
+     "correct_paper": Task(H97.tasks["correct_paper"].does, {name: field for name, field in H97.tasks["correct_paper"].takes.items() if name != "request"},
+                           H97.tasks["correct_paper"].gives),
      "control": Task("Apply the observed Stop or Continue.",
           {**{name: field for name, field in TURN_COMMAND.items() if name != "turn"}, **BOUND_VIEW_FIELDS,
            "control": required(fingerprint(), "the opaque current control reference")},
@@ -184,7 +188,7 @@ _entry = {
                                  open=optional(yes_or_no(), "shown after the last reading with these open"),
                                  acknowledged=optional(yes_or_no(), "open faults acknowledged")),
                            "what NM's independent reading raised with this reply (DR-047)"),
-    "days_left": DAYS_LEFT, "law_as_of": LAW_AS_OF,
+    "days_left": DAYS_LEFT, "law_as_of": LAW_AS_OF, "courts": COURTS_SEARCHED, "not_found": NOT_FOUND,
     "rehearsal": optional(words(), "whose part NM takes in it, where it belongs to a rehearsal of the other side's questions (CR-16)"),
     "rehearsed": optional(yes_or_no(), "whether the advocate said it in a rehearsal, as far as code can tell"),
 }
@@ -199,7 +203,7 @@ _status = {
     "state": required(one_of(*_TURN), "current work state"),
     "control": required(fingerprint(), "opaque current control reference"),
     "standing_change": optional(whole_number(1),"safe comparison cursor"),
-    "board_steps": optional(whole_number(1),"entries put on the board while NM works (DR-047)"),
+    "board_steps": optional(whole_number(1),"entries put on the board while NM works (DR-047), and versions in the list of the papers (CR-28)"),
     "legal": optional(yes_or_no(), "whether NM has taken anything here for legal work; the board and papers show from then on"),
     "unreviewed": H7.tasks["status_in_view"].gives["unreviewed"],
     "reading_later": H7.tasks["status_in_view"].gives["reading_later"],
@@ -227,7 +231,7 @@ H65 = Card(
           {**READ_SCOPE, "number": required(whole_number(1), "saved conversation item"),
            "source": required(whole_number(1), "its cited source")},
           H7.tasks["passage_in_view"].gives)},
-    failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES, side_effects="None", bound=1, version=11)
+    failures=("access.not_signed_in", "access.not_yours") + PAPER_FAILURES, side_effects="None", bound=1, version=15)
 
 H53 = Card("H53", "Local dictation evaluation", "front door", "web page",
            "Return a scoped offline reading draft before any submission.",

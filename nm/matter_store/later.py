@@ -64,9 +64,10 @@ class Later(Shared):
 
     def _must_wait(self, db: sqlite3.Connection, matter: str, form: str, words: str, projection: dict | None) -> bool:
         """Whether code is certain that a reply has to be read before it is shown, whatever the lead says of it: it rests on more than the
-        messages and papers, or it changes an issue, a last day or the urgent line on the board."""
+        messages and papers, or it changes an issue, a last day or the urgent line on the board. So does what was looked for in the law and not
+        found (CR-20)."""
         board = projection or {}
-        if form not in SHOWN_FIRST or any(board.get(name) for name in ("issues", "comparison", "draft")):
+        if form not in SHOWN_FIRST or any(board.get(name) for name in ("issues", "comparison", "draft", "not_found")):
             return True
         if any(label[0] not in "DM" for point in labels.cited_in(words + "\n\n" + projection_text(projection)) for label in (*point.labels, *point.misread)):
             return True

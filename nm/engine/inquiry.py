@@ -4,24 +4,25 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import asdict, replace
-from typing import Any
+from typing import Any, NamedTuple
 
 from nm import records
+from nm.authority_sources.cards import FAILED, NONE_OF_THESE_YEARS, NOT_HELD, NOT_REACHED, SEARCHED
 from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer
-from nm.matter_store.cards import ANSWERED, ASKED_AGAIN, SETTLED
+from nm.matter_store.cards import ANSWERED, ASKED_AGAIN, PUT_RIGHT, SETTLED
 from nm.paper_reader import put_right, read_by_model
 from nm.shared import labels
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
 from nm.shared.projection import SAID_IN_REHEARSAL
-from nm.shared.wording import may_be
+from nm.shared.wording import Wording, may_be
 
 
 def question(tool: str, given: str) -> tuple[str, str]:
     try:
         parsed = json.loads(given)
         if isinstance(parsed, dict):
-            parsed = {name: value for name, value in parsed.items() if value is not None}
+            parsed = {name: value for name, value in parsed.items() if value not in (None, [])}
         return tool, json.dumps(parsed, sort_keys=True, ensure_ascii=False)
     except ValueError as error:
         records.record_failure(error, part="engine")
@@ -39,22 +40,95 @@ def recovered(produced: str, tool: str, given: str, revision: int) -> Answer:
     saved = json.loads(produced)
     if (saved["receipt"], question(saved["tool"], saved["given"]), saved["revision"]) != (1, question(tool, given), revision):
         raise Failure("handover.refused", kind="ResearchReceiptMismatch")
-    value = saved["answer"]
+    return _as_it_was(saved["answer"])
+
+
+def _as_it_was(value: dict[str, Any]) -> Answer:
     value["labels"] = tuple(value["labels"])
-    for part in ("coverage", "versions", "objected"):
+    for part in ("coverage", "versions", "objected", "courts"):
         value[part] = tuple(tuple(row) for row in value.get(part, ()))
-    for part in ("gaps", "passages", "near", "shown"):
+    for part in ("gaps", "passages", "near", "shown", "whole"):
         value[part] = tuple(value.get(part, ()))
-    return Answer(**value)
+    return Answer(**value | {"things": tuple((thing, _as_it_was(one)) for thing, one in value.get("things", ()))})
 
 
-def originals(store, scope: dict[str, str], *, checking: bool = False) -> list[str]:
-    """Every page and part of a recording in the matter, for the lead, or for the independent reader who is `checking` its work."""
+class Papers(NamedTuple):
+    """The advocate's papers as they are given to an AI: the list that leads through them (CR-28), and every page and part of a recording."""
+    listed: list[str]
+    pages: list[str]
+
+    @property
+    def all(self) -> list[str]:
+        return [*self.listed, *self.pages]
+
+    def since(self, before: Papers) -> list[str]:
+        """What says something else than before: all of it, where a page does or a new one has come, and otherwise the list, where that does."""
+        return self.all if self.pages != before.pages else self.listed if self.listed != before.listed else []
+
+
+def papers(store, scope: dict[str, str], *, checking: bool = False) -> Papers:
+    """The papers of a matter, for the lead, or for the independent reader who is `checking` its work."""
     found = store.paper_originals(**scope)
     material = [original(page, checking=checking) for paper in found["papers"] for page in paper["pages"]]
     for gap in found["gaps"]:
         material.append(f"Possible missing material mentioned in [{gap['anchor']}]: {gap['reference']}. Confirm before drawing conclusions.")
-    return material
+    return Papers(the_list(found["listed"]) if found.get("listed") else [], material)
+
+
+def originals(store, scope: dict[str, str], *, checking: bool = False) -> list[str]:
+    return papers(store, scope, checking=checking).all
+
+
+#: What the list says of itself each time that an AI is given it.
+A_GUIDE = ("The list of the papers. It is a guide for finding your way through them, and no evidence. Rest every point on the page itself or on the "
+           "advocate's own message, and never on this list.")
+
+
+def the_list(listed: dict[str, Any]) -> list[str]:
+    """CR-28: the list of the papers, file by file, with what each file holds. Its entries have no labels, so nothing can cite them."""
+    told = []
+    for file in listed["files"]:
+        number = file["file"]
+        size = "a recording" if file.get("recording") else f"{file['pages']} page{'s' if file['pages'] > 1 else ''}"
+        again = ", ".join(f"[M{time['came']}]" + _called(time, " as") for time in file.get("again", ()))
+        rows = [f"File {number}{_called(file, ',')}{', new' if file.get('new') else ''}: {size}, {_pages_of(number, 1, file['pages'])}."
+                + (f" It came with [M{file['came']}]." if "came" in file else "")
+                + (f" The same file came again with {again}, and is given once." if again else "")]
+        for one in listed["papers"]:
+            here = next((part for part in one["places"] if part["file"] == number), None)
+            if here is None:
+                continue
+            if "entry" not in one:
+                whole = (here["first"], here["last"]) == (1, file["pages"])
+                rows.append("- Nothing is said of it yet." if whole else f"- {_pages_of(number, here['first'], here['last'])}: nothing is said of this yet.")
+            elif here is one["places"][0]:
+                rows.append(f"- Entry {one['entry']}, {_from_to(one['places'])}: {one['what']}." + _said_of(one))
+            else:
+                rows.append(f"- {_pages_of(number, here['first'], here['last'])}: part of entry {one['entry']}.")
+        if "unread" in file:
+            rows.append(f"NM could not read {', '.join(f'[D{number}.{page}]' for page in file['unread'])}.")
+        told.append("\n".join(rows))
+    return ["\n\n".join([A_GUIDE, *told])]
+
+
+def _called(one: dict[str, Any], before: str) -> str:
+    return f'{before} "{one["name"]}"' if "name" in one else ""
+
+
+def _pages_of(file: int, first: int, last: int) -> str:
+    return f"[D{file}.{first}]" + (f" to [D{file}.{last}]" if last > first else "")
+
+
+def _from_to(places: list[dict[str, int]]) -> str:
+    """The first and the last page of a paper, which can stand in different files."""
+    first, last = (places[0]["file"], places[0]["first"]), (places[-1]["file"], places[-1]["last"])
+    return f"[D{first[0]}.{first[1]}]" + (f" to [D{last[0]}.{last[1]}]" if last != first else "")
+
+
+def _said_of(one: dict[str, Any]) -> str:
+    return "".join(f" {before} {one[name]}." for name, before in (
+        ("from_whom", "From"), ("to_whom", "To"), ("dated", "Dated"), ("missing", "Mentioned there and not among the papers:")) if name in one) + (
+        f" The advocate put right {', '.join(PUT_RIGHT[name] for name in one['corrected'])}." if "corrected" in one else "")
 
 
 def standing(store, scope: dict[str, str], conversation: dict) -> list[str]:
@@ -76,17 +150,29 @@ def entry_named(entry: dict[str, Any]) -> str:
     return f"[{entry['label']}]{there}"
 
 
-def account_kept(store, about: dict[str, str], edition: str | None) -> list[str]:
+def missed_before(kept: dict[str, Any]) -> list[str]:
+    """CR-20: what NM's earlier replies said that it had looked for and not found, with the words that it had searched with."""
+    missed = [f"- {one['what'].rstrip('.')}, as you said in [{one['entry']}]. You searched with: " + "; ".join(f"\"{words}\"" for words in one["tried"]) + "."
+              for one in kept.get("not_found", ())]
+    return ["What you looked for in the library in your earlier work and did not find. Other words, or a library that has grown since, can still bring it:\n" +
+            "\n".join(missed)] if missed else []
+
+
+def account_kept(kept: dict[str, Any]) -> list[str]:
     """CR-12: the lead's own account of the issues, as it left it when it last worked on this matter. Only the lead is given it."""
-    kept = store.account_of_issues(**about, **({"library": edition} if edition else {})) if hasattr(store, "account_of_issues") else {"entries": []}
     issues: dict[str, list[str]] = {}
     for one in kept["entries"]:
         rests = [f"[{label}]" + (" (NM's own words, no evidence)" if label in one.get("own", ()) else
                                  f" (it {SAID_IN_REHEARSAL})" if label in one.get("rehearsed", ()) else "") for label in one["sources"]]
         rests += [f"entry {other}" for other in one["rests_on"]]
+        # CR-23: the judgment's own words first, and then the line on what it decides, which says what it is.
+        law = "".join(f"\n[{part['source']}] says: \"{part['exact']}\"" +
+                      (f"\nNM's own reading of what [{part['source']}] decides, which never stands in for its words: {part['own_reading']}"
+                       if part.get("own_reading") else "") for part in one.get("law", ()))
         issues.setdefault(one["issue"], []).append(
             f"Entry {one['entry']}, {one['kind']}: {one['words']}" + (f"\nIt stands so: {one['stands']}" if one.get("stands") else "") +
-            f"\nIt rests on {', '.join(rests) or 'nothing named yet'}." + (f"\nLook at it again: {'; '.join(one['look_again'])}." if one.get("look_again") else ""))
+            f"\nIt rests on {', '.join(rests) or 'nothing named yet'}.{law}" +
+            (f"\nLook at it again: {'; '.join(one['look_again'])}." if one.get("look_again") else ""))
     if not issues:
         return []
     return ["Your own account of the issues, as you left it. It guides your work and is no evidence: work out whatever matters from the messages, the papers "
@@ -191,11 +277,12 @@ def said_before(store, scope: dict[str, str], conversation: dict, at_hand: tuple
 
 
 def _scope(tool: str, given: str) -> str:
-    purpose = {"read_exactly": "Exact source read", "search_the_library": "Library search"}.get(tool, "Requested tool")
+    purpose = {"read_exactly": "Exact source read", "search_the_library": "Library search", "read_later_courts": "What later courts said"}.get(tool, "Requested tool")
     try:
         parsed = json.loads(given)
         if isinstance(parsed, dict):
-            fields = ("looking_for", "kind", "act", "court", "from_year", "to_year", "label", "provision", "judgment", "paragraph")
+            fields = ("looking_for", "kind", "act", "states", "from_year", "to_year", "page", "label", "provision", "judgment", "paragraph")
+            parsed |= {"states": ", ".join(map(str, parsed["states"]))} if isinstance(parsed.get("states"), list) else {}
             scope = ", ".join(f"{key.replace('_', ' ')}: {parsed[key]}" for key in fields if isinstance(parsed.get(key), (str, int)))
             if scope:
                 purpose += " (" + scope + ")"
@@ -244,6 +331,29 @@ def _was_offered(given: str, answer: Answer) -> bool:
     return any(name & set(re.findall(r"\w+", one.casefold())) for one in answer.near)
 
 
+#: What the advocate is told of a court whose judgments were not searched (CR-27).
+_NOT_SEARCHED = {FAILED: "the library could not be read", NONE_OF_THESE_YEARS: "NM's library has none of its judgments from the years looked for",
+                 NOT_HELD: "NM's library has none of its judgments"}
+
+
+def _years(runs: list[tuple[int, int]]) -> str:
+    """The years that were searched, where some of them can have been searched more than once."""
+    together: list[list[int]] = []
+    for first, last in sorted(runs):
+        if together and first <= together[-1][1] + 1:
+            together[-1][1] = max(last, together[-1][1])
+        else:
+            together.append([first, last])
+    return " and ".join(f"{first} to {last}" if last > first else str(first) for first, last in together)
+
+
+#: The tools that look something up in the library, and what an answer comes to where it was really looked for, whatever came back.
+_OF_THE_LIBRARY = ("read_exactly", "search_the_library", "read_later_courts")
+_WAS_LOOKED_FOR = ("complete", "partial", "missing")
+#: How many paragraphs of one judgment are named by their labels where one request brought more (CR-24).
+SO_MANY = 3
+
+
 class Inquiry:
     def __init__(self):
         self.attempts: dict[tuple[str, str, int], list[Answer]] = {}
@@ -253,9 +363,43 @@ class Inquiry:
         if answer.status in (HANDED_BACK, PUT_OFF):
             # Nothing was looked for. The very same can be asked next, and the research lacks nothing by it.
             return
-        key = question(tool, given)
-        self.attempts.setdefault((*key, revision), []).append(answer)
-        self.latest[key] = answer
+        self.attempts.setdefault((*question(tool, given), revision), []).append(answer)
+        for thing, its in answer.things or ((given, answer),):
+            # Each of several things is a question of its own: it is put right, or left open, by itself (CR-20).
+            key = question(tool, thing)
+            self.latest[key] = its
+            if answer.things and its.status != NOT_REACHED:
+                self.attempts.setdefault((*key, revision), []).append(its)
+
+    def never_asked(self, words: list[str], before: list[str]) -> list[str]:
+        """CR-20: those of these words that NM asked the library with neither in this work nor `before` it. They are compared as a quotation is with
+        its source."""
+        asked = [Wording(one) for one in before]
+        for (tool, given, _), answers in self.attempts.items():
+            if tool in _OF_THE_LIBRARY and any(one.status in _WAS_LOOKED_FOR and not one.things for one in answers):
+                asked.append(Wording(", ".join(value for value in _named(given).values() if isinstance(value, str))))
+        return [one for one in words if not any(source.writes(one) for source in asked)]
+
+    def had(self) -> set[str]:
+        """CR-24: the passages of held law that NM has had with all their words in this turn, by their labels."""
+        return {label for answers in self.attempts.values() for answer in answers for label in answer.whole}
+
+    def looked_for(self, rests_on: set[str]) -> dict[tuple[str, str], str]:
+        """CR-24, for the reader: each request with which NM looked for something in the library, and what it brought that the response does not rest on.
+        Every passage is named once, where it first came up, and those of one judgment together. What NM made of any of it is not told."""
+        named, said = set(rests_on), {}
+        for (tool, given), answer in self.latest.items():
+            if tool not in _OF_THE_LIBRARY or answer.status not in _WAS_LOOKED_FOR:
+                continue
+            came: dict[str, list[str]] = {}
+            # What later courts said of a judgment stands after that judgment's own name, so labels and names are laid beside each other from the end.
+            for label, name in reversed(list(zip(reversed(answer.labels), reversed(answer.passages), strict=False))):
+                if label not in named:
+                    named.add(label)
+                    came.setdefault(name.rpartition(", ")[0] if label.startswith("J") else name, []).append(f"[{label}]")
+            brought = [f"{', '.join(its[:SO_MANY])}{f' and {len(its) - SO_MANY} more of its paragraphs' if len(its) > SO_MANY else ''} {name}" for name, its in came.items()]
+            said[tool, given] = f"{_scope(tool, given)}: {'; '.join(brought) or ('nothing else' if answer.labels else 'nothing was found')}."
+        return said
 
     def stopped(self, tool: str, given: str, revision: int) -> Answer | None:
         attempts = self.attempts.get((*question(tool, given), revision), [])
@@ -285,7 +429,7 @@ class Inquiry:
             if asked.get("label") in found.labels or any(one and used.keys() == one.keys() and all(
                     used[name] == value or _offered(used[name], answer.words) for name, value in one.items()) for one in _each_alone(asked)):
                 return True
-            if tool == "read_exactly" and any(_is_of(passage, one, answer) for one in _each_alone(asked) for passage in found.passages):
+            if tool in ("read_exactly", "read_later_courts") and any(_is_of(passage, one, answer) for one in _each_alone(asked) for passage in found.passages):
                 return True
         return False
 
@@ -299,13 +443,30 @@ class Inquiry:
                 or one is not None and any((other.kind, other.number) == (one.kind, one.number)
                                            for found in self.latest.values() for other in map(labels.read, found.labels) if other))
 
+    def courts(self) -> list[str]:
+        """Where judgments were looked for, all searches together, for the advocate to see below the reply (FR-14, FR-123). Code says it, and says
+        of no court that it was searched where it was not."""
+        found: dict[tuple[bool, str], dict[str, Any]] = {}
+        for answer in self.latest.values():
+            for court, state, first, last, when, persuades in answer.courts:
+                kept = found.setdefault((persuades, court + (f" ({when})" if when else "")), {"years": [], "states": set()})
+                kept["states"].add(state)
+                kept["years"] += [(first, last)] if state == SEARCHED else []
+        said = [f"{court}{', whose judgments only persuade here' if persuades else ''}: " + (
+            f"judgments of {_years(one['years'])}" if one["years"] else
+            f"not searched, because {next(why for state, why in _NOT_SEARCHED.items() if state in one['states'])}")
+                for (persuades, court), one in sorted(found.items(), key=lambda one: one[0][0])]
+        if sum(not persuades for persuades, _ in found) == 1:  # The Supreme Court alone.
+            said.insert(1, "The forum's own High Court: not searched, because no State was named for the search")
+        return said
+
     def limits(self, told: bool = False) -> list[str]:
         """The inquiries that were not fully answered. One that was put right is none of them: the reader would ask the reply to account for
         it, and the advocate would take the library to lack what it has. Where the library offered what it holds by such a name and NM left
         it unread, or gave NM a part of it, only the reader is told."""
         result = []
         for (tool, given), answer in self.latest.items():
-            if (answer.complete or tool not in ("read_exactly", "search_the_library") or self._put_right(tool, given, answer)
+            if (answer.complete or tool not in _OF_THE_LIBRARY or self._put_right(tool, given, answer)
                     or told and (_was_offered(given, answer) or self._was_given(given))):
                 continue
             details = list(answer.gaps)

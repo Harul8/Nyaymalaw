@@ -25,6 +25,7 @@ class Labels(Shared):
         self.name_dispute = self._writes(H23, "name_dispute", self._name_dispute)
         self.resolve = self._reads(H23, "resolve", self._resolve)
         self.where_written = self._reads(H23, "where_written", self._where_written)
+        self.not_opened = self._reads(H23, "not_opened", self._not_opened)
         self.shown = self._writes(H23, "shown", self._shown)
         self.save_calculation = self._writes(H23, "save_calculation", self._save_calculation)
         self.calculation_current = self._reads(H23, "calculation_current", self._calculation_current)
@@ -382,6 +383,20 @@ class Labels(Shared):
                 or str(one) not in json.loads(evidence).get("supplied", []) or proof["candidate"] not in map(published, issued)):
             raise Failure("store.file_damaged", kind="ReviewMissing")
         return True
+
+    def _not_opened(self, db: sqlite3.Connection, *, account: str, turn: str, cited: list[str]) -> Answer:
+        matter = self._owned_turn(db, account, turn)["matter"]
+        found = {one.number: {"label": str(one), "points_to": passage["points_to"]} for one in map(labels.read, cited) if (passage := self._a_passage(db, matter, one))}
+        return {"judgments": [one for number, one in found.items() if not self._opened_before(db, matter, turn, number)]}
+
+    def _opened_before(self, db: sqlite3.Connection, matter: str, turn: str, number: int) -> bool:
+        """Whether the lead opened this judgment in an earlier turn of the advocate's own work. Of those only one is open at a time, so that a turn that
+        is run again is told the same."""
+        rows = db.execute("SELECT DISTINCT p.name, p.produced FROM shown s JOIN step p ON p.turn=s.turn AND p.name=s.step JOIN turn t ON t.id=s.turn "
+                          "WHERE s.matter=? AND s.label LIKE ? AND s.step LIKE ? AND t.id<>? AND t.purpose='ordinary'",
+                          (matter, f"J{number}.%", "%/library/%", turn)).fetchall()
+        saved = (self._unlock(row["produced"], matter, "step", row["name"], "produced") for row in rows if row["produced"])
+        return any(json.loads(one)["tool"] == "read_exactly" for one in saved if one.startswith('{"receipt":'))
 
     def _shown(self, db: sqlite3.Connection, *, account: str, matter: str, turn: str, step: str, labels: list[str]) -> Answer:
         for one in labels:
