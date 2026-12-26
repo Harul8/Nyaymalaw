@@ -319,9 +319,9 @@ def test_s21_browser_m2_notice_two_revisions(s21_papers, width, height):
     first = "## Demand notice\nTo the drawer\nOutstanding cheque 24,000 credits.\nReceipt date: [TO CONFIRM]\nPlease reconcile the balance."
     second = first.replace("Outstanding cheque 24,000 credits.", "Disputed unpaid balance 20,000 credits.")
     third = second.replace("reconcile the balance", "supply the ledger")
-    lead = Scripted(in_order(proposed(first, notes="Receipt is unestablished [D1.1]."), proposed(second, previous="M2", changes="Deduct 4,000 credits.",
+    lead = Scripted(in_order(proposed(first, notes="Receipt is unestablished [D1.1]."), proposed(second, previous="M2", notes="You say what the 4,000 was for [M3].", changes="Deduct 4,000 credits.",
                                                        checks="Rechecked allocation, balance and receipt date."),
-                             proposed(third, previous="M4", changes="Request ledger instead of reconciliation.",
+                             proposed(third, previous="M4", notes="As you ask [M5].", changes="Request ledger instead of reconciliation.",
                                       checks="Review changed relief and unresolved receipt date.")))
     reader = reviewed(decision("full"), decision("full"), decision("full"))
     runner = Runner(store, _engine(store, lead, reader), wait=0)
@@ -390,13 +390,13 @@ def test_s21_browser_m4_amendment_unsigned_then_confirmed(s21_papers, width, hei
     folder, accounts, kept, store = case.folder, case.accounts, case.kept, case.store
     common = dict(document="Rate amendment", audience="Supplier and buyer")
     initial = "## Amendment\nParties: [CONFIRM]\nProposed rate 50 credits from 1 May.\nSignature: [AWAIT ACCEPTANCE]"
-    unsupported = proposed("## Amendment\nThe parties agreed to 50 credits from 1 May.", **common,
+    unsupported = proposed("## Amendment\nThe parties agreed to 50 credits from 1 May.", **common, notes="As you ask [M3].",
                            previous="M2", changes="Treat the offer as agreement.", checks="Rate checked.")
-    hold = proposed(initial, **common, previous="M2", changes="Preserve offer as a proposal.",
+    hold = proposed(initial, **common, previous="M2", notes="Nobody has signed the offer [D1.3].", changes="Preserve offer as a proposal.",
                     checks="Execution and effective date checked.", conflicts="Unsigned offer remains disputed; was there a genuine later agreement?",
                     blanks="Confirm both parties signed and supply the terms.")
     confirmed = proposed("## Hypothetical amendment\nIf both desks signed at 50 credits effective 1 May as proposed, use that rate from 1 May.\nParties: [CONFIRM]",
-                         **common, previous="M4", changes="Use the subsequently confirmed signature on the hypothetical.",
+                         **common, previous="M4", notes="On what you suppose [M5].", changes="Use the subsequently confirmed signature on the hypothetical.",
                          checks="Scope and effective date rechecked; original text still to be supplied.", blanks="Obtain exact signed terms.",
                          conflicts="Earlier unsigned offer remains historical; advocate reports a new signed amendment.")
     lead = Scripted(in_order(proposed(initial, **common, blanks="Confirm signatures.", conflicts="Current offer is unsigned [D1.3]."),

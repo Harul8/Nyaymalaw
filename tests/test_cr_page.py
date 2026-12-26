@@ -302,7 +302,9 @@ def test_a_matter_opens_again_whatever_law_a_later_reply_names_for_what_it_chang
     with _exercise(tmp_path) as case:
         lead = Scripted(in_order(SEARCH, hand_in("The notice was good [P1].", kind="specific request"),
                                  json.dumps(json.loads(hand_in("Then the notice was not good [M3].", kind="specific request")) |
-                                            {"projection": {"comparison": [because]}})))
+                                            {"projection": {"comparison": [because]}, "lines": [{"source": "M3", "text": "It was never served."},
+                                             # CR-40: the law was read for the earlier reply, and its line is given again.
+                                             {"source": "P1", "text": "must be in writing"}]})))
         reader = Scripted(in_order(decision("neutral"), asks(("search_the_library", {"looking_for": "sale land years"})),
                                    asks(("read_exactly", {"act": "The Periods Act", "provision": "Article 54"})), decision("full"), decision("full")),
                           identity="stand-in-review")

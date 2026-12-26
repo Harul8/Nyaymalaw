@@ -217,7 +217,7 @@ class Tools:
 
 def _put(asked: dict[str, Any], answer: dict[str, Any]) -> str:
     return (f"On the board as entry {answer['put']} of this turn, marked not yet reviewed until your reviewed reply is saved: "
-            f"{asked['words']}" + (f"\nThe words you copied are in {answer['source']}, and the entry names that." if answer.get("source") else ""))
+            f"{asked['words']}")
 
 
 def _on_the_page(asked: dict[str, Any], answer: dict[str, Any]) -> str:

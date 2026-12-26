@@ -504,6 +504,7 @@ export function ownerPanel({ ask, newRequest, Refused, retireFeedback }) {
   const OWN_CHECKS = {
     "label": "A source that NM names and was not given",
     "quotation": "Words in quotation marks that are not where NM says they are",
+    "line": "The line that a point rests on, not in the source that NM names for it",
     "translation": "NM's own translation, used without saying so",
     "secret": "A request for a password or card details",
     "issue": "An issue on the board that names no source",

@@ -373,7 +373,7 @@ class Papers(Shared):
             paper = row["id"]
             saved = self._current_paper(row, account, matter)
             if belongs(saved.get("submitted_revision") or 0):
-                papers.append({"paper": paper, "pages": saved["pages"]})
+                papers.append({"paper": paper, "pages": saved["pages"], **({"revision": saved["submitted_revision"]} if "submitted_revision" in saved else {})})
         waiting=db.execute("SELECT count(*) FROM paper_intake WHERE account=? AND matter=? AND state='waiting'",(account,matter)).fetchone()[0]
         return {"papers":papers,"gaps":self._documentary_gaps(papers),**({"waiting":waiting} if waiting else {})}
 

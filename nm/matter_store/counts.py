@@ -14,9 +14,10 @@ from typing import Any
 from nm.matter_store.cards import CHECKS, H94
 from nm.matter_store.shared import Answer, Shared
 from nm.shared import clock
+from nm.shared.cards import day_given
 from nm.shared.failures import Failure
 from nm.shared.labels import left_out
-from nm.shared.projection import can_name, date_written, dates_in
+from nm.shared.projection import can_name, dates_in
 
 #: What is kept beside an entry of NM's, by its kind: the days that were left, what the library says of the date of its law, and which courts its
 #: judgments were looked for in.
@@ -59,7 +60,7 @@ class Counts(Shared):
         named = {day for day, _ in given}
         given += [(day, purpose) for day, purpose in self._days_put(db, matter) if day not in named and gives(day)]
         left = [{"day": day, "purpose": left_out(purpose), "left": (last - made) // timedelta(days=1)}
-                for day, purpose in sorted(dict.fromkeys(given)) if (last := date_written(day))]
+                for day, purpose in sorted(dict.fromkeys(given)) if (last := day_given(day))]
         if left:
             self._keep_beside(db, matter, number, DAYS, {"on": made.isoformat(), "last_days": left})
 

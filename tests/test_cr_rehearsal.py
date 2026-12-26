@@ -39,8 +39,8 @@ STOPS = "Stop there. What do we answer her?"
 OVER = "We stop here. The statement has the rent for May going out on 20 June 2026 [M1]."
 OUTSIDE = "In the rehearsal you said that he paid the rent for May in cash on 4 June 2026 [M3]. Is that so?"
 #: A last day that is counted from what was only said in the rehearsal.
-FROM_IT = {"day": "2026-07-04", "start": {"text": "4 June 2026", "source": "M3"}, "period": {"text": "one month", "source": "M1"},
-           "purpose": "Pay the rent that she asks for"}
+FROM_IT = {"day": "2026-07-04", "start": {"text": "4 June 2026", "source": "M3", "date": "2026-06-04"},
+           "period": {"text": "one month", "source": "M1", "number": 1, "unit": "month"}, "purpose": "Pay the rent that she asks for"}
 
 
 def rehearses(words=ASKS, form="question", part=PART, projection=None, **more):
@@ -333,21 +333,27 @@ def test_16_5_a_reply_that_names_it_as_its_source_goes_to_the_reader_as_a_doubt(
     assert "[M3]" in told_of(checked.given[0], DOUBTED) and f"This {SAID_IN_REHEARSAL}." in told_of(checked.given[0], DOUBTED)
 
 
+def month_from(source):
+    """The lead has NM count one month from 4 June 2026, as from this message."""
+    month = dict(source="M1", text="one month")
+    return asks(("calculate_window", dict(trigger=dict(source=source, text="4 June 2026", date="2026-06-04"), last=month | dict(number=1, unit="month"), rule=month,
+                                          include_trigger="no", excluded=[], shift="no", closed=[])))
+
+
 @pytest.mark.parametrize("named", ["M3", "M1"])
 def test_16_5_a_calculation_can_try_what_was_said_there_and_says_where_it_comes_from(named):
     turn = followed()
-    day, month = dict(source=named, text="4 June 2026"), dict(source="M1", text="one month")
-    count = asks(("calculate_window", dict(trigger=day, last=month, rule=month, include_trigger="no", excluded=[], shift="no", closed=[])))
-    checked = goes(turn, STOPS, count, handed("On that footing the month ends on 4 July 2026 [C1]."), read=passes())
+    # Named as from another message, it is looked for in all that NM has, and the lead is told where the words are (CR-40).
+    checked = goes(turn, STOPS, *([month_from("M1")] if named == "M1" else []), month_from("M3"), handed("On that footing the month ends on 4 July 2026 [C1]."),
+                   read=passes())
+    assert ("are not in M1. They are in M3. Name the one that you mean" in told(turn)) is (named == "M1")
     assert "4 June 2026 [M3], which was said in a rehearsal" in told(turn)
     assert "4 June 2026 [M3], which was said in a rehearsal" in told_of(checked.given[0], DOUBTED)
 
 
 def test_16_5_a_calculation_from_the_message_that_nm_works_on_says_that_it_may_have_been_said_there():
     turn = rehearsed()
-    day, month = dict(source="M3", text="4 June 2026"), dict(source="M1", text="one month")
-    count = asks(("calculate_window", dict(trigger=day, last=month, rule=month, include_trigger="no", excluded=[], shift="no", closed=[])))
-    goes(turn, ANSWER, count, rehearses("On that footing the month ended on 4 July 2026 [C1].", form="short answer", holds=["a time limit"]), read=passes())
+    goes(turn, ANSWER, month_from("M3"), rehearses("On that footing the month ended on 4 July 2026 [C1].", form="short answer", holds=["a time limit"]), read=passes())
     assert "4 June 2026 [M3], which may have been said in a rehearsal" in told(turn)
 
 

@@ -61,7 +61,8 @@ def test_s14_t30_m10_checked_issue_versions_and_natural_answer(tmp_path):
     cleared = {"stage": "", "urgent": "", "next": "", "missing": ""}
     with _exercise(tmp_path, (document,)) as case:
         lead = Scripted(in_order(_with_projection(question, first, form="question"),
-                                 hand_in("I will use initials in future correspondence. The forum question remains."),
+                                 # CR-40: asked once where this comes from, the lead hands it in again as it is.
+                                 *[hand_in("I will use initials in future correspondence. The forum question remains.")] * 2,
                                  _with_projection(latest, revised),
                                  _with_projection("The advocate has withdrawn the provisional planning items for fresh consideration [M7].",
                                                   cleared)))
@@ -196,8 +197,8 @@ def test_s14_dr018_last_days_that_hold_show_with_their_working(tmp_path, width, 
     initial = ("I act for the receiving desk. When was the contractual reply due? The courier sheet records 5 April 2026. "
                "The contract asks for a reply within ten days of receipt.")
     named = {"issues": [{"name": "Reply period", "state": "current", "priority": 1, "standing": "The courier records 5 April [D1.2].",
-                         "last_days": [{"day": "2026-04-15", "start": {"text": "5 April 2026", "source": "M1"},
-                                        "period": {"text": "ten days", "source": "M1"}, "purpose": "Send the contractual reply"}]}],
+                         "last_days": [{"day": "2026-04-15", "start": {"text": "5 April 2026", "source": "M1", "date": "2026-04-05"},
+                                        "period": {"text": "ten days", "source": "M1", "number": 10, "unit": "day"}, "purpose": "Send the contractual reply"}]}],
              "last_days": []}
     none_holds = {"issues": [{"label": "X1", "state": "current", "priority": 1,
                               "standing": "Receipt is disputed between the courier [D1.2] and your register [M3].", "last_days": []}]}
@@ -228,7 +229,7 @@ def test_s14_dr018_last_days_that_hold_show_with_their_working(tmp_path, width, 
             expect(days).to_contain_text("Reply period")
             expect(days).to_contain_text("Passed")
             assert not re.search(r"\[[MPJCDX]\d", board.inner_text()), "no label is shown on the board"
-            expect(days).to_contain_text("Ten days counted from 5 April 2026, that day itself left out")
+            expect(days).to_contain_text("Ten days counted from 5 April 2026, that day itself left out (5 April 2026 + 10 days)")
             period = days.get_by_role("button", name="Where the period is written")
             period.click()
             expect(page.locator("#reading")).to_contain_text("within ten days of receipt")
@@ -263,6 +264,49 @@ def test_an_issue_standing_that_names_labels_without_brackets_is_left_to_the_rea
         turn, reader = Turn(in_order(handed_in), words="The builder says the delay was force majeure. Advise."), reviewed(decision("full"))
         assert run(turn, reader)["entry"] == "M2" and len(turn.model.given) == 1
         assert ("cites no paper, message or law in square brackets" in json.dumps(reader.given[0]["material"], ensure_ascii=False)) == doubted
+
+
+def _issue_again(**given):
+    """Two messages: the first reply puts an issue on the board, and the second takes it up again with what is given. What the lead and the reader were
+    given at the second, and the board after it."""
+    from tests.engine.test_lead import Turn
+    from tests.test_s21_drafts import next_turn, reviewed, run
+    issue = {"name": "Refund of the deposit", "state": "current", "priority": 1, "standing": "The landlord keeps it [M1].", "last_days": []}
+    later = {**{key: value for key, value in issue.items() if key != "name"}, "standing": "He has offered half [M3].", **given}
+    turn = Turn(in_order(_with_projection("He has to return it [M1].", {"issues": [issue]}),
+                         *[_with_projection("Half is not enough [M3].", {"issues": [later]})] * 2, hand_in("Half is not enough [M3].", form="short answer")),
+                words="My landlord keeps the deposit.")
+    reader = reviewed(*[decision("neutral")] * 5)
+    assert run(turn, reader)["entry"] == "M2"
+    next_turn(turn, "He now offers half of it.")
+    assert run(turn, reader)["entry"] == "M4"
+    return turn, reader, [one for one in turn.store.disputes(account=turn.account, matter=turn.matter)["disputes"] if one["state"] != "proposed"]
+
+
+@pytest.mark.parametrize("given", [{"label": "X1", "name": "Refund of the deposit"}, {"label": "X1", "name": "The deposit"}, {"label": "X1"}, {"label": "X1", "name": None}])
+def test_an_issue_given_by_its_label_keeps_the_name_on_the_board(given):
+    """R3a and R3c. Real run of 26 December 2026: an issue handed in with its label and its name was refused. Handed in with the label alone, it had the
+    independent reader ask for the name back, and in the end the whole board was left out of a reply."""
+    turn, reader, board = _issue_again(**given)
+    assert len(turn.model.given) == 2
+    assert [(one["label"], one["name"], one["standing"]) for one in board] == [("X1", "Refund of the deposit", "He has offered half [M3].")]
+    shown = next(one for one in reader.given[-1]["material"] if one.startswith("Proposed checked matter board"))
+    assert '"label": "X1"' in shown and '"name": "Refund of the deposit"' in shown and "The deposit" not in shown
+
+
+@pytest.mark.parametrize("given, why", [({}, "a name where it is new"), ({"label": "X7"}, "names an issue already on the board")])
+def test_an_issue_with_neither_or_with_a_label_that_the_board_does_not_have_is_told_to_the_lead(given, why):
+    """R3b."""
+    turn, _, board = _issue_again(**given)
+    assert len(turn.model.given) > 2 and why in json.dumps(turn.model.given[2], ensure_ascii=False)
+    assert [(one["label"], one["name"], one["standing"]) for one in board] == [("X1", "Refund of the deposit", "The landlord keeps it [M1].")]
+
+
+def test_an_issue_with_a_name_and_a_label_that_the_board_does_not_have_is_a_new_one_under_that_name():
+    """R3b as it was joined with step 2: NM gives the labels, so such a label was only guessed ahead (real run of 25 December 2026)."""
+    turn, _, board = _issue_again(label="X7", name="Another")
+    assert len(turn.model.given) == 2
+    assert [(one["label"], one["name"]) for one in board] == [("X1", "Refund of the deposit"), ("X2", "Another")]
 
 
 def test_a_comparison_with_no_earlier_reply_changes_nothing_and_one_with_a_wrong_name_is_told_to_the_lead():

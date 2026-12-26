@@ -481,7 +481,8 @@ def test_an_assurance_on_supplied_law_counts_only_while_it_is_the_last_word_on_i
 
         def relies(label, answer=None):
             links = [{"question": "M2", "answer": answer}] if answer else []
-            return json.dumps(json.loads(hand_in(f'It says to "preserve the original register" [{label}].')) | {"projection": {"resolutions": links}})
+            return json.dumps(json.loads(hand_in(f'It says to "preserve the original register" [{label}].')) | {
+                "projection": {"resolutions": links}, "lines": [{"source": label, "text": "preserve the original register"}]})
 
         def takes_it_back(call, before=[]):
             before or before.append(sends("No. I take that back.", 8, "M2"))

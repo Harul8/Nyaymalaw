@@ -9,7 +9,7 @@ from typing import Any
 from nm.matter_store.cards import CERTAIN
 from nm.shared.failures import Failure
 from nm.shared.labels import read
-from nm.shared.wording import writes
+from nm.shared.wording import Wording, from_pages, says, wordings, writes
 
 #: What NM itself said is no original.
 OWN = ("NM's reply", "NM's question")
@@ -22,10 +22,13 @@ class Traced:
     elsewhere: tuple[str, ...] = ()
     #: Whether they stand together in none of it, and can begin in one page or paragraph and go on in the next.
     runs_over: bool = False
-    #: Whether code can be sure that they are in nothing NM has: what was named for them is typed, and can be compared word for word.
+    #: Whether code can be sure that they are in nothing NM has: what was named for them is typed, and can be compared word for word, or there is no
+    #: word in them.
     missing: bool = False
     #: The message that writes them, where only what was said in a rehearsal does (CR-16).
     rehearsed: str | None = None
+    #: The words after which they leave something out, where all of them stand in a typed source named for them, but not together.
+    leaves_out: str | None = None
 
 
 class Sources:
@@ -82,7 +85,7 @@ class Sources:
         others = self._store.where_written(**self._matter, texts=lost) if lost else {"found": (), "runs_over": ()}
         others = zip(others["found"], others["runs_over"], strict=True)
         traced = []
-        for (_, named), found in zip(wanted, there, strict=True):
+        for (text, named), found in zip(wanted, there, strict=True):
             written, over = ((), False) if found else next(others)
             nowhere = not (found or written or over)
             said = [label for label in written if originals and self.in_rehearsal(label) == CERTAIN]
@@ -90,11 +93,17 @@ class Sources:
             # A page whose reading is uncertain can still be the one that writes them.
             found = found or next((label for label in named if label in written), None)
             real = [label for label in named if self[label]]
-            traced.append(Traced(found, () if found else tuple(written), over, nowhere and bool(real) and all(map(self.is_typed, real)),
-                                 said[0] if said and not written else None))
+            traced.append(Traced(found, () if found else tuple(written), over,
+                                 nowhere and (not says(text) or (bool(real) and all(map(self.is_typed, real)))),
+                                 next((label for label in named if label in said), said[0]) if said and not written else None,
+                                 None if found else self._left_out(real, text)))
         return traced
+
+    def _left_out(self, labels: list[str], text: str) -> str | None:
+        every = (Wording(one, printed=from_pages(label)).leaves_out(text) for label in labels if self.is_typed(label) for one in wordings(self[label]))
+        return next(filter(None, every), None)
 
     def _holds(self, label: str, text: str, originals: bool) -> bool:
         found = self[label]
         return (bool(found) and not found.get("unavailable") and not (originals and (found["points_to"] in OWN or self.in_rehearsal(label) == CERTAIN))
-                and writes(found, text))
+                and writes(found, text, printed=from_pages(label)))

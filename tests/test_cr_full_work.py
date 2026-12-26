@@ -176,10 +176,14 @@ def test_the_notes_to_the_lead_say_what_the_advocate_has_and_what_they_do_not():
     assert "They see neither it nor anything" not in told(turn)
 
 
-def test_what_code_can_no_longer_confirm_in_what_was_shown_goes_to_the_reader():
-    turn, checked = Turn(in_order(shows('He is said to owe "five months of rent" to her [M1].'), full()), words=SAID), reader(SEARCH, OPEN, decision("full"))
-    assert _run(turn, checked)["entry"] == "M3"
-    assert "Shown while NM worked [M2]" in "\n".join(checked.given[0]["material"])
+def test_what_code_doubts_in_what_was_shown_goes_to_the_reader():
+    """What NM itself said earlier is no evidence of a fact, and it is shown here as one."""
+    turn = Turn(in_order(full()), words=SAID)
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    follow(turn, "Go on.", shows("He is said to owe rent to her [M2]."), full())
+    checked = reader(*passes())
+    assert _run(turn, checked)["entry"] == "M5"
+    assert "Shown while NM worked [M4]: [M2]" in "\n".join(checked.given[0]["material"])
 
 
 # ------------------------------------------------------------------------------------------------------- CR-08, questions while NM works ---
@@ -682,8 +686,8 @@ def test_what_cannot_be_kept_as_it_was_given_is_told_and_nothing_is_refused_for_
 
 def test_d4_an_entry_whose_question_was_answered_or_whose_count_is_out_of_date_is_marked():
     days = dict(source="M1", text="fifteen days")
-    count = asks(("calculate_window", dict(trigger=dict(source="M1", text="20 November 2026"), last=days, rule=days, include_trigger="no", excluded=[],
-                                           shift="no", closed=[])))
+    count = asks(("calculate_window", dict(trigger=dict(source="M1", text="20 November 2026", date="2026-11-20"), last=days | dict(number=15, unit="day"), rule=days,
+                                           include_trigger="no", excluded=[], shift="no", closed=[])))
     turn = Turn(in_order(shows(UNDERSTOOD, WHEN), count, keeps(note("Asked when it came.", "M3", kind="a question"), note("He had until 5 December.", "C1"),
                                                                note("The notice gave him fifteen days.", "M1")), full()),
                 words=SAID + " On 20 November 2026 she gave him fifteen days to leave.")

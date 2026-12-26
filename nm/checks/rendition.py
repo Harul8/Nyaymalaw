@@ -252,7 +252,7 @@ class RenditionCheck:
         expected = (caution+"\n" if caution else "")+visible_text(text)
         try:
             ordinary = _SET_APART.sub(_blank, _WITHHELD.sub(_blank, text.translate(_MARKS)))
-            ordinary = _without(ordinary, _in_marks(ordinary)[0])
+            ordinary = _without(ordinary, _in_marks(ordinary))
             if not review or not nothing_lost(text) or _SECRET_REQUEST.search(ordinary) or _EXTERNAL.search(text) or not clear_projection(
                     json.loads(protection) if protection else [], expected, "draft.docx" if format == "word" else "reply.pdf"):
                 raise ValueError("unsafe projection")

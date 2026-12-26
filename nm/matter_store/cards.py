@@ -9,7 +9,7 @@ from nm.authority_sources.cards import ADMISSION_FIELDS, ADMISSION_RESULT, SUPPL
 from nm.shared.folder_style import PURPOSES, STYLE
 from nm.shared.feedback import FEEDBACK_PROJECTION
 from nm.shared.projection import CHECKS_LEFT, OBJECTION, OBJECTIONS
-from nm.shared.cards import (Card, Task, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
+from nm.shared.cards import (Card, Task, a_day, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
                              required, step_name, whole_number, words, written_as, yes_or_no)
 
 #: What every card here can answer with (part-05, section 2.1, point 6).
@@ -141,7 +141,8 @@ PAPER_PAGE = group(
                             "what NM had read here before it looked at the original again")
 )
 PAPER_PAGES = Task("Open the original cleared evaluator pages.", {"account": _account, "matter": _matter},
-                   {"papers": required(many(group(paper=_paper, pages=required(many(PAPER_PAGE), "ordered pages and intervals"))), "cleared papers"),
+                   {"papers": required(many(group(paper=_paper, pages=required(many(PAPER_PAGE), "ordered pages and intervals"),
+                                                revision=optional(whole_number(1), "the advocate's message that brought it"))), "cleared papers"),
                     "gaps": required(many(group(anchor=required(label("D"), "where mentioned"),
                         reference=required(words(), "possible missing reference"))), "suspected gaps to confirm"),"waiting":optional(whole_number(),"cleared papers awaiting an instruction")})
 PAPER_FAILURES = ("upload.unchecked", "upload.malware", "paper.kind_not_read", "paper.unreadable_now")
@@ -250,13 +251,14 @@ H23 = Card(
          "step": required(step_name(), "the current calculation step"),
          "expected_revision": required(whole_number(), "the source revision used"),
          "trace": required(words(), "the verified arithmetic trace"),
+         "rests_on": optional(many(label("C")), "each earlier calculation whose result it starts from"),
      }, gives={"label": required(label("C"), "calculation reference"), "words": required(words(), "trace")}),
      "calculation_current": Task("Verify the current lead was actually shown the exact arithmetic.", takes={
          "account": _account, "matter": _matter, "turn": _turn,
          "revision": required(whole_number(), "current inbox revision"),
          "label": required(label("C"), "calculation reference"),
      }, gives={"current": required(yes_or_no(), "this lead actually inspected the current calculation")})},
-    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=8)
+    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=9)
 
 H45 = Card(
     "H45", "Save a translation rereading", "matter store", "paper reader and runner",
@@ -723,14 +725,21 @@ STANDING_STATUS = group(state=required(one_of("none","current","pending","comple
     notice=optional(words(), "checked side notice or pending reason"),export_ready=optional(yes_or_no(),"current separately checked comparison file"))
 
 # DR-018, as the owner revised it on 21 December 2026: the lead names each last day that still holds, with the date it counts from and
-# the period, each copied exactly from its source. Code reads both and counts again (CR-06: nm/checks/reply.py).
-_QUOTED = lambda means: group(text=required(words(), means + ", copied exactly as the source writes it"),
-                              source=required(label("M", "D", "P", "J", "S"), "the source that says so, cited in the response too"))
-LAST_DAY = group(day=required(written_as("a date written YYYY-MM-DD", r"\d{4}-\d{2}-\d{2}"), "the last day"),
-                 start=optional(_QUOTED("the date the period counts from"), "where the date it counts from is written"),
+# the period, each copied exactly from its source. CR-40 (the owner, 25 December 2026): what these words mean, the day and the length of time,
+# the lead gives beside them. Code looks whether the words are in that source, reads nothing out of them, and counts again.
+_QUOTED = lambda means: dict(text=required(words(), means + ", copied exactly as the source writes it"),
+                             source=required(label("M", "D", "P", "J", "S"), "the source that says so, cited in the response too"))
+LAST_DAY = group(day=required(a_day(), "the last day, written YYYY-MM-DD"),
+                 start=optional(group(**_QUOTED("the date the period counts from"),
+                                      date=required(a_day(), "the date that those words mean, written YYYY-MM-DD. Where they leave part of it out, as "
+                                                             "'the 17th' does, work out from the whole matter which day is meant")),
+                                "where the date it counts from is written"),
                  after=optional(whole_number(1), "instead of start: the earlier entry in this same list, counted from 1, whose last day "
                                                  "the period follows; it then counts from the day after that last day"),
-                 period=required(_QUOTED("the period, such as fifteen days or one month"), "where the period is written"),
+                 period=required(group(**_QUOTED("the period, such as fifteen days or one month"),
+                                       number=required(whole_number(1), "how many, as those words say"),
+                                       unit=required(one_of("day", "week", "month", "year"), "of what, as those words say")),
+                                 "where the period is written"),
                  purpose=required(words(), "what the last day is for, plainly, without labels"))
 
 CHECKED_PROJECTION = optional(group(
@@ -743,7 +752,8 @@ CHECKED_PROJECTION = optional(group(
     folder_uses=optional(many(FOLDER_USE), "presentation items actually applied or considered and departures"),
     issues=optional(many(group(
         label=optional(label("X"), "existing issue identity"),
-        name=optional(words(), "new issue name, only for a new current issue: the one that your account of the issues has for it, where it has one"),
+        name=optional(words(), "new issue name, only for a new current issue: the one that your account of the issues has for it, where it has one; one "
+                               "already on the board keeps its own"),
         state=required(one_of("current", "removed"), "open or settled issue"),
         priority=required(whole_number(1), "priority, 1 is highest"),
         standing=required(words(), "current standing, relevant gaps and actual source citations"),
@@ -767,7 +777,7 @@ CHECKED_PROJECTION = optional(group(
 ), "optional draft and changes to the matter board, assessed with the exact response")
 
 # CR-19: NM counts how often each of its own checks objected and what became of it. It holds no words of a matter.
-CHECKS = ("label", "quotation", "translation", "secret", "issue", "last day", "count", "provision", "date", "rehearsal")
+CHECKS = ("label", "quotation", "line", "translation", "secret", "issue", "last day", "count", "provision", "date", "rehearsal")
 #: The lead then changed the point; the independent reading found its place, so that the check was wrong; it stayed as it was; or NM would not show
 #: it, or put it on the board, until it was changed.
 CHANGED, FOUND, STAYED, HELD_BACK = "changed", "found", "stayed", "held back"
@@ -1107,14 +1117,13 @@ H90 = Card(
                "instead_of": optional(whole_number(1), "the place of an earlier entry of this turn's that this one corrects and replaces; "
                                                        "leave it out for a new entry")},
         gives={"put": optional(whole_number(1), "the entry's place among this turn's entries; none where nothing was put up"),
-               "source": optional(label("M", "D", "P", "J", "S"), "the source that writes the words, where it is not the one named (CR-06)"),
                "wrong": optional(words(), "what code is certain is wrong with it, for which nothing was put up"),
                "checks": optional(many(group(check=required(one_of(*CHECKS), "which check"), about=required(words(), "the words it is about"))),
                                   "each check that objected (CR-19)")}),
      "notes_on_board": Task("This turn's entries put on the board that no independent reading has settled yet, for the next one.",
         takes={"account": _account, "turn": _turn},
         gives={"notes": required(many(BOARD_NOTE), "in the order they were put")})},
-    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=6)
+    failures=ALWAYS, side_effects="An entry on the board, marked not yet reviewed", bound=1, version=7)
 
 
 # CR-07 and CR-08 (the owner's word, 24 December 2026): on full work the advocate sees at once what NM has understood, and is asked what only

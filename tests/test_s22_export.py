@@ -374,7 +374,8 @@ def test_s22_browser_downloads_actual_inspected_file(tmp_path,width,height,matte
         if matter=="M5":
             lead=Scripted(in_order(proposed(text,document="Client update",audience="Client",notes="Private check: Copper Vale, Witness Q.")))
         else:
-            lead=Scripted(in_order(hand_in(text)))
+            # Only a draft can be downloaded (the owner, 23 December 2026), so the translation is one.
+            lead=Scripted(in_order(proposed(text,document="Translation",audience="Client",notes="Check the translation before use.")))
         reader=reviewed(decision("full"))
         runner=Runner(case.store,_engine(case.store,lead,reader),wait=0)
         with _served(case.accounts,case.kept,case.store) as address, sync_playwright() as play, play.chromium.launch() as browser:

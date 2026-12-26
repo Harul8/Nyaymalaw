@@ -512,7 +512,9 @@ def test_a_comparison_with_a_new_library_brings_back_nothing_that_nms_own_later_
     assert job["scope"] == ["M2", "M3"] and [(one["entry"], one["state"]) for one in turn.store.standing_status(**scope)["standing"]["points"]] == [("M2", "changed")]
     hold = claim(turn.store, turn.account, job["work"])
     same = [{"entry": one, "state": "unchanged", "reason": f"The law leaves it as it was [{law}].", "action": "None.", "priority": 1} for one in job["scope"]]
-    compared = engine(turn.store, Scripted(in_order(ISSUE, EXACT, compare(same))), reader(ISSUE, EXACT, decision("full")), library)
+    line = {"P1": "A notice ending a lease must be in writing", "P3": "A notice ending a lease may now be made electronically"}[law]
+    given = json.dumps(json.loads(compare(same)) | {"lines": [{"source": "P3", "text": NEW["words"]}, {"source": law, "text": line}]})
+    compared = engine(turn.store, Scripted(in_order(ISSUE, EXACT, given)), reader(ISSUE, EXACT, decision("full")), library)
     if law == "P1":
         with pytest.raises(Failure) as refused:
             compared.run_turn(**scope, turn=job["work"], hold=hold)
@@ -531,7 +533,9 @@ def test_a_matter_opens_whatever_law_a_later_reply_names_for_what_it_changes():
     because = {"entry": "M2", "state": "changed", "reason": "It took the notice as served, and the Act asks for writing [P1].", "action": "Serve it.", "priority": 1}
     turn = Turn(in_order(SEARCH, OPEN, full("The notice was good [P1].")), words=SAID)
     assert _run(turn, reader(*passes()))["entry"] == "M2"
-    follow(turn, "It was never served.", full("Then the notice was not good [M3].", projection={"comparison": [because]}))
+    # The law was read for the earlier reply, and its line is given again (CR-40).
+    lines = [{"source": "M3", "text": "It was never served."}, {"source": "P1", "text": "must be in writing"}]
+    follow(turn, "It was never served.", full("Then the notice was not good [M3].", projection={"comparison": [because]}, lines=lines))
     other = asks(("search_the_library", {"looking_for": "sale land years"})), asks(("read_exactly", {"act": "The Periods Act", "provision": "Article 54"}))
     assert _run(turn, reader(*other, decision("full"), decision("full")))["entry"] == "M4"
     point, = turn.store.standing_status(account=turn.account, matter=turn.matter)["standing"]["points"]
@@ -689,17 +693,19 @@ def test_a_label_guessed_ahead_means_the_same_issue_until_the_board_has_it(stops
     assert _issues(turn) == [("X1", ENDED), ("X2", RENT)]
 
 
-def test_a_label_with_the_boards_own_name_beside_it_is_that_issue_and_with_another_name_it_is_sent_back():
+def test_a_label_that_the_board_has_is_that_issue_whatever_name_stands_beside_it():
     turn = Turn(in_order(full(projection={"issues": [issue(ENDED)]})), words=SAID)
     assert _run(turn, reader(*passes()))["entry"] == "M2"
     both = {**issue(ENDED), "label": "X1", "standing": "He had fifteen days [M1]."}
     follow(turn, "And now?", full(SECOND, projection={"issues": [both]}))
     assert _run(turn, reader(*passes()))["entry"] == "M4" and len(turn.model.given) == 1
     assert _issues(turn) == [("X1", ENDED)] and _board(turn)["issues"][0]["standing"].startswith("He had fifteen days")
-    # Which of the two it means, code cannot know.
-    follow(turn, "And the rent?", full(SECOND, projection={"issues": [both | {"name": RENT}]}), full(SECOND, projection={"issues": [issue(RENT)]}))
-    assert _run(turn, reader(*passes()))["entry"] == "M6" and len(turn.model.given) == 2
-    assert "not both or neither" in told(turn) and _issues(turn) == [("X1", ENDED), ("X2", RENT)]
+    # Which of the two it means, code cannot know. The board's own name stands, and the reader sees it (CR-40).
+    follow(turn, "And the rent?", full(SECOND, projection={"issues": [both | {"name": RENT}]}))
+    checked = reader(*passes())
+    assert _run(turn, checked)["entry"] == "M6" and len(turn.model.given) == 1 and _issues(turn) == [("X1", ENDED)]
+    board = next(one for one in checked.given[0]["material"] if one.startswith("Proposed checked matter board"))
+    assert f'"name": "{ENDED}"' in board and RENT not in board
 
 
 def test_the_reader_is_told_that_what_the_lead_leaves_as_it_is_stays():

@@ -63,11 +63,15 @@ def compared_page(kept: str, seen: list[dict[str, str]], fresh: str | None = Non
     better = fresh if fresh is not None and _apart(fresh, seen) < apart else None
     now = kept if better is None else better
     known = {part for text in (now, *elsewhere) for part in _parts(text)}
+    # Where the first reading is kept, the look has still to bear it out against the fresh one. A place that the look left out, and that the
+    # two readings have differently, stays in doubt.
+    unsettled = [] if fresh is None or better is not None else [one for one in _changed(kept, fresh) if _apart(one.alone, seen) <= apart]
     return Settled(better, (*(f"{one['what']}: {one['words']} or {one['other']}" for one in seen if one["other"].strip()),
                             *(f"{one['what']}: {one['words']}" for one in _missing(now, seen, broadly=True) if not one["other"].strip()),
                             # The look bears a change out where the first reading, with that change alone, comes closer to it.
                             *(either(*one.shown) for one in _changed(kept, now)
-                              if _apart(one.alone, seen) >= apart or _written_so(one.gone - one.new, one.new - one.gone, known))))
+                              if _apart(one.alone, seen) >= apart or _written_so(one.gone - one.new, one.new - one.gone, known)),
+                            *(either(*one.shown) for one in unsettled)))
 
 
 def as_typed(reading: str, typed: str) -> str | None:

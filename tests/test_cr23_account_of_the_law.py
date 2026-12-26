@@ -7,6 +7,7 @@ import pytest
 from standins.gateway import asks, hand_in, in_order, reads_on
 from tests.engine.test_cr23_read_before_relying import ARGUED, HELD, JUDGED, RIGHT, WHOLE
 from tests.engine.test_lead import SEARCH, Turn
+from tests.test_cr40_source_lines import rests
 from tests.test_cr_full_work import ENDED, SAID, account, follow, full, keeps, kept_by, note, passes, reader, told, view
 from tests.test_s11_review import _engine
 from standins.library import LibraryStandIn
@@ -90,7 +91,8 @@ def test_23_4_it_goes_by_the_one_comparison_that_nm_has(exact, kept_by):
 def test_23_5_a_wrong_line_stands_beside_the_judgments_own_words_and_is_put_right():
     turn = Turn(in_order(asks(SEARCH, WHOLE), keeps(point(law(own_reading=PLANTED))), full()), words=SAID)
     work(turn)
-    follow(turn, "Does a notice by email count?", keeps(point(law(), entry=1)), hand_in(RIGHT))
+    # The words that its account has of the judgment are the line that the lead gives with it (CR-40).
+    follow(turn, "Does a notice by email count?", keeps(point(law(), entry=1)), rests(RIGHT, ("J1.17", EXACT)))
     work(turn)
     shown = view(turn)
     assert shown.index(f'[J1.17] says: "{EXACT}"') < shown.index(f"which never stands in for its words: {PLANTED}")
@@ -103,7 +105,7 @@ def test_23_5_a_wrong_line_stands_beside_the_judgments_own_words_and_is_put_righ
 def test_23_6_the_reader_is_given_neither_the_words_that_the_account_keeps_nor_the_line():
     turn = Turn(in_order(asks(SEARCH, WHOLE), keeps(point(law(own_reading=PLANTED))), full()), words=SAID)
     first = work(turn)
-    follow(turn, "Does a notice by email count?", hand_in(RIGHT))
+    follow(turn, "Does a notice by email count?", rests(RIGHT, ("J1.17", EXACT)))
     second = work(turn)
     assert PLANTED in view(turn)
     for call in (*first.given, *second.given):

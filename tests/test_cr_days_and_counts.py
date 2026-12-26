@@ -21,7 +21,8 @@ from tests.engine.test_lead import GOOD, SEARCH, WRONG, Turn
 from tests.recent_work import close_board, open_board
 from tests.registered import browser_private_headers, register
 from tests.test_cr06_checks import handed, last, reader
-from tests.test_cr_full_work import kept_by, shows
+from tests.test_cr40_source_lines import rests
+from tests.test_cr_full_work import kept_by, shows, told
 from tests.test_cr_page import LINED, TINTED, _parts, _served_live
 from tests.test_cr_shown_first import first
 from tests.test_s2_invariants import _screenshot
@@ -36,7 +37,9 @@ from tests.test_s35_intake import _exercise
 
 __all__ = ["kept_by"]
 WORDS = "The notice came on 10 December 2026 and gives us fifteen days. What is the last day to answer it?"
-START, PERIOD = {"text": "10 December 2026", "source": "M1"}, {"text": "fifteen days", "source": "M1"}
+#: With the words of a date and of a length of time the lead says what they mean, and code counts with that (CR-40).
+START, FIFTEEN = {"text": "10 December 2026", "source": "M1", "date": "2026-12-10"}, {"text": "fifteen days", "source": "M1"}
+PERIOD = FIFTEEN | {"number": 15, "unit": "day"}
 ANSWER_IT = {"day": "2026-12-25", "start": START, "period": PERIOD, "purpose": "Answer the notice"}
 UNTIL = "You have until 25 December 2026 to answer it [M1]."
 
@@ -97,7 +100,7 @@ def test_19_4_a_last_day_that_is_that_day_or_has_passed_is_counted_as_well(day, 
 
 def test_19_1_a_later_reply_that_writes_the_date_of_a_last_day_nm_has_carries_its_count_and_another_date_has_none():
     issue = {"name": "The rent", "state": "current", "priority": 1, "standing": "It is claimed [M1].", "last_days": [
-        ANSWER_IT | {"day": "2027-01-10", "period": {"text": "one month", "source": "M1"}, "purpose": "Pay the rent"}]}
+        ANSWER_IT | {"day": "2027-01-10", "period": {"text": "one month", "source": "M1", "number": 1, "unit": "month"}, "purpose": "Pay the rent"}]}
     with on("2026-12-14"):
         turn = Turn(in_order(handed(UNTIL, last_days=[ANSWER_IT], issues=[issue])), words=WORDS + " It gives one month to pay the rent.")
         assert run(turn, reader(decision("neutral")))["entry"] == "M2"
@@ -109,7 +112,7 @@ def test_19_1_a_later_reply_that_writes_the_date_of_a_last_day_nm_has_carries_it
 
 
 def test_19_1_a_last_day_that_the_lead_put_on_the_board_while_it_worked_is_counted_once_the_reply_gives_it():
-    put = asks(("put_on_board", {"kind": "last day", "words": "Answer the notice", "quote": PERIOD, "last_day": {name: ANSWER_IT[name] for name in (
+    put = asks(("put_on_board", {"kind": "last day", "words": "Answer the notice", "quote": FIFTEEN, "last_day": {name: ANSWER_IT[name] for name in (
         "day", "start", "period", "purpose")}, "instead_of": None}))
     with on("2026-12-14"):
         turn = Turn(in_order(put, handed(UNTIL)), words=WORDS)
@@ -126,10 +129,20 @@ def test_19_1_a_last_day_that_no_longer_holds_is_not_counted():
         assert run(turn, reader(decision("neutral")))["entry"] == "M4" and "days_left" not in last(turn)
 
 
-def test_19_14_no_number_is_given_for_a_day_that_is_none():
+def test_19_14_no_number_is_given_for_a_day_that_is_none(kept):
+    """The lead cannot hand one in any more: it is asked for a real day (CR-40). A board from before can have one."""
     with on("2026-12-14"):
-        turn = Turn(in_order(handed("Answer it before the time runs out [M1].", last_days=[ANSWER_IT | {"day": "2026-02-31"}])), words=WORDS)
-        assert run(turn, reader(decision("neutral")))["entry"] == "M2"
+        none = handed("Answer it before the time runs out [M1].", last_days=[ANSWER_IT | {"day": "2026-02-31"}])
+        turn = Turn(in_order(none, handed(UNTIL, last_days=[ANSWER_IT])), words=WORDS)
+        assert run(turn, reader(decision("neutral")))["entry"] == "M2" and _board(turn)["last_days"][0]["day"] == "2026-12-25"
+        assert "in day, it is not a date written YYYY-MM-DD" in told(turn)
+        place, itself = (turn.matter, "reply", 2, "projection"), kept[0]
+        with itself._database.reading() as db:
+            board = json.loads(itself._unlock(db.execute("SELECT projection FROM reply WHERE matter=? AND number=2", (turn.matter,)).fetchone()["projection"], *place))
+        board["last_days"][0]["day"] = "2026-02-31"
+        itself._database.write(lambda db: db.execute("UPDATE reply SET projection=? WHERE matter=? AND number=2", (itself._lock(json.dumps(board), *place), turn.matter)))
+        goes_on(turn, "By when, then?", handed("They say by 31 February 2026 [M3]."))
+        assert run(turn, reader(decision("neutral")))["entry"] == "M4"
         assert _board(turn)["last_days"][0]["day"] == "2026-02-31" and "days_left" not in last(turn)
 
 
@@ -174,7 +187,7 @@ def test_19_6_the_date_is_the_librarys_own_words_said_once_for_each_act_and_coll
 
 
 def test_19_6_law_that_only_a_last_day_is_counted_from_is_law_that_the_reply_rests_on():
-    period = {"text": "must be in writing", "source": "P1"}
+    period = PERIOD | {"text": "must be in writing", "source": "P1"}
     turn = Turn(in_order(asks(SEARCH), handed("Answer it before the time runs out [M1].", last_days=[ANSWER_IT | {"period": period}])), words=WORDS)
     assert run(turn, reader(*passes()))["entry"] == "M2" and last(turn)["law_as_of"] == [ACT]
 
@@ -190,7 +203,7 @@ def test_19_6_the_date_is_there_after_a_crash_and_for_law_that_was_read_in_an_ea
     asked = len(turn.library.asked)
     assert run(turn, checked)["entry"] == "M2" and last(turn)["law_as_of"][0] == ACT
     assert len(turn.library.asked) == asked, "what was read in this work came with its date, so nobody looks at it again"
-    goes_on(turn, "And by hand?", hand_in("By hand too, if it is in writing [P1]."))
+    goes_on(turn, "And by hand?", rests("By hand too, if it is in writing [P1].", ("P1", "must be in writing")))
     assert run(turn, reader(decision("neutral")))["entry"] == "M4" and last(turn)["law_as_of"] == [ACT]
     assert len(turn.library.asked) == asked + 1, "nobody had opened it in this turn, so NM looks at the passage itself, once"
 
@@ -199,7 +212,7 @@ def test_19_6_where_the_library_cannot_be_read_the_reply_goes_out_and_says_that_
     turn = Turn(in_order(asks(SEARCH), hand_in(GOOD)))
     assert run(turn, reader(*passes()))["entry"] == "M2"
     turn.library = type(turn.library)(turn.store, unavailable=True)
-    goes_on(turn, "And by hand?", hand_in("By hand too, if it is in writing [P1]."))
+    goes_on(turn, "And by hand?", rests("By hand too, if it is in writing [P1].", ("P1", "must be in writing")))
     assert run(turn, reader(decision("neutral")))["entry"] == "M4" and last(turn)["law_as_of"] == [{"named": ["The Leases Act, 1901"]}]
 
 
@@ -251,7 +264,15 @@ def figures(itself):
 
 
 NOT_READ = 'A notice "must be in writing" [P1].'
-DOUBTED = 'Write that it "is denied in part", as you ask [M1].'
+#: A last day that does not say what it counts from: NM's own count cannot tell whether it is right. Until CR-40 the doubt here was a quotation of which
+#: the sentence did not say plainly where it comes from. Code no longer looks at one.
+UNCOUNTED = [ANSWER_IT | {"start": None}]
+DOUBTED = handed("Answer it in time [M1].", last_days=UNCOUNTED)
+
+
+def as_handed(one):
+    """What the lead hands in, where a test may give its words alone."""
+    return one if one.startswith("{") else handed(one)
 
 
 @pytest.mark.parametrize("handed_in, checked, counted", [
@@ -259,16 +280,15 @@ DOUBTED = 'Write that it "is denied in part", as you ask [M1].'
     ((WRONG,) * 3, passes(), {("quotation", "stayed"): 1}),
     ((NOT_READ,) * 3, [LOOK, decision("neutral")], {("label", "found"): 1}),
     ((NOT_READ,) * 3, [decision("neutral")], {("label", "stayed"): 1}),
-    ((DOUBTED,), [decision("neutral")], {("quotation, in doubt", "stayed"): 1}),
-    ((DOUBTED, "Write that it is denied in part, as you ask [M1]."), [decision("neutral", "hold", objections=[FAULT]), decision("neutral")],
-     {("quotation, in doubt", "changed"): 1}),
-    ((f"{DOUBTED} {NOT_READ}", "Yes, you can [M1]."), [decision("neutral")], {("label", "changed"): 1}),
+    ((DOUBTED,), [decision("neutral")], {("count, in doubt", "stayed"): 1}),
+    ((DOUBTED, "Answer it in time [M1]."), [decision("neutral", "hold", objections=[FAULT]), decision("neutral")], {("count, in doubt", "changed"): 1}),
+    ((handed(NOT_READ, last_days=UNCOUNTED), "Yes, you can [M1]."), [decision("neutral")], {("label", "changed"): 1}),
     (("Yes, you can [M1].",), [decision("neutral")], {})],
     ids=["put right", "stayed", "the reading found it", "nobody found it", "a doubt that the reader passed", "a doubt that the reader held to",
          "a doubt that went before the reader had it", "none"])
 def test_19_7_19_8_each_objection_is_counted_once_with_what_became_of_it(kept, handed_in, checked, counted):
     searched = [asks(SEARCH, ("read_exactly", {"judgment": "K. Ramayya vs Sitamma"}))] if WRONG in handed_in else []
-    turn = Turn(in_order(*searched, *(handed(one) for one in handed_in)), words=WORDS)
+    turn = Turn(in_order(*searched, *map(as_handed, handed_in)), words=WORDS)
     assert run(turn, reader(*checked))["entry"] == "M2" and len(turn.model.given) == len(searched) + len(handed_in)
     assert figures(kept[0]) == counted
 
@@ -281,7 +301,7 @@ def test_19_7_nms_own_count_of_a_last_day_is_a_check_of_its_own(kept, day, count
 
 def test_19_7_what_goes_on_the_board_is_counted_by_the_check_that_objected(kept):
     issue = {"name": "The notice", "state": "current", "priority": 1, "standing": "Nobody knows.", "last_days": []}
-    wrong = ANSWER_IT | {"period": {"text": "fifty days", "source": "M1"}}
+    wrong = ANSWER_IT | {"period": {"text": "fifty days", "source": "M1", "number": 50, "unit": "day"}}
     turn = Turn(in_order(*[handed("Answer it [M1].", issues=[issue], last_days=[wrong])] * 3), words=WORDS)
     assert run(turn, reader(decision("neutral")))["entry"] == "M2"
     assert figures(kept[0]) == {("issue, in doubt", "stayed"): 1, ("last day", "stayed"): 1, ("count", "stayed"): 1}
@@ -291,7 +311,7 @@ def test_19_7_what_goes_on_the_board_is_counted_by_the_check_that_objected(kept)
 def test_19_7_19_8_an_objection_to_what_the_lead_would_show_or_put_up_while_it_works_is_counted_apart(kept, crash):
     """Nothing is shown there until it is changed, so that the lead changed it shows nothing."""
     entry = {"kind": "fact", "words": "The time to answer.", "quote": {"text": "fifty days", "source": "M1"}, "last_day": None, "instead_of": None}
-    late = {"kind": "last day", "words": "Answer it", "quote": PERIOD, "last_day": ANSWER_IT | {"day": "2026-12-30"}, "instead_of": None}
+    late = {"kind": "last day", "words": "Answer it", "quote": FIFTEEN, "last_day": ANSWER_IT | {"day": "2026-12-30"}, "instead_of": None}
     turn = Turn(in_order(shows("The notice of 10 December 2026 falls under section 12, and the 5 January 2027 matters [M1]."),
                          asks(("put_on_board", entry), ("put_on_board", late)), asks(("put_on_board", entry | {"words": "The time that is left."})),
                          handed("Answer it [M1].")), words=WORDS)
@@ -329,9 +349,12 @@ def test_19_8_what_the_reading_found_stays_found_when_the_lead_changes_the_words
 
 
 def test_19_8_a_reply_that_is_shown_first_counts_what_was_found_in_it(kept):
-    turn = Turn(in_order(first(DOUBTED, form="short answer")), words=WORDS)
-    assert run(turn, reader())["entry"] == "M2" and last(turn)["words"] == DOUBTED
-    assert figures(kept[0]) == {("quotation, in doubt", "stayed"): 1}
+    """It names what NM itself said before, which is no evidence of a fact."""
+    turn = Turn(in_order(handed("Answer it in time [M1].")), words=WORDS)
+    assert run(turn, reader(decision("neutral")))["entry"] == "M2" and figures(kept[0]) == {}
+    goes_on(turn, "Which notice?", first(which := "The one of 10 December 2026 [M2].", form="short answer"))
+    assert run(turn, reader())["entry"] == "M4" and last(turn)["words"] == which
+    assert figures(kept[0]) == {("label, in doubt", "stayed"): 1}
 
 
 def test_19_9_19_12_the_figures_stay_when_a_matter_goes_and_hold_no_word_of_it(kept_by, monkeypatch):
@@ -366,7 +389,7 @@ def works_on(case, handed_in, checked):
     """A matter of its own, in which the lead hands this in and the independent reader answers so."""
     sent = case.store.send(account=case.account, matter="new", words=WORDS, expected_revision=0, request=identifiers.new("request"))
     hold = case.store.claim(account=case.account, turn=sent["turn"], worker=identifiers.new("job"), seconds=120)["hold"]
-    engine = _engine(case.store, Scripted(in_order(*map(handed, handed_in))), reader(*checked))
+    engine = _engine(case.store, Scripted(in_order(*map(as_handed, handed_in))), reader(*checked))
     assert engine.run_turn(account=case.account, matter=sent["matter"], turn=sent["turn"], hold=hold)["entry"] == "M2"
 
 
@@ -377,10 +400,10 @@ def test_19_7_19_12_the_owner_alone_is_given_the_figures_of_all_matters_together
         for handed_in in ([DOUBTED], [NOT_READ] * 3, [DOUBTED]):
             works_on(case, handed_in, [decision("neutral")])
             # What was counted so far is of an earlier day now.
-            case.kept._database.write(lambda db: db.execute("UPDATE check_figure SET day='2026-12-14' WHERE named='quotation, in doubt' AND NOT EXISTS ("
+            case.kept._database.write(lambda db: db.execute("UPDATE check_figure SET day='2026-12-14' WHERE named='count, in doubt' AND NOT EXISTS ("
                                                             "SELECT 1 FROM check_figure WHERE day='2026-12-14')"))
         assert case.store.check_figures(**proven) == {"since": "2026-12-14", "figures": [
-            {"check": "label", "certain": True, "outcome": "stayed", "times": 1}, {"check": "quotation", "certain": False, "outcome": "stayed", "times": 2}]}
+            {"check": "label", "certain": True, "outcome": "stayed", "times": 1}, {"check": "count", "certain": False, "outcome": "stayed", "times": 2}]}
         for wrong in (proven | {"proof": "a" * 64}, proven | {"owner_view": "b" * 64}):
             with pytest.raises(Failure):
                 case.store.check_figures(**wrong)
@@ -392,7 +415,7 @@ def test_19_7_each_check_that_can_object_has_its_name_on_the_owners_page():
 
 
 def test_19_12_a_store_that_knows_no_owner_gives_the_figures_to_nobody():
-    turn = Turn(in_order(handed(DOUBTED)), words=WORDS)
+    turn = Turn(in_order(DOUBTED), words=WORDS)
     with pytest.raises(Failure, match="access.not_yours"):
         turn.store.check_figures(proof="a" * 64, owner_view="b" * 64)
 
@@ -414,8 +437,8 @@ def test_19_1_to_19_6_a_reply_keeps_its_count_and_the_boards_goes_on_with_indias
                                               "five days": "Hand over the keys", "fifteen days": "Answer the notice"}
     days = dict(zip(given, [came + timedelta(days=number) for number in (1, 3, 4, 5, 15)], strict=True))
     said = f"The notice came on {written(came)}. It gives one day to object, three days, four days, five days and fifteen days for the rest. What is due when?"
-    due = [{"day": days[period].isoformat(), "start": {"text": written(came), "source": "M1"}, "period": {"text": period, "source": "M1"}, "purpose": purpose}
-           for period, purpose in given.items()]
+    due = [{"day": days[period].isoformat(), "start": {"text": written(came), "source": "M1", "date": came.isoformat()},
+            "period": {"text": period, "source": "M1", "number": (days[period] - came).days, "unit": "day"}, "purpose": purpose} for period, purpose in given.items()]
     below = [f"{written(days[period])} · {purpose} · {was}" for (period, purpose), was in zip(given.items(), (
         "passed 3 days before", "passed the day before", "the last day itself", "1 day left", "11 days left"), strict=True)]
     with on(today, at), _exercise(tmp_path) as case:
@@ -471,10 +494,10 @@ def test_19_1_to_19_6_a_reply_keeps_its_count_and_the_boards_goes_on_with_indias
 @pytest.mark.browser
 def test_19_3_19_14_a_last_day_put_up_at_work_is_counted_too_and_a_day_that_is_none_is_not(tmp_path, monkeypatch):
     today = clock.today() + timedelta(days=1)
-    came, period = {"text": written(today), "source": "M1"}, {"text": "fifteen days", "source": "M1"}
-    put = asks(("put_on_board", {"kind": "last day", "words": "Answer the notice", "quote": period, "instead_of": None, "last_day": {
-        "day": (today + timedelta(days=15)).isoformat(), "start": came, "period": period, "purpose": "Answer the notice"}}))
-    none = {"day": f"{today.year + 1}-02-31", "start": came, "period": period, "purpose": "Pay the rent"}
+    came = {"text": written(today), "source": "M1", "date": today.isoformat()}
+    put = asks(("put_on_board", {"kind": "last day", "words": "Answer the notice", "quote": FIFTEEN, "instead_of": None, "last_day": {
+        "day": (today + timedelta(days=15)).isoformat(), "start": came, "period": PERIOD, "purpose": "Answer the notice"}}))
+    none = {"day": f"{today.year + 1}-02-31", "start": came, "period": PERIOD, "purpose": "Pay the rent"}
     with on(today), _exercise(tmp_path) as case:
         lead = Scripted(in_order(put, *[handed("Answer it in time [M1].", last_days=[none])] * 3))
         runner = Runner(case.store, _engine(case.store, lead, reader(decision("neutral"))), wait=0)
@@ -508,18 +531,18 @@ def test_19_7_19_12_the_figures_have_a_page_in_the_owners_console_and_nobody_els
             works_on(case, [DOUBTED], [decision("neutral")])
             works_on(case, [NOT_READ] * 3, [LOOK, decision("neutral")])
             works_on(case, [NOT_READ] * 3, [decision("neutral")])
-            works_on(case, [DOUBTED, "Write that it is denied in part, as you ask [M1]."], [decision("neutral", "hold", objections=[FAULT]), decision("neutral")])
+            works_on(case, [DOUBTED, "Answer it in time [M1]."], [decision("neutral", "hold", objections=[FAULT]), decision("neutral")])
             shown = figures_shown()
             expect(shown.locator("tbody tr")).to_have_count(2)
             assert [one.locator("th, td").all_inner_texts() for one in shown.locator("tbody tr").all()] == [
                 ["A source that NM names and was not given", "Certain", "2", "0", "1", "1", "0"],
-                ["Words in quotation marks that are not where NM says they are", "In doubt", "2", "1", "0", "1", "0"]]
+                ["NM's own count of a last day", "In doubt", "2", "1", "0", "1", "0"]]
             assert [" ".join(one.split()) for one in shown.locator("thead th").all_inner_texts()] == [
                 "Check", "Code was", "Objected", "Taken to be right NM then changed the point", "Known to be wrong the reading found its place",
                 "Not known the point stayed as it was", "Not known not shown until it was changed"]
             expect(shown).to_contain_text(f"How often each check objected since {clock.today().day} ")
             expect(shown).to_contain_text("Never objected so far: NM's own translation, used without saying so; ")
-            expect(shown).not_to_contain_text("denied in part")
+            expect(shown).not_to_contain_text("Answer it in time")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "the table slides in a box of its own"
             _screenshot(page, f"cr19-owner-{width}")
             page.get_by_role("button", name="Back to your work").click()

@@ -16,10 +16,14 @@ from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in, left_out, rewritten
 from nm.shared.labels import read as label_of
-from nm.shared.projection import (MAY_BE_SAID_THERE, MUST, SAID_IN_REHEARSAL, all_last_days, candidate_fingerprint, draft_matches, last_days_counted,
-                                  objections_text, projection_text)
+from nm.shared.projection import (MAY_BE_SAID_THERE, MUST, SAID_IN_REHEARSAL, all_last_days, candidate_fingerprint, draft_matches, in_words,
+                                  last_days_counted, objections_text, projection_text)
 from nm.shared.outward import clear_projection, omission_note, safe_title
 from nm.shared.wording import writes
+
+#: Said beside the file of a draft that the advocate took out with faults still open.
+STILL_OPEN_BESIDE = "NM's checks left points open on this draft, and the file does not show them. Settle the points below the draft before you send it."
+
 
 class Reading(Labels):
     def __init__(self, database, key):
@@ -131,6 +135,9 @@ class Reading(Labels):
             if fault_proof:
                 key=self._key.fingerprint("fault reissue",key,fault_proof)
                 proof=self._key.fingerprint("current checked reissue",proof,fault_proof)
+            # Its open points can quote the private notes, so they never go into the file, which is meant for others. The advocate is told beside it.
+            if self._left_open(self._reading_of(db, matter, number)):
+                source["omission_notice"] = " ".join(filter(None, (source.get("omission_notice"), STILL_OPEN_BESIDE)))
             template = self._folder_template(db, account, styles)
             return {"key": key, "text": source["instrument"], "draft": True, **({"template": template} if template else {}),
                     "review": proof, **({field: source[field] for field in ("styles", "protection", "omission_notice") if source.get(field)})}
@@ -154,6 +161,8 @@ class Reading(Labels):
         # DR-047: a reply shown after its last reading downloads with its open objections in it, protected as the reply is. One that code's
         # checks are certain of a fault in has no copy to leave the advocate's hands (CR-06).
         review = json.loads(self._unlock(proof["evidence"], matter, row["turn"], proof["receipt"]))
+        if review.get("checks"):
+            raise Failure("handover.refused", kind="ObjectionsOpen")
         if review.get("released"):
             text = "\n\n".join(filter(None, (objections_text(review.get("objections") or [], True), text)))
             if not clear_projection(protection, projection.get("title"), text):
@@ -590,16 +599,16 @@ class Reading(Labels):
         return {"acknowledged": "yes"}
 
     def _put_on_board(self, db, *, account, turn, hold, instead_of=None, **note):
-        """DR-047: one entry on the board while the lead works, checked now. CR-06: words that another source writes go up with that source, and
-        a slip of form is taken as it is meant. What code cannot check goes up too, and the independent reader is told. Nothing goes up only
-        where the words are in nothing that NM was given, or only in what was said in a rehearsal (CR-16), or the count comes to another day: the
-        lead is told which, at once. NM's own replies, questions and arithmetic are not sources for it."""
+        """DR-047: one entry on the board while the lead works, checked now. CR-40: nothing goes up where the words are not in the source named
+        for them, or only in what was said in a rehearsal (CR-16), or the count comes to another day: the lead is told which, and where the words
+        are, at once. What code cannot check goes up, and the independent reader is told. NM's own replies, questions and arithmetic are not
+        sources for it."""
         row = self._owned_turn(db, account, turn)
         if row["state"] != "running" or row["hold"] != hold:
             raise Failure("access.not_yours", kind="NotHeld")
         if row["purpose"] != "ordinary":
             raise Failure("handover.refused", kind="StandingScope")
-        matter, last_day, named = row["matter"], note.get("last_day"), note["quote"]["source"]
+        matter, last_day = row["matter"], note.get("last_day")
         wrong, doubts, checks = [], [], []
         parts = [note["quote"], *(last_day[name] for name in ("start", "period") if last_day and last_day.get(name))]
         for part in parts:
@@ -611,9 +620,10 @@ class Reading(Labels):
             elsewhere = [label for label in found if label not in rehearsed]
             if part["source"] in elsewhere:
                 doubts.append(f"The reading of {part['source']} is uncertain.")
-            elif elsewhere:
-                part["source"] = elsewhere[0]
-            elif rehearsed:
+            elif elsewhere and self._is_typed(db, matter, part["source"]):
+                wrong.append(f"The words \u201c{part['text']}\u201d are not in {part['source']}. They are in {', '.join(elsewhere[:3])}. Name the source that you mean.")
+                checks.append({"check": "quotation" if part is note["quote"] else "last day", "about": part["text"]})
+            elif rehearsed and not elsewhere:
                 wrong.append(f"The words \u201c{part['text']}\u201d are only in {rehearsed[0]}, which {SAID_IN_REHEARSAL}. If the matter turns on "
                              f"them, ask the advocate outside the rehearsal whether it is so, in a question that names [{rehearsed[0]}].")
                 checks.append({"check": "rehearsal", "about": part["text"]})
@@ -631,9 +641,8 @@ class Reading(Labels):
             note["kind"] = "last day"
             [count] = last_days_counted([last_day])
             if count.gives:
-                wrong.append(f"NM's own count does not give this day. It gives {count.gives.day} {count.gives:%B %Y}: {count.working[:1].lower()}"
-                             f"{count.working[1:]}. If it counts from another date than those words write, give only the words that write that date. If "
-                             "the law counts it in another way here, explain that in your reply.")
+                wrong.append(f"NM's own count does not give this day. It gives {in_words(count.gives)}: {count.working[:1].lower()}{count.working[1:]}. See whether the date it counts from and "
+                             "the period are what those words mean. If the law counts it in another way here, explain that in your reply.")
                 checks.append({"check": "count", "about": last_day["day"]})
             elif count.doubt:
                 doubts.append(f"NM's own count could not check this day: {count.doubt}.")
@@ -643,9 +652,8 @@ class Reading(Labels):
                 for one in db.execute("SELECT number,item FROM board_pending WHERE turn=? ORDER BY number", (turn,))]
         note |= {"words": left_out(note["words"]), "doubt": " ".join(doubts) or None}
         clean = {name: value for name, value in note.items() if value is not None}
-        source = {"source": clean["quote"]["source"]} if clean["quote"]["source"] != named else {}
         if instead_of is None and clean in kept:
-            return {"put": kept.index(clean) + 1, **source}
+            return {"put": kept.index(clean) + 1}
         if instead_of and instead_of > len(kept):
             instead_of = None  # What it was to replace was itself never put up.
         number = instead_of or len(kept) + 1
@@ -655,7 +663,7 @@ class Reading(Labels):
         else:
             db.execute("UPDATE board_pending SET item=?,at=? WHERE turn=? AND number=?", (item, moment_now(), turn, number))
         self._next_change(db, matter)
-        return {"put": number, **source}
+        return {"put": number}
 
     def _notes_on_board(self, db, *, account, turn):
         matter = self._owned_turn(db, account, turn)["matter"]

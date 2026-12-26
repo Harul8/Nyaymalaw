@@ -9,7 +9,9 @@ from standins.gateway import Scripted, asks, compared, hand_in, in_order, reads_
 from standins.library import PASSAGES, LibraryStandIn
 from tests.engine.test_lead import SEARCH, Turn, read
 from tests.test_cr27_in_front_and_below import in_front
-from tests.test_cr_days_and_counts import DOUBTED, figures, kept
+from tests.test_cr06_checks import handed
+from tests.test_cr40_source_lines import rests
+from tests.test_cr_days_and_counts import UNCOUNTED, WORDS, figures, kept
 from tests.test_cr_full_work import follow, full, held, part, passes, reader, told
 from tests.test_s11_review import FAULT, _board, _engine, decision
 from tests.test_s44_standing import BEFORE, E1, E2, EXACT, ISSUE, NEW, OLD, POINT, SIDE, claim, compare
@@ -87,7 +89,9 @@ def test_23_3_what_was_only_found_in_an_earlier_turn_or_opened_by_the_reader_alo
     turn = Turn(in_order(asks(SEARCH), hand_in(RIGHT), reads_on(hand_in(RIGHT))))
     checked = Scripted(in_order(opened, decision("full")), identity="stand-in-review")
     assert run(turn, checked)["entry"] == "M2" and len(checked.given) == 2
-    follow(turn, "And if it was sent by post?", hand_in(RIGHT), reads_on(hand_in(RIGHT)))
+    # Its line comes from the page of results of the turn before (CR-40).
+    again = rests(RIGHT, ("J1.17", "a notice sent by email is a notice in writing"))
+    follow(turn, "And if it was sent by post?", again, reads_on(again))
     assert run(turn, reader(*passes()))["entry"] == "M4" and sent_back(turn.model) == [0], told(turn)
 
 
@@ -147,10 +151,13 @@ def test_23_3_a_comparison_after_the_library_changed_does_not_go_back_and_what_n
     assert run(turn, reader(*passes()), library)["entry"] == "M2" and figures(kept[0]) == {}
     library.edition, library._passages = E2, (*PASSAGES, NEW)
     job = turn.store.plan_standing(**whose, edition=E2, epoch=1)["standing"]["work"]
-    lead = Scripted(in_order(ISSUE, EXACT, compare([POINT], f"{SIDE} An email will do [J1.17]. {DOUBTED}")))
+    # The judgment was found for the earlier work, so its line is given again (CR-40). What NM itself said is no evidence, which is the doubt here.
+    compared = json.loads(compare([POINT], f"{SIDE} An email will do [J1.17], as NM said before [M2]."))
+    lines = [("P3", "A notice ending a lease may now be made electronically"), ("J1.17", "a notice sent by email is a notice in writing")]
+    lead = Scripted(in_order(ISSUE, EXACT, json.dumps(compared | {"lines": [{"source": one, "text": text} for one, text in lines]})))
     checked = reader(ISSUE, EXACT, decision("full"))
     assert _engine(turn.store, lead, checked, library).run_turn(**whose, turn=job, hold=claim(turn.store, turn.account, job))["saved"] == "yes"
-    assert sent_back(lead) == [] and len(lead.given) == 3 and figures(kept[0]) == {("quotation, in doubt", "stayed"): 1}
+    assert sent_back(lead) == [] and len(lead.given) == 3 and figures(kept[0]) == {("label, in doubt", "stayed"): 1}
 
 
 def test_23_8_a_question_reaches_the_advocate_without_waiting_for_it():
@@ -168,7 +175,7 @@ def test_23_8_a_question_reaches_the_advocate_without_waiting_for_it():
 
 def test_23_8_what_nm_doubted_in_a_reply_that_went_back_to_read_first_does_not_count(kept):
     """A doubt of NM's own checks counts as an objection once the reader has it (CR-19), and this reply never came before the reader."""
-    turn = Turn(in_order(asks(SEARCH), hand_in(f"{RIGHT} {DOUBTED}"), reads_on(hand_in(RIGHT))))
+    turn = Turn(in_order(asks(SEARCH), handed(RIGHT, last_days=UNCOUNTED), reads_on(hand_in(RIGHT))), words=WORDS)
     assert run(turn, reader(*passes()))["entry"] == "M2" and sent_back(turn.model) == [1] and figures(kept[0]) == {}
 
 

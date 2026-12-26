@@ -5,7 +5,8 @@ import json
 import re
 
 from nm import records
-from nm.engine.inquiry import entry_named, issues_by_name, originals, questions_stand, recorded, recovered, said_before, standing
+from nm.engine.inquiry import (asked_alone, entry_named, issues_by_name, originals, questions_stand, recorded, recovered, said_before,
+                               standing)
 from nm.gateway.cards import H29
 from nm.shared import clock, identifiers
 from nm.shared.cards import first_problem, label, many, one_of, optional, required, schema_of, words
@@ -32,9 +33,18 @@ FIRST_LOOK = ("This is your first look, at the advocate's messages, the papers a
               "out of it on purpose. You will be given that to compare once you have decided; leave until then anything that turns on it.")
 SECOND_LOOK = ("This is your second look. Your decision above stands on the evidence. Below is what NM itself said earlier in this matter. "
                "Compare the response with it, and give your whole decision again in the same mode, with every objection that still stands.")
+#: Told to the reader straight after the response. It took NM's notes to it for part of what the advocate would read, and objected to them (real run of
+#: 26 December 2026).
+ENDS = "The proposed response ends here. Any note below is from NM to you, and no part of it."
 #: Told to the reader where a point that failed NM's checks has been taken out, so that it does not take NM's own mark for a drafting slip.
 LEFT_OUT = ("Where the response reads '[withheld: …]', NM's own checks took a point out and put that in its place. The advocate is meant to "
             "see it. It is no placeholder, and no objection in itself: object only where what is left misleads without that point.")
+#: CR-40: the lines that the lead gave with the response and the workings of its calculations, and how much their being there shows.
+RESTS_ON = ("What the lead rests this response on: the line in each source, and the working of each calculation. NM has looked for each line, and for the words "
+            "of each input, and they are there unless a check below or the working says otherwise. That shows no more than that the words are there. Whether "
+            "they bear out what is said, with all that stands around them, and whether something that matters was left out, is for you to see. So is whether "
+            "a figure, a date or a length of time that stands beside words from a source, in a calculation or a last day, is what those words mean: NM "
+            "compares the words alone, and calculates with what the lead gave.")
 #: CR-06: what NM's own checks found, told to the reader where they found something.
 STILL_OPEN = ("NM's own checks are certain of these faults in the response, and the lead has not put them right. Each is wrong unless you show where "
               "the source or the words are: open it, and NM will look there again. The advocate is told of each that remains. Object to one only where "
@@ -92,8 +102,8 @@ class IndependentReader:
         self.protected = protected
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
-               projection=None, reading=1, earlier=None, comparison=False, still_open=(), doubts=(), found_earlier=(), look_again=None, at_work=(),
-               still_to_come=(), parts=(), shown=False):
+               projection=None, reading=1, earlier=None, comparison=False, lines=(), workings=(), still_open=(), doubts=(), found_earlier=(),
+               look_again=None, at_work=(), still_to_come=(), parts=(), shown=False):
         """`reading` counts this turn's readings, this one included; `earlier` is what the last reading held back, with its objections
         (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them.
 
@@ -101,9 +111,10 @@ class IndependentReader:
         second look (CR-04), whatever the first came to: all that is wrong is told at once. `comparison` is work whose whole purpose is to compare NM's earlier work with a
         changed library: it is given that work from the start.
 
-        `still_open`, `doubts` and `found_earlier` are what code's own checks made of the candidate, and `look_again` what they are still certain
-        of when the reading is done, which the advocate is told below the reply (CR-06). `at_work` names what the advocate has been shown and
-        asked in this work that no reading has had before it.
+        `lines` are the lines of its sources that the candidate rests on, which code has looked for, and `workings` the calculations that it cites
+        (CR-40). `still_open`, `doubts` and `found_earlier` are what code's own checks made of the candidate, and `look_again` what they are still
+        certain of when the reading is done, which the advocate is told below the reply (CR-06). `at_work` names what the advocate has been shown
+        and asked in this work that no reading has had before it.
 
         `still_to_come` is what the lead still works on, where the candidate is one part of the work (CR-09). `parts` are those that the advocate
         already has, as the store gives them. What ends the work is read together with them (CR-18).
@@ -131,14 +142,16 @@ class IndependentReader:
                 material.append(f'The advocate {entry_named(entry)}{answer}:\n{entry["words"]}')
             elif entry["whose"] == "question":
                 status = "" if entry.get("rehearsal") else f', {stands.get(entry["label"], "awaiting an answer")}'
+                # What was asked in the work at hand is read with it, and in a rehearsal NM spoke for the other side: both stand as they are.
+                whole = comparison or entry["label"] in at_work or entry.get("rehearsal")
                 material.append(f'Earlier NM question {entry_named(entry)}{status}. It is here so that its answer can be read, and is not '
-                                f'evidence:\n{entry["words"]}')
+                                f'evidence:\n{entry["words"] if whole else asked_alone(entry["words"])}')
             elif comparison and entry["label"] in {point["entry"] for point in projection.get("comparison") or []}:
                 material.append(f'Earlier exact reviewed draft [{entry["label"]}], historical work to compare, not evidence:\n{entry["words"]}')
         if any(entry.get("rehearsal") or entry.get("rehearsed") for entry in readings):
             material.append(REHEARSED)
         material.extend(originals(self.store, scope, checking=True))
-        before = [] if comparison else said_before(self.store, scope, conversation, tuple(one["entry"] for one in parts))
+        before = [] if comparison else said_before(self.store, scope, conversation, (*at_work, *(one["entry"] for one in parts)))
         material.extend(standing(self.store, scope, conversation) if comparison else issues_by_name(self.store, scope))
         folder = self.store.folder_snapshot(**scope) if hasattr(self.store, "folder_snapshot") else None
         if folder and folder["items"]:
@@ -151,7 +164,7 @@ class IndependentReader:
         material.append(f"Today is {clock.today():%A, %d %B %Y}, in India.")
         if before:
             material.append(FIRST_LOOK)
-        material.append(f"Proposed response ({form}) for independent assessment:\n{candidate}")
+        material.extend([f"Proposed response ({form}) for independent assessment:\n{candidate}", ENDS])
         if part := part_taken(projection):
             material.append(REHEARSES.format(part))
         if shown:
@@ -170,6 +183,8 @@ class IndependentReader:
         in_full = not shown and (the_whole or read_in_full(form, candidate, projection))
         if in_full:
             material.append(IN_FULL)
+        if lines or workings:
+            material.append(RESTS_ON + "\n" + json.dumps([*lines, *workings], ensure_ascii=False))
         for said, found in ((STILL_OPEN, still_open), (IN_DOUBT, doubts), (FOUND_EARLIER, found_earlier)):
             if found:
                 material.append(said + "\n" + json.dumps([{name: one[name] for name in ("about", "wrong", "source") if one.get(name)} for one in found],

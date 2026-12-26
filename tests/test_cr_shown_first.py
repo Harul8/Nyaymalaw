@@ -121,8 +121,8 @@ def test_17_1_what_holds_law_a_last_day_or_advice_waits_and_so_does_what_says_no
 
 
 DAYS = dict(source="M1", text="fifteen days")
-COUNT = asks(("calculate_window", dict(trigger=dict(source="M1", text="14 November 2026"), last=DAYS, rule=DAYS, include_trigger="no", excluded=[],
-                                       shift="no", closed=[])))
+COUNT = asks(("calculate_window", dict(trigger=dict(source="M1", text="14 November 2026", date="2026-11-14"), last=DAYS | dict(number=15, unit="day"), rule=DAYS,
+                                       include_trigger="no", excluded=[], shift="no", closed=[])))
 
 
 @pytest.mark.parametrize("words, before", [
@@ -153,7 +153,8 @@ def test_17_4_a_provision_or_a_date_that_nobody_wrote_waits_whatever_the_lead_ca
     assert _run(named, reader())["entry"] == "M2" and len(waiting(named)) == 1, "what the advocate named themselves can be given back to them"
 
 
-BY = {"day": "2026-11-29", "purpose": "Leave the shop", "start": {"text": "14 November 2026", "source": "M1"}, "period": {"text": "fifteen days", "source": "M1"}}
+BY = {"day": "2026-11-29", "purpose": "Leave the shop", "start": {"text": "14 November 2026", "source": "M1", "date": "2026-11-14"},
+      "period": {"text": "fifteen days", "source": "M1", "number": 15, "unit": "day"}}
 
 
 @pytest.mark.parametrize("board, waits", [

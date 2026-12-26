@@ -13,6 +13,7 @@ from nm.matter_store.cards import ANSWERED, ASKED_AGAIN, SETTLED
 from nm.paper_reader import put_right, read_by_model
 from nm.shared import labels
 from nm.shared.failures import Failure
+from nm.shared.labels import cited_in
 from nm.shared.projection import SAID_IN_REHEARSAL
 from nm.shared.wording import may_be
 
@@ -168,15 +169,31 @@ def questions_stand(conversation: dict, heard: list[dict] | None = None) -> dict
             for one in conversation.get("questions", []) if one["said_in"] in known}
 
 
-def said_before(store, scope: dict[str, str], conversation: dict, parts: tuple[str, ...] = ()) -> list[str]:
-    """CR-04: what NM itself told the advocate earlier in this conversation, and how its board stands. Nothing, where it has told them
-    nothing yet that bears on the matter. What it showed while it worked is read with the work it was part of (CR-07), and so are the `parts` of
-    the work in hand that the advocate already has (CR-09): both are left out here."""
-    replies = [entry for entry in conversation["entries"] if entry["whose"] == "reply" and not entry.get("conversation") and not entry.get("at_work")
-               and entry["label"] not in parts]
-    if not replies:
+#: Where one point of a question ends and the next begins: a line, or a sentence. A full stop after a short word, as in "v. State" or "Smt.", or after
+#: the number of a point, ends nothing.
+_ENDS = re.compile(r"(?:(?<=[?!\u061f\]])|(?<=\w\w\w\w[.\u0964])|(?<=\d\d\.)|(?<=[)\]\"\u201d*]\.))\s+(?=[\"'(*_\u201c]*[^\Wa-z\d_])|\n+")
+
+
+def asked_alone(words: str) -> str:
+    """An earlier question of NM's for the independent reader's first look (CR-04). Where NM told the advocate something besides what it asked, only
+    what it asked is shown there: the rest can be NM's own conclusion, which is for the second look."""
+    points = [one for one in _ENDS.split(words) if one and one.strip()]
+    asked = [one for one in points if "?" in one or "\u061f" in one]
+    return words if len(asked) in (0, len(points)) else "\u2026 " + " \u2026 ".join(asked)
+
+
+def said_before(store, scope: dict[str, str], conversation: dict, at_hand: tuple[str, ...] = ()) -> list[str]:
+    """CR-04: what NM itself told the advocate earlier in this conversation, and how its board stands. Nothing, where it has neither replied
+    yet nor told them anything from a source while it asked. What it showed while it worked is read with the work it was part of (CR-07), and so is
+    what the advocate already has of the work `at_hand` (CR-09): both are left out here. So is what it asked in a rehearsal, where it spoke for the
+    other side (CR-16)."""
+    replies = [entry for entry in conversation["entries"] if entry["label"] not in at_hand and (
+        entry["whose"] == "reply" and not entry.get("conversation") and not entry.get("at_work")
+        or entry["whose"] == "question" and not entry.get("rehearsal") and asked_alone(entry["words"]) != entry["words"])]
+    if not any(entry["whose"] == "reply" or any(cited_in(entry["words"])) for entry in replies):
         return []
-    return [*(f"Earlier {'exact reviewed draft' if entry.get('draft') else 'NM reply'} {entry_named(entry)}, historical work to compare, not evidence:\n"
+    return [*(f"Earlier {'exact reviewed draft' if entry.get('draft') else 'NM question' if entry['whose'] == 'question' else 'NM reply'} {entry_named(entry)}, "
+              f"historical work to compare, not evidence:\n"
               f"{entry['words']}" for entry in replies), *standing(store, scope, conversation)]
 
 

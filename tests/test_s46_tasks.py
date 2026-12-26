@@ -388,7 +388,9 @@ def test_s46_browser_m5_hearing_witness_client_update(tmp_path, width, height):
             runner.next_work().do()
             expect(page.locator("#entry-2 .reply")).to_contain_text("Bench may ask")
             expect(page.locator("#entry-2 .reply")).to_contain_text("Witness Q")
-            expect(page.locator("#entry-2 .export-controls")).to_contain_text("Private context stays in this matter")
+            # Only a draft can be downloaded (the owner, 23 December 2026). This is advice, so nothing offers to take its private words out.
+            expect(page.locator("#entry-2 .export-controls")).to_have_count(0)
+            expect(page.locator("#entry-2").get_by_role("button",name="Download Word")).to_have_count(0)
             expect(page.locator("#matter-name")).to_have_text("Register production hearing")
             source = page.locator("#entry-2 .source").filter(has_text="your paper 1, page 1").first
             source.click()
@@ -431,7 +433,7 @@ def test_s46_browser_m4_versions_negotiation_and_changed_audience(tmp_path,width
                       form="full advice",name="Supplier agreement versions")
     first = draft("Amendment proposal\n1. Rate 75 until a new signed amendment.\n2. Packing included.\n3. Effective date of any new rate: [TO CONFIRM].\n4. No acceptance of unsigned offer.",
                   document="Amendment proposal",audience="Buyer",notes="Current signed amendment [D1.2], unsigned offer [D1.3].")
-    bad = draft("Client update\nAgree to 50 immediately.",document="Client update",audience="Client",previous="M4",
+    bad = draft("Client update\nAgree to 50 immediately.",document="Client update",audience="Client",previous="M4",notes="Shortened as you ask [M5].",
                 changes="Shortened.",checks="Reviewed terms.")
     corrected = draft("Client update\nThe signed rate is 75 from 1 May; packing remains included.\nThe buyer's unsigned offer of 50 is only a proposal.\nTell us whether you authorise negotiations. Do not accept or concede meanwhile.",
                        document="Client update",audience="Client",previous="M4",

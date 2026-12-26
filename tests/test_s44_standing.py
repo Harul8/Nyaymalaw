@@ -15,6 +15,7 @@ from standins.gateway import Scripted, asks, hand_in, in_order
 from standins.library import LibraryStandIn, PASSAGES
 from tests.engine.test_lead import Turn
 from tests.test_s11_review import SEARCH, OPEN, decision
+from tests.test_s21_drafts import proposed
 from tests.test_s2_invariants import disk, _outgoing, _rows, _screenshot, _served
 from tests.test_s3_invariants import _browser, _type
 from tests.test_s35_intake import _exercise, _pdf, _query
@@ -170,7 +171,8 @@ def test_s44_m1_zero_comparison_and_new_instruction(disk,tmp_path,width):
         page.set_viewport_size({"width":width,"height":844 if width==390 else 800})
         _type(page,OLD)
         expect(page.locator(".yours .words")).to_have_text(OLD)
-        run_next(store,Scripted(in_order(SEARCH,OPEN,hand_in(BEFORE,form="short answer"))),
+        # Only a draft can be downloaded (the owner, 23 December 2026), so the work whose copy is followed here is one.
+        run_next(store,Scripted(in_order(SEARCH,OPEN,proposed(BEFORE.replace(" [M1]",""),document="Private reply note",audience="Client",notes=BEFORE))),
                  Scripted(in_order(SEARCH,OPEN,decision("full")),identity="stand-in-review"),library,accounts.allowance)
         matter=page.url.split("#")[-1]
         assert _rows(folder,"matters.db","SELECT number,whose FROM entry WHERE matter=? ORDER BY number",(matter,))==[(1,"message"),(2,"reply")]
@@ -326,7 +328,8 @@ def test_s44_m10_wait_for_actual_instruction(tmp_path,trigger):
             unchanged=POINT|{"topic":"Application and readiness","state":"unchanged","reason":"9 February request and 26 February ready retained.","action":""}
             unseen=POINT|{"topic":"Filing and exclusion","state":"unexamined","reason":"Applicable period and filing date not established.","action":"Obtain governing forum and filing proof."}
             point=point|{"topic":"Collection date"}
-            lead=Scripted(in_order(compare([point,unchanged,unseen],"Collection differs: 1 March stamp vs 3 March report. 9 and 26 February unchanged. Filing and legal exclusion unexamined.")))
+            # CR-40: asked once where this comes from, the lead hands it in again as it is.
+            lead=Scripted(in_order(*[compare([point,unchanged,unseen],"Collection differs: 1 March stamp vs 3 March report. 9 and 26 February unchanged. Filing and legal exclusion unexamined.")]*2))
             reader=Scripted(in_order(SEARCH,OPEN,decision("full")),identity="stand-in-review")
             run_next(store,lead,reader,library,accounts.allowance)
             expect(page.locator(".nms .reply")).to_have_count(2,timeout=15000)

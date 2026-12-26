@@ -1,0 +1,131 @@
+"""The checker (CR-40) as it is joined with steps 2 to 4 (docs/step-4/report.md, whose lines the numbers name): the line that the lead gives with a source is
+looked for in whatever NM's own tools brought, and goes wherever its reply goes. With scripted models. Every person, judgment and paper here is
+invented."""
+import json
+
+import pytest
+
+from nm.engine.lead import NOT_LOOKED_AGAIN
+from nm.shared import identifiers
+from standins.gateway import asks, in_order
+from standins.library import LibraryStandIn
+from tests.engine.test_cr22_lead_and_reader import LATER, OVERRULED
+from tests.engine.test_cr23_read_before_relying import JUDGED, WHOLE
+from tests.engine.test_lead import SEARCH, Turn
+from tests.test_cr05_originals import SLIP, WithPaper, call, case, page, photo
+from tests.test_cr06_checks import DOUBTED, last, reader
+from tests.test_cr06_checks import told as told_to_the_reader
+from tests.test_cr23_account_of_the_law import law, point
+from tests.test_cr40_source_lines import NOTICE, PRINTED, rests, shown_beside
+from tests.test_cr_days_and_counts import figures, kept
+from tests.test_cr_full_work import MONTHS, SAID, UNDERSTOOD, WHEN, coming, follow, full, given, issue, kept_by, passes, shows, told, unreviewed
+from tests.test_cr_shown_first import Reading, first, shown_first
+from tests.test_s11_review import _run, decision
+
+__all__ = ["call", "case", "kept", "kept_by", "photo"]
+IN_TIME, ITS_LINE = "We have fifteen days to answer [M1].", ("M1", "gives us fifteen days")
+A_LATER = {"kind": "J", "document": "LAKSHMI", "place": "18", "cites": ["RAMAYYA"], "words": OVERRULED,
+           "points_to": "Lakshmi vs Gopal, (2011) 2 SCC 2 (Supreme Court of India, 2011), paragraph 18"}
+
+
+def asked_for(turn, call=-1):
+    """How often the lead was asked for a line that it had not given, by that call."""
+    return told(turn, call).count("You gave no line for")
+
+
+# ----------------------------------------------------------------------------------------------------- wherever the words came from ---
+
+
+@pytest.mark.parametrize("asked, label, line", [
+    (SEARCH, "P1", "A notice ending a lease must be in writing"), (WHOLE, "J1.17", "A notice sent by email is a notice in writing"),
+    ((LATER, {"judgment": "K. Ramayya vs Sitamma"}), "J1.18", "The decision in Ramayya is not good law")],
+    ids=["a page of results", "a judgment opened whole", "what a later court said"])
+def test_40_2_a_line_is_looked_for_in_whatever_nms_tools_brought(asked, label, line):
+    invented, right = (rests(f"This is what it comes to [{label}].", (label, words)) for words in (f"{line} in every case", line))
+    turn = Turn(in_order(asks(asked), invented, right))
+    turn.library = LibraryStandIn(turn.store, passages=(*JUDGED, A_LATER))
+    assert turn.run()["saved"] == "yes" and len(turn.model.given) == 3
+    assert f"The words of this line are not in {label}, nor in anything else you have been given." in told(turn)
+
+
+def test_40_9_the_account_of_the_law_may_leave_out_the_number_of_a_printed_page_as_a_line_may(kept_by):
+    kept_by.store.give_out(account=kept_by.owner, matter=kept_by.matter, library="held", passages=[
+        {"kind": "J", "document": "PRINTED", "place": "16", "points_to": "Green Homes vs Devi, paragraph 16", "words": PRINTED}])
+    right, figure = "the promoter shall repay the amount with interest", "the promoter shall repay the 15 amount with interest"
+    assert kept_by.keep(1, point(law(right, "J1.16")))["left_out"] == []
+    assert len(kept_by.keep(2, point(law(figure, "J1.16"), words="The promoter pays 15 of it."))["left_out"]) == 1
+
+
+# ------------------------------------------------------------------------------------------------------- wherever the reply goes ---
+
+
+def test_40_3_a_reply_that_is_shown_first_takes_its_lines_to_the_reading_that_follows():
+    turn = shown_first(lines=[{"source": "M1", "text": "She let Shop No. 7, Koti, to Mr. Devendra Pulla on 1 April 2023"}])
+    later = Reading(turn, [decision("neutral")])
+    assert later.run()["saved"] == "yes" and "She let Shop No. 7, Koti, to Mr. Devendra Pulla on 1 April 2023" in shown_beside(later.checked.given[0])
+
+
+def test_40_3_a_source_without_a_line_is_told_to_the_reading_that_follows():
+    turn = Turn(in_order(first(IN_TIME, form="short answer", lines=[]), first(IN_TIME, form="short answer", lines=[])), words=NOTICE)
+    assert _run(turn, reader())["entry"] == "M2" and unreviewed(turn) == [2] and asked_for(turn) == 1
+    later = Reading(turn, [decision("neutral")])
+    assert later.run()["saved"] == "yes" and "gave no line of it" in told_to_the_reader(later.checked.given[0], DOUBTED)
+
+
+def test_40_5_a_reply_on_an_original_that_could_not_be_looked_at_again_is_not_shown_first(case, photo):
+    """The advocate is told of it below the reply, and that is kept with its reading."""
+    turn = WithPaper(case, photo, "When was it delivered?", in_order(first("The slip shows delivery on 13 December 2026 [D1.1].", form="short answer")),
+                     page(SLIP), '{"details": [{"words"')
+    checked = reader(decision("neutral"))
+    assert _run(turn, checked)["entry"] == "M2" and len(checked.given) == 1 and unreviewed(turn) == []
+    assert [(one["about"], one["wrong"]) for one in last(turn)["objections"]["checks"]] == [("Your paper 1, page or part 1", NOT_LOOKED_AGAIN)]
+
+
+# ------------------------------------------------------------------------------------------------------------ asked for once ---
+
+
+def test_40_4_a_further_part_of_the_work_is_asked_for_its_own_lines():
+    ended, rent = {"issues": [issue("The end of the tenancy")]}, {"issues": [issue("The rent that is owed")]}
+    bare, whole = ([full("He was told to go [M1].", still_to_come=coming("The rent that is owed"), projection=ended, lines=lines),
+                    full("He owes rent [M1].", projection=rent, lines=lines)] for lines in ([], [{"source": "M1", "text": "wants him out and the rent that is due"}]))
+    turn = Turn(in_order(bare[0], whole[0], bare[1], whole[1]), words=SAID)
+    assert _run(turn, reader(*passes(2)))["entry"] == "M3" and len(turn.model.given) == 4 and asked_for(turn) == 2
+
+
+def test_40_4_what_is_handed_in_after_a_new_message_is_asked_for_its_own_lines():
+    bare, right = rests(IN_TIME), rests(IN_TIME, ITS_LINE)
+
+    def writes(call):
+        turn.store.send(account=turn.account, matter=turn.matter, words="They have written again.", expected_revision=1,
+                        request=identifiers.new("request"))
+        return right
+    turn = Turn(in_order(), words=NOTICE)
+    turn.model._script = lambda call, left=iter([bare, writes, bare, right]): one(call) if callable(one := next(left)) else one
+    assert _run(turn, reader(decision("neutral")))["entry"] == "M3" and len(turn.model.given) == 4 and asked_for(turn) == 2
+
+
+# ------------------------------------------------------------------------------------------------------- what the reader has of it ---
+
+
+def test_40_7_a_question_asked_in_this_work_is_read_whole_and_an_earlier_one_by_what_it_asks():
+    """What NM gave as its reason can be a conclusion of its own, which belongs to the second look (CR-04). In the work in hand nobody has read it yet."""
+    turn = Turn(in_order(shows(UNDERSTOOD, WHEN, MONTHS), full()), words=SAID)
+    checked = reader(*passes())
+    assert _run(turn, checked)["entry"] == "M5"
+    assert all(f"{one['question']}\n\n{one['why']}" in given(checked, 1) for one in (WHEN, MONTHS))
+    follow(turn, "Go on.", full())
+    checked = reader(*passes())
+    assert _run(turn, checked)["entry"] == "M7"
+    assert WHEN["question"] in given(checked, 1) and WHEN["why"] not in given(checked, 1)
+    assert WHEN["why"] in "\n\n".join(checked.given[-1]["rounds"][-1]["then"]), "it comes with the second look"
+
+
+# ------------------------------------------------------------------------------------------------------------------ the counts ---
+
+
+def test_40_6_a_line_that_is_not_there_is_counted_under_a_name_of_its_own(kept):
+    invented = rests(IN_TIME, ("M1", "gives us fifty days"))
+    turn = Turn(in_order(invented, rests(IN_TIME, ITS_LINE)), words=NOTICE)
+    assert _run(turn, reader(decision("neutral")))["entry"] == "M2" and figures(kept[0]) == {("line", "changed"): 1}
+    stays = Turn(in_order(*[invented] * 3), words=NOTICE)
+    assert _run(stays, reader(decision("neutral")))["entry"] == "M2" and figures(kept[1]) == {("line", "stayed"): 1}

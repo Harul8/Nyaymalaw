@@ -23,6 +23,12 @@ def test_a_changed_word_figure_or_order_is_not_there(words):
     assert not Wording(SLIP).writes(words)
 
 
+@pytest.mark.parametrize("words", ["", " ", "...", "\u2026", "\u2014", "- / -", "[the notice]"])
+def test_words_without_a_letter_or_a_figure_stand_nowhere(words):
+    """They would be in every source, and so show nothing (CR-40)."""
+    assert not Wording(SLIP).writes(words)
+
+
 def test_words_of_an_indian_script_are_told_apart_by_their_signs():
     source = Wording("\u0c05\u0c26\u0c4d\u0c26\u0c46 \u0c30\u0c42. 24,000 \u0c1a\u0c46\u0c32\u0c4d\u0c32\u0c3f\u0c02\u0c1a\u0c3e\u0c32\u0c3f")
     assert source.writes("\u0c05\u0c26\u0c4d\u0c26\u0c46 \u0c30\u0c42 24000")

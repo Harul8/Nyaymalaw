@@ -1,5 +1,6 @@
 """CR-01 to CR-05: the real route takes the new instruction versions and answer forms. The provider here is the pretend one."""
 import json
+import re
 
 from nm.engine import lead, review
 from nm.engine.cards import HAND_IN
@@ -16,7 +17,9 @@ def _strict(shape):
     if isinstance(shape, dict):
         if shape.get("type") == "object" or "properties" in shape:
             assert shape["additionalProperties"] is False and sorted(shape["required"]) == sorted(shape["properties"]), shape
-        assert not {"minLength", "maxLength", "pattern", "format", "default", "oneOf", "allOf"} & {k for k, v in shape.items() if not isinstance(v, dict)}
+        # The provider's guide, as it stood on 25 December 2026, takes a `pattern` for a string, and for nothing else (CR-40: a day, a figure).
+        assert not {"minLength", "maxLength", "format", "default", "oneOf", "allOf"} & {k for k, v in shape.items() if not isinstance(v, dict)}
+        assert not isinstance(shape.get("pattern"), str) or (shape["type"] == "string" and re.compile(shape["pattern"]))
         for one in shape.values():
             _strict(one)
     elif isinstance(shape, list):
