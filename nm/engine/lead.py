@@ -1157,7 +1157,8 @@ class _Turn:
                                                      lead_round=number, candidate=words, form=fields["form"],
                                                      lead_models=self._models, may_start=self._may_start, research_limits=limits,
                                                      projection=projection, reading=reading, earlier=earlier, at_work=tuple(self._has["unread"]),
-                                                     still_to_come=tuple(more), parts=tuple(self._has["parts"]), lines=lines or (),
+                                                     in_hand=tuple(self._has["shown"]), still_to_come=tuple(more), parts=tuple(self._has["parts"]),
+                                                     lines=lines or (),
                                                      **self._for_the_reader(checked),
                                                      look_again=partial(self._still_open, words, projection, lines, without_board)
                                                      if checked["faults"] or without_board or self._not_looked(words, projection, lines) else None)

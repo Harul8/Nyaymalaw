@@ -18,7 +18,8 @@ from tests.test_cr06_checks import told as told_to_the_reader
 from tests.test_cr23_account_of_the_law import law, point
 from tests.test_cr40_source_lines import NOTICE, PRINTED, rests, shown_beside
 from tests.test_cr_days_and_counts import figures, kept
-from tests.test_cr_full_work import MONTHS, SAID, UNDERSTOOD, WHEN, coming, follow, full, given, issue, kept_by, passes, shows, told, unreviewed
+from tests.test_cr_full_work import MONTHS, SAID, UNDERSTOOD, WHEN, coming, follow, full, given, issue, kept_by, part, passes, shows, told, unreviewed
+from tests.test_cr_full_work import last as last_part
 from tests.test_cr_shown_first import Reading, first, shown_first
 from tests.test_s11_review import _run, decision
 
@@ -118,6 +119,15 @@ def test_40_7_a_question_asked_in_this_work_is_read_whole_and_an_earlier_one_by_
     assert _run(turn, checked)["entry"] == "M7"
     assert WHEN["question"] in given(checked, 1) and WHEN["why"] not in given(checked, 1)
     assert WHEN["why"] in "\n\n".join(checked.given[-1]["rounds"][-1]["then"]), "it comes with the second look"
+
+
+def test_40_7_a_further_part_is_read_with_the_questions_of_this_work_whole_and_in_as_many_rounds_as_the_first():
+    """The first part's reading had them already. They belong to the same work all the same, so nothing of them waits for a second look."""
+    turn = Turn(in_order(shows(UNDERSTOOD, WHEN, MONTHS), part(), last_part()), words=SAID)
+    checked = reader(*passes(2))
+    assert _run(turn, checked)["entry"] == "M6" and len(checked.given) == 6
+    for reading in (1, 2):
+        assert all(f"{one['question']}\n\n{one['why']}" in given(checked, reading) for one in (WHEN, MONTHS))
 
 
 # ------------------------------------------------------------------------------------------------------------------ the counts ---

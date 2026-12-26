@@ -492,22 +492,23 @@ def test_19_1_to_19_6_a_reply_keeps_its_count_and_the_boards_goes_on_with_indias
 
 
 @pytest.mark.browser
-def test_19_3_19_14_a_last_day_put_up_at_work_is_counted_too_and_a_day_that_is_none_is_not(tmp_path, monkeypatch):
+def test_19_3_19_14_a_last_day_put_up_at_work_is_counted_too_and_a_day_that_is_none_does_not_come_on_the_board(tmp_path, monkeypatch):
     today = clock.today() + timedelta(days=1)
     came = {"text": written(today), "source": "M1", "date": today.isoformat()}
     put = asks(("put_on_board", {"kind": "last day", "words": "Answer the notice", "quote": FIFTEEN, "instead_of": None, "last_day": {
         "day": (today + timedelta(days=15)).isoformat(), "start": came, "period": PERIOD, "purpose": "Answer the notice"}}))
     none = {"day": f"{today.year + 1}-02-31", "start": came, "period": PERIOD, "purpose": "Pay the rent"}
     with on(today), _exercise(tmp_path) as case:
-        lead = Scripted(in_order(put, *[handed("Answer it in time [M1].", last_days=[none])] * 3))
+        # A day that is none is sent back to the lead (CR-40).
+        lead = Scripted(in_order(put, handed("Answer it in time [M1].", last_days=[none]), handed("Answer it in time [M1].")))
         runner = Runner(case.store, _engine(case.store, lead, reader(decision("neutral"))), wait=0)
         with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
             context, page, _, errors = _browser(browser, address)
             _type(page, f"The notice came on {written(today)} and gives us fifteen days. What is the last day to answer it?")
             expect(page.locator(".yours .words")).to_have_count(1)
             runner.next_work().do()
-            expect(page.locator(".board-last-days li")).to_contain_text("Pay the rent")
-            expect(page.locator(".board-last-days .days-left")).to_have_count(0)
+            expect(page.locator("#entry-2 .reply")).to_contain_text("Answer it in time")
+            expect(page.locator(".board-last-days li")).to_have_count(0)
             expect(page.locator(".days-left")).to_have_text(["15 days left"])
             expect(page.locator(".board-step", has=page.locator(".days-left"))).to_contain_text("Answer the notice")
             assert "added" not in _parts(page, 2) and not errors
@@ -541,7 +542,8 @@ def test_19_7_19_12_the_figures_have_a_page_in_the_owners_console_and_nobody_els
                 "Check", "Code was", "Objected", "Taken to be right NM then changed the point", "Known to be wrong the reading found its place",
                 "Not known the point stayed as it was", "Not known not shown until it was changed"]
             expect(shown).to_contain_text(f"How often each check objected since {clock.today().day} ")
-            expect(shown).to_contain_text("Never objected so far: NM's own translation, used without saying so; ")
+            expect(shown).to_contain_text("Never objected so far: Words in quotation marks that are not where NM says they are; The line that a point rests on, not in "
+                                          "the source that NM names for it; NM's own translation, used without saying so; ")
             expect(shown).not_to_contain_text("Answer it in time")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "the table slides in a box of its own"
             _screenshot(page, f"cr19-owner-{width}")
