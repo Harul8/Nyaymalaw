@@ -65,6 +65,9 @@ REHEARSED = ("In a rehearsal NM puts the questions that the other side or the co
              f"It {SAID_IN_REHEARSAL}.")
 REHEARSES = ("This response belongs to a rehearsal, in which NM takes the part of {}. That it asks as they would is no fault. To supply an answer, or to suggest "
              "that anybody say more than their own account, is one.")
+#: CR-20: told to the reader where the lead names what it looked for and did not find.
+NOT_FOUND = ("Below this response the advocate reads what the lead looked for in the library and did not find, as it stands in not_found, and that not finding it "
+             "does not show that there is none. Object where something on that list can be found, or where the response makes more of it than that.")
 #: CR-09 and CR-18: how work that is shown issue by issue is read. Each part is read by itself, and then all of it once more as a whole.
 ONE_PART = ("This response is one part of the work. The lead is still working on: {}. Judge this part as it stands. That the rest is not in it is no fault, "
             "unless this part misleads without it.")
@@ -209,6 +212,8 @@ class IndependentReader:
             material.append("Proposed checked matter board, title, exact outward copy and other changes, for independent assessment with the response. "
                             "What is null is not changed, and stays as it stands:\n" +
                             json.dumps(examined, sort_keys=True, ensure_ascii=False))
+            if projection.get("not_found"):
+                material.append(NOT_FOUND)
             if "\n\nSources\n" in ((examined.get("outward") or {}).get("rendered") or ""):
                 # Told only where there is such a list: the reader took NM's own names for the lead's (real run of 23 December 2026).
                 material.append("In the rendered outward copy NM itself has put numbers in place of the labels, and listed under Sources the "

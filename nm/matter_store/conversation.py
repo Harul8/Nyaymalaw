@@ -856,6 +856,7 @@ class Conversation(Turns):
             self._count_days_left(db, account, matter, number, words)
             self._date_the_law(db, matter, number, law)
             self._name_courts(db, matter, number, courts)
+            self._name_what_was_missed(db, matter, number, projection)
         self._count_checks(db, figures)
         if title_receipt and name:
             self._name_matter(db, matter, name, number, expected_revision, title_receipt)

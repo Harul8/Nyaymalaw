@@ -13,12 +13,14 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from functools import cache, partial
+from time import perf_counter
 from types import SimpleNamespace
 from typing import Any
 
 from nm import records
 from nm.authority_sources import courts
-from nm.authority_sources.cards import A_FEW_LINES, ACTS, FAILED, IN_FRONT, IN_FULL, JUDGMENTS, NONE_OF_THESE_YEARS, NOT_HELD, ONE_LINE, SEARCHED
+from nm.authority_sources.cards import (A_FEW_LINES, ACTS, FAILED, H19, HOLDINGS, IN_FRONT, IN_FULL, JUDGMENTS, NONE_OF_THESE_YEARS, NOT_HELD, NOT_REACHED,
+                                        ONE_LINE, REFUSED, SEARCHED, each_thing)
 from nm.authority_sources.names import act_and_place, find_provision, titles_of
 from nm.authority_sources.page import Page, around_the_match, in_turn, most_cited, shared_out, two_lists_first
 from nm.authority_sources.stores import Acts, Hit, Judgments, Passage, Source, Store, unavailable
@@ -83,6 +85,21 @@ class Order:
     sources: list[set[Source]] = field(default_factory=list)
 
 
+class InFront:
+    """What the reader has in full in front of it: what it had before, by the labels, and what one request has given it so far, with the words that it was
+    given of each passage. Of one that is too long for a page, only a part is shown, and another part of it is something new (CR-20)."""
+
+    def __init__(self, before: Iterable[str], most: int) -> None:
+        self._before, self._most = frozenset(before), most
+        self._given: set[tuple[str, str]] = set()
+
+    def has(self, one: dict[str, Any], found: str) -> bool:
+        return one["label"] in self._before or (one["label"], _shown_of(one["words"], found, self._most)) in self._given
+
+    def give(self, places: Iterable[dict[str, Any]]) -> None:
+        self._given |= {(one["label"], one["words"]) for one in places if one["shown"] == IN_FULL}
+
+
 class Orders:
     """The orders of the latest searches. What was asked, and in which matter, is kept only as a digest."""
 
@@ -115,18 +132,51 @@ class Searching:
     _by_meaning: Callable[..., list[list[int]]]
     _given: Callable[..., list[dict[str, Any]]]
 
-    def _search(self, *, account: str, matter: str, looking_for: str, kind: str | None = None, act: str | None = None,
-                states: Sequence[str] | None = None, other_states: Sequence[dict[str, str]] | None = None, from_year: int | None = None,
-                to_year: int | None = None, page: int | None = None, has: Sequence[str] | None = None) -> dict[str, Any]:
+    def _search(self, *, account: str, matter: str, has: Sequence[str] | None = None, **asked: Any) -> dict[str, Any]:
+        """A page for what is looked for, and one more for each further thing that the request carries (CR-20). A request for one thing fails as a whole.
+        Of several, what is wrong with one is said of that one, and the others stand."""
         if hasattr(self._store,"fault_contributor_guard"):
             self._store.fault_contributor_guard(account=account,matter=matter,contributors=json.dumps(
                 {"scope":"library index","edition":self._version,"method":["by meaning","by words"],"version":self._version}))
+        things, pages, lost = each_thing(asked), [], []
+        in_front = InFront(has or () if self.page.had else (), self.page.shows)
+        supplied = (self._store.supplied_current(account=account, matter=matter)["passages"] if any(one.get("page", 1) == 1 for one in things) else [])
+        began, longest = perf_counter(), 0.0
+        for thing in things:
+            starts = perf_counter()
+            if starts - began + longest > H19.bound:
+                pages.append(_no_page(why=NOT_REACHED))
+                continue
+            try:
+                page = self._a_page(account, matter, in_front, bool(supplied), **thing)
+                in_front.give([*page["acts"], *page["cited"], *page["judgments"]])
+            except Failure as failure:
+                if len(things) == 1 or failure.code not in ("handover.refused", "library.unavailable"):
+                    raise
+                records.record_failure(failure, part=PART)
+                lost += [failure] if failure.code == "library.unavailable" else []
+                page = _no_page(why=FAILED) if failure.code == "library.unavailable" else _no_page(
+                    why=REFUSED, field=failure.field, problem=failure.problem, remedy=failure.remedy, near=list(failure.near))
+            pages.append(page)
+            longest = max(longest, perf_counter() - starts)
+        if lost and all(one.get("not_done", {}).get("why") in (FAILED, NOT_REACHED) for one in pages):
+            raise lost[0]
+        first, *more = pages
+        result = first | {"library": self._version, "about": [*first["about"], HOLDINGS]} | ({"also": more} if more else {})
+        if supplied:
+            result["supplied"] = [{**one, "words": one["words"][:SUPPLIED_PREVIEW],
+                                   "whole": len(one["words"]) <= SUPPLIED_PREVIEW} for one in supplied]
+        return result
+
+    def _a_page(self, account: str, matter: str, in_front: InFront, supplied: bool, *, looking_for: str, kind: str | None = None, act: str | None = None,
+                states: Sequence[str] = (), other_states: Sequence[dict[str, str]] = (), from_year: int | None = None, to_year: int | None = None,
+                page: int | None = None) -> dict[str, Any]:
         if not looking_for.strip():
             raise refused("looking_for", "it is empty", "Say what to look for.")
         if from_year and to_year and from_year > to_year:
             raise refused("to_year", "it is before the first year", "Give the later year.")
-        forum = tuple(dict.fromkeys(states or ()))
-        others = tuple(dict.fromkeys(one["state"] for one in other_states or () if one["state"] not in forum))
+        forum = tuple(dict.fromkeys(states))
+        others = tuple(dict.fromkeys(one["state"] for one in other_states if one["state"] not in forum))
         asked = Asked(looking_for, kind, act, forum, others, (from_year or ANY_YEAR[0], to_year or ANY_YEAR[1]))
         meaning = cache(partial(self._meaning.of, looking_for))
         number = page or 1
@@ -135,28 +185,22 @@ class Searching:
         if order is None:
             order = self._look(asked, meaning)
             self._orders.keep(digest, order)
-        supplied = self._store.supplied_current(account=account, matter=matter)["passages"] if number == 1 else []
-        if not supplied and all(row["status"] == "failed" for row in order.coverage):
+        if not (supplied and number == 1) and all(row["status"] == "failed" for row in order.coverage):
             raise unavailable("NothingSearched")
         # What goes wrong while this page is opened is said of this page alone.
         order = replace(order, coverage=[dict(row) for row in order.coverage], courts=[dict(one) for one in order.courts],
                         not_searched=list(order.not_searched))
         rows = [(ACTS, order.acts, self.page.acts), (ACTS, order.cited, self.page.cited_provisions),
                 *((JUDGMENTS, part.order, self.page.places_forum if at else self.page.places) for at, part in enumerate(order.parts))]
-        acts, cited, *judged = self._filled(account, matter, asked, meaning, order, rows, number, frozenset(has or ()) if self.page.had else frozenset())
+        acts, cited, *judged = self._filled(account, matter, asked, meaning, order, rows, number, in_front)
         acts = self._laid_out(asked, acts, len(acts), 0)
         cited = [one for one in self._laid_out(asked, cited, len(cited), 0) if one["label"] not in {there["label"] for there in acts}]
-        result = {"acts": acts, "cited": cited, "judgments": [
-                      one | {"part": part.title, "persuades": part.persuades}
-                      for part, shown, share in zip(order.parts, judged, self._shares(order.parts, judged), strict=True)
-                      for one in self._laid_out(asked, shown, *share)],
-                  "courts": order.courts, "not_searched": order.not_searched, "library": self._version, "coverage": order.coverage,
-                  "about": [*order.about, "Holdings are incomplete. A completed search with no hits does not establish the absence of law."],
-                  "page": number, "more": any(places and len(whole) > places * number for _, whole, places in rows)}
-        if supplied:
-            result["supplied"] = [{**one, "words": one["words"][:SUPPLIED_PREVIEW],
-                                   "whole": len(one["words"]) <= SUPPLIED_PREVIEW} for one in supplied]
-        return result
+        return {"acts": acts, "cited": cited, "judgments": [
+                    one | {"part": part.title, "persuades": part.persuades}
+                    for part, shown, share in zip(order.parts, judged, self._shares(order.parts, judged), strict=True)
+                    for one in self._laid_out(asked, shown, *share)],
+                "courts": order.courts, "not_searched": order.not_searched, "coverage": order.coverage, "about": order.about,
+                "page": number, "more": any(places and len(whole) > places * number for _, whole, places in rows)}
 
     # ------------------------------------------------------------------------------------------------------------ what is found, in order ---
 
@@ -294,7 +338,7 @@ class Searching:
     # ------------------------------------------------------------------------------------------------------------------ a page of it ---
 
     def _filled(self, account: str, matter: str, asked: Asked, meaning: Callable[[], Any], found: Order, rows: list[tuple[str, list[Place], int]],
-                number: int, has: frozenset[str]) -> list[list[Shown]]:
+                number: int, in_front: InFront) -> list[list[Shown]]:
         """The places of this page in each of its rows. One that the reader has in front of it already brings another from after the page, which comes
         in its own place on the next one too, so that turning the pages leaves nothing out."""
         shown: list[list[Shown]] = [[] for _ in rows]
@@ -307,8 +351,9 @@ class Searching:
             cited = self._cited([passage.document for _, passage, _ in opened if passage.kind == "J"]) if self.page.cited_by else {}
             wanted = [[] for _ in rows]
             for (at, passage, words), one in zip(opened, given, strict=True):
-                shown[at].append((one | cited.get(passage.document, {}), words, one["label"] in has))
-                if one["label"] in has:
+                had = in_front.has(one, words)
+                shown[at].append((one | cited.get(passage.document, {}), words, had))
+                if had:
                     wanted[at] += rows[at][1][after[at]:after[at] + 1]
                     after[at] += 1
         return shown
@@ -374,12 +419,21 @@ class Searching:
             how, most = ((IN_FRONT, 0) if had else (IN_FULL, page.shows) if new <= full else (A_FEW_LINES, page.lines) if new <= full + lines else
                          (ONE_LINE, page.line))
             whole = len(one["words"]) <= most
-            if not whole:
-                # The part that was found, which is what makes it worth reading.
-                part = found or one["words"]
-                one = one | {"words": part[:most] if how in (IN_FULL, IN_FRONT) else around_the_match(part, asked.looking_for, most)}
-            laid.append(one | {"whole": whole, "shown": how})
+            shown = (_shown_of(one["words"], found, most) if whole or how in (IN_FULL, IN_FRONT) else
+                     around_the_match(found or one["words"], asked.looking_for, most))
+            laid.append(one | {"words": shown, "whole": whole, "shown": how})
         return laid
+
+
+def _shown_of(words: str, found: str, most: int) -> str:
+    """All of a passage's words where there is room for them, and otherwise the part that was found, which is what makes it worth reading."""
+    return words if len(words) <= most else (found or words)[:most]
+
+
+def _no_page(**why: Any) -> dict[str, Any]:
+    """One of several things that were asked for together, for which nothing was looked up. That is no word on what the library holds."""
+    return {"acts": [], "cited": [], "judgments": [], "courts": [], "not_searched": [], "about": [],
+            "not_done": {name: value for name, value in why.items() if value}}
 
 
 def _in_order(lists: Sequence[list[Hit]], name: Callable[[Hit], Source | str], cited: Sequence[str] = (), both_first: bool = False) -> list[Place]:

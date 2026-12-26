@@ -117,7 +117,7 @@ def part_taken(projection: dict | None) -> str | None:
 
 
 def projection_text(projection: dict | None) -> str:
-    """The displayed board's proposed wording, including actual citations."""
+    """The displayed board's proposed wording, including actual citations; and what the advocate reads below the reply of what was not found (CR-20)."""
     if not projection:
         return ""
     words = [f"Issue {issue.get('name') or issue.get('label')}: {issue['standing']}"
@@ -125,6 +125,7 @@ def projection_text(projection: dict | None) -> str:
     words.extend(point["reason"]+" "+point["action"] for point in projection.get("comparison") or [])
     words.extend(projection[key] for key in ("stage", "urgent", "next", "missing") if projection.get(key))
     words.extend(f"Last day {one['day']}: {one['purpose']}" for one in all_last_days(projection))
+    words.extend("\n".join(["Not found:", one["what"], *one["tried"]]) for one in projection.get("not_found") or [])
     return "\n\n".join(words)
 
 

@@ -6,14 +6,14 @@ words it may quote stand as they are. Whose matter it is, the model neither says
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, replace
 from itertools import groupby
 from typing import Any
 
 from nm import records
-from nm.authority_sources.cards import (ACTS, BY_NAMES, FAILED, H19, H20, H22, H95, IN_FRONT, IN_FULL, JUDGMENTS, NONE_OF_THESE_YEARS, NOT_HELD, ONE_LINE,
-                                        SEARCHED)
+from nm.authority_sources.cards import (ACTS, BY_NAMES, FAILED, H19, H20, H22, H95, HOLDINGS, IN_FRONT, IN_FULL, JUDGMENTS, NONE_OF_THESE_YEARS, NOT_HELD,
+                                        NOT_REACHED, ONE_LINE, REFUSED, SEARCHED, each_thing)
 from nm.checks.cards import H50
 from nm.matter_store.cards import H45, H90, H91, H92
 from nm.shared import labels
@@ -26,6 +26,9 @@ from nm.shared.web_discovery import LIMITATION
 HANDED_BACK = "handed back"
 #: The status of what was not shown or kept now, for another reason, and can be asked for again (CR-07, CR-08, CR-12).
 PUT_OFF = "put off"
+
+#: What the lead is told where the library could not be read.
+NOT_READ = "the library could not be read just now, so this was not looked up. That does not mean that the library holds nothing on it."
 
 #: What code puts in itself, and tells no model.
 _OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models", "rehearsal", "has")
@@ -55,6 +58,8 @@ class Answer:
     #: it, the first and the last year of what was searched, since or until when it serves the State, and whether it only persuades (CR-27).
     whole: tuple[str, ...] = ()
     courts: tuple[tuple[str, str, int | None, int | None, str | None, bool], ...] = ()
+    #: Where one request looked for several things (CR-20): each as a request of its own, with what it came to. All that they gave together stands above.
+    things: tuple[tuple[str, Answer], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -79,7 +84,7 @@ class Tool:
 class Tools:
     def __init__(self, library: Any, calculations: Any = None, translations: Any = None):
         self._all = {one.name: one for one in (
-            Tool("search_the_library", H19, "search", H19.uses("search", library.search), lambda asked: f"Searching the law: {asked['looking_for']}", _found),
+            Tool("search_the_library", H19, "search", H19.uses("search", library.search), _searching, _found),
             Tool("read_exactly", H20, "read", H20.uses("read", library.read), _reading, _read))}
         if hasattr(library, "later"):
             # CR-22: a tool of its own, so that no reading of what others said of a judgment counts as a reading of the judgment.
@@ -158,12 +163,11 @@ class Tools:
         except Failure as failure:
             if failure.code == "handover.refused":
                 records.record_failure(failure, part="engine", **diagnostic)
-                return Answer(" ".join(part for part in ("This could not be done.", failure.field and f"{failure.field}:", failure.problem and f"{failure.problem}.",
-                                                         failure.remedy) if part), status="refused",
-                              gaps=(failure.problem or "request refused",), near=failure.near)
+                said = _refusal(field=failure.field, problem=failure.problem, remedy=failure.remedy)
+                return Answer(said[0].upper() + said[1:], status="refused", gaps=(failure.problem or "request refused",), near=failure.near)
             if failure.code == "library.unavailable":
                 records.record_failure(failure, part="engine", **diagnostic)
-                return Answer("The library could not be read just now, so this was not looked up. That does not mean that the library holds nothing on it.")
+                return Answer(NOT_READ[0].upper() + NOT_READ[1:])
             if failure.code in ("paper.unreadable_now", "upload.unchecked", "upload.malware", "paper.kind_not_read"):
                 records.record_failure(failure, part="engine", **diagnostic)
                 if name == "reread_translation":
@@ -191,28 +195,77 @@ class Tools:
             passages = answer["passages"]
             return Answer(one.told(asked, answer), tuple(passage["label"] for passage in passages), bool(passages),
                           "complete" if passages else "unresolved")
-        shown = (*answer.get("acts", ()), *(answer.get("cited") or ()), *answer.get("judgments", ()), *(answer.get("supplied") or ()), *answer.get("passages", ()),
-                 *([answer["opening"]] if answer.get("opening") else ()))
-        coverage = tuple((row["collection"], row["method"], row["status"], row["count"]) for row in answer.get("coverage") or ())
         if one.card is H19:
-            status = "partial" if answer["not_searched"] or any(row[2] in ("failed", "partial", "missing") for row in coverage) else "complete"
-        elif answer.get("historical"):
+            return _searched(asked, answer)
+        shown = (*answer.get("passages", ()), *([answer["opening"]] if answer.get("opening") else ()))
+        if answer.get("historical"):
             status = "historical"
         elif one.card is H95 and answer.get("judgment"):
             status = "partial" if answer["not_searched"] else "complete"  # That there is nothing later is an answer too.
         else:
             status = "complete" if shown else "missing"
-        return Answer(one.told(asked, answer), tuple(passage["label"] for passage in shown), status == "complete",
-                      status, answer["library"], coverage, tuple(answer.get("not_searched") or ()),
-                      (*filter(None, [answer.get("judgment")]), *(passage["points_to"] for passage in shown)), tuple(answer.get("near") or ()),
-                      versions=tuple((passage["label"], passage.get("version")) for passage in shown if passage["label"].startswith(("P", "J"))),
-                      whole=tuple(passage["label"] for passage in shown if passage["label"].startswith(("P", "J")) and passage.get("whole", True)),
-                      courts=tuple((one["court"], one["state"], *(one.get(part) for part in ("first", "last", "when")), one["persuades"])
-                                   for one in answer.get("courts") or ()))
+        return _gave(shown, Answer(one.told(asked, answer), (), status == "complete", status, answer["library"], (), tuple(answer.get("not_searched") or ()),
+                                   tuple(filter(None, [answer.get("judgment")])), tuple(answer.get("near") or ())))
 
     def version_of(self, label: str, **whose: str) -> str | None:
         """What the library says of the date of a passage of its law that this matter has already (CR-19)."""
         return next((one.get("version") for one in self._all["read_exactly"].do(label=label, **whose)["passages"] if one["label"] == label), None)
+
+
+def _gave(shown: Iterable[dict[str, Any]], answer: Answer) -> Answer:
+    """The answer with what it is to say of the passages that it gave."""
+    law = [one for one in shown if one["label"].startswith(("P", "J"))]
+    return replace(answer, labels=tuple(one["label"] for one in shown), passages=(*answer.passages, *(one["points_to"] for one in shown)),
+                   versions=tuple((one["label"], one.get("version")) for one in law), whole=tuple(one["label"] for one in law if one.get("whole", True)))
+
+
+def _searched(asked: dict[str, Any], answer: dict[str, Any]) -> Answer:
+    """What one search came to. Where it looked for several things, what was not found out of one is no gap in what was found out of another, so each has
+    an answer of its own too (CR-20). It is a complete search where any one of them was: asked for one at a time, that one would count."""
+    each = [(thing, _of_a_page(page)) for thing, page in _pages(asked, answer)]
+    if len(each) == 1:
+        [(_, alone)] = each
+        return _gave([*_places(answer), *(answer.get("supplied") or ())], replace(alone, words=_found(asked, answer), edition=answer["library"]))
+    its = [one for _, one in each]
+    states = {one.status for one in its}
+    supplied = _gave(answer.get("supplied") or (), Answer(""))
+
+    def together(part: str) -> tuple[Any, ...]:
+        return tuple(dict.fromkeys(row for one in (*its, supplied) for row in getattr(one, part)))
+    return Answer(_found(asked, answer), complete=any(one.complete for one in its), status=states.pop() if len(states) == 1 else "partial", edition=answer["library"],
+                  **{part: together(part) for part in ("labels", "coverage", "gaps", "passages", "near", "versions", "whole", "courts")},
+                  things=tuple((json.dumps(thing, ensure_ascii=False), replace(one, edition=answer["library"])) for thing, one in each))
+
+
+def _of_a_page(page: dict[str, Any]) -> Answer:
+    """What one thing that was looked for came to. Its words stand in the answer to the whole request. Those of a refusal stand here as well, since what
+    puts a request right is told by them."""
+    if undone := page.get("not_done"):
+        return Answer(_refusal(**undone) if undone["why"] == REFUSED else "", status=undone["why"], near=tuple(undone.get("near") or ()), gaps=tuple(filter(None, [
+            undone.get("problem"), "one request had no time left for it" if undone["why"] == NOT_REACHED else None])))
+    coverage = tuple((row["collection"], row["method"], row["status"], row["count"]) for row in page.get("coverage") or ())
+    status = "partial" if page["not_searched"] or any(row[2] in ("failed", "partial", "missing") for row in coverage) else "complete"
+    return _gave(_places(page), Answer("", complete=status == "complete", status=status, coverage=coverage, gaps=tuple(page["not_searched"]), courts=tuple(
+        (one["court"], one["state"], *(one.get(part) for part in ("first", "last", "when")), one["persuades"]) for one in page.get("courts") or ())))
+
+
+def _pages(asked: dict[str, Any], answer: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Each thing that was looked for, with its page of what was found."""
+    return list(zip(each_thing(asked), [answer, *(answer.get("also") or ())], strict=True))
+
+
+def _places(page: dict[str, Any]) -> list[dict[str, Any]]:
+    return [*page["acts"], *(page.get("cited") or ()), *page["judgments"]]
+
+
+def _refusal(*, field: str | None = None, problem: str | None = None, remedy: str | None = None, **_: Any) -> str:
+    return " ".join(part for part in ("this could not be done.", field and f"{field}:", problem and f"{problem}.", remedy) if part)
+
+
+def _searching(asked: dict[str, Any]) -> str:
+    also = asked.get("also")
+    more = [one["looking_for"] for one in also if isinstance(one, dict) and one.get("looking_for")] if isinstance(also, list) else []
+    return "Searching the law: " + "; ".join(map(str, (asked["looking_for"], *more)))
 
 
 def _put(asked: dict[str, Any], answer: dict[str, Any]) -> str:
@@ -319,34 +372,51 @@ def _court(one: dict[str, Any]) -> str:
 
 
 def _found(asked: dict[str, Any], answer: dict[str, Any]) -> str:
+    """The page of what was found, or one page under another, each below what was looked for (CR-20). What holds of the library is told once, at the end."""
+    pages = _pages(asked, answer)
+
     def parts() -> Iterator[str]:
-        for kind, passages in ((ACTS, answer["acts"]), (JUDGMENTS, answer["judgments"])):
-            if asked.get("kind") in (None, kind):
-                failed = any(name.startswith(kind + ",") for name in answer["not_searched"])
-                if not passages and (failed or (answer.get("page") or 1) == 1):
-                    yield f"From the {kind}: no usable result, search incomplete." if failed else f"From the {kind}: nothing was found in this search."
-                for whose, its in groupby(passages, key=lambda one: one.get("part")):
-                    its = list(its)
-                    yield f"From the {kind}{f' of the {whose}' if whose else ''}{', which only persuade here' if its[0].get('persuades') else ''}, the nearest first:"
-                    yield from _placed(its)
-            if kind == ACTS and answer.get("cited"):
-                yield "Provisions that the judgments found cite:"
-                yield from _placed(answer["cited"])
-        if answer.get("more") is not None:
-            yield (f"More places of this search come with page {answer['page'] + 1}." if answer["more"] else "This search has no more places.")
-        yield from _courts(answer.get("courts") or [])
-        if answer.get("courts") and not asked.get("states"):
-            yield "You named no State of the forum, so its own High Court was not searched."
-        if answer["not_searched"]:
-            yield f"This could not be searched just now, so what is there is not known: {'; '.join(answer['not_searched'])}."
-        for row in answer.get("coverage") or ():
-            yield f"{row['collection']}, {row['method']}: {row['status']} ({row['count']} distinct sources)."
+        for thing, page in pages:
+            undone = page.get("not_done")
+            if undone and undone["why"] != NOT_REACHED:
+                yield f"\u201c{thing['looking_for']}\u201d: {NOT_READ if undone['why'] == FAILED else _refusal(**undone)}"
+            elif not undone:
+                if len(pages) > 1:
+                    yield f"What a search for \u201c{thing['looking_for']}\u201d gave:"
+                yield from _a_page(thing, page)
+        if late := [f"\u201c{thing['looking_for']}\u201d" for thing, page in pages if page.get("not_done", {}).get("why") == NOT_REACHED]:
+            yield f"Not looked for yet, because one request has only so much time: {'; '.join(late)}. Ask for {'it' if len(late) == 1 else 'them'} again."
         yield f"Library edition {answer['library']}."
-        yield from answer.get("about") or ()
+        yield from (one for one in answer.get("about") or () if one == HOLDINGS)
         if answer.get("supplied"):
             yield "Separately, the supplied instruments with current recorded qualifications (no relevance or legal effect inferred):"
             yield from map(_passage, answer["supplied"])
     return "\n\n".join(parts())
+
+
+def _a_page(asked: dict[str, Any], page: dict[str, Any]) -> Iterator[str]:
+    for kind, passages in ((ACTS, page["acts"]), (JUDGMENTS, page["judgments"])):
+        if asked.get("kind") in (None, kind):
+            failed = any(name.startswith(kind + ",") for name in page["not_searched"])
+            if not passages and (failed or (page.get("page") or 1) == 1):
+                yield f"From the {kind}: no usable result, search incomplete." if failed else f"From the {kind}: nothing was found in this search."
+            for whose, its in groupby(passages, key=lambda one: one.get("part")):
+                its = list(its)
+                yield f"From the {kind}{f' of the {whose}' if whose else ''}{', which only persuade here' if its[0].get('persuades') else ''}, the nearest first:"
+                yield from _placed(its)
+        if kind == ACTS and page.get("cited"):
+            yield "Provisions that the judgments found cite:"
+            yield from _placed(page["cited"])
+    if page.get("more") is not None:
+        yield (f"More places of this search come with page {page['page'] + 1}." if page["more"] else "This search has no more places.")
+    yield from _courts(page.get("courts") or [])
+    if page.get("courts") and not asked.get("states"):
+        yield "You named no State of the forum, so its own High Court was not searched."
+    if page["not_searched"]:
+        yield f"This could not be searched just now, so what is there is not known: {'; '.join(page['not_searched'])}."
+    for row in page.get("coverage") or ():
+        yield f"{row['collection']}, {row['method']}: {row['status']} ({row['count']} distinct sources)."
+    yield from (one for one in page.get("about") or () if one != HOLDINGS)
 
 
 def _read(asked: dict[str, Any], answer: dict[str, Any]) -> str:

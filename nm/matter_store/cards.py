@@ -543,6 +543,9 @@ LAW_AS_OF = optional(many(group(named=required(many(words()), "the Acts, or the 
                      "the date of the text of the held law that the reply rests on")
 #: CR-27: which courts the judgments behind a reply were looked for in, added by code in the same way.
 COURTS_SEARCHED = optional(many(words()), "each court whose judgments NM looked for in the work behind the reply, and what became of it")
+#: CR-20: what the lead itself says that it looked for and did not find. A search always brings something back, so nothing else can show it.
+_LOOKED_FOR = dict(what=required(words(), "what it is"), tried=required(many(words()), "the words that NM asked its library with for it"))
+NOT_FOUND = optional(many(group(**_LOOKED_FOR)), "what NM looked for in the work behind the reply and did not find")
 
 _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's matters, the latest first, with what to know before opening it.",
         takes={"account": _account, "with_position": optional(yes_or_no(), "include the current opaque list scope")}, gives={
@@ -581,7 +584,7 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
                                        called=required(words(), "where it points, as it is named to a reader"))),
                             "what a reply of NM's cites, each once"),
              rehearsal=optional(words(), "whose part NM takes in it, where it belongs to a rehearsal (CR-16)"), rehearsed=_REHEARSED,
-             days_left=DAYS_LEFT, law_as_of=LAW_AS_OF, courts=COURTS_SEARCHED)), "the entries, in order"),
+             days_left=DAYS_LEFT, law_as_of=LAW_AS_OF, courts=COURTS_SEARCHED, not_found=NOT_FOUND)), "the entries, in order"),
          "progress": required(many(words()), "what NM has said of its work on the latest turn"),
          "turn": required(one_of(*_STATES), "the latest turn's state"),
          "turn_id": _turn,
@@ -672,7 +675,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=19)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=20)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),
@@ -774,6 +777,11 @@ CHECKED_PROJECTION = optional(group(
     missing=optional(words(), "material missing information"),
     rehearsal=optional(words(), "whose part you take, in a reply that belongs to a rehearsal of the questions that the other side or the court would put; "
                                 "null in any other"),
+    not_found=optional(many(group(
+        what=required(words(), "what it is, in words that the advocate can read by themselves, without a label"),
+        tried=required(many(words()), "the words that you searched with for it, each copied exactly as you gave them to the library"))),
+        "what the answer needed, and you looked for in the library and did not find. NM shows it to the advocate below your reply, and says there that not "
+        "finding it does not show that there is none. Null where you found all that the answer needed"),
 ), "optional draft and changes to the matter board, assessed with the exact response")
 
 # CR-19: NM counts how often each of its own checks objected and what became of it. It holds no words of a matter.
@@ -1216,8 +1224,10 @@ H92 = Card(
                    rehearsed=optional(many(label("M")), "those of them that the advocate said in a rehearsal (CR-16)"),
                    rests_on=required(many(whole_number(1)), "the other entries that it rests on"), law=optional(_LAW, "the law that it rests on"),
                    look_again=optional(many(words()), "what it rests on that has changed since"))), "the entries that stand, in their order"),
+               "not_found": optional(many(group(entry=required(label("M"), "the reply that said so"), **_LOOKED_FOR)),
+                                     "what NM's earlier replies said that it had looked for and not found, each thing once (CR-20)"),
                "next": required(whole_number(1), "the number of the next new entry")})},
-    failures=ALWAYS, side_effects="Versions of NM's own notes on the matter", bound=1, version=3)
+    failures=ALWAYS, side_effects="Versions of NM's own notes on the matter", bound=1, version=4)
 
 # CR-17 (the owner's word, 24 December 2026): what a reply says decides how it is checked. One that states no law, works out no time limit and gives
 # no advice is shown first, and read independently afterwards, by a piece of work that holds nothing back.

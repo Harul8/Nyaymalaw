@@ -6,7 +6,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from nm.authority_sources.cards import ACTS, BY_LINK, H19, H20, H21, H95, JUDGMENTS
+from nm.authority_sources.cards import ACTS, BY_LINK, H19, H20, H21, H95, JUDGMENTS, each_thing
 from nm.shared.failures import Failure
 from nm.shared.web_discovery import refuse
 
@@ -51,11 +51,15 @@ class LibraryStandIn:
 
     def _search(self, *, account: str, matter: str, **asked: Any) -> dict[str, Any]:
         self._heard(asked)
+        first, *more = [self._page(account, matter, **one) for one in each_thing(asked)]
+        return {**first, "library": self.edition, **({"also": more} if more else {})}
+
+    def _page(self, account: str, matter: str, **asked: Any) -> dict[str, Any]:
         words = {word.strip(".,?").lower() for word in asked["looking_for"].split() if len(word) > 3}
         found = [one for one in self._passages if any(word in one["words"].lower() for word in words)]
         given = {kind: self._give(account, matter, [one for one in found if one["kind"] == letter], whole=True) if asked.get("kind") in (None, kind) else []
                  for kind, letter in ((ACTS, "P"), (JUDGMENTS, "J"))}
-        return {"acts": given[ACTS], "judgments": given[JUDGMENTS], "not_searched": [], "library": self.edition}
+        return {"acts": given[ACTS], "judgments": given[JUDGMENTS], "not_searched": []}
 
     def _read(self, *, account: str, matter: str, **asked: Any) -> dict[str, Any]:
         self._heard(asked)

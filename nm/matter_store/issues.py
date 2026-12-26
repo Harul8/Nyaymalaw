@@ -83,7 +83,8 @@ class Issues(Shared):
                           **{name: entry[name] for name in ("kind", "words", "stands", "law") if name in entry},
                           **({"own": own} if own else {}), **({"rehearsed": rehearsed} if rehearsed else {}),
                           **({"look_again": again[number]} if again[number] else {})})
-        return {"entries": found, "next": max(entries, default=0) + 1}
+        missed = self._missed_before(db, matter, turn)
+        return {"entries": found, "next": max(entries, default=0) + 1, **({"not_found": missed} if missed else {})}
 
     def _entries(self, db: sqlite3.Connection, matter: str, before: str = "") -> dict[int, dict[str, Any]]:
         """The latest version of each entry, by its number; of those that an earlier turn left, where one is named."""

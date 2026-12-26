@@ -7,7 +7,7 @@ from dataclasses import asdict, replace
 from typing import Any
 
 from nm import records
-from nm.authority_sources.cards import FAILED, NONE_OF_THESE_YEARS, NOT_HELD, SEARCHED
+from nm.authority_sources.cards import FAILED, NONE_OF_THESE_YEARS, NOT_HELD, NOT_REACHED, SEARCHED
 from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer
 from nm.matter_store.cards import ANSWERED, ASKED_AGAIN, SETTLED
 from nm.paper_reader import put_right, read_by_model
@@ -15,14 +15,14 @@ from nm.shared import labels
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
 from nm.shared.projection import SAID_IN_REHEARSAL
-from nm.shared.wording import may_be
+from nm.shared.wording import Wording, may_be
 
 
 def question(tool: str, given: str) -> tuple[str, str]:
     try:
         parsed = json.loads(given)
         if isinstance(parsed, dict):
-            parsed = {name: value for name, value in parsed.items() if value is not None}
+            parsed = {name: value for name, value in parsed.items() if value not in (None, [])}
         return tool, json.dumps(parsed, sort_keys=True, ensure_ascii=False)
     except ValueError as error:
         records.record_failure(error, part="engine")
@@ -40,13 +40,16 @@ def recovered(produced: str, tool: str, given: str, revision: int) -> Answer:
     saved = json.loads(produced)
     if (saved["receipt"], question(saved["tool"], saved["given"]), saved["revision"]) != (1, question(tool, given), revision):
         raise Failure("handover.refused", kind="ResearchReceiptMismatch")
-    value = saved["answer"]
+    return _as_it_was(saved["answer"])
+
+
+def _as_it_was(value: dict[str, Any]) -> Answer:
     value["labels"] = tuple(value["labels"])
     for part in ("coverage", "versions", "objected", "courts"):
         value[part] = tuple(tuple(row) for row in value.get(part, ()))
     for part in ("gaps", "passages", "near", "shown", "whole"):
         value[part] = tuple(value.get(part, ()))
-    return Answer(**value)
+    return Answer(**value | {"things": tuple((thing, _as_it_was(one)) for thing, one in value.get("things", ()))})
 
 
 def originals(store, scope: dict[str, str], *, checking: bool = False) -> list[str]:
@@ -77,9 +80,16 @@ def entry_named(entry: dict[str, Any]) -> str:
     return f"[{entry['label']}]{there}"
 
 
-def account_kept(store, about: dict[str, str], edition: str | None) -> list[str]:
+def missed_before(kept: dict[str, Any]) -> list[str]:
+    """CR-20: what NM's earlier replies said that it had looked for and not found, with the words that it had searched with."""
+    missed = [f"- {one['what'].rstrip('.')}, as you said in [{one['entry']}]. You searched with: " + "; ".join(f"\"{words}\"" for words in one["tried"]) + "."
+              for one in kept.get("not_found", ())]
+    return ["What you looked for in the library in your earlier work and did not find. Other words, or a library that has grown since, can still bring it:\n" +
+            "\n".join(missed)] if missed else []
+
+
+def account_kept(kept: dict[str, Any]) -> list[str]:
     """CR-12: the lead's own account of the issues, as it left it when it last worked on this matter. Only the lead is given it."""
-    kept = store.account_of_issues(**about, **({"library": edition} if edition else {})) if hasattr(store, "account_of_issues") else {"entries": []}
     issues: dict[str, list[str]] = {}
     for one in kept["entries"]:
         rests = [f"[{label}]" + (" (NM's own words, no evidence)" if label in one.get("own", ()) else
@@ -268,6 +278,11 @@ def _years(runs: list[tuple[int, int]]) -> str:
     return " and ".join(f"{first} to {last}" if last > first else str(first) for first, last in together)
 
 
+#: The tools that look something up in the library, and what an answer comes to where it was really looked for, whatever came back.
+_OF_THE_LIBRARY = ("read_exactly", "search_the_library", "read_later_courts")
+_WAS_LOOKED_FOR = ("complete", "partial", "missing")
+
+
 class Inquiry:
     def __init__(self):
         self.attempts: dict[tuple[str, str, int], list[Answer]] = {}
@@ -277,9 +292,22 @@ class Inquiry:
         if answer.status in (HANDED_BACK, PUT_OFF):
             # Nothing was looked for. The very same can be asked next, and the research lacks nothing by it.
             return
-        key = question(tool, given)
-        self.attempts.setdefault((*key, revision), []).append(answer)
-        self.latest[key] = answer
+        self.attempts.setdefault((*question(tool, given), revision), []).append(answer)
+        for thing, its in answer.things or ((given, answer),):
+            # Each of several things is a question of its own: it is put right, or left open, by itself (CR-20).
+            key = question(tool, thing)
+            self.latest[key] = its
+            if answer.things and its.status != NOT_REACHED:
+                self.attempts.setdefault((*key, revision), []).append(its)
+
+    def never_asked(self, words: list[str], before: list[str]) -> list[str]:
+        """CR-20: those of these words that NM asked the library with neither in this work nor `before` it. They are compared as a quotation is with
+        its source."""
+        asked = [Wording(one) for one in before]
+        for (tool, given, _), answers in self.attempts.items():
+            if tool in _OF_THE_LIBRARY and any(one.status in _WAS_LOOKED_FOR and not one.things for one in answers):
+                asked.append(Wording(", ".join(value for value in _named(given).values() if isinstance(value, str))))
+        return [one for one in words if not any(source.writes(one) for source in asked)]
 
     def stopped(self, tool: str, given: str, revision: int) -> Answer | None:
         attempts = self.attempts.get((*question(tool, given), revision), [])
@@ -346,7 +374,7 @@ class Inquiry:
         it unread, or gave NM a part of it, only the reader is told."""
         result = []
         for (tool, given), answer in self.latest.items():
-            if (answer.complete or tool not in ("read_exactly", "search_the_library", "read_later_courts") or self._put_right(tool, given, answer)
+            if (answer.complete or tool not in _OF_THE_LIBRARY or self._put_right(tool, given, answer)
                     or told and (_was_offered(given, answer) or self._was_given(given))):
                 continue
             details = list(answer.gaps)

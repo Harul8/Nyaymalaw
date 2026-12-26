@@ -202,7 +202,8 @@ class Standing(Shared):
             value=json.loads(self._unlock(row["produced"],matter,"step",row["name"],"produced"))
             if value.get("tool") in ("search_the_library","read_exactly"):
                 role="review" if "/review-source/" in row["name"] else "lead"
-                latest[(role,value["tool"],value["given"])]=value["answer"]
+                # Of several things that one search looked for, each is covered or not by itself (CR-20).
+                latest|={(role,value["tool"],thing):its for thing,its in value["answer"].get("things") or [(value["given"],value["answer"])]}
         for role in ("lead","review"):
             answers=[(tool,answer) for (owner,tool,_),answer in latest.items() if owner==role]
             if not {"search_the_library","read_exactly"}<={tool for tool,answer in answers if answer.get("complete") and answer.get("edition")==target}:

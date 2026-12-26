@@ -22,7 +22,7 @@ from nm.checks import Calculations
 from nm.engine.cards import H15, HAND_IN, NOT_LEGAL_WORK
 from nm.engine.instructions import DRAFT_REVIEWER, LEAD, LEADS, PAGE_LOOK, PAGE_READER, REVIEWER, TRANSCRIBER
 from nm.paper_reader import MODEL_WORDS, compared_page, compared_recording, spelt
-from nm.engine.inquiry import Inquiry, account_kept, entry_named, original, originals, questions_stand, recorded, recovered, standing
+from nm.engine.inquiry import Inquiry, account_kept, entry_named, missed_before, original, originals, questions_stand, recorded, recovered, standing
 from nm.engine.objections import Objections
 from nm.engine.review import IndependentReader
 from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer, Tools
@@ -71,6 +71,8 @@ NOTHING_SHOWN: dict[str, Any] = {"shown": [], "unread": [], "parts": []}
 CORRECTIONS = 2
 #: The matter board's fields that a reply or draft may propose. At the last correction, ones that the matter store still refuses are left out.
 BOARD = ("issues", "resolutions", "open_questions", "last_days", "stage", "urgent", "next", "missing", "comparison")
+#: What else of a hand-in goes with its reply and is no part of the board: whose part NM takes in a rehearsal (CR-16), and what it did not find (CR-20).
+BELOW = ("rehearsal", "not_found")
 #: What the advocate is told of that, below the reply.
 BOARD_LEFT_OUT = {"about": "The matter board", "wrong": "NM could not confirm what this reply would have changed there, so the board stays as it was."}
 #: What the advocate is told below the reply where the second look at an original that the reply rests on gave nothing that could be used.
@@ -84,6 +86,10 @@ NO_SOURCE = {"about": "Where this comes from", "wrong": "You name no source for 
 UNSHOWN = "The lead cites this and gave no line of it, so NM could not look whether the words are there. Open it and see for yourself."
 UNSOURCED = {"about": "The whole response", "wrong": "The lead names no source for anything that it says here, though the matter has papers. See for yourself what it takes "
                                                      "from a message, a paper or the law, and whether that is right."}
+#: CR-20: what the lead is told where it says that it looked for something and did not find it, with words that NM never asked the library with.
+NOT_ASKED = {"about": "What you did not find", "wrong": "NM has not searched the library with the words that you give for {}. Give the words that you searched with, "
+                                                        "each copied exactly as you gave them to the library. Where you have not searched for a thing yet, do so "
+                                                        "now, or take it off the list."}
 #: What the lead is answered where the second look came between what it asked for and the words that it asked from (CR-05).
 FROM_OLD_WORDS = Answer("This could not be done, because it was asked for from the words as NM had them before it looked at the original again. Ask for it "
                         "again from the words as they now stand, where it is still needed.", status=HANDED_BACK)
@@ -245,6 +251,8 @@ class _Turn:
         #: The limits of the research that the advocate was told with the parts, and whether the lead keeps an account of the issues (CR-12).
         self._limits_told: set[str] = set()
         self._keeps_account = False
+        #: The words that NM's earlier replies said it had searched with for what it did not find (CR-20).
+        self._tried_before: list[str] = []
 
     def run(self) -> dict[str, Any]:
         if not self._read_papers():
@@ -380,12 +388,15 @@ class _Turn:
                         then.extend(again)
                         line = CHECKING
                     waits = bool(new or again or alone)
+                    never = self._never_asked(fields, last=corrections >= CORRECTIONS) if not waits else None
                     checked = self._checked(fields, talk, number) if not waits else {"faults": [], "doubts": []}
                     if checked is None:
                         return ENDED_EARLY
                     faults = checked["faults"]
                     if not lines_asked and corrections < CORRECTIONS and (asked := _no_line(checked)):
                         lines_asked, faults = True, [*faults, asked]
+                    if never:
+                        faults = [*faults, never]
                     is_read = not waits and (not faults or corrections == CORRECTIONS)
                     unread = self._not_opened(fields) if is_read and not talk else []
                     if not waits:
@@ -874,20 +885,24 @@ class _Turn:
         self._began = labels.read(new[-1]["label"]).number if new else self._read_revision, self._originals
         self._prior_title = self._title()
         title = [f"Earlier checked matter title for current reconsideration: {self._prior_title}"] if self._prior_title else []
-        account = account_kept(self._store, self._about, self._using.edition())
+        kept, edition = {"entries": []}, self._using.edition()
+        if hasattr(self._store, "account_of_issues"):
+            kept = self._store.account_of_issues(**self._about, **({"library": edition} if edition else {}))
+        account = account_kept(kept)
         self._keeps_account = bool(account)
+        self._tried_before = [words for one in kept.get("not_found", ()) for words in one["tried"]]
         return [*before, *(_as_read("The advocate", entry) for entry in new), *self._originals, *title,
-                *standing(self._store, self._whose, conversation), *account, MODEL_CONTEXT]
+                *standing(self._store, self._whose, conversation), *account, *missed_before(kept), MODEL_CONTEXT]
 
     def _only_conversation(self, fields: dict[str, Any]) -> bool:
         """CR-02: whether this is a natural answer to a message the lead does not take for legal work. The lead judges that. Code lets the
         answer go without an independent reading only where it rests on nothing and changes nothing: no tool was used, nothing was shown
-        before it in the same work, its words cite no source, it uses nothing from the folder, puts nothing on the board and belongs to no rehearsal,
-        and no paper has come that a checked reply has not followed yet: what a paper says must not decide whether its answer is read. The form it
-        was handed in with does not matter."""
+        before it in the same work, its words cite no source, it uses nothing from the folder, puts nothing on the board, belongs to no rehearsal and
+        names nothing that was not found, and no paper has come that a checked reply has not followed yet: what a paper says must not decide whether
+        its answer is read. The form it was handed in with does not matter."""
         beside = fields.get("projection") or {}
         return (fields.get("kind") in NOT_LEGAL_WORK and not self._comparison and not self._researched and not self._has["shown"]
-                and not any(beside.get(part) for part in (*BOARD, "folder_uses", "rehearsal"))
+                and not any(beside.get(part) for part in (*BOARD, *BELOW, "folder_uses"))
                 and not any(point.cites or point.misread for point in labels.cited_in(_wording(fields))) and not self._new_paper())
 
     def _new_paper(self) -> bool:
@@ -972,7 +987,7 @@ class _Turn:
         one that says nothing of that waits. Code overrules it one way only: a reply waits where code is certain of a fault in it, or finds a
         provision or a date in it that nothing the advocate sent gives. What else it can be certain of, the store holds to."""
         if (fields.get("holds") != [] or fields.get("cannot_wait") or self._still_to_come(fields) or self._has["parts"] or checked["faults"]
-                or not self._eligible or self._not_looked(words, projection, fields.get("lines"))):
+                or (projection or {}).get("not_found") or not self._eligible or self._not_looked(words, projection, fields.get("lines"))):
             return False
         # In a rehearsal NM can use what the advocate said there, and on the board it cannot (CR-16).
         board = projection_text(projection)
@@ -1040,6 +1055,20 @@ class _Turn:
             one.cites for text in (words, projection_text(board or {})) for one in labels.cited_in(text))}
         return found if self._observe_step(step, state="done", produced=json.dumps(found, ensure_ascii=False))["saved"] == "saved" else None
 
+    def _never_asked(self, fields: dict[str, Any], *, last: bool) -> dict[str, str] | None:
+        """CR-20: what the lead is told where it lists something as looked for and not found, and gives no words for it, or words that NM never asked the
+        library with. At the `last` correction such words are left out instead, and so is what is left without any."""
+        missed = (fields.get("projection") or {}).get("not_found") or []
+        never = self._inquiry.never_asked([words for one in missed for words in one["tried"]], self._tried_before)
+        wrong = [one for one in missed if not one["tried"] or any(words in never for words in one["tried"])]
+        if last and wrong:
+            kept = [one | {"tried": tried} for one in missed if (tried := [words for words in one["tried"] if words not in never])]
+            fields["projection"] = fields["projection"] | {"not_found": kept or None}
+        elif wrong:
+            return NOT_ASKED | {"wrong": NOT_ASKED["wrong"].format("; ".join(
+                f"{one['what'].rstrip('.')} ({', '.join(f'“{words}”' for words in one['tried'] if words in never) or 'none given'})" for one in wrong))}
+        return None
+
     def _not_opened(self, fields: dict[str, Any]) -> list[dict[str, str]]:
         """CR-23: the judgments that a reply rests on and that NM has opened neither in this turn nor in earlier work on the matter, each by a label that
         the reply gives it and its name. None, where the reply has gone back for them once, or has no reading to come."""
@@ -1097,7 +1126,10 @@ class _Turn:
             # The answer is still the advocate's to read, with the point that failed left out and said so. What was to leave their hands is held.
             projection = projection | {"outward": {"mode": "held"}}
         if never and projection and any(not one.get("told") for one in self._using.check_board(**whose, board=projection)["faults"]):
-            projection, without_board = {"rehearsal": projection["rehearsal"]} if part_taken(projection) else None, True
+            kept = {part: projection[part] for part in BELOW if projection.get(part)}
+            if any(not one.get("told") for one in self._using.check_board(**whose, board=kept)["faults"]):
+                del kept["not_found"]
+            projection, without_board = kept or None, True
         if without_board:
             # What was found in the changes that are left out went with them.
             checked = self._look_over(words, projection, lines)

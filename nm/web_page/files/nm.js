@@ -210,8 +210,8 @@ setInterval(countAgain, 60000);
 window.addEventListener("focus", countAgain);
 document.addEventListener("visibilitychange", countAgain);
 
-// What NM adds below a reply by itself: how many days were left when it was made, which never changes, the date of its law's text, and which
-// courts it searched (CR-27).
+// What NM adds below a reply by itself: how many days were left when it was made, which never changes, the date of its law's text, which
+// courts it searched (CR-27), and what it looked for and did not find (CR-20).
 function addedShown(entry) {
   const block = made("div", undefined, "added");
   block.setAttribute("role", "note");
@@ -231,6 +231,10 @@ function addedShown(entry) {
       entry.law_as_of.map((one) => `${one.named.join("; ")}: ${one.version ?? "the library gives no date"}`));
   }
   if (entry.courts) lines("Where NM looked for judgments:", entry.courts);
+  if (entry.not_found) {
+    lines("NM looked for this in its library and did not find it. That does not show that there is none:",
+      entry.not_found.map((one) => `${one.what} · searched with: ${one.tried.map((words) => `\u201c${words}\u201d`).join("; ")}`));
+  }
   return block;
 }
 
@@ -272,7 +276,7 @@ function showEntry(entry) {
       reply.addEventListener("copy", (event) => event.preventDefault());
     }
     one.append(whose, reply);
-    if (entry.days_left || entry.law_as_of || entry.courts) one.append(addedShown(entry));
+    if (entry.days_left || entry.law_as_of || entry.courts || entry.not_found) one.append(addedShown(entry));
     if (objections?.checks?.length) one.append(checksShown(objections.checks, heldCopy));
     if (objections?.points.length) one.append(objectionsShown(entry, objections, faults, heldCopy));
     if (heldCopy) {
