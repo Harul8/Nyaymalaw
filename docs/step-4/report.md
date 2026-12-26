@@ -205,3 +205,28 @@ Must not happen:
 
 - **31.5** A page is paid for twice.
 - **31.6** A further call begins after Stop.
+
+### Added later: CR-40, the check of the line behind each source
+
+**Added later**, 26 December 2026. The owner pointed to the checker that stands on the branch `piece/source-line`, and asked that it be used here. What it has to do by itself is
+said in its own commits and tests. These lines are about joining it with steps 2 to 4. They were written while the two were being joined in a copy that is thrown away, and before the
+merge in this branch.
+
+Must be true:
+
+- **40.1** What the checker does on its own branch it does here. Its own tests pass here, but for lines that steps 2 to 4 change. Where a test of steps 2 to 4 expected what the
+  checker changes, that line follows the checker. All of them are named, each with its reason.
+- **40.2** A line is looked for in whatever NM's own tools brought: a page of results, a judgment that was opened whole, what a later court said, or what an earlier message had brought.
+- **40.3** The lines go with a reply to its independent reading, and so does which source has none, also where that reading comes later.
+- **40.4** Missing lines are asked for once, together with whatever else was found. A further part of the work, and what is handed in after a new message, is asked for its own.
+- **40.5** A reply that rests on an original at which NM could not look a second time is not shown first. It is read independently before the advocate has it, and the note on that stands
+  below it.
+- **40.6** The counts of NM's own checks (CR-19) have a name of its own for this one.
+- **40.7** The reader has what was shown and asked in the work in hand in full, and of an earlier question what it asks. What NM gave as its reason comes with the second look.
+- **40.8** What was said in a rehearsal alone goes into a calculation only where the lead names that message, and the working says so.
+- **40.9** The account of the law (CR-23) compares its words as the checker compares a line.
+
+Must not happen:
+
+- **40.10** Step 4 has a second check of lines, a second calculator, or a second count of last days.
+- **40.11** A reply that the advocate has already is checked anew, or a matter from before cannot be opened.
