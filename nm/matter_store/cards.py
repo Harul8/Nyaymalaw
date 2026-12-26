@@ -1190,17 +1190,18 @@ H92 = Card(
     "Keep where each issue stands, from one message to the next, in short entries that each name what they rest on. It guides the lead's work and is "
     "never evidence.",
     {"keep_account": Task(
-        "On full work, keep your own account of each issue: what must be proved, what shows it, what is weak or missing, each side's points and the "
-        "answers to them, the law for and against, and what has been asked and where that stands. An entry says one thing and names what it rests on, for "
-        "law with its exact words. Give only what is new or has changed, and leave the rest as it is. A corrected entry keeps its earlier version. The "
-        "account comes back to you with the next message. It guides your work and is no evidence. The advocate does not see it, and no work waits for it.",
+        "On full work, keep your own account of each issue: what the answer needs, what must be proved, what shows it, what is weak or missing, each "
+        "side's points and the answers to them, the law for and against, and what has been asked and where that stands. An entry says one thing and names "
+        "what it rests on, for law with its exact words. Give only what is new or has changed, and leave the rest as it is. A corrected entry keeps its "
+        "earlier version. The account comes back to you with the next message. It guides your work and is no evidence. The advocate does not see it, and "
+        "no work waits for it.",
         takes={"account": _account, "turn": _turn, "hold": _hold, "step": _step, "expected_revision": _AT_WORK["expected_revision"],
                "entries": required(many(group(
                    entry=optional(whole_number(1), "the number of the entry that this corrects. Null for a new one: new entries take the next numbers, in "
                                                    "the order you give them"),
                    issue=required(words(), "the issue it belongs to: its label where the board has it, otherwise its name, in the same words each time"),
-                   kind=required(words(), "in a few words, what it is, such as what must be proved, what shows it, a gap, our point, their point, an "
-                                          "answer, law, or a question"),
+                   kind=required(words(), "in a few words, what it is, such as what the answer needs, what must be proved, what shows it, a gap, our point, "
+                                          "their point, an answer, law, or a question"),
                    words=required(words(), "the one thing that it says, short and plain"),
                    stands=optional(words(), "where it stands and whom it helps, in a few words"),
                    sources=required(many(words()), "the labels of the messages, papers and law that it rests on, such as M1 or D2.1. An empty list where "
