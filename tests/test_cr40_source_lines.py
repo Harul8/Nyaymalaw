@@ -10,6 +10,7 @@ import json
 import pytest
 
 from nm.checks import Checks
+from nm.engine.lead import READ_FIRST
 from nm.paper_reader import live
 from nm.shared import identifiers
 from nm.shared.failures import Failure
@@ -472,7 +473,9 @@ def test_the_board_opens_the_judgment_that_gives_a_period_across_a_printed_pages
         words=NOTICE)
     turn.store.give_out(account=turn.account, matter=turn.matter, library="v1", passages=[
         {"kind": "J", "document": "PRINTED", "place": "16", "points_to": "Green Homes vs Devi, paragraph 16", "words": PRINTED}])
-    assert _run(turn, reader(SEARCH, OPEN, decision("full")))["entry"] == "M2" and len(turn.model.given) == 1
+    assert _run(turn, reader(SEARCH, OPEN, decision("full")))["entry"] == "M2"
+    # The lead was sent back once, to open the judgment that it had only seen named (CR-23), and for nothing else.
+    assert [[READ_FIRST.partition("{0}")[0].strip() in note for note in one["then"]] for one in turn.model.given[-1]["rounds"]] == [[True]]
     [day] = _board(turn)["last_days"]
     assert day["day"] == "2027-03-10" and day["period"] == 1 and "objections" not in last(turn)
 

@@ -63,6 +63,18 @@ def test_40_9_the_account_of_the_law_may_leave_out_the_number_of_a_printed_page_
     assert len(kept_by.keep(2, point(law(figure, "J1.16"), words="The promoter pays 15 of it."))["left_out"]) == 1
 
 
+def test_a_passage_that_the_library_does_not_give_any_more_stops_no_work():
+    """What a response rests on is opened for its reader (CR-24). An answer without a word in it counted for no look-up at all, so that the turn paused, and
+    paused again after each Continue. The reader is told what became of the passage, and opens other law itself."""
+    turn = Turn(in_order(rests("Pay it back in time [J1.16].", ("J1.16", "within ninety days"))), words=NOTICE)
+    turn.store.give_out(account=turn.account, matter=turn.matter, library="held", passages=[
+        {"kind": "J", "document": "PRINTED", "place": "16", "points_to": "Green Homes vs Devi, paragraph 16", "words": PRINTED}])
+    checked = reader(SEARCH_OF_ITS_OWN, OPENED, decision("full"))
+    assert _run(turn, checked)["entry"] == "M2"
+    [gone] = [one for round_ in checked.raw[-1]["rounds"] for one in round_["then"] if one.startswith("[J1.16]")]
+    assert "What comes near it: " in gone and "Library edition" in gone
+
+
 # ------------------------------------------------------------------------------------------------------- wherever the reply goes ---
 
 

@@ -425,7 +425,7 @@ def in_its_place(lines: Sequence[str], above: Container[str], said: set[tuple[st
                 if (asked["label"].partition(".")[0], one) not in said:
                     said.add((asked["label"].partition(".")[0], one))
                     yield one
-        return "\n\n".join(parts())
+        return "\n\n".join(parts()) or _read(asked, answer)  # A look-up that says nothing would count for none, and its turn could never end.
     return told
 
 
