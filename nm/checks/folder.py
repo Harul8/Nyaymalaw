@@ -25,8 +25,11 @@ H76_FOLDER = Card("H76", "Inspect folder projection", "checks", "engine",
                       "format": required(one_of("word","pdf"), "file form"), "data": required(words(), "exact base64 bytes"),
                       "review": required(words(), "retained checked work reference"),
                       "style": required(words(), "canonical approved applied styles"),
-                      "protection": optional(words(), "private reviewed protected identifiers and combinations")},
-                     {"inspection": required(fingerprint(), "read-back bind to byte digest and projection")})},
+                      "protection": optional(words(), "private reviewed protected identifiers and combinations"),
+                      "around": optional(words(), "what stands around each page, as found in the Word file that a PDF was made from"),
+                      "template": optional(words(), "the advocate's own file whose look this one took, in base64")},
+                     {"inspection": required(fingerprint(), "read-back bind to byte digest and projection"),
+                      "around": optional(words(), "what stands around each page of the file, as found in it")})},
                   failures=("handover.refused","export.failed","export.pdf_failed"), side_effects="None", bound=30)
 
 

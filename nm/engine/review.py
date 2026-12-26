@@ -10,7 +10,7 @@ from nm.gateway.cards import H29
 from nm.shared import clock, identifiers
 from nm.shared.cards import first_problem, label, many, one_of, optional, required, schema_of, words
 from nm.shared.failures import Failure, seen
-from nm.shared.projection import OBJECTIONS, READINGS, holds, open_objections, read_in_full, reading_lacks, supplied_opened
+from nm.shared.projection import OBJECTIONS, READINGS, holds, open_objections, read_in_full, reading_lacks, reads_the_whole, supplied_opened
 from nm.shared.web_discovery import MODEL_CONTEXT
 
 
@@ -49,6 +49,26 @@ STILL_OPEN = ("NM's own checks are certain of these faults in the response, and 
               "the response should be changed because of it.")
 IN_DOUBT = ("NM's own checks could not tell whether these are right: they have the words alone, and you have the whole matter. Decide each of them "
             "yourself. One that is right needs no mention.")
+#: CR-07 and CR-08: what the advocate was shown and asked while the lead worked, told to the reader who comes to it first.
+SHOWN_UNREAD = ("While the lead worked, the advocate was shown this and told that it was not yet reviewed. You are the first to review it. It was to rest on "
+                "the messages and papers alone, and to state no law and work out no last day, so check any that it has. It stays as it is in the "
+                "conversation, so whatever is wrong in it, or no longer stands, has to be put right in the response, in plain words that say so. Object "
+                "where the response does not do that.")
+#: CR-09 and CR-18: how work that is shown issue by issue is read. Each part is read by itself, and then all of it once more as a whole.
+ONE_PART = ("This response is one part of the work. The lead is still working on: {}. Judge this part as it stands. That the rest is not in it is no fault, "
+            "unless this part misleads without it.")
+PARTS_BEFORE = "The advocate already has these parts of the same work, each read independently before it was shown: {}. They are not yours to judge here."
+THE_WHOLE = ("This response is the last part of the work. The advocate already has the parts before it. Each was read by itself, and none with the others. "
+             "Judge this response together with them now, as one piece of work, for what the separate readings could not see: something that was missed, "
+             "issues that pull against each other, a course that does not fit all of them. What the advocate has stays as it is, so whatever must change "
+             "in it has to be put right in this response, in plain words that say so. Object where the response does not do that.")
+READ_ENOUGH = ("These parts of the work have been read as often as NM reads anything, so their words are not given again. This is what each deals with, as "
+               "the matter board has it now, and what its last reading left open:\n")
+#: How much of a part is given to say which one it is, where the board has nothing of it.
+BEGINS = 200
+#: DR-047: what the lead put on the board as it worked, told to the reader who comes to it.
+ON_THE_BOARD = ("Entries put on the matter board during this work that no reading has settled yet, and that the advocate sees marked so until this response "
+                "is saved. Assess them with the response:\n")
 FOUND_EARLIER = ("NM's own checks found these faults in earlier versions of this response, which have since been changed. See that what is left of each "
                  "point is true and has its source, that no true point was given up because of it, and that nothing false took its place.")
 #: Told to the reader where only a full reading can let the response stand; and told again, with what is missing, where its decision falls
@@ -71,7 +91,8 @@ class IndependentReader:
         self.protected = protected
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
-               projection=None, reading=1, earlier=None, comparison=False, lines=(), workings=(), still_open=(), doubts=(), found_earlier=(), look_again=None):
+               projection=None, reading=1, earlier=None, comparison=False, lines=(), workings=(), still_open=(), doubts=(), found_earlier=(), look_again=None,
+               at_work=(), still_to_come=(), parts=()):
         """`reading` counts this turn's readings, this one included; `earlier` is what the last reading held back, with its objections
         (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them.
 
@@ -81,7 +102,11 @@ class IndependentReader:
 
         `lines` are the lines of its sources that the candidate rests on, which code has looked for, and `workings` the calculations that it cites
         (CR-40). `still_open`, `doubts` and `found_earlier` are what code's own checks made of the candidate, and `look_again` what they are still
-        certain of when the reading is done, which the advocate is told below the reply (CR-06)."""
+        certain of when the reading is done, which the advocate is told below the reply (CR-06). `at_work` names what the advocate has been shown
+        and asked in this work that no reading has had before it.
+
+        `still_to_come` is what the lead still works on, where the candidate is one part of the work (CR-09). `parts` are those that the advocate
+        already has, as the store gives them. What ends the work is read together with them (CR-18)."""
         # DR-045 (the owner's word, 21 December 2026): a draft is read by its own model (Terra); all other work by Luna at extra high effort.
         setting = self.drafting if form == "draft" and self.drafting is not None else self.setting
         scope = dict(account=account, matter=matter)
@@ -106,11 +131,11 @@ class IndependentReader:
                 answer = answered.get(entry["label"])
                 status = f'answered by [{answer}]' if answer else "awaiting an answer"
                 material.append(f'Earlier NM question [{entry["label"]}], {status}. It is here so that its answer can be read, and is not '
-                                f'evidence:\n{entry["words"] if comparison else asked_alone(entry["words"])}')
+                                f'evidence:\n{entry["words"] if comparison or entry["label"] in at_work else asked_alone(entry["words"])}')
             elif comparison and entry["label"] in {point["entry"] for point in projection.get("comparison") or []}:
                 material.append(f'Earlier exact reviewed draft [{entry["label"]}], historical work to compare, not evidence:\n{entry["words"]}')
         material.extend(originals(self.store, scope, checking=True))
-        before = [] if comparison else said_before(self.store, scope, conversation)
+        before = [] if comparison else said_before(self.store, scope, conversation, (*(one["entry"] for one in parts), *at_work))
         material.extend(standing(self.store, scope, conversation) if comparison else issues_by_name(self.store, scope))
         folder = self.store.folder_snapshot(**scope) if hasattr(self.store, "folder_snapshot") else None
         if folder and folder["items"]:
@@ -126,8 +151,17 @@ class IndependentReader:
         material.extend([f"Proposed response ({form}) for independent assessment:\n{candidate}", ENDS])
         if re.search(r"\[withheld: (?!protected identity)", candidate):
             material.append(LEFT_OUT)
-        whole = read_in_full(form, candidate, projection)
-        if whole:
+        the_whole = reads_the_whole(form, bool(still_to_come), parts)
+        # Which parts are read once more here is saved with the reading: that is how the store counts how often each has been read.
+        again = [one["entry"] for one in parts if the_whole and one["readings"] < READINGS]
+        material += self._parts(scope, readings, still_to_come, parts, again, the_whole)
+        if at_work:
+            unread = [entry for entry in readings if entry["label"] in at_work]
+            asked = [f"[{entry['label']}]" for entry in unread if entry["whose"] == "question"]
+            material.append("\n\n".join([SHOWN_UNREAD, *(f"[{entry['label']}]:\n{entry['words']}" for entry in unread if entry["whose"] == "reply"),
+                                         *([f"The questions put to them, which stand above: {', '.join(asked)}."] if asked else [])]))
+        in_full = the_whole or read_in_full(form, candidate, projection)
+        if in_full:
             material.append(IN_FULL)
         if lines or workings:
             material.append(RESTS_ON + "\n" + json.dumps([*lines, *workings], ensure_ascii=False))
@@ -151,7 +185,9 @@ class IndependentReader:
             examined = projection
             if (outward := projection.get("outward")) and outward.get("rendered") == candidate:
                 examined = projection | {"outward": {**outward, "rendered": "Identical to the exact proposed response above."}}
-            material.append("Proposed checked matter board, title, exact outward copy and other changes, for independent assessment with the response:\n" +
+            # What the lead leaves as it is comes as null. The reader took that for a board with nothing on it (real runs of 24 December 2026).
+            material.append("Proposed checked matter board, title, exact outward copy and other changes, for independent assessment with the response. "
+                            "What is null is not changed, and stays as it stands:\n" +
                             json.dumps(examined, sort_keys=True, ensure_ascii=False))
             if "\n\nSources\n" in ((examined.get("outward") or {}).get("rendered") or ""):
                 # Told only where there is such a list: the reader took NM's own names for the lead's (real run of 23 December 2026).
@@ -159,8 +195,7 @@ class IndependentReader:
                                 "names by which the advocate knows them.")
         notes = self.store.notes_on_board(account=account, turn=turn)["notes"] if hasattr(self.store, "notes_on_board") else []
         if notes:
-            material.append("Entries put on the matter board during this work, which the advocate sees as not yet reviewed until this response "
-                            "is saved. Assess them with the response:\n" + json.dumps(notes, ensure_ascii=False))
+            material.append(ON_THE_BOARD + json.dumps(notes, ensure_ascii=False))
         rounds, inspections, answered_by, opened, told_again = [], [], set(), set(), 0
 
         def save(step, state, **fields):
@@ -203,7 +238,8 @@ class IndependentReader:
                         raise
                     used = {name: response[name] for name in ("model", "tokens_in", "tokens_out", "cost")}
                     try:
-                        kept_now = save(step, "done", produced=json.dumps({name: response[name] for name in ("output", "asks")}),
+                        kept_now = save(step, "done", produced=json.dumps({name: response[name] for name in ("output", "asks")} |
+                                                                          ({"parts": again} if again else {})),
                                         working=response["working"], instructions=setting.version, **used)
                     except Failure as error:
                         # A paid answer that storage could not keep is not bought again without a person (owner decision D3).
@@ -244,7 +280,8 @@ class IndependentReader:
                     raise ValueError
             except (ValueError, TypeError):
                 raise Failure("model.output_did_not_fit", kind="ReviewMissing") from None
-            lacks = [] if holds(decision) and reading < READINGS else reading_lacks(decision["mode"], answered_by, opened, form, candidate, projection)
+            lacks = [] if holds(decision) and reading < READINGS else reading_lacks(decision["mode"], answered_by, opened, form, candidate, projection,
+                                                                                    whole=the_whole)
             if lacks and told_again < TOLD_AGAIN:
                 # The store counts no reading that falls short of this. Told only there, the turn paused on a sound reply, and Continue found
                 # the same decision again (real run of 23 December 2026). As with the lead, only a round made in this run counts.
@@ -252,7 +289,7 @@ class IndependentReader:
                 rounds.append({"working": response["working"], "answers": [], "then": [FALLS_SHORT.format("; ".join(lacks))]})
                 continue
             # A harmless question concludes nothing, so there is nothing to compare.
-            if before and not (form == "question" and decision["mode"] == "neutral" and not whole):
+            if before and not (form == "question" and decision["mode"] == "neutral" and not in_full):
                 rounds.append({"working": response["working"], "answers": [], "then": [SECOND_LOOK, *before]})
                 before = []
                 continue
@@ -272,6 +309,7 @@ class IndependentReader:
                                                    setting=setting.version, step=step, mode=decision["mode"],
                                                    inspections=inspections, findings=decision["findings"], supplied=decision.get("supplied"),
                                                    projection=projection, outcome=decision["outcome"], objections=decision["objections"],
+                                                   **({"more": True} if still_to_come else {}),
                                                    **({"checks": remain} if (remain := look_again() if look_again else []) else {}))
             except Failure:
                 if self.store.open(**scope)["revision"] != revision:
@@ -281,6 +319,22 @@ class IndependentReader:
                 raise
             return receipt | {"setting": setting.version, **({"released": open_objections(decision)} if held else {})}
         raise Failure("turn.safety_stop")
+
+    def _parts(self, scope, readings, still_to_come, parts, again, the_whole) -> list[str]:
+        """Where the response stands in work that is shown in parts (CR-09), and which of them are read once more with it as a whole (CR-18): no
+        passage is read more often than NM reads anything."""
+        said = [ONE_PART.format("; ".join(still_to_come))] if still_to_come else []
+        if not the_whole:
+            return [*said, *([PARTS_BEFORE.format(", ".join(f"[{one['entry']}]" for one in parts))] if parts else [])]
+        words = {entry["label"]: entry["words"] for entry in readings}
+        said.append("\n\n".join([THE_WHOLE, *(f"[{label}]:\n{words[label]}" for label in again)]))
+        enough = [one for one in parts if one["entry"] not in again]
+        if enough:
+            board = {one["label"]: {name: one[name] for name in ("label", "name", "standing")} for one in self.store.disputes(**scope)["disputes"]}
+            said.append(READ_ENOUGH + json.dumps([
+                {"part": one["entry"]} | ({"issues": [board[issue["label"]] for issue in one["issues"]]} if one["issues"] else {"begins": words[one["entry"]][:BEGINS]})
+                | ({"left open": one["open"]} if one["open"] else {}) for one in enough], ensure_ascii=False))
+        return said
 
 
 def _passages(words: str) -> list[str]:

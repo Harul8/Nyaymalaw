@@ -204,4 +204,11 @@ REVIEW_LIMIT_TABLES = (
        matter TEXT NOT NULL REFERENCES matter, turn TEXT NOT NULL REFERENCES turn, number INTEGER NOT NULL,
        item BLOB NOT NULL, at TEXT NOT NULL, PRIMARY KEY (turn, number)) STRICT""",
 )
-SHAPE = Shape("matters", 15, EFFORT_SHAPE.tables + ";\n".join(REVIEW_LIMIT_TABLES) + ";\n")
+REVIEW_LIMIT_SHAPE = Shape("matters", 15, EFFORT_SHAPE.tables + ";\n".join(REVIEW_LIMIT_TABLES) + ";\n")
+#: CR-12: the account that NM keeps of each issue from one message to the next. A corrected entry is a new version, and the earlier one stays.
+ISSUE_ACCOUNT_TABLES = (
+    """CREATE TABLE issue_account (
+       matter TEXT NOT NULL REFERENCES matter, number INTEGER NOT NULL, version INTEGER NOT NULL, turn TEXT NOT NULL REFERENCES turn,
+       item BLOB NOT NULL, at TEXT NOT NULL, stamp TEXT NOT NULL, PRIMARY KEY (matter, number, version)) STRICT""",
+)
+SHAPE = Shape("matters", 16, REVIEW_LIMIT_SHAPE.tables + ";\n".join(ISSUE_ACCOUNT_TABLES) + ";\n")

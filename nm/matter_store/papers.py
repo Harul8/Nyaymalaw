@@ -14,10 +14,11 @@ from functools import partial
 
 from nm.matter_store.cards import H3, H7, H44, H45, PAPER_COMMANDS
 from nm.matter_store.shared import Answer, Shared, moment_now
-from nm.paper_reader import MESSAGE, PART, MediaReading, Reader, read_by_model
+from nm.paper_reader import MESSAGE, PAPERS, PART, MediaReading, Reader, read_by_model
 from nm.shared import clock, identifiers
 from nm.shared.cards import Card
 from nm.shared.failures import Failure
+from nm.shared.hidden import without_hidden
 
 
 class Papers(Shared):
@@ -108,9 +109,12 @@ class Papers(Shared):
             raise Failure("access.not_yours")
         if expected_revision != (0 if matter == "new" else self._inbox_revision(db, matter)):
             raise Failure("handover.refused", kind="InboxChanged")
-        if (not 1 <= len(files) <= 8 or len({one["digest"] for one in files}) != len(files)
-                or sum(one["length"] for one in files) > MESSAGE):
+        if not files:
             raise Failure("handover.refused")
+        for why, refused in (("PaperMany", len(files) > PAPERS), ("PaperTwice", len({one["digest"] for one in files}) != len(files)),
+                             ("PaperTogether", sum(one["length"] for one in files) > MESSAGE)):
+            if refused:
+                raise Failure("handover.refused", kind=why)
         db.execute("DELETE FROM paper_intake WHERE state NOT IN ('submitted','waiting') AND expires<=?", (moment_now(),))
         self._retire_uploads(db, account, binding)
         papers = [identifiers.new("paper") for _ in files]
@@ -247,7 +251,7 @@ class Papers(Shared):
         read = []
         for paper, payload, data in originals:
             try:
-                pages = self._reader.read(data, payload["clearance"])
+                pages = payload["pages"] if "pages" in payload else self._reader.read(data, payload["clearance"])
                 self._check_audio_ranges(data, pages)
             except Failure as fault:
                 if fault.code == "upload.malware":
@@ -317,6 +321,10 @@ class Papers(Shared):
             if task == "paper_finalise" and row["state"] == "received":
                 try:
                     payload["clearance"] = self._reader.check(data, digest)
+                    if self._reader.deferred:
+                        # CR-31: what code can read of an advocate's own paper is read here, one paper at a time and before the message is
+                        # sent. A paper that NM cannot take is then refused by itself, while the page still knows it by its name.
+                        payload["pages"] = self._reader.read(data, payload["clearance"])
                 except Failure as fault:
                     if fault.code == "upload.malware":
                         return self._dispose(db, account, paper, "infected")
@@ -488,9 +496,9 @@ class Papers(Shared):
             if "translation" in page:
                 page["translation"]["revision"] = saved["submitted_revision"]
         if doubts:
-            page["alternatives"] = [*page.get("alternatives", []), *doubts]
+            page["alternatives"] = [*page.get("alternatives", []), *map(without_hidden, doubts)]
         if by_hand:
-            page["by_hand"] = by_hand
+            page["by_hand"] = [*map(without_hidden, by_hand)]
         page["looked"] = True
         db.execute("UPDATE paper_intake SET packet=? WHERE id=?", (self._lock(json.dumps(saved), account, matter, paper, "evidence"), paper))
         return {"looked": True}

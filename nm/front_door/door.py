@@ -24,6 +24,7 @@ from nm.export import Export, H9
 from nm.gateway.cards import H33
 from nm.owner_console import Console, H58, H59
 from nm.matter_store.cards import H8, H13, H48, H66,H67,H88
+from nm.paper_reader import limits
 from nm.turn_runner.cards import H6, H69
 from nm.shared.cards import fingerprint
 from nm.shared import clock, identifiers, labels
@@ -49,6 +50,8 @@ class Parts:
     paper_evaluator: Callable[[str], bool] = lambda _: False
     #: The owner's live route reads every advocate's papers for real (21 December 2026): the page then speaks of papers, not an exercise.
     papers_live: bool = False
+    #: CR-31: what that route's reader takes, for the page to show and to keep to. All that NM can take, where nobody says less.
+    paper_limits: Mapping[str, Any] | None = None
     # Only a named, older unit-level synthetic fixture may explicitly disable
     # the new presentation gate. Normal application entry is protected.
     protected_private: bool = True
@@ -105,7 +108,7 @@ class Door:
         self.matters = H65.provides("list", self._matters)
         self.passage = H65.provides("passage", self._passage)
         self.paper_evaluator = parts.paper_evaluator
-        self.papers_live = parts.papers_live
+        self.papers_live, self.paper_limits = parts.papers_live, parts.paper_limits or limits()
 
     @contextmanager
     def command(self, session: str, account: str):
@@ -732,7 +735,7 @@ class Door:
         return {
             **({"standing_change":found["standing_change"]} if found.get("standing_change") else {}),
             **({"board_steps":found["board_steps"]} if found.get("board_steps") else {}),
-            **({"legal": True} if found.get("legal") else {}),
+            **({"legal": True} if found.get("legal") else {}), **({"unreviewed": found["unreviewed"]} if found.get("unreviewed") else {}),
             "view": view, "last": found["last"], "revision": found["revision"], "entry_last": found["entry_last"],
             "reset": found["reset"], "progress": found["progress"], "state": found["turn"], "ahead": found["ahead"],
             "control": self._parts.accounts.control_reference(account, matter, found["turn_id"]), "turn_change": found["turn_change"],

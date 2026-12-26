@@ -23,7 +23,7 @@ from nm.records.cards import H74
 from nm.front_door.door import Door
 from nm.front_door.presentation import CONTEXT, DOCUMENT
 from nm.front_door.email_access import SignedIn
-from nm.front_door.words import told
+from nm.front_door.words import NOT_TAKEN, not_taken, papers_taken, told
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.web_page import WORKSPACE
@@ -105,7 +105,14 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                         return JSONResponse({"told":"The feedback selection or note changed. Review a new preview before sending."},status_code=409)
                     if error.kind in ("FeedbackProtection","FeedbackSelection","FeedbackUnavailable"):
                         return JSONResponse({"told":"NM could not approve this owner disclosure. Choose a safe selection and note, then preview again."},status_code=400)
-                return otherwise(code) if otherwise else JSONResponse({"told": told(code)}, status_code=_STATUS.get(code, 500))
+                words = told(code)
+                if isinstance(error, Failure):
+                    # CR-31: a paper that is not taken is told of by its own reason. Of one larger than its card lets in, the card says only
+                    # which of its fields did not fit.
+                    large = name in ("H2 paper_start", "H2 paper_set_start") and "length" in f"{error.field} {error.problem}"
+                    if (why := "PaperLarge" if large else error.kind) in NOT_TAKEN:
+                        words = not_taken(why, door.paper_limits, error.numbers)
+                return otherwise(code) if otherwise else JSONResponse({"told": words}, status_code=_STATUS.get(code, 500))
 
     # -------------------------------------------------------------------------------------------------------------- signing in ---
 
@@ -321,7 +328,7 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
                 return _with(prepared, BROWSER, browser, 60 * 60)
             mode = {"email_enabled": True} if access is not None else {}
             if not door.restricted(session) and door.paper_evaluator(account):
-                mode["paper_evaluation"] = True
+                mode["paper_evaluation"] = papers_taken(door.paper_limits)
                 if door.papers_live:
                     mode["papers_live"] = True
             return {"signed_in": True, **door.for_the_page(session, account), **mode}

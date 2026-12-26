@@ -4,7 +4,7 @@ from __future__ import annotations
 from nm.matter_store.cards import ALWAYS, CHECKED_PROJECTION
 from nm.shared.cards import (Card, Task, a_day, a_figure, group, identifier, label, many, named_by_label, optional, required, step_name, one_of, whole_number,
                              words, yes_or_no)
-from nm.shared.projection import CHECK_LEFT
+from nm.shared.projection import CHECK_LEFT, LINES
 
 _takes = {
     "account": required(identifier("user"), "the account"),
@@ -28,10 +28,6 @@ _checked = {
 ORIGINALS = ("M", "D", "P", "J", "S")
 #: A figure or a day can also be the result of an earlier calculation, whose own inputs were looked for in the same way.
 INPUTS = (*ORIGINALS, "C")
-#: CR-40 (the owner, 25 December 2026): with each source that it names, the lead gives the line it rests on. Code looks whether that line is in that
-#: source, and believes the rest: what the line means, and whether it bears out what is said, is no question that code can answer.
-LINES = many(group(source=required(words(), "the label of the source that this line stands in"),
-                   text=required(words(), "the line, copied exactly as it stands there, in its own language and script")))
 
 H24 = Card(
     "H24", "Check a reply", "code's checks", "the engine",

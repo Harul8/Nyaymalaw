@@ -294,9 +294,10 @@ def test_an_issue_given_by_its_label_keeps_the_name_on_the_board(given):
     assert '"label": "X1"' in shown and '"name": "Refund of the deposit"' in shown and "The deposit" not in shown
 
 
-@pytest.mark.parametrize("given, why", [({}, "a name where it is new"), ({"label": "X7"}, "names an issue already on the board"), ({"label": "X7", "name": "Another"}, "names an issue already on the board")])
+@pytest.mark.parametrize("given, why", [({}, "a name where it is new"), ({"label": "X7"}, "names an issue already on the board")])
 def test_an_issue_with_neither_or_with_a_label_that_the_board_does_not_have_is_told_to_the_lead(given, why):
-    """R3b."""
+    """R3b. A new name beside a label that the board does not have was told to the lead as well. The label was then guessed ahead, and the name says which
+    issue is meant: test_a_new_issue_with_a_label_guessed_ahead_is_taken_by_its_name (CR-09, real run of 25 December 2026)."""
     turn, _, board = _issue_again(**given)
     assert len(turn.model.given) > 2 and why in json.dumps(turn.model.given[2], ensure_ascii=False)
     assert [(one["label"], one["name"], one["standing"]) for one in board] == [("X1", "Refund of the deposit", "The landlord keeps it [M1].")]

@@ -17,6 +17,8 @@ from typing import Any
 _GAP = re.compile(r"\.\s?\.\s?\.|\u2026|\[[^\[\]]*\]")
 #: One that stands where a text is parted in two.
 _GAP_BESIDE = re.compile(rf"(?:{_GAP.pattern})[ ]?\n|\n[ ]?(?:{_GAP.pattern})")
+#: What stands between the parties of a judgment. A 'V.' in capitals is mostly the beginning of somebody's name.
+_AGAINST = re.compile(r"\s(?:v|[Vv]s|VS|[Vv]ersus)\.?\s")
 #: The number of a paragraph at the head of it.
 _ITS_NUMBER = re.compile(r"[\d\u00b7]+[a-z]?")
 _FRACTIONS = "\u00bc\u00bd\u00be"
@@ -37,6 +39,20 @@ class _Kept(dict):
 
 
 _KEPT = _Kept()
+
+
+def may_be(asked: str, held: str) -> bool:
+    """Whether a judgment that the library holds under this name can be the one asked for: for each party that was named, the first word of the one
+    name begins that of the other. The library's names can be cut short, misspelt or without their last letter, so code cannot say more. It is asked
+    only of a judgment that NM was given, and chooses none (FR-12)."""
+    ours, theirs = _parties(asked), _parties(held)
+    return bool(ours) and len(ours) <= len(theirs) and all(one.startswith(other) or other.startswith(one) for one, other in zip(ours, theirs))
+
+
+def _parties(name: str) -> list[str]:
+    """The first word of each party in a judgment's name, left without what stands before many names."""
+    sides = [[word for word in re.findall(r"[^\W\d_]{3,}", side.casefold()) if word != "the"] for side in _AGAINST.split(name)]
+    return [side[0] for side in sides if side]
 
 
 class Wording:

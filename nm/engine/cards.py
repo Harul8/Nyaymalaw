@@ -1,9 +1,9 @@
 """The card the engine provides (docs/03_design/part-07-engine.md, section 3), and what the lead hands in."""
 from __future__ import annotations
 
-from nm.checks.cards import LINES
 from nm.matter_store.cards import CHECKED_PROJECTION, FORMS
-from nm.shared.cards import Card, Task, identifier, label, one_of, optional, required, whole_number, words
+from nm.shared.cards import Card, Task, group, identifier, label, many, one_of, optional, required, whole_number, words
+from nm.shared.projection import LINES
 
 H15 = Card(
     "H15", "Run the turn", "engine", "turn runner",
@@ -40,6 +40,10 @@ HAND_IN = {
                                      "there. Null when there is nothing of the kind."),
     "reply": required(words(), "Your reply to the advocate, in your own words."),
     "form": required(one_of(*FORMS), "What kind of reply it is."),
+    "still_to_come": optional(many(group(what=required(words(), "in a few words"),
+                                         waits_for=required(one_of("nothing", "the advocate"), "the advocate, where a paper or an answer from them must come first"))),
+                              "On full work with more than one issue, when this reply is one part of it: what you will still hand in. NM checks this part, has it "
+                              "read independently and shows it, and you then go on with the rest. Null when this reply completes the work."),
     "name": optional(words(), "With your first reply in a matter: a few words the advocate will know the matter by. Otherwise null."),
     "reopens": optional(label("M"), "Question form only: the label alone of NM's earlier answered question whose premise a genuinely new message conflicts with; none in any other form, including when revising earlier advice."),
     "conflict": optional(label("M"), "Question form only, with reopens: the label alone of the later advocate message creating the conflict, also cited in the question itself; none in any other form."),

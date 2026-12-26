@@ -324,3 +324,184 @@ def test_a_matter_opens_again_whatever_law_a_later_reply_names_for_what_it_chang
             expect(standing.locator("summary").last).to_have_text("Read original · The Leases Act, 1901, section 12")
             assert not errors
             context.close()
+
+
+#: Whatever in the message box, or the box itself, does not stand wholly inside the box or the screen.
+STICKING_OUT = """() => {
+    const box = document.querySelector("#write"), edge = box.getBoundingClientRect();
+    const out = [...box.querySelectorAll("*")].filter(one => one.getClientRects().length).filter(one => {
+        const at = one.getBoundingClientRect(); return at.left < edge.left - 1 || at.right > edge.right + 1; }).map(one => one.id || one.className || one.tagName);
+    return document.documentElement.scrollWidth > innerWidth ? [...out, "the page"] : out;
+}"""
+
+
+@pytest.mark.browser
+def test_the_message_box_fits_on_every_phone_beside_a_matters_board(tmp_path, monkeypatch):
+    with _exercise(tmp_path) as case:
+        lead = Scripted(in_order(SEARCH, hand_in("A notice sent by email will do [P1].", kind="specific request")))
+        runner = Runner(case.store, _engine(case.store, lead, Scripted(in_order(decision("neutral")), identity="stand-in-review")), wait=0)
+        with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, _, errors = _browser(browser, address)
+            page.set_viewport_size({"width": 375, "height": 812})
+            _type(page, "Can a notice ending a lease be sent by email?")
+            expect(page.locator(".yours .words")).to_have_count(1)
+            runner.next_work().do()
+            expect(page.locator("#entry-2 .reply")).to_contain_text("sent by email will do")
+            expect(page.locator("#board-fold")).to_be_visible()
+            for width in (412, 390, 375, 360, 320):
+                page.set_viewport_size({"width": width, "height": 812})
+                expect(page.locator("#send")).to_be_visible()
+                assert page.evaluate(STICKING_OUT) == [], f"at {width} wide"
+            assert not errors
+            context.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
+def test_after_a_long_message_what_nm_shows_next_is_in_sight(tmp_path, monkeypatch, width, height):
+    """Real run of 24 December 2026: a first message with three papers' words in it filled the window, and what NM had understood and asked stood
+    below it, out of sight."""
+    from tests.test_cr_full_work import SAID, UNDERSTOOD, WHEN, full, shows
+    long = "\n\n".join([SAID, *(f"Clause {n}. The tenant keeps the shop in good order and lets nobody else use it." for n in range(1, 40))])
+    with _exercise(tmp_path) as case:
+        def looks(call):
+            expect(page.locator("#entry-3 .reply")).to_contain_text(WHEN["question"])
+            for shown in ("#entry-2 .whose", "#entry-2 .reply", "#entry-3 .reply"):
+                expect(page.locator(shown)).to_be_in_viewport()
+            return full()
+        lead = Scripted(lambda call, left=iter([shows(UNDERSTOOD, WHEN), looks]): one(call) if callable(one := next(left)) else one)
+        runner = Runner(case.store, _engine(case.store, lead, Scripted(in_order(SEARCH, OPEN, decision("full")), identity="stand-in-review")), wait=0)
+        with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, _, errors = _browser(browser, address)
+            page.set_viewport_size({"width": width, "height": height})
+            _type(page, long)
+            expect(page.locator(".yours")).to_contain_text("Clause 39.")
+            expect(page.locator("#progress")).to_be_in_viewport()
+            runner.next_work().do()
+            expect(page.locator("#entry-4 .reply")).to_contain_text("The notice was good")
+            assert not errors
+            context.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
+def test_the_box_stays_in_sight_while_an_answer_is_written_and_recent_work_opens_in_sight(tmp_path, monkeypatch, width, height):
+    """Real run of 24 December 2026, on a phone: two more questions came as the answer to the first was begun, and the page moved the box away; and
+    the list of recent work opened above the page's visible part."""
+    from tests.test_cr_full_work import MONTHS, SAID, UNDERSTOOD, WHEN, ask_now, full, shows
+    more = [{"question": f"{MONTHS['question']} ({n})", "why": "It decides how much is still owed [M1]. " * 6} for n in range(1, 4)]
+    with _exercise(tmp_path) as case:
+        def begins_to_answer(call):
+            expect(page.locator("#entry-3 .reply")).to_contain_text(WHEN["question"])
+            if width < 1000:
+                page.locator("#board-fold").click()
+            page.locator("#board").get_by_role("button", name="Answer this question").click()
+            expect(page.locator("#answering")).to_be_visible()
+            return ask_now(*more[:2])
+
+        def writes_on(call):
+            expect(page.locator("#entry-5 .reply")).to_contain_text("(2)")
+            expect(page.locator("#words")).to_be_in_viewport(ratio=1)
+            page.keyboard.type("On 14 Nov")
+            return ask_now(more[2])
+
+        def sees(call):
+            expect(page.locator("#entry-6 .reply")).to_contain_text("(3)")
+            expect(page.locator("#words")).to_be_in_viewport(ratio=1)
+            expect(page.locator("#words")).to_have_value("On 14 Nov")
+            return full()
+        lead = Scripted(lambda call, left=iter([shows(UNDERSTOOD, WHEN), begins_to_answer, writes_on, sees]): one(call) if callable(one := next(left)) else one)
+        runner = Runner(case.store, _engine(case.store, lead, Scripted(in_order(SEARCH, OPEN, decision("full")), identity="stand-in-review")), wait=0)
+        with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, _, errors = _browser(browser, address)
+            page.set_viewport_size({"width": width, "height": height})
+            _type(page, SAID)
+            expect(page.locator(".yours")).to_contain_text("Work the whole matter.")
+            runner.next_work().do()
+            expect(page.locator("#entry-7 .reply")).to_contain_text("The notice was good")
+            page.locator("#open-recent").click()
+            expect(page.locator("#matters a").first).to_be_in_viewport(ratio=1)
+            # From the start page the list brings up the latest matter by itself, and stays in sight above it.
+            page.locator("#new-matter").click()
+            expect(page.locator("#entry-7")).to_have_count(0)
+            page.locator("#open-recent").click()
+            expect(page.locator("#entry-7 .reply")).to_contain_text("The notice was good")
+            expect(page.locator("#matters a").first).to_be_in_viewport(ratio=1)
+            expect(page.locator("#resume")).to_be_in_viewport(ratio=1)
+            # The bar at the top of the page covers none of it.
+            assert page.evaluate("document.querySelector('#recent').getBoundingClientRect().top - document.querySelector('.top').getBoundingClientRect().bottom") > -1
+            assert not errors
+            context.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
+def test_full_work_is_followed_as_it_grows(tmp_path, monkeypatch, width, height):
+    """CR-07, CR-08 and CR-09, as the advocate sees them: what NM has understood and asks, marked until it is reviewed; an answer given while NM
+    works; then each issue once it was read, with the page staying where it is while someone reads."""
+    from tests.test_cr_full_work import ENDED, FIRST, MONTHS, RENT, SAID, SECOND, UNDERSTOOD, WHEN, last, part, shows, told
+    wide, marks, seen = width > 1000, ".not-yet-reviewed", []
+    long = FIRST + "".join(f"\n\nPoint {n}. The notice stands on its own words, and none of them is in doubt [M1]." for n in range(1, 25))
+    with _exercise(tmp_path) as case:
+        def answers(call):
+            expect(page.locator("#entry-2 .reply")).to_contain_text("You act for Mrs. Kolluri")
+            expect(page.locator(marks)).to_have_text([" · Not yet reviewed"] * 3)
+            expect(page.locator("#entry-2")).to_be_in_viewport()
+            expect(page.locator("#progress")).to_have_attribute("data-state", "running")
+            assert _parts(page, 2) == ["whose", "reply"] and page.evaluate(LINED) == [] and page.evaluate(TINTED) == []
+            if not wide:
+                page.locator("#board-fold").click()
+            waiting = page.locator("#board").get_by_role("button", name="Answer this question")
+            expect(waiting).to_have_count(2)
+            expect(page.locator("#board").get_by_role("button", name=WHEN["question"])).to_be_visible()
+            assert WHEN["why"].split(" [")[0] not in page.locator("#board").inner_text(), "the board gives the question alone"
+            _screenshot(page, f"CR-full-work-asked-{width}")
+            waiting.first.click()
+            _type(page, "On 14 November 2026.")
+            expect(page.locator("#entry-5 .words")).to_have_text("On 14 November 2026.")
+            expect(page.locator("#board button", has_text="Answer this question")).to_have_count(1)   # on a phone the board is folded by then
+            return SEARCH
+
+        def first(call):
+            assert "On 14 November 2026." in "\n".join(call["rounds"][-1]["then"])
+            return part(long)
+
+        def reads(call):
+            assert "Point 24" not in page.locator("body").inner_text()
+            expect(page.locator(marks)).to_have_count(3)
+            return decision("full")
+
+        def second(call):
+            expect(page.locator("#entry-6 .reply")).to_contain_text("Point 24")
+            expect(page.locator("#entry-6 .reply")).to_contain_text(f"Still to come: {RENT}.")
+            expect(page.locator(marks)).to_have_count(0)
+            expect(page.locator("#entry-6 .whose")).to_be_in_viewport()
+            expect(page.locator("#progress")).to_have_attribute("data-state", "running")
+            _nothing_to_press_on(page)
+            page.locator("#entry-6 .reply p").nth(9).scroll_into_view_if_needed()
+            seen.append(page.evaluate("window.scrollY"))
+            return last()
+        lead = Scripted(lambda call, left=iter([shows(UNDERSTOOD, WHEN, MONTHS), answers, first, second]): one(call) if callable(one := next(left)) else one)
+        reader = Scripted(lambda call, left=iter([SEARCH, OPEN, reads, SEARCH, OPEN, decision("full")]): one(call) if callable(one := next(left)) else one,
+                          identity="stand-in-review")
+        runner = Runner(case.store, _engine(case.store, lead, reader), wait=0)
+        with _served_live(case, monkeypatch) as address, sync_playwright() as play, play.chromium.launch() as browser:
+            context, page, _, errors = _browser(browser, address)
+            page.set_viewport_size({"width": width, "height": height})
+            _type(page, SAID)
+            expect(page.locator(".yours .words")).to_have_count(1)
+            runner.next_work().do()
+            expect(page.locator("#entry-7 .reply")).to_contain_text("He owes Rs. 54,000")
+            expect(page.locator("#progress")).to_be_hidden()
+            assert page.evaluate("window.scrollY") == seen[0], "what is being read does not move away"
+            expect(page.locator(marks)).to_have_count(0)
+            _nothing_to_press_on(page)
+            if wide:
+                for name in (ENDED, RENT):
+                    expect(page.locator("#board").get_by_role("button", name=name)).to_be_visible()
+            _screenshot(page, f"CR-full-work-done-{width}")
+            page.reload()
+            expect(page.locator("#entry-7 .reply")).to_contain_text("He owes Rs. 54,000")
+            expect(page.locator(marks)).to_have_count(0)
+            assert not errors
+            context.close()

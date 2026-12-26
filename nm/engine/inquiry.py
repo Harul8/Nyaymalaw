@@ -7,10 +7,12 @@ from dataclasses import asdict, replace
 from typing import Any
 
 from nm import records
-from nm.engine.tools import HANDED_BACK, Answer
+from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer
 from nm.paper_reader import put_right, read_by_model
+from nm.shared import labels
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
+from nm.shared.wording import may_be
 
 
 def question(tool: str, given: str) -> tuple[str, str]:
@@ -38,7 +40,7 @@ def recovered(produced: str, tool: str, given: str, revision: int) -> Answer:
     value = saved["answer"]
     value["labels"] = tuple(value["labels"])
     value["coverage"] = tuple(tuple(row) for row in value["coverage"])
-    for part in ("gaps", "passages", "near"):
+    for part in ("gaps", "passages", "near", "shown"):
         value[part] = tuple(value.get(part, ()))
     return Answer(**value)
 
@@ -63,6 +65,25 @@ def standing(store, scope: dict[str, str], conversation: dict) -> list[str]:
         material.append("Existing checked issue identities and standing, subject to current verification:\n" +
                         json.dumps(issues, ensure_ascii=False))
     return material
+
+
+def account_kept(store, about: dict[str, str], edition: str | None) -> list[str]:
+    """CR-12: the lead's own account of the issues, as it left it when it last worked on this matter. Only the lead is given it."""
+    kept = store.account_of_issues(**about, **({"library": edition} if edition else {})) if hasattr(store, "account_of_issues") else {"entries": []}
+    issues: dict[str, list[str]] = {}
+    for one in kept["entries"]:
+        rests = [f"[{label}]" + (" (NM's own words, no evidence)" if label in one.get("own", ()) else "") for label in one["sources"]]
+        rests += [f"entry {other}" for other in one["rests_on"]]
+        issues.setdefault(one["issue"], []).append(
+            f"Entry {one['entry']}, {one['kind']}: {one['words']}" + (f"\nIt stands so: {one['stands']}" if one.get("stands") else "") +
+            f"\nIt rests on {', '.join(rests) or 'nothing named yet'}." + (f"\nLook at it again: {'; '.join(one['look_again'])}." if one.get("look_again") else ""))
+    if not issues:
+        return []
+    return ["Your own account of the issues, as you left it. It guides your work and is no evidence: work out whatever matters from the messages, the papers "
+            "and the law again. Where something that has come since, or a fault left open in an earlier reply, shows an entry to be wrong, correct that "
+            "entry, and NM tells you which others rest on it. "
+            f"The advocate does not see it. The next new entry is entry {kept['next']}.\n\n" +
+            "\n\n".join(f"{issue}\n" + "\n".join(entries) for issue, entries in issues.items())]
 
 
 def original(page: dict[str, Any], *, checking: bool = False) -> str:
@@ -136,11 +157,13 @@ def asked_alone(words: str) -> str:
     return words if len(asked) in (0, len(points)) else "\u2026 " + " \u2026 ".join(asked)
 
 
-def said_before(store, scope: dict[str, str], conversation: dict) -> list[str]:
+def said_before(store, scope: dict[str, str], conversation: dict, parts: tuple[str, ...] = ()) -> list[str]:
     """CR-04: what NM itself told the advocate earlier in this conversation, and how its board stands. Nothing, where it has neither replied
-    yet nor told them anything from a source while it asked."""
-    replies = [entry for entry in conversation["entries"] if entry["whose"] == "reply" and not entry.get("conversation")
-               or entry["whose"] == "question" and asked_alone(entry["words"]) != entry["words"]]
+    yet nor told them anything from a source while it asked. What it showed while it worked is read with the work it was part of (CR-07), and so
+    are the `parts` of the work in hand that the advocate already has (CR-09): both are left out here."""
+    replies = [entry for entry in conversation["entries"] if entry["label"] not in parts and not entry.get("at_work")
+               and (entry["whose"] == "reply" and not entry.get("conversation")
+                    or entry["whose"] == "question" and asked_alone(entry["words"]) != entry["words"])]
     if not any(entry["whose"] == "reply" or any(cited_in(entry["words"])) for entry in replies):
         return []
     return [*(f"Earlier {'exact reviewed draft' if entry.get('draft') else 'NM question' if entry['whose'] == 'question' else 'NM reply'} [{entry['label']}], historical work to compare, not evidence:\n"
@@ -207,7 +230,7 @@ class Inquiry:
         self.latest: dict[tuple[str, str], Answer] = {}
 
     def remember(self, tool: str, given: str, revision: int, answer: Answer) -> None:
-        if answer.status == HANDED_BACK:
+        if answer.status in (HANDED_BACK, PUT_OFF):
             # Nothing was looked for. The very same can be asked next, and the research lacks nothing by it.
             return
         key = question(tool, given)
@@ -246,14 +269,24 @@ class Inquiry:
                 return True
         return False
 
+    def _was_given(self, given: str) -> bool:
+        """Whether a search or a reading in this turn gave NM what can be the judgment that a request named, or another place in the source of the
+        label that is all it named. The library's names can be cut short or misspelt, so that the library finds none by the right one, and a label
+        that NM guessed at is no gap in the library (real runs of 24 December 2026)."""
+        asked = _named(given)
+        name, one = asked.get("judgment"), None if asked.get("act") or asked.get("judgment") else labels.read(asked.get("label"))
+        return (bool(name) and any(may_be(str(name), passage) for found in self.latest.values() for passage in found.passages)
+                or one is not None and any((other.kind, other.number) == (one.kind, one.number)
+                                           for found in self.latest.values() for other in map(labels.read, found.labels) if other))
+
     def limits(self, told: bool = False) -> list[str]:
         """The inquiries that were not fully answered. One that was put right is none of them: the reader would ask the reply to account for
         it, and the advocate would take the library to lack what it has. Where the library offered what it holds by such a name and NM left
-        it unread, only the reader is told."""
+        it unread, or gave NM a part of it, only the reader is told."""
         result = []
         for (tool, given), answer in self.latest.items():
             if (answer.complete or tool not in ("read_exactly", "search_the_library") or self._put_right(tool, given, answer)
-                    or told and _was_offered(given, answer)):
+                    or told and (_was_offered(given, answer) or self._was_given(given))):
                 continue
             details = list(answer.gaps)
             details.extend(f"{collection}, {method}: {state} ({count} distinct sources)"

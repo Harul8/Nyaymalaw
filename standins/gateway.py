@@ -101,19 +101,39 @@ def with_lines(output: str, call: dict[str, Any]) -> str:
         return output  # An answer that is broken off, which some tests are about.
     if not isinstance(fields, dict) or "reply" not in fields or "lines" in fields:
         return output
-    seen = [*call["material"], *(words for one in call.get("rounds") or () for words in (*(answer["words"] for answer in one["answers"]), *one["then"]))]
-    given = {label: line for words in seen for label, line in _GIVEN.findall(words)}
     beside = fields.get("projection") or {}
     draft = beside.get("draft") or {}
     # A draft also names sources in fields of its own: an earlier statement, what confirms it, what was left out and on whose word.
     named = [one[name] for part in ("sworn_conflicts", "omissions") for one in draft.get(part) or [] for name in ("prior", "confirmation", "source", "instruction") if one.get(name)]
-    said = "\n\n".join(filter(None, (fields.get("cannot_wait"), fields["reply"], *(one for one in draft.values() if isinstance(one, str)), projection_text(beside),
-                                    *(f"[{one}]" for one in named))))
+    lines = _lines_of("\n\n".join(filter(None, (fields.get("cannot_wait"), fields["reply"], *(one for one in draft.values() if isinstance(one, str)),
+                                                projection_text(beside), *(f"[{one}]" for one in named)))), call)
+    return json.dumps(fields | {"lines": lines}, ensure_ascii=False) if lines else output
+
+
+def shown_with_lines(asked: list[dict[str, str]], call: dict[str, Any]) -> list[dict[str, str]]:
+    """The same, of what the model asks NM to show the advocate, or to ask them, before any reading (CR-07, CR-08)."""
+    def one(ask: dict[str, str]) -> dict[str, str]:
+        try:
+            given = json.loads(ask["given"])
+        except ValueError:
+            return ask
+        if ask["tool"] not in ("show_understanding", "ask_while_working") or not isinstance(given, dict) or "lines" in given:
+            return ask
+        questions = given.get("questions") if isinstance(given.get("questions"), list) else []
+        lines = _lines_of("\n\n".join(filter(None, (given.get("words"), *(words for one in questions if isinstance(one, dict) for words in one.values() if isinstance(words, str))))), call)
+        return ask | {"given": json.dumps(given | {"lines": lines}, ensure_ascii=False)} if lines else ask
+    return [one(ask) for ask in asked]
+
+
+def _lines_of(said: str, call: dict[str, Any]) -> list[dict[str, str]]:
+    """The first line, as the call has it, of each source that these words cite."""
+    seen = [*call["material"], *(words for one in call.get("rounds") or () for words in (*(answer["words"] for answer in one["answers"]), *one["then"]))]
+    given = {label: line for words in seen for label, line in _GIVEN.findall(words)}
     lines = {}
     for part in (part for one in cited_in(said) for part in one.parts if not isinstance(part, str)):
         for label in [label for label in part if label in given][:1]:
             lines[label] = {"source": label, "text": given[label]}
-    return json.dumps(fields | {"lines": list(lines.values())}, ensure_ascii=False) if lines else output
+    return list(lines.values())
 
 
 class Scripted:
@@ -131,7 +151,7 @@ class Scripted:
         self.given.append(call)
         time.sleep(self._takes)
         given = self._script(call)
-        output, asked = (with_lines(given, call), []) if isinstance(given, str) else ("", given)
+        output, asked = (with_lines(given, call), []) if isinstance(given, str) else ("", shown_with_lines(given, call))
         # The working says which call it came with, so that a test can see each come back.
         return {"output": output, "asks": asked, "working": json.dumps([call["step"]]), "model": self.identity, "cost": self.one_call_costs,
                 "tokens_out": len(output.split()), "tokens_in": sum(len(words.split()) for words in (call["instructions"], *call["material"]))}

@@ -2,6 +2,9 @@
 
 A code whose words are not here yet belongs to a slice that is not built. Until then it gets the general words, which are true of any.
 """
+from collections.abc import Mapping
+from typing import Any
+
 from nm.shared.failures import UNCLASSIFIED
 
 _SAVED = "Everything you wrote is saved."
@@ -43,5 +46,48 @@ TOLD = {
 }
 
 
+#: CR-31: why NM did not take a paper, and what the advocate can do about it, by the failure's `kind`. The page puts the paper's name before
+#: these words. NM never learns that name. The figures are the reader's own, and those that a failure counted.
+NOT_TAKEN = {
+    "PaperPages": "It has {pages:,} pages, and NM takes up to {most} in one PDF. Send it in parts of up to {most} pages each.",
+    "PaperWords": "It comes to {pages:,} pages as NM counts them, with up to {letters:,} letters to a page, and NM takes up to {most} in one file. "
+                  "Send it in parts.",
+    "PaperLong": "It is longer than {minutes} minutes, which is the most that NM takes in one recording. Send it in parts.",
+    "PaperLarge": "NM takes up to {file} in one file. Send a larger one in parts, or as a smaller copy.",
+    "PaperTogether": "NM takes up to {message} of papers with one message. Send the rest with your next message.",
+    "PaperMany": "NM takes up to {papers} papers with one message. Send the rest with your next message.",
+    "PaperTwice": "The same paper is there twice. Take one out, then send again.",
+    "PaperEnding": "NM does not take this kind of file. It takes {kinds}. Save it as one of these, and send that copy.",
+    "PaperKind": "Whatever its name says, what is in it is of a kind that NM does not take. NM takes {kinds}. Open it, save it as one of these, "
+                 "and send the new copy.",
+    "PaperEncoding": "NM could not make out its letters. Save it again as Word or PDF, or with the encoding UTF-8, and send the new copy.",
+    "PaperDamaged": "NM could not open it. It seems to be damaged or cut short. Open it yourself, save it again, and send the new copy.",
+    "PaperLocked": "It is locked with a password. Save a copy that opens without a password, and send that. NM never asks for a password.",
+    "PaperEmpty": "NM found no words in it. Check that it is the right file. If its pages are pictures, save it as a PDF, and send that.",
+    "PaperUnheard": "NM could hear no sound in it. It may be damaged, or hold no sound. Play it yourself, save it again, and send the new copy.",
+    "PaperTrouble": "NM could not open it just now. Try again in a moment. If it happens again, save the file again, and send the new copy.",
+}
+_COUNTED = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+
+
 def told(code: str) -> str:
     return TOLD.get(code, TOLD[UNCLASSIFIED])
+
+
+def not_taken(kind: str, limits: Mapping[str, Any], numbers: Mapping[str, int]) -> str:
+    return NOT_TAKEN[kind].format(**_figures(limits), **numbers)
+
+
+def papers_taken(limits: Mapping[str, Any]) -> dict[str, Any]:
+    """What NM takes, for the page: the figures it holds the advocate's papers to, and the words it shows, with the same figures in them."""
+    figures = _figures(limits)
+    most = "up to {papers} papers, {file} each and {message} together".format(**figures)
+    return {**{name: limits[name] for name in ("file", "message", "piece", "papers", "endings")},
+            "choose": f"Choose {most}.", "attach": f"You can attach {most}: {limits['kinds']}.",
+            "refused": {kind: not_taken(kind, limits, {}) for kind in ("PaperEnding", "PaperLarge", "PaperMany", "PaperTogether")}}
+
+
+def _figures(limits: Mapping[str, Any]) -> dict[str, str]:
+    papers = limits["papers"]
+    return {"kinds": limits["kinds"], "papers": _COUNTED[papers] if papers < len(_COUNTED) else f"{papers}",
+            **{name: f"{limits[name] / (1024 * 1024):g} MB" for name in ("file", "message")}}

@@ -171,6 +171,8 @@ def _one_sum(words, figure):
     ("with 18% interest a year", "18"), ("10.5 per cent for any delay", "10.5"), ("Rs. 10,000, and again Rs. 10,000", "10000"), ("Rs. 5 lakh, that is Rs. 5,00,000", "500000"),
     # The owner's own example, 25 December 2026, and the live fault of that day: the calculator took this for one crore alone.
     ("1 million two hundred fifty thousand", "1250000"), ("Rs. 1 crore 25 lakhs", "12500000"),
+    # A number written in words, as a message or a paper gives a quantity (CR-12). Until CR-40 code read these too, and refused "four or six".
+    ("Four", "4"), ("six", "6"), ("Twenty-five", "25"), ("one hundred and twenty", "120"), ("two hundred", "200"), ("four or six", "6"),
     # Refused before that day, because code read no single amount in them. Code no longer reads them: which one is meant, the lead says.
     ("Rs. 10,000 to Rs. 20,000", "20000"), ("ten thousand rupees", "10000"), ("పది వేల రూపాయలు", "10000")])
 def test_a_sum_is_worked_out_with_the_figure_given_and_shows_it_beside_the_words(words, gives):

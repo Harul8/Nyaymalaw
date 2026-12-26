@@ -33,11 +33,12 @@ class Presentation:
             raise Failure("export.failed")
         text = (caution+"\n" if caution else "")+visible_text(source["text"])
         style = json.dumps(source.get("styles",[]),sort_keys=True,ensure_ascii=False,separators=(",",":"))
-        evidence = ["H76 readback 1",format,source["review"],digest,text,style]
+        evidence = ["H76 readback 2",format,source["review"],digest,text,style]
         if source.get("protection"):
             evidence.append(json.dumps(source["protection"],sort_keys=True,ensure_ascii=False,separators=(",",":")))
-        expected = json.dumps(evidence,ensure_ascii=False,separators=(",",":"))
-        if hashlib.sha256(expected.encode("utf-8")).hexdigest() != inspection:
+        # The file is in the look of the advocate's template, or in the plain layout where that template could not give its look.
+        looks = [[], [hashlib.sha256(source["template"].encode("ascii")).hexdigest()]] if source.get("template") else [[]]
+        if inspection not in [hashlib.sha256(json.dumps(evidence+look,ensure_ascii=False,separators=(",",":")).encode("utf-8")).hexdigest() for look in looks]:
             raise Failure("export.failed")
         rendition = identifiers.new("file")
         db.execute("INSERT INTO rendition VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",

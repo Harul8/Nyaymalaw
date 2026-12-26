@@ -8,12 +8,13 @@ import secrets
 import sqlite3
 from typing import Any
 
-from nm.matter_store.cards import CONVERSATION, H3, H16, H26, H27, H28, H68
+from nm.matter_store.cards import ASKED_AT_WORK, CONVERSATION, H3, H16, H26, H27, H28, H68
 from nm.matter_store.shared import Answer, moment_now, refused, stamp
 from nm.matter_store.turns import Turns
 from nm.shared import clock, identifiers, labels
 from nm.shared.failures import Failure
-from nm.shared.projection import READINGS, candidate_fingerprint, draft_matches, holds, open_objections, reading_lacks, supplied_law, supplied_opened
+from nm.shared.projection import (READINGS, candidate_fingerprint, draft_matches, holds, open_objections, reading_lacks, reads_the_whole,
+                                  supplied_law, supplied_opened)
 from nm.shared.outward import OMISSION_MARK, clear_projection, safe_title
 
 
@@ -26,6 +27,11 @@ def _projection_refused(field: str, problem: str) -> Failure:
 def _draft_refused(problem: str) -> Failure:
     """A draft that code refuses, with the reason the lead needs to put it right, named by place and never in the matter's words."""
     return Failure("handover.refused", kind="ProjectionInvalid", field="draft", problem=f"In the draft, {problem}.")
+
+
+#: Steps that only the store itself saves, each with the change that it stands for: a reading assigned, what the advocate was shown, and what
+#: was noted in the account of the issues.
+STORES_OWN = ("review-assignment", "shown", "account")
 
 
 class Conversation(Turns):
@@ -57,6 +63,44 @@ class Conversation(Turns):
         db.execute("INSERT INTO entry (matter, number, id, whose, words, at, turn, answers, change, stamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                    (matter, number, entry_id or identifiers.new("entry"), whose, self._lock(words, matter, "entry", number, "words"), accepted_at or moment_now(), turn,
                     answers, self._next_change(db, matter), stamp()))
+
+    def _add_reply(self, db: sqlite3.Connection, matter: str, turn: str, *, whose: str, words: str, form: str, instructions: list[str],
+                   models: list[str], library: str | None = None, projection: dict | None = None) -> int:
+        """Something NM says to the advocate, with how it came about. Its place in the conversation."""
+        number = self._next_number(db, matter)
+        self._add_entry(db, matter, number, whose, words, turn)
+        kept = self._lock(json.dumps(projection, sort_keys=True, ensure_ascii=False), matter, "reply", number, "projection") if projection else None
+        db.execute("INSERT INTO reply VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                   (matter, number, form, json.dumps(instructions), json.dumps(models), library, stamp(library=library), kept))
+        return number
+
+    def _done_step(self, db: sqlite3.Connection, matter: str, turn: str, name: str, produced: str) -> None:
+        """A step that the store itself did, saved with what it came to."""
+        now = moment_now()
+        db.execute("INSERT INTO step (turn,name,matter,attempt,state,produced,began,ended,stamp) VALUES (?,?,?,?,?,?,?,?,?)",
+                   (turn, name, matter, 1, "done", self._lock(produced, matter, "step", name, "produced"), now, now, stamp()))
+
+    def _unread(self, db: sqlite3.Connection, matter: str, turn: str, expected_revision: int) -> bool:
+        """Whether the advocate has written anything since what the lead has read."""
+        return (expected_revision != self._inbox_revision(db, matter)
+                or db.execute("SELECT 1 FROM inbox WHERE turn = ? AND step IS NULL", (turn,)).fetchone() is not None)
+
+    @staticmethod
+    def _question_alone(form: str | None, words: str) -> str:
+        """What a question of NM's asks. One asked while it worked has why it matters below it (CR-08)."""
+        return words.partition("\n\n")[0] if form == ASKED_AT_WORK else words
+
+    def _asked_already(self, db: sqlite3.Connection, matter: str) -> dict[str, int]:
+        """The first place at which each question of NM's stands in this matter, by its wording."""
+        rows = db.execute("SELECT e.number,e.words,r.form FROM entry e LEFT JOIN reply r ON r.matter=e.matter AND r.number=e.number "
+                          "WHERE e.matter=? AND e.whose='question' ORDER BY e.number DESC", (matter,))
+        return {self._same_question(self._question_alone(one["form"], self._unlock(one["words"], matter, "entry", one["number"], "words"))): one["number"]
+                for one in rows}
+
+    @staticmethod
+    def _same_question(words: str) -> str:
+        """A question as it is compared with another."""
+        return " ".join(words.casefold().split())
 
     @staticmethod
     def _answer_links(db: sqlite3.Connection, matter: str) -> dict[int, int]:
@@ -252,7 +296,7 @@ class Conversation(Turns):
         matter = row["matter"]
         if not step.startswith(turn + "/"):
             raise refused("H28 save_step", "step", "this step is not one of the turn's", "Build the step's name from its turn.")
-        if step.startswith(turn + "/review-assignment/"):
+        if step.split("/")[1] in STORES_OWN:
             raise Failure("handover.refused", kind="ReviewMissing")
         if (state == "done") != (produced is not None) or (state == "failed") != (code is not None):
             raise refused("H28 save_step", "state", "a step that is done has what it produced, and one that failed has its code",
@@ -350,7 +394,7 @@ class Conversation(Turns):
         if supplied:
             answers = self._answer_links(db, matter)
             for link in (projection or {}).get("resolutions") or []:
-                answers[labels.read(link["question"]).number] = labels.read(link["answer"]).number
+                answers.setdefault(labels.read(link["question"]).number, labels.read(link["answer"]).number)
             for label in supplied:
                 source = self._stands_for(db, matter, label)
                 if source and source.get("warning_question") and answers.get(labels.read(source["warning_question"]).number) != labels.read(
@@ -365,16 +409,16 @@ class Conversation(Turns):
                 raise _projection_refused("comparison", "each point names an earlier saved reply of NM's by its label and gives its reason; "
                                                         "leave comparison empty when no earlier reply of NM's is affected")
         self._projection_issues(db, matter, projection)
-        existing = self._answer_links(db, matter)
         for link in projection.get("resolutions") or []:
+            # One that the advocate answered by its button is linked already. That the lead says so too is no fault of it, and changes nothing
+            # (real run of 24 December 2026: sound advice was sent back three times for it).
             question, answer = labels.read(link["question"]).number, labels.read(link["answer"]).number
-            if question in existing or not question < answer <= revision:
+            if not question < answer <= revision:
                 raise _projection_refused("resolutions", "a resolution links an earlier unanswered question that NM asked to a later message of the advocate's; leave resolutions out when NM asked no question")
             asked = db.execute("SELECT whose FROM entry WHERE matter=? AND number=?", (matter, question)).fetchone()
             given = db.execute("SELECT whose FROM entry WHERE matter=? AND number=?", (matter, answer)).fetchone()
             if not asked or asked["whose"] != "question" or not given or given["whose"] != "message":
                 raise _projection_refused("resolutions", "a resolution's question must be a question NM asked and its answer a later message of the advocate's; leave resolutions out when NM asked no question")
-            existing[question] = answer
 
     def _validate_draft(self, db, matter, revision, words, draft):
         if not all(draft[field].strip() for field in ("document", "audience", "instrument", "blanks", "conflicts")):
@@ -477,9 +521,12 @@ class Conversation(Turns):
                        (matter, identity, version, self._lock(name, matter, "dispute", identity, version, "name"),
                         row["named"], self._lock(issue["standing"], matter, "dispute", identity, version, "standing"),
                         number, issue["state"], moment_now(), stamp(), issue["priority"]))
+        answered = self._answer_links(db, matter)
         for link in projection.get("resolutions") or []:
-            db.execute("INSERT INTO checked_answer VALUES (?,?,?,?)",
-                       (matter, labels.read(link["question"]).number, labels.read(link["answer"]).number, number))
+            question, answer = labels.read(link["question"]).number, labels.read(link["answer"]).number
+            if question not in answered:
+                answered[question] = answer
+                db.execute("INSERT INTO checked_answer VALUES (?,?,?,?)", (matter, question, answer, number))
 
     def _assign_review(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int,
                        words: str, form: str, setting: str, step: str, projection: dict | None = None) -> Answer:
@@ -507,18 +554,16 @@ class Conversation(Turns):
             if prior["state"] != "done" or self._unlock(prior["produced"], matter, "step", name, "produced") != assignment:
                 raise Failure("handover.refused", kind="ReviewMissing")
         else:
-            now = moment_now()
             if not self._legal_work(db, matter):
                 self._next_change(db, matter)  # The page is told at once that legal work has begun here.
-            db.execute("INSERT INTO step (turn,name,matter,attempt,state,produced,began,ended,stamp) VALUES (?,?,?,?,?,?,?,?,?)",
-                       (turn, name, matter, 1, "done", self._lock(assignment, matter, "step", name, "produced"), now, now, stamp()))
+            self._done_step(db, matter, turn, name, assignment)
         return {"assigned": "yes"}
 
     def _record_review(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int,
                        words: str, form: str, lead_models: list[str], reader: str, setting: str,
                        step: str, mode: str, inspections: list[str], findings: str, supplied: list[str] | None = None,
                        projection: dict | None = None, outcome: str = "pass", objections: list[dict] | None = None,
-                       checks: list[dict] | None = None) -> Answer:
+                       checks: list[dict] | None = None, more: bool = False) -> Answer:
         row = self._owned_turn(db, account, turn)
         matter = row["matter"]
         if self._holds(row,hold) and self._registry()["faults"]:
@@ -590,15 +635,17 @@ class Conversation(Turns):
                 raise ValueError
             if any((found := self._stands_for(db, matter, label)) is None or found["historical"] for label in cited_supplied):
                 raise ValueError
-            if reading_lacks(mode, kinds, exact_supplied, form, words, projection):
+            # CR-18: what ends work that was shown in parts is read in full with them, however short it is.
+            if reading_lacks(mode, kinds, exact_supplied, form, words, projection, whole=reads_the_whole(form, more, self._parts_shown(db, matter, turn))):
                 raise ValueError
         except (ValueError, TypeError, KeyError, IndexError):
             raise Failure("handover.refused", kind="ReviewMissing") from None
         shown = open_objections(decision)
+        # The lead waits for the reading, so the entries on the board that it had before it are those that wait for one now.
         evidence = json.dumps({"step": step, "inspections": inspections, "findings": findings, "lead_models": sorted(actual_leads),
-                               "mode": mode, "hold": hold, "supplied": sorted(eligible),
+                               "mode": mode, "hold": hold, "supplied": sorted(eligible), "notes": self._notes_to_read(db, matter, turn),
                                **({"objections": shown} if shown else {}), **({"released": True} if released else {}),
-                               **({"checks": checks} if checks else {})})
+                               **({"checks": checks} if checks else {}), **({"more": True} if more else {})})
         receipt = self._key.fingerprint("review", candidate, reader, setting, evidence)
         db.execute("INSERT INTO review_assessment VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                    (receipt, matter, turn, expected_revision, candidate, reader, setting,
@@ -606,24 +653,33 @@ class Conversation(Turns):
         return {"receipt": receipt}
 
     def _held_readings(self, db: sqlite3.Connection, matter: str, turn: str, lead_round: str) -> int:
-        """How many of the turn's other lead rounds had their candidate held back by the independent reading's decision."""
+        """How many of the turn's candidates before this round the independent reading held back, since the last part of the work that went out: each
+        part has its own readings (CR-18)."""
+        parts = [one["name"].split("/")[2:] for one in db.execute("SELECT name FROM step WHERE turn=? AND name LIKE ? AND state='done'", (turn, turn + "/shown/%"))]
+        since = max((int(one[0]) for one in parts if len(one) == 1 and int(one[0]) < int(lead_round)), default=0)
+        return len(self._held_rounds(db, matter, turn, since, int(lead_round)))
+
+    def _held_rounds(self, db: sqlite3.Connection, matter: str, turn: str, since: int = 0, upto: float = float("inf")) -> dict[int, list[str]]:
+        """The turn's lead rounds, between two of them, whose candidate the independent reading's decision held back: each with the parts of the work
+        that this reading had before it once more."""
         last: dict[str, tuple[int, str, bytes]] = {}
         for one in db.execute("SELECT name, produced FROM step WHERE turn=? AND name LIKE ? AND state='done'", (turn, turn + "/review/%")):
             _, role, round_name, number = one["name"].rsplit("/", 3)
-            if role == "review" and round_name != lead_round and number.isdecimal() and int(number) >= last.get(round_name, (0,))[0]:
+            if role == "review" and since < int(round_name) < upto and number.isdecimal() and int(number) >= last.get(round_name, (0,))[0]:
                 last[round_name] = (int(number), one["name"], one["produced"])
-        held = 0
-        for _, name, produced in last.values():
+        held = {}
+        for round_name, (_, name, produced) in last.items():
             # A round's last reading either asked for more or decided; a decision saved that cannot be read could never have let the
             # round end, so it is not passed over here.
             raw = json.loads(self._unlock(produced, matter, "step", name, "produced"))
             decision = json.loads(raw["output"]) if not raw.get("asks") else None
-            held += bool(isinstance(decision, dict) and decision.get("outcome") in ("pass", "hold") and holds(decision))
+            if isinstance(decision, dict) and decision.get("outcome") in ("pass", "hold") and holds(decision):
+                held[int(round_name)] = raw.get("parts", [])
         return held
 
     def _issue_checked(self, db: sqlite3.Connection, *, review: str, question: bool = False,
-                       projection: dict | None = None, **fields: Any) -> Answer:
-        if (fields["form"] == "question") != question:
+                       projection: dict | None = None, more: bool = False, **fields: Any) -> Answer:
+        if (fields["form"] == "question") != question or question and more:
             raise Failure("handover.refused", kind="QuestionReceiptMissing")
         row = self._owned_turn(db, fields["account"], fields["turn"])
         if self._missing_revision(db, row["matter"]):
@@ -641,7 +697,7 @@ class Conversation(Turns):
         evidence = self._unlock(proof["evidence"], row["matter"], fields["turn"], review)
         actual = json.loads(evidence)
         if (self._key.fingerprint("review", candidate, proof["reader"], proof["setting"], evidence) != review
-                or actual.get("hold") != fields["hold"] or actual.get("lead_models") != sorted(fields["models"])):
+                or actual.get("hold") != fields["hold"] or actual.get("lead_models") != sorted(fields["models"]) or actual.get("more", False) != more):
             raise Failure("handover.refused", kind="ReviewMissing")
         cited_supplied = supplied_law(fields["words"], projection)
         if (set(actual.get("supplied", [])) != cited_supplied
@@ -650,7 +706,10 @@ class Conversation(Turns):
         self._validate_projection(db, row["matter"], fields["expected_revision"], fields["words"], fields["form"], projection)
         if (fields.get("name") or None) != ((projection or {}).get("title") or None):
             raise Failure("handover.refused", kind="ProjectionInvalid")
-        saved = self._save_reply(db, question=question, checked_supplied=True, projection=projection, title_receipt=review,
+        lead_round = actual["step"].split("/")[2]
+        part = {"step": identifiers.step_name(fields["turn"], "shown", lead_round), "open": actual.get("objections", []) if actual.get("released") else [],
+                "readings": self._held_readings(db, row["matter"], fields["turn"], lead_round) + 1} if more else None
+        saved = self._save_reply(db, question=question, checked_supplied=True, projection=projection, title_receipt=review, part=part,
                                  **{**fields, "models": sorted({*fields["models"], proof["reader"]})})
         if saved["saved"] == "yes":
             for label in cited_supplied:
@@ -659,28 +718,43 @@ class Conversation(Turns):
                            (review, row["matter"], one.number, one.place))
         return saved
 
+    # A question that ended its turn (the form 'question') carries its unit on into the turn of its answer. One asked while NM worked (CR-08)
+    # does not: its answer joins the work in hand, or is a message like any other once that work is done.
+
     def _earning_witness(self, db: sqlite3.Connection, *, account: str, turn: str) -> Answer:
+        """The reply that settles a unit: NM's last word in a turn that is done. What it showed before that settles nothing (CR-07, CR-09)."""
         row = self._owned_turn(db, account, turn)
         if row["state"] != "done":
             return {"entry": None}
         reply = db.execute("""WITH RECURSIVE related(unit) AS (
                              SELECT ? UNION SELECT a.turn FROM related t JOIN entry q ON q.turn=t.unit
+                             JOIN reply f ON f.matter=q.matter AND f.number=q.number AND f.form='question'
                              JOIN entry a ON a.matter=q.matter AND a.answers=q.number
                              WHERE q.matter=? AND q.whose='question' AND a.whose='message')
                             SELECT e.number FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number
-                            JOIN related t ON t.unit=e.turn
-                            WHERE e.matter=? AND e.whose='reply' ORDER BY e.number DESC LIMIT 1""",
+                            JOIN related t ON t.unit=e.turn JOIN turn w ON w.id=e.turn AND w.state='done'
+                            WHERE e.matter=? AND e.whose='reply' AND NOT EXISTS (
+                             SELECT 1 FROM entry later WHERE later.matter=e.matter AND later.turn=e.turn AND later.whose<>'message' AND later.number>e.number)
+                            ORDER BY e.number DESC LIMIT 1""",
                            (turn, row["matter"], row["matter"])).fetchone()
         return {"entry": f"M{reply['number']}" if reply else None}
 
-    def _earning_origin(self, db: sqlite3.Connection, *, account: str, turn: str) -> Answer:
-        row = self._owned_turn(db, account, turn)
-        roots = db.execute("""WITH RECURSIVE related(unit) AS (
+    #: A turn, and those whose work it goes on with: each ended with a question of NM's that a message of a later one answers.
+    _WENT_BEFORE = """WITH RECURSIVE related(unit) AS (
                              SELECT ? UNION SELECT q.turn FROM related t JOIN entry a ON a.turn=t.unit
                              JOIN entry q ON q.matter=a.matter AND q.number=a.answers
-                             WHERE a.matter=? AND a.whose='message' AND q.whose='question')
+                             JOIN reply f ON f.matter=q.matter AND f.number=q.number AND f.form='question'
+                             WHERE a.matter=? AND a.whose='message' AND q.whose='question')"""
+
+    def _went_before(self, db: sqlite3.Connection, matter: str, turn: str) -> list[str]:
+        return [one["unit"] for one in db.execute(self._WENT_BEFORE + " SELECT unit FROM related", (turn, matter))]
+
+    def _earning_origin(self, db: sqlite3.Connection, *, account: str, turn: str) -> Answer:
+        row = self._owned_turn(db, account, turn)
+        roots = db.execute(self._WENT_BEFORE + """
                             SELECT t.unit FROM related t WHERE NOT EXISTS (
                              SELECT 1 FROM entry a JOIN entry q ON q.matter=a.matter AND q.number=a.answers
+                             JOIN reply f ON f.matter=q.matter AND f.number=q.number AND f.form='question'
                              WHERE a.matter=? AND a.turn=t.unit AND a.whose='message' AND q.whose='question')""",
                            (turn, row["matter"], row["matter"])).fetchall()
         if len(roots) != 1:
@@ -709,16 +783,14 @@ class Conversation(Turns):
             if not answer or not evidence or not answer < later <= fields["expected_revision"] or not {reopens, conflict} <= cited:
                 raise refused("H27 ask_question", "conflict", "no later cited advocate message reopens an answered question",
                               "Use the existing answer or identify the new conflicting input in the question.")
-        wording = " ".join(fields["words"].casefold().split())
-        for previous in db.execute("SELECT number,words FROM entry WHERE matter=? AND whose='question'", (matter,)):
-            old = self._unlock(previous["words"], matter, "entry", previous["number"], "words")
-            if " ".join(old.casefold().split()) == wording:
-                return {"saved": "no", "state": "running", "repeat": f"M{previous['number']}"}
+        before = self._asked_already(db, matter).get(self._same_question(fields["words"]))
+        if before is not None:
+            return {"saved": "no", "state": "running", "repeat": f"M{before}"}
         return self._issue_checked(db, review=review, question=True, **fields)
 
     def _save_reply(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int, words: str, form: str, instructions: list[str],
                     models: list[str], library: str | None = None, name: str | None = None, question: bool = False,
-                    checked_supplied: bool = False, projection: dict | None = None, title_receipt: str | None = None) -> Answer:
+                    checked_supplied: bool = False, projection: dict | None = None, title_receipt: str | None = None, part: dict | None = None) -> Answer:
         if (form == "question") != question:
             raise Failure("handover.refused", kind="QuestionReceiptMissing")
         if not checked_supplied and (form == "draft" or any(label.startswith("S") for point in labels.cited_in(words) for label in point.cites)):
@@ -738,17 +810,13 @@ class Conversation(Turns):
             return {"saved": "no", "state": row["state"]}
         self._fault_work_guard(db,account=account,turn=turn,hold=hold)
         self._fault_check_values({"model":models,"instructions":instructions,"edition":library})
-        if (expected_revision != self._inbox_revision(db, matter)
-                or db.execute("SELECT 1 FROM inbox WHERE turn = ? AND step IS NULL", (turn,)).fetchone()):
+        if self._unread(db, matter, turn, expected_revision):
             return {"saved": "no", "state": "running", "stale": "yes"}
-        number = self._next_number(db, matter)
-        self._add_entry(db, matter, number, "question" if question else "reply", words, turn)
         if row["purpose"]!="ordinary":
             raise Failure("handover.refused",kind="StandingScope")
         library=self._actual_work_edition(db,matter,turn)
-        kept = self._lock(json.dumps(projection, sort_keys=True, ensure_ascii=False), matter, "reply", number, "projection") if projection else None
-        db.execute("INSERT INTO reply VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                   (matter, number, form, json.dumps(instructions), json.dumps(models), library, stamp(library=library), kept))
+        number = self._add_reply(db, matter, turn, whose="question" if question else "reply", words=words, form=form, instructions=instructions,
+                                 models=models, library=library, projection=projection)
         if projection:
             self._commit_projection(db, account, matter, number, projection)
             self._record_changes(db,matter,turn,projection.get("comparison"))
@@ -758,5 +826,12 @@ class Conversation(Turns):
             title = {"name": name, "revision": expected_revision, "entry": number, "review": title_receipt,
                      "proof": self._key.fingerprint("checked title", matter, name, str(expected_revision), str(number), title_receipt)}
             db.execute("UPDATE matter SET title = ? WHERE id = ?", (self._lock(json.dumps(title), matter, "title"), matter))
+        if part:
+            # CR-09: the advocate has this part of the work, and the lead goes on with the rest. What it is told of this part is kept with it.
+            issues = [{"label": one["label"], "name": one["name"]} for one in self._disputes(db, account=account, matter=matter)["disputes"]
+                      if one["reply"] == f"M{number}"]
+            self._done_step(db, matter, turn, part["step"], json.dumps({"entry": f"M{number}", "issues": issues, "open": part["open"],
+                                                                        "readings": part["readings"]}, ensure_ascii=False))
+            return {"saved": "yes", "state": row["state"], "entry": f"M{number}"}
         self._change_turn(db, row, state="done", code=None, held_until=None, worker=None, ended=moment_now())
         return {"saved": "yes", "state": "done", "entry": f"M{number}"}

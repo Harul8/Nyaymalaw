@@ -677,8 +677,14 @@ def work(words: list[str]) -> str:
         except Failure as later:
             if later.code != "store.version_unknown":
                 raise
-        changed = database.Database.upgrade(folder / matters.NAME, matters.EFFORT_SHAPE, matters.SHAPE,
-                                            matters.REVIEW_LIMIT_TABLES, key=key) or changed
+        try:
+            changed = database.Database.upgrade(folder / matters.NAME, matters.EFFORT_SHAPE, matters.REVIEW_LIMIT_SHAPE,
+                                                matters.REVIEW_LIMIT_TABLES, key=key) or changed
+        except Failure as later:
+            if later.code != "store.version_unknown":
+                raise
+        changed = database.Database.upgrade(folder / matters.NAME, matters.REVIEW_LIMIT_SHAPE, matters.SHAPE,
+                                            matters.ISSUE_ACCOUNT_TABLES, key=key) or changed
         return "The matters file was updated" if changed else "The matters file is already current"
     if "--upgrade-accounts" in words:
         changed = accounts.upgrade(folder, locking.find(folder / KEY))

@@ -28,6 +28,10 @@ CHECK_LEFT = group(about=required(words(), "the point it concerns, as the reply 
                    last_day=optional(group(day=required(words(), "its day"), purpose=required(words(), "what it is for")),
                                      "the last day it concerns, as the reply gives it: the board marks that beside the date"))
 CHECKS_LEFT = optional(many(CHECK_LEFT), "what code's own checks were still certain of when the reply was shown")
+#: CR-40 (the owner, 25 December 2026): with each source that it names, the lead gives the line it rests on. Code looks whether that line is in that
+#: source, and believes the rest: what the line means, and whether it bears out what is said, is no question that code can answer.
+LINES = many(group(source=required(words(), "the label of the source that this line stands in"),
+                   text=required(words(), "the line, copied exactly as it stands there, in its own language and script")))
 
 
 def holds(decision: dict) -> bool:
@@ -127,6 +131,12 @@ def supplied_law(words: str, projection: dict | None) -> set[str]:
     return {label for point in labels.cited_in(words + "\n\n" + projection_text(projection)) for label in point.cites if label.startswith("S")}
 
 
+def reads_the_whole(form: str, more: bool, parts: list[dict]) -> bool:
+    """Whether this response ends work that the advocate already has in parts: its reading is the one that has all of it together (CR-18). A
+    question ends its turn, and not the work."""
+    return bool(parts) and not more and form != "question"
+
+
 def read_in_full(form: str, words: str, projection: dict | None) -> bool:
     """Whether only a full independent reading can let this response stand: for what it is, for a day or a sum that code worked out in it,
     for supplied law that it cites, and for a comparison with earlier work."""
@@ -140,12 +150,13 @@ def supplied_opened(tool: str, given: str, shown: tuple[str, ...] | list[str]) -
     return {label for label in shown if label.startswith("S")} if named in shown and named.startswith("S") else set()
 
 
-def reading_lacks(mode: str, used: set[str], opened: set[str], form: str, words: str, projection: dict | None) -> list[str]:
+def reading_lacks(mode: str, used: set[str], opened: set[str], form: str, words: str, projection: dict | None, *, whole: bool = False) -> list[str]:
     """What an independent reading still lacks before it can count for this response. The store holds to it, and the reader is told of it while
-    it can still be done. `used` is each tool that gave the reader a whole answer, `opened` the supplied law it opened by its label. What was
-    done makes a reading a full one, and not the name the reader gives it: told that its decision had to be in full mode, a reader that had
-    searched, opened and rightly passed a short reply went on to ask for advice that nobody wanted (real run of 23 December 2026)."""
-    if mode == "neutral" and not read_in_full(form, words, projection):
+    it can still be done. `used` is each tool that gave the reader a whole answer, `opened` the supplied law it opened by its label, and `whole`
+    whether it reads all of the work together, however short what ends it is. What was done makes a reading a full one, and not the name the
+    reader gives it: told that its decision had to be in full mode, a reader that had searched, opened and rightly passed a short reply went on
+    to ask for advice that nobody wanted (real run of 23 December 2026)."""
+    if mode == "neutral" and not whole and not read_in_full(form, words, projection):
         return []
     return [*(said for tool, said in FULL_READING.items() if tool not in used),
             *(f"[{one}] opened and read exactly" for one in sorted(supplied_law(words, projection) - opened))]

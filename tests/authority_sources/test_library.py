@@ -57,6 +57,7 @@ def test_a_search_is_narrowed_to_an_act_a_court_and_years(reader):
     assert all("Supreme Court of India" in name for name in names(reader.search("the", kind="judgments", court="Supreme Court")["judgments"]))
     assert all("2005" in name for name in names(reader.search("hire", kind="judgments", from_year=2005, to_year=2010)["judgments"]))
     refused = refusal(reader.search, looking_for="let by the year", act="Godowns Act")
+    assert refused.near and all(one in refused.remedy for one in refused.near) and refusal(reader.search, looking_for="let by the year", act="Unheld Act").near == ()
     assert refused.code == "handover.refused" and "Andhra Pradesh Godowns Act, 1960" in refused.remedy
 
 
@@ -133,6 +134,22 @@ def test_two_judgments_of_one_name_are_both_offered(reader):
     answer = reader.read(judgment="Balayya v. State")
     assert (answer["passages"], answer["near"]) == ([], ["Balayya vs State (High Court of Andhra Pradesh, 2004)",
                                                         "Balayya vs State (High Court of Andhra Pradesh, 2005)"])
+
+
+def test_a_label_that_comes_with_its_own_sources_name_is_read_and_one_that_comes_with_anothers_is_refused(reader):
+    """Real runs of 24 December 2026: four readings were refused that gave a label and the very same passage's name beside it."""
+    reader.read(act="Leases Act", provision="12")
+    reader.read(judgment="K. Ramayya v. Sitamma and Others", paragraph="2")
+    for given in (dict(label="P1", act="The Leases Act, 1901", provision="section 12"), dict(label="P1", act="Leases Act"),
+                  dict(label="J1.2", judgment="K. Ramayya v. Sitamma", paragraph="2"), dict(label="J1.2", judgment="Ramayya vs. Sitamm", paragraph="para 2"),
+                  dict(label="J1.2", judgment="K. Ramayya v. Sitamma & Ors.")):
+        assert [one["label"] for one in reader.read(**given)["passages"]] == [given["label"]]
+    assert [one["label"] for one in reader.read(label="J1.2", judgment="K. Ramayya v. Sitamma", around=1)["passages"]] == ["J1.1", "J1.2", "J1.3"]
+    for given in (dict(label="P1", act="Leases Act", provision="13"), dict(label="P1", act="Periods Act"), dict(label="P1", judgment="K. Ramayya v. Sitamma"),
+                  dict(label="J1.2", judgment="Balayya v. State"), dict(label="J1.2", judgment="K. Ramayya v. State"), dict(label="J1.2", act="Leases Act"),
+                  dict(label="J1.2", judgment="K. Ramayya v. Sitamma", paragraph="3"), dict(label="J9.2", judgment="K. Ramayya v. Sitamma"),
+                  dict(label="J1.2", act="Leases Act", judgment="K. Ramayya v. Sitamma")):
+        assert refusal(reader.read, **given).problem == "it does not say which one source to read"
 
 
 def test_what_cannot_be_read_is_refused_by_name(reader):

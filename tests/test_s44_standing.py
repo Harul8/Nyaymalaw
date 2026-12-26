@@ -93,6 +93,73 @@ def test_h82_scope_and_actual_current_read():
     assert any("Invented Notice Act" in call["rounds"][-1]["answers"][0]["words"] for call in lead.given if call["rounds"] and call["rounds"][-1]["answers"])
 
 
+def test_a_comparison_after_the_library_changed_shows_and_asks_nothing_and_leaves_the_account_alone():
+    """CR-07, CR-08 and CR-12 are for the advocate's own work. A comparison says only what has changed, and the lead is not given its account in it."""
+    from tests.test_cr_full_work import WHEN, note
+    from tests.test_s11_review import _board
+    turn=Turn(in_order(SEARCH,OPEN,asks(("keep_account",{"entries":[note("The agreement gives ten days.","M1")]})),hand_in(BEFORE,form="short answer")),words=OLD)
+    scope=dict(account=turn.account,matter=turn.matter)
+    library=LibraryStandIn(turn.store,edition=E1)
+    assert engine(turn.store,turn.model,Scripted(in_order(SEARCH,OPEN,decision("full")),identity="stand-in-review"),library).run_turn(
+        **scope,turn=turn.turn,hold=turn.hold)["entry"]=="M2"
+    before=turn.store.conversation(**scope)
+    library.edition=E2; library._passages=PASSAGES+(NEW,)
+    job=turn.store.plan_standing(**scope,edition=E2,epoch=1)["standing"]["work"]; hold=claim(turn.store,turn.account,job)
+    lead=Scripted(in_order(asks(("show_understanding",{"words":"You act for the receiving desk [M1].","questions":None}),("ask_while_working",{"questions":[WHEN]}),
+                                ("keep_account",{"entries":[note("It gives eight days.","M1",entry=1)]}),
+                                ("put_on_board",{"kind":"fact","words":"Ten days","quote":{"text":"ten days","source":"M1"}})),ISSUE,EXACT,compare([POINT])))
+    assert engine(turn.store,lead,Scripted(in_order(ISSUE,EXACT,decision("full")),identity="stand-in-review"),library).run_turn(**scope,turn=job,hold=hold)["saved"]=="yes"
+    own={"show_understanding","ask_while_working","keep_account","put_on_board"}
+    assert own<={one["name"] for one in turn.model.given[0]["tools"]} and not own&{one["name"] for one in lead.given[0]["tools"]}
+    assert turn.store.conversation(**scope)==before
+    later=turn.write("What is still open?")["turn"]
+    assert [one["words"] for one in turn.store.account_of_issues(account=turn.account,turn=later)["entries"]]==["The agreement gives ten days."]
+    assert not _board(turn).get("in_steps")
+
+
+def test_the_store_itself_shows_and_keeps_nothing_in_a_comparison():
+    from tests.test_cr_full_work import note
+    turn=Turn(in_order(SEARCH,OPEN,hand_in(BEFORE,form="short answer")),words=OLD)
+    scope=dict(account=turn.account,matter=turn.matter)
+    library=LibraryStandIn(turn.store,edition=E1)
+    assert engine(turn.store,turn.model,Scripted(in_order(SEARCH,OPEN,decision("full")),identity="stand-in-review"),library).run_turn(
+        **scope,turn=turn.turn,hold=turn.hold)["entry"]=="M2"
+    job=turn.store.plan_standing(**scope,edition=E2,epoch=1)["standing"]["work"]; hold=claim(turn.store,turn.account,job)
+    use=dict(account=turn.account,turn=job,hold=hold,step=identifiers.step_name(job,"library",1,1),expected_revision=1)
+    made=dict(instructions=["a"*64],models=["stand-in"])
+    entry={name:value for name,value in note("It gives eight days.","M1").items() if value is not None}
+    for does in (lambda: turn.store.show_understanding(**use,**made,words="You act for the receiving desk [M1]."),
+                 lambda: turn.store.ask_while_working(**use,**made,questions=[{"question":"When did it arrive?","why":"The days run from it."}]),
+                 lambda: turn.store.keep_account(**use,entries=[entry])):
+        with pytest.raises(Failure) as refused:
+            does()
+        assert refused.value.kind=="StandingScope"
+
+
+@pytest.mark.parametrize("left",["paused","stopped"])
+def test_work_that_the_advocate_has_only_in_part_is_not_compared_until_it_has_ended(left):
+    """CR-09: a part can be on the page when the work stops. A change of the library is for the lead that goes on with it, and not for a comparison."""
+    from tests.test_cr_full_work import SAID, UNDERSTOOD, last, part, passes, reader, shows
+    turn=Turn(in_order(shows(),part(),Failure("gateway.provider_refused"),last()),words=SAID)
+    scope=dict(account=turn.account,matter=turn.matter)
+    library=LibraryStandIn(turn.store,edition=E1)
+    checked=reader(*passes(2))
+    with pytest.raises(Failure):
+        engine(turn.store,turn.model,checked,library).run_turn(**scope,turn=turn.turn,hold=turn.hold)
+    if left=="paused":
+        turn.store.set(account=turn.account,turn=turn.turn,hold=turn.hold,state="paused",code="gateway.provider_refused")
+    else:
+        turn.store.stop(**scope,request=identifiers.new("request"))
+    library.edition=E2
+    assert turn.store.plan_standing(**scope,edition=E2,epoch=1)["standing"]=={"state":"none"}
+    assert turn.store.standing_status(**scope)["standing"]=={"state":"none"}
+    turn.store.continue_(**scope,request=identifiers.new("request")); turn.claim()
+    assert engine(turn.store,turn.model,checked,library).run_turn(**scope,turn=turn.turn,hold=turn.hold)["entry"]=="M4"
+    compared=turn.store.plan_standing(**scope,edition="invented-held-E3",epoch=2)["standing"]
+    assert compared["state"]=="pending" and compared["scope"]==["M3","M4"], "what NM had understood, M2, is no advice to compare"
+    assert UNDERSTOOD in turn.page()["entries"][1]["words"]
+
+
 @pytest.mark.browser
 @pytest.mark.parametrize("width",[1280,390],ids=["desktop","phone"])
 def test_s44_m1_zero_comparison_and_new_instruction(disk,tmp_path,width):
@@ -455,3 +522,33 @@ def test_ft44_archived_owned_scope_zero_joins_and_preserves_possible_copy(case):
         assert accounts.allowance.balance(account)["available"]==0
         assert {one["matter"]:one["last_message"] for one in store.list(account=account)["matters"]}==chronology
         assert all(one["state"]=="archived" for one in store.list(account=account)["matters"])
+
+
+def test_shape16_upgrade_keeps_every_turn_and_starts_with_no_account_of_the_issues(tmp_path):
+    """CR-12: a matters file of shape 15, as the live site has it, is upgraded in place, and a second upgrade changes nothing."""
+    from nm import installation,matter_store
+    from nm.matter_store.shape import NAME,REVIEW_LIMIT_SHAPE,SHAPE
+    from nm.shared import clock,database,locking
+    from nm.shared.stamps import Stamp
+    key=locking.Key.new()
+    locking.keep(key,tmp_path/installation.KEY)
+    database.create(tmp_path/NAME,REVIEW_LIMIT_SHAPE,key)
+    original=database.Database(tmp_path/NAME,REVIEW_LIMIT_SHAPE,key=key)
+    account,matter,turn=(identifiers.new(kind) for kind in ("user","matter","turn"))
+    when=clock.written(clock.now())
+    def seed(db):
+        db.execute("INSERT INTO matter(id,account,began,last_message,state,stamp) VALUES (?,?,?,?,'current',?)",
+                   (matter,account,when,when,Stamp(format=1).text()))
+        db.execute("INSERT INTO turn(id,matter,account,entry,state,queued,in_line,change,stamp,effort) VALUES (?,?,?,1,'waiting',?,4,1,?,'high')",
+                   (turn,matter,account,when,Stamp(format=1).text()))
+    original.write(seed);original.close()
+    assert installation.work(["installation","--upgrade-matters","--data",str(tmp_path)])=="The matters file was updated"
+    assert installation.work(["installation","--upgrade-matters","--data",str(tmp_path)])=="The matters file is already current"
+    assert database.matches_shape(tmp_path/NAME,SHAPE,key)
+    kept=matter_store.open_store(tmp_path,key)
+    try:
+        with kept._database.reading() as db:
+            assert tuple(db.execute("SELECT id,purpose,queued,in_line,effort FROM turn").fetchone())==(turn,"ordinary",when,4,"high")
+            assert db.execute("SELECT count(*) FROM issue_account").fetchone()[0]==0
+    finally:
+        kept.close()
