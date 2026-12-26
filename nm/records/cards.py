@@ -30,7 +30,7 @@ _step = either(
            "H42 folder_list", "H42 folder_position", "H42 folder_read", "H42 folder_save", "H42 folder_remove", "H43 folder_snapshot", "H43 folder_projection",
            "H7 passage_in_view", "H7 paper_pages_in_view", "H65 list", "H65 open", "H65 passage", "H15 run_turn", "H16 read_inbox",
            "H16 protected_text_revision", "H16 restore_text_revision", "H19 search",
-           "H23 give_out", "H23 name_dispute", "H23 resolve", "H23 where_written", "H23 shown", "H23 admit_supplied", "H23 supplied_current", "H23 supplied_context",
+           "H23 give_out", "H23 name_dispute", "H23 resolve", "H23 where_written", "H23 not_opened", "H23 shown", "H23 admit_supplied", "H23 supplied_current", "H23 supplied_context",
            "H26 save_reply", "H26 issue_checked", "H26 earning_origin", "H26 earning_witness", "H27 ask_question", "H68 assign_review", "H68 record_review",
            "H28 find_step", "H28 save_step",
            "H33 who_is", "H34 write", "H44 conversation", "H44 draft_position", "H44 draft_for_render", "H44 export_source",

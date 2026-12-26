@@ -474,6 +474,21 @@ class Judgments(Store):
     def paragraphs(self, case: str) -> list[str]:
         return list(self._parts(case))
 
+    def in_parts(self, case: str, places: Sequence[str], about: int) -> list[list[str]]:
+        """These paragraphs of a judgment in parts of about so many characters each. None is cut: one that is longer is a part by itself."""
+        within = self._cases[case][0]
+        with self._file.reading() as db:
+            sizes = {row["pos"]: row["size"] for row in db.execute(
+                "SELECT pos, length(json_extract(blob, '$.full_text')) AS size FROM chunks WHERE doc_type = ? AND pos BETWEEN ? AND ?",
+                (self.holds, within.start, within.stop - 1))}
+        stored = self._parts(case)
+        long = [sum(sizes[at] for at in stored[place]) for place in places]
+        count, before, parts = -(-sum(long) // about), 0, {}
+        for place, size in zip(places, long, strict=True):
+            parts.setdefault(before * count // max(1, sum(long)), []).append(place)
+            before += size
+        return list(parts.values())
+
     def _part_of(self, row: Any) -> Hit:
         held = json.loads(row["blob"])
         return Hit(row["pos"], (row["case_id"], _place(held["locator"], held["part"])), _running(held["full_text"]),

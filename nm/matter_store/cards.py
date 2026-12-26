@@ -236,6 +236,10 @@ H23 = Card(
      "supplied_context": Task("Opens exact ranges of the same supplied version for independent inspection.",
                               {"account": _account, "matter": _matter, "label": required(label("S"), "one supplied range")},
                               {"passages": required(many(group(**SUPPLIED_PASSAGE)), "original ranges in that qualification")}),
+     "not_opened": Task("Which of these judgments NM has not opened in its earlier work on this matter, beyond what a search gave of them (CR-23).",
+                        takes={"account": _account, "turn": _turn, "cited": required(many(label("J")), "passages of judgments that a reply cites")},
+                        gives={"judgments": required(many(group(label=required(label("J"), "one of those labels that is of it"),
+                                                                points_to=required(words(), "that passage, as it is named to a reader"))), "each once")}),
      "shown": Task("Records the labels put before an agent at a step.", takes={
          "account": _account, "matter": _matter, "turn": _turn,
          "step": required(step_name(), "the step that showed them"),
@@ -252,7 +256,7 @@ H23 = Card(
          "revision": required(whole_number(), "current inbox revision"),
          "label": required(label("C"), "calculation reference"),
      }, gives={"current": required(yes_or_no(), "this lead actually inspected the current calculation")})},
-    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=7)
+    failures=ALWAYS, side_effects="A label given out, or shown, is recorded for the life of the matter", bound=1, version=8)
 
 H45 = Card(
     "H45", "Save a translation rereading", "matter store", "paper reader and runner",
@@ -1159,15 +1163,20 @@ H91 = Card(
     failures=ALWAYS, side_effects="Entries in the conversation, marked not yet reviewed; the turn goes on", bound=1, version=2)
 
 # CR-12 (the owner's word, 24 December 2026): what the lead knows of each issue is kept from one message to the next.
+#: CR-23: the law that an entry rests on, in its own words. The name of the last field says what that line is, wherever it is read.
+_LAW = many(group(
+    source=required(words(), "the label of the passage of law, such as P3 or J4.17"),
+    exact=required(words(), "the words in it that the entry rests on, copied exactly"),
+    own_reading=optional(words(), "of a judgment: in one line, what it decides. It is your own reading, and never stands in for the judgment's words")))
 H92 = Card(
     "H92", "Keep the account of each issue", "matter store", "the lead, as a tool",
     "Keep where each issue stands, from one message to the next, in short entries that each name what they rest on. It guides the lead's work and is "
     "never evidence.",
     {"keep_account": Task(
         "On full work, keep your own account of each issue: what must be proved, what shows it, what is weak or missing, each side's points and the "
-        "answers to them, the law for and against, and what has been asked and where that stands. An entry says one thing and names what it rests on. "
-        "Give only what is new or has changed, and leave the rest as it is. A corrected entry keeps its earlier version. The account comes back to you "
-        "with the next message. It guides your work and is no evidence. The advocate does not see it, and no work waits for it.",
+        "answers to them, the law for and against, and what has been asked and where that stands. An entry says one thing and names what it rests on, for "
+        "law with its exact words. Give only what is new or has changed, and leave the rest as it is. A corrected entry keeps its earlier version. The "
+        "account comes back to you with the next message. It guides your work and is no evidence. The advocate does not see it, and no work waits for it.",
         takes={"account": _account, "turn": _turn, "hold": _hold, "step": _step, "expected_revision": _AT_WORK["expected_revision"],
                "entries": required(many(group(
                    entry=optional(whole_number(1), "the number of the entry that this corrects. Null for a new one: new entries take the next numbers, in "
@@ -1180,6 +1189,7 @@ H92 = Card(
                    sources=required(many(words()), "the labels of the messages, papers and law that it rests on, such as M1 or D2.1. An empty list where "
                                                    "nothing shows it yet"),
                    rests_on=optional(many(whole_number(1)), "the numbers of the other entries that it rests on"),
+                   law=optional(_LAW, "the law that it rests on, in its exact words. Null where it rests on none"),
                    dropped=optional(yes_or_no(), "true where the point no longer stands. It is kept as history"))),
                    "the entries to add or correct")},
         gives={"saved": required(one_of("yes", "no"), "no, where nothing was kept"),
@@ -1195,10 +1205,10 @@ H92 = Card(
                    stands=optional(words(), "where it stands"), sources=required(many(words()), "the labels that it rests on"),
                    own=optional(many(label("M")), "those of them that are NM's own words"),
                    rehearsed=optional(many(label("M")), "those of them that the advocate said in a rehearsal (CR-16)"),
-                   rests_on=required(many(whole_number(1)), "the other entries that it rests on"),
+                   rests_on=required(many(whole_number(1)), "the other entries that it rests on"), law=optional(_LAW, "the law that it rests on"),
                    look_again=optional(many(words()), "what it rests on that has changed since"))), "the entries that stand, in their order"),
                "next": required(whole_number(1), "the number of the next new entry")})},
-    failures=ALWAYS, side_effects="Versions of NM's own notes on the matter", bound=1, version=2)
+    failures=ALWAYS, side_effects="Versions of NM's own notes on the matter", bound=1, version=3)
 
 # CR-17 (the owner's word, 24 December 2026): what a reply says decides how it is checked. One that states no law, works out no time limit and gives
 # no advice is shown first, and read independently afterwards, by a piece of work that holds nothing back.

@@ -33,6 +33,8 @@ SEALED = "library-seal"
 #: The two records of how the indexes were made, and the folder each store's files are in.
 RECORDS = (("bare_acts.lineage.json", "acts_v5"), ("judgments.lineage.json", "judgments_v4"))
 MODEL_FOLDER = Path(".nm") / "models" / "BAAI__bge-large-en-v1.5"
+#: About how many characters of a judgment are read in one request. What is longer comes in parts (CR-23).
+AT_ONCE = 40_000
 
 
 def approved_edition(made: Path) -> str | None:
@@ -157,8 +159,8 @@ class Library(Searching, LaterCourts):
     # --------------------------------------------------------------------------------------------------------------------- H20 ---
 
     def _read(self, *, account: str, matter: str, label: str | None = None, act: str | None = None, provision: str | None = None,
-              judgment: str | None = None, paragraph: str | None = None, around: int | None = None,
-              has: Sequence[str] | None = None) -> dict[str, Any]:
+              judgment: str | None = None, paragraph: str | None = None, around: int | None = None, until: str | None = None, whole: bool | None = None,
+              part: int | None = None, has: Sequence[str] | None = None) -> dict[str, Any]:
         if hasattr(self._store,"fault_contributor_guard"):
             self._store.fault_contributor_guard(account=account,matter=matter,contributors=json.dumps(
                 {"edition":self._version,"method":"original library read","version":self._version,
@@ -169,6 +171,8 @@ class Library(Searching, LaterCourts):
             provision, act = both  # "section 420 IPC"
         if sum(one is not None for one in (label, act, judgment)) != 1:
             raise refused("label", "it does not say which one source to read", "Give a label, or an Act with its provision, or a judgment.")
+        if until is not None and (act is not None or label is not None and not label.startswith("J")):
+            raise refused("until", "it is for a judgment that the library holds", "Ask for each provision with its own request.")
         near: list[str] = []
         said: list[str] = []
         if label is not None:
@@ -177,12 +181,12 @@ class Library(Searching, LaterCourts):
                 passages = [{"label": label, "points_to": at["points_to"], "words": at["words"],
                              "version": "Supplied original " + at["version_digest"]}]
                 about = ["Supplied instrument. Independently assess its basis, applicability and later treatment."]
-                if around:
+                if around or whole:
                     others = self._store.supplied_context(account=account, matter=matter, label=label)["passages"]
                     places = [one["label"] for one in others]
                     if label in places:
-                        position = places.index(label)
-                        passages = others[max(0, position - around):position + around + 1]
+                        position, reach = places.index(label), len(others) if whole else around or 0
+                        passages = others[max(0, position - reach):position + reach + 1]
                     about.append("Context preserves the original selected ranges and each range's qualification status. Intervening evidence remains separate.")
                 return {"passages": passages,
                         "near": [], "about": about,
@@ -192,7 +196,7 @@ class Library(Searching, LaterCourts):
                 # edition as a substitute for missing historical neighbors.
                 return {"passages": [{"label": label, "points_to": at["points_to"], "words": at["words"],
                                        "version": "Historical evidence from the recorded edition. Verify current law separately."}],
-                        "near": [], "about": ["Additional historical context is unavailable."] if around else [],
+                        "near": [], "about": ["Additional historical context is unavailable."] if around or whole or until else [],
                         "library": at["library"], "historical": True}
             store = self._held(ACTS if at["place"] is None else JUDGMENTS)
             source = store.source_of(at["document"]) if at["place"] is None else (at["document"], at["place"])
@@ -205,8 +209,10 @@ class Library(Searching, LaterCourts):
         if source is None:
             return {"passages": [], "near": near, "about": said, "library": self._version}
         order = store.provisions(source[0]) if isinstance(store, Acts) else store.paragraphs(source[0])
-        at, reach = order.index(source[1]), around or 0
-        places = order[max(0, at - reach):at + reach + 1]
+        parts = self._parts_of(store, source, order, around or 0, until, whole)
+        if (part or 1) > len(parts):
+            raise refused("part", f"what was asked for comes in {len(parts)} part{'s' if len(parts) > 1 else ''}", "Ask for one that is there.")
+        places = parts[(part or 1) - 1]
         # How many judges sat, and when, only a judgment's own opening says, and mostly in its first passage.
         opening = [] if isinstance(store, Acts) or order[0] in places else order[:1]
         given = [store.passage((source[0], one)) for one in (*places, *opening)]
@@ -214,7 +220,21 @@ class Library(Searching, LaterCourts):
         store.check_text()
         given = self._given(account, matter, given)
         return {"passages": given[:len(places)], "near": [], "about": about, "library": self._version,
-                **({"opening": self._in_short(given[-1], has or ())} if opening else {})}
+                **({"opening": self._in_short(given[-1], has or ())} if opening else {}),
+                **({"title": store.title(source[0]), "part": part or 1, "parts": len(parts)} if isinstance(store, Judgments) and (whole or until) else {})}
+
+    @staticmethod
+    def _parts_of(store: Store, source: Source, order: list[str], around: int, until: str | None, whole: bool | None) -> list[list[str]]:
+        """What is read: a place with those around it or, of a judgment, a stretch of its paragraphs or all of them, in parts where that is long."""
+        first = last = order.index(source[1])
+        if until is not None:
+            end = _place(until)
+            if end not in order:
+                raise refused("until", "the judgment has no paragraph of that number", f"It runs from {order[0]} to {order[-1]}.")
+            first, last = sorted((first, order.index(end)))
+        whole = whole and isinstance(store, Judgments)  # A provision always comes whole.
+        places = order if whole else order[max(0, first - around):last + around + 1]
+        return store.in_parts(source[0], places, AT_ONCE) if whole or until is not None else [places]
 
     def _in_short(self, one: dict[str, Any], has: Sequence[str]) -> dict[str, Any]:
         """A passage that comes along with what was asked for: in full once, and then by its label alone."""

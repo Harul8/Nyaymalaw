@@ -34,18 +34,19 @@ def asks(*tools: tuple[str, dict[str, Any]]) -> list[dict[str, str]]:
 
 def in_order(*outputs: str | list | Exception) -> Script:
     """A script that gives each output in turn, whichever step asks. An exception is raised. At its second look (CR-04) a reader gives the
-    decision of its first again, unless the next output is one that `compared` marks as meant for it."""
+    decision of its first again, and a lead whose reply came back to it for the judgments that it rests on (CR-23) leaves it as it is, unless the
+    next output is one that `compared` or `reads_on` marks as meant for that."""
     left, before = list(outputs), []
 
     def give(call: dict[str, Any]) -> str | list:
-        comparing = bool(before) and second_look(call)
-        if not comparing:
+        again = bool(before) and (second_look(call) or sent_to_read(call))
+        if not again:
             one = left.pop(0)
         else:
             one = left.pop(0)[1] if left and isinstance(left[0], tuple) else before[-1]
         if isinstance(one, Exception):
             raise one
-        if not comparing:
+        if not again:
             before.append(one)
         return one
     return give
@@ -56,6 +57,17 @@ def compared(output: str | list) -> tuple[str, str | list]:
     return "second look", output
 
 
+def reads_on(output: str | list) -> tuple[str, str | list]:
+    """What a scripted lead does when its reply comes back to it for the judgments that it rests on."""
+    return "reads on", output
+
+
+def sent_to_read(call: dict[str, Any]) -> bool:
+    """Whether the lead's reply has just come back to it, because NM has not opened the judgments that it rests on."""
+    then = call["rounds"][-1].get("then") if call.get("rounds") else None
+    return any("Your reply rests on these judgments" in one for one in then or ())
+
+
 def second_look(call: dict[str, Any]) -> bool:
     """Whether the reader is being asked to compare what it has already passed with what NM said earlier."""
     then = call["rounds"][-1].get("then") if call.get("rounds") else None
@@ -63,7 +75,7 @@ def second_look(call: dict[str, Any]) -> bool:
 
 
 def pretend(call: dict[str, Any]) -> str | list:
-    """What the stand-in answers on the screen, while NM is being built. It looks in the library's stand-in first, and quotes it."""
+    """What the stand-in answers on the screen, while NM is being built. It looks in the library's stand-in first, opens the judgment, and quotes it."""
     comparison=next((words for words in call["material"] if words.startswith("Compare only the earlier work ")),None)
     if comparison:
         if not call["rounds"]:
@@ -78,7 +90,7 @@ def pretend(call: dict[str, Any]) -> str | list:
     words = said.partition("\n")[2].strip()
     if not call.get("rounds"):
         return asks(("search_the_library", {"looking_for": "a notice ending a lease, sent by email", "kind": None, "act": None, "court": None,
-                                           "from_year": None, "to_year": None}))
+                                           "from_year": None, "to_year": None}), ("read_exactly", {"judgment": "K. Ramayya vs Sitamma", "whole": True}))
     return hand_in("No AI model has read your message. This reply comes from a stand-in, so that the way a message travels through NM can be "
                    "seen while NM is being built. **The law below is invented.**\n\n## What an answer looks like\n\n"
                    '- A notice ending a lease "must be in writing" [P1].\n- An email will do: the Court held "that a notice sent by email is a notice in '

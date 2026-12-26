@@ -124,8 +124,8 @@ H19 = Card(
 
 H20 = Card(
     "H20", "Read exactly", "authority sources", "the engine, as a tool",
-    "Read a source exactly and whole: a passage whose label you have, a provision you can name, or a judgment's paragraphs. Give the label; or "
-    "the Act and the provision; or the judgment by the names of its parties.",
+    "Read a source exactly: a passage whose label you have, a provision you can name, or a judgment: one paragraph, a stretch of them, or all of it "
+    "in one request. Give the label; or the Act and the provision; or the judgment by the names of its parties.",
     # A page of an admitted document comes with S16. An old criminal section's successor comes with S8; the wording in force on a date, or that it
     # is not held, with S10.
     {"read": Task("Opens a named source where only one held source fits what was given, or offers those that come near and chooses none.", takes={
@@ -136,16 +136,21 @@ H20 = Card(
         "judgment": optional(words(), "The judgment, by its parties' names, or null.", "Satyabrata Ghose v. Mugneeram Bangur"),
         "paragraph": optional(words(), "With a judgment: the paragraph, or null to begin at its beginning.", "17"),
         "around": optional(whole_number(), "How many paragraphs, or sections, to read before it and after it as well. Null for none.", 2),
+        "until": optional(words(), "With a judgment: the last paragraph of a stretch, which begins at paragraph or label. Null for no stretch.", "24"),
+        "whole": optional(yes_or_no(), "With a judgment: true to read all of it."),
+        "part": optional(whole_number(1), "Where a judgment comes in parts: which of them. Null for the first.", 2),
         "has": optional(many(label("P", "J")), "code's own: the passages that the reader has in full in front of it"),
     }, gives={
         "passages": required(many(group(**{**_passage, "label": required(label("P", "J", "S"), "its label")})), "what was read, in its own order"),
         "opening": optional(group(**_PLACE), "of a judgment: the first passage of its opening, where it is not among what was read"),
+        "title": optional(words(), "of a judgment that was read whole or by a stretch: its full title"),
+        "part": optional(whole_number(1), "which part of that this is"), "parts": optional(whole_number(1), "how many parts it comes in"),
         "near": required(many(words()), "if nothing was opened: the full titles of what fits or comes near, the closest first"),
         "about": required(many(words()), "what the library holds about it and what it does not, and what of the name given did not fit or was not checked"),
         "library": required(words(), "the library's version"),
         "historical": optional(yes_or_no(), "only a copied historical source, unavailable for fresh attribution"),
     })},
-    failures=H19.failures, side_effects="Labels given out are recorded (H23)", bound=2, version=4)
+    failures=H19.failures, side_effects="Labels given out are recorded (H23)", bound=2, version=5)
 
 H95 = Card(
     "H95", "What later courts said", "authority sources", "the engine, as a tool",

@@ -267,7 +267,7 @@ DOUBTED = 'Write that it "is denied in part", as you ask [M1].'
     ids=["put right", "stayed", "the reading found it", "nobody found it", "a doubt that the reader passed", "a doubt that the reader held to",
          "a doubt that went before the reader had it", "none"])
 def test_19_7_19_8_each_objection_is_counted_once_with_what_became_of_it(kept, handed_in, checked, counted):
-    searched = [asks(SEARCH)] if WRONG in handed_in else []
+    searched = [asks(SEARCH, ("read_exactly", {"judgment": "K. Ramayya vs Sitamma"}))] if WRONG in handed_in else []
     turn = Turn(in_order(*searched, *(handed(one) for one in handed_in)), words=WORDS)
     assert run(turn, reader(*checked))["entry"] == "M2" and len(turn.model.given) == len(searched) + len(handed_in)
     assert figures(kept[0]) == counted

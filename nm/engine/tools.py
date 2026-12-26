@@ -354,8 +354,22 @@ def _read(asked: dict[str, Any], answer: dict[str, Any]) -> str:
     origin = ("Supplied copy outside the held library." if asked.get("label", "").startswith("S")
               else f"Library edition {answer['library']}.")
     opening = ["The first passage of its opening, which mostly says how many judges sat, and when:", *_placed([answer["opening"]])] if answer.get("opening") else []
-    return "\n\n".join([*map(_passage, answer["passages"]), *opening, *(one for one in answer["about"] if one), *near,
+    read = _under_one_name(answer) if answer.get("title") else map(_passage, answer["passages"])
+    return "\n\n".join([*read, *opening, *(one for one in answer["about"] if one), *near,
                        origin])
+
+
+def _under_one_name(answer: dict[str, Any]) -> Iterator[str]:
+    """The paragraphs of one judgment: which part of them this is, where they come in parts, and its name and what the library says of its text, told
+    once for all of them (CR-23)."""
+    part, parts, version = answer["part"], answer["parts"], answer["passages"][0].get("version")
+    if parts > 1:
+        yield f"Part {part} of {parts} of what you asked for, cut between paragraphs." + (
+            f" Ask the same with part {part + 1} for what follows." if part < parts else "")
+    yield f"{answer['title']}{f' ({version})' if version else ''}:"
+    for one in answer["passages"]:
+        yield _passage(one | {"points_to": one["points_to"].removeprefix(f"{answer['title']}, "),
+                              "version": one.get("version") if one.get("version") != version else None})
 
 
 def _later(_: dict[str, Any], answer: dict[str, Any]) -> str:

@@ -61,8 +61,11 @@ class LibraryStandIn:
         self._heard(asked)
         name = asked.get("act") or asked.get("judgment") or self._store.resolve(account=account, matter=matter, label=asked["label"])["points_to"]
         found = [one for one in self._passages if name.lower() in one["points_to"].lower()]
+        whole = bool(asked.get("whole") and found and found[0]["kind"] == "J")
+        if whole:
+            found = [one for one in self._passages if one["document"] == found[0]["document"]]
         return {"passages": self._give(account, matter, found), "near": [] if found else [one["points_to"] for one in self._passages], "about": [],
-                "library": self.edition}
+                "library": self.edition, **({"title": found[0]["points_to"].rpartition(", ")[0], "part": 1, "parts": 1} if whole else {})}
 
     def _later(self, *, account: str, matter: str, **asked: Any) -> dict[str, Any]:
         self._heard(asked)

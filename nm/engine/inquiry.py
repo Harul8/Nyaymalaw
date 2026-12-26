@@ -84,9 +84,14 @@ def account_kept(store, about: dict[str, str], edition: str | None) -> list[str]
         rests = [f"[{label}]" + (" (NM's own words, no evidence)" if label in one.get("own", ()) else
                                  f" (it {SAID_IN_REHEARSAL})" if label in one.get("rehearsed", ()) else "") for label in one["sources"]]
         rests += [f"entry {other}" for other in one["rests_on"]]
+        # CR-23: the judgment's own words first, and then the line on what it decides, which says what it is.
+        law = "".join(f"\n[{part['source']}] says: \"{part['exact']}\"" +
+                      (f"\nNM's own reading of what [{part['source']}] decides, which never stands in for its words: {part['own_reading']}"
+                       if part.get("own_reading") else "") for part in one.get("law", ()))
         issues.setdefault(one["issue"], []).append(
             f"Entry {one['entry']}, {one['kind']}: {one['words']}" + (f"\nIt stands so: {one['stands']}" if one.get("stands") else "") +
-            f"\nIt rests on {', '.join(rests) or 'nothing named yet'}." + (f"\nLook at it again: {'; '.join(one['look_again'])}." if one.get("look_again") else ""))
+            f"\nIt rests on {', '.join(rests) or 'nothing named yet'}.{law}" +
+            (f"\nLook at it again: {'; '.join(one['look_again'])}." if one.get("look_again") else ""))
     if not issues:
         return []
     return ["Your own account of the issues, as you left it. It guides your work and is no evidence: work out whatever matters from the messages, the papers "

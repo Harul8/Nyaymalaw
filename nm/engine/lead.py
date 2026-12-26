@@ -55,6 +55,11 @@ ONE_FIRST = ("This is your work on more than one issue. The advocate sees none o
 #: What the lead is told once, where it asks something and states law, works out a last day or gives advice with it (CR-17).
 ASK_ALONE = ("A question reaches the advocate at once, and what states law, works out a last day or gives advice waits for the independent reading. So put "
              "what you ask in questions, without any of that, and hand in the rest as your reply.")
+#: What the lead is told once, where its reply rests on judgments that NM has never opened in this matter (CR-23). It is no fault: the lead can know why
+#: what it has is enough.
+READ_FIRST = ("Your reply rests on these judgments, and all that you have had of each is what a search gave:\n\n{0}\n\nRead enough of each to see its facts, "
+              "its question and what the court decided, and change what you say of it where that asks for it. Where what you have is enough, hand in the same "
+              "reply again.")
 #: What the lead is told where a later reading found something wrong or urgent in what the advocate has already (CR-17).
 SAY_SO = ("The advocate already has [{0}]. The independent reading that followed found the faults that stand below it. Look at each of them again in what you "
           "were given, and write the advocate a message about them alone: which reply it is about, what was wrong or missing in it, and what is right. Where "
@@ -202,6 +207,10 @@ class _Turn:
         self._dates: dict[str, str | None] = {}
         #: The passages of held law that its rounds have in full, by their labels: a search does not bring them again (CR-27).
         self._in_front: set[str] = set()
+        #: The judgments that it has opened in this turn, each by the number that its labels have; and whether the reply in hand has gone back to it for
+        #: those that NM has not (CR-23).
+        self._opened: set[int] = set()
+        self._sent_to_read = False
         #: The pages whose words a second look changed in the present round: whatever else the lead asked for in it was from the old ones.
         self._reworded: set[str] = set()
         #: Whether the round in hand was made in this run, rather than replayed from its saved step; and whether it still counts, made under
@@ -355,13 +364,18 @@ class _Turn:
                     if checked is None:
                         return ENDED_EARLY
                     faults = checked["faults"]
+                    is_read = not waits and (not faults or corrections == CORRECTIONS)
+                    unread = self._not_opened(fields) if is_read and not talk else []
                     if not waits:
-                        self._objections.handed_in(checked, read=not faults or corrections == CORRECTIONS)
-                    if not waits and (not faults or corrections == CORRECTIONS):
+                        self._objections.handed_in(checked, read=is_read and not unread)
+                    if is_read:
                         saved = (self._save_conversation(fields["reply"], number) if talk else
-                                 self._save(fields, number, checked=checked,
+                                 self._save(fields, number, checked=checked, unread=unread,
                                             last=corrections == CORRECTIONS or readings == READINGS - 1, reading=readings + 1, earlier=earlier))
-                        if saved.get("held"):
+                        if saved.get("unread"):
+                            self._sent_to_read, faults, line = True, [], GOING_ON
+                            then.append(self._note(READ_FIRST.format(saved["unread"])))
+                        elif saved.get("held"):
                             # The reading held the reply back: the lead puts right what it found, and the next reading checks that.
                             readings, earlier, faults, line = readings + 1, saved["held"], [], CHECKING
                             found = [one | {"about": f"{one['about']} ({one['weight']})"} for one in saved["held"]["objections"]]
@@ -451,7 +465,7 @@ class _Turn:
         """CR-09: the advocate has this part of the work, and the lead goes on with the rest. What it is told of that."""
         self._looked |= _pages(output)
         self._limits_told |= set(self._inquiry.limits(told=True))
-        self._told, self._objections = [], Objections()
+        self._told, self._objections, self._sent_to_read = [], Objections(), False
         self._prior_title = self._title()
         named = _issues_of(part)
         return (f"A note from NM, not from the advocate. The advocate now has this part, as [{part['entry']}]. It was read independently first. Go on with "
@@ -786,6 +800,8 @@ class _Turn:
         self._objections.at_work(answer.objected)
         self._dates |= dict(answer.versions)
         self._in_front |= set(answer.whole)
+        if tool == "read_exactly":
+            self._opened |= {labels.read(one).number for one in answer.labels if one.startswith("J")}
 
     def _answered(self, number: int, place: int, tool: str, given: str, looked: _Looked) -> Answer:
         """What a tool answers. Words that it would put before the advocate at once (CR-07, CR-08) go through NM's own checks first."""
@@ -987,6 +1003,14 @@ class _Turn:
         found = self._look_over(words, projection)
         return found if self._observe_step(step, state="done", produced=json.dumps(found, ensure_ascii=False))["saved"] == "saved" else None
 
+    def _not_opened(self, fields: dict[str, Any]) -> list[dict[str, str]]:
+        """CR-23: the judgments that a reply rests on and that NM has opened neither in this turn nor in earlier work on the matter, each by a label that
+        the reply gives it and its name. None, where the reply has gone back for them once, or has no reading to come."""
+        if self._sent_to_read or self._comparison or self._using.reader is None:
+            return []
+        cited = [one for one in sorted(held_law(fields["reply"], fields.get("projection"))) if one[0] == "J" and labels.read(one).number not in self._opened]
+        return self._store.not_opened(**self._about, cited=cited)["judgments"] if cited else []
+
     def _has_been_read(self, number: int) -> bool:
         """CR-19: where code objected to anything that was handed in, it looks at the same words once more now that the independent reading has had them:
         what the reader opened counts by then. False where the turn may not go on."""
@@ -1022,7 +1046,7 @@ class _Turn:
             yield
 
     def _save(self, fields: dict[str, Any], number: int, *, checked: dict[str, list[dict[str, Any]]], last: bool = False, reading: int = 1,
-              earlier: dict[str, Any] | None = None, without_board: bool = False) -> dict[str, Any]:
+              earlier: dict[str, Any] | None = None, without_board: bool = False, unread: list[dict[str, str]] | None = None) -> dict[str, Any]:
         if self._comparison:
             return self._save_comparison(fields, number, checked)
         whose = dict(self._whose, turn=self._turn, revision=self._read_revision)
@@ -1090,6 +1114,8 @@ class _Turn:
                         return first
                 if fields.get("questions") and (ended := self._ask_at_once(fields, number, common)):
                     return ended
+                if unread:
+                    return {"saved": "no", "unread": "\n".join(f"- [{one['label']}] {one['points_to']}" for one in unread)}
                 reviewed = self._using.reader.assess(**self._whose, turn=self._turn, hold=self._hold, revision=self._read_revision,
                                                      lead_round=number, candidate=words, form=fields["form"],
                                                      lead_models=self._models, may_start=self._may_start, research_limits=limits,
@@ -1268,7 +1294,7 @@ class _LaterReading(_Turn):
     def _say_so(self, last: dict[str, Any]) -> dict[str, Any]:
         """The message of its own that puts right what the reading found."""
         self._rounds, self._portable, self._resumed, self._told, self._looked, self._objections = [], [], [], [], set(), Objections()
-        self._in_front = set()
+        self._in_front, self._sent_to_read = set(), False
         self._has = self._shown_by(last["round"])
         self._opening = [*self._view([]), self._note(SAY_SO.format(last["entry"]), whole=False)]
         return self._work(last["round"] + 1, GOING_ON, self._held)
