@@ -169,7 +169,7 @@ def test_a_draft_alone_can_be_downloaded_and_the_advocates_messages_alone_stand_
             expect(page.locator("#entry-2 .reply")).to_contain_text("Answer 3: a notice sent by email will do. (")
             expect(page.locator("#entry-2 .objections ul.fault")).to_contain_text("count it from receipt")
             expect(page.locator("#entry-2 .objections ul.to-add")).to_have_text("Remedies. The alternative of monthly interest is not covered.")
-            assert _parts(page, 2) == ["whose", "reply", "objections"]
+            assert _parts(page, 2) == ["whose", "reply", "added", "objections"]
             for kind, colour in (("fault", "--red"), ("to-add", "--amber")):   # every word of a point has its colour (DR-047)
                 assert page.locator(f"#entry-2 .objections ul.{kind}").evaluate("""(list, colour) => { const like = document.createElement("i");
                     like.style.color = `var(${colour})`; list.after(like); const wanted = getComputedStyle(like).color; like.remove();

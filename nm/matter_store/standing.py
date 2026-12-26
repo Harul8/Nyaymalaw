@@ -250,7 +250,7 @@ class Standing(Shared):
                 sources.append({"label":name,"name":source["points_to"],"words":source["words"]})
         return {"sources":sources} if sources else {}
 
-    def _save_standing(self,db,*,account,turn,hold,target,revision,words,projection,review):
+    def _save_standing(self,db,*,account,turn,hold,target,revision,words,projection,review,figures=None):
         row=self._owned_turn(db,account,turn)
         self._fault_work_guard(db,account=account,turn=turn,hold=hold)
         context=self._standing_context(db,account=account,turn=turn,hold=hold).get("context")
@@ -282,6 +282,7 @@ class Standing(Shared):
         db.execute("UPDATE standing_work SET state='complete',result=?,receipt=?,review=? WHERE turn=?",
                    (self._lock(json.dumps(result,ensure_ascii=False),matter,turn,"standing result"),receipt,review,turn))
         self._record_changes(db,matter,turn,proposed)
+        self._count_checks(db,figures)
         self._change_turn(db,row,state="done",worker=None,held_until=None,ended=moment_now())
         return {"saved":"yes","receipt":receipt}
 

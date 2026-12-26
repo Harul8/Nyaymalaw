@@ -180,6 +180,58 @@ function when(moment) {
   return day(then) === day(new Date()) ? time : `${day(then)}, ${time}`;
 }
 
+// CR-19: a last day is counted by India's day and the server's clock, whatever this device says.
+const ONE_DAY = 86400000, INDIA_AHEAD = 19800000;
+let serverAhead = 0;
+const dayInWords = (day) => new Date(day + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+function daysLeft(day) {
+  const last = new Date(day + "T00:00:00Z");
+  if (Number.isNaN(last.getTime()) || last.toISOString().slice(0, 10) !== day) return "";
+  const left = last.getTime() / ONE_DAY - Math.floor((Date.now() + serverAhead + INDIA_AHEAD) / ONE_DAY);
+  if (left < 0) return left === -1 ? "Passed yesterday" : `Passed ${-left} days ago`;
+  return left === 0 ? "Today is the last day" : left === 1 ? "1 day left" : `${left} days left`;
+}
+
+function daysLeftShown(day) {
+  const count = made("span", daysLeft(day), "days-left");
+  count.dataset.lastDay = day;
+  return count;
+}
+
+// The board's count goes on with the day, also on a page that stays open.
+function countAgain() {
+  for (const count of document.querySelectorAll(".days-left")) {
+    const now = daysLeft(count.dataset.lastDay);
+    if (count.textContent !== now) count.textContent = now;
+  }
+}
+setInterval(countAgain, 60000);
+window.addEventListener("focus", countAgain);
+document.addEventListener("visibilitychange", countAgain);
+
+// What NM adds below a reply by itself: how many days were left when it was made, which never changes, and the date of its law's text.
+function addedShown(entry) {
+  const block = made("div", undefined, "added");
+  block.setAttribute("role", "note");
+  const lines = (heading, rows) => {
+    const list = made("ul");
+    for (const row of rows) list.append(made("li", row));
+    block.append(made("p", heading), list);
+  };
+  const was = (left) => left > 1 ? `${left} days left` : left === 1 ? "1 day left" : left === 0 ? "the last day itself"
+    : left === -1 ? "passed the day before" : `passed ${-left} days before`;
+  if (entry.days_left) {
+    lines(`Days left on ${dayInWords(entry.days_left.on)}, the day of this reply:`,
+      entry.days_left.last_days.map((one) => `${dayInWords(one.day)} · ${one.purpose} · ${was(one.left)}`));
+  }
+  if (entry.law_as_of) {
+    lines("Date of the law's text in NM's library:",
+      entry.law_as_of.map((one) => `${one.named.join("; ")}: ${one.version ?? "the library gives no date"}`));
+  }
+  return block;
+}
+
 function showEntry(entry) {
   const there = at(`entry-${entry.number}`), raised = entry.objections?.points ?? [];
   if (there) {
@@ -195,6 +247,10 @@ function showEntry(entry) {
   const time = made("time", when(entry.at));
   time.dateTime = entry.at;
   whose.append(" · ", time);
+  // CR-16: a rehearsal of the other side's questions is marked, since neither side of it speaks for the matter there.
+  if (entry.rehearsal || entry.rehearsed) {
+    whose.append(" · ", made("span", entry.rehearsal ? `Rehearsal: NM takes the part of ${entry.rehearsal}` : "In the rehearsal", "rehearsal"));
+  }
   if (entry.whose === "message") one.append(whose, ...entry.words.split(/\n{2,}/).map((words) => made("p", words, "words")));
   else {
     const reply = made("div", undefined, "reply");
@@ -214,6 +270,7 @@ function showEntry(entry) {
       reply.addEventListener("copy", (event) => event.preventDefault());
     }
     one.append(whose, reply);
+    if (entry.days_left || entry.law_as_of) one.append(addedShown(entry));
     if (objections?.checks?.length) one.append(checksShown(objections.checks, heldCopy));
     if (objections?.points.length) one.append(objectionsShown(entry, objections, faults, heldCopy));
     if (heldCopy) {
@@ -399,7 +456,6 @@ function showBoard(board, unreviewed) {
   body.append(stands);
   // DR-018: the last days that still hold, nearest first, each with what it is for and how code counted it; where its starting date and
   // its period are written opens in the reading pane.
-  const today = new Date().toISOString().slice(0, 10);
   section("Last days that hold", (board.last_days ?? []).map(one => {
     const row = made("li", undefined, "last-day");
     const inWords = (day) => new Date(day + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -409,9 +465,10 @@ function showBoard(board, unreviewed) {
       + " Check this date before you rely on it.", "last-day-doubted"));
     row.append(" · " + one.purpose);
     const marks = [one.issue ?? "Whole matter"];
-    if (one.day < today) marks.push("Passed");
     if (one.earlier) marks.push("Earlier; later input needs review");
-    row.append(made("p", marks.join(" · "), "dispute-marks"));
+    const line = made("p", marks.join(" · "), "dispute-marks");
+    if (daysLeft(one.day)) line.prepend(daysLeftShown(one.day), " · ");
+    row.append(line);
     row.append(made("p", one.working, "last-day-working"));
     const opens = [[one.start, "Where the date is written"], [one.period, "Where the period is written"]];
     for (const [place, words] of opens.filter(([place]) => place)) {
@@ -432,6 +489,7 @@ function showBoard(board, unreviewed) {
     if (one.day) {
       const day = new Date(one.day + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
       row.append(" · ", made("strong", day));
+      if (daysLeft(one.day)) row.append(" · ", daysLeftShown(one.day));
     }
     if (one.status !== "settled") {
       row.append(made("p", one.status === "unverified" ? "Unverified: NM's independent reading left a fault open in that reply"
@@ -750,6 +808,7 @@ function take(news) {
   page.contentLast = news.last;
   page.entryLast = news.entry_last;
   page.revision = news.revision;
+  serverAhead = Date.parse(news.now) - Date.now();
   at("matter-name").textContent = news.name;
   at("delete-matter").hidden = !page.deletionEnabled;
   document.title = "Nyaymalaw";

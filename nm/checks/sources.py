@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
 
+from nm.matter_store.cards import CERTAIN
 from nm.shared.failures import Failure
 from nm.shared.labels import read
 from nm.shared.wording import writes
@@ -23,13 +24,15 @@ class Traced:
     runs_over: bool = False
     #: Whether code can be sure that they are in nothing NM has: what was named for them is typed, and can be compared word for word.
     missing: bool = False
+    #: The message that writes them, where only what was said in a rehearsal does (CR-16).
+    rehearsed: str | None = None
 
 
 class Sources:
-    """`store` is the matter store as its cards give it (H23). Each label is looked up once."""
+    """`store` is the matter store as its cards give it (H23). Each label is looked up once. `within` is for what belongs to a rehearsal itself."""
 
-    def __init__(self, store: SimpleNamespace, whose: dict[str, Any]):
-        self._store, self._whose = store, whose
+    def __init__(self, store: SimpleNamespace, whose: dict[str, Any], *, within: bool = False):
+        self._store, self._whose, self._within = store, whose, within
         self._matter = {name: whose[name] for name in ("account", "matter")}
         self._found: dict[str, dict[str, Any] | None] = {}
 
@@ -60,14 +63,19 @@ class Sources:
         found = self[label]
         return bool(found) and not (found.get("unavailable") or found.get("read_by_model") or found.get("translation"))
 
-    def given(self, texts: list[str], *, dates: bool = False) -> list[bool]:
-        """Whether a message of the advocate's or a page of their papers writes each of these. A date counts in any common way of writing it."""
+    def in_rehearsal(self, label: str) -> str | None:
+        """Whether the advocate said this in a rehearsal, for certain or as far as code can tell, so that it is no fact of the matter outside it
+        (CR-16)."""
+        return None if self._within or label[0] != "M" else (self[label] or {}).get("rehearsed")
+
+    def given(self, texts: list[str], *, dates: bool = False) -> list[list[str]]:
+        """The messages of the advocate's and the pages of their papers that write each of these. A date counts in any common way of writing it."""
         found = self._store.where_written(**self._matter, texts=texts, **({"dates": True} if dates else {}))["found"] if texts else ()
-        return [any(label[0] in "MD" for label in written) for written in found]
+        return [[label for label in written if label[0] in "MD"] for written in found]
 
     def trace(self, wanted: Iterable[tuple[str, tuple[str, ...]]], *, originals: bool = False) -> list[Traced]:
         """For each of these words, with the labels named for them, where they are written. With `originals`, what NM itself said holds
-        nothing."""
+        nothing, and what is certain to have been said in a rehearsal is told apart."""
         wanted = list(wanted)
         there = [next((label for label in named if self._holds(label, text, originals)), None) for text, named in wanted]
         lost = [text for (text, _), found in zip(wanted, there, strict=True) if found is None]
@@ -76,13 +84,17 @@ class Sources:
         traced = []
         for (_, named), found in zip(wanted, there, strict=True):
             written, over = ((), False) if found else next(others)
+            nowhere = not (found or written or over)
+            said = [label for label in written if originals and self.in_rehearsal(label) == CERTAIN]
+            written = [label for label in written if label not in said]
             # A page whose reading is uncertain can still be the one that writes them.
             found = found or next((label for label in named if label in written), None)
             real = [label for label in named if self[label]]
-            traced.append(Traced(found, () if found else tuple(written), over,
-                                 not (found or written or over) and bool(real) and all(map(self.is_typed, real))))
+            traced.append(Traced(found, () if found else tuple(written), over, nowhere and bool(real) and all(map(self.is_typed, real)),
+                                 said[0] if said and not written else None))
         return traced
 
     def _holds(self, label: str, text: str, originals: bool) -> bool:
         found = self[label]
-        return bool(found) and not found.get("unavailable") and not (originals and found["points_to"] in OWN) and writes(found, text)
+        return (bool(found) and not found.get("unavailable") and not (originals and (found["points_to"] in OWN or self.in_rehearsal(label) == CERTAIN))
+                and writes(found, text))

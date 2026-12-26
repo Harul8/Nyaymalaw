@@ -499,7 +499,51 @@ export function ownerPanel({ ask, newRequest, Refused, retireFeedback }) {
     },1000);
   }
 
-  const regions={today:"owner-operations",turns:"owner-turns",accounts:"owner-accounts",settings:"owner-settings",feedback:"owner-feedback"};
+  // CR-19: how often each of NM's own checks objected, in all matters together, and what became of it. What is known stands apart from what is only
+  // taken to be so.
+  const OWN_CHECKS = {
+    "label": "A source that NM names and was not given",
+    "quotation": "Words in quotation marks that are not where NM says they are",
+    "translation": "NM's own translation, used without saying so",
+    "secret": "A request for a password or card details",
+    "issue": "An issue on the board that names no source",
+    "last day": "What a last day rests on",
+    "count": "NM's own count of a last day",
+    "provision": "A provision that no message or paper names, shown before any reading",
+    "date": "A date that no message or paper gives, shown before any reading",
+    "rehearsal": "What was said in a rehearsal, taken for a fact",
+  };
+  const BECAME = [["changed", "Taken to be right", "NM then changed the point"], ["found", "Known to be wrong", "the reading found its place"],
+    ["stayed", "Not known", "the point stayed as it was"], ["held back", "Not known", "not shown until it was changed"]];
+
+  function drawChecks(found) {
+    const area = at("owner-checks"), rows = new Map();
+    for (const one of found.figures) {
+      const row = one.check + (one.certain ? "" : ", in doubt");
+      if (!rows.has(row)) rows.set(row, { check: one.check, certain: one.certain, times: {} });
+      rows.get(row).times[one.outcome] = one.times;
+    }
+    area.replaceChildren(element("h2", { id: "owner-checks-title", text: "NM's own checks" }));
+    paragraph(area, found.since ? `How often each check objected since ${shortDate(found.since, false)}, in all matters together. One point counts once in one piece of work.`
+      : "No check has objected yet.");
+    if (rows.size) {
+      const count = (words) => element("td", { class: "owner-num", text: words });
+      const body = [...rows.values()].map((row) => element("tr", {},
+        element("th", { scope: "row", class: "owner-who", text: OWN_CHECKS[row.check] }), element("td", { text: row.certain ? "Certain" : "In doubt" }),
+        count(String(Object.values(row.times).reduce((sum, one) => sum + one, 0))), BECAME.map(([outcome]) => count(String(row.times[outcome] ?? 0)))));
+      area.append(element("div", { class: "owner-scroll" }, element("table", { class: "owner-table" },
+        element("caption", { class: "visually-hidden", text: "NM's own checks" }),
+        element("thead", {}, element("tr", {}, ["Check", "Code was", "Objected"].map((words) => element("th", { scope: "col", text: words })),
+          BECAME.map(([, words, why]) => element("th", { scope: "col", class: "owner-num" }, words, element("br"), why)))),
+        element("tbody", {}, body))));
+    }
+    const never = Object.keys(OWN_CHECKS).filter((check) => !found.figures.some((one) => one.check === check));
+    if (rows.size && never.length) paragraph(area, `Never objected so far: ${never.map((check) => OWN_CHECKS[check]).join("; ")}.`);
+    paragraph(area, "Known: where the independent reading found the place that the check had missed, the check was wrong. Taken to be so: where NM changed "
+      + "the point afterwards, the check counts as right, though NM can also change what was right. Of the rest nobody knows which of the two was right.");
+  }
+
+  const regions={today:"owner-operations",turns:"owner-turns",accounts:"owner-accounts",settings:"owner-settings",feedback:"owner-feedback",checks:"owner-checks"};
   async function choose(panel) {
     selectedPanel=panel; const request=++generation;
     for (const [name,id] of Object.entries(regions)) at(id).hidden=name!==panel;
@@ -511,6 +555,7 @@ export function ownerPanel({ ask, newRequest, Refused, retireFeedback }) {
       if (request!==generation) return;
       if (panel==="accounts") draw(found);
       else if (panel==="settings") drawSettings(found);
+      else if (panel==="checks") drawChecks(found);
       else {
         const area=at("owner-turns"); area.replaceChildren();
         paragraph(area,found.reconciled?"Provider totals reconciled":"Provider reconciliation incomplete");
@@ -545,7 +590,7 @@ export function ownerPanel({ ask, newRequest, Refused, retireFeedback }) {
   return { show, hasFeedback:()=>disclosed.size>0, hide() {
     generation++;
     selectedPanel=null; disclosed.clear(); clearInterval(feedbackTimer); feedbackTimer=null;
-    at("owner-feedback").replaceChildren(); at("owner-turns").replaceChildren(); at("owner-settings").replaceChildren();
+    at("owner-feedback").replaceChildren(); at("owner-turns").replaceChildren(); at("owner-settings").replaceChildren(); at("owner-checks").replaceChildren();
     operationsGeneration++;
     at("owner-incidents").replaceChildren();
     at("owner-operations-status").textContent = "";

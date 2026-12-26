@@ -6,17 +6,17 @@ import json
 from nm import records
 from nm.front_door import H11
 from nm.records.cards import H54, H74
-from nm.matter_store.cards import H13,H66,H89
+from nm.matter_store.cards import H13,H66,H89,H94
 from nm.shared.cards import Card, Task, fingerprint, one_of, required, words
 from nm.shared.failures import Failure
 
 
-PANELS = ("today","turns","accounts","settings","feedback")
+PANELS = ("today","turns","accounts","settings","feedback","checks")
 H58 = Card("H58","Owner panel","owner console","front door","Open one safe scoped owner panel.",
            {"panel": Task("Open the exact typed panel.",{"proof":required(fingerprint(),"current owner proof"),
                           "panel":required(one_of(*PANELS),"selected panel"), "owner_view":required(fingerprint(),"current protected owner view")},
                          {"panel":required(one_of(*PANELS),"selected panel"),"payload":required(words(),"safe panel projection")})},
-           failures=("access.not_yours","access.signin_failed","records.unwritable"),side_effects="None",bound=10)
+           failures=("access.not_yours","access.signin_failed","records.unwritable"),side_effects="None",bound=10,version=2)
 
 H59 = Card("H59", "Owner console account action", "owner console", "front door",
            "An explicit reviewed account change with live owner proof.",
@@ -54,6 +54,8 @@ class Console:
         elif panel == "turns":
             activity = records.owner_coded_activity()
             data = {"events":activity["events"],"reconciled":H54.uses("status",records.actual_totals_status)()["reconciled"]}
+        elif panel == "checks":
+            data = H94.uses("check_figures", self._store.check_figures)(proof=proof,owner_view=owner_view)
         else:
             data = H13.uses("feedback_list", self._store.feedback_list)(proof=proof,owner_view=owner_view)
         if authority != self._accounts.private.owner_view_authority(proof,owner_view,fresh=fresh):

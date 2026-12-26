@@ -8,12 +8,13 @@ import sqlite3
 from collections.abc import Callable
 from typing import Any
 
-from nm.matter_store.cards import ASKED_AGAIN, FINDING_OUT, GO_ON, SETTLED
+from nm.matter_store.cards import ASKED_AGAIN, FINDING_OUT, GO_ON, IN_REHEARSAL, SETTLED
+from nm.matter_store.other_side import REHEARSAL
 from nm.matter_store.shared import Shared
 from nm.shared import labels
 
-#: What closes a question. Everything else that can be said of one leaves it open.
-CLOSED = (SETTLED, ASKED_AGAIN)
+#: What closes a question. Everything else that can be said of one leaves it open. One of a rehearsal is never among those that await an answer.
+CLOSED = (SETTLED, ASKED_AGAIN, IN_REHEARSAL)
 
 
 class Questions(Shared):
@@ -59,6 +60,8 @@ class Questions(Shared):
                 return f"the answer that goes with M{question} is a later message of the advocate's, the one that says so"
             if question in named:
                 return f"this response names M{question} twice, and a question stands in one way"
+            if wrong := self._settles_nothing(db, matter, question, answer):
+                return wrong
             named.add(question)
         return None
 
@@ -72,8 +75,10 @@ class Questions(Shared):
                     db.execute("INSERT INTO checked_answer VALUES (?,?,?,?) ON CONFLICT (matter,question) DO UPDATE SET "
                                "answer=excluded.answer,reply=excluded.reply", (matter, question, answer, number))
                 self._now_stands(db, matter, question, number, SETTLED, answer)
+        rehearsed = self._parts_taken(db, matter)
         for one in projection.get("open_questions") or []:
-            self._now_stands(db, matter, self._asked_last(db, matter, one["question"]), number, one["why"], labels.read(one["answer"]).number)
+            if (question := self._asked_last(db, matter, one["question"])) not in rehearsed:
+                self._now_stands(db, matter, question, number, one["why"], labels.read(one["answer"]).number)
 
     @staticmethod
     def _last_answers(db: sqlite3.Connection, matter: str) -> dict[int, int]:
@@ -91,10 +96,11 @@ class Questions(Shared):
         return self._same_question(first if "?" in first else words)
 
     def _wordings(self, db: sqlite3.Connection, matter: str) -> list[tuple[int, str]]:
-        """What each question of NM's in this matter asks, in their order."""
+        """What each question of NM's in this matter asks, in their order; but for those that it put in a rehearsal, as the other side would."""
         return [(one["number"], self._asks(self._question_alone(one["form"], self._unlock(one["words"], matter, "entry", one["number"], "words"))))
                 for one in db.execute("SELECT e.number,e.words,r.form FROM entry e LEFT JOIN reply r ON r.matter=e.matter AND r.number=e.number "
-                                      "WHERE e.matter=? AND e.whose='question' ORDER BY e.number", (matter,))]
+                                      "WHERE e.matter=? AND e.whose='question' AND NOT EXISTS (SELECT 1 FROM beside_entry b WHERE b.matter=e.matter "
+                                      "AND b.entry=e.number AND b.kind=?) ORDER BY e.number", (matter, REHEARSAL))]
 
     def _asked_already(self, db: sqlite3.Connection, matter: str) -> dict[str, int]:
         """Where NM last asked each question that it does not ask again now, by its wording. One that the advocate said to go on without can be

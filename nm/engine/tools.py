@@ -26,7 +26,7 @@ HANDED_BACK = "handed back"
 PUT_OFF = "put off"
 
 #: What code puts in itself, and tells no model.
-_OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models")
+_OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models", "rehearsal")
 
 
 @dataclass(frozen=True)
@@ -44,6 +44,10 @@ class Answer:
     near: tuple[str, ...] = ()
     #: What the advocate now has of NM's, shown while the lead works (CR-07, CR-08).
     shown: tuple[str, ...] = ()
+    #: What the library says of the date of each passage of its law that this gave, by its label; and what NM's own checks objected to in what was to
+    #: be shown or put on the board, by the check and the words it is about (CR-19).
+    versions: tuple[tuple[str, str | None], ...] = ()
+    objected: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -160,7 +164,8 @@ class Tools:
         if one.card is H45:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
         if one.card is H90:
-            return (Answer("Nothing was put on the board. " + answer["wrong"], status="refused", gaps=("the entry did not pass NM's checks",))
+            return (Answer("Nothing was put on the board. " + answer["wrong"], status="refused", gaps=("the entry did not pass NM's checks",),
+                           objected=tuple((found["check"], found["about"]) for found in answer.get("checks") or ()))
                     if answer.get("wrong") else Answer(one.told(asked, answer), (), True, "complete"))
         if one.card is H91:
             if answer["saved"] != "yes":
@@ -185,7 +190,12 @@ class Tools:
             status = "complete" if shown else "missing"
         return Answer(one.told(asked, answer), tuple(passage["label"] for passage in shown), status == "complete",
                       status, answer["library"], coverage, tuple(answer.get("not_searched") or ()),
-                      tuple(passage["points_to"] for passage in shown), tuple(answer.get("near") or ()))
+                      tuple(passage["points_to"] for passage in shown), tuple(answer.get("near") or ()),
+                      versions=tuple((passage["label"], passage.get("version")) for passage in shown if passage["label"].startswith(("P", "J"))))
+
+    def version_of(self, label: str, **whose: str) -> str | None:
+        """What the library says of the date of a passage of its law that this matter has already (CR-19)."""
+        return next((one.get("version") for one in self._all["read_exactly"].do(label=label, **whose)["passages"] if one["label"] == label), None)
 
 
 def _put(asked: dict[str, Any], answer: dict[str, Any]) -> str:

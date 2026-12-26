@@ -752,7 +752,7 @@ class Door:
         standing=self._parts.store.standing_status(account=account,matter=matter) if hasattr(self._parts.store,"standing_status") else {}
         if self._parts.standing_edition and not self._standing_edition():
             standing={"standing":{"state":"held","notice":"The currently held publication could not be verified. Earlier work remains historical."}}
-        return {**self._status(found, account, matter, view), "name": found["name"], "board": _shown_board(found["board"]),
+        return {**self._status(found, account, matter, view), "name": found["name"], "now": clock.now(), "board": _shown_board(found["board"]),
             **({"findings": labels.left_out(found["findings"])} if found.get("findings") else {}),
             **standing,
             "entries": [{"number": _place(one["label"]), "whose": one["whose"], "words": _its_words(one), "at": one["at"],
@@ -763,7 +763,9 @@ class Door:
                             if one.get("draft") else {}),
                          **({"export_state": one["export_state"]} if one.get("export_state") else {}),
                          **({"fault_held":True} if one.get("fault_held") else {}),
-                         **({"objections": _shown_objections(one["objections"])} if one.get("objections") else {})} for one in found["entries"]],
+                         **({"objections": _shown_objections(one["objections"])} if one.get("objections") else {}),
+                         **{field: one[field] for field in ("days_left", "law_as_of", "rehearsal") if one.get(field)},
+                         **({"rehearsed": True} if one.get("rehearsed") else {})} for one in found["entries"]],
         }
 
     def _passage(self, *, account: str, matter: str, browser: str, view: str, number: int, source: int) -> dict[str, Any]:

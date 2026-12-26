@@ -88,6 +88,7 @@ button:disabled { opacity: .6; cursor: default; }
   border: 1px solid #8D8670; border-radius: 8px; background: #fff; color: var(--ink); }
 /* What slides sideways in its own box also holds the words that only a screen reader reads: outside it they would widen the page. */
 .owner-scroll { position: relative; overflow-x: auto; border: 1px solid var(--rule-strong); border-radius: 10px; }
+.owner-scroll + p { margin-top: 1rem; }
 .owner-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .owner-table th, .owner-table td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(--rule); vertical-align: middle; }
 .owner-table thead th { background: var(--shade); color: var(--ink-quiet); font-size: .78rem; letter-spacing: .03em; white-space: nowrap; }
@@ -181,6 +182,7 @@ body.in-folder #send-told, body.in-folder #write-notice, body.in-folder #connect
 #conversation .yours { align-self: flex-end; max-width: min(37.5rem, 92%); padding: .75rem 1rem; border-radius: 16px 16px 4px 16px; background: var(--blue-wash); }
 .whose { margin: 0 0 .35rem; color: var(--ink-quiet); font-size: .82rem; }
 .whose .not-yet-reviewed { color: var(--amber); }
+.whose .rehearsal { color: var(--blue-dark); font-weight: 600; }
 .yours .whose { color: var(--ink-soft); }
 .words { margin: 0 0 .75rem; color: var(--ink); white-space: pre-wrap; }
 .words:last-child { margin-bottom: 0; }
@@ -220,6 +222,11 @@ body.in-folder #send-told, body.in-folder #write-notice, body.in-folder #connect
 .objections ul.fault { color: var(--red); }
 .objections ul.to-add { color: var(--amber); }
 .reply.held-copy { user-select: none; -webkit-user-select: none; }
+/* CR-19: what NM adds below a reply by itself, and the days left to each last day on the board. */
+.added { margin: .75rem 0 .5rem; color: var(--ink-quiet); font-size: .94rem; }
+.added p { margin: 0; color: inherit; }
+.added ul { margin: 0 0 .35rem; padding-left: 1.2rem; }
+.days-left { color: var(--ink); font-weight: 600; }
 .board-step .step-mark { display: inline-block; margin: .2rem 0; padding: .05rem .45rem; border: 1px solid; border-radius: 5px; font-size: .8rem;
   color: var(--amber); }
 .board-step .step-mark.unverified { color: var(--red); }

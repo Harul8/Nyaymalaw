@@ -8,13 +8,14 @@ import secrets
 import sqlite3
 from typing import Any
 
-from nm.matter_store.cards import ANSWERED, ASKED_AT_WORK, CONVERSATION, H3, H16, H26, H27, H28, H68
+from nm.matter_store.cards import ANSWERED, ASKED_AT_WORK, CERTAIN, CONVERSATION, H3, H16, H26, H27, H28, H68
+from nm.matter_store.other_side import THEIR_MESSAGE, THEIRS_IN_REHEARSAL
 from nm.matter_store.shared import FIRST_ANSWER, Answer, moment_now, refused, stamp
 from nm.matter_store.turns import Turns
 from nm.shared import clock, identifiers, labels
 from nm.shared.failures import Failure
-from nm.shared.projection import (READINGS, candidate_fingerprint, draft_matches, holds, open_objections, reading_lacks, reads_the_whole,
-                                  supplied_law, supplied_opened)
+from nm.shared.projection import (READINGS, SAID_IN_REHEARSAL, candidate_fingerprint, draft_matches, holds, open_objections, part_taken, reading_lacks,
+                                  reads_the_whole, supplied_law, supplied_opened)
 from nm.shared.outward import OMISSION_MARK, clear_projection, safe_title
 
 
@@ -70,7 +71,7 @@ class Conversation(Turns):
                     answers, self._next_change(db, matter), stamp()))
 
     def _add_reply(self, db: sqlite3.Connection, matter: str, turn: str, *, whose: str, words: str, form: str, instructions: list[str],
-                   models: list[str], library: str | None = None, projection: dict | None = None) -> int:
+                   models: list[str], library: str | None = None, projection: dict | None = None, rehearsal: str | None = None) -> int:
         """Something NM says to the advocate, with how it came about. Its place in the conversation."""
         number = self._next_number(db, matter)
         self._add_entry(db, matter, number, whose, words, turn)
@@ -79,6 +80,8 @@ class Conversation(Turns):
                    (matter, number, form, json.dumps(instructions), json.dumps(models), library, stamp(library=library), kept))
         if form == "question":
             db.execute("INSERT INTO beside_entry VALUES (?,?,?,?)", (matter, number, GOES_ON, self._lock("", matter, "beside entry", number, GOES_ON)))
+        if part := rehearsal or part_taken(projection):
+            self._takes_a_part(db, matter, number, whose, part)
         return number
 
     def _done_step(self, db: sqlite3.Connection, matter: str, turn: str, name: str, produced: str) -> None:
@@ -189,8 +192,10 @@ class Conversation(Turns):
                    "AND NOT EXISTS (SELECT 1 FROM step WHERE turn = ? AND name = ? AND state = 'done')", (step, turn, turn, step))
         rows = db.execute("SELECT entry.* FROM inbox JOIN entry ON entry.matter = inbox.matter AND entry.number = inbox.entry "
                           "WHERE inbox.turn = ? AND inbox.step = ? ORDER BY entry.number", (turn, step)).fetchall()
+        rehearsed = self._rehearsed(db, matter)
         return {"entries": [{"label": f"M{row['number']}", "answers": f"M{row['answers']}" if row["answers"] else None,
-                             "words": self._unlock(row["words"], matter, "entry", row["number"], "words")} for row in rows]}
+                             "words": self._unlock(row["words"], matter, "entry", row["number"], "words"),
+                             **({"rehearsed": rehearsed[row["number"]]} if row["number"] in rehearsed else {})} for row in rows]}
 
     # The independently retained position contains only keyed identity and
     # receipt metadata. The synthetic recovery exercise retains no input text.
@@ -416,6 +421,8 @@ class Conversation(Turns):
             given = db.execute("SELECT whose FROM entry WHERE matter=? AND number=?", (matter, answer)).fetchone()
             if not asked or asked["whose"] != "question" or not given or given["whose"] != "message":
                 raise _projection_refused("resolutions", "a resolution's question must be a question NM asked and its answer a later message of the advocate's; leave resolutions out when NM asked no question")
+            if wrong := self._settles_nothing(db, matter, question, answer):
+                raise _projection_refused("resolutions", wrong)
         if wrong := self._wrong_with_open(db, matter, revision, projection):
             raise _projection_refused("open_questions", wrong)
 
@@ -440,14 +447,16 @@ class Conversation(Turns):
         if draft.get("omissions") and not draft["instrument"].startswith(OMISSION_MARK + "\n"):
             raise _draft_refused("a draft that leaves out an instructed item begins its instrument with the omission mark")
         for at, omission in enumerate(draft.get("omissions") or [], 1):
+            if said := next((label for label in (omission["source"], omission["instruction"]) if self._in_rehearsal(db, matter, label) == CERTAIN), None):
+                raise _draft_refused(f"omission {at} names {said}, which {SAID_IN_REHEARSAL}")
             instruction = labels.read(omission["instruction"]).number
             source = labels.read(omission["source"])
             prior = self._stands_for(db, matter, omission["source"])
             message = self._stands_for(db, matter, omission["instruction"])
             if (not omission["item"].strip() or not omission["risk"].strip() or not prior or not message
                     or prior.get("unavailable") or prior.get("historical")
-                    or (source.kind == "M" and prior["points_to"] != "the advocate's message")
-                    or message["points_to"] != "the advocate's message" or instruction > revision
+                    or (source.kind == "M" and prior["points_to"] not in (THEIR_MESSAGE, THEIRS_IN_REHEARSAL))
+                    or message["points_to"] not in (THEIR_MESSAGE, THEIRS_IN_REHEARSAL) or instruction > revision
                     or (source.kind == "M" and instruction < source.number)
                     or (source.kind == "D" and instruction < prior.get("submitted_revision",instruction))):
                 raise _draft_refused(f"omission {at} needs the item and its risk, the advocate's own instruction to leave it out, and a current "
@@ -460,6 +469,8 @@ class Conversation(Turns):
                 raise _draft_refused(f"sworn conflict {at} needs the fact, wording that appears in the instrument as written, and a paper or "
                                      "message of the advocate's as its prior source")
             if confirmation := conflict.get("confirmation"):
+                if self._in_rehearsal(db, matter, confirmation) == CERTAIN:
+                    raise _draft_refused(f"sworn conflict {at} is confirmed by {confirmation}, which {SAID_IN_REHEARSAL}")
                 confirmed = labels.read(confirmation).number
                 source = labels.read(conflict["prior"])
                 # Older stored papers lack their submitting message identity.
@@ -467,7 +478,7 @@ class Conversation(Turns):
                 prior_revision = source.number if source.kind == "M" else prior.get("submitted_revision", revision - 1)
                 message = self._stands_for(db, matter, confirmation)
                 if (confirmed > revision or confirmed <= prior_revision
-                        or not message or message["points_to"] != "the advocate's message"):
+                        or not message or message["points_to"] not in (THEIR_MESSAGE, THEIRS_IN_REHEARSAL)):
                     raise _draft_refused(f"sworn conflict {at} is confirmed only by a later message of the advocate's, after its prior source")
             elif not (wording.startswith("[") and wording.endswith("]")):
                 raise _draft_refused(f"sworn conflict {at} is unconfirmed, so its wording stays a bracketed placeholder in the instrument")
@@ -780,11 +791,12 @@ class Conversation(Turns):
             return {"saved": "no", "state": row["state"]}
         if self._goes_by(db, row) != fields["expected_revision"]:
             return {"saved": "no", "state": "running", "stale": "yes"}
-        before = self._asked_before(db, matter, fields["words"], fields["expected_revision"], reopens, conflict)
+        rehearsed = part_taken(fields.get("projection"))
+        before = None if rehearsed else self._asked_before(db, matter, fields["words"], fields["expected_revision"], reopens, conflict)
         if before is not None:
             return {"saved": "no", "state": "running", "repeat": f"M{before}"}
         saved = self._issue_checked(db, review=review, question=True, **fields)
-        if saved["saved"] == "yes":
+        if saved["saved"] == "yes" and not rehearsed:
             self._asks_again(db, matter, labels.read(saved["entry"]).number, fields["words"])
         return saved
 
@@ -807,7 +819,7 @@ class Conversation(Turns):
     def _save_reply(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, expected_revision: int, words: str, form: str, instructions: list[str],
                     models: list[str], library: str | None = None, name: str | None = None, question: bool = False,
                     checked_supplied: bool = False, projection: dict | None = None, title_receipt: str | None = None, part: dict | None = None,
-                    own: dict | None = None) -> Answer:
+                    own: dict | None = None, law: list[dict] | None = None, figures: list[dict] | None = None) -> Answer:
         if (form == "question") != question:
             raise Failure("handover.refused", kind="QuestionReceiptMissing")
         if not checked_supplied and (form == "draft" or any(label.startswith("S") for point in labels.cited_in(words) for label in point.cites)):
@@ -839,6 +851,9 @@ class Conversation(Turns):
             self._record_changes(db,matter,turn,projection.get("comparison"))
         if form != CONVERSATION:
             self._record_work_provenance(db,matter,number,turn,library,title_receipt,projection,words)
+            self._count_days_left(db, account, matter, number, words)
+            self._date_the_law(db, matter, number, law)
+        self._count_checks(db, figures)
         if title_receipt and name:
             self._name_matter(db, matter, name, number, expected_revision, title_receipt)
         if part:

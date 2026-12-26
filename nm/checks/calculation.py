@@ -10,6 +10,7 @@ from typing import Any
 
 from nm.checks.cards import H50, ORIGINALS
 from nm.checks.sources import Sources
+from nm.matter_store.cards import CERTAIN, IN_DOUBT
 from nm.shared.failures import Failure
 from nm.shared.labels import named_in
 from nm.shared.projection import AGAINST, counted_on, date_meant, date_written, number_written, period_written
@@ -30,7 +31,9 @@ _AMONG = re.compile(rf"(?:Rs\.?|INR|₹)\s*(?P<figure>{_FIGURE})(?![\w,.]*\d){_T
 #: What the trace says beside an input that code took as it was given, since it could not check it by itself (CR-06).
 _TAKEN, _NOT_THERE, _APART, _UNSURE = ("taken to mean", "which are not the words there as NM read it: that reading can itself be wrong",
                                       "which do not stand together there", "where the reading is uncertain")
-_AS_GIVEN = re.compile(rf"(?m)^.*\], (?:{_TAKEN}|{_NOT_THERE}|{_APART}|{_UNSURE}).*$")
+#: And beside one that the advocate said in a rehearsal, or may have (CR-16).
+_REHEARSED = {CERTAIN: "which was said in a rehearsal", IN_DOUBT: "which may have been said in a rehearsal"}
+_AS_GIVEN = re.compile(rf"(?m)^.*\], (?:{'|'.join((_TAKEN, _NOT_THERE, _APART, _UNSURE, *_REHEARSED.values()))}).*$")
 
 
 def taken_as_given(trace: str) -> list[str]:
@@ -96,12 +99,12 @@ class Calculations:
                 if not text.strip() or len(text) > 2000 or not named:
                     raise _incomplete("an input does not come from a message, a paper or the law")
                 [found] = sources.trace([(text, tuple(named))], originals=True)
-                label = found.there or next(iter(found.elsewhere), None)
+                label = found.there or next(iter(found.elsewhere), None) or found.rehearsed
                 if label is None and (found.missing or not any(sources[one] for one in named)):
                     raise _incomplete("the words given for an input are in nothing that you have been given")
                 meant, label = None if date_written(text) else date_written(operand.get("meant") or ""), label or named[0]
-                noted = (_UNSURE if (sources[label] or {}).get("unavailable") else None if found.there or found.elsewhere else
-                         _APART if found.runs_over else _NOT_THERE)
+                noted = (_UNSURE if (sources[label] or {}).get("unavailable") else _REHEARSED.get(sources.in_rehearsal(label)) or (
+                         None if found.there or found.elsewhere else _APART if found.runs_over else _NOT_THERE))
                 seen.append(", ".join(filter(None, (f"{text} [{label}]", meant and f"{_TAKEN} {meant.day} {meant:%B %Y}", noted))))
                 return text
 
