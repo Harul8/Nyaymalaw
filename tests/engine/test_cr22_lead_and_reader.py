@@ -13,6 +13,7 @@ from standins.library import PASSAGES, LibraryStandIn
 from tests.authority_sources.small_library import Meanings, make
 from tests.authority_sources.test_cr22_later_courts import JUDGED
 from tests.engine.test_lead import SEARCH, Turn
+from tests.test_cr_shown_first import status
 from tests.test_s11_review import _engine, decision
 
 LATER = "read_later_courts"
@@ -45,8 +46,17 @@ def test_22_3_every_reading_of_the_matter_is_offered_it():
         assert LATER in {one["name"] for one in offered}
     takes = next(json.loads(one["takes"]) for one in tools.offered if one["name"] == LATER)
     assert set(takes["properties"]) == {"label", "judgment"}, "nothing that code puts in itself"
-    assert tools.line(LATER, '{"judgment": "Lakshmi v. Gopal"}') == "Looking at what later courts said of Lakshmi v. Gopal"
-    assert tools.line(LATER, '{"label": "J1.17"}') == "Looking at what later courts said of a judgment it found"
+    assert tools.line(LATER, '{"judgment": "Lakshmi v. Gopal"}') == "Reading what later courts said: Lakshmi v. Gopal"
+    assert tools.line(LATER, '{"label": "J1.17"}') == "Reading what later courts said"
+
+
+def test_the_advocate_reads_that_nm_looks_at_later_courts_and_the_line_names_nobody():
+    """Until 26 December 2026 the page said only that NM is at work: the line was not among those that it may show."""
+    for asked in ({"judgment": "K. Ramayya vs Sitamma"}, {"label": "J1.17"}):
+        turn = Turn(in_order(asks(SEARCH), asks((LATER, asked)), hand_in("It is still cited.")))
+        turn.run()
+        shown = status(turn)["progress"]
+        assert "Reading what later courts said" in shown and "NM is at work" not in shown and "Ramayya" not in str(shown)
 
 
 def test_looking_at_later_courts_is_neither_a_search_nor_a_reading_of_an_original():

@@ -635,7 +635,7 @@ READ_SCOPE = {"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS}
 #: DR-046: how far the worker has got in having the papers read, in figures only.
 PAPERS_READ = r"(?:Reading your papers|Checking your papers against the originals): [0-9]{1,4} of [0-9]{1,4}"
 SAFE_PROGRESS = ("Reading what you wrote", "Reading what you have added", "Searching the law", "Reading the law",
-                 "Reading the judgment", "Reading more around a passage it found", "Checking the calculation",
+                 "Reading the judgment", "Reading what later courts said", "Reading more around a passage it found", "Checking the calculation",
                  "Putting right what NM's own checks found in the reply", "Checking the reply independently", "Updating the matter board",
                  "Setting out what it has understood", "Putting questions to you", "Noting where each issue stands", "Listing the papers",
                  "Going on with the work", "NM is at work")
@@ -704,7 +704,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=21)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=22)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),

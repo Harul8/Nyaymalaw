@@ -325,7 +325,7 @@ class Reading(Labels):
     def _safe_line(line):
         if line in SAFE_PROGRESS or re.fullmatch(PAPERS_READ, line):
             return line
-        for known in ("Searching the law", "Reading the law", "Reading the judgment"):
+        for known in ("Searching the law", "Reading the law", "Reading the judgment", "Reading what later courts said"):
             if line.startswith(known + ":"):
                 return known
         return "NM is at work"

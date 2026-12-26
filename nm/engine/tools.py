@@ -93,7 +93,7 @@ class Tools:
         if hasattr(library, "later"):
             # CR-22: a tool of its own, so that no reading of what others said of a judgment counts as a reading of the judgment.
             self._all["read_later_courts"] = Tool("read_later_courts", H95, "later", H95.uses("later", library.later), lambda asked: (
-                f"Looking at what later courts said of {asked.get('judgment') or 'a judgment it found'}"), _later)
+                ": ".join(filter(None, ("Reading what later courts said", asked.get("judgment"))))), _later)
         if hasattr(library, "admit"):
             self._all["admit_supplied_law"] = Tool("admit_supplied_law", H22, "admit", H22.uses("admit", library.admit),
                                                    lambda _: "Checking the supplied instrument", _admitted)
