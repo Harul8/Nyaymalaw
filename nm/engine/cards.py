@@ -1,6 +1,9 @@
-"""The card the engine provides (docs/03_design/part-07-engine.md, section 3), and what the lead hands in."""
+"""The cards the engine provides (docs/03_design/part-07-engine.md, section 3), and what the lead hands in."""
 from __future__ import annotations
 
+from typing import Any
+
+from nm.authority_sources.cards import H19
 from nm.checks.cards import LINES
 from nm.matter_store.cards import CHECKED_PROJECTION, FORMS, QUESTIONS
 from nm.shared.cards import Card, Task, group, identifier, label, many, one_of, optional, required, whole_number, words
@@ -19,6 +22,34 @@ H15 = Card(
     })},
     # Any code from the steps it runs; these are its own.
     failures=("model.output_did_not_fit",), side_effects="Its steps and the reply are saved", bound=3600)
+
+_SEARCH = H19.tasks["search"]
+
+
+def _listed(what: str) -> dict[str, Any]:
+    """One line of the reader's list: what it is, and what to look for in the library on it."""
+    return {"what": required(words(), what),
+            "looking_for": optional(words(), "What to look for in the library: a rule, as a court would state it, or a question. Null only where the messages and "
+                                             "papers settle it alone.")}
+
+
+H96 = Card(
+    "H96", "What the answer needs", "engine", "the independent reader, as a tool",
+    "Write down what the answer needs, as you work it out from the messages and the papers alone. NM looks for all of it in the held library at once. What it finds "
+    "comes with its words, but for what the lead had already: of that you are given the label, and whether the response rests on it.",
+    {"look_for": Task("Sends the reader's whole list to the library in one request, and gives back what it brought.", takes={
+        "account": required(identifier("user"), "the account"),
+        "matter": required(identifier("matter"), "the matter"),
+        "needs": required(many(group(**_listed("in a few words, what it is"))),
+                          "Each thing that a sound answer to what was asked has to settle on the facts of this matter, such as what must be proved, the provision with its "
+                          "exceptions, the law in force on the date that matters, and how the courts have read it. Leave out what this work does not need."),
+        "against": optional(group(**_listed("the point, as the other side would put it")), "The strongest point against the client. Null where there is none."),
+        "last_days": optional(many(group(**_listed("what must be done in time, and the day that its time runs from"))),
+                              "Each thing that can come too late. Null where nothing can."),
+        "states": _SEARCH.takes["states"],
+        "has": optional(many(label("P", "J")), "code's own: the passages that the lead has had in full"),
+    }, gives={"found": optional(group(**_SEARCH.gives), "what the library brought, a page for each thing; nothing where nothing was to be looked for in it")})},
+    failures=H19.failures, side_effects="Labels given out are recorded (H23)", bound=H19.bound)
 
 #: CR-01: what the advocate's message is, which the lead judges from the whole conversation. Until it takes something for legal work, a
 #: natural answer goes out as it is (CR-02), and NM's work on a matter does not begin. Every other kind is legal work.

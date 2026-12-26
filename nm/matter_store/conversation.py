@@ -14,8 +14,8 @@ from nm.matter_store.shared import FIRST_ANSWER, Answer, moment_now, refused, st
 from nm.matter_store.turns import Turns
 from nm.shared import clock, identifiers, labels
 from nm.shared.failures import Failure
-from nm.shared.projection import (READINGS, SAID_IN_REHEARSAL, candidate_fingerprint, draft_matches, holds, open_objections, part_taken, reading_lacks,
-                                  reads_the_whole, supplied_law, supplied_opened)
+from nm.shared.projection import (READINGS, SAID_IN_REHEARSAL, candidate_fingerprint, draft_matches, held_law, holds, open_objections, opened_in_place,
+                                  part_taken, reading_lacks, reads_the_whole, supplied_law, supplied_opened)
 from nm.shared.outward import OMISSION_MARK, clear_projection, safe_title
 
 
@@ -571,7 +571,7 @@ class Conversation(Turns):
                        words: str, form: str, lead_models: list[str], reader: str, setting: str,
                        step: str, mode: str, inspections: list[str], findings: str, supplied: list[str] | None = None,
                        projection: dict | None = None, outcome: str = "pass", objections: list[dict] | None = None,
-                       checks: list[dict] | None = None, more: bool = False) -> Answer:
+                       checks: list[dict] | None = None, more: bool = False, after: list[int] | None = None) -> Answer:
         row = self._owned_turn(db, account, turn)
         matter = row["matter"]
         if self._holds(row,hold) and self._registry()["faults"]:
@@ -605,7 +605,8 @@ class Conversation(Turns):
             expected_decision = {"mode": mode, "outcome": outcome, "findings": findings, "objections": objections or []}
             if "supplied" in decision:
                 expected_decision["supplied"] = supplied
-            if raw["asks"] or decision != expected_decision:
+            # CR-24: what a reader decides before it has the response is no decision on it.
+            if raw["asks"] or raw.get("seen") is False or decision != expected_decision:
                 raise ValueError
             # DR-047: a reading that still holds the candidate back is recorded only as the turn's last, after the earlier ones held it. What the
             # advocate has already (CR-17) cannot be held back, and whatever its reading finds is shown with it.
@@ -615,14 +616,28 @@ class Conversation(Turns):
             kinds = set()
             exact_supplied = set()
             actual = {}
-            for round_no in range(1, number):
-                prior_name = identifiers.step_name(turn, "review", lead_round, round_no)
-                prior = db.execute("SELECT state,produced,model,instructions FROM step WHERE turn=? AND name=?", (turn, prior_name)).fetchone()
-                if not prior or prior["state"] != "done" or prior["model"] != reader or prior["instructions"] != setting:
-                    raise ValueError
-                earlier = json.loads(self._unlock(prior["produced"], matter, "step", prior_name, "produced"))
-                for ordinal, ask in enumerate(earlier["asks"], 1):
-                    actual[identifiers.step_name(turn, "review-source", lead_round, round_no, ordinal)] = ask
+            in_place = {opened_in_place(label) for label in held_law(words, projection)}
+            # CR-24: a reading can go on from those of the turn's earlier candidates, by the same reader.
+            if sorted({*(after or ()), int(lead_round)}) != [*(after or ()), int(lead_round)]:
+                raise ValueError
+            for candidate_round in (*(after or ()), int(lead_round)):
+                this_one = candidate_round == int(lead_round)
+                for round_no in range(1, number if this_one else self._last_round(db, turn, candidate_round) + 1):
+                    prior_name = identifiers.step_name(turn, "review", candidate_round, round_no)
+                    prior = db.execute("SELECT state,produced,model,instructions FROM step WHERE turn=? AND name=?", (turn, prior_name)).fetchone()
+                    if not prior or prior["state"] != "done" or prior["model"] != reader or prior["instructions"] != setting:
+                        raise ValueError
+                    earlier = json.loads(self._unlock(prior["produced"], matter, "step", prior_name, "produced"))
+                    for ordinal, ask in enumerate(earlier["asks"], 1):
+                        actual[identifiers.step_name(turn, "review-source", candidate_round, round_no, ordinal)] = ask
+                # What code opened for the reader itself, straight from the library, because the response rests on it. An earlier candidate may have rested on
+                # other law than this one does.
+                for one in db.execute("SELECT name,produced FROM step WHERE turn=? AND name LIKE ? AND state='done'",
+                                      (turn, f"{turn}/review-source/{candidate_round}/0/%")).fetchall():
+                    opened = json.loads(self._unlock(one["produced"], matter, "step", one["name"], "produced"))
+                    if this_one and (opened["tool"], opened["given"]) not in in_place:
+                        raise ValueError
+                    actual[one["name"]] = opened
             if len(inspections) != len(set(inspections)) or set(inspections) != set(actual):
                 raise ValueError
             for inspected in inspections:
@@ -666,6 +681,12 @@ class Conversation(Turns):
             self._was_read(db, matter, kept["row"], receipt, held=released, projection=projection)
         return {"receipt": receipt}
 
+    @staticmethod
+    def _last_round(db: sqlite3.Connection, turn: str, lead_round: int) -> int:
+        """How many rounds the independent reader made on what one round of the lead handed in."""
+        return max((int(one["name"].rpartition("/")[2]) for one in db.execute(
+            "SELECT name FROM step WHERE turn=? AND name LIKE ? AND state='done'", (turn, f"{turn}/review/{lead_round}/%"))), default=0)
+
     def _held_readings(self, db: sqlite3.Connection, matter: str, turn: str, lead_round: str) -> int:
         """How many of the turn's candidates before this round the independent reading held back, since the last part of the work that went out: each
         part has its own readings (CR-18)."""
@@ -686,7 +707,7 @@ class Conversation(Turns):
             # A round's last reading either asked for more or decided; a decision saved that cannot be read could never have let the
             # round end, so it is not passed over here.
             raw = json.loads(self._unlock(produced, matter, "step", name, "produced"))
-            decision = json.loads(raw["output"]) if not raw.get("asks") else None
+            decision = json.loads(raw["output"]) if not raw.get("asks") and raw.get("seen") is not False else None
             if isinstance(decision, dict) and decision.get("outcome") in ("pass", "hold") and holds(decision):
                 held[int(round_name)] = raw.get("parts", [])
         return held

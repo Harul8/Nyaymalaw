@@ -281,6 +281,8 @@ def _years(runs: list[tuple[int, int]]) -> str:
 #: The tools that look something up in the library, and what an answer comes to where it was really looked for, whatever came back.
 _OF_THE_LIBRARY = ("read_exactly", "search_the_library", "read_later_courts")
 _WAS_LOOKED_FOR = ("complete", "partial", "missing")
+#: How many paragraphs of one judgment are named by their labels where one request brought more (CR-24).
+SO_MANY = 3
 
 
 class Inquiry:
@@ -308,6 +310,27 @@ class Inquiry:
             if tool in _OF_THE_LIBRARY and any(one.status in _WAS_LOOKED_FOR and not one.things for one in answers):
                 asked.append(Wording(", ".join(value for value in _named(given).values() if isinstance(value, str))))
         return [one for one in words if not any(source.writes(one) for source in asked)]
+
+    def had(self) -> set[str]:
+        """CR-24: the passages of held law that NM has had with all their words in this turn, by their labels."""
+        return {label for answers in self.attempts.values() for answer in answers for label in answer.whole}
+
+    def looked_for(self, rests_on: set[str]) -> dict[tuple[str, str], str]:
+        """CR-24, for the reader: each request with which NM looked for something in the library, and what it brought that the response does not rest on.
+        Every passage is named once, where it first came up, and those of one judgment together. What NM made of any of it is not told."""
+        named, said = set(rests_on), {}
+        for (tool, given), answer in self.latest.items():
+            if tool not in _OF_THE_LIBRARY or answer.status not in _WAS_LOOKED_FOR:
+                continue
+            came: dict[str, list[str]] = {}
+            # What later courts said of a judgment stands after that judgment's own name, so labels and names are laid beside each other from the end.
+            for label, name in reversed(list(zip(reversed(answer.labels), reversed(answer.passages), strict=False))):
+                if label not in named:
+                    named.add(label)
+                    came.setdefault(name.rpartition(", ")[0] if label.startswith("J") else name, []).append(f"[{label}]")
+            brought = [f"{', '.join(its[:SO_MANY])}{f' and {len(its) - SO_MANY} more of its paragraphs' if len(its) > SO_MANY else ''} {name}" for name, its in came.items()]
+            said[tool, given] = f"{_scope(tool, given)}: {'; '.join(brought) or ('nothing else' if answer.labels else 'nothing was found')}."
+        return said
 
     def stopped(self, tool: str, given: str, revision: int) -> Answer | None:
         attempts = self.attempts.get((*question(tool, given), revision), [])

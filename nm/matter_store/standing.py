@@ -8,7 +8,7 @@ from nm.matter_store.cards import CONVERSATION, H82, UNDERSTANDING
 from nm.matter_store.shared import Shared, moment_now, stamp
 from nm.shared import identifiers, labels
 from nm.shared.failures import Failure
-from nm.shared.projection import candidate_fingerprint
+from nm.shared.projection import FULL_READING, candidate_fingerprint, counts_as
 
 
 def _first_things_first(point):
@@ -373,7 +373,7 @@ class Standing(Shared):
                 if raw.startswith('{"receipt":'):
                     value=json.loads(raw)
                     answer=value["answer"]
-                    if value["tool"] in ("search_the_library","read_exactly") and answer.get("complete") and answer.get("edition"):
+                    if counts_as(value["tool"]) in FULL_READING and answer.get("complete") and answer.get("edition"):
                         editions.add(answer["edition"])
         return next(iter(editions)) if len(editions)==1 else None
 

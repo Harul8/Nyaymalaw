@@ -9,13 +9,13 @@ import json
 import re
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from nm.gateway.cards import H29, H33
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
-from nm.shared.projection import projection_text
+from nm.shared.projection import THE_LIST, projection_text
 
 #: What the provider gives the browser, and who each person is.
 PEOPLE = {"first-advocate": "first.advocate@example.com", "second-advocate": "second.advocate@example.com"}
@@ -128,17 +128,40 @@ def with_lines(output: str, call: dict[str, Any]) -> str:
     return json.dumps(fields | {"lines": list(lines.values())}, ensure_ascii=False) if lines else output
 
 
+#: CR-24: what a scripted reader writes down before it has the response, where its test does not say: a list with nothing on it to be looked for, so that all
+#: that is looked up is what the test has it look up.
+LISTED = asks((THE_LIST, {"needs": [{"what": "what the advocate asks", "looking_for": None}], "against": None, "last_days": None, "states": None}))
+
+
+def handed_over(call: dict[str, Any]) -> int | None:
+    """After how many of its rounds a reader that thinks first was last given a response (CR-24). None, where it has none yet."""
+    return next((place for place in range(len(call["rounds"]), 0, -1) if any(one.startswith("Proposed response (") for one in call["rounds"][place - 1]["then"])), None)
+
+
 class Scripted:
-    def __init__(self, script: Script = pretend, *, takes: float = 0.0, costs: int = 0, identity: str = "stand-in"):
+    """A scripted model. A reader that is to think first (CR-24) does so by itself, as its test says with `thinks` or with an empty list, and its script is
+    given each later call as if all had come at once: that is how the other tests of a reading see it. `raw` keeps every call as it came."""
+
+    def __init__(self, script: Script = pretend, *, takes: float = 0.0, costs: int = 0, identity: str = "stand-in", thinks: Iterable[str | list] = ()):
         self._script, self._takes, self.one_call_costs = script, takes, costs
         self.identity = identity
         self.synthetic = True
         self.calls: Counter[str] = Counter()
         self.given: list[dict[str, Any]] = []
+        self.raw: list[dict[str, Any]] = []
+        self._thinks = iter(thinks)
         self.call_model = H29.provides("call_model", self._call_model)
         self.who_is = H33.provides("who_is", self._who_is)
 
     def _call_model(self, **call: Any) -> dict[str, Any]:
+        self.raw.append(call)
+        if THE_LIST in {tool["name"] for tool in call.get("tools") or ()}:
+            came = handed_over(call)
+            if came is None:
+                given = next(self._thinks, LISTED)
+                output, asked = (given, []) if isinstance(given, str) else ("", given)
+                return {"output": output, "asks": asked, "working": json.dumps([call["step"]]), "model": self.identity, "cost": 0, "tokens_out": 0, "tokens_in": 0}
+            call = call | {"material": [*call["material"], *call["rounds"][came - 1]["then"]], "rounds": call["rounds"][came:]}
         self.calls[call["step"]] += 1
         self.given.append(call)
         time.sleep(self._takes)

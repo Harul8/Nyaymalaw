@@ -412,7 +412,7 @@ class _Turn:
                             # The reading held the reply back: the lead puts right what it found, and the next reading checks that.
                             readings, earlier, faults, line = readings + 1, saved["held"], [], CHECKING
                             self._told += [one for one in checked["faults"] if one not in self._told]
-                            found = [one | {"about": f"{one['about']} ({one['weight']})"} for one in saved["held"]["objections"]]
+                            found = self._with_its_law(saved["held"])
                             then.append(self._to_put_right([one for one in found if one["weight"] == MUST],
                                                            suggested=[one for one in found if one["weight"] == SHOULD], read=True))
                         elif saved.get("review_hold") or saved.get("question_hold"):
@@ -485,6 +485,25 @@ class _Turn:
                           (" Where your account of the issues says what was wrong, correct it there too." if self._keeps_account else "") +
                           ("\n\nThese are suggestions, not faults. Take one up only where what the advocate asked for is incomplete without it. Leave the "
                            f"others: the advocate is shown them as suggestions.\n\n{_listed(suggested)}" if suggested else ""))
+
+    def _with_its_law(self, held: dict[str, Any]) -> list[dict[str, Any]]:
+        """What the independent reading objects to, each point with the law that the reader names for it, in its own words: the lead need not look for that
+        again (CR-24). What the lead has in front of it already is only named."""
+        found = []
+        for one, named in itertools.zip_longest(held["objections"], held.get("law") or [], fillvalue=()):
+            its_law = []
+            for label in (label for label in named if label[0] in "PJS"):
+                try:
+                    source = self._store.resolve(**self._whose, label=label)
+                except Failure as failure:
+                    if failure.code != "handover.refused":
+                        raise
+                    records.record_failure(failure, part="engine", belongs_to=self._turn, **self._whose)
+                    continue  # The reader wrote a label that NM has never given out. Its words stand without it.
+                its_law.append(f"[{label}] {source['points_to']}:" + (" in front of you already." if label in self._in_front else f"\n{source['words']}"))
+                self._in_front.add(label)
+            found.append(one | {"about": f"{one['about']} ({one['weight']})", **({"law": "\n".join(its_law)} if its_law else {})})
+        return found
 
     def _title(self) -> str | None:
         """The name that this matter goes by now, where it has a checked one."""
@@ -1190,7 +1209,7 @@ class _Turn:
                                                      lead_models=self._models, may_start=self._may_start, research_limits=limits,
                                                      projection=projection, reading=reading, earlier=earlier, at_work=tuple(self._has["unread"]),
                                                      in_hand=tuple(self._has["shown"]), still_to_come=tuple(more), parts=tuple(self._has["parts"]),
-                                                     lines=lines or (),
+                                                     lines=lines or (), holds=tuple(fields.get("holds") or ()), research=self._inquiry,
                                                      **self._for_the_reader(checked),
                                                      look_again=partial(self._still_open, words, projection, lines, without_board)
                                                      if checked["faults"] or without_board or self._not_looked(words, projection, lines) else None)
@@ -1215,7 +1234,7 @@ class _Turn:
             if not self._has_been_read(number):
                 return ENDED_EARLY
             if "findings" in reviewed:
-                return {"saved": "no", "review_hold": reviewed["findings"], "held": {"objections": reviewed["objections"], "words": words}}
+                return {"saved": "no", "review_hold": reviewed["findings"], "held": {name: one for name, one in reviewed.items() if name != "findings"} | {"words": words}}
             if self._using.validate_step is not None:
                 self._using.validate_step(**self._whose, turn=self._turn, step=self._step(number), job="lead")
             common["instructions"].append(reviewed["setting"])
@@ -1448,7 +1467,8 @@ def _issues_of(part: dict[str, Any]) -> str:
 
 
 def _listed(faults: list[dict[str, Any]]) -> str:
-    return "\n\n".join(f"- {one['about']}\n  {one['wrong']}" + (f"\n  What the source says: {one['source']}" if one.get("source") else "") for one in faults)
+    return "\n\n".join(f"- {one['about']}\n  {one['wrong']}" + (f"\n  What the source says: {one['source']}" if one.get("source") else "") +
+                       (f"\n  The law that shows it:\n{one['law']}" if one.get("law") else "") for one in faults)
 
 
 def _no_copy(outward: dict[str, Any] | None) -> bool:

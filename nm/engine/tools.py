@@ -6,8 +6,9 @@ words it may quote stand as they are. Whose matter it is, the model neither says
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from itertools import groupby
 from typing import Any
 
@@ -15,11 +16,12 @@ from nm import records
 from nm.authority_sources.cards import (ACTS, BY_NAMES, FAILED, H19, H20, H22, H95, HOLDINGS, IN_FRONT, IN_FULL, JUDGMENTS, NONE_OF_THESE_YEARS, NOT_HELD,
                                         NOT_REACHED, ONE_LINE, REFUSED, SEARCHED, each_thing)
 from nm.checks.cards import H50
+from nm.engine.cards import H96
 from nm.matter_store.cards import H45, H90, H91, H92
 from nm.shared import labels
 from nm.shared.cards import Card, first_problem, schema_of
 from nm.shared.failures import Failure
-from nm.shared.projection import days_as_kept
+from nm.shared.projection import THE_LIST, days_as_kept
 from nm.shared.web_discovery import LIMITATION
 
 #: The status of a request that was not taken up, because the words it was asked for from have changed since (CR-06).
@@ -29,6 +31,8 @@ PUT_OFF = "put off"
 
 #: What the lead is told where the library could not be read.
 NOT_READ = "the library could not be read just now, so this was not looked up. That does not mean that the library holds nothing on it."
+#: CR-24: what the reader is told where its list says of nothing what to look for in the library.
+NOTHING_LISTED = "Your list says of nothing what to look for in the library, so nothing was looked for there."
 
 #: What code puts in itself, and tells no model.
 _OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models", "rehearsal", "has")
@@ -121,6 +125,11 @@ class Tools:
         # A later reading (CR-17) goes by the matter as it stood, so it changes nothing that the advocate's next message may be working with.
         self.later_offered = [one.offered for one in self._all.values() if one.card not in (H45, H90, H91, H92)]
         self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45, H90, H91, H92)]
+        # CR-24: only a reader that comes to the response after its own list has this one, beside all that a reader has. Code tells it by what the response
+        # rests on, which goes with every request of such a reader.
+        self._list = Tool(THE_LIST, H96, "look_for", H96.uses("look_for", H96.provides("look_for", partial(_look_for, self._all["search_the_library"].do))),
+                          lambda _: "Looking for what the answer needs", _found)
+        self.list_offered = [self._list.offered, *self.review_offered]
 
     def line(self, name: str, given: str) -> str | None:
         """What the advocate is told of it; nothing, where what was asked cannot be read."""
@@ -146,8 +155,9 @@ class Tools:
             return ()
         return (*filter(None, [asked.get("words")]), *(one[part] for one in asked.get("questions") or [] for part in ("question", "why")))
 
-    def use(self, name: str, given: str, **whose: Any) -> Answer:
-        """What the tool answers. An asking that does not fit, and a library that cannot be read, are answers too: the lead is told, and goes on."""
+    def use(self, name: str, given: str, *, told: Callable[[dict[str, Any], dict[str, Any]], str] | None = None, **whose: Any) -> Answer:
+        """What the tool answers. An asking that does not fit, and a library that cannot be read, are answers too: the lead is told, and goes on.
+        `told` puts the answer in other words than the tool's own."""
         diagnostic = {key: whose[key] for key in ("account", "matter", "step") if key in whose}
         if "turn" in whose:
             diagnostic["belongs_to"] = whose["turn"]
@@ -155,9 +165,10 @@ class Tools:
             records.record_failure(Failure("gateway.not_allowed", kind="WebDiscoveryDisabled"), part="engine", **diagnostic)
             return Answer(LIMITATION, status="refused", gaps=("external discovery unavailable",))
         try:
-            if name not in self._all:
-                raise Failure("handover.refused", problem="there is no tool of that name", remedy=f"The tools are: {', '.join(self._all)}.")
-            one, asked = self._all[name], _asked(given)
+            known = {THE_LIST: self._list, **self._all} if "rests_on" in whose else self._all
+            if name not in known:
+                raise Failure("handover.refused", problem="there is no tool of that name", remedy=f"The tools are: {', '.join(known)}.")
+            one, asked = known[name], _asked(given)
             scope = {name: value for name, value in whose.items() if name in one.card.tasks[one.task].takes}
             answer = one.do(**scope, **asked)
         except Failure as failure:
@@ -197,6 +208,8 @@ class Tools:
                           "complete" if passages else "unresolved")
         if one.card is H19:
             return _searched(asked, answer)
+        if one.card is H96:
+            return _searched(_in_one_request(asked), _beside_the_leads(answer["found"], whose)) if answer.get("found") else Answer(NOTHING_LISTED, status="missing")
         shown = (*answer.get("passages", ()), *([answer["opening"]] if answer.get("opening") else ()))
         if answer.get("historical"):
             status = "historical"
@@ -204,7 +217,7 @@ class Tools:
             status = "partial" if answer["not_searched"] else "complete"  # That there is nothing later is an answer too.
         else:
             status = "complete" if shown else "missing"
-        return _gave(shown, Answer(one.told(asked, answer), (), status == "complete", status, answer["library"], (), tuple(answer.get("not_searched") or ()),
+        return _gave(shown, Answer((told or one.told)(asked, answer), (), status == "complete", status, answer["library"], (), tuple(answer.get("not_searched") or ()),
                                    tuple(filter(None, [answer.get("judgment")])), tuple(answer.get("near") or ())))
 
     def version_of(self, label: str, **whose: str) -> str | None:
@@ -266,6 +279,27 @@ def _searching(asked: dict[str, Any]) -> str:
     also = asked.get("also")
     more = [one["looking_for"] for one in also if isinstance(one, dict) and one.get("looking_for")] if isinstance(also, list) else []
     return "Searching the law: " + "; ".join(map(str, (asked["looking_for"], *more)))
+
+
+def _in_one_request(asked: dict[str, Any]) -> dict[str, Any]:
+    """The one request to the library that a reader's list comes to, with all on it that is to be looked for there, in its order (CR-24)."""
+    things = [{"looking_for": one["looking_for"]} for one in (*asked["needs"], *filter(None, [asked.get("against")]), *(asked.get("last_days") or ())) if one.get("looking_for")]
+    return things[0] | ({"states": asked["states"]} if asked.get("states") else {}) | ({"also": things[1:]} if things[1:] else {}) if things else {}
+
+
+def _look_for(search: Callable[..., dict[str, Any]], *, account: str, matter: str, has: list[str] | None = None, **asked: Any) -> dict[str, Any]:
+    if not asked["needs"]:
+        raise Failure("handover.refused", field="needs", problem="there is nothing on the list", remedy="Write down what the answer needs.")
+    request = _in_one_request(asked)
+    return {"found": search(account=account, matter=matter, **({"has": has} if has else {}), **request)} if request else {}
+
+
+def _beside_the_leads(page: dict[str, Any], whose: dict[str, Any]) -> dict[str, Any]:
+    """The page with a mark on each place that is not given in full because the lead had it: whether the response rests on it (CR-24)."""
+    def marked(one: dict[str, Any]) -> dict[str, Any]:
+        return one | ({"used": one["label"] in whose["rests_on"]} if one.get("shown") == IN_FRONT and one["label"] in whose["had"] else {})
+    return page | {part: list(map(marked, page.get(part) or ())) for part in ("acts", "cited", "judgments")} | (
+        {"also": [_beside_the_leads(one, whose) for one in page["also"]]} if page.get("also") else {})
 
 
 def _put(asked: dict[str, Any], answer: dict[str, Any]) -> str:
@@ -352,9 +386,35 @@ def _placed(passages: list[dict[str, Any]]) -> Iterator[str]:
     for one_line, places in groupby(passages, key=lambda one: one.get("shown") in (ONE_LINE, IN_FRONT)):
         if one_line:
             yield "\n".join(f"[{one['label']}] {one['points_to']}{_standing(one)}: " +
-                            ("in front of you already." if one["shown"] == IN_FRONT else " ".join(one["words"].split())) for one in places)
+                            (_not_again(one) if one["shown"] == IN_FRONT else " ".join(one["words"].split())) for one in places)
         else:
             yield from map(_passage, places)
+
+
+def _not_again(one: dict[str, Any]) -> str:
+    """Why the words of a place are not given: who asks has them already, or, of a reader's own list, the lead had them."""
+    return "in front of you already." if "used" not in one else f"the lead had this, and the response {'rests' if one['used'] else 'does not rest'} on it."
+
+
+def in_its_place(lines: Sequence[str], above: Container[str], said: set[tuple[str, str]]) -> Callable[[dict[str, Any], dict[str, Any]], str]:
+    """How a reader is given a passage that the response rests on (CR-24): word for word, with what stands around it, and with the words in it that the
+    response rests on. What it has had `above` is not given again, nor what was `said` of the same judgment or Act."""
+    def told(asked: dict[str, Any], answer: dict[str, Any]) -> str:
+        def parts() -> Iterator[str]:
+            for one in answer["passages"]:
+                if one["label"] == asked["label"]:
+                    rests = "\nThe response rests on these words in it: " + "; ".join(f"\u201c{line}\u201d" for line in lines) if lines else ""
+                    yield (next(_placed([one | {"shown": IN_FRONT}])) if one["label"] in above else _passage(one)) + rests
+                elif one["label"] not in above:
+                    yield _passage(one)
+            if answer.get("opening") and answer["opening"]["label"] not in above:
+                yield from _opening(answer)
+            for one in filter(None, answer["about"]):
+                if (asked["label"].partition(".")[0], one) not in said:
+                    said.add((asked["label"].partition(".")[0], one))
+                    yield one
+        return "\n\n".join(parts())
+    return told
 
 
 def _courts(courts: list[dict[str, Any]]) -> Iterator[str]:
@@ -423,10 +483,13 @@ def _read(asked: dict[str, Any], answer: dict[str, Any]) -> str:
     near = [f"What comes near it: {'; '.join(answer['near'])}."] if answer["near"] else []
     origin = ("Supplied copy outside the held library." if asked.get("label", "").startswith("S")
               else f"Library edition {answer['library']}.")
-    opening = ["The first passage of its opening, which mostly says how many judges sat, and when:", *_placed([answer["opening"]])] if answer.get("opening") else []
     read = _under_one_name(answer) if answer.get("title") else map(_passage, answer["passages"])
-    return "\n\n".join([*read, *opening, *(one for one in answer["about"] if one), *near,
+    return "\n\n".join([*read, *_opening(answer), *(one for one in answer["about"] if one), *near,
                        origin])
+
+
+def _opening(answer: dict[str, Any]) -> list[str]:
+    return ["The first passage of its opening, which mostly says how many judges sat, and when:", *_placed([answer["opening"]])] if answer.get("opening") else []
 
 
 def _under_one_name(answer: dict[str, Any]) -> Iterator[str]:

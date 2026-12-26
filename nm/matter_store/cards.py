@@ -8,7 +8,7 @@ from __future__ import annotations
 from nm.authority_sources.cards import ADMISSION_FIELDS, ADMISSION_RESULT, SUPPLIED_PASSAGE
 from nm.shared.folder_style import PURPOSES, STYLE
 from nm.shared.feedback import FEEDBACK_PROJECTION
-from nm.shared.projection import CHECKS_LEFT, OBJECTION, OBJECTIONS
+from nm.shared.projection import CHECKS_LEFT, OBJECTION, OBJECTIONS, OBJECTIONS_FOUND
 from nm.shared.cards import (Card, Task, a_day, either, failure_code, fingerprint, group, identifier, label, many, moment, one_of, optional,
                              required, step_name, whole_number, words, written_as, yes_or_no)
 
@@ -873,9 +873,10 @@ H68 = Card(
         "supplied": optional(many(label("S")), "each cited supplied range independently established as eligible authority"),
         "projection": CHECKED_PROJECTION,
         "outcome": required(one_of("pass", "hold"), "the reader's own outcome"),
-        "objections": OBJECTIONS,
+        "objections": OBJECTIONS_FOUND,
         "checks": CHECKS_LEFT,
         "more": optional(yes_or_no(), "whether it is one part of the work, and more of it is to come (CR-09)"),
+        "after": optional(many(whole_number(1)), "the lead's earlier rounds whose readings this one goes on from (CR-24)"),
     }, gives={"receipt": required(fingerprint(), "scoped assessment receipt")})},
     failures=ALWAYS, side_effects="Stores the assessment evidence", bound=1, version=9)
 

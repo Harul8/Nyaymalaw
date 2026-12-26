@@ -205,7 +205,7 @@ def test_19_6_the_date_is_there_after_a_crash_and_for_law_that_was_read_in_an_ea
     assert len(turn.library.asked) == asked, "what was read in this work came with its date, so nobody looks at it again"
     goes_on(turn, "And by hand?", rests("By hand too, if it is in writing [P1].", ("P1", "must be in writing")))
     assert run(turn, reader(decision("neutral")))["entry"] == "M4" and last(turn)["law_as_of"] == [ACT]
-    assert len(turn.library.asked) == asked + 1, "nobody had opened it in this turn, so NM looks at the passage itself, once"
+    assert [one.get("around") for one in turn.library.asked[asked:]] == [1, None], "opened for its reader, and looked at once by NM itself for its date"
 
 
 def test_19_6_where_the_library_cannot_be_read_the_reply_goes_out_and_says_that_its_date_is_not_known():
