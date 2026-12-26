@@ -892,7 +892,7 @@ class _Turn:
 
     def _new_paper(self) -> bool:
         checked = max((labels.read(one["label"]).number for one in self._store.conversation(**self._whose)["entries"]
-                       if one["whose"] != "message" and not one.get("conversation") and not one.get("at_work")), default=0)
+                       if one["whose"] != "message" and not one.get("conversation")), default=0)
         return any(checked < paper.get("revision", self._read_revision) <= self._read_revision
                    for paper in self._store.paper_originals(**self._whose)["papers"])
 

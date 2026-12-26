@@ -13,13 +13,15 @@ from tests.engine.test_cr22_lead_and_reader import LATER, OVERRULED
 from tests.engine.test_cr23_read_before_relying import JUDGED, WHOLE
 from tests.engine.test_lead import SEARCH, Turn
 from tests.test_cr05_originals import SLIP, WithPaper, call, case, page, photo
-from tests.test_cr06_checks import DOUBTED, last, reader
+from tests.test_cr06_checks import DOUBTED, handed, last, reader
 from tests.test_cr06_checks import told as told_to_the_reader
 from tests.test_cr23_account_of_the_law import law, point
 from tests.test_cr40_source_lines import NOTICE, PRINTED, rests, shown_beside
 from tests.test_cr_days_and_counts import figures, kept
-from tests.test_cr_full_work import MONTHS, SAID, UNDERSTOOD, WHEN, coming, follow, full, given, issue, kept_by, part, passes, shows, told, unreviewed
+from tests.test_cr_full_work import (FIRST, MONTHS, SAID, UNDERSTOOD, WHEN, coming, follow, full, given, issue, kept_by, part, passes, shows, told,
+                                     unreviewed)
 from tests.test_cr_full_work import last as last_part
+from tests.test_cr_rehearsal import NEXT, STOPS, followed, goes
 from tests.test_cr_shown_first import Reading, first, shown_first
 from tests.test_s11_review import _run, decision
 
@@ -128,6 +130,29 @@ def test_40_7_a_further_part_is_read_with_the_questions_of_this_work_whole_and_i
     assert _run(turn, checked)["entry"] == "M6" and len(checked.given) == 6
     for reading in (1, 2):
         assert all(f"{one['question']}\n\n{one['why']}" in given(checked, reading) for one in (WHEN, MONTHS))
+
+
+def test_40_7_a_part_shown_before_a_question_ended_the_turn_comes_with_the_parts_and_not_again_in_the_second_look():
+    """The work goes on with the answer to that question, and what the advocate has of it already is part of it still."""
+    asks_which = full(MONTHS["question"], form="question", kind="nothing asked yet")
+    turn = Turn(in_order(part(), asks_which), words=SAID)
+    assert _run(turn, reader(*passes(), decision("neutral")))["entry"] == "M3", told(turn)
+    turn.turn = turn.store.send(account=turn.account, matter=turn.matter, words="April and May.", expected_revision=1, answers="M3",
+                                request=identifiers.new("request"))["turn"]
+    turn.model._script = in_order(last_part())
+    turn.claim()
+    checked = reader(*passes())
+    assert _run(turn, checked)["entry"] == "M5", told(turn)
+    assert given(checked, 1).count(FIRST) == 1, "it stands among the parts of this work"
+    later = ["\n\n".join(one["then"]) for one in checked.given[-1]["rounds"]]
+    assert not any(FIRST in one for one in later), "and is no earlier work of NM's to compare with"
+
+
+def test_40_7_what_nm_asked_as_the_other_side_is_read_whole():
+    """It said that in the other side's place, so it is no conclusion of its own that the first look has to do without (CR-16)."""
+    turn = followed()
+    checked = goes(turn, STOPS, handed("Say nothing of any payment in cash yet [M1]."), read=[decision("neutral")] * 2)
+    assert NEXT in given(checked, 1)
 
 
 # ------------------------------------------------------------------------------------------------------------------ the counts ---
