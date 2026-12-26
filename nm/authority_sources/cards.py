@@ -121,12 +121,13 @@ def each_thing(asked: dict[str, Any]) -> list[dict[str, Any]]:
 H19 = Card(
     "H19", "Search the library", "authority sources", "the engine, as a tool",
     "Find passages in the held library: Acts and rules, and judgments. A search for judgments always goes through those of the Supreme Court and, at "
-    "the same time, those of the High Courts of the States you name. Ask in plain words, as you would ask a librarian, and narrow it where that helps.",
+    "the same time, those of the High Courts of the States you name. On a point that matters ask in three ways at once: the rule that would decide it, "
+    "as a court would state it, the opposite rule, and the plain question. Narrow it where that helps.",
     # Admitted documents join it with S16; the date on which the law must be in force, and pointers to later treatment, with S8 and S10.
     {"search": Task("Searches the library's stores by meaning and by words, as they are held.", takes={
         "account": _account, "matter": _matter,
-        "looking_for": required(words(), "What you are looking for, in plain words.",
-                                "notice to quit served by email, under a lease requiring notice in writing"),
+        "looking_for": required(words(), "What you are looking for: a rule, as a court would state it, or a question.",
+                                "A notice to quit sent by email is a notice in writing under the lease."),
         "kind": optional(one_of(ACTS, JUDGMENTS), "Only Acts and rules, or only judgments. Null for both."),
         "act": optional(words(), "Only within this Act, by its title. It does not narrow the judgments. Null for every Act."),
         "states": optional(many(one_of(*STATES)), "The State of the forum, or each State that it can be, for the judgments of its own High Court, past and "
@@ -138,7 +139,7 @@ H19 = Card(
         "to_year": optional(whole_number(1800, 2100), "Only judgments of this year or earlier, or null."),
         "page": optional(whole_number(1), "A later page of the same search, with all else as you asked it before: 2, then 3. Null for the first."),
         "also": optional(many(group(
-            looking_for=required(words(), "What you are looking for, in plain words."),
+            looking_for=required(words(), "What you are looking for, in the same way."),
             kind=optional(one_of(ACTS, JUDGMENTS), "As above, for this one alone. Null for both."),
             act=optional(words(), "As above, for this one alone. Null for every Act."),
             states=optional(many(one_of(*STATES)), "Null for the States named above."),
