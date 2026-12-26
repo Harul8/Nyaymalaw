@@ -13,7 +13,7 @@ from nm.authority_sources.names import find_act, find_provision
 from nm.authority_sources.nearest import Nearest
 from nm.shared.failures import Failure
 
-from tests.authority_sources.small_library import LONG, Meanings, Reader, make
+from tests.authority_sources.small_library import JUDGED, LONG, Meanings, Reader, make
 
 
 def refusal(call, **given):
@@ -54,7 +54,7 @@ def test_of_a_long_section_the_part_that_was_found_is_shown_and_the_label_stands
 def test_a_search_is_narrowed_to_an_act_a_court_and_years(reader):
     assert names(reader.search("let by the year", kind="Acts", act="Andhra Pradesh Godowns Act, 1960")["acts"]) == [
         "The Andhra Pradesh Godowns Act, 1960, section 3"]
-    assert all("Supreme Court of India" in name for name in names(reader.search("the", kind="judgments", court="Supreme Court")["judgments"]))
+    assert all("Supreme Court of India" in name for name in names(reader.search("the", kind="judgments")["judgments"]))
     assert all("2005" in name for name in names(reader.search("hire", kind="judgments", from_year=2005, to_year=2010)["judgments"]))
     refused = refusal(reader.search, looking_for="let by the year", act="Godowns Act")
     assert refused.near and all(one in refused.remedy for one in refused.near) and refusal(reader.search, looking_for="let by the year", act="Unheld Act").near == ()
@@ -231,11 +231,12 @@ def test_aa1_national_hits_do_not_imply_local_forum_coverage(tmp_path):
     library = tmp_path / "national_only"
     make(library, national_only=True)
     reader = Reader(library)
-    national = reader.search("notice by email", kind="judgments", forum="High Court of Andhra Pradesh")
+    national = reader.search("notice by email", kind="judgments", states=["Andhra Pradesh"])
     assert national["judgments"] and all("Supreme Court of India" in row["points_to"] for row in national["judgments"])
-    assert any("High Court of Andhra Pradesh" in warning and "not established" in warning for warning in national["about"])
-    assert any("collection not held" in gap for gap in national["not_searched"])
-    local = reader.search("notice by email", kind="judgments", court="High Court")
+    assert [(one["court"].partition(" (")[0], one["state"]) for one in national["courts"]] == [
+        ("Supreme Court of India", "searched"), ("High Court of Andhra Pradesh", "not held"), ("High Court of Andhra Pradesh", "not held")]
+    make(tmp_path / "local_only", judged=JUDGED[1:])
+    local = Reader(tmp_path / "local_only").search("notice by email", kind="judgments")
     assert not local["judgments"] and all(row["status"] == "missing" for row in local["coverage"])
 
 

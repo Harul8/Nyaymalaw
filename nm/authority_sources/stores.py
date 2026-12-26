@@ -13,15 +13,18 @@ import hashlib
 import json
 import re
 import threading
-from collections.abc import Callable, Iterable
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from functools import cached_property
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from nm import records
 from nm.authority_sources.case_names import Found, Held, Names
+from nm.authority_sources.courts import court_of
 from nm.authority_sources.meaning import MODEL
 from nm.authority_sources.nearest import Nearest, card
 from nm.authority_sources.names import provision_for_a_reader
@@ -88,6 +91,17 @@ class Passage:
     version: str | None = None
     court: str | None = None
     year: int | None = None
+
+
+@dataclass(frozen=True)
+class Hit:
+    """One stored passage: its place in the store, the section or paragraph that it is in, its own words, and what the library says that it cites."""
+    at: int
+    source: Source
+    words: str
+    #: The held judgments; and the provisions, each by its Act's title as such references write it, and by its number.
+    cases: tuple[str, ...] = ()
+    provisions: tuple[tuple[str, str], ...] = ()
 
 
 class Store:
@@ -165,24 +179,28 @@ class Store:
 
     # ------------------------------------------------------------------------------------------------------------ the two searches ---
 
-    def by_words(self, question: str, within: Any = None) -> list[int]:
-        """The places of the passages that share the question's words, best first."""
+    def by_words(self, question: str, parts: Sequence[Any] = (None,)) -> list[list[int]]:
+        """The places of the passages that share the question's words, best first: a list for each part of the store that is asked for."""
         self._check(self._words_at, self._made["bm25"].get("sha256"))
         index = self._open_once("words", self._word_index)
         import numpy as np
         wanted = [word for word in _cut(question) if word in index.vocab_dict]
         if not wanted:
-            return []
+            return [[] for _ in parts]
         scores = index.get_scores(wanted)
-        if within is not None:
-            scores = np.where(within, scores, 0)
-        best = np.argsort(-scores, kind="stable")[:NEAREST]
-        return [int(one) for one in best if scores[one] > 0]
 
-    def by_meaning(self, meaning: Any, within: Any = None) -> list[int]:
-        """The places of the passages nearest in meaning, best first."""
+        def best(within: Any) -> list[int]:
+            able = np.flatnonzero(scores > 0 if within is None else within & (scores > 0))
+            if len(able) > NEAREST:  # only what is as good as the last that can be given has to be put in order
+                able = able[scores[able] >= np.partition(scores[able], -NEAREST)[-NEAREST]]
+            return able[np.argsort(-scores[able], kind="stable")[:NEAREST]].tolist()
+        return [best(within) for within in parts]
+
+    def by_meaning(self, meaning: Any, parts: Sequence[Any] = (None,)) -> list[list[int]]:
+        """The places of the passages nearest in meaning, best first: a list for each part of the store that is asked for."""
         self._check(self._meaning_at, self._made["vector_index"].get("sha256"))
-        return self._open_once("meaning", self._meaning_index).to(meaning, NEAREST, within)
+        index = self._open_once("meaning", self._meaning_index)
+        return [index.to(meaning, NEAREST, within) for within in parts]
 
     def _word_index(self) -> Any:
         import bm25s
@@ -201,8 +219,7 @@ class Store:
             return db.execute(f"SELECT pos, act_id, section_number, case_id, blob FROM chunks WHERE doc_type = ? AND {asked}",
                               (self.holds, *given)).fetchall()
 
-    def found_at(self, places: list[int]) -> list[tuple[Source, str]]:
-        """The section or paragraph that each stored passage belongs to, with the passage's own words."""
+    def found_at(self, places: list[int]) -> list[Hit]:
         rows = {row["pos"]: row for row in self._rows(f"pos IN ({','.join('?' * len(places))})", *places)}
         self._must(set(places) == rows.keys())
         return [self._part_of(rows[place]) for place in places]
@@ -259,9 +276,17 @@ class Acts(Store):
             only[[row[0] for row in db.execute("SELECT pos FROM chunks WHERE doc_type = ? AND act_id = ?", (self.holds, act))]] = True
         return only
 
+    @cached_property
+    def by_title(self) -> dict[str, str]:
+        """Each Act by its title as the references of the judgments write it: in small letters, without "The" and without commas. A title that several
+        Acts have leads to none of them."""
+        written = [(title.casefold().removeprefix("the ").replace(",", ""), act) for act, title in self.titles.items()]
+        often = Counter(title for title, _ in written)
+        return {title: act for title, act in written if often[title] == 1}
+
     @staticmethod
-    def _part_of(row: Any) -> tuple[Source, str]:
-        return (row["act_id"], row["section_number"]), _lines(json.loads(row["blob"])["full_text"])
+    def _part_of(row: Any) -> Hit:
+        return Hit(row["pos"], (row["act_id"], row["section_number"]), _lines(json.loads(row["blob"])["full_text"]))
 
     def passage(self, source: Source) -> Passage:
         act, provision = source
@@ -312,20 +337,61 @@ class Judgments(Store):
         self._must(at == self.passages)
         return found
 
-    def within(self, court: str | None, first: int | None, last: int | None, hidden: frozenset[str] = frozenset()) -> Any:
+    def _shelves(self) -> SimpleNamespace:
+        """How many passages each judgment has, its year, and whose it is, all in the store's own order; and the names that no court is known by."""
         import numpy as np
-        only = np.zeros(self.passages, dtype=bool)
-        for case, (places, where, year) in self._cases.items():
-            if (court is None or (where == "Supreme Court") == (court == "Supreme Court")) and (first or 0) <= year <= (last or 9999) and case not in hidden:
-                only[places.start:places.stop] = True
-        return only
+        named = [(filed or "", self._cases[case][2]) for case, (filed,) in self._openings("court_as_filed").items()]
+        gave = {one: court_of(*one) for one in set(named)}
+        whose = np.array([gave[one] or "" for one in named])
+        return SimpleNamespace(
+            numbers={case: at for at, case in enumerate(self._cases)}, sizes=np.array([len(places) for places, _, _ in self._cases.values()]),
+            years=np.array([year for _, year in named]), courts={court: whose == court for court in set(gave.values()) if court},
+            unknown=sorted({filed for (filed, _), court in gave.items() if court is None}))
+
+    def of(self, court: str | None, years: tuple[int, int], hidden: Iterable[str] = ()) -> Any:
+        """Which judgments are of this court, or of any, and of these years: yes or no for each, in the store's own order."""
+        import numpy as np
+        shelves = self._open_once("shelves", self._shelves)
+        those = (years[0] <= shelves.years) & (shelves.years <= years[1])
+        if court is not None:
+            those &= shelves.courts.get(court, np.zeros(len(those), dtype=bool))
+        those[[shelves.numbers[case] for case in hidden if case in shelves.numbers]] = False
+        return those
+
+    def years_of(self, those: Any) -> tuple[int, int] | None:
+        """The first and the last year of some judgments."""
+        years = self._open_once("shelves", self._shelves).years[those]
+        return (int(years.min()), int(years.max())) if len(years) else None
+
+    def within(self, those: Any) -> Any:
+        """The stored passages of some judgments."""
+        import numpy as np
+        return np.repeat(those, self._open_once("shelves", self._shelves).sizes)
+
+    def number(self, case: str) -> int:
+        """Where a judgment stands in the store's own order."""
+        return self._open_once("shelves", self._shelves).numbers[case]
+
+    @property
+    def of_no_court(self) -> list[str]:
+        """The names that the library files judgments under and that no court is known by."""
+        return self._open_once("shelves", self._shelves).unknown
 
     def has(self, case: str) -> bool:
         return case in self._cases
 
-    def holds_court(self, court: str) -> bool:
-        """Whether the sealed index contains this broad court collection at all."""
-        return any((where == "Supreme Court") == (court == "Supreme Court") for _, where, _ in self._cases.values())
+    def nearest_in(self, cases: Sequence[str], question: str, meaning: Any = None) -> list[int]:
+        """Where the passage of each judgment stands that is nearest to a question: in meaning or, where that is not known, by the words they share."""
+        among = [self._cases[case][0] for case in cases]
+        if meaning is not None:
+            self._check(self._meaning_at, self._made["vector_index"].get("sha256"))
+            index = self._open_once("meaning", self._meaning_index)
+            return [index.nearest(meaning, places) for places in among]
+        import numpy as np
+        alone = [np.zeros(self.passages, dtype=bool) for _ in among]
+        for one, places in zip(alone, among, strict=True):
+            one[places.start:places.stop] = True
+        return [next(iter(best), places.start) for best, places in zip(self.by_words(question, alone), among, strict=True)]
 
     def _parts(self, case: str) -> dict[str, list[int]]:
         """Where each paragraph's parts are, in the judgment's own order."""
@@ -342,10 +408,12 @@ class Judgments(Store):
     def paragraphs(self, case: str) -> list[str]:
         return list(self._parts(case))
 
-    @staticmethod
-    def _part_of(row: Any) -> tuple[Source, str]:
+    def _part_of(self, row: Any) -> Hit:
         held = json.loads(row["blob"])
-        return (row["case_id"], _place(held["locator"], held["part"])), _running(held["full_text"])
+        return Hit(row["pos"], (row["case_id"], _place(held["locator"], held["part"])), _running(held["full_text"]),
+                   tuple(case for one in held.get("cited_cases") or () for case in one.get("case_ids") or () if case in self._cases),
+                   tuple((title, one.get("reference") or "") for one in held.get("sections_cited") or () if one.get("state") == "held"
+                         for title in one.get("keys") or ()))
 
     def passage(self, source: Source) -> Passage:
         case, place = source
@@ -363,6 +431,7 @@ class Judgments(Store):
 
     def verify_files(self, model: Path | None) -> None:
         super().verify_files(model)
+        self._open_once("shelves", self._shelves)
         self._open_once("names", self._names)
 
     def find(self, name: str) -> Found:
@@ -372,14 +441,20 @@ class Judgments(Store):
     def title(self, case: str) -> str:
         return next(one.title for one in self._open_once("names", self._names).held if one.case == case)
 
+    def _openings(self, *fields: str) -> dict[str, list[Any]]:
+        """What the first stored passage of each judgment has in these fields."""
+        first = json.dumps([places.start for places, _, _ in self._cases.values()])
+        wanted = ", ".join(f"'$.{one}'" for one in ("case_id", *fields))  # with two or more, the answer is always a list
+        with self._file.reading() as db:
+            rows = db.execute(f"SELECT case_id, json_extract(blob, {wanted}) AS said FROM chunks WHERE doc_type = ? AND pos IN (SELECT value FROM json_each(?)) "
+                              "ORDER BY pos", (self.holds, first)).fetchall()
+        self._must([row["case_id"] for row in rows] == list(self._cases))
+        return {row["case_id"]: json.loads(row["said"])[1:] for row in rows}
+
     def _names(self) -> Names:
         """Every judgment by its parties, its court, its year and its citations, as its first stored passage gives them."""
-        first = json.dumps([places.start for places, _, _ in self._cases.values()])
-        with self._file.reading() as db:
-            rows = db.execute("SELECT case_id, json_extract(blob, '$.case_name', '$.court_as_filed', '$.year', '$.own_citations') AS named FROM chunks "
-                              "WHERE doc_type = ? AND pos IN (SELECT value FROM json_each(?)) ORDER BY pos", (self.holds, first)).fetchall()
-        self._must([row["case_id"] for row in rows] == list(self._cases))
-        named = {row["case_id"]: [one or "" for one in json.loads(row["named"])] for row in rows}  # what a judgment lacks keeps no other from opening
+        named = {case: [one or "" for one in said]  # what a judgment lacks keeps no other from opening
+                 for case, said in self._openings("case_name", "court_as_filed", "year", "own_citations").items()}
         return Names(Held(case, _full_title(name, court, year, cited), name, court, self._cases[case][2],
                           tuple((one["text"], bool(one["confirmed"])) for one in cited)) for case, (name, court, year, cited) in named.items())
 

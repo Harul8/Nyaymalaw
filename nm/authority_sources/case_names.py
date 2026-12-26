@@ -93,13 +93,20 @@ def _otherwise(given: Party, seen: Compared, held: Party) -> list[tuple[str, str
             for place, word in sorted({**dict(_written_otherwise(given, held)), **seen.otherwise}.items())]
 
 
+def _air(where: str) -> str:
+    """The AIR of one court, which counts its pages by themselves."""
+    return {SUPREME: "airsc", court("High Court of Andhra Pradesh"): "airap"}.get(where, f"air, {where}")
+
+
 class Names:
     """Every judgment the library holds, by its parties, its court, its year and its citations. Made once, when the library opens."""
 
     def __init__(self, held: Iterable[Held]):
         self.held = list(held)
         self.parties: list[tuple[Party, Party]] = []
-        self.courts = [court(one.court) for one in self.held]
+        self.courts = [court(one.court, one.year) for one in self.held]
+        #: Under what each court's own AIR stands here, the Supreme Court's first.
+        self._airs = list(dict.fromkeys(map(_air, (SUPREME, *self.courts))))
         self.cited: list[dict[Key, tuple[str, bool]]] = []
         self._where: dict[str, list[int]] = {}
         self._reported: dict[Key, list[int]] = {}
@@ -133,7 +140,7 @@ class Names:
 
     def key(self, cited: citations.Citation, at: int) -> Key:
         """A citation as one of this judgment. Some write AIR's year first and no court, "1984 AIR 121": it is then its own court's."""
-        return ({"air": "airsc" if self.courts[at] == SUPREME else "airap"}.get(cited.series, cited.series), *cited.key[1:])
+        return (_air(self.courts[at]) if cited.series == "air" else cited.series, *cited.key[1:])
 
     def find(self, name: str) -> Found:
         if len(name) > LONGEST:
@@ -153,8 +160,8 @@ class Names:
         return title if len(alike) == 1 else f"{title}, number {alike.index(at) + 1} of {len(alike)} with this title"
 
     def reported(self, cited: citations.Citation) -> list[int]:
-        """The judgments that have a citation. "1984 AIR 121" may be either court's."""
-        return [at for one in (("airsc", "airap") if cited.series == "air" else (cited.series,)) for at in self._reported.get((one, *cited.key[1:]), ())]
+        """The judgments that have a citation. "1984 AIR 121" may be any court's."""
+        return [at for one in (self._airs if cited.series == "air" else (cited.series,)) for at in self._reported.get((one, *cited.key[1:]), ())]
 
     # ------------------------------------------------------------------------------------------------ the judgments that have a word ---
 
@@ -306,12 +313,13 @@ class _Question:
 
     def _see(self, at: int) -> _Seen:
         asked, held, mine, cited = self._asked, self._names.held[at], self._names.courts[at], self._names.cited[at]
+        its = asked.court and court(asked.court_said, held.year)
         against: list[str] = []
         unknown = list(asked.unknown)
         both = self._names.parties[at]
-        sides = [(self._compare(given, one, mine), one) for given, one in zip(asked.parties, both, strict=False)]
+        sides = [(self._compare(given, one, at), one) for given, one in zip(asked.parties, both, strict=False)]
         if len(sides) == 1 or any(one.amiss[0] for one, _ in sides):
-            turned = [(self._compare(given, one, mine), one) for given, one in zip(asked.parties, both[::-1], strict=False)]
+            turned = [(self._compare(given, one, at), one) for given, one in zip(asked.parties, both[::-1], strict=False)]
             if len(sides) == 1:
                 sides = min(sides, turned, key=lambda one: one[0][0].amiss)
             elif sum(not one.amiss[0] for one, _ in turned) > sum(not one.amiss[0] for one, _ in sides):
@@ -319,7 +327,7 @@ class _Question:
                 against.append("its parties stand the other way round")
         if years := self._other_years(at):
             against.append(f"it is of {held.year}, not {min(years)}")
-        if not may_be(mine, asked.court):
+        if not may_be(mine, its):
             against.append(f"it is from the {held.court}, not the {asked.court_said}")
         elif asked.court and not mine:
             unknown.append(asked.court_said)
@@ -332,18 +340,18 @@ class _Question:
                 against.append(f"{one.said} is the citation of {self._names.title(others[0])}")
             elif there := [text for (series, *_), (text, _) in cited.items() if series == key[0]]:
                 against.append(f"its citation there is {there[0]}, not {one.said}")
-            elif one.year not in (held.year, held.year + 1) or not may_be(mine, court_reported(one.series)):
+            elif one.year not in (held.year, held.year + 1) or not may_be(mine, court_reported(one.series, held.year)):
                 against.append(f"it is of the {held.court}, {held.year}, and cannot be {one.said}")
             else:
                 unknown.append(one.said)
         return _Seen(at, asked.parties, [one for _, one in sides], [one for one, _ in sides], against, unknown, found)
 
-    def _compare(self, given: Party, held: Party, where: str) -> Compared:
+    def _compare(self, given: Party, held: Party, at: int) -> Compared:
         """A party beside a held one. In a High Court "State" alone is that court's State; elsewhere it does not say which."""
         found = compare(given, held, self._asked.letters)
         if held.words[:1] == (STATE,) and given.words[0].startswith(f"{STATE} "):
-            its = court(f"High Court of {given.words[0].removeprefix(STATE)}")
-            if where == its:
+            where = self._names.courts[at]
+            if where == court(f"High Court of {given.words[0].removeprefix(STATE)}", self._names.held[at].year):
                 return found
             (found.unseen if where in ("", SUPREME) else found.lacks).add(0)
         return found

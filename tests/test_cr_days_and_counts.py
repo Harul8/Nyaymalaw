@@ -160,9 +160,9 @@ def test_19_6_the_date_is_the_librarys_own_words_said_once_for_each_act_and_coll
     holding.make(root)
     asked = [exact(act="The Leases Act, 1901", provision="section 12"), exact(act="The Leases Act, 1901", provision="section 13"),
              exact(act="The Periods Act, 1930", provision="Article 54"), exact(act="The Andhra Pradesh Godowns Act, 1960", provision="section 3"),
-             exact(act="The Courts Code, 1908", provision="Order XXXIX, Rule 1"), search(looking_for="boundary in dispute", kind="judgments")]
-    # P1 to P5 are what was read, in that order. The first judgment has no paragraph numbers, and the library says how to cite it.
-    turn = Turn(in_order(asks(*asked), hand_in("All of this bears on it [P1, P2, P3, P4, P5], and so do the courts [J1.passage.1, J2.3].")))
+             exact(act="The Courts Code, 1908", provision="Order XXXIX, Rule 1"), search(looking_for="boundary in dispute", kind="judgments", states=["Telangana"])]
+    # P1 to P5 are what was read, in that order. The second judgment has no paragraph numbers, and the library says how to cite it.
+    turn = Turn(in_order(asks(*asked), hand_in("All of this bears on it [P1, P2, P3, P4, P5], and so do the courts [J2.passage.1, J1.3].")))
     turn.library = Library(turn.store, root, meaning=holding.Meanings())
     assert run(turn, reader(*passes()))["entry"] == "M2"
     code, own = "India Code's text of 19 October 2026", "The acquisition date is unknown. Later amendments may be missing."

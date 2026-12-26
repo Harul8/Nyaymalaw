@@ -3,6 +3,7 @@ import hashlib
 import json
 import random
 import re
+from dataclasses import replace
 from itertools import zip_longest
 from types import SimpleNamespace
 
@@ -10,11 +11,11 @@ import pytest
 
 from nm.authority_sources import Library
 from nm.authority_sources.cards import ACTS, JUDGMENTS
-from nm.authority_sources.page import TODAY, Page
+from nm.authority_sources.page import STEPS, TODAY, Page
 from nm.engine.tools import Tools
 from nm.shared import identifiers
 from nm.shared.failures import Failure
-from tests.authority_sources.small_library import KNOWN, LEASES_AP, LEASES_TG, SC, Meanings, _judgment, invented, make
+from tests.authority_sources.small_library import HC, KNOWN, LEASES_AP, LEASES_TG, SC, TG, Meanings, _judgment, invented, make
 from tools import try_the_search
 from tools.try_the_search import Labels
 
@@ -56,9 +57,9 @@ def figures(printed):
     """The table, by set: how many questions, how many in the first 1, 3, 5 and 10, on the page, not found."""
     rows = [re.split(r"\s{2,}", line.strip()) for line in printed.splitlines()]
     at = next(number for number, row in enumerate(rows) if row[0] == "set")
-    assert rows[at] == ["set", "questions", "in first 1", "in first 3", "in first 5", "in first 10", "on the page", "not found", "seconds, middle",
-                        "nine in ten at most", "characters"]
-    return {row[0]: [int(one) for one in row[1:8]] for row in rows[at + 1:] if len(row) == 11}
+    assert rows[at] == ["set", "questions", "in first 1", "in first 3", "in first 5", "in first 10", "on the page", "on a later one", "not found",
+                        "seconds, middle", "nine in ten at most", "characters"]
+    return {row[0]: [int(one) for one in row[1:9]] for row in rows[at + 1:] if len(row) == 12}
 
 
 BY_WORDS = ("--set", "by_meaning=false")
@@ -67,17 +68,18 @@ BY_WORDS = ("--set", "by_meaning=false")
 def test_26_1_and_26_3_each_set_says_how_often_the_right_law_stands_in_the_first_places(run, library):
     questions = [question("a", _godown(1)), question("b", _godown(3)), question("c", _godown(4)), question("d", _godown(10)), question("e", _godown(11)),
                  question("f", _godown(2), of="by machine")]
-    printed = run(questions, *BY_WORDS)
-    assert figures(printed) == {"by hand": [5, 1, 2, 3, 4, 4, 1], "by machine": [1, 0, 1, 1, 1, 1, 0], "all": [6, 1, 3, 4, 5, 5, 1]}
+    questions.append(question("g", "NOT_HELD"))
+    printed = run(questions, *BY_WORDS, "--set", "places=10")
+    assert figures(printed) == {"by hand": [6, 1, 2, 3, 4, 4, 1, 1], "by machine": [1, 0, 1, 1, 1, 1, 0, 0], "all": [7, 1, 3, 4, 5, 5, 1, 1]}
     # What is counted is what the lead is given, letter for letter.
     labels = Labels()
     asked = library.opened(labels)
-    asked.page = Page(by_meaning=False)
+    asked.page = Page(by_meaning=False, places=10)
     answer = Tools(SimpleNamespace(search=asked.search, read=asked.read)).use(
         "search_the_library", '{"looking_for": "godown"}', account=identifiers.new("user"), matter=identifiers.new("matter"))
     row = next(re.split(r"\s{2,}", line) for line in printed.splitlines() if line.startswith("by machine"))
-    assert row[10] == f"{len(answer.words):,}" and "godown" in answer.words
-    assert all(re.fullmatch(r"\d+\.\d\d", one) for one in row[8:10])
+    assert row[11] == f"{len(answer.words):,}" and "godown" in answer.words
+    assert all(re.fullmatch(r"\d+\.\d\d", one) for one in row[9:11])
 
 
 def test_26_2_the_library_is_left_as_it_was_and_nothing_is_written_beside_it(run, library, tmp_path, monkeypatch):
@@ -111,7 +113,7 @@ def test_26_4_the_best_placed_of_several_answers_counts_each_in_its_own_list(run
     printed = run([question("a", _godown(11), _godown(9), _godown(3)), question("b", _godown(12), {"act": LEASES_AP, "provision": "3"}, asked=asked),
                    question("c", {"act": LEASES_TG, "provision": "3"}, asked=asked), question("d", {"act": LEASES_AP, "provision": "4"}, asked=asked)], *BY_WORDS)
     # The two Acts' provisions stand first and second among the provisions, whatever stands among the judgments. One of another number is not there.
-    assert figures(printed) == {"by hand": [4, 1, 3, 3, 3, 3, 1]}
+    assert figures(printed) == {"by hand": [4, 1, 3, 3, 3, 3, 0, 1]}
     assert "the library holds none of the right answers: 1 (d)." in printed
 
 
@@ -137,9 +139,9 @@ def test_26_5_what_is_hidden_is_on_no_page_of_that_question_and_on_those_of_the_
 def test_26_6_what_is_kept_aside_is_counted_only_when_it_is_asked_for_and_then_by_itself(run):
     questions = [question("a", _godown(1)), question("b", _godown(2), kept_aside=True), question("c", _godown(12), kept_aside=True, of="another")]
     printed = run(questions, *BY_WORDS)
-    assert figures(printed) == {"by hand": [1, 1, 1, 1, 1, 1, 0]} and "Kept aside, and not asked: 2." in printed and "another" not in printed
+    assert figures(printed) == {"by hand": [1, 1, 1, 1, 1, 1, 0, 0]} and "Kept aside, and not asked: 2." in printed and "another" not in printed
     printed = run(questions, "--kept-aside", *BY_WORDS)
-    assert figures(printed) == {"by hand": [1, 0, 1, 1, 1, 1, 0], "another": [1, 0, 0, 0, 0, 0, 1], "all": [2, 0, 1, 1, 1, 1, 1]}
+    assert figures(printed) == {"by hand": [1, 0, 1, 1, 1, 1, 0, 0], "another": [1, 0, 0, 0, 0, 1, 0, 0], "all": [2, 0, 1, 1, 1, 2, 0, 0]}
     assert "Only the questions that are kept aside." in printed
     with pytest.raises(SystemExit, match="every one is kept aside"):
         run(questions[1:])
@@ -147,16 +149,16 @@ def test_26_6_what_is_kept_aside_is_counted_only_when_it_is_asked_for_and_then_b
 
 # ------------------------------------------------------------------------------------------------------------------- the settings ---
 
-def as_it_was(library, looking_for, within=None):
+def as_it_was(library, looking_for):
     """The page of results of step 3, written out here once more: ten places of each kind, from one list by meaning and one by words in turn, and of
     what is longer than 2,000 characters the part that was found."""
     page = {}
     for kind in (ACTS, JUDGMENTS):
         store, lists = library._held(kind), []
-        for places in (store.by_meaning(Meanings().of(looking_for), within and within(kind, store)), store.by_words(looking_for, within and within(kind, store))):
+        for places, in (store.by_meaning(Meanings().of(looking_for)), store.by_words(looking_for)):
             first = {}
-            for source, words in store.found_at(places):
-                first.setdefault(source, words)
+            for hit in store.found_at(places):
+                first.setdefault(hit.source, hit.words)
             lists.append(list(first.items()))
         chosen = {}
         for pair in zip_longest(*lists):
@@ -193,21 +195,22 @@ def test_26_7_one_setting_gives_the_page_of_step_3_exactly(tmp_path):
 
 def test_26_7_each_setting_changes_its_own_part_and_nothing_else(run, library):
     questions = [question("a", _godown(2)), question("b", _godown(7))]
-    assert figures(run(questions, *BY_WORDS))["by hand"] == [2, 0, 1, 1, 2, 2, 0]
+    assert figures(run(questions, *BY_WORDS))["by hand"] == [2, 0, 1, 1, 2, 2, 0, 0]
     printed = run(questions, *BY_WORDS, "--set", "places=5")
-    assert figures(printed)["by hand"] == [2, 0, 1, 1, 1, 1, 1] and "places=5, shows=2000, by_meaning=false, by_words=true" in printed
-    assert figures(run(questions, *BY_WORDS, "--set", "shows=20"))["by hand"] == [2, 0, 1, 1, 2, 2, 0]
+    assert figures(printed)["by hand"] == [2, 0, 1, 1, 1, 1, 1, 0] and "places=5, places_forum=10," in printed and "by_meaning=false, by_words=true" in printed
+    assert figures(run(questions, *BY_WORDS, "--set", "shows=20"))["by hand"] == [2, 0, 1, 1, 2, 2, 0, 0]
     asked, whose = library.opened(Labels()), {"account": identifiers.new("user"), "matter": identifiers.new("matter")}
+    asked.page = TODAY
     longer = asked.search(looking_for="godown", **whose)["judgments"]
-    asked.page = Page(shows=20)
+    asked.page = replace(TODAY, shows=20)
     shorter = asked.search(looking_for="godown", **whose)["judgments"]
     assert [one["label"] for one in shorter] == [one["label"] for one in longer] and not any(one["whole"] for one in shorter)
     assert [one["words"] for one in shorter] == [one["words"][:20] for one in longer] and all(one["whole"] for one in longer)
     for name, left in (("by_meaning", "by words"), ("by_words", "by meaning")):
         asked.page = Page(**{name: False})
         assert {row["method"] for row in asked.search(looking_for="godown", **whose)["coverage"]} == {left}
-    for wrong, told in (("scores=true", "There is no setting 'scores'. The settings are: places, shows, by_meaning, by_words."),
-                        ("places=many", "places is now 10. Give a value of the same kind."), ("places=true", "places is now 10"), ("by_words=1", "by_words is now true")):
+    for wrong, told in (("scores=true", "There is no setting 'scores'. The settings are: own_part, once, by_citation,"),
+                        ("places=many", "places is now 20. Give a value of the same kind."), ("places=true", "places is now 20"), ("by_words=1", "by_words is now true")):
         with pytest.raises(SystemExit, match=re.escape(told)):
             run(questions, "--set", wrong)
 
@@ -229,7 +232,8 @@ def test_26_9_a_line_that_is_no_question_is_refused_by_its_number_and_nothing_is
                         ({**whole, "right": [{"act": "X"}]}, "right: "), ({**whole, "right": [{"judgment": "A", "provision": "1"}]}, "right: "),
                         ({name: value for name, value in whole.items() if name != "asked"}, "asked: it is missing"), ({**whole, "asked": " "}, "asked: it is empty"),
                         (whole, "id: another question has the same"), ({**whole, "id": "b", "hide": _godown(1)}, "hide: it is the only right answer"),
-                        ({**whole, "states": "Telangana"}, "states: it is not a list"), ({**whole, "kept_aside": "no"}, "kept_aside: ")):
+                        ({**whole, "states": "Telangana"}, "states: it is not a list"), ({**whole, "states": ["Telengana"]}, "states: "),
+                        ({**whole, "kept_aside": "no"}, "kept_aside: ")):
         with pytest.raises(SystemExit) as told_so:
             run([whole, wrong])
         assert str(told_so.value).startswith(f"Line 2 of the questions cannot be used: {told}") and str(told_so.value).endswith("Nothing was counted.")
@@ -240,21 +244,23 @@ def test_26_9_a_line_that_is_no_question_is_refused_by_its_number_and_nothing_is
 def test_26_10_no_setting_is_offered_to_an_ai_and_none_can_be_given(library):
     asked = library.opened(Labels())
     tools = Tools(SimpleNamespace(search=asked.search, read=asked.read))
-    settings = set(vars(TODAY)) | {"hidden", "page"}
+    settings = set(vars(TODAY)) | {"hidden"}
     for one in tools.offered:
         assert not settings & set(json.loads(one["takes"])["properties"])
     whose = {"account": identifiers.new("user"), "matter": identifiers.new("matter")}
     for name, value in vars(TODAY).items():
         assert tools.use("search_the_library", json.dumps({"looking_for": "godown", name: value}), **whose).status == "refused"
-    assert asked.page is TODAY
+    assert asked.page == Page()
 
 
 def test_26_11_what_is_printed_has_no_words_of_a_question(run, capsys):
     secret = "zamorin godown quinquereme"
-    printed = run([question("a", _godown(12), asked=secret, states=["Ruritania"]), question("b", _godown(1), asked=secret, kept_aside=True)])
-    with pytest.raises(SystemExit) as told:
-        run([question("a", asked=secret)])
-    printed += str(told.value) + capsys.readouterr().out
+    printed = run([question("a", _godown(12), asked=secret, states=["Goa"]), question("b", _godown(1), asked=secret, kept_aside=True)])
+    assert "Goa" not in printed
+    for wrong in (question("a", asked=secret), question("a", _godown(1), asked=secret, states=["Ruritania"])):
+        with pytest.raises(SystemExit) as told:
+            run([wrong])
+        printed += str(told.value) + capsys.readouterr().out
     assert not [word for word in (*secret.split(), "Ruritania") if word in printed]
 
 
@@ -270,3 +276,39 @@ def test_a_library_that_cannot_be_searched_gives_no_figures(library, run):
         run([question("a", _godown(1))])
     with pytest.raises(SystemExit, match="not one that the owner has approved"):
         run([question("a", _godown(1))], opened=lambda labels: Library(labels, library.place, meaning=Meanings(), expected_edition="another"))
+
+
+# --------------------------------------------------------------------------------------------- what CR-27 adds to it: the courts and the page ---
+
+@pytest.fixture
+def courts(tmp_path_factory):
+    """Thirty judgments of the Supreme Court on a godown, thirty of Telangana's High Court since 2019, and one of Andhra Pradesh's since then."""
+    place = tmp_path_factory.mktemp("courts")
+    rows = lambda court, letter, count, year: [_judgment(f"{letter}_{at:02}", f"{letter}{at} vs Other{at}", court, year, [("1", 1, 1, " ".join(
+        ["godown"] * (count + 1 - at) + ["mill"] * (at - 1)))]) for at in range(1, count + 1)]
+    make(place, judged=[*(("Supreme Court", one) for one in rows(SC, "S", 30, 1990)), *(("Telangana HC", one) for one in rows(TG, "T", 30, 2020)),
+                        *(("Andhra HC", one) for one in rows(HC, "A", 1, 2020))])
+    return lambda labels: Library(labels, place, meaning=Meanings())
+
+
+def test_a_judgments_place_is_the_one_in_its_courts_part_and_the_states_go_to_the_search(run, courts):
+    questions = [question("a", "S_02", states=["Telangana"]), question("b", "T_02", states=["Telangana"]), question("c", "T_12", states=["Telangana"]),
+                 question("d", "S_25"), question("e", "A_01", states=["Telangana"]), question("f", "A_01", states=["Andhra Pradesh"])]
+    printed = run(questions, *BY_WORDS, opened=courts)
+    # In "c" and "d" the right judgment stands after the twenty and the ten places of the first page; "e" names a State whose court it is not.
+    assert figures(printed) == {"by hand": [6, 1, 3, 3, 3, 3, 2, 1]}
+
+
+def test_the_page_of_step_3_and_each_step_from_it_can_be_counted_in_one_run(run, courts):
+    questions = [question("a", "S_12", states=["Telangana"]), question("b", "T_01", states=["Telangana"])]
+    today, now = run(questions, "--today", *BY_WORDS, opened=courts), run(questions, *BY_WORDS, opened=courts)
+    assert "own_part=false" in today and "places=10" in today and "own_part=true" in now and "places=20" in now
+    assert figures(today)["by hand"][5] == 1 and figures(now)["by hand"][5] == 2, "twelve of the Supreme Court's come first, and ten places were all"
+    steps = run(questions, "--steps", *BY_WORDS, opened=courts)
+    tables = steps.split("Page of results: ")[1:]
+    assert len(tables) == len(STEPS) and [figures(one) for one in (tables[0], tables[-1])] == [figures(today), figures(now)]
+    assert tables[0].startswith("own_part=false") and tables[1].startswith("own_part=true") and all(len(one.partition(".\n")[0].split(", ")) < 8 for one in tables[1:])
+    for name, _ in STEPS:
+        assert f"{name[0].upper()}{name[1:]}." in steps
+    with pytest.raises(SystemExit):
+        run(questions, "--today", "--steps", opened=courts)

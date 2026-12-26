@@ -200,6 +200,8 @@ class _Turn:
         self._objections = Objections()
         self._handed_in: tuple[str, dict[str, Any] | None, dict[str, list[dict[str, Any]]]] = ("", None, {})
         self._dates: dict[str, str | None] = {}
+        #: The passages of held law that its rounds have in full, by their labels: a search does not bring them again (CR-27).
+        self._in_front: set[str] = set()
         #: The pages whose words a second look changed in the present round: whatever else the lead asked for in it was from the old ones.
         self._reworded: set[str] = set()
         #: Whether the round in hand was made in this run, rather than replayed from its saved step; and whether it still counts, made under
@@ -669,6 +671,7 @@ class _Turn:
             self._rounds.clear()
             self._portable.clear()
             self._resumed.clear()
+            self._in_front.clear()
             self._afresh, self._sent = number - 1, self._sent_since()
         self._folder = found
 
@@ -782,6 +785,7 @@ class _Turn:
         self._inquiry.remember(tool, given, self._read_revision, answer)
         self._objections.at_work(answer.objected)
         self._dates |= dict(answer.versions)
+        self._in_front |= set(answer.whole)
 
     def _answered(self, number: int, place: int, tool: str, given: str, looked: _Looked) -> Answer:
         """What a tool answers. Words that it would put before the advocate at once (CR-07, CR-08) go through NM's own checks first."""
@@ -795,7 +799,8 @@ class _Turn:
         with self._issuing() if said else nullcontext():
             return self._using.tools.use(
                 tool, given, **self._whose, turn=self._turn, hold=self._hold, step=identifiers.step_name(self._turn, "library", number, place),
-                expected_revision=self._read_revision, instructions=sorted(self._versions | {self._using.setting.version}), models=sorted(self._models))
+                expected_revision=self._read_revision, instructions=sorted(self._versions | {self._using.setting.version}), models=sorted(self._models),
+                **({"has": sorted(self._in_front)} if self._in_front else {}))
 
     def _not_to_show(self, words: str, looked: _Looked, rehearsal: bool = False) -> Answer | None:
         """Why the advocate is not shown these words now, as the lead is told it. None, where they may be: they rest on the messages and papers
@@ -934,7 +939,7 @@ class _Turn:
         with self._issuing():
             saved = self._store.show_first(**common | {"request": identifiers.new("request"), "step": self._step(number), "projection": projection,
                                                        "questions": fields.get("questions"), "reopens": fields.get("reopens"),
-                                                       "figures": self._objections.figures(),
+                                                       "figures": self._objections.figures(), "courts": self._inquiry.courts(),
                                                        "conflict": fields.get("conflict"), "beside": json.dumps(beside, ensure_ascii=False)})
         if saved.get("waits"):
             return None
@@ -994,7 +999,8 @@ class _Turn:
     def _beside(self, words: str, projection: dict[str, Any] | None) -> dict[str, Any]:
         """CR-19: what is counted and kept with a reply: what the library says of the date of the law that it rests on, and what became of what NM's own
         checks objected to in this work."""
-        return {"law": [{"label": one, "version": self._date_of(one)} for one in sorted(held_law(words, projection))], "figures": self._objections.figures()}
+        return {"law": [{"label": one, "version": self._date_of(one)} for one in sorted(held_law(words, projection))], "figures": self._objections.figures(),
+                "courts": self._inquiry.courts()}
 
     def _date_of(self, label: str) -> str | None:
         """What the library says of the date of this passage. One that nobody opened in this work is looked at for that alone."""
@@ -1262,6 +1268,7 @@ class _LaterReading(_Turn):
     def _say_so(self, last: dict[str, Any]) -> dict[str, Any]:
         """The message of its own that puts right what the reading found."""
         self._rounds, self._portable, self._resumed, self._told, self._looked, self._objections = [], [], [], [], set(), Objections()
+        self._in_front = set()
         self._has = self._shown_by(last["round"])
         self._opening = [*self._view([]), self._note(SAY_SO.format(last["entry"]), whole=False)]
         return self._work(last["round"] + 1, GOING_ON, self._held)

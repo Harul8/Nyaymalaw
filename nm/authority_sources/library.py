@@ -1,10 +1,9 @@
-"""Searching the held library, and reading it exactly: H19 and H20 (docs/03_design/part-10-authority-sources.md)."""
+"""The held library: opening it, and reading it exactly, H20 (docs/03_design/part-10-authority-sources.md). It is searched in search.py, H19."""
 from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Callable
-from itertools import chain, zip_longest
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -13,21 +12,12 @@ from nm import records
 from nm.authority_sources.cards import ACTS, H19, H20, H21, H22, JUDGMENTS
 from nm.authority_sources.meaning import Meaning
 from nm.authority_sources.names import act_and_place, act_named, agreed, apart, find_act, find_provision, provision_for_a_reader, titles_of
-from nm.authority_sources.page import TODAY
+from nm.authority_sources.page import Page
+from nm.authority_sources.search import PART, Orders, Searching, refused
 from nm.authority_sources.stores import Acts, Judgments, Passage, Source, Store, place_named, publication, unavailable
 from nm.shared.failures import Failure
 from nm.shared.web_discovery import refuse
 from nm.shared.wording import may_be
-
-# A supplied instrument is already available in the matter's original
-# evidence. List its qualified ranges with a short preview for navigation.
-SUPPLIED_PREVIEW = 240
-
-PART = "authority sources"
-
-
-def _refused(field: str, problem: str, remedy: str, near: tuple[str, ...] = ()) -> Failure:
-    return Failure("handover.refused", handover="H19 and H20", field=field, problem=problem, remedy=remedy, near=near)
 
 
 #: The library editions the owner has approved for the live route, by the identity `publication` gives them. Any other edition is refused.
@@ -78,7 +68,7 @@ def seal_library(place: Path, into: Path) -> str:
     return publication(into)[0]
 
 
-class Library:
+class Library(Searching):
     """`place` is the folder that holds `legal_database`, and beside it `.nm`, with the model and the records of how the indexes were made.
     `store` is the matter store as its cards give it: it gives each passage its label (H23)."""
 
@@ -95,8 +85,9 @@ class Library:
         self._approved_edition = expected_edition == self._version or expected_edition is None and self._fixture_meanings
         self._stores: dict[str, Store] = {}
         #: How a page of results is made up, and judgments that no search may show. Only the test of the search sets them (tools/try_the_search.py).
-        self.page = TODAY
+        self.page = Page()
         self.hidden: frozenset[str] = frozenset()
+        self._orders = Orders()
         self.search = H19.provides("search", self._search)
         self.read = H20.provides("read", self._read)
         self.web = H21.provides("web", refuse)
@@ -144,10 +135,10 @@ class Library:
     def holds(self, *, judgment: str | None = None, act: str | None = None, provision: str | None = None) -> bool:
         return self._held(JUDGMENTS).has(judgment) if judgment is not None else provision in self._held(ACTS).provisions(act)
 
-    def _by_meaning(self, store: Store, looking_for: str, within: Any) -> list[int]:
+    def _by_meaning(self, store: Store, meaning: Callable[[], Any], parts: Sequence[Any]) -> list[list[int]]:
         if not self._fixture_meanings:
             store.check_model(self._model)
-        return store.by_meaning(self._meaning.of(looking_for), within)
+        return store.by_meaning(meaning(), parts)
 
     def _given(self, account: str, matter: str, passages: list[Passage]) -> list[dict[str, Any]]:
         """Each passage with its label, and with the words that label stands for in this matter."""
@@ -159,126 +150,6 @@ class Library:
             for one in passages])["given"] if passages else []
         return [{"label": given["label"], "points_to": one.points_to, "words": given["words"], "version": one.version}
                 for one, given in zip(passages, labelled, strict=True)]
-
-    # --------------------------------------------------------------------------------------------------------------------- H19 ---
-
-    def _search(self, *, account: str, matter: str, looking_for: str, kind: str | None = None, act: str | None = None, court: str | None = None,
-                from_year: int | None = None, to_year: int | None = None, forum: str | None = None) -> dict[str, Any]:
-        if hasattr(self._store,"fault_contributor_guard"):
-            self._store.fault_contributor_guard(account=account,matter=matter,contributors=json.dumps(
-                {"scope":"library index","edition":self._version,"method":["by meaning","by words"],"version":self._version}))
-        if not looking_for.strip():
-            raise _refused("looking_for", "it is empty", "Say what to look for.")
-        narrowed: list[str] = []
-        only = {ACTS: (lambda store: store.within(self._act(store, act, narrowed))) if act else None,
-                JUDGMENTS: (lambda store: store.within(court, from_year, to_year, self.hidden)) if court or from_year or to_year or self.hidden else None}
-        not_searched: list[str] = []
-        ways: list[str] = []
-        coverage: list[dict[str, Any]] = []
-        if from_year and to_year and from_year > to_year:
-            raise _refused("to_year", "it is before the first year", "Give the later year.")
-        found = {one: self._both_ways(one, looking_for, only[one], ways, not_searched, coverage, court if one == JUDGMENTS else None)
-                 for one in (ACTS, JUDGMENTS) if kind in (None, one)}
-        supplied = self._store.supplied_current(account=account, matter=matter)["passages"]
-        if not supplied and all(row["status"] == "failed" for row in coverage):
-            raise unavailable("NothingSearched")
-        if forum and kind in (None, JUDGMENTS) and court != "Supreme Court":
-            try:
-                if not self._held(JUDGMENTS).holds_court("High Court"):
-                    not_searched.append(f"judgments, local authority for {forum}: collection not held")
-            except Failure as failure:
-                records.record_failure(failure, part=PART)
-                not_searched.append(f"judgments, local authority for {forum}: collection unavailable")
-        shown = [(one, words) for kept in found.values() for one, words in kept]
-        given = self._given(account, matter, [one for one, _ in shown])
-        for one, (_, words) in zip(given, shown, strict=True):
-            one["whole"] = len(one["words"]) <= self.page.shows
-            if not one["whole"]:
-                # The part that was found, which is what makes it worth reading.
-                one["words"] = words[:self.page.shows]
-        first = len(found.get(ACTS, ()))
-        about = [*narrowed, "Holdings are incomplete. A completed search with no hits does not establish the absence of law."]
-        if kind in (None, JUDGMENTS):
-            about.append("National results alone do not establish coverage of the forum's own High Court. Verify local holdings separately.")
-            if forum:
-                about.append(f"Local authority for the stated forum ({forum}) is not established by this search. Check its actual court, scope and dates.")
-        result = {"acts": given[:first], "judgments": given[first:], "not_searched": not_searched,
-                  "library": self._version, "coverage": coverage, "about": about}
-        if supplied:
-            result["supplied"] = [{**one, "words": one["words"][:SUPPLIED_PREVIEW],
-                                   "whole": len(one["words"]) <= SUPPLIED_PREVIEW} for one in supplied]
-        return result
-
-    def _both_ways(self, kind: str, looking_for: str, only: Callable[[Any], Any] | None, ways: list[str],
-                   not_searched: list[str], coverage: list[dict[str, Any]], court: str | None = None) -> list[tuple[Passage, str]]:
-        """By meaning and by words, each in its own order, taken in turn. The two orders are never blended into one score, because nothing
-        says what a step in the one is worth in the other."""
-        lists = []
-        first = len(coverage)
-        method_sources: dict[int, set[Source]] = {}
-        for way, used, search in (("by meaning", self.page.by_meaning, lambda store, within: self._by_meaning(store, looking_for, within)),
-                                  ("by words", self.page.by_words, lambda store, within: store.by_words(looking_for, within))):
-            if not used:
-                continue
-            ways.append(f"{kind}, {way}")
-            try:
-                store = self._held(kind)
-                if court and not store.holds_court(court):
-                    not_searched.append(f"{kind}, {way}: {court} collection not held")
-                    coverage.append({"collection": kind, "method": way, "status": "missing", "count": 0})
-                    continue
-                found = _once_each(store.found_at(search(store, only and only(store))))
-                lists.append(found)
-                method_sources[len(coverage)] = {source for source, _ in found}
-                coverage.append({"collection": kind, "method": way, "status": "hits" if found else "empty", "count": len(found)})
-            except Failure as failure:
-                if failure.code == "handover.refused":
-                    raise
-                records.record_failure(failure, part=PART)
-                not_searched.append(f"{kind}, {way}")
-                coverage.append({"collection": kind, "method": way, "status": "failed", "count": 0})
-        chosen: dict[Source, str] = {}
-        for source, words in chain.from_iterable(filter(None, pair) for pair in zip_longest(*map(_once_each, lists))):
-            if len(chosen) < self.page.places:
-                chosen.setdefault(source, words)
-        passages = []
-        for source, words in chosen.items():
-            try:
-                passages.append((self._held(kind).passage(source), words))
-            except (Failure, KeyError, IndexError, TypeError, ValueError) as failure:
-                records.record_failure(failure, part=PART)
-                for index, sources in method_sources.items():
-                    if source in sources:
-                        row = coverage[index]
-                        row["status"] = "partial"
-                        row["count"] -= 1
-                        name = f"{kind}, {row['method']}"
-                        if name not in not_searched:
-                            not_searched.append(name)
-        try:
-            if chosen:
-                self._held(kind).check_text()  # Withhold a component withdrawn before recording its results.
-            return passages
-        except (Failure, KeyError, IndexError, TypeError, ValueError) as failure:
-            records.record_failure(failure, part=PART)
-            for row in coverage[first:]:
-                name = f"{kind}, {row['method']}"
-                if name not in not_searched:
-                    not_searched.append(name)
-                row.update(status="failed", count=0)
-            return []
-
-    @staticmethod
-    def _act(store: Acts, name: str, said: list[str]) -> str:
-        """The Act that a search is kept to. `said` gets what there is to say of it, where the name was not its title."""
-        found, _ = act_and_place(name, store.titles)
-        if found.act is None:
-            near = tuple(titles_of(found.near, store.titles))
-            raise _refused("act", "the library holds no Act of exactly this title",
-                           f"Search without it, or with one of these: {'; '.join(near)}." if near else "Search without it.", near)
-        if not said and (title := store.titles[found.act]).casefold() not in name.casefold():
-            said += [f"Only {title} was searched among the Acts.", *found.about]
-        return found.act
 
     # --------------------------------------------------------------------------------------------------------------------- H20 ---
 
@@ -293,7 +164,7 @@ class Library:
         if label is act is judgment is None and (both := apart(provision or "")):
             provision, act = both  # "section 420 IPC"
         if sum(one is not None for one in (label, act, judgment)) != 1:
-            raise _refused("label", "it does not say which one source to read", "Give a label, or an Act with its provision, or a judgment.")
+            raise refused("label", "it does not say which one source to read", "Give a label, or an Act with its provision, or a judgment.")
         near: list[str] = []
         said: list[str] = []
         if label is not None:
@@ -364,11 +235,11 @@ class Library:
         if found.act is None:
             return None, titles_of(found.near, titles), list(found.about)
         if not (asked or inside):
-            raise _refused("provision", "it is missing", "Give the provision as well, for example 'section 106'.")
+            raise refused("provision", "it is missing", "Give the provision as well, for example 'section 106'.")
         held, title = store.provisions(found.act), titles[found.act]
         place, near = find_provision(asked or inside, held)
         if inside and find_provision(inside, held)[0] != place:
-            raise _refused("provision", "it is not the one that is named with the Act", "Ask for each provision with its own request.")
+            raise refused("provision", "it is not the one that is named with the Act", "Ask for each provision with its own request.")
         return ((found.act, place), [], list(found.about)) if place else (None, [provision_for_a_reader(one, title) for one in near], [
             f"The library holds {title}, and no provision of exactly that number in it.", *found.about])
 
@@ -381,7 +252,7 @@ class Library:
         order = store.paragraphs(found.case)
         place = _place(paragraph or named or order[0])
         if place not in order:
-            raise _refused("paragraph", f"{store.title(found.case)} has no paragraph of that number", f"It runs from {order[0]} to {order[-1]}.")
+            raise refused("paragraph", f"{store.title(found.case)} has no paragraph of that number", f"It runs from {order[0]} to {order[-1]}.")
         return (found.case, place), [], list(found.about)
 
     @staticmethod
@@ -397,10 +268,3 @@ class Library:
 def _place(paragraph: str) -> str:
     """A paragraph as a label has it, whatever way it was asked for."""
     return ".".join(paragraph.casefold().removeprefix("paragraph").removeprefix("para").replace(".", " ").split())
-
-
-def _once_each(found: list[tuple[Source, str]]) -> list[tuple[Source, str]]:
-    first: dict[Source, str] = {}
-    for source, words in found:
-        first.setdefault(source, words)
-    return list(first.items())

@@ -8,10 +8,11 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from itertools import groupby
 from typing import Any
 
 from nm import records
-from nm.authority_sources.cards import ACTS, H19, H20, H22, JUDGMENTS
+from nm.authority_sources.cards import ACTS, FAILED, H19, H20, H22, IN_FRONT, IN_FULL, JUDGMENTS, NONE_OF_THESE_YEARS, NOT_HELD, ONE_LINE, SEARCHED
 from nm.checks.cards import H50
 from nm.matter_store.cards import H45, H90, H91, H92
 from nm.shared import labels
@@ -26,7 +27,7 @@ HANDED_BACK = "handed back"
 PUT_OFF = "put off"
 
 #: What code puts in itself, and tells no model.
-_OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models", "rehearsal")
+_OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models", "rehearsal", "has")
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,10 @@ class Answer:
     #: be shown or put on the board, by the check and the words it is about (CR-19).
     versions: tuple[tuple[str, str | None], ...] = ()
     objected: tuple[tuple[str, str], ...] = ()
+    #: The passages of held law that it gave with all their words, by their labels; and each court whose judgments were asked for, with what became of
+    #: it, the first and the last year of what was searched, since or until when it serves the State, and whether it only persuades (CR-27).
+    whole: tuple[str, ...] = ()
+    courts: tuple[tuple[str, str, int | None, int | None, str | None, bool], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -180,7 +185,7 @@ class Tools:
             passages = answer["passages"]
             return Answer(one.told(asked, answer), tuple(passage["label"] for passage in passages), bool(passages),
                           "complete" if passages else "unresolved")
-        shown = (*answer.get("acts", ()), *answer.get("judgments", ()), *(answer.get("supplied") or ()), *answer.get("passages", ()))
+        shown = (*answer.get("acts", ()), *(answer.get("cited") or ()), *answer.get("judgments", ()), *(answer.get("supplied") or ()), *answer.get("passages", ()))
         coverage = tuple((row["collection"], row["method"], row["status"], row["count"]) for row in answer.get("coverage") or ())
         if one.card is H19:
             status = "partial" if answer["not_searched"] or any(row[2] in ("failed", "partial", "missing") for row in coverage) else "complete"
@@ -191,7 +196,10 @@ class Tools:
         return Answer(one.told(asked, answer), tuple(passage["label"] for passage in shown), status == "complete",
                       status, answer["library"], coverage, tuple(answer.get("not_searched") or ()),
                       tuple(passage["points_to"] for passage in shown), tuple(answer.get("near") or ()),
-                      versions=tuple((passage["label"], passage.get("version")) for passage in shown if passage["label"].startswith(("P", "J"))))
+                      versions=tuple((passage["label"], passage.get("version")) for passage in shown if passage["label"].startswith(("P", "J"))),
+                      whole=tuple(passage["label"] for passage in shown if passage["label"].startswith(("P", "J")) and passage.get("whole", True)),
+                      courts=tuple((one["court"], one["state"], *(one.get(part) for part in ("first", "last", "when")), one["persuades"])
+                                   for one in answer.get("courts") or ()))
 
     def version_of(self, label: str, **whose: str) -> str | None:
         """What the library says of the date of a passage of its law that this matter has already (CR-19)."""
@@ -262,9 +270,37 @@ def _reading(asked: dict[str, Any]) -> str:
 
 
 def _passage(one: dict[str, Any]) -> str:
-    version = f" ({one['version']})" if one.get("version") else ""
+    version = f" ({one['version']})" if one.get("version") and one.get("shown", IN_FULL) == IN_FULL else ""
     part = "" if one.get("whole", True) else "\n(This is a part of it. Read it exactly for the whole.)"
-    return f"[{one['label']}] {one['points_to']}{version}:\n{one['words']}{part}"
+    return f"[{one['label']}] {one['points_to']}{_persuades(one)}{version}:\n{one['words']}{part}"
+
+
+def _persuades(one: dict[str, Any]) -> str:
+    return ", which only persuades here" if one.get("persuades") else ""
+
+
+def _placed(passages: list[dict[str, Any]]) -> Iterator[str]:
+    """The places of one part of a page of results. Those of one line stand under each other."""
+    for one_line, places in groupby(passages, key=lambda one: one.get("shown") in (ONE_LINE, IN_FRONT)):
+        if one_line:
+            yield "\n".join(f"[{one['label']}] {one['points_to']}{_persuades(one)}: " +
+                            ("in front of you already." if one["shown"] == IN_FRONT else " ".join(one["words"].split())) for one in places)
+        else:
+            yield from map(_passage, places)
+
+
+def _courts(courts: list[dict[str, Any]]) -> Iterator[str]:
+    """Which courts a search went through, and which it did not, with nothing said that code does not know for certain (CR-27)."""
+    for state, said in ((SEARCHED, "Judgments of these courts were searched"), (NONE_OF_THESE_YEARS, "Of the years asked for the library holds no judgment of these courts, only"),
+                        (NOT_HELD, "The library holds no judgment of these courts, so they were not searched"), (FAILED, "These courts could not be searched just now")):
+        if its := [one for one in courts if one["state"] == state]:
+            yield f"{said}: {'; '.join(map(_court, its))}."
+
+
+def _court(one: dict[str, Any]) -> str:
+    years = f", {one['first']} to {one['last']}" if one.get("first") else ""
+    held = f" (held up to {one['held_to']})" if one.get("held_to", one.get("last")) != one.get("last") else ""
+    return one["court"] + years + held + (f" ({one['when']})" if one.get("when") else "")
 
 
 def _found(asked: dict[str, Any], answer: dict[str, Any]) -> str:
@@ -272,9 +308,20 @@ def _found(asked: dict[str, Any], answer: dict[str, Any]) -> str:
         for kind, passages in ((ACTS, answer["acts"]), (JUDGMENTS, answer["judgments"])):
             if asked.get("kind") in (None, kind):
                 failed = any(name.startswith(kind + ",") for name in answer["not_searched"])
-                yield (f"From the {kind}, the nearest first:" if passages else
-                       f"From the {kind}: no usable result, search incomplete." if failed else f"From the {kind}: nothing was found in this search.")
-                yield from map(_passage, passages)
+                if not passages and (failed or (answer.get("page") or 1) == 1):
+                    yield f"From the {kind}: no usable result, search incomplete." if failed else f"From the {kind}: nothing was found in this search."
+                for whose, its in groupby(passages, key=lambda one: one.get("part")):
+                    its = list(its)
+                    yield f"From the {kind}{f' of the {whose}' if whose else ''}{', which only persuade here' if its[0].get('persuades') else ''}, the nearest first:"
+                    yield from _placed(its)
+            if kind == ACTS and answer.get("cited"):
+                yield "Provisions that the judgments found cite:"
+                yield from _placed(answer["cited"])
+        if answer.get("more") is not None:
+            yield (f"More places of this search come with page {answer['page'] + 1}." if answer["more"] else "This search has no more places.")
+        yield from _courts(answer.get("courts") or [])
+        if answer.get("courts") and not asked.get("states"):
+            yield "You named no State of the forum, so its own High Court was not searched."
         if answer["not_searched"]:
             yield f"This could not be searched just now, so what is there is not known: {'; '.join(answer['not_searched'])}."
         for row in answer.get("coverage") or ():

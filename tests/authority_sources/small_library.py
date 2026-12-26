@@ -41,11 +41,19 @@ def _section(act, title, number, text, parts=()):
 
 
 def _judgment(case, name, court, year, paragraphs, citations=(), numbered=True):
+    """Each paragraph has its place, which part of it this is and of how many, and its words; and what it cites, where it cites anything."""
     return [{"case": case, "id": f"{case}_P{at:04}", "blob": {
         "chunk_id": f"{case}_P{at:04}", "case_id": case, "case_name": name, "court": "As the store renamed it", "court_as_filed": court, "year": str(year),
         "own_citations": [{"text": text, "confirmed": sure} for text, sure in citations], "locator": place, "part": part, "parts": of,
-        "numbering": "printed" if numbered else "none", "full_text": words}}
-            for at, (place, part, of, words) in enumerate(paragraphs, 1)]
+        "numbering": "printed" if numbered else "none", "full_text": words, **(cites[0] if cites else {})}}
+            for at, (place, part, of, words, *cites) in enumerate(paragraphs, 1)]
+
+
+def citing(*cases, acts=()):
+    """What a paragraph cites, as the real library keeps it: judgments, held or not, and provisions, each with its Act's title in small letters."""
+    return {"cited_cases": [{"citation": f"({1990 + at}) {at} SCC {at}", "case_ids": [case] if case else []} for at, case in enumerate(cases, 1)],
+            "sections_cited": [{"act_as_written": act.title(), "keys": [act], "named": [], "reference": reference, "state": state, "through": None}
+                               for act, reference, state in acts]}
 
 
 ACTS = {
@@ -75,6 +83,21 @@ JUDGED = [
     ("Telangana HC", _judgment("HC_2004_BALAYYA_VS_STATE", "Balayya vs State", HC, 2004, [
         ("passage 1", 1, 1, "The boundary was in dispute."), ("passage 2", 1, 1, "Section 12 of the Leases Act does not arise.")], numbered=False)),
     ("Telangana HC", _judgment("HC_2005_BALAYYA_VS_STATE", "Balayya vs State", HC, 2005, [("1", 1, 1, "1. This concerns the hire of a mill.")])),
+]
+TG, KA = "High Court for the State of Telangana", "High Court of Karnataka"
+#: The three above, which stay where they are, and beside them judgments of the two High Courts since 2019, which answer one question differently, and one
+#: of a third State's, on a point where all the others are silent.
+OF_MORE_COURTS = [
+    *JUDGED,
+    ("Telangana HC", _judgment("TG_2021_NARSIMLU_VS_KISTAVVA", "Narsimlu vs Kistavva", TG, 2021, [
+        ("1", 1, 1, "1. The tenant had a notice by email."),
+        ("2", 1, 1, "2. A notice that is sent by email ends the lease.", citing("SC_1999_RAMAYYA_VS_SITAMMA", None, acts=[
+            ("leases act 1901", "section 12", "held"), ("leases act 1901", "section 99", "held"), ("rent control act 1960", "section 3", "not_held")]))])),
+    ("Andhra HC", _judgment("AP_2021_POLAYYA_VS_GANGAMMA", "Polayya vs Gangamma", HC, 2021, [
+        ("1", 1, 1, "1. A notice that is sent by email does not end the lease.", citing("SC_1999_RAMAYYA_VS_SITAMMA", acts=[
+            ("periods act 1930", "article 54", "held")]))])),
+    ("Karnataka HC", _judgment("KA_2010_BASAVA_VS_MALLAMMA", "Basava vs Mallamma", KA, 2010, [
+        ("1", 1, 1, "1. The keeper of a godown may hold back the goods until he is paid.", citing("KA_2010_BASAVA_VS_MALLAMMA"))])),
 ]
 
 
@@ -130,12 +153,15 @@ def _the_judgments(_, place, selected=JUDGED):
 KNOWN = [word for same in MEANINGS for word in same] + ["godown", "mill", "tenant", "suit", "court", "held", "the", "of", "appeal", "section"]
 
 
-def invented(how_many, *, folder="Supreme Court", court=SC, seed=1, first_year=1960):
-    """So many judgments of one court, each of a few paragraphs that are made of those words at random, and always the same for the same seed."""
+def invented(how_many, *, folder="Supreme Court", court=SC, seed=1, first_year=1960, years=60, cites=()):
+    """So many judgments of one court, each of a few paragraphs that are made of those words at random, and always the same for the same seed. Every
+    third paragraph or so cites one or two judgments of `cites`."""
     chance, made = random.Random(seed), []
     for at in range(1, how_many + 1):
         paragraphs = [(str(number), 1, 1, f"{number}. " + " ".join(chance.choices(KNOWN, k=chance.randint(4, 30)))) for number in range(1, chance.randint(2, 7))]
-        year = first_year + at % 60
+        if cites:
+            paragraphs = [(*one, *([citing(*chance.choices(cites, k=chance.randint(1, 2)))] if chance.random() < 0.35 else [])) for one in paragraphs]
+        year = first_year + at % years
         made.append((folder, _judgment(f"{folder[:1]}{seed}_{year}_{at:03}", f"Party{at} vs Other{at}", court, year, paragraphs)))
     return made
 

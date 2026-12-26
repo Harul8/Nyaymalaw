@@ -535,6 +535,8 @@ DAYS_LEFT = optional(group(on=required(_DAY, "the day on which the reply was mad
 LAW_AS_OF = optional(many(group(named=required(many(words()), "the Acts, or the collection of judgments"),
                                 version=optional(words(), "what the library says of the date of their text, where it says anything"))),
                      "the date of the text of the held law that the reply rests on")
+#: CR-27: which courts the judgments behind a reply were looked for in, added by code in the same way.
+COURTS_SEARCHED = optional(many(words()), "each court whose judgments NM looked for in the work behind the reply, and what became of it")
 
 _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's matters, the latest first, with what to know before opening it.",
         takes={"account": _account, "with_position": optional(yes_or_no(), "include the current opaque list scope")}, gives={
@@ -573,7 +575,7 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
                                        called=required(words(), "where it points, as it is named to a reader"))),
                             "what a reply of NM's cites, each once"),
              rehearsal=optional(words(), "whose part NM takes in it, where it belongs to a rehearsal (CR-16)"), rehearsed=_REHEARSED,
-             days_left=DAYS_LEFT, law_as_of=LAW_AS_OF)), "the entries, in order"),
+             days_left=DAYS_LEFT, law_as_of=LAW_AS_OF, courts=COURTS_SEARCHED)), "the entries, in order"),
          "progress": required(many(words()), "what NM has said of its work on the latest turn"),
          "turn": required(one_of(*_STATES), "the latest turn's state"),
          "turn_id": _turn,
@@ -664,7 +666,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=18)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=19)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),
@@ -781,6 +783,7 @@ _reply_task = Task("Adds the reply and marks the turn done only if the accepted 
         "law": optional(many(group(label=required(label("P", "J"), "a passage of held law that the reply rests on"),
                                    version=optional(words(), "what the library says of the date of its text"))), "how old that law is (CR-19)"),
         "figures": optional(FIGURES, "how often NM's own checks objected in this work, and what became of it (CR-19)"),
+        "courts": COURTS_SEARCHED,
         "request": _request,
     }, gives={
         "saved": required(one_of("yes", "no"), "no, if the turn was stopped or this worker no longer holds it"),

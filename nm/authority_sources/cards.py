@@ -3,10 +3,14 @@ their purposes, and what their fields mean, are what the model reads. Each grows
 (docs/04_build_plan.md, section 6)."""
 from __future__ import annotations
 
+from nm.authority_sources.courts import STATES
 from nm.shared.cards import Card, Task, group, identifier, label, many, one_of, optional, required, step_name, whole_number, words, yes_or_no, written_as
 
 ACTS, JUDGMENTS = "Acts", "judgments"
-COURTS = ("Supreme Court", "High Court")
+#: How much of a passage a place on a page of results shows.
+IN_FULL, A_FEW_LINES, ONE_LINE, IN_FRONT = "in full", "a few lines", "one line", "in front of the reader already"
+#: What became of a court whose judgments were asked for.
+SEARCHED, NONE_OF_THESE_YEARS, NOT_HELD, FAILED = "searched", "none of these years", "not held", "failed"
 
 _account = required(identifier("user"), "the account")
 _matter = required(identifier("matter"), "the matter")
@@ -15,6 +19,11 @@ _passage = {
     "points_to": required(words(), "where it is from, as it is named to a reader"),
     "words": required(words(), "its words"),
     "version": optional(words(), "for a provision: of what date its text is, and whether it was in force then"),
+}
+_PLACE = {
+    **_passage,
+    "whole": required(yes_or_no(), "whether these are all its words"),
+    "shown": optional(one_of(IN_FULL, A_FEW_LINES, ONE_LINE, IN_FRONT), "how much of it the page shows"),
 }
 SUPPLIED_PASSAGE = {
     **_passage,
@@ -63,8 +72,8 @@ H21 = Card("H21", "Web discovery", "authority sources", "engine",
 
 H19 = Card(
     "H19", "Search the library", "authority sources", "the engine, as a tool",
-    "Find passages in the held library: Acts and rules, and judgments of the Supreme Court and of the High Court of Andhra Pradesh. Ask in "
-    "plain words, as you would ask a librarian, and narrow it where that helps.",
+    "Find passages in the held library: Acts and rules, and judgments. A search for judgments always goes through those of the Supreme Court and, at "
+    "the same time, those of the High Courts of the States you name. Ask in plain words, as you would ask a librarian, and narrow it where that helps.",
     # Admitted documents join it with S16; the date on which the law must be in force, and pointers to later treatment, with S8 and S10.
     {"search": Task("Searches the library's stores by meaning and by words, as they are held.", takes={
         "account": _account, "matter": _matter,
@@ -72,13 +81,29 @@ H19 = Card(
                                 "notice to quit served by email, under a lease requiring notice in writing"),
         "kind": optional(one_of(ACTS, JUDGMENTS), "Only Acts and rules, or only judgments. Null for both."),
         "act": optional(words(), "Only within this Act, by its title. It does not narrow the judgments. Null for every Act."),
-        "court": optional(one_of(*COURTS), "Only this court's judgments. Null for both courts."),
+        "states": optional(many(one_of(*STATES)), "The State of the forum, or each State that it can be, for the judgments of its own High Court, past and "
+                                                  "present. Null while it is not known."),
+        "other_states": optional(many(group(state=required(one_of(*STATES), "The State."), why=required(words(), "The reason."))),
+                                 "Another State, whose High Court only persuades here. Name one only where the courts that bind the forum are silent or divided "
+                                 "on a point that matters, where the other side relies on that court, or where the advocate asks. Null otherwise."),
         "from_year": optional(whole_number(1800, 2100), "Only judgments of this year or later, or null."),
         "to_year": optional(whole_number(1800, 2100), "Only judgments of this year or earlier, or null."),
-        "forum": optional(words(), "The forum in this inquiry, where its local authority matters."),
+        "page": optional(whole_number(1), "A later page of the same search, with all else as you asked it before: 2, then 3. Null for the first."),
+        "has": optional(many(label("P", "J")), "code's own: the passages that the reader has in full in front of it"),
     }, gives={
-        "acts": required(many(group(**_passage, whole=required(yes_or_no(), "whether these are all its words"))), "best first"),
-        "judgments": required(many(group(**_passage, whole=required(yes_or_no(), "whether these are all its words"))), "best first"),
+        "acts": required(many(group(**_PLACE)), "best first"),
+        "cited": optional(many(group(**_PLACE)), "provisions that the judgments found cite, beside those above"),
+        "judgments": required(many(group(**_PLACE, part=optional(words(), "whose judgments this part of the page has"),
+                                         persuades=optional(yes_or_no(), "whether its court only persuades here"))), "part by part, and in each the best first"),
+        "courts": optional(many(group(
+            court=required(words(), "the court, as NM's table of courts names it"),
+            state=required(one_of(SEARCHED, NONE_OF_THESE_YEARS, NOT_HELD, FAILED), "what became of it"),
+            persuades=required(yes_or_no(), "whether it only persuades here"),
+            first=optional(whole_number(), "the first year of what was searched, or of what is held where nothing was"), last=optional(whole_number(), "the last year of it"),
+            held_to=optional(whole_number(), "the last year of what is held"), when=optional(words(), "since when, or until when, it serves the State"))),
+            "each court whose judgments were asked for"),
+        "page": optional(whole_number(1), "which page this is"),
+        "more": optional(yes_or_no(), "whether another page of this search would bring more"),
         "supplied": optional(many(group(**SUPPLIED_PASSAGE)), "separately listed admitted supplied passages"),
         "not_searched": required(many(words()), "what could not be searched, or not in both ways"),
         "library": required(words(), "the library's version"),
@@ -89,7 +114,7 @@ H19 = Card(
         "about": optional(many(words()), "known coverage limitations"),
     })},
     failures=("library.unavailable", "access.not_yours", "store.busy", "store.write_failed", "store.file_damaged"),
-    side_effects="Labels given out are recorded (H23)", bound=5, version=4)
+    side_effects="Labels given out are recorded (H23)", bound=5, version=5)
 
 H20 = Card(
     "H20", "Read exactly", "authority sources", "the engine, as a tool",

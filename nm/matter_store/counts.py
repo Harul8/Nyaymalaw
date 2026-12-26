@@ -1,5 +1,5 @@
 """What NM counts by itself: the days left to each last day, the date of the law's text, and how often each of its own checks objected: H94
-(docs/01_requirements.md, Appendix C, CR-19).
+(docs/01_requirements.md, Appendix C, CR-19). With them stands which courts NM searched for a reply (CR-27).
 
 What stands below a reply is worked out once, on the day that the reply is made, and is kept beside it, since an entry never changes. The figures of
 the checks belong to no matter and to no account, and hold no word of any."""
@@ -18,8 +18,9 @@ from nm.shared.failures import Failure
 from nm.shared.labels import left_out
 from nm.shared.projection import can_name, date_written, dates_in
 
-#: What is kept beside an entry of NM's, by its kind: the days that were left, and what the library says of the date of its law.
-DAYS, LAW = "days left", "law as of"
+#: What is kept beside an entry of NM's, by its kind: the days that were left, what the library says of the date of its law, and which courts its
+#: judgments were looked for in.
+DAYS, LAW, COURTS = "days left", "law as of", "courts searched"
 #: The library names a provision by its Act first, and an Act by its name and year.
 _ACT = re.compile(r"(.*?, \d{4})(?=,|$)")
 JUDGMENTS = "Judgments"
@@ -43,7 +44,7 @@ class Counts(Shared):
         """What stands below an entry of NM's, as it was when that was made. Nothing, for one from before CR-19."""
         kept = {one["kind"]: one["item"] for one in db.execute("SELECT kind,item FROM beside_entry WHERE matter=? AND entry=?", (matter, number))}
         return {field: json.loads(self._unlock(kept[kind], matter, "beside entry", number, kind))
-                for field, kind in (("days_left", DAYS), ("law_as_of", LAW)) if kind in kept}
+                for field, kind in (("days_left", DAYS), ("law_as_of", LAW), ("courts", COURTS)) if kind in kept}
 
     def _count_days_left(self, db: sqlite3.Connection, account: str, matter: str, number: int, words: str) -> None:
         """FR-17: how many days were left, when a reply was made, to each last day that it gives: one that it puts on the board, or that NM has there
@@ -76,6 +77,11 @@ class Counts(Shared):
                 together[version].append(name)
         if together:
             self._keep_beside(db, matter, number, LAW, [{"named": names, **({"version": version} if version else {})} for version, names in together.items()])
+
+    def _name_courts(self, db: sqlite3.Connection, matter: str, number: int, courts: list[str] | None) -> None:
+        """FR-14, FR-123: where the judgments behind a reply were looked for. Nothing, where NM looked for none."""
+        if courts:
+            self._keep_beside(db, matter, number, COURTS, courts)
 
     # ---------------------------------------------------------------------------------------------------- how its own checks did ---
 

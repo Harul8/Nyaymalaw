@@ -201,7 +201,7 @@ class IndependentReader:
         notes = self.store.notes_on_board(account=account, turn=turn)["notes"] if hasattr(self.store, "notes_on_board") else []
         if notes:
             material.append(ON_THE_BOARD + json.dumps(notes, ensure_ascii=False))
-        rounds, inspections, answered_by, opened, told_again = [], [], set(), set(), 0
+        rounds, inspections, answered_by, opened, in_front, told_again = [], [], set(), set(), set(), 0
 
         def save(step, state, **fields):
             return self.store.save_step(**about, step=step, hold=hold, request=identifiers.new("request"),
@@ -266,12 +266,13 @@ class IndependentReader:
                     if not may_start(source_step) or save(source_step, "started")["saved"] != "saved":
                         return None
                     answer = self.tools.use(ask["tool"], ask["given"], **scope, turn=turn, hold=hold, step=source_step,
-                                            expected_revision=revision)
+                                            expected_revision=revision, **({"has": sorted(in_front)} if in_front else {}))
                     if answer.labels:
                         self.store.shown(**scope, turn=turn, step=source_step, labels=list(answer.labels))
                     if save(source_step, "done", produced=recorded(ask["tool"], ask["given"], revision, answer))["saved"] != "saved":
                         return None
                 inspections.append(source_step)
+                in_front |= set(answer.whole)
                 if answer.complete:
                     answered_by.add(ask["tool"])
                     opened |= supplied_opened(ask["tool"], ask["given"], answer.labels)

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from nm.authority_sources import citations
+from nm.authority_sources.courts import COMMON, TABLE
 from nm.authority_sources.parties import BODIES, SHORT, STATES, Party, one_letter, party, sound
 
 _KIND_OF_CASE = (r"(?:civil|criminal|crl?|cri|writ|special|leave|letters|patent|review|transfer|arbitration|original|second|first|regular|misc(?:ellaneous)?"
@@ -29,6 +30,8 @@ _TITLE = re.compile(r"\b(?:smt|sri|shri|shree|kum|dr|mr|mrs|ms|messrs|prof|justi
 #: Those who work in a court, and are a party by it: "Registrar, High Court of A.P.".
 _OF_A_COURT = re.compile(r"\b(?:registrar|judges?|justice|officers?|employees?|staff)[\s(]*$", re.I)
 _OF_ANDHRA = ("andhra pradesh", "telangana", "hyderabad")
+#: The last year in which these had one High Court.
+_IN_COMMON = max(line.years[1] for line in TABLE if line.court == COMMON)
 SUPREME, HIGH = "supreme", "high"
 #: Words that a slip can turn into a stranger's name.
 _COMMON = sorted(word for one in BODIES | {"versus", "others", "another"} | {part for name in STATES.values() for part in name.split()}
@@ -37,9 +40,9 @@ _SOUNDS = {sound(word): word for word in _COMMON}
 
 
 @lru_cache(maxsize=1 << 10)
-def court(said: str) -> str:
-    """Which court some words name: the Supreme Court, or a High Court by its State. The library's High Court has had several names, and is one
-    court here. Nothing, if they name no court."""
+def court(said: str, year: int | None = None) -> str:
+    """Which court some words name: the Supreme Court, or a High Court by its State. The High Court that Telangana and Andhra Pradesh shared has had
+    several names, and is one court here. For a year after it, each of the two has its own. Nothing, if they name no court."""
     text = re.sub(r"\b([a-z])\.\s?(?=[a-z]\b)", r"\1", said.casefold())  # "H.C. of A.P."
     text = " ".join(re.sub(r"hon'?ble|\bthe\b|[^a-z]+", " ", text).split())
     if re.fullmatch(r"(?:sc|(?:supreme|apex) court)(?: of india)?", text):
@@ -49,12 +52,15 @@ def court(said: str) -> str:
         return ""
     # "Of A.P. at Amaravati", but "of Judicature at Madras".
     named, seat = ("".join(re.sub(r"\b(?:of|for|state|judicature)\b", " ", one).split()) for one in f"{where} at ".split(" at ")[:2])
-    return _high_court(named or seat)
+    return _high_court(named or seat, year)
 
 
-def _high_court(where: str) -> str:
+def _high_court(where: str, year: int | None) -> str:
     state = STATES.get(where) or next((whole for one, whole in STATES.items() if len(one) > 2 and one in where), where)
-    return f"{HIGH}, {_OF_ANDHRA[0] if state in _OF_ANDHRA else state}"
+    if state in _OF_ANDHRA:
+        andhra, telangana, _ = _OF_ANDHRA
+        state = andhra if year is None or year <= _IN_COMMON or state == andhra else telangana  # Whose court has its seat at Hyderabad.
+    return f"{HIGH}, {state}"
 
 
 def may_be(one: str, other: str) -> bool:
@@ -62,7 +68,7 @@ def may_be(one: str, other: str) -> bool:
     return one.startswith(other) or other.startswith(one)
 
 
-def court_reported(series: str) -> str:
+def court_reported(series: str, year: int) -> str:
     """The one court whose judgments a series reports, if it reports only one's: "AIR SC", "SCC OnLine AP", "INSC", "TSHC"."""
     if series in ("scc", "scccri", "scr", "scale", "airscw", "insc"):
         return SUPREME
@@ -70,7 +76,7 @@ def court_reported(series: str) -> str:
     if found is None:
         return ""
     where = found[1] or found[2]
-    return SUPREME if where == "sc" else _high_court({"hyd": "hyderabad", "tel": "telangana", "tl": "telangana"}.get(where, where))
+    return SUPREME if where == "sc" else _high_court({"hyd": "hyderabad", "tel": "telangana", "tl": "telangana"}.get(where, where), year)
 
 
 @dataclass(frozen=True)

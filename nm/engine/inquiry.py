@@ -7,6 +7,7 @@ from dataclasses import asdict, replace
 from typing import Any
 
 from nm import records
+from nm.authority_sources.cards import FAILED, NONE_OF_THESE_YEARS, NOT_HELD, SEARCHED
 from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer
 from nm.matter_store.cards import ANSWERED, ASKED_AGAIN, SETTLED
 from nm.paper_reader import put_right, read_by_model
@@ -40,9 +41,9 @@ def recovered(produced: str, tool: str, given: str, revision: int) -> Answer:
         raise Failure("handover.refused", kind="ResearchReceiptMismatch")
     value = saved["answer"]
     value["labels"] = tuple(value["labels"])
-    for part in ("coverage", "versions", "objected"):
+    for part in ("coverage", "versions", "objected", "courts"):
         value[part] = tuple(tuple(row) for row in value.get(part, ()))
-    for part in ("gaps", "passages", "near", "shown"):
+    for part in ("gaps", "passages", "near", "shown", "whole"):
         value[part] = tuple(value.get(part, ()))
     return Answer(**value)
 
@@ -179,7 +180,8 @@ def _scope(tool: str, given: str) -> str:
     try:
         parsed = json.loads(given)
         if isinstance(parsed, dict):
-            fields = ("looking_for", "kind", "act", "court", "from_year", "to_year", "label", "provision", "judgment", "paragraph")
+            fields = ("looking_for", "kind", "act", "states", "from_year", "to_year", "page", "label", "provision", "judgment", "paragraph")
+            parsed |= {"states": ", ".join(map(str, parsed["states"]))} if isinstance(parsed.get("states"), list) else {}
             scope = ", ".join(f"{key.replace('_', ' ')}: {parsed[key]}" for key in fields if isinstance(parsed.get(key), (str, int)))
             if scope:
                 purpose += " (" + scope + ")"
@@ -226,6 +228,22 @@ def _was_offered(given: str, answer: Answer) -> bool:
     asked = _named(given)
     name = set(re.findall(r"\w+", str(asked.get("judgment") or asked.get("act") or "").casefold()))
     return any(name & set(re.findall(r"\w+", one.casefold())) for one in answer.near)
+
+
+#: What the advocate is told of a court whose judgments were not searched (CR-27).
+_NOT_SEARCHED = {FAILED: "the library could not be read", NONE_OF_THESE_YEARS: "NM's library has none of its judgments from the years looked for",
+                 NOT_HELD: "NM's library has none of its judgments"}
+
+
+def _years(runs: list[tuple[int, int]]) -> str:
+    """The years that were searched, where some of them can have been searched more than once."""
+    together: list[list[int]] = []
+    for first, last in sorted(runs):
+        if together and first <= together[-1][1] + 1:
+            together[-1][1] = max(last, together[-1][1])
+        else:
+            together.append([first, last])
+    return " and ".join(f"{first} to {last}" if last > first else str(first) for first, last in together)
 
 
 class Inquiry:
@@ -282,6 +300,23 @@ class Inquiry:
         return (bool(name) and any(may_be(str(name), passage) for found in self.latest.values() for passage in found.passages)
                 or one is not None and any((other.kind, other.number) == (one.kind, one.number)
                                            for found in self.latest.values() for other in map(labels.read, found.labels) if other))
+
+    def courts(self) -> list[str]:
+        """Where judgments were looked for, all searches together, for the advocate to see below the reply (FR-14, FR-123). Code says it, and says
+        of no court that it was searched where it was not."""
+        found: dict[tuple[bool, str], dict[str, Any]] = {}
+        for answer in self.latest.values():
+            for court, state, first, last, when, persuades in answer.courts:
+                kept = found.setdefault((persuades, court + (f" ({when})" if when else "")), {"years": [], "states": set()})
+                kept["states"].add(state)
+                kept["years"] += [(first, last)] if state == SEARCHED else []
+        said = [f"{court}{', whose judgments only persuade here' if persuades else ''}: " + (
+            f"judgments of {_years(one['years'])}" if one["years"] else
+            f"not searched, because {next(why for state, why in _NOT_SEARCHED.items() if state in one['states'])}")
+                for (persuades, court), one in sorted(found.items(), key=lambda one: one[0][0])]
+        if sum(not persuades for persuades, _ in found) == 1:  # The Supreme Court alone.
+            said.insert(1, "The forum's own High Court: not searched, because no State was named for the search")
+        return said
 
     def limits(self, told: bool = False) -> list[str]:
         """The inquiries that were not fully answered. One that was put right is none of them: the reader would ask the reply to account for
