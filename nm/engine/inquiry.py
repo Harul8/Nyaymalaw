@@ -4,12 +4,12 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import asdict, replace
-from typing import Any
+from typing import Any, NamedTuple
 
 from nm import records
 from nm.authority_sources.cards import FAILED, NONE_OF_THESE_YEARS, NOT_HELD, NOT_REACHED, SEARCHED
 from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer
-from nm.matter_store.cards import ANSWERED, ASKED_AGAIN, SETTLED
+from nm.matter_store.cards import ANSWERED, ASKED_AGAIN, PUT_RIGHT, SETTLED
 from nm.paper_reader import put_right, read_by_model
 from nm.shared import labels
 from nm.shared.failures import Failure
@@ -52,13 +52,83 @@ def _as_it_was(value: dict[str, Any]) -> Answer:
     return Answer(**value | {"things": tuple((thing, _as_it_was(one)) for thing, one in value.get("things", ()))})
 
 
-def originals(store, scope: dict[str, str], *, checking: bool = False) -> list[str]:
-    """Every page and part of a recording in the matter, for the lead, or for the independent reader who is `checking` its work."""
+class Papers(NamedTuple):
+    """The advocate's papers as they are given to an AI: the list that leads through them (CR-28), and every page and part of a recording."""
+    listed: list[str]
+    pages: list[str]
+
+    @property
+    def all(self) -> list[str]:
+        return [*self.listed, *self.pages]
+
+    def since(self, before: Papers) -> list[str]:
+        """What says something else than before: all of it, where a page does or a new one has come, and otherwise the list, where that does."""
+        return self.all if self.pages != before.pages else self.listed if self.listed != before.listed else []
+
+
+def papers(store, scope: dict[str, str], *, checking: bool = False) -> Papers:
+    """The papers of a matter, for the lead, or for the independent reader who is `checking` its work."""
     found = store.paper_originals(**scope)
     material = [original(page, checking=checking) for paper in found["papers"] for page in paper["pages"]]
     for gap in found["gaps"]:
         material.append(f"Possible missing material mentioned in [{gap['anchor']}]: {gap['reference']}. Confirm before drawing conclusions.")
-    return material
+    return Papers(the_list(found["listed"]) if found.get("listed") else [], material)
+
+
+def originals(store, scope: dict[str, str], *, checking: bool = False) -> list[str]:
+    return papers(store, scope, checking=checking).all
+
+
+#: What the list says of itself each time that an AI is given it.
+A_GUIDE = ("The list of the papers. It is a guide for finding your way through them, and no evidence. Rest every point on the page itself or on the "
+           "advocate's own message, and never on this list.")
+
+
+def the_list(listed: dict[str, Any]) -> list[str]:
+    """CR-28: the list of the papers, file by file, with what each file holds. Its entries have no labels, so nothing can cite them."""
+    told = []
+    for file in listed["files"]:
+        number = file["file"]
+        size = "a recording" if file.get("recording") else f"{file['pages']} page{'s' if file['pages'] > 1 else ''}"
+        again = ", ".join(f"[M{time['came']}]" + _called(time, " as") for time in file.get("again", ()))
+        rows = [f"File {number}{_called(file, ',')}{', new' if file.get('new') else ''}: {size}, {_pages_of(number, 1, file['pages'])}."
+                + (f" It came with [M{file['came']}]." if "came" in file else "")
+                + (f" The same file came again with {again}, and is given once." if again else "")]
+        for one in listed["papers"]:
+            here = next((part for part in one["places"] if part["file"] == number), None)
+            if here is None:
+                continue
+            if "entry" not in one:
+                whole = (here["first"], here["last"]) == (1, file["pages"])
+                rows.append("- Nothing is said of it yet." if whole else f"- {_pages_of(number, here['first'], here['last'])}: nothing is said of this yet.")
+            elif here is one["places"][0]:
+                rows.append(f"- Entry {one['entry']}, {_from_to(one['places'])}: {one['what']}." + _said_of(one))
+            else:
+                rows.append(f"- {_pages_of(number, here['first'], here['last'])}: part of entry {one['entry']}.")
+        if "unread" in file:
+            rows.append(f"NM could not read {', '.join(f'[D{number}.{page}]' for page in file['unread'])}.")
+        told.append("\n".join(rows))
+    return ["\n\n".join([A_GUIDE, *told])]
+
+
+def _called(one: dict[str, Any], before: str) -> str:
+    return f'{before} "{one["name"]}"' if "name" in one else ""
+
+
+def _pages_of(file: int, first: int, last: int) -> str:
+    return f"[D{file}.{first}]" + (f" to [D{file}.{last}]" if last > first else "")
+
+
+def _from_to(places: list[dict[str, int]]) -> str:
+    """The first and the last page of a paper, which can stand in different files."""
+    first, last = (places[0]["file"], places[0]["first"]), (places[-1]["file"], places[-1]["last"])
+    return f"[D{first[0]}.{first[1]}]" + (f" to [D{last[0]}.{last[1]}]" if last != first else "")
+
+
+def _said_of(one: dict[str, Any]) -> str:
+    return "".join(f" {before} {one[name]}." for name, before in (
+        ("from_whom", "From"), ("to_whom", "To"), ("dated", "Dated"), ("missing", "Mentioned there and not among the papers:")) if name in one) + (
+        f" The advocate put right {', '.join(PUT_RIGHT[name] for name in one['corrected'])}." if "corrected" in one else "")
 
 
 def standing(store, scope: dict[str, str], conversation: dict) -> list[str]:

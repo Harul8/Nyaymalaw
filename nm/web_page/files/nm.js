@@ -831,6 +831,7 @@ function take(news) {
   const begins = !page.legal && Boolean(news.legal);
   page.legal = Boolean(news.legal);
   if (page.legal) showBoard(news.board, news.unreviewed ?? []); else at("board").hidden = true;
+  page.papers?.listed(news.board.papers);
   showBoardColumn();   // at once, because where the page then moves to depends on the width that the board leaves
   if (begins && page.stream) page.papers?.refresh(page.matter);
   page.standingChange = news.standing_change;
@@ -1860,7 +1861,7 @@ function showWorkspace(me,changed) {
     }
     at("words").value="Take it in";
     await send({preventDefault() {}});
-  }, me.papers_live === true, me.paper_evaluation);
+  }, me.papers_live === true, me.paper_evaluation, boardLink);
   at("attach").hidden = !(page.papers && me.papers_live === true);
   // The unverified-email line is no longer shown (the owner's word, 21 December 2026); its words stay in the page for the record.
   at("contact-status").hidden = true;

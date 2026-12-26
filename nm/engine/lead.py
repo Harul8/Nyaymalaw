@@ -22,7 +22,8 @@ from nm.checks import Calculations
 from nm.engine.cards import H15, HAND_IN, NOT_LEGAL_WORK
 from nm.engine.instructions import DRAFT_REVIEWER, LEAD, LEADS, PAGE_LOOK, PAGE_READER, REVIEWER, TRANSCRIBER
 from nm.paper_reader import MODEL_WORDS, compared_page, compared_recording, spelt
-from nm.engine.inquiry import Inquiry, account_kept, entry_named, missed_before, original, originals, questions_stand, recorded, recovered, standing
+from nm.engine.inquiry import (Inquiry, Papers, account_kept, entry_named, missed_before, original, papers, questions_stand, recorded, recovered,
+                               standing)
 from nm.engine.objections import Objections
 from nm.engine.review import IndependentReader
 from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer, Tools
@@ -214,7 +215,7 @@ class _Turn:
         self._versions: set[str] = set()
         self._read_revision = 0
         self._inquiry = Inquiry()
-        self._originals: list[str] = []
+        self._originals = Papers([], [])
         self._folder = None
         self._comparison = None
         self._prior_title = None
@@ -246,7 +247,7 @@ class _Turn:
         #: The last round that the lead no longer sees, because the guidance it was made under has changed since; what the turn began with, by its
         #: last message and how the papers read; and what the advocate has sent since, where the lead has to be given it again.
         self._afresh = 0
-        self._began: tuple[int, list[str]] = (0, [])
+        self._began: tuple[int, Papers] = (0, self._originals)
         self._sent: list[str] = []
         #: The limits of the research that the advocate was told with the parts, and whether the lead keeps an account of the issues (CR-12).
         self._limits_told: set[str] = set()
@@ -269,14 +270,14 @@ class _Turn:
             self._models.update(context["models"])
             self._versions.update(context["versions"])
             conversation=self._store.conversation(**self._whose)
-            self._originals=originals(self._store,self._whose)
+            self._originals=papers(self._store,self._whose)
             selected=set(context["scope"])
             self._opening=[f"Compare only the earlier work {', '.join(context['scope'])} against held edition {context['target']}, earlier {context['prior']}. "
                            "Search the actual issues including potentially decisive law never cited before. No new opinion or draft. "
                            "Hand in a short answer and projection.comparison: changed, actually checked unchanged, or unexamined, reasons and urgency for each earlier work.",
                            *[_as_read("Earlier work" if item["whose"]!="message" else "Actual advocate input",item)
                              for item in conversation["entries"] if item["whose"]=="message" or item["label"] in selected],
-                           *self._originals,*context["material"],MODEL_CONTEXT]
+                           *self._originals.all,*context["material"],MODEL_CONTEXT]
         else:
             new = self._inbox(1)
             self._opening = self._view(new)
@@ -327,10 +328,7 @@ class _Turn:
                 # What it hands in next is another reply, and is checked as one.
                 corrections, lines_asked = 0, False
             if new or reread:
-                current = originals(self._store, self._whose)
-                if current != self._originals:
-                    then.extend(current)
-                    self._originals = current
+                then += self._papers_now()
             if defects:
                 then.append(self._note("These requested references could not be used: " + ", ".join(defects) + ". The individual reasons are above. "
                                        "Correct them together if possible. Exclude those still unresolved and reconsider any conclusions relying on them."))
@@ -432,12 +430,7 @@ class _Turn:
                             # is read at the first step not yet done. Nothing new at a step not yet done is refused, as it always was.
                             if not new and self._store.find_step(**self._about, step=self._step(number + 1))["state"] != "done":
                                 raise Failure("handover.refused")
-                            then = [_as_read("The advocate", entry) for entry in new]
-                            current = originals(self._store, self._whose)
-                            if current != self._originals:
-                                then.extend(current)
-                                self._originals = current
-                            then.append(self._note(HELD_BACK))
+                            then = [*(_as_read("The advocate", entry) for entry in new), *self._papers_now(), self._note(HELD_BACK)]
                             line, corrections, faults = READING_MORE, 0, []
                         elif saved.get("more"):
                             part = self._part(number)
@@ -603,7 +596,7 @@ class _Turn:
         if not looked_now:
             return _Looked()
         now = pages()
-        self._originals = originals(self._store, self._whose)
+        self._originals = self._originals._replace(pages=papers(self._store, self._whose).pages)
         differs = [anchor for anchor in looked_now if now[anchor].get("prior_readings") or now[anchor].get("alternatives")]
         # A date or a number written by hand is worth its own word, however sure the look was of it.
         told = [original(now[anchor]) for anchor in looked_now
@@ -744,10 +737,17 @@ class _Turn:
 
     def _sent_since(self) -> list[str]:
         """What the advocate has sent since the turn began, as far as the lead has read it, and the papers, where they read differently now."""
-        last, papers = self._began
+        last, before = self._began
         sent = [entry for entry in self._store.conversation(**self._whose)["entries"]
                 if entry["whose"] == "message" and last < labels.read(entry["label"]).number <= self._read_revision]
-        return [*(_as_read("The advocate", entry) for entry in sent), *(self._originals if self._originals != papers else [])]
+        # The list goes as it is now: what the lead said for it itself went with the rounds.
+        now = self._originals._replace(listed=papers(self._store, self._whose).listed)
+        return [*(_as_read("The advocate", entry) for entry in sent), *now.since(before)]
+
+    def _papers_now(self) -> list[str]:
+        """What has changed in the papers, or in their list alone, since the lead was given them last."""
+        before, self._originals = self._originals, papers(self._store, self._whose)
+        return self._originals.since(before)
 
     def _folder_changed(self) -> bool:
         """Whether the advocate has changed their personal folder since the lead was given its items for this round. The store holds back a reply
@@ -813,16 +813,18 @@ class _Turn:
         """One use of a tool, and what it answered; or None, if it may not start."""
         step = identifiers.step_name(self._turn, "library", number, place)
         saved = self._store.find_step(**self._about, step=step)
+        # The list of the papers only leads to a page (CR-28): its original is looked at again when something is rested on it, and not before.
+        relied_on = "" if tool == "list_papers" else given
         if saved["state"] == "done":
             answer = recovered(saved["produced"], tool, given, self._read_revision)
             self._remember(tool, given, answer)
-            self._looked |= _pages(given)
+            self._looked |= _pages(relied_on)
             if answer.status == HANDED_BACK:
-                self._reworded |= _pages(given)
+                self._reworded |= _pages(relied_on)
             return answer
         if not self._may_start(step):
             return None
-        looked = self._look_again(given)
+        looked = self._look_again(relied_on)
         if looked is None:
             return None
         self._reworded |= looked.reworded
@@ -833,7 +835,7 @@ class _Turn:
             try:
                 answer = self._inquiry.stopped(tool, given, self._read_revision)
                 if answer is None:
-                    answer = FROM_OLD_WORDS if self._reworded & _pages(given) else self._answered(number, place, tool, given, looked)
+                    answer = FROM_OLD_WORDS if self._reworded & _pages(relied_on) else self._answered(number, place, tool, given, looked)
                 if looked.told:
                     answer = replace(answer, words="\n\n".join([*looked.told, answer.words]))
                 if not self._holds_turn():
@@ -900,7 +902,7 @@ class _Turn:
         before = [_as_read(_historical(entry), entry, stands.get(entry["label"], "still awaiting the advocate")
                            if entry["whose"] == "question" and not entry.get("rehearsal") else "")
                   + _left_open(entry) for entry in prior]
-        self._originals = originals(self._store, self._whose)
+        self._originals = papers(self._store, self._whose)
         self._began = labels.read(new[-1]["label"]).number if new else self._read_revision, self._originals
         self._prior_title = self._title()
         title = [f"Earlier checked matter title for current reconsideration: {self._prior_title}"] if self._prior_title else []
@@ -910,7 +912,7 @@ class _Turn:
         account = account_kept(kept)
         self._keeps_account = bool(account)
         self._tried_before = [words for one in kept.get("not_found", ()) for words in one["tried"]]
-        return [*before, *(_as_read("The advocate", entry) for entry in new), *self._originals, *title,
+        return [*before, *(_as_read("The advocate", entry) for entry in new), *self._originals.all, *title,
                 *standing(self._store, self._whose, conversation), *account, *missed_before(kept), MODEL_CONTEXT]
 
     def _only_conversation(self, fields: dict[str, Any]) -> bool:
@@ -1070,7 +1072,7 @@ class _Turn:
             return json.loads(saved["produced"])
         words, board = fields["reply"], fields.get("projection")
         # A question of NM's own can well rest on nothing.
-        found = self._look_over(words, board, fields.get("lines")) | {"unsourced": bool(self._originals) and fields["form"] != "question" and not any(
+        found = self._look_over(words, board, fields.get("lines")) | {"unsourced": bool(self._originals.pages) and fields["form"] != "question" and not any(
             one.cites for text in (words, projection_text(board or {})) for one in labels.cited_in(text))}
         return found if self._observe_step(step, state="done", produced=json.dumps(found, ensure_ascii=False))["saved"] == "saved" else None
 

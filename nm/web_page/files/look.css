@@ -25,6 +25,15 @@
 .folder-panel button { margin-right: .45rem; margin-top: .35rem; }
 #papers blockquote { margin: 0 0 1rem; padding-left: 1rem; }
 #papers input, #papers button { max-width: 100%; display: block; margin: .6rem 0; }
+#paper-list { margin: 0 0 1.2rem; padding: 0; list-style: none; }
+#paper-list li { padding: .7rem 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+#paper-list p { margin: 0; }
+#paper-list .paper-lacks { color: var(--amber); }
+#paper-list .text-button { display: inline; margin: 0; }
+#paper-list p .text-button { min-height: 0; padding: 0; font: inherit; }
+#paper-list label { display: block; margin: .5rem 0; font-weight: 600; }
+#paper-list input { width: 100%; margin: .2rem 0 0; min-height: 44px; padding: .45rem .7rem; border: 1px solid #8D8670; border-radius: 8px; font: inherit; font-weight: 400; }
+#paper-list form button { display: inline-flex; margin: .3rem 1rem .3rem 0; }
 #paper-pages img { display: block; max-width: 100%; height: auto; }
 #paper-pages pre, #reading-original pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 #papers h2 { margin: 0; color: var(--blue-deep); font: 600 1.4rem var(--serif); }

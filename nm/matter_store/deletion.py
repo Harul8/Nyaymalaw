@@ -276,7 +276,7 @@ class Deletion(Shared):
         # Fixed table order respects the existing child foreign-key constraints
         # and the immutable-entry trigger (the parent is already deleted).
         for table in ("later_reading", "question_standing", "beside_entry",
-                      "objections_acknowledged", "board_pending", "issue_account", "review_assessment", "browser_view", "paper_intake", "shown", "progress", "inbox", "checked_answer",
+                      "objections_acknowledged", "board_pending", "issue_account", "paper_list", "review_assessment", "browser_view", "paper_intake", "shown", "progress", "inbox", "checked_answer",
                       "reply", "step", "dispute", "passage", "recovery_revision", "entry", "turn"):
             db.execute(f"DELETE FROM {table} WHERE matter=?", (matter,))
         db.execute("DELETE FROM matter WHERE id=? AND account=? AND state='deleted'", (matter, account))

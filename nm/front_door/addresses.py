@@ -24,6 +24,7 @@ from nm.front_door.door import Door
 from nm.front_door.presentation import CONTEXT, DOCUMENT
 from nm.front_door.email_access import SignedIn
 from nm.front_door.words import NOT_TAKEN, not_taken, papers_taken, told
+from nm.matter_store.cards import PUT_RIGHT
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.web_page import WORKSPACE
@@ -784,6 +785,32 @@ def routes(door: Door, stopping: threading.Event) -> APIRouter:
             door.verify_read(session,dict(account=account,matter=matter,browser=scoped["browser"],view=scoped["view"]))
             return door.acknowledge(account=account,matter=matter,number=number,**scoped)
         return await run_sync(lambda: answer(request,"H2 acknowledge",5,apply,change=True,need="new"))
+
+    @router.post("/api/matters/{matter}/papers/{entry}")
+    async def correct_paper(request: Request, matter: str, entry: int) -> Response:
+        """CR-28: the advocate puts right what the list says of a paper."""
+        if request.headers.get("content-type", "").split(";",1)[0] != "application/json":
+            return Response(status_code=415)
+        raw = bytearray()
+        async for part in request.stream():
+            if len(raw)+len(part)>8192:
+                return Response(status_code=413)
+            raw.extend(part)
+        def apply(account):
+            try:
+                given = json.loads(raw,object_pairs_hook=_unique_fields)
+                if not isinstance(given,dict) or not {"version","view"}<given.keys()<={"version","view",*PUT_RIGHT}:
+                    raise ValueError
+                for value in given.values():
+                    if isinstance(value,str):
+                        value.encode("utf-8")
+            except (ValueError,UnicodeError,RecursionError):
+                raise Failure("handover.refused") from None
+            session = request.cookies[SESSION]
+            scoped = door.view_fields(session,given)
+            door.verify_read(session,dict(account=account,matter=matter,browser=scoped["browser"],view=scoped["view"]))
+            return door.correct_paper(account=account,matter=matter,entry=entry,**scoped)
+        return await run_sync(lambda: answer(request,"H2 correct_paper",5,apply,change=True,need="new"))
 
     @router.get("/api/matters/{matter}/feedback/source")
     def feedback_source(request: Request, matter: str, entry: str) -> Response:

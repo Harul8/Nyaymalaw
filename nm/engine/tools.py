@@ -17,7 +17,7 @@ from nm.authority_sources.cards import (ACTS, BY_NAMES, FAILED, H19, H20, H22, H
                                         NOT_REACHED, ONE_LINE, REFUSED, SEARCHED, each_thing)
 from nm.checks.cards import H50
 from nm.engine.cards import H96
-from nm.matter_store.cards import H45, H90, H91, H92
+from nm.matter_store.cards import H45, H90, H91, H92, H97
 from nm.shared import labels
 from nm.shared.cards import Card, first_problem, schema_of
 from nm.shared.failures import Failure
@@ -118,13 +118,17 @@ class Tools:
             # CR-12: only the lead writes in the account of the issues.
             self._all["keep_account"] = Tool("keep_account", H92, "keep_account", H92.uses("keep_account", translations.keep_account),
                                              lambda _: "Noting where each issue stands", _accounted, H92.tasks["keep_account"].does)
+        if translations is not None and hasattr(translations, "list_papers"):
+            # CR-28: what the files hold, which only the lead says. It is offered always, so that the beginning of each of its calls stays the same.
+            self._all["list_papers"] = Tool("list_papers", H97, "list_papers", H97.uses("list_papers", translations.list_papers),
+                                            lambda _: "Listing the papers", _in_the_list, H97.tasks["list_papers"].does)
         self.offered = [one.offered for one in self._all.values()]
         # What is shown, asked, noted or put on the board belongs to the advocate's own work. A comparison after the library has changed says
         # only what has changed (FR-83).
-        self.compare_offered = [one.offered for one in self._all.values() if one.card not in (H90, H91, H92)]
+        self.compare_offered = [one.offered for one in self._all.values() if one.card not in (H90, H91, H92, H97)]
         # A later reading (CR-17) goes by the matter as it stood, so it changes nothing that the advocate's next message may be working with.
-        self.later_offered = [one.offered for one in self._all.values() if one.card not in (H45, H90, H91, H92)]
-        self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45, H90, H91, H92)]
+        self.later_offered = [one.offered for one in self._all.values() if one.card not in (H45, H90, H91, H92, H97)]
+        self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45, H90, H91, H92, H97)]
         # CR-24: only a reader that comes to the response after its own list has this one, beside all that a reader has. Code tells it by what the response
         # rests on, which goes with every request of such a reader.
         self._list = Tool(THE_LIST, H96, "look_for", H96.uses("look_for", H96.provides("look_for", partial(_look_for, self._all["search_the_library"].do))),
@@ -198,7 +202,7 @@ class Tools:
                 return Answer("Nothing was shown, because the advocate has written since. Read that first, and then show or ask what still fits.",
                               status=PUT_OFF)
             return Answer(one.told(asked, answer), (), True, "complete", shown=tuple(answer["shown"]))
-        if one.card is H92:
+        if one.card in (H92, H97):
             return Answer(one.told(asked, answer), (), True, "complete") if answer["saved"] == "yes" else Answer("Nothing was kept.", status=PUT_OFF)
         if one.card is H50:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
@@ -321,6 +325,13 @@ def _accounted(_: dict[str, Any], answer: dict[str, Any]) -> str:
     kept = list(dict.fromkeys(answer["kept"]))
     return "\n".join([f"Kept as {'entry' if len(kept) == 1 else 'entries'} {_and([str(one) for one in kept])}." if kept else "Nothing was kept.", *answer["left_out"],
                       *(f"Look at entry {one['entry']} again: {'; '.join(one['why'])}." for one in answer["look_again"])])
+
+
+def _in_the_list(_: dict[str, Any], answer: dict[str, Any]) -> str:
+    kept, gone = ([str(one) for one in dict.fromkeys(answer[name])] for name in ("kept", "gone"))
+    return "\n".join([*([f"The list has {'it as entry' if len(kept) == 1 else 'them as entries'} {_and(kept)}."] if kept else []),
+                      *([f"{'Entry' if len(gone) == 1 else 'Entries'} {_and(gone)} {'is' if len(gone) == 1 else 'are'} out of the list now."] if gone else []),
+                      *([] if kept or gone else ["Nothing in the list was changed."]), *answer["left_out"]])
 
 
 def _and(them: list[str]) -> str:

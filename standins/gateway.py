@@ -76,6 +76,13 @@ def second_look(call: dict[str, Any]) -> bool:
     return bool(then) and then[0].startswith("This is your second look")
 
 
+def _listed(call: dict[str, Any]) -> list:
+    """CR-28: each file that the list says nothing of yet, listed as what it is to the stand-in: a paper that no AI has read."""
+    ends = re.findall(r"(?m)^File [1-9][0-9]*[^\n]*?: (?:[0-9]+ pages?|a recording), \[(D[0-9.]+)\](?: to \[(D[0-9.]+)\])?\.[^\n]*\n"
+                      r"- Nothing is said of it yet\.$", "\n".join(call["material"]))
+    return [("list_papers", {"papers": [{"what": "A paper that no AI has read", "first": first, "last": last or None} for first, last in ends]})] if ends else []
+
+
 def pretend(call: dict[str, Any]) -> str | list:
     """What the stand-in answers on the screen, while NM is being built. It looks in the library's stand-in first, opens the judgment, and quotes it."""
     comparison=next((words for words in call["material"] if words.startswith("Compare only the earlier work ")),None)
@@ -92,7 +99,8 @@ def pretend(call: dict[str, Any]) -> str | list:
     words = said.partition("\n")[2].strip()
     if not call.get("rounds"):
         return asks(("search_the_library", {"looking_for": "a notice ending a lease, sent by email", "kind": None, "act": None, "court": None,
-                                           "from_year": None, "to_year": None}), ("read_exactly", {"judgment": "K. Ramayya vs Sitamma", "whole": True}))
+                                           "from_year": None, "to_year": None}), ("read_exactly", {"judgment": "K. Ramayya vs Sitamma", "whole": True}),
+                    *_listed(call))
     return hand_in("No AI model has read your message. This reply comes from a stand-in, so that the way a message travels through NM can be "
                    "seen while NM is being built. **The law below is invented.**\n\n## What an answer looks like\n\n"
                    '- A notice ending a lease "must be in writing" [P1].\n- An email will do: the Court held "that a notice sent by email is a notice in '

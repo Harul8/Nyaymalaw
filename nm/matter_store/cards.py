@@ -72,7 +72,9 @@ _scope = {"account": _account, "request": _request,
 _bound = {**_scope, "paper": _paper}
 _set_scope = {key: value for key, value in _scope.items() if key not in ("length", "digest")}
 _set_root = {**_set_scope, "root": _paper}
-_manifest = required(many(group(length=_scope["length"], digest=_scope["digest"])), "ordered selected original byte manifests")
+#: CR-28: it can name a client, so it is locked as the paper itself is.
+_file_name = optional(words(), "what the file is called on the advocate's computer")
+_manifest = required(many(group(length=_scope["length"], digest=_scope["digest"], name=_file_name)), "ordered selected original byte manifests")
 _staged = {"paper": _paper, "state": required(one_of("started", "received", "cleared", "cancelled", "infected"), "disposition")}
 PAPER_COMMANDS = {
     "paper_wait": Task("Retain a cleared set in an existing matter without reading or starting work.",
@@ -91,7 +93,7 @@ PAPER_COMMANDS = {
                                "entry": optional(label("M"), "saved message if accepted"),
                                "matter": optional(identifier("matter"), "saved matter if accepted"),
                                "turn": optional(identifier("turn"), "queued work if accepted")}),
-    "paper_start": Task("Reserve quarantine without starting work.", _scope, _staged),
+    "paper_start": Task("Reserve quarantine without starting work.", {**_scope, "name": _file_name}, _staged),
     "paper_part": Task("Append exactly one ordered chunk.", {**_bound,
         "position": required(whole_number(0, 31), "zero-based part index"),
         "chunk": required(words(), "base64 bytes")}, _staged),
@@ -146,6 +148,30 @@ PAPER_PAGES = Task("Open the original cleared evaluator pages.", {"account": _ac
                     "gaps": required(many(group(anchor=required(label("D"), "where mentioned"),
                         reference=required(words(), "possible missing reference"))), "suspected gaps to confirm"),"waiting":optional(whole_number(),"cleared papers awaiting an instruction")})
 PAPER_FAILURES = ("upload.unchecked", "upload.malware", "paper.kind_not_read", "paper.unreadable_now")
+# CR-28: the list goes by paper and not by file, because one file often holds several. How many pages a file has, what it is called and when it came is
+# known to code; what stands in it the lead says, or the advocate. No entry has a label, so nothing can cite it.
+#: What the list says of a paper that the advocate can put right.
+PUT_RIGHT = {"what": "what it is", "from_whom": "whom it is from", "to_whom": "whom it is to", "dated": "its date"}
+_SAYS = {name: optional(words(), means) for name, means in PUT_RIGHT.items()}
+PAPERS_LISTED = group(
+    files=required(many(group(
+        file=required(whole_number(1), "its number, as the labels of its pages have it"),
+        name=optional(words(), "what it is called on the advocate's computer; none where it came before NM kept that"),
+        pages=required(whole_number(1), "how many pages, or parts of a recording, it has"),
+        recording=optional(yes_or_no(), "whether it is a recording"),
+        came=optional(whole_number(1), "the number of the message that it came with"),
+        again=optional(many(group(came=required(whole_number(1), "the number of the message"),
+                                  name=optional(words(), "what it was called then, where that is another name"))),
+                       "each time that the same file came again, the same to the last byte"),
+        unread=optional(many(whole_number(1)), "its pages that could not be read"),
+        new=optional(yes_or_no(), "whether it came with the advocate's newest message"))), "the files, in their order"),
+    papers=required(many(group(
+        entry=optional(whole_number(1), "its number in the list; none for pages of which nothing has been said yet"),
+        places=required(many(group(file=required(whole_number(1), "the file"), first=required(whole_number(1), "its first page there"),
+                                   last=required(whole_number(1), "its last page there"))), "where it stands"),
+        **_SAYS, missing=optional(words(), "what it mentions that is not among the papers"),
+        corrected=optional(many(one_of(*PUT_RIGHT)), "what the advocate put right, which stays as they wrote it"),
+        new=optional(yes_or_no(), "whether any of it came with the advocate's newest message"))), "the papers, in the order of their pages"))
 
 _send_task = Task("Saves the message, and either adds it to the matter's open turn or puts a new turn in line.", takes={
         "account": _account,
@@ -413,7 +439,8 @@ H44 = Card(
     "H44", "Read the matter", "matter store", "the engine, code's checks and export",
     "Give the parts that work on a matter what they need to read.",
     # Papers and their pages come with S35; the research ledger with S10; exports with S22.
-    {"paper_originals": Task(PAPER_PAGES.does, {**PAPER_PAGES.takes, "stood": _stood}, PAPER_PAGES.gives),
+    {"paper_originals": Task(PAPER_PAGES.does, {**PAPER_PAGES.takes, "stood": _stood},
+                             {**PAPER_PAGES.gives, "listed": optional(PAPERS_LISTED, "the list of the papers, a guide and no evidence (CR-28)")}),
      "conversation": Task("Every entry, in order.", takes={"account": _account, "matter": _matter, "stood": _stood,
                                                            "without": optional(label("M"), "one of NM's entries that is itself being read")}, gives={
         "entries": required(many(group(
@@ -472,7 +499,7 @@ H44 = Card(
              standing=optional(words(), "where it now stands"),
              priority=optional(whole_number(1), "checked priority"),
              reply=optional(label("M"), "the reply that said so"))), "the disputes")})},
-    failures=ALWAYS, side_effects="None", bound=1, version=11)
+    failures=ALWAYS, side_effects="None", bound=1, version=12)
 
 _STATES = ("waiting", "running", "paused", "stopped", "done")
 _a_turn = {
@@ -589,7 +616,7 @@ _H7_TASKS = {"paper_pages": PAPER_PAGES, "list": Task("Each of the account's mat
          "turn": required(one_of(*_STATES), "the latest turn's state"),
          "turn_id": _turn,
          "standing_change": optional(whole_number(1), "non-content comparison cursor"),
-         "board_steps": optional(whole_number(1), "how many entries the lead has put on the board (DR-047)"),
+         "board_steps": optional(whole_number(1), "how many entries the lead has put on the board (DR-047), and versions in the list of the papers (CR-28)"),
          "unreviewed": optional(many(whole_number(1)), "what NM showed or asked while it worked, by its place, that no reviewed reply has followed "
                                                        "yet (CR-07, CR-08), and what it showed before its reading that has not been read since (CR-17)"),
          "reading_later": optional(yes_or_no(), "whether that turn is the later reading of what the advocate has already (CR-17)"),
@@ -610,7 +637,8 @@ PAPERS_READ = r"(?:Reading your papers|Checking your papers against the original
 SAFE_PROGRESS = ("Reading what you wrote", "Reading what you have added", "Searching the law", "Reading the law",
                  "Reading the judgment", "Reading more around a passage it found", "Checking the calculation",
                  "Putting right what NM's own checks found in the reply", "Checking the reply independently", "Updating the matter board",
-                 "Setting out what it has understood", "Putting questions to you", "Noting where each issue stands", "Going on with the work", "NM is at work")
+                 "Setting out what it has understood", "Putting questions to you", "Noting where each issue stands", "Listing the papers",
+                 "Going on with the work", "NM is at work")
 #: One safe progress line: a fixed one, or how far NM has read the papers (DR-046). The front door checks the same.
 SAFE_LINE = either(one_of(*SAFE_PROGRESS), written_as("how far NM has read the papers", PAPERS_READ))
 READ_STATUS = {name: field for name, field in _H7_TASKS["open"].gives.items() if name not in ("name", "entries", "progress", "findings")} | {
@@ -652,6 +680,7 @@ BOARD = group(
                              earlier=required(yes_or_no(), "later input has arrived"))), "saved prepared work"),
     gaps=PAPER_PAGES.gives["gaps"],
     papers_held=required(yes_or_no(), "whether original documentary coverage is unavailable"),
+    papers=optional(PAPERS_LISTED, "the list of the papers (CR-28)"),
     missing_revision=optional(whole_number(1), "acknowledged text revision missing after recovery"),
     in_steps=optional(many(group(kind=required(words(), "party, paper, date, amount, fact, dispute or last day"),
                                  words=required(words(), "the entry"),
@@ -675,7 +704,7 @@ H7 = Card(
           {**_H7_TASKS["passage"].takes, **BOUND_VIEW_FIELDS},
           {**_H7_TASKS["passage"].gives, "original": optional(PAPER_PAGE, "exact original page or recording")}),
      "paper_pages_in_view": Task("Open the cleared evaluator papers in the current scope.", READ_SCOPE, PAPER_PAGES.gives)},
-    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=20)
+    failures=ALWAYS + PAPER_FAILURES, side_effects="None; following does not acknowledge work", bound=1, version=21)
 
 _text_position = {
     "revision": required(whole_number(1), "acknowledged advocate input revision"),
@@ -1268,4 +1297,35 @@ H94 = Card(
                "figures": required(FIGURES, "by check, those it was certain of first")})},
     failures=ALWAYS, side_effects="None", bound=1, version=2)
 
-ALL = (H94,H93,H92,H91,H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)
+# CR-28 (the owner's word, 25 December 2026): the lead says which papers the files hold while it works, and the advocate can put that right.
+H97 = Card(
+    "H97", "The list of the papers", "matter store", "the lead, as a tool, and the front door",
+    "Keep what the advocate's files hold, paper by paper. NM finds its way by it, and rests no point on it.",
+    {"list_papers": Task(
+        "When papers have come, say which papers the files hold. One file often holds several, and one paper can run over several files. Give each with its "
+        "pages, what it is, from whom and to whom, its date as it stands on it, and what it mentions that is not among the papers. Do this beside your other "
+        "requests, so that no work waits for it, and give only what is new or has changed. The advocate sees the list above the pages and can put it right: "
+        "what they wrote there stays. The list leads you and them to the right page. It is no evidence, so cite the page itself.",
+        takes={"account": _account, "turn": _turn, "hold": _hold, "step": _step, "expected_revision": _AT_WORK["expected_revision"],
+               "papers": required(many(group(
+                   entry=optional(whole_number(1), "the number of the entry that this corrects. Null for a paper that the list does not have yet"),
+                   first=required(words(), "the label of its first page, such as D1.1"),
+                   last=optional(words(), "the label of its last page. Null where it has one page"),
+                   what=required(words(), "what it is, in a few words, such as a legal notice, a lease deed or a receipt for rent"),
+                   from_whom=optional(words(), "whom it is from. Null where it does not say"),
+                   to_whom=optional(words(), "whom it is to. Null where it does not say"),
+                   dated=optional(words(), "its own date, as it stands on it. Null where it has none, or none that can be read"),
+                   missing=optional(words(), "what it mentions that is not among the papers, such as an annexure. Null for nothing"),
+                   dropped=optional(yes_or_no(), "true where this entry is to go, because its pages are listed in another way now"))),
+                   "the papers to add or correct")},
+        gives={"saved": required(one_of("yes", "no"), "no, where nothing was kept"),
+               "kept": optional(many(whole_number(1)), "the numbers under which they stand in the list, in their order"),
+               "gone": optional(many(whole_number(1)), "the numbers that are out of the list now"),
+               "left_out": optional(many(words()), "what could not be kept as it was given, and what became of it")}),
+     "correct_paper": Task("Put right what the list says of one paper, as the advocate writes it. Words left empty say that nothing stands there.",
+        takes={"account": _account, "matter": _matter, **BOUND_VIEW_FIELDS, "entry": required(whole_number(1), "its number in the list"),
+               **_SAYS, "request": _request},
+        gives={"corrected": required(one_of("yes"), "recorded")})},
+    failures=ALWAYS, side_effects="A version of what the list says of a paper", bound=1)
+
+ALL = (H97,H94,H93,H92,H91,H90,H66,H67,H88,H89,H8, H13, H3, H7, H16, H23, H26, H27, H28, H38, H42, H43, H44, H45, H47, H48, H63, H64, H68, H82, H86)

@@ -230,4 +230,12 @@ SHOWN_FIRST_TABLES = (
        day TEXT NOT NULL, named TEXT NOT NULL, outcome TEXT NOT NULL, times INTEGER NOT NULL,
        PRIMARY KEY (day, named, outcome)) STRICT""",
 )
-SHAPE = Shape("matters", 17, ISSUE_ACCOUNT_SHAPE.tables + ";\n".join(SHOWN_FIRST_TABLES) + ";\n")
+SHOWN_FIRST_SHAPE = Shape("matters", 17, ISSUE_ACCOUNT_SHAPE.tables + ";\n".join(SHOWN_FIRST_TABLES) + ";\n")
+#: CR-28: what the lead says that the files hold, paper by paper, and what the advocate put right in it, which is of no turn. A corrected entry is a
+#: new version, and the earlier one stays. What a file is called is kept with the file itself.
+PAPER_LIST_TABLES = (
+    """CREATE TABLE paper_list (
+       matter TEXT NOT NULL REFERENCES matter, number INTEGER NOT NULL, version INTEGER NOT NULL, turn TEXT REFERENCES turn,
+       item BLOB NOT NULL, at TEXT NOT NULL, stamp TEXT NOT NULL, PRIMARY KEY (matter, number, version)) STRICT""",
+)
+SHAPE = Shape("matters", 18, SHOWN_FIRST_SHAPE.tables + ";\n".join(PAPER_LIST_TABLES) + ";\n")

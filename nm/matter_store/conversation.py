@@ -36,8 +36,8 @@ GOES_ON = "goes on"
 #: What a reply can change on the matter board.
 ON_THE_BOARD = ("issues", "resolutions", "open_questions", "last_days", "stage", "urgent", "next", "missing", "comparison")
 #: Steps that only the store itself saves, each with the change that it stands for: a reading assigned, what the advocate was shown, and what
-#: was noted in the account of the issues.
-STORES_OWN = ("review-assignment", "shown", "account")
+#: was noted in the account of the issues, or in the list of the papers.
+STORES_OWN = ("review-assignment", "shown", "account", "papers")
 
 
 class Conversation(Turns):
