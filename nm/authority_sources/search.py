@@ -304,13 +304,22 @@ class Searching:
             opened = [one for kind in (ACTS, JUDGMENTS) for one in self._opened(
                 kind, [(at, place) for at, (its, _, _) in enumerate(rows) if its == kind for place in wanted[at]], asked, meaning, found)]
             given = self._given(account, matter, [passage for _, passage, _ in opened])
+            cited = self._cited([passage.document for _, passage, _ in opened if passage.kind == "J"]) if self.page.cited_by else {}
             wanted = [[] for _ in rows]
-            for (at, _, words), one in zip(opened, given, strict=True):
-                shown[at].append((one, words, one["label"] in has))
+            for (at, passage, words), one in zip(opened, given, strict=True):
+                shown[at].append((one | cited.get(passage.document, {}), words, one["label"] in has))
                 if one["label"] in has:
                     wanted[at] += rows[at][1][after[at]:after[at] + 1]
                     after[at] += 1
         return shown
+
+    def _cited(self, cases: Iterable[str]) -> dict[str, dict[str, Any]]:
+        """How many held judgments cite each of these, and the year of the latest. The page does without it, where the library cannot say."""
+        try:
+            return {case: {"cited_by": count, "cited_last": last} for case in cases for count, last in [self._held(JUDGMENTS).cited_by(case)]}
+        except _AMISS as failure:
+            records.record_failure(failure, part=PART)
+            return {}
 
     def _opened(self, kind: str, places: list[tuple[int, Place]], asked: Asked, meaning: Callable[[], Any], found: Order) -> list[tuple[int, Passage, str]]:
         """Some places as the library has them, each with its row and with the words that were found. What cannot be opened is said, and left out."""

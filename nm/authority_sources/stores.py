@@ -24,10 +24,11 @@ from typing import Any
 
 from nm import records
 from nm.authority_sources.case_names import Found, Held, Names
-from nm.authority_sources.courts import court_of
+from nm.authority_sources.courts import SUPREME, court_of
 from nm.authority_sources.meaning import MODEL
 from nm.authority_sources.nearest import Nearest, card
 from nm.authority_sources.names import provision_for_a_reader
+from nm.authority_sources.parties import Naming, known_by
 from nm.shared.database import HeldFile
 from nm.shared.failures import Failure
 
@@ -346,7 +347,7 @@ class Judgments(Store):
         return SimpleNamespace(
             numbers={case: at for at, case in enumerate(self._cases)}, sizes=np.array([len(places) for places, _, _ in self._cases.values()]),
             years=np.array([year for _, year in named]), courts={court: whose == court for court in set(gave.values()) if court},
-            unknown=sorted({filed for (filed, _), court in gave.items() if court is None}))
+            unknown=sorted({filed for (filed, _), court in gave.items() if court is None}), called=np.array([gave[one] or one[0] for one in named]))
 
     def of(self, court: str | None, years: tuple[int, int], hidden: Iterable[str] = ()) -> Any:
         """Which judgments are of this court, or of any, and of these years: yes or no for each, in the store's own order."""
@@ -377,8 +378,73 @@ class Judgments(Store):
         """The names that the library files judgments under and that no court is known by."""
         return self._open_once("shelves", self._shelves).unknown
 
+    def courts_of(self, those: Any) -> list[tuple[str, int, int]]:
+        """Each court that gave some of these judgments, the Supreme Court first, with the first and the last year of them. One that no court is known by
+        has the name that the library files it under."""
+        shelves = self._open_once("shelves", self._shelves)
+        found = [(str(court), *map(int, (years.min(), years.max()))) for court in sorted(set(shelves.called[those]))
+                 for years in [shelves.years[those & (shelves.called == court)]]]
+        return sorted(found, key=lambda one: one[0] != SUPREME)
+
     def has(self, case: str) -> bool:
         return case in self._cases
+
+    # ----------------------------------------------------------------------------------------------------- who cites whom, and by what ---
+
+    def _who_cites(self) -> dict[str, dict[str, list[int]]]:
+        """For each judgment those that cite it, each with the stored passages where it does, by the library's own field. A judgment is not its own
+        later treatment, and nor is one of an earlier year, which only a wrong link can bring."""
+        found: dict[str, dict[str, list[int]]] = {}
+        with self._file.reading() as db:
+            for row in db.execute("SELECT pos, case_id, json_extract(blob, '$.cited_cases') AS cites FROM chunks WHERE doc_type = ? "
+                                  "AND json_array_length(blob, '$.cited_cases') > 0 ORDER BY pos", (self.holds,)):
+                for case in self._cited(json.loads(row["cites"])):
+                    if case != row["case_id"] and self._cases[case][2] <= self._cases[row["case_id"]][2]:
+                        found.setdefault(case, {}).setdefault(row["case_id"], []).append(row["pos"])
+        return found
+
+    def _cited(self, cites: Iterable[dict[str, Any]] | None) -> tuple[str, ...]:
+        """The held judgments that a passage cites, each once, as its own field names them."""
+        return tuple(dict.fromkeys(case for one in cites or () for case in one.get("case_ids") or () if case in self._cases))
+
+    def cited_by(self, case: str) -> tuple[int, int | None]:
+        """How many held judgments cite this one, and the year of the latest of them."""
+        citing = self._open_once("cited", self._who_cites).get(case, {})
+        return len(citing), max((self._cases[one][2] for one in citing), default=None)
+
+    def citing(self, case: str) -> list[int]:
+        """The stored passages of other judgments that cite this one."""
+        return [at for places in self._open_once("cited", self._who_cites).get(case, {}).values() for at in places]
+
+    def year(self, case: str) -> int:
+        return self._cases[case][2]
+
+    def since(self, case: str) -> Any:
+        """The other judgments of the year of this one or of a later year, as `of` gives them."""
+        return self.of(None, (self.year(case), 9999), hidden=[case])
+
+    def naming(self, case: str) -> list[int]:
+        """The stored passages of such judgments that have the names of its parties, whatever they cite: of those that a search for its name finds."""
+        names = self._open_once("names", self._names)
+        parties, held = names.parties[self.number(case)], names.held[self.number(case)]
+        if sum(len(known_by(one)) for one in parties) < 2:
+            return []  # One word leads to too much else.
+        places, = self.by_words(held.name, [self.within(self.since(case))])
+        return [hit.at for hit in self.found_at(places) for text in [Naming(hit.words)] if all(text.names(one) for one in parties if one.words)]
+
+    def only(self, places: Iterable[int]) -> Any:
+        """These stored passages alone, as a part of the store that can be searched."""
+        import numpy as np
+        those = np.zeros(self.passages, dtype=bool)
+        those[list(places)] = True
+        return those
+
+    def whose(self, places: Sequence[int]) -> list[tuple[int, int]]:
+        """Of which judgment each of these stored passages is, by its number, and of which year."""
+        import numpy as np
+        shelves = self._open_once("shelves", self._shelves)
+        numbers = np.searchsorted(np.cumsum(shelves.sizes), np.asarray(places, dtype=int), side="right")
+        return list(zip(numbers.tolist(), shelves.years[numbers].tolist(), strict=True))
 
     def nearest_in(self, cases: Sequence[str], question: str, meaning: Any = None) -> list[int]:
         """Where the passage of each judgment stands that is nearest to a question: in meaning or, where that is not known, by the words they share."""
@@ -411,7 +477,7 @@ class Judgments(Store):
     def _part_of(self, row: Any) -> Hit:
         held = json.loads(row["blob"])
         return Hit(row["pos"], (row["case_id"], _place(held["locator"], held["part"])), _running(held["full_text"]),
-                   tuple(case for one in held.get("cited_cases") or () for case in one.get("case_ids") or () if case in self._cases),
+                   self._cited(held.get("cited_cases")),
                    tuple((title, one.get("reference") or "") for one in held.get("sections_cited") or () if one.get("state") == "held"
                          for title in one.get("keys") or ()))
 
@@ -433,6 +499,7 @@ class Judgments(Store):
         super().verify_files(model)
         self._open_once("shelves", self._shelves)
         self._open_once("names", self._names)
+        self._open_once("cited", self._who_cites)
 
     def find(self, name: str) -> Found:
         """The judgment that was asked for by its parties or by a citation, or the full titles of those that come near."""

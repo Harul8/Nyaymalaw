@@ -47,6 +47,12 @@ def told(reader, **given):
     return tools.use("search_the_library", json.dumps(given), account=reader.account, matter=reader.matter, **({"has": has} if has else {}))
 
 
+def cited(one):
+    """What stands beside a judgment on the page since CR-22."""
+    count = one["cited_by"]
+    return f", cited by {count} held judgment{'s' if count > 1 else ''}, the latest of {one['cited_last']}" if count else ", cited by no held judgment"
+
+
 # --------------------------------------------------------------------------------------------------------------- the table of courts ---
 
 def test_27_3_one_table_says_which_high_court_serves_a_state_on_any_day():
@@ -302,7 +308,7 @@ def test_27_13_the_places_of_each_part_and_how_much_each_shows(large):
     for one in found["judgments"]:
         if one["shown"] == ONE_LINE:
             line = next(line for line in lines if line.startswith(f"[{one['label']}]"))
-            assert line == f"[{one['label']}] {one['points_to']}: {one['words']}" and any(word in line for word in ("notice", "tenant", "godown", "intimation"))
+            assert line == f"[{one['label']}] {one['points_to']}{cited(one)}: {one['words']}" and any(word in line for word in ("notice", "tenant", "godown", "intimation"))
 
 
 def test_27_13_what_one_part_leaves_unused_goes_to_the_other():
@@ -428,7 +434,7 @@ def test_27_17_what_the_reader_has_already_comes_as_its_label_and_gives_its_plac
     words = told(large.reader, **question, has=had).words
     for one in after["judgments"]:
         if one["shown"] == IN_FRONT:
-            assert f"[{one['label']}] {one['points_to']}: in front of you already." in words
+            assert f"[{one['label']}] {one['points_to']}{cited(one)}: in front of you already." in words
     # Turning the page then leaves nothing out.
     everything = set(new)
     for number in (2, 3, 4, 5, 6):

@@ -12,7 +12,8 @@ from itertools import groupby
 from typing import Any
 
 from nm import records
-from nm.authority_sources.cards import ACTS, FAILED, H19, H20, H22, IN_FRONT, IN_FULL, JUDGMENTS, NONE_OF_THESE_YEARS, NOT_HELD, ONE_LINE, SEARCHED
+from nm.authority_sources.cards import (ACTS, BY_NAMES, FAILED, H19, H20, H22, H95, IN_FRONT, IN_FULL, JUDGMENTS, NONE_OF_THESE_YEARS, NOT_HELD, ONE_LINE,
+                                        SEARCHED)
 from nm.checks.cards import H50
 from nm.matter_store.cards import H45, H90, H91, H92
 from nm.shared import labels
@@ -40,7 +41,8 @@ class Answer:
     edition: str | None = None
     coverage: tuple[tuple[str, str, str, int], ...] = ()
     gaps: tuple[str, ...] = ()
-    #: What each passage it gave is, by the library's own name for it; and the names the library offered for one that it did not find.
+    #: What each passage it gave is, by the library's own name for it, after the judgment itself where only others' words on it were asked for; and the
+    #: names the library offered for one that it did not find.
     passages: tuple[str, ...] = ()
     near: tuple[str, ...] = ()
     #: What the advocate now has of NM's, shown while the lead works (CR-07, CR-08).
@@ -79,6 +81,10 @@ class Tools:
         self._all = {one.name: one for one in (
             Tool("search_the_library", H19, "search", H19.uses("search", library.search), lambda asked: f"Searching the law: {asked['looking_for']}", _found),
             Tool("read_exactly", H20, "read", H20.uses("read", library.read), _reading, _read))}
+        if hasattr(library, "later"):
+            # CR-22: a tool of its own, so that no reading of what others said of a judgment counts as a reading of the judgment.
+            self._all["read_later_courts"] = Tool("read_later_courts", H95, "later", H95.uses("later", library.later), lambda asked: (
+                f"Looking at what later courts said of {asked.get('judgment') or 'a judgment it found'}"), _later)
         if hasattr(library, "admit"):
             self._all["admit_supplied_law"] = Tool("admit_supplied_law", H22, "admit", H22.uses("admit", library.admit),
                                                    lambda _: "Checking the supplied instrument", _admitted)
@@ -185,17 +191,20 @@ class Tools:
             passages = answer["passages"]
             return Answer(one.told(asked, answer), tuple(passage["label"] for passage in passages), bool(passages),
                           "complete" if passages else "unresolved")
-        shown = (*answer.get("acts", ()), *(answer.get("cited") or ()), *answer.get("judgments", ()), *(answer.get("supplied") or ()), *answer.get("passages", ()))
+        shown = (*answer.get("acts", ()), *(answer.get("cited") or ()), *answer.get("judgments", ()), *(answer.get("supplied") or ()), *answer.get("passages", ()),
+                 *([answer["opening"]] if answer.get("opening") else ()))
         coverage = tuple((row["collection"], row["method"], row["status"], row["count"]) for row in answer.get("coverage") or ())
         if one.card is H19:
             status = "partial" if answer["not_searched"] or any(row[2] in ("failed", "partial", "missing") for row in coverage) else "complete"
         elif answer.get("historical"):
             status = "historical"
+        elif one.card is H95 and answer.get("judgment"):
+            status = "partial" if answer["not_searched"] else "complete"  # That there is nothing later is an answer too.
         else:
             status = "complete" if shown else "missing"
         return Answer(one.told(asked, answer), tuple(passage["label"] for passage in shown), status == "complete",
                       status, answer["library"], coverage, tuple(answer.get("not_searched") or ()),
-                      tuple(passage["points_to"] for passage in shown), tuple(answer.get("near") or ()),
+                      (*filter(None, [answer.get("judgment")]), *(passage["points_to"] for passage in shown)), tuple(answer.get("near") or ()),
                       versions=tuple((passage["label"], passage.get("version")) for passage in shown if passage["label"].startswith(("P", "J"))),
                       whole=tuple(passage["label"] for passage in shown if passage["label"].startswith(("P", "J")) and passage.get("whole", True)),
                       courts=tuple((one["court"], one["state"], *(one.get(part) for part in ("first", "last", "when")), one["persuades"])
@@ -272,18 +281,24 @@ def _reading(asked: dict[str, Any]) -> str:
 def _passage(one: dict[str, Any]) -> str:
     version = f" ({one['version']})" if one.get("version") and one.get("shown", IN_FULL) == IN_FULL else ""
     part = "" if one.get("whole", True) else "\n(This is a part of it. Read it exactly for the whole.)"
-    return f"[{one['label']}] {one['points_to']}{_persuades(one)}{version}:\n{one['words']}{part}"
+    return f"[{one['label']}] {one['points_to']}{_standing(one)}{version}:\n{one['words']}{part}"
 
 
-def _persuades(one: dict[str, Any]) -> str:
-    return ", which only persuades here" if one.get("persuades") else ""
+def _standing(one: dict[str, Any]) -> str:
+    """What code knows of a judgment on the page, beside its name, its court and its year. It says nothing of what the judgment is worth."""
+    return (", which only persuades here" if one.get("persuades") else "") + (f", {_cited_by(one)}" if one.get("cited_by") is not None else "")
+
+
+def _cited_by(one: dict[str, Any]) -> str:
+    count = one["cited_by"]
+    return f"cited by {count} held judgment{'s' if count > 1 else ''}, the latest of {one['cited_last']}" if count else "cited by no held judgment"
 
 
 def _placed(passages: list[dict[str, Any]]) -> Iterator[str]:
     """The places of one part of a page of results. Those of one line stand under each other."""
     for one_line, places in groupby(passages, key=lambda one: one.get("shown") in (ONE_LINE, IN_FRONT)):
         if one_line:
-            yield "\n".join(f"[{one['label']}] {one['points_to']}{_persuades(one)}: " +
+            yield "\n".join(f"[{one['label']}] {one['points_to']}{_standing(one)}: " +
                             ("in front of you already." if one["shown"] == IN_FRONT else " ".join(one["words"].split())) for one in places)
         else:
             yield from map(_passage, places)
@@ -338,8 +353,39 @@ def _read(asked: dict[str, Any], answer: dict[str, Any]) -> str:
     near = [f"What comes near it: {'; '.join(answer['near'])}."] if answer["near"] else []
     origin = ("Supplied copy outside the held library." if asked.get("label", "").startswith("S")
               else f"Library edition {answer['library']}.")
-    return "\n\n".join([*map(_passage, answer["passages"]), *(one for one in answer["about"] if one), *near,
+    opening = ["The first passage of its opening, which mostly says how many judges sat, and when:", *_placed([answer["opening"]])] if answer.get("opening") else []
+    return "\n\n".join([*map(_passage, answer["passages"]), *opening, *(one for one in answer["about"] if one), *near,
                        origin])
+
+
+def _later(_: dict[str, Any], answer: dict[str, Any]) -> str:
+    """What was found of later courts, and where NM looked. That nothing was found is said as that, and as nothing more (CR-22)."""
+    def parts() -> Iterator[str]:
+        if not answer.get("judgment"):
+            yield "No judgment was opened, so nothing later was looked for."
+            if answer["near"]:
+                yield f"What comes near it: {'; '.join(answer['near'])}."
+            return
+        since, found = f"held judgments of {answer['since']} or later", answer["found"]
+        yield f"{answer['judgment']}: {_cited_by(answer)}."
+        if found["passages"]:
+            first = "The latest come first" if answer.get("latest_first") else (
+                "Those nearest to overruling it, doubting it, referring its question or limiting it come first")
+            yield (f"In the {since}, passages that cite it or name its parties: {found['passages']}, in {found['judgments']} of them. {first}. "
+                   "Read what each says: most only follow it.")
+        else:
+            yield f"None of the {since} was found to cite it or to name its parties. That does not show that it is still good law."
+        yield from map(_said_later, answer["passages"])
+        yield (f"NM looked through the {since} of these courts: {'; '.join(map(_court, answer['looked_through']))}." if answer["looked_through"] else
+               f"The library has no other {since.removeprefix('held ')}.")
+        if answer["not_searched"]:
+            yield f"This could not be searched just now, so there may be more: {'; '.join(answer['not_searched'])}."
+    return "\n\n".join([*parts(), *(one for one in answer["about"] if one), f"Library edition {answer['library']}."])
+
+
+def _said_later(one: dict[str, Any]) -> str:
+    by = " (found by the names of its parties alone, so see whether this judgment is meant)" if one["by"] == BY_NAMES else ""
+    return _passage({**one, "version": None, "points_to": f"{one['points_to']}{', the latest' if one['latest'] else ''}{by}"})
 
 
 def _admitted(_: dict[str, Any], answer: dict[str, Any]) -> str:

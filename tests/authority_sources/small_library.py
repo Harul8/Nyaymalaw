@@ -18,8 +18,9 @@ from nm.shared import identifiers
 from standins import matter_store as standin
 
 #: What the stand-in for the model of meanings knows: words that mean one thing.
-MEANINGS = (("notice", "intimation"), ("email", "electronic", "mail"), ("rent", "hire"), ("lease", "tenancy", "letting"), ("boundary", "limits"),
-            ("limitation", "period", "time"), ("sale", "sold"), ("writing", "written"))
+_OF_ALL = (("notice", "intimation"), ("email", "electronic", "mail"), ("rent", "hire"), ("lease", "tenancy", "letting"), ("boundary", "limits"),
+           ("limitation", "period", "time"), ("sale", "sold"), ("writing", "written"))
+MEANINGS = (*_OF_ALL, ("overruled", "doubted", "larger"))
 LEASES, LEASES_AP = "UNION_1901_LEASES", "STATE_1960_GODOWNS"
 LEASES_TG, ORDERS, PERIODS = "STATE_2016_GODOWNS", "UNION_1908_COURTS", "UNION_1930_PERIODS"
 LONG = "Every letting shall state the hire. " * 120
@@ -150,7 +151,7 @@ def _the_judgments(_, place, selected=JUDGED):
 
 
 #: Words that the searches know, by their meaning or by themselves, and some that say nothing of either.
-KNOWN = [word for same in MEANINGS for word in same] + ["godown", "mill", "tenant", "suit", "court", "held", "the", "of", "appeal", "section"]
+KNOWN = [word for same in _OF_ALL for word in same] + ["godown", "mill", "tenant", "suit", "court", "held", "the", "of", "appeal", "section"]
 
 
 def invented(how_many, *, folder="Supreme Court", court=SC, seed=1, first_year=1960, years=60, cites=()):

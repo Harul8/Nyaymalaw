@@ -38,6 +38,8 @@ class Page:
     cited_provisions: int = 5
     #: What the reader has in full in front of it comes as its label alone, and gives its place to something new.
     had: bool = True
+    #: Beside each judgment stands how many held judgments cite it, and the year of the latest. It moves none of them.
+    cited_by: bool = True
     #: The most characters of a section or paragraph that is given in full, of a few lines, and of one line. Reading it exactly gives the whole.
     shows: int = 2_000
     lines: int = 420
@@ -47,7 +49,7 @@ class Page:
     by_words: bool = True
 
 
-TODAY = Page(own_part=False, once=False, by_citation=False, both_first=False, places=10, in_full=10, in_lines=0, cited_provisions=0, had=False)
+TODAY = Page(own_part=False, once=False, by_citation=False, both_first=False, places=10, in_full=10, in_lines=0, cited_provisions=0, had=False, cited_by=False)
 
 
 def _steps() -> tuple[tuple[str, Page], ...]:
@@ -56,8 +58,9 @@ def _steps() -> tuple[tuple[str, Page], ...]:
     for said, change in (("a part for each court", {"own_part": True, "in_full_forum": 10, "in_lines_forum": 0}), ("each judgment once", {"once": True}),
                          ("what the passages found cite", {"by_citation": True}), ("what two lists have comes first", {"both_first": True}),
                          ("more places, most of them in one line", {"places": 20, "in_full": 3, "in_full_forum": 2, "in_lines": 3, "in_lines_forum": 2}),
-                         # What is in front of a reader already plays no part in the test, where each question stands alone.
-                         ("the provisions that the judgments cite", {"cited_provisions": 5, "had": True})):
+                         # What is in front of a reader already plays no part in the test, where each question stands alone. Nor does how often a
+                         # judgment is cited, which moves none of them.
+                         ("the provisions that the judgments cite", {"cited_provisions": 5, "had": True, "cited_by": True})):
         found.append((said, replace(found[-1][1], **change)))
     return tuple(found)
 

@@ -172,6 +172,11 @@ def _as_the_state(piece: list[str], *, first: bool) -> list[str]:
                 return [*its, *piece[at:]]
     if BODIES.isdisjoint(piece):
         return piece
+    return _with_the_states(piece)
+
+
+def _with_the_states(piece: list[str]) -> list[str]:
+    """The same words, with a State's name for its initials."""
     read: list[str] = []
     at = 0
     while at < len(piece):
@@ -182,6 +187,36 @@ def _as_the_state(piece: list[str], *, first: bool) -> list[str]:
         read += STATES[letters].split() if len(letters) == 2 and letters in STATES else piece[at:after]
         at = after
     return read
+
+
+def known_by(one: Party) -> list[str]:
+    """The first two words that tell of a party, by their sound. A later court often leaves out the rest of a name."""
+    return _telling(one.words)[:2]
+
+
+class Naming:
+    """A passage's words, read as those of a name are, to see whether the parties of a judgment are named in it (CR-22)."""
+
+    def __init__(self, passage: str):
+        text = passage.casefold().replace("\u2019", "").replace("'", "")
+        self._letters = re.sub(r"[^a-z0-9]", "", text)
+        for short, whole in _IN_PLACE:
+            text = short.sub(whole, text)
+        self._words = _telling(_with_the_states(_words(text)))
+
+    def names(self, one: Party) -> bool:
+        """Whether a party stands here: by the words that it is known by, side by side; or a State or the Union, in any way in which it is written."""
+        if one.public:
+            called = one.words[0].removeprefix(STATE).strip()
+            return any(said in self._letters for said in (
+                ("unionofindia",) if one.words[0] == UNION else [f"stateof{short}" for short, whole in STATES.items() if whole == called] or ("state",)))
+        first = known_by(one)
+        return bool(first) and any(self._words[at:at + len(first)] == first for at in range(len(self._words)))
+
+
+def _telling(words: Iterable[str]) -> list[str]:
+    """The words by which a person or a body is known, by their sound: no initials, and nothing that says only what a company is by law."""
+    return [sound(word) for word in words if len(word) > 1 and word not in _NOISE and word not in FORMS]
 
 
 # --------------------------------------------------------------------------------------------------------------- comparing names ---

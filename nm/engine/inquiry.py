@@ -176,7 +176,7 @@ def said_before(store, scope: dict[str, str], conversation: dict, parts: tuple[s
 
 
 def _scope(tool: str, given: str) -> str:
-    purpose = {"read_exactly": "Exact source read", "search_the_library": "Library search"}.get(tool, "Requested tool")
+    purpose = {"read_exactly": "Exact source read", "search_the_library": "Library search", "read_later_courts": "What later courts said"}.get(tool, "Requested tool")
     try:
         parsed = json.loads(given)
         if isinstance(parsed, dict):
@@ -287,7 +287,7 @@ class Inquiry:
             if asked.get("label") in found.labels or any(one and used.keys() == one.keys() and all(
                     used[name] == value or _offered(used[name], answer.words) for name, value in one.items()) for one in _each_alone(asked)):
                 return True
-            if tool == "read_exactly" and any(_is_of(passage, one, answer) for one in _each_alone(asked) for passage in found.passages):
+            if tool in ("read_exactly", "read_later_courts") and any(_is_of(passage, one, answer) for one in _each_alone(asked) for passage in found.passages):
                 return True
         return False
 
@@ -324,7 +324,7 @@ class Inquiry:
         it unread, or gave NM a part of it, only the reader is told."""
         result = []
         for (tool, given), answer in self.latest.items():
-            if (answer.complete or tool not in ("read_exactly", "search_the_library") or self._put_right(tool, given, answer)
+            if (answer.complete or tool not in ("read_exactly", "search_the_library", "read_later_courts") or self._put_right(tool, given, answer)
                     or told and (_was_offered(given, answer) or self._was_given(given))):
                 continue
             details = list(answer.gaps)

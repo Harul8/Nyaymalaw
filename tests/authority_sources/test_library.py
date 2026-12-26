@@ -119,7 +119,7 @@ def test_a_judgment_is_read_by_its_paragraphs(reader):
         ("J1.1", "1. The tenant was told by electronic communication to leave."),
         ("J1.2", "2. Counsel argued that it was not enough. We do not agree."), ("J1.3", "3. The appeal is allowed.")]
     assert answer["passages"][1]["points_to"] == "K. Ramayya vs Sitamma And Others, (1999) 1 SCC 1 (Supreme Court of India, 1999), paragraph 2"
-    assert answer["about"][0] == "The judgment has 3 numbered paragraphs." and "not looked up" in answer["about"][1]
+    assert answer["about"][0] == "The judgment has 3 numbered paragraphs." and "not looked at here" in answer["about"][1]
     assert [one["label"] for one in reader.read(label="J1.1", around=2)["passages"]] == ["J1.opening.1", "J1.opening.2", "J1.1", "J1.2", "J1.3"]
     assert names(reader.read(judgment="K. Ramayya vs Sitamma And Others")["passages"])[0].endswith("its opening, part 1")
 

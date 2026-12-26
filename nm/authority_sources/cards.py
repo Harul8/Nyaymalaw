@@ -9,6 +9,8 @@ from nm.shared.cards import Card, Task, group, identifier, label, many, one_of, 
 ACTS, JUDGMENTS = "Acts", "judgments"
 #: How much of a passage a place on a page of results shows.
 IN_FULL, A_FEW_LINES, ONE_LINE, IN_FRONT = "in full", "a few lines", "one line", "in front of the reader already"
+#: How a later paragraph was found: by what the library says that it cites, or by the names of the parties, which another judgment can have too.
+BY_LINK, BY_NAMES = "the library's link", "the parties' names"
 #: What became of a court whose judgments were asked for.
 SEARCHED, NONE_OF_THESE_YEARS, NOT_HELD, FAILED = "searched", "none of these years", "not held", "failed"
 
@@ -24,6 +26,10 @@ _PLACE = {
     **_passage,
     "whole": required(yes_or_no(), "whether these are all its words"),
     "shown": optional(one_of(IN_FULL, A_FEW_LINES, ONE_LINE, IN_FRONT), "how much of it the page shows"),
+}
+_CITED = {
+    "cited_by": optional(whole_number(), "how many held judgments cite this one"),
+    "cited_last": optional(whole_number(), "the year of the latest of them"),
 }
 SUPPLIED_PASSAGE = {
     **_passage,
@@ -94,7 +100,7 @@ H19 = Card(
         "acts": required(many(group(**_PLACE)), "best first"),
         "cited": optional(many(group(**_PLACE)), "provisions that the judgments found cite, beside those above"),
         "judgments": required(many(group(**_PLACE, part=optional(words(), "whose judgments this part of the page has"),
-                                         persuades=optional(yes_or_no(), "whether its court only persuades here"))), "part by part, and in each the best first"),
+                                         persuades=optional(yes_or_no(), "whether its court only persuades here"), **_CITED)), "part by part, and in each the best first"),
         "courts": optional(many(group(
             court=required(words(), "the court, as NM's table of courts names it"),
             state=required(one_of(SEARCHED, NONE_OF_THESE_YEARS, NOT_HELD, FAILED), "what became of it"),
@@ -114,14 +120,14 @@ H19 = Card(
         "about": optional(many(words()), "known coverage limitations"),
     })},
     failures=("library.unavailable", "access.not_yours", "store.busy", "store.write_failed", "store.file_damaged"),
-    side_effects="Labels given out are recorded (H23)", bound=5, version=5)
+    side_effects="Labels given out are recorded (H23)", bound=5, version=6)
 
 H20 = Card(
     "H20", "Read exactly", "authority sources", "the engine, as a tool",
     "Read a source exactly and whole: a passage whose label you have, a provision you can name, or a judgment's paragraphs. Give the label; or "
     "the Act and the provision; or the judgment by the names of its parties.",
-    # A page of an admitted document comes with S16. A judgment's full date, its later treatment and an old criminal section's successor come
-    # with S8; the wording in force on a date, or that it is not held, with S10.
+    # A page of an admitted document comes with S16. An old criminal section's successor comes with S8; the wording in force on a date, or that it
+    # is not held, with S10.
     {"read": Task("Opens a named source where only one held source fits what was given, or offers those that come near and chooses none.", takes={
         "account": _account, "matter": _matter,
         "label": optional(label("P", "J", "S"), "The label of a passage you have been given, or null.", "J4.17"),
@@ -130,11 +136,43 @@ H20 = Card(
         "judgment": optional(words(), "The judgment, by its parties' names, or null.", "Satyabrata Ghose v. Mugneeram Bangur"),
         "paragraph": optional(words(), "With a judgment: the paragraph, or null to begin at its beginning.", "17"),
         "around": optional(whole_number(), "How many paragraphs, or sections, to read before it and after it as well. Null for none.", 2),
+        "has": optional(many(label("P", "J")), "code's own: the passages that the reader has in full in front of it"),
     }, gives={
         "passages": required(many(group(**{**_passage, "label": required(label("P", "J", "S"), "its label")})), "what was read, in its own order"),
+        "opening": optional(group(**_PLACE), "of a judgment: the first passage of its opening, where it is not among what was read"),
         "near": required(many(words()), "if nothing was opened: the full titles of what fits or comes near, the closest first"),
         "about": required(many(words()), "what the library holds about it and what it does not, and what of the name given did not fit or was not checked"),
         "library": required(words(), "the library's version"),
         "historical": optional(yes_or_no(), "only a copied historical source, unavailable for fresh attribution"),
     })},
-    failures=H19.failures, side_effects="Labels given out are recorded (H23)", bound=2, version=3)
+    failures=H19.failures, side_effects="Labels given out are recorded (H23)", bound=2, version=4)
+
+H95 = Card(
+    "H95", "What later courts said", "authority sources", "the engine, as a tool",
+    "Read what later courts said of one judgment, in their own words. NM gives the held paragraphs that cite it or name its parties: the ten that come "
+    "nearest to overruling it, doubting it, referring its question to a larger bench or limiting it, and the latest. Most later paragraphs only follow "
+    "a judgment, so read what each says and judge for yourself what it does to this one.",
+    {"later": Task("Gathers the later paragraphs and puts them in order. It does not say what a later court made of the judgment.", takes={
+        "account": _account, "matter": _matter,
+        "label": optional(label("J"), "The label of any passage of the judgment, or null.", "J4.17"),
+        "judgment": optional(words(), "The judgment, by its parties' names, or null.", "Satyabrata Ghose v. Mugneeram Bangur"),
+    }, gives={
+        "judgment": optional(words(), "the judgment that was asked about, by its full title"),
+        **_CITED,
+        "since": optional(whole_number(), "its own year: nothing earlier is later treatment"),
+        "found": optional(group(passages=required(whole_number(), "how many held passages cite it or name its parties"),
+                                judgments=required(whole_number(), "of how many judgments")), "all that was found, of which only some is given"),
+        "passages": required(many(group(**_passage, whole=required(yes_or_no(), "whether these are all its words"),
+                                        by=required(one_of(BY_LINK, BY_NAMES), "how it was found"),
+                                        latest=required(yes_or_no(), "whether it is the one of the latest year, or the nearest of those"))),
+                             "the nearest first, and the latest after them where it is not among them"),
+        "latest_first": optional(yes_or_no(), "whether the latest come first instead, because the nearest could not be searched for"),
+        "looked_through": optional(many(group(court=required(words(), "the court, as NM's table of courts names it, or as the library files it"),
+                                              first=required(whole_number(), "the first year of what was looked through"),
+                                              last=required(whole_number(), "the last year of it"))), "each court of which later judgments are held"),
+        "near": required(many(words()), "if no judgment was found by that name: the full titles of those that come near, the closest first"),
+        "about": required(many(words()), "what of the name given did not fit or was not checked"),
+        "not_searched": required(many(words()), "what could not be searched"),
+        "library": required(words(), "the library's version"),
+    })},
+    failures=H19.failures, side_effects="Labels given out are recorded (H23)", bound=5, version=1)

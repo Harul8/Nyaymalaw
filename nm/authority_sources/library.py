@@ -1,4 +1,5 @@
-"""The held library: opening it, and reading it exactly, H20 (docs/03_design/part-10-authority-sources.md). It is searched in search.py, H19."""
+"""The held library: opening it, and reading it exactly, H20 (docs/03_design/part-10-authority-sources.md). It is searched in search.py, H19, and what
+later courts said of a judgment is gathered in later_courts.py, H95."""
 from __future__ import annotations
 
 import json
@@ -9,7 +10,8 @@ from types import SimpleNamespace
 from typing import Any
 
 from nm import records
-from nm.authority_sources.cards import ACTS, H19, H20, H21, H22, JUDGMENTS
+from nm.authority_sources.cards import ACTS, H19, H20, H21, H22, H95, IN_FRONT, IN_FULL, JUDGMENTS
+from nm.authority_sources.later_courts import LaterCourts
 from nm.authority_sources.meaning import Meaning
 from nm.authority_sources.names import act_and_place, act_named, agreed, apart, find_act, find_provision, provision_for_a_reader, titles_of
 from nm.authority_sources.page import Page
@@ -68,7 +70,7 @@ def seal_library(place: Path, into: Path) -> str:
     return publication(into)[0]
 
 
-class Library(Searching):
+class Library(Searching, LaterCourts):
     """`place` is the folder that holds `legal_database`, and beside it `.nm`, with the model and the records of how the indexes were made.
     `store` is the matter store as its cards give it: it gives each passage its label (H23)."""
 
@@ -90,6 +92,7 @@ class Library(Searching):
         self._orders = Orders()
         self.search = H19.provides("search", self._search)
         self.read = H20.provides("read", self._read)
+        self.later = H95.provides("later", self._later)
         self.web = H21.provides("web", refuse)
         self.admit = H22.provides("admit", self._store.admit_supplied)
 
@@ -154,7 +157,8 @@ class Library(Searching):
     # --------------------------------------------------------------------------------------------------------------------- H20 ---
 
     def _read(self, *, account: str, matter: str, label: str | None = None, act: str | None = None, provision: str | None = None,
-              judgment: str | None = None, paragraph: str | None = None, around: int | None = None) -> dict[str, Any]:
+              judgment: str | None = None, paragraph: str | None = None, around: int | None = None,
+              has: Sequence[str] | None = None) -> dict[str, Any]:
         if hasattr(self._store,"fault_contributor_guard"):
             self._store.fault_contributor_guard(account=account,matter=matter,contributors=json.dumps(
                 {"edition":self._version,"method":"original library read","version":self._version,
@@ -202,9 +206,21 @@ class Library(Searching):
             return {"passages": [], "near": near, "about": said, "library": self._version}
         order = store.provisions(source[0]) if isinstance(store, Acts) else store.paragraphs(source[0])
         at, reach = order.index(source[1]), around or 0
-        passages = [store.passage((source[0], one)) for one in order[max(0, at - reach):at + reach + 1]]
+        places = order[max(0, at - reach):at + reach + 1]
+        # How many judges sat, and when, only a judgment's own opening says, and mostly in its first passage.
+        opening = [] if isinstance(store, Acts) or order[0] in places else order[:1]
+        given = [store.passage((source[0], one)) for one in (*places, *opening)]
+        about = self._about(store, order, self._cited([source[0]]).get(source[0])) + said
         store.check_text()
-        return {"passages": self._given(account, matter, passages), "near": [], "about": self._about(store, order) + said, "library": self._version}
+        given = self._given(account, matter, given)
+        return {"passages": given[:len(places)], "near": [], "about": about, "library": self._version,
+                **({"opening": self._in_short(given[-1], has or ())} if opening else {})}
+
+    def _in_short(self, one: dict[str, Any], has: Sequence[str]) -> dict[str, Any]:
+        """A passage that comes along with what was asked for: in full once, and then by its label alone."""
+        if one["label"] in has:
+            return one | {"words": "", "whole": False, "shown": IN_FRONT}
+        return one | {"words": one["words"][:self.page.shows], "whole": len(one["words"]) <= self.page.shows, "shown": IN_FULL}
 
     def _is_its_own(self, account: str, matter: str, label: str, act: str | None, provision: str | None, judgment: str | None,
                     paragraph: str | None) -> bool:
@@ -256,13 +272,16 @@ class Library(Searching):
         return (found.case, place), [], list(found.about)
 
     @staticmethod
-    def _about(store: Store, order: list[str]) -> list[str]:
+    def _about(store: Store, order: list[str], cited: dict[str, Any] | None) -> list[str]:
         if isinstance(store, Acts):
             return ["The library holds this wording only, and none from before or after it."]
         numbered = [one for one in order if one[0].isdigit()]
+        count = cited and cited["cited_by"]
+        known = "" if cited is None else (
+            f"{count} held judgment{'s cite' if count > 1 else ' cites'} it, the latest of {cited['cited_last']}. " if count else "No held judgment is known to cite it. ")
         return [f"The judgment has {len(numbered)} numbered paragraphs." if numbered else
                 f"The judgment's paragraphs are not numbered. The library cut it into {len(order)} passages, in order.",
-                "Whether a later court has looked at this judgment again was not looked up."]
+                known + "What later courts said of it was not looked at here."]
 
 
 def _place(paragraph: str) -> str:
