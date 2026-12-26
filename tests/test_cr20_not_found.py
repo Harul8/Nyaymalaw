@@ -10,6 +10,7 @@ from nm.authority_sources.cards import FAILED, NOT_REACHED, REFUSED
 from nm.engine import inquiry, lead, tools
 from nm.export import Export
 from nm.matter_store.counts import MISSED
+from nm.matter_store.later import Later
 from nm.shared import identifiers
 from nm.shared.failures import Failure
 from nm.turn_runner.runner import Runner
@@ -97,8 +98,10 @@ def test_20_5_it_is_kept_with_each_part_of_the_work_and_with_a_question():
     assert run(asking)["entry"] == "M2" and below(asking) == [{"what": VIEW, "tried": [RULE]}]
 
 
-def test_20_5_it_waits_for_the_independent_reading_whatever_the_lead_says_the_reply_holds():
-    """What was not found in the law is about the law. The lead says that the reply holds none, and the store holds to it by itself too."""
+@pytest.mark.parametrize("by", ["the engine", "the store"])
+def test_20_5_it_waits_for_the_independent_reading_whatever_the_lead_says_the_reply_holds(monkeypatch, by):
+    """What was not found in the law is about the law. The lead says that the reply holds none. The engine and the store hold to it each by itself."""
+    monkeypatch.setattr(*((Later, "_must_wait", lambda *_: False) if by == "the engine" else (lead._Turn, "_may_go_first", lambda *_: True)))
     turn = Turn(in_order(SEARCHED, json.dumps(json.loads(first("The letter is of 4 November 2026 [M1].")) | {"projection": missing((VIEW, RULE))})), words=ASKED)
     checked = reader(*passes())
     assert run(turn, checked)["entry"] == "M2" and checked.given, "it was read before it was shown"
@@ -110,6 +113,13 @@ def test_20_5_a_natural_answer_that_names_something_not_found_is_no_conversation
                          hand_in("You are welcome.", kind="not legal")), words="Thank you.")
     assert run(turn)["entry"] == "M2" and sent_back(turn.model) == [1], "nothing was searched, so the claim went back"
     assert "not_found" not in last_entry(turn)
+    # Where the work before had searched with these words, it is read before the advocate has it, and stands below the answer.
+    turn = Turn(in_order(SEARCHED, advice((VIEW, RULE)), full("You are welcome.", kind="not legal", projection=missing((VIEW, RULE)))), words=ASKED)
+    assert run(turn)["entry"] == "M2"
+    turn.turn = turn.write("Thank you.")["turn"]
+    turn.claim()
+    checked = reader(decision("neutral"))
+    assert run(turn, checked)["entry"] == "M4" and checked.given and below(turn) == [{"what": VIEW, "tried": [RULE]}]
 
 
 def test_20_5_what_the_reader_held_back_is_read_again_with_its_list_and_only_the_last_one_stands():
@@ -185,12 +195,13 @@ def test_20_5_what_was_never_searched_with_is_left_out_in_the_end_and_the_reply_
     assert run(alone)["entry"] == "M2" and below(alone) is None
 
 
+@pytest.mark.parametrize("thing", [RULE, OPPOSITE], ids=["the first", "the second"])
 @pytest.mark.parametrize("why, stands", [(None, True), (FAILED, False), (REFUSED, False), (NOT_REACHED, False)])
-def test_20_5_a_search_that_was_not_made_is_none(why, stands):
+def test_20_5_a_search_that_was_not_made_is_none(why, stands, thing):
     """Of several things in one request each counts by itself: one that there was no time for, or that could not be looked up, was not looked for."""
-    turn = Turn(in_order(SEARCHED, advice((VIEW, OPPOSITE)), advice()), words=ASKED)
-    assert run(turn, library=Undone(turn.store, {OPPOSITE: why} if why else {}))["entry"] == "M2"
-    assert (sent_back(turn.model), below(turn)) == (([], [{"what": VIEW, "tried": [OPPOSITE]}]) if stands else ([2], None))
+    turn = Turn(in_order(SEARCHED, advice((VIEW, thing)), advice()), words=ASKED)
+    assert run(turn, library=Undone(turn.store, {thing: why} if why else {}))["entry"] == "M2"
+    assert (sent_back(turn.model), below(turn)) == (([], [{"what": VIEW, "tried": [thing]}]) if stands else ([2], None))
 
 
 @pytest.mark.parametrize("asked, words", [
@@ -227,6 +238,18 @@ def test_20_4_what_was_not_found_stands_before_the_lead_with_every_later_message
     turn.turn = turn.write("And if he does not?")["turn"]
     assert kept_account(turn)["not_found"] == [{"entry": "M4", "what": VIEW, "tried": [RULE]}, {"entry": "M2", "what": "a definition", "tried": [OPPOSITE]}], (
         "each thing once, as the latest reply has it")
+
+
+def test_20_4_what_a_part_of_the_work_said_is_no_earlier_work_to_the_rest_of_it():
+    """The lead has it in its own rounds, also where the work is taken up again after a break."""
+    one = json.loads(part())
+    script = in_order(SEARCHED, json.dumps(one | {"projection": one["projection"] | missing((VIEW, RULE))}), RuntimeError("the worker is gone"), last())
+    turn = Turn(script, words="Work the whole matter.")
+    with pytest.raises(RuntimeError):
+        run(turn)
+    turn.crashed()
+    assert run(turn)["entry"] == "M3" and turn.page()["entries"][1]["not_found"] == [{"what": VIEW, "tried": [RULE]}]
+    assert not any("What you looked for in the library in your earlier work" in read(call) for call in turn.model.given)
 
 
 def test_20_4_an_entry_of_the_account_can_be_what_the_answer_needs():

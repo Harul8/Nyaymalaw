@@ -233,7 +233,7 @@ def _searched(asked: dict[str, Any], answer: dict[str, Any]) -> Answer:
     def together(part: str) -> tuple[Any, ...]:
         return tuple(dict.fromkeys(row for one in (*its, supplied) for row in getattr(one, part)))
     return Answer(_found(asked, answer), complete=any(one.complete for one in its), status=states.pop() if len(states) == 1 else "partial", edition=answer["library"],
-                  **{part: together(part) for part in ("labels", "coverage", "gaps", "passages", "near", "versions", "whole", "courts")},
+                  **{part: together(part) for part in ("labels", "coverage", "gaps", "passages", "near", "versions", "whole")},
                   things=tuple((json.dumps(thing, ensure_ascii=False), replace(one, edition=answer["library"])) for thing, one in each))
 
 

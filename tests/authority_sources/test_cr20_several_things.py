@@ -207,6 +207,29 @@ def test_where_the_library_cannot_be_read_for_one_thing_that_is_said_of_it_and_t
     assert nothing.value.code == "library.unavailable"
 
 
+def test_a_fault_that_is_not_about_the_one_thing_fails_the_request(more, monkeypatch):
+    """Of one thing it is said that it was refused, or that the library could not be read for it. Any other failure is kept from nobody."""
+    a_page = more.library._a_page
+
+    def breaks(*given, looking_for, **asked):
+        if looking_for == RENT:
+            raise Failure("store.busy")
+        return a_page(*given, looking_for=looking_for, **asked)
+    monkeypatch.setattr(more.library, "_a_page", breaks)
+    with pytest.raises(Failure) as broken:
+        more.search(EMAIL, also=[{"looking_for": RENT}])
+    assert broken.value.code == "store.busy"
+
+
+def test_supplied_law_comes_once_with_the_first_pages_and_not_with_later_ones(more, monkeypatch):
+    circular = {"label": "S1.1", "points_to": "An invented circular, page 1", "words": "The keeper of a godown keeps a register."}
+    monkeypatch.setattr(more.library._store, "supplied_current", lambda **_: {"passages": [circular]})
+    for first, second in ((1, 1), (1, 2), (2, 1)):
+        found = more.search(EMAIL, page=first, also=[{"looking_for": RENT, "page": second}])
+        assert [one["label"] for one in found["supplied"]] == ["S1.1"] and "supplied" not in found["also"][0]
+    assert "supplied" not in more.search(EMAIL, page=2, also=[{"looking_for": RENT, "page": 2}])
+
+
 def test_20_7_a_page_with_nothing_on_it_says_what_was_done_and_not_that_there_is_no_such_law(more):
     answer = told(more, looking_for="zzz", kind=JUDGMENTS, also=[{"looking_for": "yyy", "kind": JUDGMENTS, "from_year": 1900, "to_year": 1901}])
     assert "From the judgments: nothing was found in this search." in answer.words
