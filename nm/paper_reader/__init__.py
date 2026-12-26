@@ -15,16 +15,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from nm.paper_reader.again import Settled, as_typed, compared_page, compared_recording, put_right, read_by_model, rests_on, spelt
-from nm.paper_reader.formats import NEEDS_FFMPEG, PAGES, PDF, PICTURE, RATE, LONGEST, SIDE, TEXT, WAV, WORD, Ffmpeg, kind_of, plain_text, \
-    text_pages, word_text
+from nm.paper_reader.formats import LIMIT, LONGEST, MESSAGE, NEEDS_FFMPEG, PAGES, PAPERS, PART, PDF, PICTURE, RATE, SIDE, TEXT, WAV, WORD, \
+    Ffmpeg, kind_of, limits, plain_text, text_pages, why_not_taken, word_text
 from nm.shared.failures import Failure
+from nm.shared.hidden import JOINERS, shows_nothing, without_hidden
 
 # PDFium is process-global. Do not use separate instances concurrently.
 _RENDER = threading.Lock()
-#: DR-046: a paper may be up to 10 MB, the papers of one message up to 25 MB, and each is sent up in pieces of 512 KiB.
-LIMIT = 10 * 1024 * 1024
-MESSAGE = 25 * 1024 * 1024
-PART = 512 * 1024
 #: The longest words a model may write out for one page or one part of a recording.
 MODEL_WORDS = 12000
 #: What a page or a part of a recording says until the worker has read it (DR-046).
@@ -123,6 +120,10 @@ class Reader:
         self.segment_seconds, self.overlap_ms = segment_seconds, overlap_ms
         self.fault_guard = None
 
+    def limits(self) -> dict[str, Any]:
+        """What this reader takes (CR-31). Without ffmpeg it takes no photograph and no recording."""
+        return limits(self.ffmpeg is not None)
+
     def _guard_method(self,digest,reading):
         if self.fault_guard:
             self.fault_guard({"digest":digest,"reader":[reading,self.media_revision],"policy":self.policy,
@@ -151,9 +152,10 @@ class Reader:
             reading = "visible-text-2" if kind == PDF else f"{kind}-1"
             self._guard_method(digest, reading)
             proof = self._clearance(data, digest)
-            if ((self.approved is not None and digest not in self.approved)
-                    or (kind not in (PDF, WORD, TEXT) and not (kind in NEEDS_FFMPEG | {WAV} and self.ffmpeg is not None))):
+            if self.approved is not None and digest not in self.approved:
                 raise Failure("paper.kind_not_read")
+            if kind not in (PDF, WORD, TEXT) and not (kind in NEEDS_FFMPEG | {WAV} and self.ffmpeg is not None):
+                raise Failure("paper.kind_not_read", kind="PaperKind" if kind else why_not_taken(data))
             return {"digest": digest, "scanner": proof.scanner, "policy": proof.policy, "reading": reading}
         reading = "visible-text-2" if self.media is None else f"visible-media-1/{self.media_revision}/{self.segment_seconds}/{self.overlap_ms}"
         self._guard_method(digest,reading)
@@ -222,15 +224,18 @@ class Reader:
         if kind == PDF:
             return _render(data, waiting=self._waiting_page, most=PAGES)
         if kind == WORD:
-            return [{"text": words, "status": "read"} for words in text_pages(word_text(data))]
+            return [{"text": words, "status": "read"} for words in text_pages(without_hidden(word_text(data)))]
         if kind == TEXT:
-            return [{"text": words, "status": "read"} for words in text_pages(plain_text(data) or "")]
+            return [{"text": words, "status": "read"} for words in text_pages(without_hidden(plain_text(data) or ""))]
         if kind == PICTURE:
+            self.ffmpeg.picture(data)  # Opened once now: a damaged one is refused while the advocate can still replace it.
             return [self._waiting_page(None)]
         samples = self.ffmpeg.sound(data)
         total = len(samples) // 2
-        if not total or total > LONGEST * RATE:
-            raise Failure("paper.unreadable_now")
+        if not total:
+            raise Failure("paper.unreadable_now", kind="PaperUnheard")
+        if total > LONGEST * RATE:
+            raise Failure("paper.unreadable_now", kind="PaperLong", numbers={"minutes": LONGEST // 60})
         size, overlap = RATE * self.segment_seconds, RATE * self.overlap_ms // 1000
         return [{"text": "", "status": "unread", "reason": WAITING["recording"], "waiting": "recording", "start_frame": start,
                  "end_frame": min(start + size, total), "sample_rate": RATE, "context_start": max(0, start - overlap),
@@ -326,6 +331,15 @@ class Reader:
         self._finish_page(page, digest, index)
 
     def _finish_page(self, page, digest, index):
+        # However it was read, nothing that nobody can see is saved with what a page says (CR-31).
+        for said in (page, page.get("translation", {})):
+            for name in ("text", "english", "reason", "speaker"):
+                if said.get(name):
+                    said[name] = without_hidden(said[name])
+            if said.get("alternatives"):
+                said["alternatives"] = [without_hidden(one) for one in said["alternatives"]]
+        if page["status"] == "read" and not page["text"].strip():
+            page.update(text="", status="unread", reason="No words could be read.")
         if "translation" not in page and _foreign_script(page["text"]):
             page["translation"] = _translation(
                 TranslationReading("unestablished", "", "unread", "A qualified English rendering is unavailable."),
@@ -563,16 +577,21 @@ def _visible(raw, text, bitmap, scale=1.5) -> str:
 
 
 def _shown(raw, text, bitmap, scale) -> str | None:
-    """The typed letters of a page that show on it. None where there are more than code reads, or code cannot tell which show."""
+    """The typed letters of a page that show on it. None where there are more than code reads, or code cannot tell which show, or something
+    shows that the file calls by a character that does not (CR-31): what it is, only the page's picture can tell."""
     # The only admitted fixtures have opaque, solid foreground text on plain white.
     # Ignore white, hidden and transparent glyphs. No OCR, forms or active PDF actions.
     if text.count_chars() > 6000:
         return None
     out = []
     pixels = bytes(bitmap.buffer)
-    for i in range(text.count_chars()):
-        letter = chr(raw.FPDFText_GetUnicode(text, i))
-        if letter.isspace():
+    letters = [chr(raw.FPDFText_GetUnicode(text, i)) for i in range(text.count_chars())]
+    # PDFium gives some characters as two halves. Together they show, and a half alone is as good as no name.
+    halves = {place for i, pair in enumerate(zip(letters, letters[1:])) if "\ud800" <= pair[0] <= "\udbff" and "\udc00" <= pair[1] <= "\udfff"
+              for place in (i, i + 1)}
+    for i, letter in enumerate(letters):
+        nothing = shows_nothing(letter) and i not in halves
+        if letter.isspace() and not nothing:
             out.append(letter)
             continue
         obj = raw.FPDFText_GetTextObject(text, i)
@@ -584,13 +603,27 @@ def _shown(raw, text, bitmap, scale) -> str | None:
         red, green, blue, alpha = (value.value for value in channels)
         if alpha != 255 or max(red, green, blue) >= 230:
             continue
-        left, bottom, right, top = text.get_charbox(i)
+        left, bottom, right, top = place = text.get_charbox(i)
         x, y = int(left * scale), bitmap.height - int(top * scale + 0.99)
         end, base = int(right * scale + 0.99), bitmap.height - int(bottom * scale)
-        if 0 <= x < end <= bitmap.width and 0 <= y < base <= bitmap.height:
-            if any(min(pixels[row * bitmap.stride + x:row * bitmap.stride + end]) < 230 for row in range(y, base)):
-                out.append(letter)
-    return "".join(out).strip().replace("\r\n", "\n")
+        inked = (0 <= x < end <= bitmap.width and 0 <= y < base <= bitmap.height
+                 and any(min(pixels[row * bitmap.stride + x:row * bitmap.stride + end]) < 230 for row in range(y, base)))
+        if nothing:
+            if raw.FPDFText_IsHyphen(text, i) == 1:
+                letter = "-\n"  # A hyphen at the end of a line, for which PDFium gives a control, and no new line.
+            elif letter in JOINERS:
+                inked = True  # The letters on either side say whether it is needed.
+            elif place in (text.get_charbox(other) for other in (i - 1, i + 1) if 0 <= other < len(letters)) or right - left < 0.01:
+                continue  # Part of the letter that it stands with, or of no width.
+            elif not inked:
+                letter, inked = " ", right - left > 1  # A gap between two words, which the file calls by another name.
+            elif letter == "\u00ad":
+                letter = "-"
+            else:
+                return None
+        if inked:
+            out.append(letter)
+    return without_hidden("".join(out)).strip()
 
 
 def _render(data: bytes, image_read=None, *, only=None, waiting=None, most=16) -> list[dict[str, Any]]:
@@ -599,8 +632,13 @@ def _render(data: bytes, image_read=None, *, only=None, waiting=None, most=16) -
 
     try:
         with closing(pdf.PdfDocument(data)) as doc:
-            if not 1 <= len(doc) <= most:
-                raise Failure("paper.unreadable_now")
+            if len(doc) > most:
+                # The count is only what the file says of itself. The first page too many must be there, and so must the last.
+                for index in (most, len(doc) - 1):
+                    doc[index].close()
+                raise Failure("paper.unreadable_now", kind="PaperPages", numbers={"pages": len(doc), "most": most})
+            if not len(doc):
+                raise Failure("paper.unreadable_now", kind="PaperDamaged")
             pages = []
             if only is not None and not 0 <= only < len(doc):
                 raise Failure("paper.unreadable_now")
@@ -608,7 +646,7 @@ def _render(data: bytes, image_read=None, *, only=None, waiting=None, most=16) -
                 with closing(doc[index]) as page:
                     largest = 14400 if waiting else 1200
                     if not all(0 < value <= largest for value in page.get_size()):
-                        raise Failure("paper.unreadable_now")
+                        raise Failure("paper.unreadable_now", kind="PaperDamaged" if waiting else None)
                     scale = min(1.5, 1800 / max(page.get_size()))
                     with closing(page.render(scale=scale, grayscale=True)) as bitmap:
                         image = _preview(bitmap) if waiting is None else None
@@ -638,5 +676,6 @@ def _render(data: bytes, image_read=None, *, only=None, waiting=None, most=16) -
                             else:
                                 pages.append({"image": image or _preview(bitmap), "text": visible, "status": "read"})
             return pages
-    except (pdf.PdfiumError, ValueError, OverflowError):
-        raise Failure("paper.unreadable_now") from None
+    except (pdf.PdfiumError, ValueError, OverflowError) as error:
+        locked = getattr(error, "err_code", None) in (pdf.raw.FPDF_ERR_PASSWORD, pdf.raw.FPDF_ERR_SECURITY)
+        raise Failure("paper.unreadable_now", kind="PaperLocked" if locked else "PaperDamaged") from None

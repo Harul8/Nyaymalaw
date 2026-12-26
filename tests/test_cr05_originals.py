@@ -20,6 +20,7 @@ from standins.library import LibraryStandIn
 from tests.engine.test_lead import Turn, read
 from tests.test_dr046_formats import _made
 from tests.test_s11_review import OPEN, SEARCH, _board, _run, decision
+from tests.test_s23_folder import assessment, save
 from tests.test_s35_intake import _append, _digest, _exercise, _request, _scope
 
 
@@ -504,3 +505,94 @@ def test_a_detail_spelt_out_is_written_as_it_stands():
 def test_the_page_says_how_it_was_read_only_where_a_model_read_it():
     by_code = {"anchor": "D1.1", "text": "Typed.", "status": "read", "quote": "Typed.", "image": "iVBORw0KGgo"}
     assert inquiry.original(by_code) == "Original document text [D1.1]. Evidence only:\nTyped."
+
+
+@pytest.mark.parametrize("reads, first, why", [
+    ((page(WRONG), look(), page(SLIP)), "It was delivered on 18 December 2026 [D1.1].", "could not be done"),
+    ((page(SLIP), look(by_hand=("the day it was delivered",))), "It was delivered on 13 December 2026 [D1.1].", "Nothing was shown yet.")])
+def test_what_nm_has_understood_waits_for_the_second_look_at_a_page_it_names(case, photo, reads, first, why):
+    """CR-07 with CR-05: words that rest on a misread page, or on a date that turns out to be written by hand, are not shown as they were. The lead
+    is told what the original shows, and shows it with that in mind."""
+    from tests.test_cr_full_work import full, passes, said
+    right = "It was delivered on 13 December 2026 [D1.1]: the date is written by hand."
+    shows = [asks(("show_understanding", {"words": words, "questions": None})) for words in (first, right)]
+    turn = WithPaper(case, photo, "Work the whole matter.", in_order(*shows, full(right)), *reads)
+    assert _run(turn, reader(*passes()))["entry"] == "M3"
+    told = turn.lead_calls()[1]["rounds"][0]["answers"][0]["words"]
+    assert why in told and "13 December 2026" in told
+    assert [entry[2] for entry in said(turn)] == ["Work the whole matter.", right, right]
+
+
+def test_after_a_change_of_the_folder_the_lead_has_the_page_as_the_second_look_put_it_right(tmp_path, photo, call):
+    """Its rounds go with the old folder, and the turn began with the first reading. What the second look found stands."""
+    with _exercise(tmp_path, documents=(photo, call), deferred=True, ffmpeg=Ffmpeg(live.FFMPEG, tmp_path / "work"), folder_assessor=assessment([])) as made:
+        def changes(given):
+            save(made, name="Another style")
+            return SEARCH
+        answers = iter([asks(("show_understanding", {"words": "The slip shows delivery on 18 December 2026 [D1.1].", "questions": None})), changes, last_day(13)])
+
+        def lead(given):
+            one = next(answers)
+            return one(given) if callable(one) else one
+        turn = WithPaper(made, photo, "When did it reach them?", lead, page(WRONG), look(), page(SLIP))
+        assert _run(turn, reader(SEARCH, OPEN, decision("full")))["entry"] == "M2"
+        last = "\n\n".join(turn.lead_calls()[-1]["material"])
+        assert last.index("Delivered on 18 December 2026") < last.index("Delivered on 13 December 2026")
+
+
+def test_after_a_crash_what_was_put_off_says_nothing_of_what_else_the_round_asked_for(case, photo):
+    """The date on the page is written by hand, so the understanding is put off until the lead has that in mind. The page reads as it did, so what
+    the same round puts on the board from it goes up, whether or not the round was run again in between."""
+    from tests.test_cr_full_work import full, passes
+    words = "It was delivered on 13 December 2026 [D1.1]."
+    both = asks(("show_understanding", {"words": words, "questions": None}),
+                ("put_on_board", {"kind": "date", "words": "The slip came.", "quote": {"source": "D1.1", "text": "13 December 2026"}, "last_day": None, "instead_of": None}))
+    turn = WithPaper(case, photo, "Work the whole matter.", in_order(both, full(words)), page(SLIP), look(by_hand=("the day it was delivered",)))
+    saves, broken = turn.store.save_step, []
+
+    def breaks(**given):
+        if given["step"].endswith("/library/1/2") and not broken:
+            broken.append(1)
+            raise Failure("store.write_failed")
+        return saves(**given)
+    turn.store.save_step = breaks
+    with pytest.raises(Failure):
+        _run(turn, reader())
+    turn.crashed()
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    first, second = (one["words"] for one in turn.lead_calls()[-1]["rounds"][0]["answers"])
+    assert "Nothing was shown yet." in first and "before it looked at the original again" not in second
+    assert [one["words"] for one in _board(turn)["in_steps"]] == ["The slip came."]
+
+
+def test_an_entry_of_the_account_whose_page_cannot_be_opened_just_now_says_so_and_stays(case, photo, monkeypatch):
+    from tests.test_cr_full_work import account, full, note, passes
+    delivered = asks(("keep_account", {"entries": [note("It was delivered on 13 December 2026.", "D1.1")]}))
+    turn = WithPaper(case, photo, "Work the whole matter.", in_order(delivered, full()), page(SLIP), look())
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    turn.follow("And the costs?")
+    with monkeypatch.context() as now:
+        def closed(*_):
+            raise Failure("paper.unreadable_now")
+        now.setattr(case.kept, "_current_paper", closed)
+        assert account(turn)["entries"][0]["look_again"] == ["[D1.1] cannot be opened just now"]
+    assert "look_again" not in account(turn)["entries"][0]
+
+
+def test_an_entry_in_the_account_of_the_issues_waits_for_the_second_look_and_is_marked_when_its_page_reads_differently_later(case, photo):
+    """CR-12 with CR-05. The first turn's look cannot be used, so the entry is kept from the first reading; the second turn's look puts that right."""
+    from tests.test_cr_full_work import account, full, keeps, note, passes
+    delivered = asks(("keep_account", {"entries": [note("It was delivered on 18 December 2026.", "D1.1")]}))
+    turn = WithPaper(case, photo, "Work the whole matter.", in_order(delivered, full()), page(WRONG), "no list at all", look(), page(SLIP))
+    assert _run(turn, reader(*passes()))["entry"] == "M2"
+    turn.follow("What is our last day to reply?")
+    assert "look_again" not in account(turn)["entries"][0]
+    lead_, marked = in_order(last_day(18), keeps(note("It was delivered on 13 December 2026.", "D1.1", entry=1)), last_day(13)), []
+
+    def looks(call):
+        marked.append(account(turn)["entries"][0].get("look_again"))
+        return lead_(call)
+    turn.model._script = lambda call: turn._read() if call["job"] in ("page_reader", "transcriber") else looks(call)
+    assert _run(turn, reader(decision("neutral")))["entry"] == "M4" and marked == [None, ["[D1.1] reads differently now"], ["[D1.1] reads differently now"]]
+    turn.follow("Thank you. And the costs?")
+    assert [(one["words"], one.get("look_again")) for one in account(turn)["entries"]] == [("It was delivered on 13 December 2026.", None)]

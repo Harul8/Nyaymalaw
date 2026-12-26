@@ -618,8 +618,9 @@ def test_the_owner_designates_their_identity_and_publishes_a_notice_from_the_com
         installation.work(["installation", "--data", str(folder), "--designate-owner", "owner@example.test", "--provider", "yahoo"])
     with pytest.raises(installation.WrongPlace, match="--provider needs"):
         installation.work(["installation", "--data", str(folder), "--designate-owner", "owner@example.test", "--provider"])
-    with pytest.raises(installation.WrongPlace, match="no account signs in that way"):
+    with pytest.raises(installation.WrongPlace, match="no account signs in that way with that email address") as refused:
         installation.work(["installation", "--data", str(folder), "--designate-owner", "owner@example.test", "--provider", "microsoft"])
+    assert "access.not_yours" in str(refused.value.__cause__)
     said = installation.work(["installation", "--data", str(folder), "--designate-owner", "owner@example.test", "--provider", "google"])
     assert said.startswith("That identity is now the owner's")
     with pytest.raises(installation.WrongPlace, match="--summary"):

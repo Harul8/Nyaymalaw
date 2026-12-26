@@ -12,7 +12,7 @@ from nm.checks.cards import H50, ORIGINALS
 from nm.checks.sources import Sources
 from nm.shared.failures import Failure
 from nm.shared.labels import named_in
-from nm.shared.projection import AGAINST, counted_on, date_meant, date_written, period_written
+from nm.shared.projection import AGAINST, counted_on, date_meant, date_written, number_written, period_written
 
 #: One amount or rate as papers write it: 10000, Rs. 4,85,000/-, 36.5%, Rs. 5 lakh. Commas stand where India or the rest of the world puts them.
 _COMMAS = r"\d{1,3}(?:,\d{2,3})*,\d{3}(?:\.\d+)?"
@@ -77,6 +77,8 @@ def amounts_in(text: str) -> list[tuple[Decimal, int, int]]:
 
 def _decimal(text: str) -> Decimal:
     """The one amount or rate that a piece of text gives. Which one is meant, where it gives two, is not for code to choose."""
+    if (in_words := number_written(text)) is not None:
+        return Decimal(in_words)
     alone = _ALONE.fullmatch(text.strip())
     amounts = set()
     for one in [alone] if alone else _AMONG.finditer(text):

@@ -85,7 +85,10 @@ def test_a_message_that_comes_while_it_works_is_read_before_anything_is_shown():
     assert [one["words"] for one in turn.page()["entries"]] == ["Can my client still sue?", "The notice was on 4 May.", "No: it was on 4 May."]
     second = read(turn.model.given[1])
     assert "The notice was on 4 May." in second and "The notice was on 4 May." not in read(turn.model.given[0])
-    assert turn.model.given[1]["rounds"][0]["then"] == ["The advocate [M2]:\nThe notice was on 4 May."]
+    said, held = turn.model.given[1]["rounds"][0]["then"]
+    assert said == "The advocate [M2]:\nThe notice was on 4 May."
+    # It is told that they never had its answer: told nothing, it spoke of advice that nobody had seen (real run of 24 December 2026).
+    assert "It was held back, and they have none of what it says" in held and "They see neither it nor anything you have handed in" in held
     assert turn.page()["progress"] == ["Reading what you wrote", "Reading what you have added"]
 
 
@@ -141,7 +144,8 @@ def test_the_tools_are_described_by_their_cards_and_say_nothing_of_whose_matter_
     turn.run()
     tools = {one["name"]: json.loads(one["takes"]) for one in turn.model.given[0]["tools"]}
     assert set(tools) == {"search_the_library", "read_exactly", "calculate_arithmetic", "calculate_line_total", "calculate_window",
-                          "calculate_interest", "reread_translation", "put_on_board"}
+                          "calculate_interest", "reread_translation", "put_on_board", "show_understanding", "ask_while_working",
+                          "keep_account"}
     for takes in tools.values():
         assert takes["required"] == list(takes["properties"]) and not {"account", "matter", "turn", "step", "hold", "expected_revision"} & set(takes["properties"])
         assert all(one["description"] for one in takes["properties"].values())

@@ -209,8 +209,8 @@
       <h2 id="paper-title">Paper evaluator</h2>
       <p id="paper-exercise" class="quiet">Isolated exercise only · simulated safety scan and scripted citations. No legal analysis.</p>
       <div id="paper-actions">
-        <label for="paper-file">PDFs, Word, text, photographs, recordings and video, each up to 10 MB, and 25 MB together</label>
-        <input id="paper-file" type="file" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,.mp3,.m4a,.wav,.ogg,.mp4,.mov" multiple>
+        <label for="paper-file">PDFs, Word, text, photographs, recordings and video. <span id="paper-choose"></span></label>
+        <input id="paper-file" type="file" multiple>
         <ol id="paper-inventory" aria-live="polite"></ol>
         <label for="paper-question">What should the evaluator look for?</label>
         <textarea id="paper-question" rows="2" maxlength="1000"></textarea>
@@ -229,9 +229,9 @@
       <ul id="attached" class="attached" aria-label="Papers attached to this message" hidden></ul>
       <textarea id="words" rows="3" required></textarea>
       <div class="composer-tools">
-        <button id="attach" class="tool" type="button" aria-label="Attach papers" title="Attach papers (PDF)" hidden>
+        <button id="attach" class="tool" type="button" aria-label="Attach papers" aria-describedby="paper-limits" title="Attach papers" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-        <input id="attach-file" type="file" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,.mp3,.m4a,.wav,.ogg,.mp4,.mov" multiple hidden>
+        <input id="attach-file" type="file" multiple hidden>
         <span class="tools-gap"></span>
         <label for="effort" class="unseen">How hard NM thinks</label>
         <select id="effort" class="effort" title="How hard NM thinks about this message: Low is quicker and cheaper, High is slower and more thorough">
@@ -245,7 +245,7 @@
       </div>
     </form>
     <p id="send-told" class="told" role="alert" hidden></p>
-    <p id="write-notice">Nyaymalaw is built for advocates and it can make mistakes. Do not act on its advice or documents without a professional advocate's guidance.</p>
+    <p id="write-notice"><span id="paper-limits" hidden></span><span>Nyaymalaw is built for advocates and it can make mistakes. Do not act on its advice or documents without a professional advocate's guidance.</span></p>
   </main>
 
   <aside id="reading" aria-labelledby="reading-title" hidden>

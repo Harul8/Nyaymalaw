@@ -37,6 +37,16 @@ APPROVED = {"efbfd0df9edca88d435ddb6e0f710abc836da450430caffba9a711bd9141fd00": 
                 "The independent reader's instructions with DR-047 and CR-01 to CR-05 (reviewer.md), Terra at medium effort, reading drafts: approved by the owner, 23 December 2026",
             "0b23415838e79fcb55002e5f9fdb0c88e544d0f7f90101ace5f604f3729a71a5":
                 "The instructions for looking at a page again (page_look.md), Luna at medium effort (CR-05): approved by the owner, 23 December 2026"}
+#: TRIAL ENTRIES, scratch copy only (CR-07 to CR-12 and CR-18, 24 December 2026). The owner has NOT approved these for live use.
+APPROVED |= {
+    "a53d85447cf14dee738d7dc22f8fa9cfa363add985d7030dad92d145f38301d7": "TRIAL, scratch copy only: lead, Luna low",
+    "4777b31b4a85a9a06b7f12fda9d9158df96f7b584f4c8ae6a8548ef1e04e70fd": "TRIAL, scratch copy only: lead, Luna medium",
+    "90f2eae073759970902ce10c9c3382b59238a19eaca92efaa226e5baf7016930": "TRIAL, scratch copy only: lead, Luna high",
+    "cf1f290c1f74fe2d11e914e337408d48e0636013eb7b06bf3a02c897197971ce": "TRIAL, scratch copy only: reviewer, Luna extra high",
+    "da3613d4ed544f785ee40cfc5849062151351dd252e10f23b1d73d0b4f1a67d2": "TRIAL, scratch copy only: reviewer of drafts, Terra medium",
+    "0b23415838e79fcb55002e5f9fdb0c88e544d0f7f90101ace5f604f3729a71a5": "TRIAL, scratch copy only: second look at a page, Luna medium",
+}
+#: END OF TRIAL ENTRIES
 
 
 def check_processor(processor: str, material: str) -> None:

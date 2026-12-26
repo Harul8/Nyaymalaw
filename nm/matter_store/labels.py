@@ -11,7 +11,7 @@ from nm.matter_store.shared import Answer, Shared, moment_now, refused, stamp
 from nm.paper_reader import read_by_model
 from nm.shared import labels
 from nm.shared.failures import Failure
-from nm.shared.projection import candidate_fingerprint
+from nm.shared.projection import can_name, candidate_fingerprint
 from nm.shared.wording import Wording, runs_over, wordings, writes
 
 SUPPLIED = "supplied-v1"
@@ -281,8 +281,11 @@ class Labels(Shared):
             return False
         return not (source and (source.get("read_by_model") or source.get("translation")))
 
-    def _where_written(self, db: sqlite3.Connection, *, account: str, matter: str, texts: list[str]) -> Answer:
+    def _where_written(self, db: sqlite3.Connection, *, account: str, matter: str, texts: list[str], dates: bool = False) -> Answer:
         self._owned(db, account, matter)
+        if dates:
+            return {"found": [[label for label, source in self._every_original(db, matter) if any(can_name(one, day) for one in wordings(source))]
+                              for day in texts], "runs_over": [False for _ in texts]}
         sources = {label: [Wording(one) for one in wordings(source)] for label, source in self._every_original(db, matter)}
         found = [[label for label, wording in sources.items() if any(one.writes(text) for one in wording)] for text in texts]
         next_to = [(wording[0], sources[after][0]) for label, wording in sources.items() if (after := str(labels.following(labels.read(label)))) in sources]
@@ -360,15 +363,15 @@ class Labels(Shared):
         if not proof:
             raise Failure("store.file_damaged", kind="ReviewMissing")
         evidence = self._unlock(proof["evidence"], matter, proof["turn"], receipt)
+        def published(issued) -> str:
+            projection = json.loads(self._unlock(issued["projection"], matter, "reply", issued["number"], "projection")) if issued["projection"] else None
+            return candidate_fingerprint(self._key, matter, proof["turn"], proof["revision"], issued["form"],
+                                         self._unlock(issued["words"], matter, "entry", issued["number"], "words"), projection)
+        # A turn can have shown its work in parts (CR-09): the reading was of one of them.
         issued = db.execute("SELECT e.number,e.words,r.form,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number "
-                            "WHERE e.matter=? AND e.turn=? AND e.whose IN ('reply','question')", (matter, proof["turn"])).fetchone()
-        projection = (json.loads(self._unlock(issued["projection"], matter, "reply", issued["number"], "projection"))
-                      if issued and issued["projection"] else None)
-        published = (candidate_fingerprint(self._key, matter, proof["turn"], proof["revision"], issued["form"],
-                                           self._unlock(issued["words"], matter, "entry", issued["number"], "words"), projection)
-                     if issued else None)
+                            "WHERE e.matter=? AND e.turn=? AND e.whose IN ('reply','question') ORDER BY e.number", (matter, proof["turn"])).fetchall()
         if (self._key.fingerprint("review", proof["candidate"], proof["reader"], proof["setting"], evidence) != receipt
-                or str(one) not in json.loads(evidence).get("supplied", []) or published != proof["candidate"]):
+                or str(one) not in json.loads(evidence).get("supplied", []) or proof["candidate"] not in map(published, issued)):
             raise Failure("store.file_damaged", kind="ReviewMissing")
         return True
 

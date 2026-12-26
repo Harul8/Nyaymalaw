@@ -102,7 +102,7 @@ def work(stopping: threading.Event, gateway: Any = None, sign_in_pages: Callable
                                  sign_in_pages=sign_in_pages or gateway.sign_in_pages,
                                  own_addresses=frozenset({reached_at} if reached_at else here), email_access=email_access,
                                  paper_evaluator=(lambda _: True) if reader is not None else (lambda _: False),
-                                 papers_live=reader is not None,
+                                 papers_live=reader is not None, paper_limits=reader and reader.limits(),
                                  standing_edition=standing_edition if rehearsal and rehearsal.mode=="scripted" else None,
                                  public_processor=(lambda:"stand-in") if rehearsal else None), stopping)
     add(app)

@@ -86,6 +86,7 @@ button:disabled { opacity: .6; cursor: default; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .owner-filter input { font: inherit; min-height: 44px; width: min(100%, 22rem); padding: .4rem .7rem; margin-bottom: .75rem;
   border: 1px solid #8D8670; border-radius: 8px; background: #fff; color: var(--ink); }
+/* What slides sideways in its own box also holds the words that only a screen reader reads: outside it they would widen the page. */
 .owner-scroll { position: relative; overflow-x: auto; border: 1px solid var(--rule-strong); border-radius: 10px; }
 .owner-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .owner-table th, .owner-table td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(--rule); vertical-align: middle; }
@@ -176,9 +177,10 @@ body.in-folder #send-told, body.in-folder #write-notice, body.in-folder #connect
 #work h1:focus { outline: none; }
 #start p { margin: 0; }
 #conversation { display: flex; flex-direction: column; gap: 1.25rem; margin: 1rem 0 0; padding: 0; list-style: none; }
-#conversation li { max-width: 100%; overflow-wrap: anywhere; }
+#conversation li { max-width: 100%; overflow-wrap: anywhere; scroll-margin-top: calc(var(--top) + .5rem); }
 #conversation .yours { align-self: flex-end; max-width: min(37.5rem, 92%); padding: .75rem 1rem; border-radius: 16px 16px 4px 16px; background: var(--blue-wash); }
 .whose { margin: 0 0 .35rem; color: var(--ink-quiet); font-size: .82rem; }
+.whose .not-yet-reviewed { color: var(--amber); }
 .yours .whose { color: var(--ink-soft); }
 .words { margin: 0 0 .75rem; color: var(--ink); white-space: pre-wrap; }
 .words:last-child { margin-bottom: 0; }
@@ -197,7 +199,7 @@ body.in-folder #send-told, body.in-folder #write-notice, body.in-folder #connect
 .reply li { margin: .3rem 0; }
 .reply li > :is(ul, ol) { margin: .3rem 0; }
 .reply blockquote { margin: 0 0 1rem; padding: .1rem 0 .1rem 1rem; color: var(--ink); }
-.reply .table { margin: 0 0 1rem; overflow-x: auto; }
+.reply .table { position: relative; margin: 0 0 1rem; overflow-x: auto; }
 .reply table { border-collapse: collapse; font-size: .97rem; }
 .reply :is(td, th) { padding: .45rem .7rem; border: 1px solid var(--rule); text-align: left; vertical-align: top; overflow-wrap: normal; }
 .reply th { font-weight: 600; }
@@ -276,7 +278,7 @@ body.board-folded.with-board:not(.browsing) #work { margin-left: max(4.5rem, cal
 }
 body.browsing #board:not([hidden]) { display: none; }
 @media (max-width: 39.99rem) {
-  body.with-board:not(.browsing) #work, body.board-folded.with-board:not(.browsing) #work { margin-left: 3.75rem; }
+  body.with-board:not(.browsing) #work, body.board-folded.with-board:not(.browsing) #work { margin-left: 3.25rem; }
   body:not(.board-folded) #board:not([hidden]) { z-index: 3; width: 88vw; min-width: 0; box-shadow: 4px 0 18px rgba(15, 30, 50, .18); }
 }
 #reading mark { padding: .05em .1em; border-radius: 3px; background: var(--brass-wash); color: inherit; box-shadow: 0 0 0 1px #DCC99A; }
@@ -305,7 +307,7 @@ body.browsing #board:not([hidden]) { display: none; }
 #send { flex: none; border-color: var(--blue); border-radius: 12px; background: var(--blue); color: #FFFFFF; }
 /* The message box's tools, as in the owner's picture (21 December 2026): + for papers on the left; speak, stop and send on the right. */
 #words { flex-basis: 100%; }
-.composer-tools { flex: 0 0 100%; display: flex; align-items: center; gap: .35rem; }
+.composer-tools { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .tools-gap { flex: 1; }
 .composer-tools svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .composer-tools svg .filled { fill: currentColor; stroke: none; }
@@ -315,7 +317,7 @@ body.browsing #board:not([hidden]) { display: none; }
 #speak[aria-pressed="true"] { color: var(--red); background: var(--red-wash); border-color: var(--red); }
 /* One button for Send and Stop (the owner's word, 21 December 2026): while NM works and the box is empty it stops; once words or papers
    are in the box it sends them. */
-#send, #halt { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
+#send, #halt { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; margin-left: auto; padding: 0;
   border: 1px solid var(--blue); border-radius: 12px; background: var(--blue); color: #FFFFFF; }
 #send[hidden], #halt[hidden] { display: none; }
 #send:disabled, #halt:disabled { opacity: .45; cursor: default; }
@@ -334,6 +336,12 @@ body.browsing #board:not([hidden]) { display: none; }
 .usage circle { fill: none; stroke-width: 5; }
 .usage-used { stroke: #CDD2D8; }
 .usage-left { stroke: #7CC79A; }
+/* On a phone the tools stand closer, so that Send stays inside the box beside a matter's board; on the narrowest it takes a row of its own. */
+@media (max-width: 39.99rem) {
+  #write { padding-left: .6rem; }
+  .composer-tools { gap: .1rem; }
+  .usage { width: 28px; }
+}
 .attached { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .attached li { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; padding: .15rem .25rem .15rem .6rem; border: 1px solid var(--rule-strong);
   border-radius: 999px; font-size: .88rem; }
@@ -354,7 +362,7 @@ body.browsing #board:not([hidden]) { display: none; }
   .top, #recent { padding-inline: 1rem; }
   #work { padding: 1.25rem 1rem 1.5rem; }
   #work h1 { font-size: 1.45rem; }
-  #recent { position: static; width: auto; min-width: 0; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--rule-app); }
+  #recent { position: static; width: auto; min-width: 0; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--rule-app); scroll-margin-top: var(--top); }
   body.browsing #work { margin-left: auto; }
   #resume-bar { position: static; border-bottom: 0; }
   /* On a phone the top bar scrolls away, so it never sits over the matter's own buttons. */

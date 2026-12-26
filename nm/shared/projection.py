@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import calendar
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
@@ -129,6 +130,12 @@ def supplied_law(words: str, projection: dict | None) -> set[str]:
     return {label for point in labels.cited_in(words + "\n\n" + projection_text(projection)) for label in point.cites if label.startswith("S")}
 
 
+def reads_the_whole(form: str, more: bool, parts: list[dict]) -> bool:
+    """Whether this response ends work that the advocate already has in parts: its reading is the one that has all of it together (CR-18). A
+    question ends its turn, and not the work."""
+    return bool(parts) and not more and form != "question"
+
+
 def read_in_full(form: str, words: str, projection: dict | None) -> bool:
     """Whether only a full independent reading can let this response stand: for what it is, for a day or a sum that code worked out in it,
     for supplied law that it cites, and for a comparison with earlier work."""
@@ -142,12 +149,13 @@ def supplied_opened(tool: str, given: str, shown: tuple[str, ...] | list[str]) -
     return {label for label in shown if label.startswith("S")} if named in shown and named.startswith("S") else set()
 
 
-def reading_lacks(mode: str, used: set[str], opened: set[str], form: str, words: str, projection: dict | None) -> list[str]:
+def reading_lacks(mode: str, used: set[str], opened: set[str], form: str, words: str, projection: dict | None, *, whole: bool = False) -> list[str]:
     """What an independent reading still lacks before it can count for this response. The store holds to it, and the reader is told of it while
-    it can still be done. `used` is each tool that gave the reader a whole answer, `opened` the supplied law it opened by its label. What was
-    done makes a reading a full one, and not the name the reader gives it: told that its decision had to be in full mode, a reader that had
-    searched, opened and rightly passed a short reply went on to ask for advice that nobody wanted (real run of 23 December 2026)."""
-    if mode == "neutral" and not read_in_full(form, words, projection):
+    it can still be done. `used` is each tool that gave the reader a whole answer, `opened` the supplied law it opened by its label, and `whole`
+    whether it reads all of the work together, however short what ends it is. What was done makes a reading a full one, and not the name the
+    reader gives it: told that its decision had to be in full mode, a reader that had searched, opened and rightly passed a short reply went on
+    to ask for advice that nobody wanted (real run of 23 December 2026)."""
+    if mode == "neutral" and not whole and not read_in_full(form, words, projection):
         return []
     return [*(said for tool, said in FULL_READING.items() if tool not in used),
             *(f"[{one}] opened and read exactly" for one in sorted(supplied_law(words, projection) - opened))]
@@ -220,13 +228,27 @@ def days_as_kept(given: Any) -> Any:
     return kept
 
 
+def _found(text: str, ways: tuple) -> Iterator[tuple[str, tuple[int | None, int | None, int | None]]]:
+    """What a piece of text writes in any of these ways: its words, and the year, the month and the day, as far as they give them."""
+    for pattern, parts in ways:
+        yield from ((one[0], parts(one)) for one in pattern.finditer(text))
+        text = pattern.sub(" ", text)
+
+
 def _named(text: str) -> list[tuple[int | None, int | None, int | None]]:
     """Each date, day or month that a piece of text names, once, as far as it names it: a year, a month and a day."""
-    found = []
-    for pattern, parts in (*_DATES, *_NO_YEAR, _DAY_ALONE, _MONTH_ALONE):
-        found += map(parts, pattern.finditer(text))
-        text = pattern.sub(" ", text)
-    return list(dict.fromkeys(found))
+    return list(dict.fromkeys(parts for _, parts in _found(text, (*_DATES, *_NO_YEAR, _DAY_ALONE, _MONTH_ALONE))))
+
+
+def dates_in(text: str) -> list[str]:
+    """Each date that a piece of text writes with its day and its month, as it stands there."""
+    return list(dict.fromkeys(words for words, _ in _found(text, (*_DATES, *_NO_YEAR))))
+
+
+def can_name(text: str, day: str) -> bool:
+    """Whether a piece of text names this day, or names a part of it and nothing against it: 2 November 2026 is 02.11.2026, and can be 'the 2nd'
+    or 'in November'. Which day such words mean is for those who have the whole matter in view."""
+    return any(all(None in both or both[0] == both[1] for both in zip(one, asked, strict=True)) for asked in _named(day) for one in _named(text))
 
 
 def date_meant(text: str, days: list[date]) -> tuple[date | None, str]:
@@ -273,6 +295,17 @@ def _number(tokens: list[str]) -> int | None:
             return None
     total += current
     return total or None
+
+
+#: A number below a thousand in words, as people write one: 'four', 'twenty-five', 'one hundred and twenty'.
+_IN_WORDS = re.compile(rf"(?:(?:{'|'.join(list(_ONES)[1:10])})\s+hundred(?:\s+(?:and\s+)?(?=\w)|$))?"
+                       rf"(?:(?:{'|'.join(_TENS)})(?:[\s-]+(?:{'|'.join(list(_ONES)[1:10])}))?|{'|'.join(sorted(list(_ONES)[1:], key=len, reverse=True))})?", re.I)
+
+
+def number_written(text: str) -> int | None:
+    """The number that a piece of text writes in words, where it writes nothing else, or None."""
+    text = text.strip()
+    return _number(re.findall(r"[a-z]+", text.lower())) if text and _IN_WORDS.fullmatch(text) else None
 
 
 def full_dates_in(text: str) -> list[tuple[date, int, int]]:

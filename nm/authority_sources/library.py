@@ -16,6 +16,7 @@ from nm.authority_sources.names import NEAR, find_act, find_provision, provision
 from nm.authority_sources.stores import Acts, Judgments, Passage, Source, Store, publication, unavailable
 from nm.shared.failures import Failure
 from nm.shared.web_discovery import refuse
+from nm.shared.wording import may_be
 
 #: Passages a search returns, of each kind (part-10, section 6).
 RETURNS = 10
@@ -28,8 +29,8 @@ SUPPLIED_PREVIEW = 240
 PART = "authority sources"
 
 
-def _refused(field: str, problem: str, remedy: str) -> Failure:
-    return Failure("handover.refused", handover="H19 and H20", field=field, problem=problem, remedy=remedy)
+def _refused(field: str, problem: str, remedy: str, near: tuple[str, ...] = ()) -> Failure:
+    return Failure("handover.refused", handover="H19 and H20", field=field, problem=problem, remedy=remedy, near=near)
 
 
 #: The library editions the owner has approved for the live route, by the identity `publication` gives them. Any other edition is refused.
@@ -261,8 +262,9 @@ class Library:
     def _act(store: Acts, name: str) -> str:
         act, near = find_act(name, store.titles)
         if act is None:
-            raise _refused("act", "the library holds no Act of exactly this title", "Search without it, or with one of these: "
-                           + "; ".join(store.titles[one] for one in near) + "." if near else "Search without it.")
+            titles = tuple(store.titles[one] for one in near)
+            raise _refused("act", "the library holds no Act of exactly this title",
+                           f"Search without it, or with one of these: {'; '.join(titles)}." if titles else "Search without it.", titles)
         return act
 
     # --------------------------------------------------------------------------------------------------------------------- H20 ---
@@ -273,6 +275,8 @@ class Library:
             self._store.fault_contributor_guard(account=account,matter=matter,contributors=json.dumps(
                 {"edition":self._version,"method":"original library read","version":self._version,
                  **({"scope":"library index"} if label is None else {})}))
+        if label is not None and self._is_its_own(account, matter, label, act, provision, judgment, paragraph):
+            act = judgment = None
         if sum(one is not None for one in (label, act, judgment)) != 1:
             raise _refused("label", "it does not say which one source to read", "Give a label, or an Act with its provision, or a judgment.")
         near, why = [], ""
@@ -315,6 +319,25 @@ class Library:
         store.check_text()
         return {"passages": self._given(account, matter, passages), "near": [], "about": self._about(store, order), "library": self._version}
 
+    def _is_its_own(self, account: str, matter: str, label: str, act: str | None, provision: str | None, judgment: str | None,
+                    paragraph: str | None) -> bool:
+        """Whether what was named beside a label is the label's own source. The label then says which one to read, as it does alone."""
+        if (act is None) == (judgment is None) or label[:1] not in ("P", "J"):
+            return False
+        try:
+            at = self._store.resolve(account=account, matter=matter, label=label)
+        except Failure as failure:
+            if failure.code != "handover.refused":
+                raise
+            return False
+        if judgment is not None:
+            return at["place"] is not None and may_be(judgment, at["points_to"]) and (not paragraph or _place(paragraph) == at["place"])
+        if at["place"] is not None or at["library"] != self._version:
+            return False
+        store = self._held(ACTS)
+        held, place = store.source_of(at["document"])
+        return find_act(act, {held: store.titles[held]})[0] is not None and (not provision or find_provision(provision, [place])[0] is not None)
+
     @staticmethod
     def _provision(store: Acts, name: str, provision: str | None) -> tuple[Source | None, list[str], str]:
         act, near = find_act(name, store.titles)
@@ -334,7 +357,7 @@ class Library:
         if case is None:
             return None, list(near.values()), "The library holds no judgment, or more than one, between parties named exactly so."
         order = store.paragraphs(case)
-        place = ".".join((paragraph or order[0]).casefold().removeprefix("paragraph").removeprefix("para").replace(".", " ").split())
+        place = _place(paragraph or order[0])
         if place not in order:
             raise _refused("paragraph", "this judgment has no paragraph of that number", f"It runs from {order[0]} to {order[-1]}.")
         return (case, place), [], ""
@@ -347,6 +370,11 @@ class Library:
         return [f"The judgment has {len(numbered)} numbered paragraphs." if numbered else
                 f"The judgment's paragraphs are not numbered. The library cut it into {len(order)} passages, in order.",
                 "Whether a later court has looked at this judgment again was not looked up."]
+
+
+def _place(paragraph: str) -> str:
+    """A paragraph as a label has it, whatever way it was asked for."""
+    return ".".join(paragraph.casefold().removeprefix("paragraph").removeprefix("para").replace(".", " ").split())
 
 
 def _once_each(found: list[tuple[Source, str]]) -> list[tuple[Source, str]]:
