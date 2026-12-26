@@ -6,15 +6,19 @@ from typing import TYPE_CHECKING
 
 from nm.matter_store.at_work import AtWork
 from nm.matter_store.conversation import Conversation
+from nm.matter_store.counts import Counts
 from nm.matter_store.deletion import Deletion
 from nm.matter_store.folder import Folder
 from nm.matter_store.feedback import Feedback
 from nm.matter_store.faults import FaultImpact
 from nm.matter_store.issues import Issues
+from nm.matter_store.later import Later
+from nm.matter_store.other_side import OtherSide
 from nm.matter_store.reading import Reading
 from nm.matter_store.recovery import Recovery
 from nm.matter_store.papers import Papers
 from nm.matter_store.presentation import Presentation
+from nm.matter_store.questions import Questions
 from nm.matter_store.standing import Standing
 from nm.paper_reader import Reader
 from nm.matter_store.shape import NAME, SHAPE
@@ -27,7 +31,8 @@ if TYPE_CHECKING:
     from nm.shared.protected_position import Positions
 
 
-class MatterStore(Presentation, Papers, Conversation, AtWork, Issues, Reading, Deletion, Folder, Standing, Feedback, FaultImpact):
+class MatterStore(Presentation, Papers, Conversation, Questions, OtherSide, AtWork, Later, Issues, Reading, Counts, Deletion, Folder, Standing, Feedback,
+                  FaultImpact):
     """Each card's tasks are offered by name: `send` is H3's, `give_out` H23's, and so on."""
 
     def __init__(self, database: Database | Postgres, key: Key, *, reader: Reader | None = None,
@@ -35,6 +40,8 @@ class MatterStore(Presentation, Papers, Conversation, AtWork, Issues, Reading, D
         super().__init__(database, key)
         self._at_work_commands()
         self._issue_commands()
+        self._later_commands()
+        self._count_commands()
         self._paper_commands(reader)
         self._deletion_commands(positions)
         self._folder_commands(folder_assessor, folder_policy)

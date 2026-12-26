@@ -11,6 +11,7 @@ from typing import Any
 
 from nm.checks.cards import H50, INPUTS, ORIGINALS
 from nm.checks.sources import Sources
+from nm.matter_store.cards import CERTAIN, IN_DOUBT
 from nm.shared.failures import Failure
 from nm.shared.labels import named_in
 from nm.shared.projection import counted_on, in_words
@@ -18,12 +19,15 @@ from nm.shared.projection import counted_on, in_words
 #: What the trace says beside an input whose words code could not find in the source as NM has it (CR-06).
 _NOT_THERE, _APART, _UNSURE = ("which are not the words there as NM read it: that reading can itself be wrong", "which do not stand together there",
                                "where the reading is uncertain")
-_IN_DOUBT = re.compile(rf"(?m)^.*\].*, (?:{_NOT_THERE}|{_APART}|{_UNSURE})$")
+#: And beside one that the advocate said in a rehearsal, or may have (CR-16).
+_REHEARSED = {CERTAIN: "which was said in a rehearsal", IN_DOUBT: "which may have been said in a rehearsal"}
+_DOUBTED = re.compile(rf"(?m)^.*\].*, (?:{'|'.join((_NOT_THERE, _APART, _UNSURE, *_REHEARSED.values()))})$")
 
 
 def taken_as_given(trace: str) -> list[str]:
-    """The inputs of a saved calculation whose words code did not find where they are said to be, each with its source and with why."""
-    return _IN_DOUBT.findall(trace)
+    """The inputs of a saved calculation that code did not find where they are said to be, or that a rehearsal alone writes, each with its source and
+    with why."""
+    return _DOUBTED.findall(trace)
 
 
 def _incomplete(problem: str = "the inputs do not make a calculation") -> Failure:
@@ -72,13 +76,17 @@ def _input(sources: Sources, called: str, operand: dict[str, Any]) -> tuple[str,
     if not text or len(text) > 2000 or not named:
         raise _incomplete(f"the words given for {called} do not come from a message, a paper or the law")
     [found] = sources.trace([(text, tuple(named))], originals=True)
-    if not found.there and found.elsewhere:
-        raise _incomplete(f"the words given for {called} are not in {' or '.join(named)}. They are in {', '.join(found.elsewhere[:3])}. Name the one that you mean")
-    if not found.there and (found.missing or not any(sources[one] for one in named)):
+    # What was said in a rehearsal can be tried in a sum, which then says so (CR-16).
+    there = found.there or (found.rehearsed if found.rehearsed in named else None)
+    elsewhere = found.elsewhere or ((found.rehearsed,) if found.rehearsed else ())
+    if not there and elsewhere:
+        raise _incomplete(f"the words given for {called} are not in {' or '.join(named)}. They are in {', '.join(elsewhere[:3])}. Name the one that you mean")
+    if not there and (found.missing or not any(sources[one] for one in named)):
         raise _incomplete(f"the words given for {called} are in nothing that you have been given. Copy them exactly from the message, the paper or the law "
                           "that writes them")
-    label, meaning = found.there or named[0], _meaning(operand)
-    noted = _UNSURE if (sources[label] or {}).get("unavailable") else None if found.there else _APART if found.runs_over else _NOT_THERE
+    label, meaning = there or named[0], _meaning(operand)
+    noted = (_UNSURE if (sources[label] or {}).get("unavailable") else _REHEARSED.get(sources.in_rehearsal(label)) or (
+             None if there else _APART if found.runs_over else _NOT_THERE))
     return label, ", ".join(filter(None, (f"{text} [{label}]", meaning and meaning != text and f"taken to mean {meaning}", noted)))
 
 

@@ -180,14 +180,77 @@ function when(moment) {
   return day(then) === day(new Date()) ? time : `${day(then)}, ${time}`;
 }
 
+// CR-19: a last day is counted by India's day and the server's clock, whatever this device says.
+const ONE_DAY = 86400000, INDIA_AHEAD = 19800000;
+let serverAhead = 0;
+const dayInWords = (day) => new Date(day + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+function daysLeft(day) {
+  const last = new Date(day + "T00:00:00Z");
+  if (Number.isNaN(last.getTime()) || last.toISOString().slice(0, 10) !== day) return "";
+  const left = last.getTime() / ONE_DAY - Math.floor((Date.now() + serverAhead + INDIA_AHEAD) / ONE_DAY);
+  if (left < 0) return left === -1 ? "Passed yesterday" : `Passed ${-left} days ago`;
+  return left === 0 ? "Today is the last day" : left === 1 ? "1 day left" : `${left} days left`;
+}
+
+function daysLeftShown(day) {
+  const count = made("span", daysLeft(day), "days-left");
+  count.dataset.lastDay = day;
+  return count;
+}
+
+// The board's count goes on with the day, also on a page that stays open.
+function countAgain() {
+  for (const count of document.querySelectorAll(".days-left")) {
+    const now = daysLeft(count.dataset.lastDay);
+    if (count.textContent !== now) count.textContent = now;
+  }
+}
+setInterval(countAgain, 60000);
+window.addEventListener("focus", countAgain);
+document.addEventListener("visibilitychange", countAgain);
+
+// What NM adds below a reply by itself: how many days were left when it was made, which never changes, and the date of its law's text.
+function addedShown(entry) {
+  const block = made("div", undefined, "added");
+  block.setAttribute("role", "note");
+  const lines = (heading, rows) => {
+    const list = made("ul");
+    for (const row of rows) list.append(made("li", row));
+    block.append(made("p", heading), list);
+  };
+  const was = (left) => left > 1 ? `${left} days left` : left === 1 ? "1 day left" : left === 0 ? "the last day itself"
+    : left === -1 ? "passed the day before" : `passed ${-left} days before`;
+  if (entry.days_left) {
+    lines(`Days left on ${dayInWords(entry.days_left.on)}, the day of this reply:`,
+      entry.days_left.last_days.map((one) => `${dayInWords(one.day)} · ${one.purpose} · ${was(one.left)}`));
+  }
+  if (entry.law_as_of) {
+    lines("Date of the law's text in NM's library:",
+      entry.law_as_of.map((one) => `${one.named.join("; ")}: ${one.version ?? "the library gives no date"}`));
+  }
+  return block;
+}
+
 function showEntry(entry) {
-  if (at(`entry-${entry.number}`)) return;
+  const there = at(`entry-${entry.number}`), raised = entry.objections?.points ?? [];
+  if (there) {
+    // CR-17: what was shown before its independent reading is read afterwards, and what that reading raised is added below it.
+    if (raised.length && !there.querySelector(".objections:not(.checks)")) {
+      there.append(objectionsShown(entry, entry.objections, raised.filter((point) => point.weight === "must fix"), false));
+    }
+    return;
+  }
   const one = made("li", undefined, entry.whose === "message" ? "yours" : "nms");
   one.id = `entry-${entry.number}`;
   const whose = made("p", entry.whose === "message" ? "You" : "NM", "whose");
   const time = made("time", when(entry.at));
   time.dateTime = entry.at;
   whose.append(" · ", time);
+  // CR-16: a rehearsal of the other side's questions is marked, since neither side of it speaks for the matter there.
+  if (entry.rehearsal || entry.rehearsed) {
+    whose.append(" · ", made("span", entry.rehearsal ? `Rehearsal: NM takes the part of ${entry.rehearsal}` : "In the rehearsal", "rehearsal"));
+  }
   if (entry.whose === "message") one.append(whose, ...entry.words.split(/\n{2,}/).map((words) => made("p", words, "words")));
   else {
     const reply = made("div", undefined, "reply");
@@ -207,6 +270,7 @@ function showEntry(entry) {
       reply.addEventListener("copy", (event) => event.preventDefault());
     }
     one.append(whose, reply);
+    if (entry.days_left || entry.law_as_of) one.append(addedShown(entry));
     if (objections?.checks?.length) one.append(checksShown(objections.checks, heldCopy));
     if (objections?.points.length) one.append(objectionsShown(entry, objections, faults, heldCopy));
     if (heldCopy) {
@@ -352,7 +416,7 @@ function boardWords(words, sources, reply) {
   return held;
 }
 
-function showBoard(board) {
+function showBoard(board, unreviewed) {
   const body = at("board-body");
   body.replaceChildren();
   function section(title, rows, name) {
@@ -383,6 +447,7 @@ function showBoard(board) {
     }
     if (rows.length) {
       if (situation.earlier) stands.append(made("p", "Earlier checked situation; later input needs review.", "quiet"));
+      if (unreviewed.includes(situation.reply)) stands.append(made("p", "Not yet reviewed", "step-mark"));
       const list = made("ul", undefined, "board-situation");
       list.append(...rows);
       stands.append(list);
@@ -391,7 +456,6 @@ function showBoard(board) {
   body.append(stands);
   // DR-018: the last days that still hold, nearest first, each with what it is for and how code counted it; where its starting date and
   // its period are written opens in the reading pane.
-  const today = new Date().toISOString().slice(0, 10);
   section("Last days that hold", (board.last_days ?? []).map(one => {
     const row = made("li", undefined, "last-day");
     const inWords = (day) => new Date(day + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -401,9 +465,10 @@ function showBoard(board) {
       + " Check this date before you rely on it.", "last-day-doubted"));
     row.append(" · " + one.purpose);
     const marks = [one.issue ?? "Whole matter"];
-    if (one.day < today) marks.push("Passed");
     if (one.earlier) marks.push("Earlier; later input needs review");
-    row.append(made("p", marks.join(" · "), "dispute-marks"));
+    const line = made("p", marks.join(" · "), "dispute-marks");
+    if (daysLeft(one.day)) line.prepend(daysLeftShown(one.day), " · ");
+    row.append(line);
     row.append(made("p", one.working, "last-day-working"));
     const opens = [[one.start, "Where the date is written"], [one.period, "Where the period is written"]];
     for (const [place, words] of opens.filter(([place]) => place)) {
@@ -424,6 +489,7 @@ function showBoard(board) {
     if (one.day) {
       const day = new Date(one.day + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
       row.append(" · ", made("strong", day));
+      if (daysLeft(one.day)) row.append(" · ", daysLeftShown(one.day));
     }
     if (one.status !== "settled") {
       row.append(made("p", one.status === "unverified" ? "Unverified: NM's independent reading left a fault open in that reply"
@@ -447,9 +513,23 @@ function showBoard(board) {
     if (one.standing) row.append(boardWords(one.standing, one.sources, one.reply));
     return row;
   }), "board-disputes");
-  section("Questions awaiting an answer", board.questions.map(one => {
+  // CR-13 to CR-15: a question that something has been said of says where it stands, opens the message that says so, and can be answered all the same.
+  const itStands = {"answered": ["You answered it", ". NM has not said yet whether that settles it."],
+                    "answered in part": ["Answered in part", ". The rest is still missing."],
+                    "somebody is finding out": ["Somebody is finding out", "."],
+                    "the client does not know": ["Still missing: the client does not know", "."],
+                    "the paper is lost or never was": ["Still missing: the paper is lost, or there never was one", "."],
+                    "the client would rather not say": ["Still missing: the client would rather not say", "."],
+                    "go on without it": ["Still missing: you said to go on without it", "."]};
+  const questions = (left) => board.questions.filter(one => (Boolean(one.stands) && one.stands !== "somebody is finding out") === left).map(one => {
     const row = made("li");
     row.append(boardLink(namedInPlace(one.words, one.sources), one.number));
+    if (one.stands) {
+      const [before, after] = itStands[one.stands], said = made("p", before + " ", "dispute-marks"), source = made("span", "(");
+      source.append(boardLink("your message", one.answer), ")");
+      said.append(source, after);
+      row.append(said);
+    }
     const answer = made("button", "Answer this question", "text-button");
     answer.type = "button";
     answer.setAttribute("aria-pressed", String(answerDrafts.get(page.shown) === one.number));
@@ -463,7 +543,9 @@ function showBoard(board) {
     };
     row.append(" ", answer);
     return row;
-  }));
+  });
+  section("Questions awaiting an answer", questions(false));
+  section("Questions left open", questions(true));
   section("Papers to confirm", board.gaps.map(one => {
     const row = made("li"), button = made("button", "Possibly missing · " + one.reference, "text-button");
     button.type = "button";
@@ -591,6 +673,8 @@ function showProgress(news) {
     running: news.progress.at(-1) ?? (page.doing || "NM is at work"),
     paused: `NM has paused. ${news.told ?? ""}`,
     stopped: "NM has stopped",
+    // CR-17: what the advocate has already is being read. Nothing that they write waits for it.
+    ...(news.reading_later && { waiting: "The marked reply will now be read independently", running: "The marked reply is being read independently" }),
   }[news.state];
   page.doing = news.state === "running" ? doing : "";
   page.turnState = news.state;
@@ -607,7 +691,9 @@ function showProgress(news) {
   at("progress").dataset.state = news.state;
   if (!doing) return;
   at("doing").textContent = doing;
-  at("doing-more").textContent = news.state === "stopped" ? "Further messages are saved until work is continued."
+  at("doing-more").textContent = news.reading_later && news.state === "stopped" ? "The marked reply has not been read independently. Continue to have it read."
+    : news.reading_later && news.state !== "paused" ? "You can write to NM meanwhile. If anything in it is wrong, NM says so here."
+    : news.state === "stopped" ? "Further messages are saved until work is continued."
     : news.state === "paused" ? "Write to NM to carry on." : "You can close this page: the reply will be here when you come back.";
   // When NM's independent check held the reply back more often than NM corrects, what it found is shown with the pause.
   const findings = news.state === "paused" ? page.pausedFindings : null;
@@ -722,6 +808,7 @@ function take(news) {
   page.contentLast = news.last;
   page.entryLast = news.entry_last;
   page.revision = news.revision;
+  serverAhead = Date.parse(news.now) - Date.now();
   at("matter-name").textContent = news.name;
   at("delete-matter").hidden = !page.deletionEnabled;
   document.title = "Nyaymalaw";
@@ -737,7 +824,7 @@ function take(news) {
   // (the owner's word, 23 December 2026).
   const begins = !page.legal && Boolean(news.legal);
   page.legal = Boolean(news.legal);
-  if (page.legal) showBoard(news.board); else at("board").hidden = true;
+  if (page.legal) showBoard(news.board, news.unreviewed ?? []); else at("board").hidden = true;
   showBoardColumn();   // at once, because where the page then moves to depends on the width that the board leaves
   if (begins && page.stream) page.papers?.refresh(page.matter);
   page.standingChange = news.standing_change;

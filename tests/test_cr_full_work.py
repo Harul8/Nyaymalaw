@@ -206,7 +206,8 @@ def test_b2_b5_an_answer_given_while_nm_works_joins_the_work_and_the_other_quest
         assert sent["turn"] == turn.turn and sent["joined"] == "open turn"
         return SEARCH
     turn, checked = Turn(None, words=SAID), reader(SEARCH, OPEN, decision("full"))
-    turn.model._script = lambda call, left=iter([shows(UNDERSTOOD, WHEN, MONTHS), answers, full("He had until the end of November [M5].")]): (
+    turn.model._script = lambda call, left=iter([shows(UNDERSTOOD, WHEN, MONTHS), answers, full(
+        "He had until the end of November [M5].", projection={"resolutions": [{"question": "M3", "answer": "M5"}]})]): (
         one(call) if callable(one := next(left)) else one)
     assert _run(turn, checked)["entry"] == "M6"
     assert "The advocate [M5], answering [M3]:\nOn 14 November 2026." in told(turn)

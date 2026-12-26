@@ -7,17 +7,19 @@ import re
 import sqlite3
 from collections.abc import Callable
 
-from nm.matter_store.cards import AT_WORK, CONVERSATION, H3, H7, H44, H90, PAPER_FAILURES, PAPERS_READ, SAFE_PROGRESS
+from nm.matter_store.cards import (ASKED_AT_WORK, AT_WORK, CERTAIN, CONVERSATION, H3, H7, H44, H90, IN_DOUBT, IN_REHEARSAL, PAPER_FAILURES,
+                                   PAPERS_READ, SAFE_PROGRESS)
 from nm.matter_store.labels import Labels
-from nm.matter_store.shared import Answer, moment_now, refused
+from nm.matter_store.questions import CLOSED
+from nm.matter_store.shared import FIRST_ANSWER, Answer, moment_now, refused
 from nm.shared import clock, identifiers
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in, left_out, rewritten
 from nm.shared.labels import read as label_of
-from nm.shared.projection import (MUST, all_last_days, candidate_fingerprint, draft_matches, in_words, last_days_counted, objections_text,
-                                  projection_text)
+from nm.shared.projection import (MAY_BE_SAID_THERE, MUST, SAID_IN_REHEARSAL, all_last_days, candidate_fingerprint, draft_matches, in_words,
+                                  last_days_counted, objections_text, projection_text)
 from nm.shared.outward import clear_projection, omission_note, safe_title
-from nm.shared.wording import writes
+from nm.shared.wording import from_pages, writes
 
 #: Said beside the file of a draft that the advocate took out with faults still open.
 STILL_OPEN_BESIDE = "NM's checks left points open on this draft, and the file does not show them. Settle the points below the draft before you send it."
@@ -46,11 +48,15 @@ class Reading(Labels):
         self.put_on_board = self._writes(H90, "put_on_board", self._put_on_board)
         self.notes_on_board = self._reads(H90, "notes_on_board", self._notes_on_board)
 
-    def _conversation(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
+    def _conversation(self, db: sqlite3.Connection, *, account: str, matter: str, stood: str | None = None, without: str | None = None) -> Answer:
         self._owned(db, account, matter)
+        belongs = self._stood(db, account, matter, stood, without)
         resolved = [{"question": f"M{one['question']}", "answer": f"M{one['answer']}"}
-                    for one in db.execute("SELECT question,answer FROM checked_answer WHERE matter=? ORDER BY question", (matter,))]
-        situation = self._situation(db, matter, self._overtaken(db, matter))
+                    for one in db.execute("SELECT question,answer,reply FROM checked_answer WHERE matter=? ORDER BY question", (matter,)) if belongs(one["reply"])]
+        questions = [{"question": f"M{question}", "stands": one["stands"], "said_in": f"M{one['answer'] or one['when']}"}
+                     for question, one in sorted(self._stand(db, matter, belongs).items()) if one["stands"] != IN_REHEARSAL]
+        situation = self._situation(db, matter, self._overtaken(db, matter), belongs)
+        parts, rehearsed, lines = self._parts_taken(db, matter), self._rehearsed(db, matter), self._lines_beside(db, matter)
         return {"entries": [{
             "label": f"M{row['number']}", "whose": row["whose"], "at": clock.read(row["at"]),
             "words": self._unlock(row["words"], matter, "entry", row["number"], "words"),
@@ -58,10 +64,14 @@ class Reading(Labels):
             **({"draft": True} if row["form"] == "draft" and row["structured"] else {}),
             **({"conversation": True} if row["form"] == CONVERSATION else {}),
             **({"at_work": True} if row["form"] in AT_WORK else {}),
+            **({"rehearsal": parts[row["number"]]} if row["number"] in parts else {}),
+            **({"rehearsed": rehearsed[row["number"]]} if row["number"] in rehearsed else {}),
+            **({"lines": lines[row["number"]]} if row["number"] in lines else {}),
             **({"open": left} if row["whose"] != "message" and (left := self._left_open(self._reading_of(db, matter, row["number"]))) else {}),
         } for row in db.execute("SELECT e.*,r.form,r.projection IS NOT NULL AS structured FROM entry e LEFT JOIN reply r "
-                                "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? ORDER BY e.number", (matter,))],
-                **({"resolved": resolved} if resolved else {}), **({"situation": situation} if situation else {})}
+                                "ON e.matter=r.matter AND e.number=r.number WHERE e.matter=? ORDER BY e.number", (matter,)) if belongs(row["number"])],
+                **({"resolved": resolved} if resolved else {}), **({"questions": questions} if questions else {}),
+                **({"situation": situation} if situation else {})}
 
     def _draft_record(self, db, matter, number):
         row = db.execute("SELECT e.words,e.turn,r.projection FROM entry e JOIN reply r ON r.matter=e.matter AND r.number=e.number "
@@ -71,7 +81,7 @@ class Reading(Labels):
         projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection"))
         draft = projection.get("draft")
         words = self._unlock(row["words"], matter, "entry", number, "words")
-        revision = db.execute("SELECT max(number) FROM entry WHERE matter=? AND number<? AND whose='message'", (matter, number)).fetchone()[0]
+        revision = self._made_with(db, matter, number)
         if not draft or not revision or not draft_matches(draft, words):
             raise Failure("handover.refused", kind="DraftMissing")
         key = candidate_fingerprint(self._key, matter, row["turn"], revision, "draft", words, projection)
@@ -134,7 +144,7 @@ class Reading(Labels):
                     "review": proof, **({field: source[field] for field in ("styles", "protection", "omission_notice") if source.get(field)})}
         projection = json.loads(self._unlock(row["projection"], matter, "reply", number, "projection")) if row["projection"] else None
         original = self._unlock(row["words"], matter, "entry", number, "words")
-        revision = db.execute("SELECT max(number) FROM entry WHERE matter=? AND number<? AND whose='message'", (matter,number)).fetchone()[0]
+        revision = self._made_with(db, matter, number)
         candidate = candidate_fingerprint(self._key, matter, row["turn"], revision, row["form"], original, projection)
         proof = db.execute("SELECT receipt,reader,setting,evidence FROM review_assessment WHERE matter=? AND turn=? AND revision=? AND candidate=? "
                            "ORDER BY at DESC LIMIT 1", (matter,row["turn"],revision,candidate)).fetchone()
@@ -183,10 +193,11 @@ class Reading(Labels):
             text += "\n\nSources\n" + "\n".join(f"[{index}] {names.get(cite['label'], cite['called'])}" for index, cite in enumerate(cites, 1))
         return text
 
-    def _disputes(self, db: sqlite3.Connection, *, account: str, matter: str) -> Answer:
+    def _disputes(self, db: sqlite3.Connection, *, account: str, matter: str, stood: str | None = None) -> Answer:
         self._owned(db, account, matter)
-        rows = db.execute("SELECT * FROM dispute AS one WHERE matter = ? AND version = "
-                          "(SELECT max(version) FROM dispute WHERE matter = one.matter AND number = one.number) ORDER BY number", (matter,))
+        belongs = self._stood(db, account, matter, stood)
+        rows = {row["number"]: row for row in db.execute("SELECT * FROM dispute WHERE matter = ? ORDER BY number, version", (matter,))
+                if not row["reply"] or belongs(row["reply"])}.values()
         return {"disputes": [{
             "label": f"X{row['number']}", "state": row["state"], "reply": f"M{row['reply']}" if row["reply"] else None,
             "name": self._unlock(row["name"], matter, "dispute", row["number"], row["version"], "name"),
@@ -201,9 +212,11 @@ class Reading(Labels):
         rows = db.execute(
             "SELECT matter.*, turn.state AS doing, "
             " EXISTS (SELECT 1 FROM entry AS reply WHERE reply.matter = matter.id AND reply.whose = 'reply' AND reply.change > matter.seen) AS new, "
-            " EXISTS (SELECT 1 FROM entry AS asked WHERE asked.matter = matter.id AND asked.whose = 'question' AND NOT EXISTS "
-            "  (SELECT 1 FROM entry AS given WHERE given.matter = matter.id AND given.answers = asked.number) AND NOT EXISTS "
-            "  (SELECT 1 FROM checked_answer AS given WHERE given.matter = matter.id AND given.question = asked.number)) AS asked "
+            " EXISTS (SELECT 1 FROM entry AS asked WHERE asked.matter = matter.id AND asked.whose = 'question' AND coalesce("
+            "  (SELECT now.waits FROM question_standing AS now WHERE now.matter = matter.id AND now.question = asked.number "
+            "   ORDER BY now.entry DESC LIMIT 1), CASE WHEN EXISTS "
+            "  (SELECT 1 FROM entry AS given WHERE given.matter = matter.id AND given.answers = asked.number) OR EXISTS "
+            "  (SELECT 1 FROM checked_answer AS given WHERE given.matter = matter.id AND given.question = asked.number) THEN 0 ELSE 1 END) = 1) AS asked "
             "FROM matter LEFT JOIN turn ON turn.matter = matter.id AND turn.state <> 'done' AND turn.purpose='ordinary' "
             "WHERE matter.account = ? AND matter.state <> 'deleted' "
             "AND NOT EXISTS (SELECT 1 FROM deletion_intent d WHERE d.matter=matter.id AND d.phase='prepared' AND d.expires>?) "
@@ -288,13 +301,18 @@ class Reading(Labels):
                 "turn": turn["state"], "code": turn["code"], "ahead": self._ahead(db, turn["id"]) if turn["state"] == "waiting" else 0,
                 "turn_id": turn["id"], "turn_change": turn["change"]}
 
+    @staticmethod
+    def _entries_since(db, matter, after):
+        """What a page that has all up to this change does not have yet: each entry that came since, and each that has been read since (CR-17)."""
+        return db.execute("SELECT * FROM entry WHERE matter=? AND (change>? OR number IN (SELECT entry FROM later_reading WHERE matter=? AND change>?)) "
+                          "ORDER BY number", (matter, after, matter, after)).fetchall()
+
     def _since(self, db, account, matter, after):
         row = self._owned(db, account, matter)
-        entries = db.execute("SELECT * FROM entry WHERE matter = ? AND change > ? ORDER BY number", (matter, after)).fetchall()
+        entries = self._entries_since(db, matter, after)
         status = self._turn_status(db, row, after)
         findings = self._paused_findings(db, matter, status) if status["turn"] == "paused" else None
-        return {**status, "name": self._name(db, row), "entries": [self._as_shown(db, matter, one) for one in entries],
-                **({"findings": findings} if findings else {})}
+        return {**status, "name": self._name(db, row), "entries": self._all_shown(db, matter, entries), **({"findings": findings} if findings else {})}
 
     def _checked_scope(self, db, account, matter, browser, view):
         self._check_view(db, dict(account=account, matter=matter, browser=browser, view=view))
@@ -317,9 +335,10 @@ class Reading(Labels):
         reset = after > row["changes"]
         status = self._turn_status(db, row, 0 if reset else after)
         change=db.execute("SELECT max(change) FROM turn WHERE matter=? AND purpose='standing'",(row["id"],)).fetchone()[0]
+        reading = {} if status["turn"] == "done" or not self._later_of(db, status["turn_id"]) else {"reading_later": True}
         steps = db.execute("SELECT count(*) FROM board_pending WHERE matter=?", (row["id"],)).fetchone()[0]
-        unreviewed = self._unreviewed(db, row["id"])
-        return {**status, **({"standing_change":change} if change else {}), **({"board_steps": steps} if steps else {}),
+        unreviewed = self._not_yet_read(db, row["id"])
+        return {**status, **reading, **({"standing_change":change} if change else {}), **({"board_steps": steps} if steps else {}),
                 **({"unreviewed": unreviewed} if unreviewed else {}),
                 **({"legal": True} if self._legal_work(db, row["id"]) else {}), "progress": [self._safe_line(line) for line in status["progress"]],
                 "entry_last": db.execute("SELECT coalesce(max(number),0) FROM entry WHERE matter=?", (row["id"],)).fetchone()[0],
@@ -340,16 +359,19 @@ class Reading(Labels):
     _ENDED_WITH = """WITH RECURSIVE work(ended, unit) AS (
                        SELECT e.number, e.turn FROM entry e JOIN turn t ON t.id=e.turn AND t.state='done'
                        WHERE e.matter=? AND e.whose='reply' AND NOT EXISTS (
-                        SELECT 1 FROM entry later WHERE later.matter=e.matter AND later.turn=e.turn AND later.whose<>'message' AND later.number>e.number)
-                       UNION SELECT w.ended, q.turn FROM work w JOIN entry a ON a.turn=w.unit AND a.whose='message'
+                        SELECT 1 FROM entry later JOIN reply l ON l.matter=later.matter AND l.number=later.number AND l.form<>?
+                        WHERE later.matter=e.matter AND later.turn=e.turn AND later.number>e.number)
+                       UNION SELECT w.ended, q.turn FROM work w JOIN entry a ON a.turn=w.unit AND a.whose='message' AND """ + FIRST_ANSWER + """
                        JOIN entry q ON q.matter=a.matter AND q.number=a.answers AND q.whose='question'
                        JOIN reply f ON f.matter=q.matter AND f.number=q.number AND f.form='question')
                      SELECT e.number, max(w.ended) AS ended FROM work w JOIN entry e ON e.turn=w.unit AND e.whose='reply' GROUP BY e.number"""
 
     def _later_input(self, db, matter) -> Callable[[int], bool]:
         """Whether the advocate has written something since a reply of NM's that NM has not worked with. A part of the work (CR-09) goes with
-        the reply that ended that work: the whole was read once more with it, and it says what in the part no longer stands."""
-        revision, ended = self._matter_revision(db, matter), {one["number"]: one["ended"] for one in db.execute(self._ENDED_WITH, (matter,))}
+        the reply that ended that work: the whole was read once more with it, and it says what in the part no longer stands. What a later reading
+        (CR-17) had NM say goes with the last message that this reading knew."""
+        revision, ended = self._matter_revision(db, matter), {one["number"]: one["ended"] for one in db.execute(self._ENDED_WITH, (matter, ASKED_AT_WORK))}
+        ended |= {one["entry"]: one["revision"] for one in db.execute("SELECT entry,revision FROM later_reading WHERE matter=? AND round>1", (matter,))}
         return lambda number: ended.get(number, number) < revision
 
     def _overtaken(self, db, matter) -> Callable[[int], bool]:
@@ -357,9 +379,11 @@ class Reading(Labels):
         missing, later = self._earlier_work(db, matter), self._later_input(db, matter)
         return lambda number: missing or later(number)
 
-    def _situation(self, db, matter, overtaken):
+    def _situation(self, db, matter, overtaken, belongs=lambda number: True):
         for one in db.execute("SELECT number,projection FROM reply WHERE matter=? AND projection IS NOT NULL ORDER BY number DESC",
                               (matter,)):
+            if not belongs(one["number"]):
+                continue
             projection = json.loads(self._unlock(one["projection"], matter, "reply", one["number"], "projection"))
             fields = {name: projection[name] for name in ("stage", "urgent", "next", "missing")
                       if projection.get(name) is not None}
@@ -367,17 +391,33 @@ class Reading(Labels):
                 return {"reply": one["number"], "earlier": overtaken(one["number"]), **fields}
         return None
 
-    def _last_days(self, db, matter, issues, reply_sources, overtaken):
-        """DR-018: the last days that still hold, nearest first. Each dispute's come from the reply that last updated it; those of the
-        whole matter from the latest reply that named them. Code counts each again here: the board shows that working, and marks a day that it
-        does not come to, or whose words were in nothing NM has (CR-06). Where its date and its period are written opens from what the reply rests on."""
+    def _days_that_hold(self, db, matter, issues):
+        """DR-018: the last days that still hold, in the lists in which they were given, each with its reply and its issue. Each dispute's come from the
+        reply that last updated it; those of the whole matter from the latest reply that named them."""
         def projection_of(number):
             found = db.execute("SELECT projection FROM reply WHERE matter=? AND number=?", (matter, number)).fetchone()
             return json.loads(self._unlock(found["projection"], matter, "reply", number, "projection")) if found and found["projection"] else {}
+        for one in issues:
+            if one["state"] == "removed":
+                continue
+            plain = " ".join(one["name"].split())
+            for issue in projection_of(one["reply"]).get("issues") or []:
+                if issue.get("label") == one.get("label") or " ".join((issue.get("name") or "").split()) == plain:
+                    yield issue.get("last_days") or [], one["reply"], one["name"]
+                    break
+        for one in db.execute("SELECT number FROM reply WHERE matter=? AND projection IS NOT NULL ORDER BY number DESC", (matter,)).fetchall():
+            given = projection_of(one["number"]).get("last_days")
+            if given is not None:
+                yield given, one["number"], None
+                break
+
+    def _last_days(self, db, matter, issues, reply_sources, overtaken):
+        """The last days that still hold, nearest first. Code counts each again here: the board shows that working, and marks a day that it
+        does not come to, or whose words were in nothing NM has (CR-06). Where its date and its period are written opens from what the reply rests on."""
         def written(part, reply):
             """Where the source named for these words stands among those of the reply, if it writes them."""
             return next((at for at, (label, source) in enumerate(reply_sources(reply), 1)
-                         if part and label == part["source"] and writes(source, part["text"])), None)
+                         if part and label == part["source"] and writes(source, part["text"], printed=from_pages(label))), None)
         def named(given, reply, issue=None):
             left = [check.get("last_day") for check in (self._reading_of(db, matter, reply).get("checks") or [] if given else [])]
             return [{"day": one["day"], "purpose": one["purpose"], "working": count.working, "reply": reply,
@@ -385,25 +425,18 @@ class Reading(Labels):
                      **{part: place for part in ("start", "period") if (place := written(one.get(part), reply))},
                      "earlier": overtaken(reply), **({"issue": issue} if issue else {})}
                     for one, count in zip(given, last_days_counted(given), strict=True)]
-        days = []
-        for one in issues:
-            if one["state"] == "removed":
-                continue
-            plain = " ".join(one["name"].split())
-            for issue in projection_of(one["reply"]).get("issues") or []:
-                if issue.get("label") == one.get("label") or " ".join((issue.get("name") or "").split()) == plain:
-                    days += named(issue.get("last_days") or [], one["reply"], one["name"])
-                    break
-        for one in db.execute("SELECT number FROM reply WHERE matter=? AND projection IS NOT NULL ORDER BY number DESC", (matter,)):
-            given = projection_of(one["number"]).get("last_days")
-            if given is not None:
-                days += named(given, one["number"])
-                break
-        return sorted(days, key=lambda one: one["day"])
+        return sorted((one for given, reply, issue in self._days_that_hold(db, matter, issues) for one in named(given, reply, issue)), key=lambda one: one["day"])
 
     def _earlier_work(self, db, matter):
         recovery = getattr(self, "_recovery", None)
         return bool(self._missing_revision(db, matter) or recovery is not None and recovery.pending_text(matter))
+
+    def _issues_on_board(self, db, account, matter):
+        """The issues that a saved reply has put on the board, each as it stands now, with that reply."""
+        issued = {one["number"] for one in db.execute("SELECT number FROM reply WHERE matter=?", (matter,))}
+        return [{"label": one["label"], "name": one["name"], "standing": one["standing"], "reply": reply, "state": one["state"],
+                 **({"priority": one["priority"]} if "priority" in one else {})} for one in self._disputes(db, account=account, matter=matter)["disputes"]
+                if one["state"] != "proposed" and one["reply"] and (reply := label_of(one["reply"]).number) in issued]
 
     def _board(self, db, account, row):
         matter = row["id"]
@@ -414,23 +447,16 @@ class Reading(Labels):
                            "JOIN reply r ON r.matter=e.matter AND r.number=e.number WHERE e.matter=? AND r.form=?),number LIMIT 1",
                            (matter, matter, CONVERSATION)).fetchone()
         intent = {"number": first["number"], "words": self._unlock(first["words"], matter, "entry", first["number"], "words")}
-        answered = self._answer_links(db, matter)
-        questions = [{"number": one["number"], "words": self._question_alone(one["form"], self._unlock(one["words"], matter, "entry", one["number"], "words"))}
+        stand = self._stand(db, matter)
+        questions = [{"number": one["number"], "words": self._question_alone(one["form"], self._unlock(one["words"], matter, "entry", one["number"], "words")),
+                      **{name: said for name, said in stand.get(one["number"], {}).items() if name in ("stands", "answer")}}
                      for one in db.execute("SELECT q.number,q.words,r.form FROM entry q LEFT JOIN reply r ON r.matter=q.matter AND r.number=q.number "
-                                           "WHERE q.matter=? AND q.whose='question' ORDER BY q.number", (matter,)) if one["number"] not in answered]
+                                           "WHERE q.matter=? AND q.whose='question' ORDER BY q.number", (matter,))
+                     if stand.get(one["number"], {}).get("stands") not in CLOSED]
         work = [{"number": one["number"], "form": one["form"], "earlier": overtaken(one["number"])}
                  for one in db.execute("SELECT number,form FROM reply WHERE matter=? AND form NOT IN ('question',?,?,?) ORDER BY number DESC",
                                        (matter, CONVERSATION, *AT_WORK))]
-        issued = {one["number"] for one in db.execute("SELECT number FROM reply WHERE matter=?", (matter,))}
-        issues = []
-        for one in self._disputes(db, account=account, matter=matter)["disputes"]:
-            if one["state"] == "proposed" or not one["reply"]:
-                continue
-            reply = label_of(one["reply"]).number
-            if reply in issued:
-                issues.append({"label": one["label"], "name": one["name"], "standing": one["standing"], "reply": reply,
-                               "state": one["state"], "earlier": overtaken(reply),
-                               **({"priority": one["priority"]} if "priority" in one else {})})
+        issues = [one | {"earlier": overtaken(one["reply"])} for one in self._issues_on_board(db, account, matter)]
         issues.sort(key=lambda one: (one["state"] == "removed", one.get("priority", float("inf"))))
         situation = self._situation(db, matter, overtaken)
         # Each board item's sources are among those of the reply behind it, and are named and opened from that one list.
@@ -464,10 +490,9 @@ class Reading(Labels):
     def _open_in_view(self, db, *, account, matter, browser, view, after=0):
         row = self._checked_scope(db, account, matter, browser, view)
         status = self._scoped_status(db, row, after)
-        entries = db.execute("SELECT * FROM entry WHERE matter=? AND change>? ORDER BY number",
-                             (matter, 0 if status["reset"] else after)).fetchall()
+        entries = self._entries_since(db, matter, 0 if status["reset"] else after)
         findings = self._paused_findings(db, matter, status) if status["turn"] == "paused" else None
-        return {**status, "name": self._name(db, row), "entries": [self._as_shown(db, matter, one) for one in entries],
+        return {**status, "name": self._name(db, row), "entries": self._all_shown(db, matter, entries),
                 "board": self._board(db, account, row), **({"findings": findings} if findings else {})}
 
     def _paused_findings(self, db, matter, status):
@@ -490,6 +515,12 @@ class Reading(Labels):
         self._checked_scope(db, account, matter, browser, view)
         return self._paper_pages(db, account=account, matter=matter)
 
+    def _all_shown(self, db: sqlite3.Connection, matter: str, entries: list[sqlite3.Row]) -> list[Answer]:
+        """These entries as the page shows them, each with what it has to do with a rehearsal (CR-16)."""
+        parts, rehearsed = self._parts_taken(db, matter), self._rehearsed(db, matter)
+        return [self._as_shown(db, matter, one) | ({"rehearsal": parts[one["number"]]} if one["number"] in parts else {}) | (
+            {"rehearsed": rehearsed[one["number"]]} if one["number"] in rehearsed else {}) for one in entries]
+
     def _as_shown(self, db: sqlite3.Connection, matter: str, one: sqlite3.Row) -> Answer:
         words = self._unlock(one["words"], matter, "entry", one["number"], "words")
         # A question of NM's is read independently as a reply is, and shows what was found in it as a reply does (CR-06).
@@ -503,18 +534,22 @@ class Reading(Labels):
         cites = self._called(self._cited(db, matter, words)) if one["whose"] != "message" else []
         review = (self._review_evidence(db, matter, one["number"], one["turn"], row["form"], words, projection) if row else None) or {}
         points, checks = review.get("objections") or [], review.get("checks")
-        objections = {"points": points, **({"open": True} if review.get("released") else {}), **({"checks": checks} if checks else {}),
+        # CR-17: nothing is taken out of NM before its independent reading. What such a reading raises was never held back for it.
+        later = db.execute("SELECT receipt FROM later_reading WHERE matter=? AND entry=?", (matter, one["number"])).fetchone()
+        unread = later is not None and later["receipt"] is None
+        objections = {"points": points, **({"open": True} if review.get("released") and later is None else {}), **({"checks": checks} if checks else {}),
                       **({"acknowledged": True} if self._acknowledged(db, matter, one["number"]) else {})} if points or checks else None
         return {"label": f"M{one['number']}", "whose": one["whose"], "at": clock.read(one["at"]), "words": words,
                 **({"objections": objections} if objections else {}),
                 "answers": f"M{one['answers']}" if one["answers"] else None,
-                "cites": cites, **({"draft": {"previous": draft.get("previous"), **({"incomplete": True} if draft.get("omissions") else {})}} if draft else {}),
-                **({"export_state": "ready" if outward["mode"] == "same" else outward["mode"]} if outward else {}),
+                "cites": cites, **self._counted_beside(db, matter, one["number"]),
+                **({"draft": {"previous": draft.get("previous"), **({"incomplete": True} if draft.get("omissions") else {})}} if draft else {}),
+                **({"export_state": "ready" if outward["mode"] == "same" else outward["mode"]} if outward and not unread else {}),
                 **({"fault_held":True} if fault_held else {})}
 
     def _review_evidence(self, db, matter, number, turn, form, words, projection):
         """The independent reading recorded for a saved reply: what it found, and any objections it was shown with (DR-047)."""
-        revision = db.execute("SELECT max(number) FROM entry WHERE matter=? AND number<? AND whose='message'", (matter, number)).fetchone()[0]
+        revision = self._made_with(db, matter, number)
         if not revision:
             return None
         candidate = candidate_fingerprint(self._key, matter, turn, revision, form, words, projection or None)
@@ -566,41 +601,55 @@ class Reading(Labels):
 
     def _put_on_board(self, db, *, account, turn, hold, instead_of=None, **note):
         """DR-047: one entry on the board while the lead works, checked now. CR-40: nothing goes up where the words are not in the source named
-        for them, or the count comes to another day: the lead is told which, and where the words are, at once. What code cannot check goes up,
-        and the independent reader is told. NM's own replies, questions and arithmetic are not sources for it."""
+        for them, or are only in what was said in a rehearsal (CR-16), or the count comes to another day: the lead is told which, and where the
+        words are, at once. What code cannot check goes up, and the independent reader is told. NM's own replies, questions and arithmetic are not
+        sources for it."""
         row = self._owned_turn(db, account, turn)
         if row["state"] != "running" or row["hold"] != hold:
             raise Failure("access.not_yours", kind="NotHeld")
         if row["purpose"] != "ordinary":
             raise Failure("handover.refused", kind="StandingScope")
         matter, last_day = row["matter"], note.get("last_day")
-        wrong, doubts = [], []
-        for part in (note["quote"], *(last_day[name] for name in ("start", "period") if last_day and last_day.get(name))):
+        wrong, doubts, checks = [], [], []
+        parts = [note["quote"], *(last_day[name] for name in ("start", "period") if last_day and last_day.get(name))]
+        for part in parts:
             if self._written_in(db, matter, part["source"], part["text"]):
                 continue
             others = self._where_written(db, account=account, matter=matter, texts=[part["text"]])
-            [elsewhere], [over] = others["found"], others["runs_over"]
+            [found], [over] = others["found"], others["runs_over"]
+            rehearsed = [label for label in found if self._in_rehearsal(db, matter, label) == CERTAIN]
+            elsewhere = [label for label in found if label not in rehearsed]
+            check = "quotation" if part is note["quote"] else "last day"
             if part["source"] in elsewhere:
                 doubts.append(f"The reading of {part['source']} is uncertain.")
             elif elsewhere and self._is_typed(db, matter, part["source"]):
                 wrong.append(f"The words \u201c{part['text']}\u201d are not in {part['source']}. They are in {', '.join(elsewhere[:3])}. Name the source that you mean.")
+                checks.append({"check": check, "about": part["text"]})
+            elif rehearsed and not elsewhere and self._is_typed(db, matter, part["source"]):
+                wrong.append(f"The words \u201c{part['text']}\u201d are only in {rehearsed[0]}, which {SAID_IN_REHEARSAL}. If the matter turns on "
+                             f"them, ask the advocate outside the rehearsal whether it is so, in a question that names [{rehearsed[0]}].")
+                checks.append({"check": "rehearsal", "about": part["text"]})
             elif over:
                 doubts.append(f"The words \u201c{part['text']}\u201d do not stand together in anything that NM has. They may run over from one page to the next.")
             elif self._is_typed(db, matter, part["source"]):
                 wrong.append(f"The words \u201c{part['text']}\u201d are in nothing that you have been given. Copy them from the message, the paper or the "
                              "law that writes them.")
+                checks.append({"check": check, "about": part["text"]})
             else:
                 doubts.append(f"The words \u201c{part['text']}\u201d are not in {part['source']} as it was read, and that reading can itself be wrong.")
+        doubts += [f"{label} {MAY_BE_SAID_THERE}." for label in dict.fromkeys(part["source"] for part in parts)
+                   if self._in_rehearsal(db, matter, label) == IN_DOUBT]
         if last_day:
             note["kind"] = "last day"
             [count] = last_days_counted([last_day])
             if count.gives:
                 wrong.append(f"NM's own count does not give this day. It gives {in_words(count.gives)}: {count.working[:1].lower()}{count.working[1:]}. See whether the date it counts from and "
                              "the period are what those words mean. If the law counts it in another way here, explain that in your reply.")
+                checks.append({"check": "count", "about": last_day["day"]})
             elif count.doubt:
                 doubts.append(f"NM's own count could not check this day: {count.doubt}.")
         if wrong:
-            return {"wrong": " ".join(wrong)}
+            return {"wrong": " ".join(wrong), "checks": checks}
         kept = [json.loads(self._unlock(one["item"], matter, "board", turn, one["number"]))
                 for one in db.execute("SELECT number,item FROM board_pending WHERE turn=? ORDER BY number", (turn,))]
         note |= {"words": left_out(note["words"]), "doubt": " ".join(doubts) or None}
@@ -672,6 +721,11 @@ class Reading(Labels):
                               "source": source["points_to"] if source else note["quote"]["source"], "status": stands.get(number, "not yet reviewed"),
                               **({"day": note["last_day"]["day"]} if note.get("last_day") else {})})
         return shown
+
+    def _days_put(self, db, matter):
+        """Each last day that the lead put on the board while it worked, and what it is for."""
+        for turn in db.execute("SELECT DISTINCT turn FROM board_pending WHERE matter=?", (matter,)).fetchall():
+            yield from ((one["day"], one["purpose"]) for _, note, _ in self._board_notes(db, matter, turn["turn"]) if (one := note.get("last_day")))
 
     @staticmethod
     def _called(cited: list[tuple[str, Answer]]) -> list[dict[str, str]]:

@@ -27,6 +27,8 @@ Answer = dict[str, Any]
 
 #: How often a call that waits for news looks for some (part-02, section 5).
 LOOK_EVERY_SECONDS = 0.5
+#: In SQL, of an entry `a`: the first that answers its question. A question hands its work on to that one, and to no later one (CR-13).
+FIRST_ANSWER = "NOT EXISTS (SELECT 1 FROM entry sooner WHERE sooner.matter=a.matter AND sooner.answers=a.answers AND sooner.number<a.number)"
 
 
 def stamp(**more: Any) -> str:
@@ -302,9 +304,10 @@ class Shared:
 
     @staticmethod
     def _ahead(db: sqlite3.Connection, turn: str) -> int:
+        """How many turns wait before this one. A later reading (CR-17) has a place of its own, and nothing waits for it."""
         return db.execute("SELECT count(*) FROM turn AS other "
                           "JOIN matter ON matter.id = other.matter AND matter.account = other.account "
                           "CROSS JOIN turn AS this WHERE this.id = ? AND other.state = 'waiting' "
-                          "AND matter.state <> 'deleted' AND other.in_line < this.in_line "
+                          "AND matter.state <> 'deleted' AND other.in_line < this.in_line AND other.id NOT IN (SELECT turn FROM later_reading) "
                           "AND NOT EXISTS (SELECT 1 FROM deletion_intent d WHERE d.matter=matter.id AND d.phase='prepared' AND d.expires>?)",
                           (turn, moment_now())).fetchone()[0]

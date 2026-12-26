@@ -242,8 +242,6 @@ def _inventory(db, *, omit_ephemeral=False):
         SELECT 1 FROM matters.entry a LEFT JOIN matters.entry q ON q.matter=a.matter AND q.number=a.answers
          WHERE a.answers IS NOT NULL AND (a.whose<>'message' OR q.whose IS DISTINCT FROM 'question' OR q.number>=a.number)
         UNION ALL
-        SELECT 1 FROM matters.entry WHERE answers IS NOT NULL GROUP BY matter,answers HAVING count(*)>1
-        UNION ALL
         SELECT 1 FROM matters.checked_answer c
           LEFT JOIN matters.entry q ON (q.matter,q.number)=(c.matter,c.question)
           LEFT JOIN matters.entry a ON (a.matter,a.number)=(c.matter,c.answer)
@@ -252,9 +250,10 @@ def _inventory(db, *, omit_ephemeral=False):
          WHERE q.whose IS DISTINCT FROM 'question' OR a.whose IS DISTINCT FROM 'message'
             OR e.id IS NULL OR e.whose NOT IN ('reply','question') OR r.projection IS NULL
             OR c.question>=c.answer OR c.answer>=c.reply
-            OR EXISTS (SELECT 1 FROM matters.entry linked WHERE linked.matter=c.matter AND linked.answers=c.question)
+            OR a.answers=c.question
             OR NOT EXISTS (SELECT 1 FROM matters.review_assessment proof
                             WHERE proof.matter=c.matter AND proof.turn=e.turn AND proof.revision>=c.answer AND proof.revision<c.reply)
+               AND NOT EXISTS (SELECT 1 FROM matters.later_reading l WHERE l.matter=c.matter AND l.entry=c.reply AND l.receipt IS NULL)
         UNION ALL
         SELECT 1 FROM matters.dispute d
           LEFT JOIN matters.reply r ON (r.matter,r.number)=(d.matter,d.reply)

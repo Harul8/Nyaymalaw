@@ -1,7 +1,7 @@
 """The card code's checks provides (docs/03_design/part-08-checks.md, section 2)."""
 from __future__ import annotations
 
-from nm.matter_store.cards import ALWAYS, CHECKED_PROJECTION
+from nm.matter_store.cards import ALWAYS, CHECKED_PROJECTION, CHECKS
 from nm.shared.cards import (Card, Task, a_day, a_figure, group, identifier, label, many, named_by_label, optional, required, step_name, one_of, whole_number,
                              words, yes_or_no)
 from nm.shared.projection import CHECK_LEFT, LINES
@@ -13,7 +13,8 @@ _takes = {
     "revision": optional(whole_number(), "current source revision"),
 }
 _words = {"words": required(words(), "the reply's words")}
-_found = dict(about=required(words(), "the words it is about, as they stand there"),
+_found = dict(check=required(one_of(*CHECKS), "which check found it (CR-19)"),
+              about=required(words(), "the words it is about, as they stand there"),
               wrong=required(words(), "what is wrong, or what code cannot tell, in plain words that a model can act on"))
 #: CR-06: what code is certain of goes to the lead at once, and what it only doubts to the independent reader alone.
 _checked = {
@@ -35,7 +36,10 @@ H24 = Card(
     # Dates and amounts come with S9, the review with S11, drafts with S21, and the notes code adds with the slices they speak of.
     {"check": Task("Looks at every label and every quotation in the reply.", takes={
         **_takes, **_words, "conversation": optional(yes_or_no(), "yes for an answer to a message that is not about law or a matter (CR-02), "
-                                                                  "whose quotation marks quote no source")}, gives={
+                                                                  "whose quotation marks quote no source"),
+        "unread": optional(yes_or_no(), "yes for what the advocate is to have before any independent reading, beyond what NM asks: what was said in a "
+                                        "rehearsal is no source there (CR-16)"),
+        "rehearsal": optional(yes_or_no(), "yes for what belongs to a rehearsal itself (CR-16): it can use what the advocate said there")}, gives={
         **_checked, "labels": required(whole_number(), "how many labels were checked"),
         "quotations": required(whole_number(), "how many quotations were checked")}),
      "check_board": Task("Looks at every label and quotation in what a reply puts on the matter board, at each issue's sources, and counts each last day "
@@ -49,7 +53,7 @@ H24 = Card(
         "words": required(words(), "the reply, with its gaps marked"),
         "withheld": required(whole_number(), "how many points were taken out"),
     })},
-    failures=ALWAYS, side_effects="None", bound=1, version=5)
+    failures=ALWAYS, side_effects="None", bound=1, version=8)
 
 #: CR-40: code looks whether these words are in that source, and reads nothing out of them. What they mean, a
 #: figure, a day or a length of time, the model gives beside them, and code calculates with that.

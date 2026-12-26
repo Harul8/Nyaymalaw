@@ -8,10 +8,12 @@ from typing import Any
 
 from nm import records
 from nm.engine.tools import HANDED_BACK, PUT_OFF, Answer
+from nm.matter_store.cards import ANSWERED, ASKED_AGAIN, SETTLED
 from nm.paper_reader import put_right, read_by_model
 from nm.shared import labels
 from nm.shared.failures import Failure
 from nm.shared.labels import cited_in
+from nm.shared.projection import SAID_IN_REHEARSAL
 from nm.shared.wording import may_be
 
 
@@ -39,7 +41,8 @@ def recovered(produced: str, tool: str, given: str, revision: int) -> Answer:
         raise Failure("handover.refused", kind="ResearchReceiptMismatch")
     value = saved["answer"]
     value["labels"] = tuple(value["labels"])
-    value["coverage"] = tuple(tuple(row) for row in value["coverage"])
+    for part in ("coverage", "versions", "objected"):
+        value[part] = tuple(tuple(row) for row in value.get(part, ()))
     for part in ("gaps", "passages", "near", "shown"):
         value[part] = tuple(value.get(part, ()))
     return Answer(**value)
@@ -67,12 +70,19 @@ def standing(store, scope: dict[str, str], conversation: dict) -> list[str]:
     return material
 
 
+def entry_named(entry: dict[str, Any]) -> str:
+    """The label of an entry, with what it has to do with a rehearsal, for the lead and for its reader (CR-16)."""
+    there = f", in a rehearsal as {entry['rehearsal']}" if entry.get("rehearsal") else ", in a rehearsal" if entry.get("rehearsed") else ""
+    return f"[{entry['label']}]{there}"
+
+
 def account_kept(store, about: dict[str, str], edition: str | None) -> list[str]:
     """CR-12: the lead's own account of the issues, as it left it when it last worked on this matter. Only the lead is given it."""
     kept = store.account_of_issues(**about, **({"library": edition} if edition else {})) if hasattr(store, "account_of_issues") else {"entries": []}
     issues: dict[str, list[str]] = {}
     for one in kept["entries"]:
-        rests = [f"[{label}]" + (" (NM's own words, no evidence)" if label in one.get("own", ()) else "") for label in one["sources"]]
+        rests = [f"[{label}]" + (" (NM's own words, no evidence)" if label in one.get("own", ()) else
+                                 f" (it {SAID_IN_REHEARSAL})" if label in one.get("rehearsed", ()) else "") for label in one["sources"]]
         rests += [f"entry {other}" for other in one["rests_on"]]
         issues.setdefault(one["issue"], []).append(
             f"Entry {one['entry']}, {one['kind']}: {one['words']}" + (f"\nIt stands so: {one['stands']}" if one.get("stands") else "") +
@@ -157,6 +167,15 @@ def asked_alone(words: str) -> str:
     return words if len(asked) in (0, len(points)) else "\u2026 " + " \u2026 ".join(asked)
 
 
+def questions_stand(conversation: dict, heard: list[dict] | None = None) -> dict[str, str]:
+    """How each question of NM's stands that something has been said of, by its label (CR-13); as far as the entries `heard` say it, where not all of
+    them have been read yet."""
+    known = {entry["label"] for entry in (conversation["entries"] if heard is None else heard)}
+    says = {SETTLED: "answered by [{0}]", ASKED_AGAIN: "asked again as [{0}]", ANSWERED: "still open: [{0}] was sent as its answer"}
+    return {one["question"]: says.get(one["stands"], f"still open: {one['stands']} [{{0}}]").format(one["said_in"])
+            for one in conversation.get("questions", []) if one["said_in"] in known}
+
+
 def said_before(store, scope: dict[str, str], conversation: dict, parts: tuple[str, ...] = ()) -> list[str]:
     """CR-04: what NM itself told the advocate earlier in this conversation, and how its board stands. Nothing, where it has neither replied
     yet nor told them anything from a source while it asked. What it showed while it worked is read with the work it was part of (CR-07), and so
@@ -166,7 +185,7 @@ def said_before(store, scope: dict[str, str], conversation: dict, parts: tuple[s
                     or entry["whose"] == "question" and asked_alone(entry["words"]) != entry["words"])]
     if not any(entry["whose"] == "reply" or any(cited_in(entry["words"])) for entry in replies):
         return []
-    return [*(f"Earlier {'exact reviewed draft' if entry.get('draft') else 'NM question' if entry['whose'] == 'question' else 'NM reply'} [{entry['label']}], historical work to compare, not evidence:\n"
+    return [*(f"Earlier {'exact reviewed draft' if entry.get('draft') else 'NM question' if entry['whose'] == 'question' else 'NM reply'} {entry_named(entry)}, historical work to compare, not evidence:\n"
               f"{entry['words']}" for entry in replies), *standing(store, scope, conversation)]
 
 

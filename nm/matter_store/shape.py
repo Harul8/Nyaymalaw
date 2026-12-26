@@ -211,4 +211,23 @@ ISSUE_ACCOUNT_TABLES = (
        matter TEXT NOT NULL REFERENCES matter, number INTEGER NOT NULL, version INTEGER NOT NULL, turn TEXT NOT NULL REFERENCES turn,
        item BLOB NOT NULL, at TEXT NOT NULL, stamp TEXT NOT NULL, PRIMARY KEY (matter, number, version)) STRICT""",
 )
-SHAPE = Shape("matters", 16, REVIEW_LIMIT_SHAPE.tables + ";\n".join(ISSUE_ACCOUNT_TABLES) + ";\n")
+ISSUE_ACCOUNT_SHAPE = Shape("matters", 16, REVIEW_LIMIT_SHAPE.tables + ";\n".join(ISSUE_ACCOUNT_TABLES) + ";\n")
+#: CR-13 to CR-17 and CR-19: what was shown before its independent reading, with that reading when it comes; where each question of NM's stands;
+#: what is kept beside an entry that never changes; and how NM's own checks did, in numbers alone, which belong to no matter and to no account.
+SHOWN_FIRST_TABLES = (
+    """CREATE TABLE later_reading (
+       matter TEXT NOT NULL REFERENCES matter, entry INTEGER NOT NULL, turn TEXT NOT NULL REFERENCES turn, round INTEGER NOT NULL,
+       revision INTEGER NOT NULL, together TEXT NOT NULL, given BLOB NOT NULL, receipt TEXT, change INTEGER NOT NULL,
+       PRIMARY KEY (matter, entry)) STRICT""",
+    "CREATE INDEX later_reading_of ON later_reading(turn)",
+    """CREATE TABLE question_standing (
+       matter TEXT NOT NULL REFERENCES matter, question INTEGER NOT NULL, entry INTEGER NOT NULL, waits INTEGER NOT NULL,
+       stands BLOB NOT NULL, answer INTEGER, PRIMARY KEY (matter, question, entry)) STRICT""",
+    """CREATE TABLE beside_entry (
+       matter TEXT NOT NULL REFERENCES matter, entry INTEGER NOT NULL, kind TEXT NOT NULL, item BLOB NOT NULL,
+       PRIMARY KEY (matter, entry, kind)) STRICT""",
+    """CREATE TABLE check_figure (
+       day TEXT NOT NULL, named TEXT NOT NULL, outcome TEXT NOT NULL, times INTEGER NOT NULL,
+       PRIMARY KEY (day, named, outcome)) STRICT""",
+)
+SHAPE = Shape("matters", 17, ISSUE_ACCOUNT_SHAPE.tables + ";\n".join(SHOWN_FIRST_TABLES) + ";\n")

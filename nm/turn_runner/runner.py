@@ -13,7 +13,7 @@ from nm import records
 from nm.engine.cards import H15
 from nm.shared.failures import Failure
 from nm.turn_runner.go_on import HOLD_SECONDS
-from nm.turn_runner.loop import TURNS_AT_ONCE, Work
+from nm.turn_runner.loop import READINGS_AT_ONCE, TURNS_AT_ONCE, Work
 
 #: Starting values, from part 6, section 6.
 PLACES_FOR_ONE_ACCOUNT = 2
@@ -40,7 +40,8 @@ class Runner:
 
     def next_work(self) -> Work | None:
         """Take the next eligible account's oldest matter under P5's durable rotation."""
-        fields = {"worker": records.run(), "seconds": self._hold_seconds, "places_for_one": self._places_for_one, "places": self._places}
+        fields = {"worker": records.run(), "seconds": self._hold_seconds, "places_for_one": self._places_for_one, "places": self._places,
+                  "places_to_read": READINGS_AT_ONCE}
         one = self._store.claim_next(**fields).get("selected")
         if one is None and self._wait:
             self._store.waiting(wait=self._wait)

@@ -201,6 +201,20 @@ def test_a_line_that_is_given_when_asked_leaves_nothing_open():
     assert _run(turn, checked)["entry"] == "M2" and not told(checked.given[0], DOUBTED) and "gives us fifteen days" in shown_beside(checked.given[0])
 
 
+def test_the_reply_that_follows_a_new_message_is_asked_for_its_lines_as_any_other():
+    """Each reply is asked once. One that a message overtook while it was being read is another reply when it comes again."""
+    bare = rests("We have fifteen days to answer [M1].")
+
+    def writes(call):
+        turn.write("They wrote on 8 December 2026, by the way.")
+        return decision("neutral")
+    turn = Turn(in_order(bare, bare, bare, rests("We have fifteen days to answer [M1].", ("M1", "gives us fifteen days"))), words=NOTICE)
+    left = iter([writes])
+    checked = Scripted(lambda call: next(left, lambda _: decision("neutral"))(call), identity="stand-in-review")
+    assert _run(turn, checked)["entry"] == "M3" and len(turn.model.given) == 4
+    assert sum("You gave no line for [M1]" in words for one in turn.model.given[-1]["rounds"] for words in one["then"]) == 2
+
+
 def test_the_reader_has_the_lines_and_is_told_what_their_being_there_shows():
     """A18. That a line is there does not say that it bears out the statement. That is the reader's to see."""
     turn = Turn(in_order(rests("We have fifty days to answer [M1].", ("M1", "gives us fifteen days"))), words=NOTICE)
@@ -451,6 +465,18 @@ def test_the_board_shows_what_an_open_date_was_taken_to_mean_beside_its_words():
     assert "objections" not in last(turn)
 
 
+def test_the_board_opens_the_judgment_that_gives_a_period_across_a_printed_pages_number():
+    """R1d. What the check of a line passes over, the board passes over too. It had looked for the words with the page's number in between."""
+    turn = Turn(in_order(rests("Pay it back in time [J1.16, M1].", ("J1.16", "within ninety days"), ("M1", "gives us fifteen days"), last_days=[
+        COUNTED | {"day": "2027-03-10", "period": {"text": "repay the amount with interest to Green Homes Limited within ninety days", "source": "J1.16", "number": 90, "unit": "day"}}])),
+        words=NOTICE)
+    turn.store.give_out(account=turn.account, matter=turn.matter, library="v1", passages=[
+        {"kind": "J", "document": "PRINTED", "place": "16", "points_to": "Green Homes vs Devi, paragraph 16", "words": PRINTED}])
+    assert _run(turn, reader(SEARCH, OPEN, decision("full")))["entry"] == "M2" and len(turn.model.given) == 1
+    [day] = _board(turn)["last_days"]
+    assert day["day"] == "2027-03-10" and day["period"] == 1 and "objections" not in last(turn)
+
+
 def test_what_nm_puts_on_the_board_while_it_works_is_held_to_the_same():
     """C7: refused on the spot, with where the words are or that they are nowhere, and with what the count gives."""
     def put(**changed):
@@ -463,13 +489,16 @@ def test_what_nm_puts_on_the_board_while_it_works_is_held_to_the_same():
 
 
 def test_nothing_in_nms_code_reads_a_date_an_amount_or_the_law_out_of_words():
-    """The owner: "we will not go increasing that same set of checks, different types of lists, keep on going." What did it is gone, by name."""
+    """The owner: "we will not go increasing that same set of checks, different types of lists, keep on going." What did it is gone, by name. The last ones
+    of each came with step 3, which was built before the owner's word was known to it, and went when it was joined."""
     import importlib
     import nm.shared.projection as projection
     import nm.shared.wording as wording
     from nm.checks import calculation, reply
+    from nm.checks.sources import Sources
     for module, names in ((wording, ("may_state_law", "asks_something", "something_happened", "speaks_of", "changed_in", "turned_round")),
-                          (projection, ("date_written", "dates_in", "gives_time_or_figure")), (calculation, ("_decimal", "amounts_in", "_MONTHS")), (reply, ("_sums", "_days", "_paragraphs"))):
+                          (projection, ("date_written", "dates_in", "gives_time_or_figure", "can_name")), (calculation, ("_decimal", "amounts_in", "_MONTHS")),
+                          (reply, ("_sums", "_days", "_paragraphs", "_PROVISION", "_unnamed", "_asks_about", "NOT_NAMED", "NOT_DATED")), (Sources, ("given", "unnamed"))):
         assert [one for one in names if hasattr(module, one)] == []
     with pytest.raises(ModuleNotFoundError):
         importlib.import_module("nm.checks.figures")

@@ -249,7 +249,7 @@ def test_the_note_stands_below_the_whole_reply_and_the_mark_beside_the_last_day(
                     page.reload()
                 expect(page.locator("#entry-2 .reply")).to_have_text(
                     'Answer it in time (your message). The notice says "no answer is needed" (your message). That is settled law.')
-                assert _parts(page, 2) == ["whose", "reply", "objections"]
+                assert _parts(page, 2) == ["whose", "reply", "added", "objections"]
                 note = page.locator("#entry-2 .checks")
                 expect(note.locator(".objections-heading")).to_have_text("NM's own checks could not confirm these points. Check them before you rely on them:")
                 expect(note.locator("li")).to_have_text([

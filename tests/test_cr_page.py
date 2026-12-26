@@ -169,7 +169,7 @@ def test_a_draft_alone_can_be_downloaded_and_the_advocates_messages_alone_stand_
             expect(page.locator("#entry-2 .reply")).to_contain_text("Answer 3: a notice sent by email will do. (")
             expect(page.locator("#entry-2 .objections ul.fault")).to_contain_text("count it from receipt")
             expect(page.locator("#entry-2 .objections ul.to-add")).to_have_text("Remedies. The alternative of monthly interest is not covered.")
-            assert _parts(page, 2) == ["whose", "reply", "objections"]
+            assert _parts(page, 2) == ["whose", "reply", "added", "objections"]
             for kind, colour in (("fault", "--red"), ("to-add", "--amber")):   # every word of a point has its colour (DR-047)
                 assert page.locator(f"#entry-2 .objections ul.{kind}").evaluate("""(list, colour) => { const like = document.createElement("i");
                     like.style.color = `var(${colour})`; list.after(like); const wanted = getComputedStyle(like).color; like.remove();
@@ -459,7 +459,8 @@ def test_full_work_is_followed_as_it_grows(tmp_path, monkeypatch, width, height)
             waiting.first.click()
             _type(page, "On 14 November 2026.")
             expect(page.locator("#entry-5 .words")).to_have_text("On 14 November 2026.")
-            expect(page.locator("#board button", has_text="Answer this question")).to_have_count(1)   # on a phone the board is folded by then
+            # CR-14: the answered one stands among those left open, until NM says that this settles it. On a phone the board is folded by then.
+            expect(page.locator("#board section", has_text="Questions awaiting an answer").locator("li")).to_have_count(1)
             return SEARCH
 
         def first(call):

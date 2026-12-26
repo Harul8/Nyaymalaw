@@ -5,12 +5,13 @@ import json
 import re
 
 from nm import records
-from nm.engine.inquiry import asked_alone, issues_by_name, originals, recorded, recovered, said_before, standing
+from nm.engine.inquiry import asked_alone, entry_named, issues_by_name, originals, questions_stand, recorded, recovered, said_before, standing
 from nm.gateway.cards import H29
 from nm.shared import clock, identifiers
 from nm.shared.cards import first_problem, label, many, one_of, optional, required, schema_of, words
 from nm.shared.failures import Failure, seen
-from nm.shared.projection import OBJECTIONS, READINGS, holds, open_objections, read_in_full, reading_lacks, reads_the_whole, supplied_opened
+from nm.shared.projection import (OBJECTIONS, READINGS, SAID_IN_REHEARSAL, holds, open_objections, part_taken, read_in_full, reading_lacks,
+                                  reads_the_whole, supplied_opened)
 from nm.shared.web_discovery import MODEL_CONTEXT
 
 
@@ -43,6 +44,8 @@ RESTS_ON = ("What the lead rests this response on: the line in each source, and 
             "they bear out what is said, with all that stands around them, and whether something that matters was left out, is for you to see. So is whether "
             "a figure, a date or a length of time that stands beside words from a source, in a calculation or a last day, is what those words mean: NM "
             "compares the words alone, and calculates with what the lead gave.")
+#: The same, where the advocate was shown or asked something before any reading: its lines stand with those of the response.
+RESTS_AT_WORK = " Where a line says which entry it is for, that entry rests on it, and not the response."
 #: CR-06: what NM's own checks found, told to the reader where they found something.
 STILL_OPEN = ("NM's own checks are certain of these faults in the response, and the lead has not put them right. Each is wrong unless you show where "
               "the source or the words are: open it, and NM will look there again. The advocate is told of each that remains. Object to one only where "
@@ -54,6 +57,15 @@ SHOWN_UNREAD = ("While the lead worked, the advocate was shown this and told tha
                 "the messages and papers alone, and to state no law and work out no last day, so check any that it has. It stays as it is in the "
                 "conversation, so whatever is wrong in it, or no longer stands, has to be put right in the response, in plain words that say so. Object "
                 "where the response does not do that.")
+#: CR-17: told to the reader where the advocate has the response already.
+SHOWN_ALREADY = ("The advocate already has this response. It was shown to them before any independent reading, marked as not yet reviewed, because it was to state "
+                 "no law, work out no time limit and give no advice. Check any that it has. It stays as it is: what you mark must fix, NM puts right at once in "
+                 "a message of its own.")
+#: CR-16: told to the reader where the matter has a rehearsal, and where the response belongs to one.
+REHEARSED = ("In a rehearsal NM puts the questions that the other side or the court would put, and what the advocate wrote in one is marked so. "
+             f"It {SAID_IN_REHEARSAL}.")
+REHEARSES = ("This response belongs to a rehearsal, in which NM takes the part of {}. That it asks as they would is no fault. To supply an answer, or to suggest "
+             "that anybody say more than their own account, is one.")
 #: CR-09 and CR-18: how work that is shown issue by issue is read. Each part is read by itself, and then all of it once more as a whole.
 ONE_PART = ("This response is one part of the work. The lead is still working on: {}. Judge this part as it stands. That the rest is not in it is no fault, "
             "unless this part misleads without it.")
@@ -92,7 +104,7 @@ class IndependentReader:
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
                projection=None, reading=1, earlier=None, comparison=False, lines=(), workings=(), still_open=(), doubts=(), found_earlier=(), look_again=None,
-               at_work=(), still_to_come=(), parts=()):
+               at_work=(), still_to_come=(), parts=(), shown=False):
         """`reading` counts this turn's readings, this one included; `earlier` is what the last reading held back, with its objections
         (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them.
 
@@ -103,10 +115,13 @@ class IndependentReader:
         `lines` are the lines of its sources that the candidate rests on, which code has looked for, and `workings` the calculations that it cites
         (CR-40). `still_open`, `doubts` and `found_earlier` are what code's own checks made of the candidate, and `look_again` what they are still
         certain of when the reading is done, which the advocate is told below the reply (CR-06). `at_work` names what the advocate has been shown
-        and asked in this work that no reading has had before it.
+        and asked in this work that no reading has had before it. The lines that it rests on stand with it in the conversation.
 
         `still_to_come` is what the lead still works on, where the candidate is one part of the work (CR-09). `parts` are those that the advocate
-        already has, as the store gives them. What ends the work is read together with them (CR-18)."""
+        already has, as the store gives them. What ends the work is read together with them (CR-18).
+
+        `shown` is a candidate that the advocate has already (CR-17). It cannot be held back, so this reading is recorded whatever it found, and
+        nothing makes it a full one."""
         # DR-045 (the owner's word, 21 December 2026): a draft is read by its own model (Terra); all other work by Luna at extra high effort.
         setting = self.drafting if form == "draft" and self.drafting is not None else self.setting
         scope = dict(account=account, matter=matter)
@@ -120,20 +135,20 @@ class IndependentReader:
             return None
         conversation = self.store.conversation(**scope)
         readings = conversation["entries"]
-        answered = {entry["answers"]: entry["label"] for entry in readings if entry["whose"] == "message" and entry.get("answers")}
-        answered.update({link["question"]: link["answer"] for link in conversation.get("resolved", [])})
+        stands = questions_stand(conversation)
         material = []
         for entry in readings:
             if entry["whose"] == "message":
                 answer = f', answering [{entry["answers"]}]' if entry.get("answers") else ""
-                material.append(f'The advocate [{entry["label"]}]{answer}:\n{entry["words"]}')
+                material.append(f'The advocate {entry_named(entry)}{answer}:\n{entry["words"]}')
             elif entry["whose"] == "question":
-                answer = answered.get(entry["label"])
-                status = f'answered by [{answer}]' if answer else "awaiting an answer"
-                material.append(f'Earlier NM question [{entry["label"]}], {status}. It is here so that its answer can be read, and is not '
+                status = "" if entry.get("rehearsal") else f', {stands.get(entry["label"], "awaiting an answer")}'
+                material.append(f'Earlier NM question {entry_named(entry)}{status}. It is here so that its answer can be read, and is not '
                                 f'evidence:\n{entry["words"] if comparison or entry["label"] in at_work else asked_alone(entry["words"])}')
             elif comparison and entry["label"] in {point["entry"] for point in projection.get("comparison") or []}:
                 material.append(f'Earlier exact reviewed draft [{entry["label"]}], historical work to compare, not evidence:\n{entry["words"]}')
+        if any(entry.get("rehearsal") or entry.get("rehearsed") for entry in readings):
+            material.append(REHEARSED)
         material.extend(originals(self.store, scope, checking=True))
         before = [] if comparison else said_before(self.store, scope, conversation, (*(one["entry"] for one in parts), *at_work))
         material.extend(standing(self.store, scope, conversation) if comparison else issues_by_name(self.store, scope))
@@ -149,22 +164,27 @@ class IndependentReader:
         if before:
             material.append(FIRST_LOOK)
         material.extend([f"Proposed response ({form}) for independent assessment:\n{candidate}", ENDS])
+        if part := part_taken(projection):
+            material.append(REHEARSES.format(part))
+        if shown:
+            material.append(SHOWN_ALREADY)
         if re.search(r"\[withheld: (?!protected identity)", candidate):
             material.append(LEFT_OUT)
         the_whole = reads_the_whole(form, bool(still_to_come), parts)
         # Which parts are read once more here is saved with the reading: that is how the store counts how often each has been read.
         again = [one["entry"] for one in parts if the_whole and one["readings"] < READINGS]
         material += self._parts(scope, readings, still_to_come, parts, again, the_whole)
+        unread = [entry for entry in readings if entry["label"] in at_work]
         if at_work:
-            unread = [entry for entry in readings if entry["label"] in at_work]
             asked = [f"[{entry['label']}]" for entry in unread if entry["whose"] == "question"]
             material.append("\n\n".join([SHOWN_UNREAD, *(f"[{entry['label']}]:\n{entry['words']}" for entry in unread if entry["whose"] == "reply"),
                                          *([f"The questions put to them, which stand above: {', '.join(asked)}."] if asked else [])]))
-        in_full = the_whole or read_in_full(form, candidate, projection)
+        in_full = not shown and (the_whole or read_in_full(form, candidate, projection))
         if in_full:
             material.append(IN_FULL)
-        if lines or workings:
-            material.append(RESTS_ON + "\n" + json.dumps([*lines, *workings], ensure_ascii=False))
+        shown_on = [{"for": entry["label"], **one} for entry in unread for one in entry.get("lines") or ()]
+        if lines or workings or shown_on:
+            material.append(RESTS_ON + (RESTS_AT_WORK if shown_on else "") + "\n" + json.dumps([*lines, *shown_on, *workings], ensure_ascii=False))
         for said, found in ((STILL_OPEN, still_open), (IN_DOUBT, doubts), (FOUND_EARLIER, found_earlier)):
             if found:
                 material.append(said + "\n" + json.dumps([{name: one[name] for name in ("about", "wrong", "source") if one.get(name)} for one in found],
@@ -280,8 +300,8 @@ class IndependentReader:
                     raise ValueError
             except (ValueError, TypeError):
                 raise Failure("model.output_did_not_fit", kind="ReviewMissing") from None
-            lacks = [] if holds(decision) and reading < READINGS else reading_lacks(decision["mode"], answered_by, opened, form, candidate, projection,
-                                                                                    whole=the_whole)
+            lacks = [] if shown or holds(decision) and reading < READINGS else reading_lacks(
+                decision["mode"], answered_by, opened, form, candidate, projection, whole=the_whole)
             if lacks and told_again < TOLD_AGAIN:
                 # The store counts no reading that falls short of this. Told only there, the turn paused on a sound reply, and Continue found
                 # the same decision again (real run of 23 December 2026). As with the lead, only a round made in this run counts.
@@ -294,7 +314,7 @@ class IndependentReader:
                 before = []
                 continue
             held = holds(decision)
-            if held and reading < READINGS:
+            if held and reading < READINGS and not shown:
                 return {"findings": decision["findings"], "objections": open_objections(decision)}
             if self.store.open(**scope)["revision"] != revision:
                 return {"stale": "yes"}

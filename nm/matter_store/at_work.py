@@ -34,8 +34,8 @@ class AtWork(Shared):
         return answer
 
     def _shown_now(self, db: sqlite3.Connection, *, account: str, turn: str, hold: int, step: str, expected_revision: int, instructions: list[str],
-                   models: list[str], words: str | None = None, questions: list[dict[str, str]] | None = None,
-                   lines: list[dict[str, str]] | None = None) -> Answer:
+                   models: list[str], words: str | None = None, questions: list[dict[str, str]] | None = None, lines: list[dict[str, str]] | None = None,
+                   rehearsal: str | None = None) -> Answer:
         """What NM has understood, then each question as an entry of its own, so that each can be answered by itself. They rest on the messages
         and papers alone: law, a calculation and the board's issues wait for the independent reading. The turn goes on."""
         row = self._owned_turn(db, account, turn)
@@ -61,19 +61,28 @@ class AtWork(Shared):
                 raise refused("H91", "words", f"the advocate already has what you have understood, as M{had}, and has not written since",
                               "Go on with the work. Put whatever has changed in it, or was missing from it, in your reply.")
             made = {"instructions": instructions, "models": models}
-            shown, repeats, asked = [], [], self._asked_already(db, matter)
-            if words is not None:
-                shown.append(self._add_reply(db, matter, turn, whose="reply", words=words, form=UNDERSTANDING, **made))
-            for one in questions or []:
-                question = " ".join(one["question"].split())
-                same = self._same_question(question)
-                if same in asked:
-                    repeats.append(asked[same])
-                    continue
-                asked[same] = self._add_reply(db, matter, turn, whose="question", words=f"{question}\n\n{one['why'].strip()}", form=ASKED_AT_WORK, **made)
-                shown.append(asked[same])
-            return {"saved": "yes", "shown": [f"M{one}" for one in shown], "repeats": [f"M{one}" for one in dict.fromkeys(repeats)]}
+            shown = [self._add_reply(db, matter, turn, whose="reply", words=words, form=UNDERSTANDING, lines=lines, **made)] if words is not None else []
+            asked, repeats = self._ask(db, matter, turn, questions or [], rehearsal, lines=lines, **made)
+            return {"saved": "yes", "shown": [f"M{one}" for one in (*shown, *asked)], "repeats": [f"M{one}" for one in repeats]}
         return self._once(db, matter, turn, step, "shown", show)
+
+    def _ask(self, db: sqlite3.Connection, matter: str, turn: str, questions: list[dict[str, str]], rehearsal: str | None = None,
+             **made: Any) -> tuple[list[int], list[int]]:
+        """Puts each question as an entry of its own, with why it matters below it and the lines that it rests on beside it. Where these now stand, and
+        those that NM had already asked. The other side can put in a rehearsal what NM has asked before."""
+        shown, repeats, asked = [], [], {} if rehearsal else self._asked_already(db, matter)
+        for one in questions:
+            question = " ".join(one["question"].split())
+            same = self._same_question(question)
+            if same in asked:
+                repeats.append(asked[same])
+                continue
+            asked[same] = self._add_reply(db, matter, turn, whose="question", words=f"{question}\n\n{one['why'].strip()}", form=ASKED_AT_WORK,
+                                          rehearsal=rehearsal, **made)
+            if not rehearsal:
+                self._asks_again(db, matter, asked[same], question)
+            shown.append(asked[same])
+        return shown, list(dict.fromkeys(repeats))
 
     @staticmethod
     def _understood(db: sqlite3.Connection, matter: str) -> int | None:
@@ -84,12 +93,15 @@ class AtWork(Shared):
     @staticmethod
     def _unreviewed(db: sqlite3.Connection, matter: str, before: int | None = None) -> list[int]:
         """What NM showed or asked while it worked that no reviewed reply has followed yet, whichever turn it belongs to; or as that stood
-        before one place in the conversation."""
+        before one place in the conversation. What a later reading (CR-17) has to read with a reply is left to it, and what that reading had NM say
+        meanwhile followed on nothing else."""
         upto = " AND number<?" if before else ""
+        left = {number for one in db.execute("SELECT together FROM later_reading WHERE matter=?", (matter,)) for number in json.loads(one["together"])}
         return [one["number"] for one in db.execute(
             f"SELECT number FROM reply WHERE matter=? AND form IN (?,?){upto} AND number>(SELECT coalesce(max(number),0) FROM reply WHERE matter=? "
-            f"AND form NOT IN (?,?,?){upto}) ORDER BY number",
-            (matter, *AT_WORK, *([before] if before else []), matter, CONVERSATION, *AT_WORK, *([before] if before else [])))]
+            f"AND form NOT IN (?,?,?) AND number NOT IN (SELECT entry FROM later_reading WHERE matter=? AND round>1){upto}) ORDER BY number",
+            (matter, *AT_WORK, *([before] if before else []), matter, CONVERSATION, *AT_WORK, matter, *([before] if before else [])))
+            if one["number"] not in left]
 
     def _parts_shown(self, db: sqlite3.Connection, matter: str, turn: str, upto: float = float("inf")) -> list[dict[str, Any]]:
         """The parts of the work that the advocate has, in their order, each with the lead's round that it comes from, and how often it has been read:

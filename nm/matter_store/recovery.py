@@ -199,7 +199,7 @@ class Recovery:
                 raise Failure("handover.refused", kind="MissingRevision")
             if given.get("answers"):
                 question = labels.read(given["answers"]).number
-                if not db.execute("SELECT 1 FROM entry WHERE matter=? AND number=? AND whose='question'", (matter, question)).fetchone() or question in self.store._answer_links(db, matter):
+                if not db.execute("SELECT 1 FROM entry WHERE matter=? AND number=? AND whose='question'", (matter, question)).fetchone() or not self.store._is_open(db, matter, question):
                     raise Failure("handover.refused")
             return
         row = self.store._open_turn(db, "H48", account, matter, ("waiting","running","paused") if action == "stop" else ("paused","stopped"))

@@ -143,7 +143,7 @@ class Standing(Shared):
 
     def _standing_job(self,db,*,account,turn,hold):
         row=self._owned_turn(db,account,turn)
-        if row["purpose"]!="standing":
+        if row["purpose"]!="standing" or self._later_of(db,turn):
             return None
         work=db.execute("SELECT * FROM standing_work WHERE turn=? AND account=?",(turn,account)).fetchone()
         if (not work or work["state"]!="pending" or not self._holds(row,hold)
@@ -250,7 +250,7 @@ class Standing(Shared):
                 sources.append({"label":name,"name":source["points_to"],"words":source["words"]})
         return {"sources":sources} if sources else {}
 
-    def _save_standing(self,db,*,account,turn,hold,target,revision,words,projection,review):
+    def _save_standing(self,db,*,account,turn,hold,target,revision,words,projection,review,figures=None):
         row=self._owned_turn(db,account,turn)
         self._fault_work_guard(db,account=account,turn=turn,hold=hold)
         context=self._standing_context(db,account=account,turn=turn,hold=hold).get("context")
@@ -282,6 +282,7 @@ class Standing(Shared):
         db.execute("UPDATE standing_work SET state='complete',result=?,receipt=?,review=? WHERE turn=?",
                    (self._lock(json.dumps(result,ensure_ascii=False),matter,turn,"standing result"),receipt,review,turn))
         self._record_changes(db,matter,turn,proposed)
+        self._count_checks(db,figures)
         self._change_turn(db,row,state="done",worker=None,held_until=None,ended=moment_now())
         return {"saved":"yes","receipt":receipt}
 
@@ -421,3 +422,13 @@ class Standing(Shared):
         raw=json.dumps(packet,sort_keys=True,ensure_ascii=False)
         proof=self._key.fingerprint("work contributors",matter,str(entry),raw)
         db.execute("INSERT INTO work_provenance VALUES (?,?,?,?,?)",(matter,entry,edition or "unestablished",proof,self._lock(raw,matter,entry,"contributors")))
+
+    def _add_reader(self,db,matter,entry,review):
+        """An independent reading that came after a reply was shown (CR-17) is one of its makers as well."""
+        row=db.execute("SELECT contributors FROM work_provenance WHERE matter=? AND entry=?",(matter,entry)).fetchone()
+        proof=db.execute("SELECT reader,setting FROM review_assessment WHERE receipt=?",(review,)).fetchone()
+        packet=json.loads(self._unlock(row["contributors"],matter,entry,"contributors"))
+        packet["contributors"].append({"review":review,"reader":proof["reader"],"setting":proof["setting"]})
+        raw=json.dumps(packet,sort_keys=True,ensure_ascii=False)
+        db.execute("UPDATE work_provenance SET proof=?,contributors=? WHERE matter=? AND entry=?",
+                   (self._key.fingerprint("work contributors",matter,str(entry),raw),self._lock(raw,matter,entry,"contributors"),matter,entry))

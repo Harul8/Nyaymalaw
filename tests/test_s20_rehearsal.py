@@ -210,8 +210,9 @@ def test_s20_practice_m4_consent_and_route_midtask(disk, width, height, monkeypa
         tools = Tools(source, Calculations(store), store)
         lead_call = dict(**vars(LEAD), **scope, tools=tools.offered, shape=json.dumps(schema_of(HAND_IN), ensure_ascii=False))
         review_call = dict(**vars(REVIEWER), **scope, tools=tools.review_offered, shape=json.dumps(schema_of(ASSESSMENT)))
+        # The lead's own instructions and tools take more than the 64 KB that a trial allows unless it says otherwise.
         setting = Setting.for_call(lead.spec, lead_call, price=lead.spec.adapter + "-price1",
-                                   evidence="d" * 64, maximum=20, total=40)
+                                   evidence="d" * 64, maximum=20, total=40, input_limit=131072)
         review_setting = Setting.for_call(reader.spec, review_call, price=reader.spec.adapter + "-price1",
                                           evidence="e" * 64, maximum=20, total=40)
         trial, proof = identifiers.new("job"), secrets.token_urlsafe(32)

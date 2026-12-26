@@ -456,7 +456,8 @@ def test_s5_browser_evaluation_held_then_scoped_approval(disk, marker, adapter_t
         source = LibraryStandIn(store)
         call = dict(**vars(LEAD), account=owner, matter=matter, turn=turn,
                     tools=Tools(source, Calculations(store), store).offered, shape=json.dumps(schema_of(HAND_IN), ensure_ascii=False))
-        setting = Setting.for_call(adapter.spec, call, price=adapter.spec.adapter + "-price1", evidence="d" * 64, maximum=20, total=40)
+        # The lead's own instructions and tools take more than the 64 KB that a trial allows unless it says otherwise.
+        setting = Setting.for_call(adapter.spec, call, price=adapter.spec.adapter + "-price1", evidence="d" * 64, maximum=20, total=40, input_limit=131072)
         review_call = dict(**vars(REVIEWER), account=owner, matter=matter, turn=turn,
                            tools=Tools(source, Calculations(store), store).review_offered, shape=json.dumps(schema_of(ASSESSMENT)))
         review_setting = Setting.for_call(reader.spec, review_call, price=reader.spec.adapter + "-price1",

@@ -596,10 +596,10 @@ def test_a_fault_left_open_in_a_reply_is_before_the_lead_with_the_next_message()
     assert _run(turn, reader(*passes()))["entry"] == "M4"
     begins = view(turn)
     assert f"Entry 1, what shows it: {wrong}" in begins and "or a fault left open in an earlier reply, shows an entry to be wrong, correct that entry" in begins
-    left = "These faults were still open in it when it went out, and the advocate sees them below it:\n\n- " + FAULT["about"] + "\n  " + FAULT["wrong"]
+    left = "These faults are still open in it, and the advocate sees them below it:\n\n- " + FAULT["about"] + "\n  " + FAULT["wrong"]
     assert f"Fifteen days, then [M1].\n\n{left}" in begins
     follow(turn, "Thank you. And the rent?", full())
-    assert _run(turn, reader(*passes()))["entry"] == "M6" and view(turn).count("These faults were still open") == 1, "only the reply that has them"
+    assert _run(turn, reader(*passes()))["entry"] == "M6" and view(turn).count("These faults are still open") == 1, "only the reply that has them"
 
 
 def test_the_same_words_with_something_new_bring_that_entry_up_to_date():

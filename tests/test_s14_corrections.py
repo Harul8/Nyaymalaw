@@ -116,14 +116,16 @@ def test_ft14_one_checked_question_answer_and_renewal_only_on_new_conflict():
     sent, body = _next(turn, "The receiving desk, in the role of authorised manager.", answers="M2")
     assert sent["entry"] == "M3"
     assert not turn.store.list(account=turn.account)["matters"][0]["question_waiting"]
-    with pytest.raises(Failure, match="handover.refused"):
-        turn.store.send(**dict(body, request=_request(), expected_revision=3, words="Same answer again."))
     # An exact duplicate is withheld even when the independent reader passed it.
-    saved, lead, reader = _run(turn, in_order(hand_in(QUESTION, form="question"), hand_in("The answer identifies the receiving desk.")),
+    settles = json.loads(hand_in("The answer identifies the receiving desk.")) | {"projection": {"resolutions": [{"question": "M2", "answer": "M3"}]}}
+    saved, lead, reader = _run(turn, in_order(hand_in(QUESTION, form="question"), json.dumps(settles)),
                                in_order(decision("neutral"), decision("neutral")))
     assert saved["entry"] == "M4"
     assert "already saved" in str(lead.given[-1]["rounds"])
-    assert "answered by [M3]" in "\n".join(reader.given[0]["material"])
+    assert "[M3] was sent as its answer" in "\n".join(reader.given[0]["material"])
+    # The question is closed once a reply has said that its answer settles it (CR-14).
+    with pytest.raises(Failure, match="handover.refused"):
+        turn.store.send(**dict(body, request=_request(), expected_revision=3, words="Same answer again."))
     assert len([one for one in turn.page()["entries"] if one["whose"] == "question"]) == 1
     _next(turn, "Repeat that clarification without changing the facts.")
     # Semantic paraphrase is assessed by the existing independent role, not a

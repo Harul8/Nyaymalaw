@@ -45,6 +45,11 @@ APPROVED |= {
     "cf1f290c1f74fe2d11e914e337408d48e0636013eb7b06bf3a02c897197971ce": "TRIAL, scratch copy only: reviewer, Luna extra high",
     "da3613d4ed544f785ee40cfc5849062151351dd252e10f23b1d73d0b4f1a67d2": "TRIAL, scratch copy only: reviewer of drafts, Terra medium",
     "0b23415838e79fcb55002e5f9fdb0c88e544d0f7f90101ace5f604f3729a71a5": "TRIAL, scratch copy only: second look at a page, Luna medium",
+    "c9ff060198aca44124c91e2b75bb765054b283a69109f3793c4a0a9706a5d23a": "TRIAL, step 3 (CR-16), not approved by the owner: lead, Luna low",
+    "9597f718a9bbc4469376a81ed8296d6ca99273511fc8462c4c04284460add1e2": "TRIAL, step 3 (CR-16), not approved by the owner: lead, Luna medium",
+    "b289636a1b1e4b8f3f574bed3e7791c5479c9b7713740b10242d7763c9d8450c": "TRIAL, step 3 (CR-16), not approved by the owner: lead, Luna high",
+    "239c6a5784b2e29ae5fb1240b465de9eb0fbcd3671471020abd23c0514f582f4": "TRIAL, step 3 (CR-19), not approved by the owner: reviewer, Luna extra high",
+    "2aec84f95bf4429c0d7f573256edfd00bad00586303321c6ae518c743935bec4": "TRIAL, step 3 (CR-19), not approved by the owner: reviewer of drafts, Terra medium",
 }
 #: END OF TRIAL ENTRIES
 

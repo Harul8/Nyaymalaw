@@ -291,7 +291,7 @@ class FaultImpact:
         registry=self._registry()
         if not registry["faults"]:
             return {}
-        if row["purpose"]=="standing":
+        if row["purpose"]=="standing" and not self._later_of(db,turn):
             work=db.execute("SELECT epoch FROM standing_work WHERE turn=?",(turn,)).fetchone()
             if not work or work["epoch"]!=registry["epoch"]:
                 raise Failure("handover.refused",kind="StandingChanged")

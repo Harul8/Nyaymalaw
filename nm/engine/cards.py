@@ -1,7 +1,7 @@
 """The card the engine provides (docs/03_design/part-07-engine.md, section 3), and what the lead hands in."""
 from __future__ import annotations
 
-from nm.matter_store.cards import CHECKED_PROJECTION, FORMS
+from nm.matter_store.cards import CHECKED_PROJECTION, FORMS, QUESTIONS
 from nm.shared.cards import Card, Task, group, identifier, label, many, one_of, optional, required, whole_number, words
 from nm.shared.projection import LINES
 
@@ -25,6 +25,9 @@ H15 = Card(
 NOT_LEGAL_WORK = ("not legal", "cannot tell if legal")
 KINDS = (*NOT_LEGAL_WORK, "specific request", "full work", "nothing asked yet")
 
+#: What a reply can hold that has to be read independently before it is shown (FR-25, CR-17).
+HOLDS = ("law", "a time limit", "advice")
+
 #: What the lead hands in. The drafts, the disputes, the last days and the rest of the card join it with the slices that use them.
 HAND_IN = {
     "kind": optional(one_of(*KINDS), "What the advocate has newly sent, as you judge it from the whole conversation and its papers. Always say "
@@ -40,6 +43,13 @@ HAND_IN = {
                                      "there. Null when there is nothing of the kind."),
     "reply": required(words(), "Your reply to the advocate, in your own words."),
     "form": required(one_of(*FORMS), "What kind of reply it is."),
+    # CR-17: what a reply says decides how it is checked, not what it is called.
+    "holds": optional(many(one_of(*HOLDS)), "All that the reply, its questions and its board fields hold of these, whatever their form or length: what the law "
+                                            "says or asks for, named or not; a last day, or whether a step is in time, too early or too late; anything that "
+                                            "the advocate is to do or to leave. An empty list where they hold none of them, as where the reply only asks, says "
+                                            "what a paper says or lists dates. The advocate then has it at once, and it is read independently afterwards."),
+    "questions": optional(QUESTIONS, "What you ask the advocate with this reply, each question by itself. They have it at once, even while the reply waits for "
+                                     "its reading, so it states no law, works out no last day and gives no advice."),
     "still_to_come": optional(many(group(what=required(words(), "in a few words"),
                                          waits_for=required(one_of("nothing", "the advocate"), "the advocate, where a paper or an answer from them must come first"))),
                               "On full work with more than one issue, when this reply is one part of it: what you will still hand in. NM checks this part, has it "
@@ -49,7 +59,7 @@ HAND_IN = {
     "conflict": optional(label("M"), "Question form only, with reopens: the label alone of the later advocate message creating the conflict, also cited in the question itself; none in any other form."),
     "projection": CHECKED_PROJECTION,
     # CR-40 (the owner, 25 December 2026). Last, so that it covers all that was written above it.
-    "lines": optional(LINES, "The line behind each source that you name, wherever you name it: in the reply, in the draft and its own fields, or on the board. "
+    "lines": optional(LINES, "The line behind each source that you name, wherever you name it: in the reply and its questions, in the draft and its own fields, or on the board. "
                              "Give the source's label, and the words in it that bear out what you say, copied exactly as they stand there. Give the shortest "
                              "line that is enough, and one for each different thing that you take from a source. NM looks whether each line is in its source. "
                              "What you worked out with the calculator needs none. Null when you name no source."),

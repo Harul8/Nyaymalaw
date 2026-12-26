@@ -108,6 +108,16 @@ def all_last_days(projection: dict | None) -> list[dict]:
     return [one for part in (*((projection or {}).get("issues") or []), projection or {}) for one in part.get("last_days") or []]
 
 
+#: CR-16: what a message that the advocate wrote in a rehearsal is, to all that reads it; and what one can be where code cannot tell.
+SAID_IN_REHEARSAL = "was said in a rehearsal, and is no fact of the matter until the advocate has agreed outside it"
+MAY_BE_SAID_THERE = "may have been said in a rehearsal, and is then no fact of the matter until the advocate has agreed outside it"
+
+
+def part_taken(projection: dict | None) -> str | None:
+    """Whose part NM takes in a reply that belongs to a rehearsal of the other side's questions (CR-16)."""
+    return " ".join(((projection or {}).get("rehearsal") or "").split()) or None
+
+
 def projection_text(projection: dict | None) -> str:
     """The displayed board's proposed wording, including actual citations."""
     if not projection:
@@ -129,6 +139,13 @@ FULL_READING = {"search_the_library": "a search of the held law", "read_exactly"
 def supplied_law(words: str, projection: dict | None) -> set[str]:
     """The labels of the supplied instruments that a response and its board cite."""
     return {label for point in labels.cited_in(words + "\n\n" + projection_text(projection)) for label in point.cites if label.startswith("S")}
+
+
+def held_law(words: str, projection: dict | None) -> set[str]:
+    """The labels of the library's law that a response rests on: what it and its board cite, and what a last day is counted from."""
+    cited = {label for point in labels.cited_in(words + "\n\n" + projection_text(projection)) for label in point.labels}
+    counted = {one[part]["source"] for one in all_last_days(projection) for part in ("start", "period") if one.get(part)}
+    return {label for label in cited | counted if label.startswith(("P", "J"))}
 
 
 def reads_the_whole(form: str, more: bool, parts: list[dict]) -> bool:

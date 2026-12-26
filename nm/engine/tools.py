@@ -26,7 +26,7 @@ HANDED_BACK = "handed back"
 PUT_OFF = "put off"
 
 #: What code puts in itself, and tells no model.
-_OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models")
+_OURS = ("account", "matter", "turn", "hold", "step", "expected_revision", "instructions", "models", "rehearsal")
 
 
 @dataclass(frozen=True)
@@ -44,6 +44,10 @@ class Answer:
     near: tuple[str, ...] = ()
     #: What the advocate now has of NM's, shown while the lead works (CR-07, CR-08).
     shown: tuple[str, ...] = ()
+    #: What the library says of the date of each passage of its law that this gave, by its label; and what NM's own checks objected to in what was to
+    #: be shown or put on the board, by the check and the words it is about (CR-19).
+    versions: tuple[tuple[str, str | None], ...] = ()
+    objected: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -98,6 +102,8 @@ class Tools:
         # What is shown, asked, noted or put on the board belongs to the advocate's own work. A comparison after the library has changed says
         # only what has changed (FR-83).
         self.compare_offered = [one.offered for one in self._all.values() if one.card not in (H90, H91, H92)]
+        # A later reading (CR-17) goes by the matter as it stood, so it changes nothing that the advocate's next message may be working with.
+        self.later_offered = [one.offered for one in self._all.values() if one.card not in (H45, H90, H91, H92)]
         self.review_offered = [one.offered for one in self._all.values() if one.card not in (H22, H45, H90, H91, H92)]
 
     def line(self, name: str, given: str) -> str | None:
@@ -109,9 +115,9 @@ class Tools:
                 raise
             return None
 
-    def to_show(self, name: str, given: str) -> tuple[str, list[dict[str, str]]] | None:
-        """The words that a request would put before the advocate at once (H91), and the lines of the sources that they rest on (CR-40). None,
-        where it would show nothing, or cannot be read: the lead is told that when the tool is used."""
+    def to_show(self, name: str, given: str) -> tuple[str, str, list[dict[str, str]]] | None:
+        """What a request would put before the advocate at once (H91): what it says, what it asks, and the lines of the sources that both rest on
+        (CR-40). None, where it would show nothing, or cannot be read: the lead is told that when the tool is used."""
         if name not in self._all or self._all[name].card is not H91:
             return None
         try:
@@ -122,8 +128,8 @@ class Tools:
             return None
         if first_problem({name: one for name, one in H91.tasks[self._all[name].task].takes.items() if name not in _OURS}, asked):
             return None
-        said = [*filter(None, [asked.get("words")]), *(one[part] for one in asked.get("questions") or [] for part in ("question", "why"))]
-        return ("\n\n".join(said), asked.get("lines") or []) if said else None
+        words, asks = asked.get("words") or "", "\n\n".join(one[part] for one in asked.get("questions") or [] for part in ("question", "why"))
+        return (words, asks, asked.get("lines") or []) if words or asks else None
 
     def use(self, name: str, given: str, **whose: Any) -> Answer:
         """What the tool answers. An asking that does not fit, and a library that cannot be read, are answers too: the lead is told, and goes on."""
@@ -159,7 +165,8 @@ class Tools:
         if one.card is H45:
             return Answer(one.told(asked, answer), (answer["label"],), True, "complete")
         if one.card is H90:
-            return (Answer("Nothing was put on the board. " + answer["wrong"], status="refused", gaps=("the entry did not pass NM's checks",))
+            return (Answer("Nothing was put on the board. " + answer["wrong"], status="refused", gaps=("the entry did not pass NM's checks",),
+                           objected=tuple((found["check"], found["about"]) for found in answer.get("checks") or ()))
                     if answer.get("wrong") else Answer(one.told(asked, answer), (), True, "complete"))
         if one.card is H91:
             if answer["saved"] != "yes":
@@ -184,7 +191,12 @@ class Tools:
             status = "complete" if shown else "missing"
         return Answer(one.told(asked, answer), tuple(passage["label"] for passage in shown), status == "complete",
                       status, answer["library"], coverage, tuple(answer.get("not_searched") or ()),
-                      tuple(passage["points_to"] for passage in shown), tuple(answer.get("near") or ()))
+                      tuple(passage["points_to"] for passage in shown), tuple(answer.get("near") or ()),
+                      versions=tuple((passage["label"], passage.get("version")) for passage in shown if passage["label"].startswith(("P", "J"))))
+
+    def version_of(self, label: str, **whose: str) -> str | None:
+        """What the library says of the date of a passage of its law that this matter has already (CR-19)."""
+        return next((one.get("version") for one in self._all["read_exactly"].do(label=label, **whose)["passages"] if one["label"] == label), None)
 
 
 def _put(asked: dict[str, Any], answer: dict[str, Any]) -> str:
@@ -287,7 +299,7 @@ def _read(asked: dict[str, Any], answer: dict[str, Any]) -> str:
 def _admitted(_: dict[str, Any], answer: dict[str, Any]) -> str:
     if answer["passages"]:
         resolution = answer.get("resolution")
-        link = ([f'The ordinary exact assurance answers the saved warning {resolution["question"]}. Include the question and answer '
+        link = ([f'The exact assurance answers the saved warning {resolution["question"]}. Include the question and answer '
                  f'{resolution["answer"]} link in the checked board projection.'] if resolution else [])
         return "\n\n".join(["Proposed qualification of supplied text. Independent scope approval is required before reliance is published. "
                              "Verify legal effect and later treatment independently.",

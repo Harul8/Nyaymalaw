@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from types import SimpleNamespace
 from typing import Any
@@ -20,9 +20,10 @@ from typing import Any
 from nm.checks.calculation import taken_as_given
 from nm.checks.cards import H24, ORIGINALS
 from nm.checks.sources import OWN, Sources, Traced
+from nm.matter_store.cards import CERTAIN, IN_DOUBT
 from nm.shared.cards import day_given
 from nm.shared.labels import Citing, cited_in, left_out, named_in, read
-from nm.shared.projection import in_words, last_days_counted, projection_text
+from nm.shared.projection import MAY_BE_SAID_THERE, SAID_IN_REHEARSAL, in_words, last_days_counted, projection_text
 from nm.shared.wording import says, writes
 
 #: Quotation marks of every style, each as its plain mark: one character for one, so that a place in the one text is the same place in the other.
@@ -61,6 +62,8 @@ NO_LINE = ("not in {}, nor in anything else you have been given. Copy the words 
 ANOTHER = "not in {}, but in {}. Name the source that you mean, here and wherever you take this from it."
 NOT_ALL = ("in {}, but not all that stands there: after \u201c{}\u201d it has more, which is left out here. Copy that too, or give only the words on one side "
            "of it.")
+#: CR-16: for what the advocate is to have before anybody has read it independently. Whether it takes the rehearsal for a fact, only a reader can tell.
+ONLY_REHEARSED = "This " + SAID_IN_REHEARSAL + ". Ask them outside the rehearsal whether it is so, in a question that names [{0}], or leave it out."
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,8 @@ class Finding:
     start: int = 0
     end: int = 0
     withheld: str | None = None
+    #: Which of NM's own checks found it, so that the owner can see how each does (CR-19).
+    check: str = ""
 
 
 @dataclass(frozen=True)
@@ -99,20 +104,23 @@ class Checks:
         self.check_lines = H24.provides("check_lines", self._check_lines)
         self.withhold = H24.provides("withhold", self._withhold)
 
-    def _check(self, *, words: str, conversation: bool = False, **whose: Any) -> dict[str, Any]:
-        found, labels, quotations = (_secrets(words, words.translate(_MARKS)), 0, 0) if conversation else _look(words, Sources(self._store, whose))
+    def _check(self, *, words: str, conversation: bool = False, unread: bool = False, rehearsal: bool = False, **whose: Any) -> dict[str, Any]:
+        sources = Sources(self._store, whose, within=rehearsal)
+        found, labels, quotations = (_secrets(words, words.translate(_MARKS)), 0, 0) if conversation else _look(words, sources, unread)
         return _given(found) | {"labels": labels, "quotations": quotations}
 
     def _check_board(self, *, board: dict[str, Any], **whose: Any) -> dict[str, Any]:
         sources = Sources(self._store, whose)
         found, _, _ = _look(projection_text(board), sources)
-        return _given([*found, *_issues(board, sources), *_last_days(board, sources)])
+        return _given([*found, *_by("issue", _issues(board, sources)), *_by("last day", _last_days(board, sources)),
+                       *_by("rehearsal", _perhaps_rehearsed(board, sources))])
 
     def _check_lines(self, *, words: str, lines: list[dict[str, str]], board: dict[str, Any] | None = None, **whose: Any) -> dict[str, Any]:
         sources = Sources(self._store, whose)
-        cited = dict.fromkeys(label for one in cited_in(f"{words}\n\n{projection_text(board)}") for label in one.cites if label.startswith("C") and sources[label])
-        return _given(list(_lines(words, board, lines, sources))) | {"without": _without_a_line(words, board, lines, sources),
-                                                                     "workings": [{"source": one, "text": sources[one]["words"]} for one in cited]}
+        cited = dict.fromkeys(each for one in cited_in(f"{words}\n\n{projection_text(board)}") for label in one.cites if label.startswith("C") and sources[label]
+                              for each in sources.worked_out_from(label))
+        return _given(_by("line", _lines(words, board, lines, sources))) | {"without": _without_a_line(words, board, lines, sources),
+                                                                            "workings": [{"source": one, "text": sources[one]["words"]} for one in cited]}
 
     def _withhold(self, *, words: str, **whose: Any) -> dict[str, Any]:
         taken_out, sources = 0, Sources(self._store, whose)
@@ -127,8 +135,8 @@ class Checks:
 def _given(found: list[Finding]) -> dict[str, Any]:
     def told(one: Finding) -> dict[str, Any]:
         return {"told": dict(zip(("about", "wrong"), one.told, strict=True)) | ({"last_day": one.last_day} if one.last_day else {})} if one.told else {}
-    return {"faults": _once([{"about": one.about, "wrong": one.wrong, "source": one.source, **told(one)} for one in found if not one.doubt]),
-            "doubts": _once([{"about": one.about, "wrong": one.wrong} for one in found if one.doubt])}
+    return {"faults": _once([{"check": one.check, "about": one.about, "wrong": one.wrong, "source": one.source, **told(one)} for one in found if not one.doubt]),
+            "doubts": _once([{"check": one.check, "about": one.about, "wrong": one.wrong} for one in found if one.doubt])}
 
 
 def _once(given: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -136,7 +144,12 @@ def _once(given: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [one for place, one in enumerate(given) if one not in given[:place]]
 
 
-def _look(words: str, sources: Sources) -> tuple[list[Finding], int, int]:
+def _by(check: str, found: Iterable[Finding]) -> list[Finding]:
+    """These findings with the name of the check that made them, where they have none yet."""
+    return [one if one.check else replace(one, check=check) for one in found]
+
+
+def _look(words: str, sources: Sources, unread: bool = False) -> tuple[list[Finding], int, int]:
     # What was taken out already is code's own words, and is not looked at.
     even, citing = _WITHHELD.sub(_blank, words.translate(_MARKS)), list(cited_in(words))
     apart = list(_set_apart(even, citing))
@@ -146,14 +159,14 @@ def _look(words: str, sources: Sources) -> tuple[list[Finding], int, int]:
     in_marks += _in_single_marks(_without(rest, in_marks), citing)
     quotations = [*apart, *in_marks]
     named_for = {one: _named_for(even, one, citing) for one in quotations if one.sure}
-    found = [*_labels(words, even, citing, sources), *_quoted(words, named_for, sources), *_renderings(even, citing, named_for, sources),
-             *_secrets(words, _without(rest, in_marks))]
+    found = [*_by("label", _labels(words, even, citing, sources, unread)), *_by("quotation", _quoted(words, named_for, sources)),
+             *_by("translation", _renderings(even, citing, named_for, sources)), *_secrets(words, _without(rest, in_marks))]
     return sorted(found, key=lambda one: one.start), len({label for one in citing for label in one.cites}), len(quotations)
 
 
 def _secrets(words: str, even: str) -> list[Finding]:
     return [Finding(words[found.start():found.end()], "The response requests a secret credential or payment-card detail.", start=found.start(), end=found.end(),
-                    withheld="NM cannot request that information") for found in _SECRET_REQUEST.finditer(even)]
+                    withheld="NM cannot request that information", check="secret") for found in _SECRET_REQUEST.finditer(even)]
 
 
 def _blank(words: str | re.Match[str]) -> str:
@@ -176,7 +189,7 @@ def _short(words: str) -> str:
 # ---------------------------------------------------------------------------------------------------------------- what is cited ---
 
 
-def _labels(words: str, even: str, citing: list[Citing], sources: Sources) -> Iterator[Finding]:
+def _labels(words: str, even: str, citing: list[Citing], sources: Sources, unread: bool) -> Iterator[Finding]:
     doubted: dict[str, Finding] = {}
     for one in citing:
         for label in dict.fromkeys((*one.misread, *one.cites)):
@@ -188,17 +201,22 @@ def _labels(words: str, even: str, citing: list[Citing], sources: Sources) -> It
                 yield Finding(words[one.start:one.end], NOT_CURRENT.format(label) if found else NO_LABEL.format(label), **place,
                               **({"withheld": "a point whose supplied authority was not current"} if supplied else
                                  {"told": (_short(words[_point(even, one.start, one.end)]), "The source that NM named for this is not among what it was given or has read.")}))
+            elif unread and sources.in_rehearsal(label) == CERTAIN:
+                yield Finding(f"[{label}]", ONLY_REHEARSED.format(label), check="rehearsal", **place)
             elif found.get("unavailable"):
                 why = "The reading of this original is uncertain, or it cannot be opened just now, so code could not check what rests on it."
             elif found.get("overtaken"):
                 why = "This was worked out before the advocate's latest message, so it may no longer fit the matter."
-            elif label.startswith("C") and (inputs := taken_as_given(found["words"])):
+            elif label.startswith("C") and (inputs := [one for each in sources.worked_out_from(label) for one in taken_as_given(sources[each]["words"])]):
                 why = "This was worked out from words that code could not check by itself: " + "; ".join(inputs) + "."
+            elif rehearsed := sources.in_rehearsal(label):
+                why = f"This {SAID_IN_REHEARSAL if rehearsed == CERTAIN else MAY_BE_SAID_THERE}."
             elif all((sources[other] or {}).get("points_to") in OWN for other in one.cites):
                 why = "This is what NM itself said earlier. It shows that NM said it, and is no evidence of a fact."
             if why:
                 # Said once: the reader looks at every place where the label stands.
-                doubted.setdefault(label, Finding(f"[{label}]", why, doubt=True, **place))
+                check = "rehearsal" if sources.in_rehearsal(label) else ""
+                doubted.setdefault(label, Finding(f"[{label}]", why, doubt=True, check=check, **place))
     yield from doubted.values()
 
 
@@ -386,6 +404,10 @@ def _last_days(board: dict[str, Any], sources: Sources) -> Iterator[Finding]:
                     yield Finding(about, f"{said} not in {part['source']}, which is named for them. They are in {_listed(found.elsewhere)}. Name the source that you mean.",
                                   **({"doubt": True} if not sources.is_typed(part["source"]) else {"told": (about, f"{said} not in the source that NM named for them."),
                                                                                                   "last_day": itself}))
+                elif found.rehearsed and sources.is_typed(part["source"]):
+                    yield Finding(about, f"{said} only in {found.rehearsed}, which {SAID_IN_REHEARSAL}. Ask them outside the rehearsal whether it is so, in a "
+                                  f"question that names [{found.rehearsed}], or leave this day out of the board.",
+                                  told=(about, f"{said} only in the advocate's words in a rehearsal."), last_day=itself, check="rehearsal")
                 elif found.missing:
                     yield Finding(about, f"{said} in nothing that you have been given. Copy them from the message, the paper or the law that writes them, or "
                                   "leave this day out of the board.", told=(about, f"{said} in nothing that NM was given or has read."), last_day=itself)
@@ -394,13 +416,27 @@ def _last_days(board: dict[str, Any], sources: Sources) -> Iterator[Finding]:
                                   f"{said} not in {part['source']} as it was read, and that reading can itself be wrong.", doubt=True)
                 elif sources[found.there].get("unavailable"):
                     yield Finding(about, f"{said} in {found.there}, whose reading is uncertain.", doubt=True)
+                elif sources.in_rehearsal(found.there):
+                    yield Finding(about, f"{said} in {found.there}, which {MAY_BE_SAID_THERE}.", doubt=True, check="rehearsal")
             if count.gives:
                 gives = f"{in_words(count.gives)}: {count.working[:1].lower()}{count.working[1:]}."
                 yield Finding(about, f"NM's own count does not give this day. It gives {gives} See whether the date it counts from and the period are what those words "
                               "mean, and give the day that the count comes to. If the law counts it in another way here, explain that in the response and leave the "
-                              "day out of the board.", told=(about, f"NM's own count gives {gives}"), last_day=itself)
+                              "day out of the board.", told=(about, f"NM's own count gives {gives}"), last_day=itself, check="count")
             elif count.doubt:
-                yield Finding(about, f"NM's own count could not check this day: {count.doubt}.", doubt=True)
+                yield Finding(about, f"NM's own count could not check this day: {count.doubt}.", doubt=True, check="count")
+
+
+def _perhaps_rehearsed(board: dict[str, Any], sources: Sources) -> Iterator[Finding]:
+    """CR-16: the answers, instructions and confirmations that may only have been given in a rehearsal. Where that is certain, the matter store refuses
+    them."""
+    draft = board.get("draft") or {}
+    taken = [*((f"The answer given for [{one['question']}]", one["answer"]) for name in ("resolutions", "open_questions") for one in board.get(name) or []),
+             *((f"Left out of the draft: {one['item']}", one[named]) for one in draft.get("omissions") or [] for named in ("source", "instruction")),
+             *((f"Taken as confirmed in the draft: {one['fact']}", one["confirmation"]) for one in draft.get("sworn_conflicts") or [] if one.get("confirmation"))]
+    for about, label in dict.fromkeys(taken):
+        if sources.in_rehearsal(label) == IN_DOUBT:
+            yield Finding(about, f"It rests on {label}, which {MAY_BE_SAID_THERE}.", doubt=True)
 
 
 # --------------------------------------------------------------------------------------------------------- where one point stands ---
