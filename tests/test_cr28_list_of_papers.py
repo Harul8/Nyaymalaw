@@ -6,7 +6,7 @@ import base64
 import json
 import re
 import sqlite3
-from contextlib import closing
+from contextlib import closing, nullcontext
 from types import SimpleNamespace
 
 import pytest
@@ -24,6 +24,7 @@ from nm.turn_runner.runner import Runner
 from standins.gateway import Scripted, asks, hand_in, in_order, pretend
 from standins.library import LibraryStandIn
 from tests.engine.test_lead import Turn, read
+from tests.pg_rehearsal import temporary_cluster
 from tests.test_cr31_refusals import BOTH, _attach, _digest, _front_door, _live, _page
 from tests.test_cr_shown_first import status
 from tests.test_s11_review import _board, _run, decision
@@ -133,9 +134,14 @@ class Matter(Turn):
 
 
 @pytest.fixture
-def case(tmp_path, monkeypatch):
-    with _live(tmp_path, monkeypatch) as made:
-        yield made
+def case(request, tmp_path, monkeypatch):
+    """NM as an advocate's own papers come to it, in a file of its own, or on PostgreSQL where a test asks for both (0.2)."""
+    with (temporary_cluster() if getattr(request, "param", None) == "postgres" else nullcontext()) as target:
+        with _live(tmp_path, monkeypatch, target=target) as made:
+            yield made
+
+
+ON_BOTH = pytest.mark.parametrize("case", ["sqlite", "postgres"], indirect=True)
 
 
 def _leads(turn):
@@ -158,6 +164,7 @@ def told(turn, call=-1):
 
 # ------------------------------------------------------------------------------------------- what the brief asks to be tried first ---
 
+@ON_BOTH
 def test_the_briefs_own_case_one_file_of_six_papers_a_photograph_and_the_same_file_again_with_a_letter(case):
     turn = Matter(case, WORDS, {"Vemuri papers.pdf": BUNDLE, "receipt.jpg": RECEIPT},
                   lists(*six(("Rent receipt, a photograph", "D2.1", None, dict(to_whom="Farida Khatun", dated="5 August 2026")))), YES,
@@ -213,6 +220,7 @@ def test_28_1_every_file_stands_in_it_before_the_lead_has_said_anything(case):
         "papers": [{"places": [{"file": 1, "first": 1, "last": 8}], "new": True}, {"places": [{"file": 2, "first": 1, "last": 1}], "new": True}]}
 
 
+@ON_BOTH
 def test_28_5_a_file_that_comes_again_is_there_once_and_its_pages_keep_their_labels(case):
     turn = Matter(case, WORDS, {"notice.pdf": NOTICE_ALONE, "letter.pdf": LETTER}, lists(paper("Legal notice", "D1.1", "D1.2")), YES)
     turn.run()
@@ -507,6 +515,7 @@ def test_what_cannot_be_listed_as_it_was_given_is_told_and_nothing_is_refused_fo
         {"entry": 2, "places": [{"file": 2, "first": 1, "last": 2}], "what": "Letter", "dated": "2 September 2026, as in", "new": True}]
 
 
+@ON_BOTH
 def test_after_a_crash_the_same_use_of_the_tool_keeps_nothing_twice(case):
     turn = Matter(case, WORDS, {"notice.pdf": NOTICE_ALONE}, lists(paper("Legal notice", "D1.1", "D1.2")), RuntimeError("the worker is gone"))
     with pytest.raises(RuntimeError):
@@ -536,6 +545,7 @@ def test_what_is_saved_in_a_step_moves_the_open_page_and_is_answered_the_same_wh
 
 # ------------------------------------------------------------------------------------------------------- what the advocate puts right ---
 
+@ON_BOTH
 def test_28_6_what_the_advocate_corrects_stays_as_they_wrote_it(case):
     turn = Matter(case, WORDS, {"bundle.pdf": BUNDLE}, lists(paper(*NOTICE), paper(*LEASE)), YES, reads=[FAINT])
     turn.run()
@@ -581,6 +591,7 @@ def test_a_correction_needs_something_to_correct_and_brings_back_what_the_lead_d
     assert turn.rows() == [(1, "Notice to quit", "1.1-2"), (None, None, "2.1-2")]
 
 
+@ON_BOTH
 def test_another_account_and_a_later_reading_change_nothing(case):
     turn = Matter(case, WORDS, {"notice.pdf": NOTICE_ALONE}, lists(paper("Legal notice", "D1.1", "D1.2")), YES)
     turn.run()
@@ -616,17 +627,18 @@ def test_28_9_nothing_can_rest_on_the_list(case):
                                     quote={"text": "19 August 2026", "source": label})
 
 
-def test_28_8_it_goes_with_its_matter(tmp_path, monkeypatch):
-    with _live(tmp_path, monkeypatch) as case:
-        turn = Matter(case, WORDS, {"notice.pdf": NOTICE_ALONE}, lists(paper("Legal notice", "D1.1", "D1.2")), YES)
-        turn.run()
-        assert _query(case, "SELECT count(*) FROM paper_list") == [(1,)]
-        operation, seen = _request(), turn.opens()
-        prepared = case.store.delete_prepare(account=turn.account, matter=turn.matter, operation=operation, revision=1, **seen)
-        case.store.delete_confirm(account=turn.account, operation=operation, browser=seen["browser"], challenge=prepared["challenge"])
-        assert _query(case, "SELECT count(*) FROM paper_list") == _query(case, "SELECT count(*) FROM paper_intake") == [(0,)]
+@ON_BOTH
+def test_28_8_it_goes_with_its_matter(case):
+    turn = Matter(case, WORDS, {"notice.pdf": NOTICE_ALONE}, lists(paper("Legal notice", "D1.1", "D1.2")), YES)
+    turn.run()
+    assert _query(case, "SELECT count(*) FROM paper_list") == [(1,)]
+    operation, seen = _request(), turn.opens()
+    prepared = case.store.delete_prepare(account=turn.account, matter=turn.matter, operation=operation, revision=1, **seen)
+    case.store.delete_confirm(account=turn.account, operation=operation, browser=seen["browser"], challenge=prepared["challenge"])
+    assert _query(case, "SELECT count(*) FROM paper_list") == _query(case, "SELECT count(*) FROM paper_intake") == [(0,)]
 
 
+@ON_BOTH
 def test_a_later_reading_has_the_list_as_it_stood(case):
     """CR-17: what was shown first is read on the matter as it stood then, whatever has come since."""
     turn = Matter(case, WORDS, {"notice.pdf": NOTICE_ALONE}, lists(paper("Legal notice", "D1.1", "D1.2")),

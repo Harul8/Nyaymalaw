@@ -183,12 +183,12 @@ def _program(arguments, *, input, **_):
 
 
 @contextmanager
-def _live(tmp_path, monkeypatch, *, ffmpeg=True):
-    """NM as it reads an advocate's own papers: any file of a kind it takes, and no list of approved ones."""
+def _live(tmp_path, monkeypatch, *, ffmpeg=True, target=None):
+    """NM as it reads an advocate's own papers: any file of a kind it takes, and no list of approved ones. On PostgreSQL where `target` is given."""
     monkeypatch.setattr(formats, "subprocess", SimpleNamespace(run=_program, TimeoutExpired=subprocess.TimeoutExpired))
     folder = Path(tempfile.mkdtemp(dir=tmp_path))
     program = Ffmpeg(Path("ffmpeg"), folder / "work") if ffmpeg else None
-    with _exercise(folder, select=live.cite, deferred=True, ffmpeg=program) as case:
+    with _exercise(folder, select=live.cite, deferred=True, ffmpeg=program, target=target) as case:
         case.reader.approved = None
         yield case
 
