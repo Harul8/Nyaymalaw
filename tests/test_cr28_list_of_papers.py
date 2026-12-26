@@ -790,3 +790,50 @@ def test_a_form_that_is_open_keeps_what_was_typed_and_another_matter_has_none_of
         page.get_by_text("+ New matter").click()
         expect(page.get_by_role("heading", name="Start a matter")).to_be_visible(timeout=20_000)
         expect(rows).to_have_count(0)
+
+
+@pytest.mark.browser
+def test_who_is_in_the_list_with_the_keyboard_keeps_their_place_and_only_a_change_is_drawn(tmp_path, monkeypatch):
+    with _live(tmp_path, monkeypatch) as case, _page(case, monkeypatch, 1280, 900) as page:
+        words, send, rows = page.get_by_label("Write to NM"), page.get_by_role("button", name="Send"), page.locator("#paper-list li")
+
+        def says(said, *script, **papers):
+            words.fill(said)
+            if papers:
+                _attach(page, **papers)
+            send.click()
+            expect(page.locator(".yours .words").last).to_have_text(said, timeout=20_000)
+            return lambda: Runner(case.store, _engine(case.store, Scripted(lambda call: FAINT if call["job"] == "page_reader" else lead(call)),
+                                                      Scripted(in_order(decision("neutral")), identity="stand-in-review")), wait=0).next_work().do()
+
+        def stands_at():
+            return page.evaluate("""() => { const one = document.activeElement, row = one.closest("#paper-list li");
+                                            return row && [row.dataset.entry, one.textContent]; }""")
+        lead = in_order(lists(*[paper(*one) for one in (NOTICE, LEASE)]), hand_in("Yes [D1.1].", kind="specific request"))
+        says(WORDS, **{"papers.pdf": BUNDLE})()
+        expect(rows).to_have_count(3, timeout=20_000)
+        rows.nth(0).get_by_role("button", name="Correct").click()
+        assert stands_at() == ["1", ""], "in the form that has opened"
+        rows.nth(0).get_by_label("Its date").fill("15 August 2026")
+        rows.nth(0).get_by_label("Its date").press("Enter")
+        expect(rows.nth(0)).to_contain_text("You put right its date", timeout=20_000)
+        assert stands_at() == ["1", "Correct"], "where they were before the form"
+        rows.nth(0).get_by_role("button", name="Correct").press("Enter")
+        rows.nth(0).get_by_role("button", name="Leave it as it was").press("Enter")
+        assert stands_at() == ["1", "Correct"]
+        # News that says nothing new of the papers leaves the list alone.
+        lead = in_order(hand_in("Yes [D1.1].", kind="specific request"))
+        works = says("Go on.")
+        expect(rows.nth(1)).not_to_contain_text("New", timeout=20_000)
+        rows.nth(1).get_by_role("button", name="Correct").focus()
+        rows.nth(1).evaluate("one => { one.stood = true; }")
+        works()
+        expect(page.locator(".nms")).to_have_count(2, timeout=20_000)
+        assert rows.nth(1).evaluate("one => one.stood === true") and stands_at() == ["2", "Correct"]
+        # News that does draws it again, and they are still where they were.
+        lead = in_order(lists(paper(*REPLY)), hand_in("Yes [D1.4].", kind="specific request"))
+        works = says("What did she answer?")
+        rows.nth(1).get_by_role("button", name="Correct").focus()
+        works()
+        expect(rows.nth(2)).to_contain_text("Reply to the notice", timeout=20_000)
+        assert not rows.nth(1).evaluate("one => one.stood === true") and stands_at() == ["2", "Correct"]

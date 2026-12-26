@@ -219,7 +219,7 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live, li
   const rejected = "Scan refused a file. Upload discarded. Choose a safe file.";
   let upload, visit = 0, evidenceVisit = 0, working = false, sent = false;
   // What the list says of the matter that is open, and the entry that the advocate is putting right, with what they have typed so far.
-  let listing = null, correcting = null;
+  let listing = null, correcting = null, drawn = "";
   at("papers").hidden = false;
   takes = limits;
   input.accept = takes.endings.join(",");
@@ -338,8 +338,9 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live, li
   }
 
   function showList() {
-    // A form that is open stays as it is: what NM has said of the papers since is drawn once it is closed.
-    if (list.querySelector("form")) return;
+    // A form that is open stays as it is: what NM has said of the papers since is drawn once it is closed. Nor is anything drawn again that has not changed.
+    const told = JSON.stringify(listing), held = list.contains(document.activeElement) ? document.activeElement : null, its = held?.closest("li").dataset.entry;
+    if (list.querySelector("form") || (told === drawn && list.childElementCount)) return;
     const files = new Map((listing?.files ?? []).map(file => [file.file, file]));
     list.replaceChildren(...(listing?.papers ?? []).map(one => {
       const row = paperRow(one, files, openPage, messageLink);
@@ -352,10 +353,13 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live, li
         begin.setAttribute("aria-label", "Correct " + one.what);
         row.append(begin);
       }
-      row.dataset.entry = one.entry ?? "";
+      row.dataset.entry = one.entry ?? one.places[0].file + "." + one.places[0].first;
       return row;
     }));
+    drawn = told;
     at("paper-listed").hidden = !listing;
+    // Whoever is in the list with the keyboard keeps their place in it.
+    if (held) [...list.querySelectorAll(`li[data-entry="${its}"] button`)].find(one => one.textContent === held.textContent)?.focus({ preventScroll: true });
   }
 
   function redraw(focus, entry = correcting?.entry) {
@@ -381,7 +385,7 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live, li
     }));
     told.setAttribute("role", "status");
     told.hidden = true;
-    form.append(save, aButton("Leave it as it was", () => { const entry = one.entry; correcting = null; redraw(".text-button:last-child", entry); }), told);
+    form.append(save, aButton("Leave it as it was", () => { const entry = one.entry; correcting = null; redraw("> button", entry); }), told);
     form.onsubmit = async event => {
       event.preventDefault();
       const view = page.view, matter = page.matter, now = correcting;
@@ -402,7 +406,7 @@ export function papers(page, ask, newRequest, currentView, takeWaiting, live, li
           kept.corrected = SAYS.map(([each]) => each).filter(each => each === name || kept.corrected?.includes(each));
         }
         correcting = null;
-        redraw(".text-button:last-child", one.entry);
+        redraw("> button", one.entry);
       } catch (error) {
         told.textContent = error.told || error.message || "That could not be saved. Try again.";
         told.hidden = save.disabled = false;
