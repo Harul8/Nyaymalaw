@@ -225,7 +225,7 @@ class IndependentReader:
         goes_on = work.get("by") == (revision, setting.version)
         # A reading goes on in the order in which it began, whatever was changed since.
         begun = self.store.find_step(**about, step=identifiers.step_name(turn, "review", lead_round, 1))
-        thinks = "seen" in json.loads(begun["produced"]) if begun["state"] == "done" else THINKS_FIRST and not (shown or comparison) and (
+        thinks = "seen" in json.loads(begun["produced"]) if begun["state"] == "done" else THINKS_FIRST and not comparison and (
             goes_on or in_full or bool(rests_on) or any(one in holds for one in ("law", "a time limit")))
         if in_full and not thinks:
             material.append(IN_FULL)

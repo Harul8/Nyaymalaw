@@ -100,7 +100,8 @@ def test_s30_m8_explicit_unavailable_and_held_law(disk,width):
         expect(page.locator(".nms .reply")).to_contain_text("board's own rule is missing",timeout=15000)
         expect(page.locator(".nms .reply")).to_contain_text("External web discovery is unavailable")
         assert any(LIMITATION in reply["words"] for call in lead.given for round in call["rounds"] for reply in round["answers"])
-        assert len(library.asked)==4
+        # CR-24: beside the lead and the reader, code opens the passage that the reply rests on, once for each reading.
+        assert len(library.asked)==5
         page.locator(".nms .reply").scroll_into_view_if_needed()
         _screenshot(page,f"S30-A-{width}-held")
         _type(page,"Separate question: the board reports destroying the script. What evidence do I ask for now?")
@@ -108,7 +109,7 @@ def test_s30_m8_explicit_unavailable_and_held_law(disk,width):
         follow,reader=_run(store,library,[SEARCH,READ,hand_in("Ask for the actual retention rule and evidence of destruction. Preserve the earlier refusal. The existing-record distinction remains [P1].")],
                            [SEARCH,READ,decision("full")])
         expect(page.locator(".nms .reply").last).to_contain_text("evidence of destruction",timeout=15000)
-        assert len(library.asked)==8
+        assert len(library.asked)==10
         assert not any("url" in one for one in library.asked)
         assert _rows(folder,"matters.db","SELECT count(*) FROM passage WHERE kind='W'")==[(0,)]
         assert _outgoing(folder)==0 and not errors and all(url.startswith(address+"/") for url in asked)

@@ -183,9 +183,21 @@ def test_24_2_all_of_it_goes_to_the_library_in_one_request_and_only_what_is_new_
     assert [came.count(f"What a search for \u201c{one}\u201d gave:") for one in (WRITING, WAIVER, EMAIL, "a suit out of time is dismissed")] == [1, 1, 1, 1]
     assert "[P1] The Leases Act, 1901, section 12: the lead had this, and the response rests on it." in came
     assert "[P2] The Periods Act, 1930, section 3: the lead had this, and the response does not rest on it." in came
+    assert came.count("section 12: the lead had this, and the response rests on it.") == 4, "under each thing that brought it up"
     assert came.count(WAIVED) == 1 and "[J2.2] Lakshmi vs Gopal (Supreme Court of India, 2011), paragraph 2" in came and "It may be given by hand" not in came
     assert "in front of you already" in came.partition(f"\u201c{WAIVER}\u201d gave:")[2], "what an earlier thing on its list brought"
     assert "High Court" in came, "of the State that it names"
+
+
+def test_24_2_what_it_looks_up_by_itself_first_is_no_list_and_comes_in_full(goes):
+    """It has not been told what the lead had. What it has seen for itself is then told as that, and never as the lead's."""
+    by_itself = asks(("search_the_library", {"looking_for": WRITING}))
+    turn, checked = Turn(in_order(FOUND, full(SAYS)), words=ASKED), reads(decision("full"), thinks=[by_itself, listed(WRITING, WAIVER)])
+    assert goes(turn, checked)["saved"] == "yes" and len(checked.raw) == 3
+    assert "(1) A notice ending a lease must be in writing." in answered(checked.raw[1]) and then(checked.raw[1]) == []
+    came = answered(checked.raw[2], 2)
+    assert "[P1] The Leases Act, 1901, section 12: in front of you already." in came and "the lead had this" not in came
+    assert then(checked.raw[2], 2)[0].startswith("Proposed response")
 
 
 def test_24_2_a_list_with_nothing_on_it_is_refused_and_can_be_put_right(goes):
@@ -228,12 +240,21 @@ def test_24_3_each_passage_of_law_that_it_rests_on_comes_word_for_word_with_what
     assert "[P2]" not in act, "the section beside it is of another matter: the lead had no use for it"
 
 
+def test_24_3_with_a_judgment_comes_what_its_opening_says_of_the_bench_and_the_day_and_once(goes):
+    turn = Turn(in_order(asks(("read_exactly", {"judgment": "K. Ramayya vs Sitamma", "whole": True})),
+                         full('Counsel "argued that it was not enough" [J1.2], and the appeal was allowed [J1.3].')), words=ASKED)
+    checked = reads(decision("neutral"), thinks=[listed(None)])
+    assert goes(turn, checked)["saved"] == "yes" and opened(turn) == ["J1.2", "J1.3"]
+    first, second = the_law(checked.raw[1])
+    assert "which mostly says how many judges sat, and when:\n\n[J1.opening.1]" in first and "JUDGMENT: Leave granted." in first and "opening" not in second
+
+
 def test_24_5_a_passage_that_code_hands_over_counts_as_opened_and_the_list_as_a_search_of_its_own(goes):
     """The reader asks for nothing more, and its full reading counts. What it was given is in the record of it."""
     turn, checked = Turn(in_order(FOUND, ADVISES), words=ASKED), reads(decision("full"))
     kept = recorded(turn)
     assert goes(turn, checked)["saved"] == "yes" and len(checked.raw) == 2
-    assert not any(one.startswith(STILL_LACKS.partition("{}")[0]) for one in then(checked.raw[1]))
+    assert not any(one.startswith(STILL_LACKS.partition("{}")[0]) or one == IN_FULL for one in then(checked.raw[1])), "nothing more is asked of it"
     step = f"{turn.turn}/review-source/2"
     assert [(one["mode"], sorted(one["inspections"])) for one in kept] == [("full", [f"{step}/0/1", f"{step}/0/2", f"{step}/1/1"])]
 
@@ -352,6 +373,14 @@ def test_24_6_a_later_reading_of_the_same_work_goes_on_from_the_one_before_it(go
     assert now[-1] == RESEARCH.format(" since") + "- Exact source read (judgment: Lakshmi vs Gopal, paragraph: 3): [J2.3], [J2.1] Lakshmi vs Gopal (Supreme Court of India, 2011)."
     step = f"{turn.turn}/review-source"
     assert [(one["after"], one["inspections"]) for one in kept] == [([2], [f"{step}/2/1/1", f"{step}/2/0/1", f"{step}/2/0/2", f"{step}/4/0/1"])]
+
+
+def test_24_6_it_goes_on_too_where_the_changed_response_rests_on_no_law_any_more(goes):
+    """By itself such a response would be read at once, and all that the reader has worked out would be lost."""
+    asks_for_it = "Your message gives no date for the notice [M1]. Send me the email first."
+    turn, checked = Turn(in_order(FOUND, full(SAYS), full(asks_for_it)), words=ASKED), reads(HOLDS, decision("neutral"))
+    assert goes(turn, checked)["saved"] == "yes" and turn.reply() == asks_for_it and [len(one["rounds"]) for one in checked.raw] == [0, 1, 2]
+    assert then(checked.raw[2], 2)[0] == GOES_ON and checked.raw[2]["material"] == checked.raw[0]["material"]
 
 
 def test_24_6_a_third_reading_goes_on_from_both_and_what_stays_open_is_shown_as_before(goes):
