@@ -312,13 +312,16 @@ class Judgments(Store):
         self._must(at == self.passages)
         return found
 
-    def within(self, court: str | None, first: int | None, last: int | None) -> Any:
+    def within(self, court: str | None, first: int | None, last: int | None, hidden: frozenset[str] = frozenset()) -> Any:
         import numpy as np
         only = np.zeros(self.passages, dtype=bool)
-        for places, where, year in self._cases.values():
-            if (court is None or (where == "Supreme Court") == (court == "Supreme Court")) and (first or 0) <= year <= (last or 9999):
+        for case, (places, where, year) in self._cases.items():
+            if (court is None or (where == "Supreme Court") == (court == "Supreme Court")) and (first or 0) <= year <= (last or 9999) and case not in hidden:
                 only[places.start:places.stop] = True
         return only
+
+    def has(self, case: str) -> bool:
+        return case in self._cases
 
     def holds_court(self, court: str) -> bool:
         """Whether the sealed index contains this broad court collection at all."""

@@ -13,15 +13,12 @@ from nm import records
 from nm.authority_sources.cards import ACTS, H19, H20, H21, H22, JUDGMENTS
 from nm.authority_sources.meaning import Meaning
 from nm.authority_sources.names import act_and_place, act_named, agreed, apart, find_act, find_provision, provision_for_a_reader, titles_of
+from nm.authority_sources.page import TODAY
 from nm.authority_sources.stores import Acts, Judgments, Passage, Source, Store, place_named, publication, unavailable
 from nm.shared.failures import Failure
 from nm.shared.web_discovery import refuse
 from nm.shared.wording import may_be
 
-#: Passages a search returns, of each kind (part-10, section 6).
-RETURNS = 10
-#: A search shows this much of a section or paragraph that is longer. Reading it exactly gives the whole.
-SHOWS = 2_000
 # A supplied instrument is already available in the matter's original
 # evidence. List its qualified ranges with a short preview for navigation.
 SUPPLIED_PREVIEW = 240
@@ -97,6 +94,9 @@ class Library:
         self._version, self._lineage = publication(self._made)
         self._approved_edition = expected_edition == self._version or expected_edition is None and self._fixture_meanings
         self._stores: dict[str, Store] = {}
+        #: How a page of results is made up, and judgments that no search may show. Only the test of the search sets them (tools/try_the_search.py).
+        self.page = TODAY
+        self.hidden: frozenset[str] = frozenset()
         self.search = H19.provides("search", self._search)
         self.read = H20.provides("read", self._read)
         self.web = H21.provides("web", refuse)
@@ -137,6 +137,13 @@ class Library:
         except Failure as failure:
             records.record_failure(failure, part=PART)
 
+    def provision_of(self, document: str) -> Source:
+        """The Act and the number of a provision that a search gave, as the library keeps them. For the test of the search, as `holds` is."""
+        return self._held(ACTS).source_of(document)
+
+    def holds(self, *, judgment: str | None = None, act: str | None = None, provision: str | None = None) -> bool:
+        return self._held(JUDGMENTS).has(judgment) if judgment is not None else provision in self._held(ACTS).provisions(act)
+
     def _by_meaning(self, store: Store, looking_for: str, within: Any) -> list[int]:
         if not self._fixture_meanings:
             store.check_model(self._model)
@@ -164,7 +171,7 @@ class Library:
             raise _refused("looking_for", "it is empty", "Say what to look for.")
         narrowed: list[str] = []
         only = {ACTS: (lambda store: store.within(self._act(store, act, narrowed))) if act else None,
-                JUDGMENTS: (lambda store: store.within(court, from_year, to_year)) if court or from_year or to_year else None}
+                JUDGMENTS: (lambda store: store.within(court, from_year, to_year, self.hidden)) if court or from_year or to_year or self.hidden else None}
         not_searched: list[str] = []
         ways: list[str] = []
         coverage: list[dict[str, Any]] = []
@@ -185,10 +192,10 @@ class Library:
         shown = [(one, words) for kept in found.values() for one, words in kept]
         given = self._given(account, matter, [one for one, _ in shown])
         for one, (_, words) in zip(given, shown, strict=True):
-            one["whole"] = len(one["words"]) <= SHOWS
+            one["whole"] = len(one["words"]) <= self.page.shows
             if not one["whole"]:
                 # The part that was found, which is what makes it worth reading.
-                one["words"] = words[:SHOWS]
+                one["words"] = words[:self.page.shows]
         first = len(found.get(ACTS, ()))
         about = [*narrowed, "Holdings are incomplete. A completed search with no hits does not establish the absence of law."]
         if kind in (None, JUDGMENTS):
@@ -209,8 +216,10 @@ class Library:
         lists = []
         first = len(coverage)
         method_sources: dict[int, set[Source]] = {}
-        for way, search in (("by meaning", lambda store, within: self._by_meaning(store, looking_for, within)),
-                            ("by words", lambda store, within: store.by_words(looking_for, within))):
+        for way, used, search in (("by meaning", self.page.by_meaning, lambda store, within: self._by_meaning(store, looking_for, within)),
+                                  ("by words", self.page.by_words, lambda store, within: store.by_words(looking_for, within))):
+            if not used:
+                continue
             ways.append(f"{kind}, {way}")
             try:
                 store = self._held(kind)
@@ -230,7 +239,7 @@ class Library:
                 coverage.append({"collection": kind, "method": way, "status": "failed", "count": 0})
         chosen: dict[Source, str] = {}
         for source, words in chain.from_iterable(filter(None, pair) for pair in zip_longest(*map(_once_each, lists))):
-            if len(chosen) < RETURNS:
+            if len(chosen) < self.page.places:
                 chosen.setdefault(source, words)
         passages = []
         for source, words in chosen.items():

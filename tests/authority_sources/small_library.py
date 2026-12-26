@@ -3,6 +3,7 @@ Every Act, judgment and party in it is invented.
 """
 import hashlib
 import json
+import random
 import sqlite3
 import copy
 
@@ -125,13 +126,28 @@ def _the_judgments(_, place, selected=JUDGED):
         for court, rows in selected]), encoding="utf-8")
 
 
-def make(folder, *, revised=False, national_only=False):
+#: Words that the searches know, by their meaning or by themselves, and some that say nothing of either.
+KNOWN = [word for same in MEANINGS for word in same] + ["godown", "mill", "tenant", "suit", "court", "held", "the", "of", "appeal", "section"]
+
+
+def invented(how_many, *, folder="Supreme Court", court=SC, seed=1, first_year=1960):
+    """So many judgments of one court, each of a few paragraphs that are made of those words at random, and always the same for the same seed."""
+    chance, made = random.Random(seed), []
+    for at in range(1, how_many + 1):
+        paragraphs = [(str(number), 1, 1, f"{number}. " + " ".join(chance.choices(KNOWN, k=chance.randint(4, 30)))) for number in range(1, chance.randint(2, 7))]
+        year = first_year + at % 60
+        made.append((folder, _judgment(f"{folder[:1]}{seed}_{year}_{at:03}", f"Party{at} vs Other{at}", court, year, paragraphs)))
+    return made
+
+
+def make(folder, *, revised=False, national_only=False, judged=None):
+    """`judged`: other judgments, to be held in place of the three above."""
     provisions = copy.deepcopy(PROVISIONS)
     if revised:
         for row in provisions:
             row["blob"]["full_text"] = row["blob"]["full_text"].replace("must be in writing", "may be spoken, except for a disputed receipt")
     _store(folder, "acts_v5", "bare_act", provisions, "bare_acts.lineage.json", _the_acts)
-    selected = [one for one in JUDGED if not national_only or one[0] == "Supreme Court"]
+    selected = [one for one in (JUDGED if judged is None else judged) if not national_only or one[0] == "Supreme Court"]
     _store(folder, "judgments_v4", "case_law", [row for _, rows in selected for row in rows], "judgments.lineage.json",
            lambda db, index: _the_judgments(db, index, selected))
 
