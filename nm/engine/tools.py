@@ -225,7 +225,7 @@ def _searched(asked: dict[str, Any], answer: dict[str, Any]) -> Answer:
     each = [(thing, _of_a_page(page)) for thing, page in _pages(asked, answer)]
     if len(each) == 1:
         [(_, alone)] = each
-        return _gave([*_places(answer), *(answer.get("supplied") or ())], replace(alone, words=_found(asked, answer), edition=answer["library"]))
+        return _gave([*_places(answer), *(answer.get("supplied") or ())], replace(alone, words=_found(asked, answer), edition=answer["library"], passages=()))
     its = [one for _, one in each]
     states = {one.status for one in its}
     supplied = _gave(answer.get("supplied") or (), Answer(""))

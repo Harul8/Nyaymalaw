@@ -98,6 +98,13 @@ def test_20_1_all_that_is_known_of_such_an_answer_is_kept(used):
     assert [bool(one.words) for _, one in answer.things] == [False, True, False]
 
 
+@pytest.mark.parametrize("others", [(), (SALE,)], ids=["one thing", "two things"])
+def test_20_1_what_is_kept_of_a_search_names_each_passage_once(used, others):
+    use, _, _ = used()
+    answer = use(*together(LETTER, *others))
+    assert len(answer.passages) == len(set(answer.passages)) == len(answer.labels) > 0
+
+
 def test_20_1_the_reader_can_ask_so_too_and_it_counts_as_the_search_that_a_full_reading_needs():
     """Asked for one at a time, the one that was found would count. That another was not to be had does not undo it."""
     turn = Turn(in_order(asks(together(LETTER, SALE)), hand_in('It "must be in writing" [P1].')))
