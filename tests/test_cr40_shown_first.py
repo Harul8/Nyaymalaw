@@ -4,17 +4,23 @@ import json
 
 import pytest
 
-from nm.engine.lead import ANOTHER_NAME, UNSHOWN
+from nm.engine.lead import ANOTHER_NAME, NOT_LOOKED_AGAIN, UNSHOWN
 from nm.engine.review import RESTS_AT_WORK
+from nm.paper_reader import live
 from standins.gateway import asks, in_order
 from tests.engine.test_lead import Turn
+from tests.test_cr05_originals import SLIP, WithPaper, call, case, page, photo
 from tests.test_cr06_checks import DOUBTED, handed
 from tests.test_cr06_checks import told as told_of
-from tests.test_cr_full_work import ENDED, WHEN, given, issue, kept_by, passes, reader, said, told, unreviewed
+from tests.test_cr_full_work import (ENDED, MONTHS, SAID, WHEN, follow, full, given, issue, kept_by, part, passes, reader, said, shows, told,
+                                     unreviewed)
+from tests.test_cr_full_work import UNDERSTOOD as UNDERSTANDS
+from tests.test_cr_full_work import last as last_part
+from tests.test_cr_rehearsal import NEXT, STOPS, followed, goes
 from tests.test_cr_shown_first import ASKED, LIST, NOT_SAID, RIGHT, SAID_SO, WRONG_DATE, Reading, first, last, shown_first, waiting
 from tests.test_s11_review import _board, _run, decision
 
-__all__ = ["kept_by"]
+__all__ = ["call", "case", "kept_by", "photo"]
 UNDERSTOOD = "You act for the lady who let the shop. She has asked him to leave [M1]."
 LET = {"source": "M1", "text": "She let Shop No. 7, Koti, to Mr. Devendra Pulla on 1 April 2023"}
 RESTS = "What the lead rests this response on"
@@ -108,3 +114,51 @@ def test_a_quotation_that_is_not_there_puts_the_question_into_the_reply_and_it_i
     turn = Turn(in_order(first(LIST, questions=[wrong]), first(LIST, questions=[WHEN])), words=ASKED)
     assert _run(turn, reader())["entry"] == "M2" and said(turn)[2][2].startswith(WHEN["question"]) and len(waiting(turn)) == 1
     assert "These words are not in M1" in told(turn) and last(turn)["whose"] == "question"
+
+
+# -------------------------------------------------- four gaps that the tests of another joining of the same two showed (26 December 2026) ---
+
+
+@pytest.mark.skipif(not live.FFMPEG.is_file(), reason="the project's own ffmpeg (DR-046) is not in .tools/ffmpeg")
+def test_a_reply_on_an_original_that_nm_could_not_look_at_again_waits_and_the_advocate_is_told_below_it(case, photo):
+    """CR-05. Shown first, it would have gone without that note: the reading that follows has nothing of the second look."""
+    turn = WithPaper(case, photo, "When was it delivered?", in_order(first("The slip shows delivery on 13 December 2026 [D1.1].", form="short answer")),
+                     page(SLIP), '{"details": [{"words"')
+    checked = reader(decision("neutral"))
+    assert _run(turn, checked)["entry"] == "M2" and len(checked.given) == 1 and unreviewed(turn) == []
+    assert [(one["about"], one["wrong"]) for one in last(turn)["objections"]["checks"]] == [("Your paper 1, page or part 1", NOT_LOOKED_AGAIN)]
+
+
+def test_a_question_asked_in_this_work_is_read_whole_and_one_of_earlier_work_by_what_it_asks_until_the_second_look():
+    """What NM gave as its reason can be a conclusion of its own, which belongs to the second look (CR-04)."""
+    turn = Turn(in_order(shows(UNDERSTANDS, WHEN, MONTHS), full()), words=SAID)
+    checked = reader(*passes())
+    assert _run(turn, checked)["entry"] == "M5"
+    assert all(f"{one['question']}\n\n{one['why']}" in given(checked, 1) for one in (WHEN, MONTHS))
+    follow(turn, "Go on.", full())
+    checked = reader(*passes())
+    assert _run(turn, checked)["entry"] == "M7"
+    assert WHEN["question"] in given(checked, 1) and WHEN["why"] not in given(checked, 1)
+    assert WHEN["why"] in "\n\n".join(checked.given[-1]["rounds"][-1]["then"])
+
+
+def test_a_further_part_is_read_with_the_questions_of_its_work_whole_and_in_as_many_rounds_as_the_first():
+    turn = Turn(in_order(shows(UNDERSTANDS, WHEN, MONTHS), part(), last_part()), words=SAID)
+    checked = reader(*passes(2))
+    assert _run(turn, checked)["entry"] == "M6" and len(checked.given) == 6
+    assert all(f"{one['question']}\n\n{one['why']}" in given(checked, reading) for reading in (1, 2) for one in (WHEN, MONTHS))
+
+
+def test_what_nm_asked_as_the_other_side_is_read_whole_from_the_start():
+    """It said that in the other side's place, so it is no conclusion of NM's own that the first look has to do without (CR-16)."""
+    turn = followed()
+    checked = goes(turn, STOPS, handed("Say nothing of any payment in cash yet [M1]."), read=[decision("neutral")] * 2)
+    assert NEXT in given(checked, 1)
+
+
+def test_the_reader_of_a_message_that_puts_something_right_compares_it_with_what_it_puts_right():
+    turn = shown_first()
+    later = Reading(turn, [decision("neutral", "hold", objections=[WRONG_DATE]), decision("neutral"), decision("neutral")],
+                    [first(RIGHT, form="short answer", holds=["advice"])])
+    assert later.run()["saved"] == "yes" and said(turn)[-1] == ("M3", "reply", RIGHT)
+    assert LIST in "\n\n".join(later.checked.given[-1]["rounds"][-1]["then"]), "it stands among what NM said earlier"

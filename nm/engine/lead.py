@@ -501,6 +501,10 @@ class _Turn:
             return NOTHING_SHOWN
         return self._store.already_shown(**self._about, by=number)
 
+    def _in_hand(self) -> tuple[str, ...]:
+        """What the advocate has been shown and asked in the work in hand, which its reader reads with it."""
+        return tuple(self._has["shown"])
+
     def _given_already(self) -> list[str]:
         """What the advocate has from the rounds that the lead no longer sees, in its words, so that the lead goes on from it and gives it to them
         only once."""
@@ -987,10 +991,10 @@ class _Turn:
     def _may_go_first(self, fields: dict[str, Any], words: str, projection: dict[str, Any] | None, checked: dict[str, list[dict[str, Any]]]) -> bool:
         """CR-17: whether the advocate may have this before its independent reading, which then follows. The lead says what its reply holds, and
         one that says nothing of that waits. Code reads no law, date or advice out of what it says (CR-40), and overrules the lead one way only: a
-        reply waits where code is certain of a fault in it, or could not look, because a source that it names came without its line. What else code
-        can be certain of, the store holds to."""
+        reply waits where code is certain of a fault in it, or could not look, because a source that it names came without its line, or because NM
+        could not look at its original a second time (CR-05). What else code can be certain of, the store holds to."""
         if (fields.get("holds") != [] or fields.get("cannot_wait") or self._still_to_come(fields) or self._has["parts"] or checked["faults"]
-                or checked.get("without") or not self._eligible):
+                or checked.get("without") or not self._eligible or self._not_looked(words, projection, fields.get("lines"))):
             return False
         # A question can be about what was said in a rehearsal, and what belongs to the rehearsal can use it. The board never can (CR-16).
         outside = [projection_text(projection), "" if part_taken(projection) or fields["form"] == "question" else words]
@@ -1166,7 +1170,8 @@ class _Turn:
                                                      lead_round=number, candidate=words, form=fields["form"],
                                                      lead_models=self._models, may_start=self._may_start, research_limits=limits,
                                                      projection=projection, reading=reading, earlier=earlier, at_work=tuple(self._has["unread"]),
-                                                     still_to_come=tuple(more), parts=tuple(self._has["parts"]), lines=lines or (),
+                                                     in_hand=self._in_hand(), still_to_come=tuple(more), parts=tuple(self._has["parts"]),
+                                                     lines=lines or (),
                                                      **self._for_the_reader(checked),
                                                      look_again=partial(self._still_open, words, projection, lines, without_board)
                                                      if checked["faults"] or without_board or self._not_looked(words, projection, lines) else None)
@@ -1367,6 +1372,10 @@ class _LaterReading(_Turn):
 
     def _shown_by(self, number: int) -> dict[str, Any]:
         return NOTHING_SHOWN | {"shown": [one["entry"] for one in self._shown]}
+
+    def _in_hand(self) -> tuple[str, ...]:
+        """What it puts right has had its own reading. The reader compares the message with it, as with anything else that NM said earlier."""
+        return ()
 
     def _only_conversation(self, fields: dict[str, Any]) -> bool:
         return False

@@ -104,7 +104,7 @@ class IndependentReader:
 
     def assess(self, *, account, matter, turn, hold, revision, lead_round, candidate, form, lead_models, may_start, research_limits=(),
                projection=None, reading=1, earlier=None, comparison=False, lines=(), workings=(), still_open=(), doubts=(), found_earlier=(), look_again=None,
-               at_work=(), still_to_come=(), parts=(), shown=False):
+               at_work=(), in_hand=(), still_to_come=(), parts=(), shown=False):
         """`reading` counts this turn's readings, this one included; `earlier` is what the last reading held back, with its objections
         (DR-047). At the last reading a candidate still held is recorded with its open objections, to be shown with them.
 
@@ -115,7 +115,8 @@ class IndependentReader:
         `lines` are the lines of its sources that the candidate rests on, which code has looked for, and `workings` the calculations that it cites
         (CR-40). `still_open`, `doubts` and `found_earlier` are what code's own checks made of the candidate, and `look_again` what they are still
         certain of when the reading is done, which the advocate is told below the reply (CR-06). `at_work` names what the advocate has been shown
-        and asked in this work that no reading has had before it. The lines that it rests on stand with it in the conversation.
+        and asked in this work that no reading has had before it, and `in_hand` all that they have been shown and asked in it. The lines that these
+        rest on stand with them in the conversation.
 
         `still_to_come` is what the lead still works on, where the candidate is one part of the work (CR-09). `parts` are those that the advocate
         already has, as the store gives them. What ends the work is read together with them (CR-18).
@@ -143,14 +144,16 @@ class IndependentReader:
                 material.append(f'The advocate {entry_named(entry)}{answer}:\n{entry["words"]}')
             elif entry["whose"] == "question":
                 status = "" if entry.get("rehearsal") else f', {stands.get(entry["label"], "awaiting an answer")}'
+                # What was asked in the work in hand is read with it, and in a rehearsal NM spoke for the other side: both stand here as they are.
+                whole = comparison or entry["label"] in (*at_work, *in_hand) or entry.get("rehearsal")
                 material.append(f'Earlier NM question {entry_named(entry)}{status}. It is here so that its answer can be read, and is not '
-                                f'evidence:\n{entry["words"] if comparison or entry["label"] in at_work else asked_alone(entry["words"])}')
+                                f'evidence:\n{entry["words"] if whole else asked_alone(entry["words"])}')
             elif comparison and entry["label"] in {point["entry"] for point in projection.get("comparison") or []}:
                 material.append(f'Earlier exact reviewed draft [{entry["label"]}], historical work to compare, not evidence:\n{entry["words"]}')
         if any(entry.get("rehearsal") or entry.get("rehearsed") for entry in readings):
             material.append(REHEARSED)
         material.extend(originals(self.store, scope, checking=True))
-        before = [] if comparison else said_before(self.store, scope, conversation, (*(one["entry"] for one in parts), *at_work))
+        before = [] if comparison else said_before(self.store, scope, conversation, (*at_work, *in_hand, *(one["entry"] for one in parts)))
         material.extend(standing(self.store, scope, conversation) if comparison else issues_by_name(self.store, scope))
         folder = self.store.folder_snapshot(**scope) if hasattr(self.store, "folder_snapshot") else None
         if folder and folder["items"]:

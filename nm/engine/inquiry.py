@@ -176,13 +176,14 @@ def questions_stand(conversation: dict, heard: list[dict] | None = None) -> dict
             for one in conversation.get("questions", []) if one["said_in"] in known}
 
 
-def said_before(store, scope: dict[str, str], conversation: dict, parts: tuple[str, ...] = ()) -> list[str]:
+def said_before(store, scope: dict[str, str], conversation: dict, at_hand: tuple[str, ...] = ()) -> list[str]:
     """CR-04: what NM itself told the advocate earlier in this conversation, and how its board stands. Nothing, where it has neither replied
-    yet nor told them anything from a source while it asked. What it showed while it worked is read with the work it was part of (CR-07), and so
-    are the `parts` of the work in hand that the advocate already has (CR-09): both are left out here."""
-    replies = [entry for entry in conversation["entries"] if entry["label"] not in parts and not entry.get("at_work")
-               and (entry["whose"] == "reply" and not entry.get("conversation")
-                    or entry["whose"] == "question" and asked_alone(entry["words"]) != entry["words"])]
+    yet nor told them anything from a source while it asked. What it showed of its understanding while it worked is read with the work it was part
+    of (CR-07), and so is what the advocate already has of the work `at_hand` (CR-09): both are left out here. So is what NM asked in a rehearsal,
+    where it spoke for the other side (CR-16)."""
+    replies = [entry for entry in conversation["entries"] if entry["label"] not in at_hand and (
+        entry["whose"] == "reply" and not entry.get("conversation") and not entry.get("at_work")
+        or entry["whose"] == "question" and not entry.get("rehearsal") and asked_alone(entry["words"]) != entry["words"])]
     if not any(entry["whose"] == "reply" or any(cited_in(entry["words"])) for entry in replies):
         return []
     return [*(f"Earlier {'exact reviewed draft' if entry.get('draft') else 'NM question' if entry['whose'] == 'question' else 'NM reply'} {entry_named(entry)}, historical work to compare, not evidence:\n"
