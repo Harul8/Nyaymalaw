@@ -6,6 +6,7 @@ import json
 import pytest
 
 from nm.engine.lead import NOT_LOOKED_AGAIN
+from nm.paper_reader import live
 from nm.shared import identifiers
 from standins.gateway import Scripted, asks, hand_in, in_order
 from standins.library import PASSAGES, LibraryStandIn
@@ -91,6 +92,7 @@ def test_40_3_the_reader_of_a_comparison_has_the_lines_that_it_rests_on():
     assert "may now be made electronically" in shown_beside(checked.given[0])
 
 
+@pytest.mark.skipif(not live.FFMPEG.is_file(), reason="the project's own ffmpeg (DR-046) is not in .tools/ffmpeg")
 def test_40_5_a_reply_on_an_original_that_could_not_be_looked_at_again_is_not_shown_first(case, photo):
     """The advocate is told of it below the reply, and that is kept with its reading."""
     turn = WithPaper(case, photo, "When was it delivered?", in_order(first("The slip shows delivery on 13 December 2026 [D1.1].", form="short answer")),
