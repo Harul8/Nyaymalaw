@@ -7,8 +7,8 @@ import pytest
 
 from nm.engine.lead import NOT_LOOKED_AGAIN
 from nm.shared import identifiers
-from standins.gateway import asks, in_order
-from standins.library import LibraryStandIn
+from standins.gateway import Scripted, asks, hand_in, in_order
+from standins.library import PASSAGES, LibraryStandIn
 from tests.engine.test_cr22_lead_and_reader import LATER, OVERRULED
 from tests.engine.test_cr23_read_before_relying import JUDGED, WHOLE
 from tests.engine.test_lead import SEARCH, Turn
@@ -23,7 +23,10 @@ from tests.test_cr_full_work import (FIRST, MONTHS, SAID, UNDERSTOOD, WHEN, comi
 from tests.test_cr_full_work import last as last_part
 from tests.test_cr_rehearsal import NEXT, STOPS, followed, goes
 from tests.test_cr_shown_first import Reading, first, shown_first
-from tests.test_s11_review import _run, decision
+from tests.test_s11_review import OPEN as OPENED
+from tests.test_s11_review import SEARCH as SEARCH_OF_ITS_OWN
+from tests.test_s11_review import _engine, _run, decision
+from tests.test_s44_standing import BEFORE, E1, E2, EXACT, ISSUE, NEW, OLD, POINT, claim, compare
 
 __all__ = ["call", "case", "kept", "kept_by", "photo"]
 IN_TIME, ITS_LINE = "We have fifteen days to answer [M1].", ("M1", "gives us fifteen days")
@@ -73,6 +76,19 @@ def test_40_3_a_source_without_a_line_is_told_to_the_reading_that_follows():
     assert _run(turn, reader())["entry"] == "M2" and unreviewed(turn) == [2] and asked_for(turn) == 1
     later = Reading(turn, [decision("neutral")])
     assert later.run()["saved"] == "yes" and "gave no line of it" in told_to_the_reader(later.checked.given[0], DOUBTED)
+
+
+def test_40_3_the_reader_of_a_comparison_has_the_lines_that_it_rests_on():
+    """What a changed library does to NM's earlier work is compared and checked by a work of its own (FR-83), and that rests on sources too."""
+    turn = Turn(in_order(hand_in(BEFORE, form="short answer")), words=OLD)
+    whose, library = dict(account=turn.account, matter=turn.matter), LibraryStandIn(turn.store, edition=E1)
+    assert _engine(turn.store, turn.model, reader(SEARCH_OF_ITS_OWN, OPENED, decision("full")), library).run_turn(**whose, turn=turn.turn, hold=turn.hold)["entry"]
+    library.edition, library._passages = E2, (*PASSAGES, NEW)
+    job = turn.store.plan_standing(**whose, edition=E2, epoch=1)["standing"]["work"]
+    checked = reader(ISSUE, EXACT, decision("full"))
+    lead = Scripted(in_order(ISSUE, EXACT, json.dumps(json.loads(compare([POINT])) | {"lines": [{"source": "P3", "text": "may now be made electronically"}]})))
+    assert _engine(turn.store, lead, checked, library).run_turn(**whose, turn=job, hold=claim(turn.store, turn.account, job))["saved"] == "yes"
+    assert "may now be made electronically" in shown_beside(checked.given[0])
 
 
 def test_40_5_a_reply_on_an_original_that_could_not_be_looked_at_again_is_not_shown_first(case, photo):
